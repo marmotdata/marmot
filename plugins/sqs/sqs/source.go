@@ -42,6 +42,8 @@ type Config struct {
 	pluginsdk.Federation `json:",inline"`
 
 	DiscoverDLQ bool `json:"discover_dlq,omitempty" group:"Discovery" description:"Discover Dead Letter Queue relationships"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which queues tools may read, redrive and purge. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -56,7 +58,45 @@ tags:
 
 type Source struct {
 	config *Config
-	client *sqs.Client
+	client sqsAPI
+	// newClient builds the SQS client; tests replace it with a fake.
+	newClient func(ctx context.Context, config *Config) (sqsAPI, error)
+}
+
+var (
+	_ pluginsdk.Source  = (*Source)(nil)
+	_ pluginsdk.Toolset = (*Source)(nil)
+	_ pluginsdk.Watcher = (*Source)(nil)
+)
+
+// loadConfig decodes a config for a tool call or a watch.
+func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
+	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
+	if err != nil {
+		return nil, fmt.Errorf("unmarshaling config: %w", err)
+	}
+	if err := pluginsdk.ValidateStruct(config); err != nil {
+		return nil, err
+	}
+	if config.AWSConfig == nil {
+		config.AWSConfig = &pluginsdk.AWSConfig{}
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
+}
+
+// clientFor builds the SQS client for a config.
+func (s *Source) clientFor(ctx context.Context, config *Config) (sqsAPI, error) {
+	if s.newClient != nil {
+		return s.newClient(ctx, config)
+	}
+	awsCfg, err := config.NewAWSConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("creating AWS config: %w", err)
+	}
+	return sqs.NewFromConfig(awsCfg), nil
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -71,6 +111,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 
 	if config.AWSConfig == nil {
 		config.AWSConfig = &pluginsdk.AWSConfig{}
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, err
 	}
 	if err := config.Federate(rawConfig); err != nil {
 		return nil, err
@@ -87,17 +130,23 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 	s.config = config
 
-	awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
-	if err != nil {
-		return nil, fmt.Errorf("extracting AWS config: %w", err)
-	}
+	if s.newClient != nil {
+		if s.client, err = s.newClient(ctx, config); err != nil {
+			return nil, err
+		}
+	} else {
+		awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
+		if err != nil {
+			return nil, fmt.Errorf("extracting AWS config: %w", err)
+		}
 
-	awsCfg, err := awsConfig.NewAWSConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("creating AWS config: %w", err)
-	}
+		awsCfg, err := awsConfig.NewAWSConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("creating AWS config: %w", err)
+		}
 
-	s.client = sqs.NewFromConfig(awsCfg)
+		s.client = sqs.NewFromConfig(awsCfg)
+	}
 
 	queues, err := s.discoverQueues(ctx)
 	if err != nil {

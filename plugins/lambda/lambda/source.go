@@ -20,11 +20,11 @@ func Meta() pluginsdk.Meta {
 		MarmotVersion: ">=0.13.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "AWS Lambda",
-		Description:   "Discover Lambda functions from AWS accounts",
+		Description:   "Discover Lambda functions from AWS accounts, with lineage from their event sources and to their destinations and dead letter queues",
 		Icon:          "lambda",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets"},
+		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -39,6 +39,10 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 	*pluginsdk.AWSConfig `json:",inline"`
 	pluginsdk.Federation `json:",inline"`
+
+	DiscoverLineage bool `json:"discover_lineage,omitempty" group:"Discovery" description:"Draw lineage from each function's event sources (SQS, Kinesis, DynamoDB streams, Kafka) and to its dead letter queue and destinations" default:"true"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which functions tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -53,21 +57,54 @@ tags:
 
 type Source struct {
 	config *Config
-	client *lambda.Client
+	client lambdaAPI
+	// newClient builds the Lambda client; tests replace it with a fake.
+	newClient func(ctx context.Context, config *Config) (lambdaAPI, error)
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+var (
+	_ pluginsdk.Source  = (*Source)(nil)
+	_ pluginsdk.Toolset = (*Source)(nil)
+	_ pluginsdk.Watcher = (*Source)(nil)
+)
+
+// loadConfig decodes a config and sets every default, checking the raw config for the bools that default to true.
+func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
-
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
-
 	if config.AWSConfig == nil {
 		config.AWSConfig = &pluginsdk.AWSConfig{}
+	}
+	if _, set := rawConfig["discover_lineage"]; !set {
+		config.DiscoverLineage = true
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
+}
+
+// clientFor builds the Lambda client for a config.
+func (s *Source) clientFor(ctx context.Context, config *Config) (lambdaAPI, error) {
+	if s.newClient != nil {
+		return s.newClient(ctx, config)
+	}
+	awsCfg, err := config.NewAWSConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("creating AWS config: %w", err)
+	}
+	return lambda.NewFromConfig(awsCfg), nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := loadConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 	if err := config.Federate(rawConfig); err != nil {
 		return nil, err
@@ -78,23 +115,29 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
+	config, err := loadConfig(pluginConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
+		return nil, err
 	}
 	s.config = config
 
-	awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
-	if err != nil {
-		return nil, fmt.Errorf("extracting AWS config: %w", err)
-	}
+	if s.newClient != nil {
+		if s.client, err = s.newClient(ctx, config); err != nil {
+			return nil, err
+		}
+	} else {
+		awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
+		if err != nil {
+			return nil, fmt.Errorf("extracting AWS config: %w", err)
+		}
 
-	awsCfg, err := awsConfig.NewAWSConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("creating AWS config: %w", err)
-	}
+		awsCfg, err := awsConfig.NewAWSConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("creating AWS config: %w", err)
+		}
 
-	s.client = lambda.NewFromConfig(awsCfg)
+		s.client = lambda.NewFromConfig(awsCfg)
+	}
 
 	functions, err := s.discoverFunctions(ctx)
 	if err != nil {
@@ -102,6 +145,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	var assets []pluginsdk.Asset
+	var catalogued []types.FunctionConfiguration
 	for _, fn := range functions {
 		a, err := s.createFunctionAsset(ctx, fn)
 		if err != nil {
@@ -109,10 +153,20 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			continue
 		}
 		assets = append(assets, a)
+		catalogued = append(catalogued, fn)
+	}
+
+	var lineage []pluginsdk.LineageEdge
+	if config.DiscoverLineage {
+		// A run that sends a function without its edges removes them, so a read that fails here fails the run.
+		if lineage, err = s.discoverLineage(ctx, catalogued); err != nil {
+			return nil, err
+		}
 	}
 
 	return &pluginsdk.DiscoveryResult{
-		Assets: assets,
+		Assets:  assets,
+		Lineage: lineage,
 	}, nil
 }
 
@@ -250,9 +304,4 @@ func (s *Source) createFunctionAsset(ctx context.Context, fn types.FunctionConfi
 			Priority:   1,
 		}},
 	}, nil
-}
-
-// functionMRN is the single place a Lambda function MRN is built. The account is the zone, so the path is the function name alone.
-func (s *Source) functionMRN(name string) string {
-	return s.config.AssetMRN("Function", "Lambda", name)
 }

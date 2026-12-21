@@ -2,7 +2,7 @@
   "plugin": "lambda",
   "trace": [
     "volatile_metadata kinds from the plugin source: last_modified nonempty (lambda/source.go:180 *fn.LastModified passed through; AWS documents YYYY-MM-DDThh:mm:ss.sTZD (+0000, no colon), which the harness timestamp kind does not parse)",
-    "plugins/lambda/lambda/source.go Discover: one Function asset per ListFunctions entry, provider Lambda, no asset description (the function description goes to metadata), no lineage",
+    "plugins/lambda/lambda/source.go Discover: one Function asset per ListFunctions entry, provider Lambda, no asset description (the function description goes to metadata)",
     "source.go functionMRN + plugin-sdk AssetMRN: mrn://asset/function/lambda@<zone>/<function name>",
     "source.go createFunctionAsset: tag_<key> first (tags_to_metadata), then function_arn, runtime, handler, role, code_size, code_sha256, package_type, memory_size_mb, timeout_seconds, description when non-empty, last_modified (volatile), version",
     "source.go: architectures joined with ', '; environment_variable_count only when variables exist (values never stored); vpc_id, subnet_count and security_group_count only with a VPC id; ephemeral_storage_mb; layers (ARNs joined) and layer_count only with layers; tracing_mode; state; last_update_status",
@@ -10,7 +10,12 @@
     "Moto 5.2.7 limitation: VpcConfig.VpcId is always the constant vpc-123abc whatever VPC the subnets belong to, so vpc_id is that constant; subnet and security group counts are real",
     "version is the literal $LATEST; LoadExpected expands dollar placeholders, so the test maps LATEST to itself",
     "Moto implements ListFunctions and ListTags",
-    "Removal is documented in web/docs/docs/MRNs/index.md"
+    "Removal is documented in web/docs/docs/MRNs/index.md",
+    "lineage.go discoverLineage (discover_lineage defaults on in loadConfig): an event source mapping FEEDS its function; the unqualified function's asynchronous invocation settings (GetFunctionEventInvokeConfig, none when it answers ResourceNotFoundException): the OnSuccess destination is FEEDS from the function and its OnFailure destination, like an event source mapping's OnFailure and the dead letter queue, is DLQ; one edge per pair",
+    "mrn.go nativeMRN: queue/sqs@<zone>/<queue name>, topic/sns@<zone>/<topic name>, stream/kinesis@<zone>/<stream name>, and the DynamoDB stream ARN's table as table/dynamodb@<zone>/<table name>, the forms plugins/sqs, sns, kinesis and dynamodb build (their expected.json), in the function's zone",
+    "fixture/seed.py: e2e-orders-in feeds e2e-enrich-orders; stream e2e-clicks (OnFailure e2e-enrich-failures) and the stream of table e2e-orders-table feed e2e-notify; e2e-enrich-orders sends successes to topic e2e-order-events and failures to e2e-enrich-failures. Moto 5.2.7 returns no DeadLetterConfig, so the dead letter queue edge is covered by the unit tests",
+    "The test runs sqs, sns, kinesis and dynamodb pipelines in the same zone first, so every target is catalogued: lineage_created 6 (e2e-enrich-failures is the target of two edges, one from each function)",
+    "Tools and the trigger (lambda/tools.go, triggers.go) are checked in tools_test.go; the reserved concurrency they set is not catalogued metadata"
   ],
   "assets": [
     {
@@ -78,9 +83,16 @@
       }
     }
   ],
-  "lineage": [],
+  "lineage": [
+    {"source": "mrn://asset/queue/sqs@${ZONE}/e2e-orders-in", "target": "mrn://asset/function/lambda@${ZONE}/e2e-enrich-orders", "type": "FEEDS"},
+    {"source": "mrn://asset/function/lambda@${ZONE}/e2e-enrich-orders", "target": "mrn://asset/topic/sns@${ZONE}/e2e-order-events", "type": "FEEDS"},
+    {"source": "mrn://asset/function/lambda@${ZONE}/e2e-enrich-orders", "target": "mrn://asset/queue/sqs@${ZONE}/e2e-enrich-failures", "type": "DLQ"},
+    {"source": "mrn://asset/stream/kinesis@${ZONE}/e2e-clicks", "target": "mrn://asset/function/lambda@${ZONE}/e2e-notify", "type": "FEEDS"},
+    {"source": "mrn://asset/table/dynamodb@${ZONE}/e2e-orders-table", "target": "mrn://asset/function/lambda@${ZONE}/e2e-notify", "type": "FEEDS"},
+    {"source": "mrn://asset/function/lambda@${ZONE}/e2e-notify", "target": "mrn://asset/queue/sqs@${ZONE}/e2e-enrich-failures", "type": "DLQ"}
+  ],
   "run": {
     "assets_created": 2,
-    "lineage_created": 0
+    "lineage_created": 6
   }
 }

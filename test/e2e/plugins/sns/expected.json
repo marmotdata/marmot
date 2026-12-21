@@ -1,13 +1,16 @@
 {
   "plugin": "sns",
   "trace": [
-    "plugins/sns/sns/source.go Discover: one Topic asset per ListTopics entry, provider SNS, no description, no lineage",
+    "plugins/sns/sns/source.go Discover: one Topic asset per ListTopics entry, provider SNS, no description",
     "source.go createTopicAsset + plugin-sdk AssetMRN: mrn://asset/topic/sns@<zone>/<last ARN segment>, so e2e-ledger.fifo keeps its dot",
     "source.go: tags_to_metadata runs first (tag_<key>), then topic_arn, owner and policy always, display_name, subscriptions_pending and subscriptions_confirmed when the attribute is returned (Moto returns all three for every topic, display_name empty when unset)",
     "policy is the default topic policy Moto 5.2.7 generates (compact JSON, Version 2008-10-17), the same shape AWS returns",
     "Moto 5.2.7 limitation: SubscriptionsConfirmed and SubscriptionsPending stay 0 whatever is subscribed (AWS would report the SQS subscription confirmed and the email one pending), so both are 0 here; the fixture still subscribes two endpoints",
     "Moto implements ListTopics, GetTopicAttributes and ListTagsForResource",
-    "Removal is documented in web/docs/docs/MRNs/index.md"
+    "Removal is documented in web/docs/docs/MRNs/index.md",
+    "source.go subscriptionLineage (discover_subscriptions defaults on in loadConfig): one FEEDS edge from a topic to each SQS queue and Lambda function subscribed to it, through ListSubscriptionsByTopic; the email subscription has no edge",
+    "mrn.go endpointMRN: the queue ARN's last part as plugins/sqs names it (mrn://asset/queue/sqs@<zone>/<name>) and the function name from the function ARN as plugins/lambda names it (mrn://asset/function/lambda@<zone>/<name>), in the topic's zone; fixture/seed.py subscribes e2e-order-events-sub and e2e-order-handler to e2e-order-events",
+    "The test runs sqs and lambda pipelines in the same zone first, so both targets are catalogued and the edges resolve: lineage_created 2"
   ],
   "assets": [
     {
@@ -72,9 +75,20 @@
       }
     }
   ],
-  "lineage": [],
+  "lineage": [
+    {
+      "source": "mrn://asset/topic/sns@${ZONE}/e2e-order-events",
+      "target": "mrn://asset/queue/sqs@${ZONE}/e2e-order-events-sub",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/sns@${ZONE}/e2e-order-events",
+      "target": "mrn://asset/function/lambda@${ZONE}/e2e-order-handler",
+      "type": "FEEDS"
+    }
+  ],
   "run": {
     "assets_created": 3,
-    "lineage_created": 0
+    "lineage_created": 2
   }
 }

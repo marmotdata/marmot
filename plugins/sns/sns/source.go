@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/aws/aws-sdk-go-v2/service/sns/types"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -20,11 +21,11 @@ func Meta() pluginsdk.Meta {
 		MarmotVersion: ">=0.13.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "AWS SNS",
-		Description:   "Discover SNS topics from AWS accounts",
+		Description:   "Discover SNS topics from AWS accounts, with lineage to the SQS queues and Lambda functions subscribed to them",
 		Icon:          "sns",
 		Category:      "messaging",
 		Status:        "experimental",
-		Features:      []string{"Assets"},
+		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -39,6 +40,10 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 	*pluginsdk.AWSConfig `json:",inline"`
 	pluginsdk.Federation `json:",inline"`
+
+	DiscoverSubscriptions bool `json:"discover_subscriptions,omitempty" group:"Discovery" description:"Draw lineage from each topic to the SQS queues and Lambda functions subscribed to it" default:"true"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics tools may read. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -53,21 +58,53 @@ tags:
 
 type Source struct {
 	config *Config
-	client *sns.Client
+	client snsAPI
+	// newClient builds the SNS client; tests replace it with a fake.
+	newClient func(ctx context.Context, config *Config) (snsAPI, error)
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+var (
+	_ pluginsdk.Source  = (*Source)(nil)
+	_ pluginsdk.Toolset = (*Source)(nil)
+)
+
+// loadConfig decodes a config and sets every default, checking the raw config for the bools that default to true.
+func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
-
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
-
 	if config.AWSConfig == nil {
 		config.AWSConfig = &pluginsdk.AWSConfig{}
+	}
+	if _, set := rawConfig["discover_subscriptions"]; !set {
+		config.DiscoverSubscriptions = true
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
+}
+
+// clientFor builds the SNS client for a config.
+func (s *Source) clientFor(ctx context.Context, config *Config) (snsAPI, error) {
+	if s.newClient != nil {
+		return s.newClient(ctx, config)
+	}
+	awsCfg, err := config.NewAWSConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("creating AWS config: %w", err)
+	}
+	return sns.NewFromConfig(awsCfg), nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := loadConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 	if err := config.Federate(rawConfig); err != nil {
 		return nil, err
@@ -78,23 +115,29 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
+	config, err := loadConfig(pluginConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
+		return nil, err
 	}
 	s.config = config
 
-	awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
-	if err != nil {
-		return nil, fmt.Errorf("extracting AWS config: %w", err)
-	}
+	if s.newClient != nil {
+		if s.client, err = s.newClient(ctx, config); err != nil {
+			return nil, err
+		}
+	} else {
+		awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
+		if err != nil {
+			return nil, fmt.Errorf("extracting AWS config: %w", err)
+		}
 
-	awsCfg, err := awsConfig.NewAWSConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("creating AWS config: %w", err)
-	}
+		awsCfg, err := awsConfig.NewAWSConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("creating AWS config: %w", err)
+		}
 
-	s.client = sns.NewFromConfig(awsCfg)
+		s.client = sns.NewFromConfig(awsCfg)
+	}
 
 	topics, err := s.discoverTopics(ctx)
 	if err != nil {
@@ -102,6 +145,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	var assets []pluginsdk.Asset
+	var lineage []pluginsdk.LineageEdge
 	for _, topic := range topics {
 		asset, err := s.createTopicAsset(ctx, topic)
 		if err != nil {
@@ -109,11 +153,57 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			continue
 		}
 		assets = append(assets, asset)
+
+		if config.DiscoverSubscriptions {
+			// A run that sends a topic without its edges removes them, so a subscription list that cannot be read fails the run.
+			edges, err := s.subscriptionLineage(ctx, aws.ToString(topic.TopicArn), *asset.MRN)
+			if err != nil {
+				return nil, err
+			}
+			lineage = append(lineage, edges...)
+		}
 	}
 
 	return &pluginsdk.DiscoveryResult{
-		Assets: assets,
+		Assets:  assets,
+		Lineage: lineage,
 	}, nil
+}
+
+// subscriptionLineage draws a FEEDS edge from a topic to each SQS queue and Lambda function subscribed to it.
+func (s *Source) subscriptionLineage(ctx context.Context, topicArn, topicMRN string) ([]pluginsdk.LineageEdge, error) {
+	subs, err := listSubscriptions(ctx, s.client, topicArn, 0)
+	if err != nil {
+		return nil, err
+	}
+	var edges []pluginsdk.LineageEdge
+	seen := map[string]bool{}
+	for _, sub := range subs {
+		target, ok := endpointMRN(s.config.Zone, topicArn, aws.ToString(sub.Protocol), aws.ToString(sub.Endpoint))
+		if !ok || seen[target] {
+			continue
+		}
+		seen[target] = true
+		edges = append(edges, pluginsdk.LineageEdge{Source: topicMRN, Target: target, Type: "FEEDS"})
+	}
+	return edges, nil
+}
+
+// listSubscriptions reads a topic's subscriptions, stopping once it holds more than limit when limit is above zero.
+func listSubscriptions(ctx context.Context, c snsAPI, topicArn string, limit int) ([]types.Subscription, error) {
+	var subs []types.Subscription
+	paginator := sns.NewListSubscriptionsByTopicPaginator(c, &sns.ListSubscriptionsByTopicInput{TopicArn: aws.String(topicArn)})
+	for paginator.HasMorePages() {
+		out, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("listing the subscriptions of topic %s: %w", topicArn, err)
+		}
+		subs = append(subs, out.Subscriptions...)
+		if limit > 0 && len(subs) > limit {
+			break
+		}
+	}
+	return subs, nil
 }
 
 func (s *Source) discoverTopics(ctx context.Context) ([]types.Topic, error) {

@@ -480,7 +480,13 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it; Moto does not execute functions, list/get is enough"
+      "notes": "Moto server; credentials.endpoint points at it; Moto does not execute functions, list/get is enough; sqs, sns, kinesis and dynamodb catalogue the edge targets; tools and the trigger run through fixture/toolcall",
+      "needs_plugins": [
+        "sqs",
+        "sns",
+        "kinesis",
+        "dynamodb"
+      ]
     },
     "linear": {
       "group": "saas-files",
@@ -803,7 +809,11 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it"
+      "notes": "Moto server; credentials.endpoint points at it; sqs and lambda catalogue the subscription edge targets; the read tool runs through fixture/toolcall",
+      "needs_plugins": [
+        "sqs",
+        "lambda"
+      ]
     },
     "spline": {
       "group": "orchestration-bi",
@@ -836,7 +846,7 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it"
+      "notes": "Moto server; credentials.endpoint points at it; tools and the trigger run through fixture/toolcall, Moto has no StartMessageMoveTask so redrive_dlq is planned only"
     },
     "starrocks": {
       "group": "analytics",

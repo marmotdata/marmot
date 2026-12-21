@@ -606,7 +606,7 @@ export const plugins: Plugin[] = [
   {
     id: "lambda",
     name: "Lambda",
-    description: "Discover Lambda functions from AWS accounts",
+    description: "Discover Lambda functions from AWS accounts, with lineage from their event sources and to their destinations and dead letter queues",
     icon: "logos:aws-lambda",
     docId: "Plugins/Lambda",
   },
@@ -970,7 +970,7 @@ export const plugins: Plugin[] = [
   {
     id: "sns",
     name: "SNS",
-    description: "Discover SNS topics from AWS accounts",
+    description: "Discover SNS topics from AWS accounts, with lineage to the SQS queues and Lambda functions subscribed to them",
     icon: "logos:aws-sns",
     docId: "Plugins/SNS",
   },

@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package sqs seeds a Moto server with the queues in fixture/seed.py, runs the sqs plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that deleting a queue removes its asset.
+// Package sqs seeds a Moto server with the queues in fixture/seed.py, runs the sqs plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, exercises the tools and the trigger through fixture/toolcall, and checks that deleting a queue removes its asset.
 package sqs
 
 import (
@@ -85,6 +85,9 @@ func TestSQS(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	// Tools and the trigger, over the plugin protocol (tools_test.go). Messages and purges change no catalogued metadata.
+	testTools(t, endpoint)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))

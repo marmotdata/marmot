@@ -1,4 +1,4 @@
-# Seeds the Lambda fixture into the Moto server in this container: an IAM role, a VPC with two subnets and a security group, a layer, a fully configured Python function and a plain Node.js one. Moto stores the code but never runs it. Run inside the moto container as: python - < seed.py
+# Seeds the Lambda fixture into the Moto server in this container: an IAM role, a VPC with two subnets and a security group, a layer, a fully configured Python function and a plain Node.js one, and the event sources and destinations the functions' lineage comes from: an SQS queue, a Kinesis stream and a DynamoDB table's stream feeding them, an SNS topic for successes and an SQS queue for failures. Moto stores the code but never runs it. Run inside the moto container as: python - < seed.py
 import io
 import json
 import zipfile
@@ -9,6 +9,10 @@ kw = dict(endpoint_url="http://127.0.0.1:5000", region_name="us-east-1", aws_acc
 iam = boto3.client("iam", **kw)
 ec2 = boto3.client("ec2", **kw)
 lam = boto3.client("lambda", **kw)
+sqs = boto3.client("sqs", **kw)
+sns = boto3.client("sns", **kw)
+kinesis = boto3.client("kinesis", **kw)
+ddb = boto3.client("dynamodb", **kw)
 
 
 def code(name, body):
@@ -53,4 +57,34 @@ lam.create_function(
     Role=role,
     Handler="index.handler",
     Code={"ZipFile": code("index.js", "exports.handler = async () => 1;\n")},
+)
+
+
+def queue_arn(name):
+    url = sqs.create_queue(QueueName=name)["QueueUrl"]
+    return sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
+
+
+orders_in = queue_arn("e2e-orders-in")
+failures = queue_arn("e2e-enrich-failures")
+events = sns.create_topic(Name="e2e-order-events")["TopicArn"]
+kinesis.create_stream(StreamName="e2e-clicks", ShardCount=1)
+clicks = kinesis.describe_stream(StreamName="e2e-clicks")["StreamDescription"]["StreamARN"]
+table_stream = ddb.create_table(
+    TableName="e2e-orders-table",
+    KeySchema=[{"AttributeName": "id", "KeyType": "HASH"}],
+    AttributeDefinitions=[{"AttributeName": "id", "AttributeType": "S"}],
+    BillingMode="PAY_PER_REQUEST",
+    StreamSpecification={"StreamEnabled": True, "StreamViewType": "NEW_IMAGE"},
+)["TableDescription"]["LatestStreamArn"]
+
+lam.create_event_source_mapping(FunctionName="e2e-enrich-orders", EventSourceArn=orders_in, BatchSize=10)
+lam.create_event_source_mapping(
+    FunctionName="e2e-notify", EventSourceArn=clicks, StartingPosition="LATEST",
+    DestinationConfig={"OnFailure": {"Destination": failures}},
+)
+lam.create_event_source_mapping(FunctionName="e2e-notify", EventSourceArn=table_stream, StartingPosition="LATEST")
+lam.put_function_event_invoke_config(
+    FunctionName="e2e-enrich-orders",
+    DestinationConfig={"OnSuccess": {"Destination": events}, "OnFailure": {"Destination": failures}},
 )

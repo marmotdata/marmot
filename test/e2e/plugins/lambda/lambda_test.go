@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package lambda seeds a Moto server with the functions in fixture/seed.py, runs the lambda plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that deleting a function removes its asset.
+// Package lambda seeds a Moto server with the functions in fixture/seed.py, runs the lambda plugin through Marmot as a pipeline run and checks what lands against expected.json, catalogues the queues, topic, stream and table the functions use with sqs, sns, kinesis and dynamodb pipelines in the same zone first so the lineage resolves, then checks a second run changes nothing, exercises the tools and the trigger through fixture/toolcall, and checks that deleting a function removes its asset and edges.
 package lambda
 
 import (
@@ -49,9 +49,17 @@ func TestLambda(t *testing.T) {
 
 	zone := harness.UniqueName("e2e-lambda")
 	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone, "LATEST": "$LATEST"})
+	creds := map[string]any{"id": "e2e", "secret": "e2e", "region": "us-east-1", "endpoint": endpoint}
+
+	// The queues, topic, stream and table the functions read and write come from their own plugins in the same zone, so the edges to them resolve.
+	for _, plugin := range []string{"sqs", "sns", "kinesis", "dynamodb"} {
+		other := c.CreatePipeline(t, harness.UniqueName("e2e-lambda-"+plugin), plugin, map[string]any{"credentials": creds, "zone": zone})
+		t.Cleanup(func() { c.DeletePipeline(t, other.ID) })
+		harness.RequireSucceeded(t, c.RunPipeline(t, other.ID, 3*time.Minute))
+	}
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-lambda"), "lambda", map[string]any{
-		"credentials":      map[string]any{"id": "e2e", "secret": "e2e", "region": "us-east-1", "endpoint": endpoint},
+		"credentials":      creds,
 		"tags":             []string{"e2e"},
 		"tags_to_metadata": true,
 		"zone":             zone,
@@ -84,6 +92,9 @@ func TestLambda(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	// Tools and the trigger, over the plugin protocol (tools_test.go). Reserved concurrency is not catalogued metadata.
+	testTools(t, endpoint)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
