@@ -3,10 +3,12 @@ package cmd
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -131,23 +133,43 @@ func configDir() (string, error) {
 	return filepath.Join(base, "marmot"), nil
 }
 
-// loadPlugins downloads core plugins that this build's manifest pins
-// but the cache does not hold yet, then registers plugins: locally
-// installed ones first, so they shadow the pinned cached core plugins.
-// Commands that run plugins, like ingest, call this before doing their
-// work; the server has its own startup equivalent driven by its config
-// file.
-func loadPlugins() {
+// loadPlugins registers the plugins a pipeline needs: every locally installed plugin, then the core plugins among sources, each downloaded first when the cache does not hold it. With MARMOT_PLUGINS_AUTOINSTALL=false nothing is downloaded, and a core plugin that is neither local nor cached is an error that says so. The server has its own equivalent, driven by the plugins its pipelines use.
+func loadPlugins(ctx context.Context, opts install.Options, sources []string) error {
 	plugin.SetHostVersion(Version)
-	opts := install.Options{Registry: os.Getenv("MARMOT_PLUGINS_REGISTRY")}
-	if os.Getenv("MARMOT_PLUGINS_AUTOINSTALL") != "false" {
-		if err := install.EnsureCore(context.Background(), opts); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to install core plugins: %v\n", err)
+	names := corePluginsAmong(sources)
+	var errs []error
+	for _, name := range names {
+		if install.HasLocalOverride(name) {
+			continue
+		}
+		if _, err := install.EnsurePlugin(ctx, opts, name); err != nil {
+			errs = append(errs, fmt.Errorf("installing plugin %s: %w", name, err))
 		}
 	}
-	if err := install.LoadPlugins(opts); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to load external plugins: %v\n", err)
+	if err := install.LoadPlugins(opts, names); err != nil {
+		errs = append(errs, fmt.Errorf("loading plugins: %w", err))
 	}
+	return errors.Join(errs...)
+}
+
+// pluginInstallOptions reads where the CLI installs plugins from, and whether it may download them, from the environment.
+func pluginInstallOptions() install.Options {
+	return install.Options{
+		Registry: os.Getenv("MARMOT_PLUGINS_REGISTRY"),
+		Offline:  os.Getenv("MARMOT_PLUGINS_AUTOINSTALL") == "false",
+	}
+}
+
+// corePluginsAmong returns the core plugin IDs among a pipeline's sources, once each and in order. Community plugins are installed by the version the server approved, not here.
+func corePluginsAmong(sources []string) []string {
+	var names []string
+	for _, source := range sources {
+		if plugin.IsCommunityID(source) || slices.Contains(names, source) {
+			continue
+		}
+		names = append(names, source)
+	}
+	return names
 }
 
 // Execute runs the CLI; pass its error to ExitCode for the process exit code.

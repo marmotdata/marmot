@@ -77,9 +77,9 @@ The CLI stops with an error if a referenced variable is not set, rather than con
 
 Discovery runs wherever the CLI runs, not on the Marmot server. The CLI connects to your data sources directly and pushes the discovered assets to the Marmot API. This means the machine running `marmot ingest` needs network access to the data sources, while the Marmot server does not: it only receives the results.
 
-On the first ingest, the CLI downloads the core plugins from `ghcr.io/marmotdata/plugins` and caches them under `~/.marmot/plugins/cache`. Later runs load them straight from the cache. Two environment variables control this:
+The CLI downloads only the plugins your config names, from `ghcr.io/marmotdata/plugins`, and caches them under `~/.marmot/plugins/cache`. Later runs load them straight from the cache. Plugins in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) always load first. Two environment variables control this:
 
-- `MARMOT_PLUGINS_AUTOINSTALL=false` disables the download, for example on air-gapped runners with pre-installed plugins
+- `MARMOT_PLUGINS_AUTOINSTALL=false` disables the download, for example on air-gapped runners with pre-installed plugins. A plugin that is neither in the plugins directory nor in the cache then stops the run with an error
 - `MARMOT_PLUGINS_REGISTRY` installs from a registry mirror instead of GHCR
 
 ## Serving queries

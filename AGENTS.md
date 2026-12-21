@@ -40,8 +40,8 @@ A plugin change also needs `make verify-plugin P=<name>`. `make -k verify` shows
 - Generated, never edited by hand: `docs/` (swagger), `sdk/go/internal/gen`, `sdk/python/src/marmot/generated`,
   `sdk/ts/src/_gen`, `web/marmot/src/lib/paraglide`.
 - Database tests use `pgtest.TempDB(t)`: a fresh database with every migration applied, dropped afterwards.
-- `marmot ingest` on a fresh home directory downloads every core plugin first; tests set
-  `MARMOT_PLUGINS_AUTOINSTALL=false`.
+- `marmot ingest` downloads only the core plugins its config names; the server downloads only those its pipelines
+  use, or `plugins.preinstall`. Tests set `MARMOT_PLUGINS_AUTOINSTALL=false`, which never downloads.
 - `test/e2e` is its own module behind the `e2e` build tag, so `make verify` never runs it.
 - A change under `charts/` needs a `Chart.yaml` version bump; CI checks the increment. `make chart-lint` fails
   in a git worktree, so run `ct lint --all` there; in a new worktree also run `pnpm install` in `web/marmot`.

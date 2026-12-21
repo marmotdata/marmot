@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -45,7 +46,12 @@ type Options struct {
 	PlainHTTP bool
 	// Pins overrides this release's pin for some plugins, with a version an admin or the auto-update policy moved them to. Nil means every plugin runs the release's pin.
 	Pins PinSource
+	// Offline never downloads: a plugin installs only when its binary is already cached, and otherwise fails with ErrNotCached. It is what plugins.autoinstall: false means.
+	Offline bool
 }
+
+// ErrNotCached means a plugin had to be downloaded but downloads are turned off.
+var ErrNotCached = errors.New("automatic plugin installs are turned off (plugins.autoinstall: false), so a plugin installs only from the plugins directory or the cache")
 
 // PinSource supplies the version a plugin should run at in place of this release's pin.
 type PinSource interface {
@@ -101,26 +107,21 @@ func safeFileName(id string) string {
 	return plugin.FileNameForID(id)
 }
 
-// EnsureCore installs every core plugin that is not already cached or
-// shadowed by a locally installed plugin. Failures are logged per
-// plugin and returned aggregated, so an unreachable registry does not
-// have to prevent startup.
+// EnsureCore installs every core plugin this release pins that is not already cached or shadowed by a locally installed plugin.
 func EnsureCore(ctx context.Context, opts Options) error {
-	manifest, err := CoreManifest()
-	if err != nil {
-		return err
-	}
+	return Ensure(ctx, opts, CoreNames())
+}
 
+// Ensure installs each named core plugin that is not already cached or shadowed by a locally installed plugin. Failures are logged per plugin and returned aggregated, so an unreachable registry does not stop the rest.
+func Ensure(ctx context.Context, opts Options, names []string) error {
 	var errs []string
-	for name := range manifest.Plugins {
-		pin, _ := opts.pin(manifest, name)
+	for _, name := range names {
 		if HasLocalOverride(name) {
 			log.Debug().Str("plugin", name).Msg("Local plugin overrides core plugin, skipping install")
 			continue
 		}
-
 		if _, err := EnsurePlugin(ctx, opts, name); err != nil {
-			log.Warn().Err(err).Str("plugin", name).Str("version", pin.Version).Msg("Failed to install core plugin")
+			log.Warn().Err(err).Str("plugin", name).Msg("Failed to install core plugin")
 			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
 		}
 	}
@@ -159,6 +160,9 @@ func EnsureVersion(ctx context.Context, opts Options, name string, pin ManifestP
 	dest := CachedPath(opts.cacheDir(), registry, name, pin.Version)
 	if _, err := os.Stat(dest); err == nil {
 		return dest, nil
+	}
+	if opts.Offline {
+		return "", fmt.Errorf("plugin %s %s is not installed: %w", name, pin.Version, ErrNotCached)
 	}
 
 	if err := Install(ctx, opts, registry, name, pin.Version, pin.Digest, dest); err != nil {

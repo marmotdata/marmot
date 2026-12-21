@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -271,9 +272,6 @@ var ingestCmd = &cobra.Command{
 	Use:     "ingest",
 	Aliases: []string{"plugin"},
 	Short:   "Ingest data from sources into Marmot",
-	PreRun: func(cmd *cobra.Command, args []string) {
-		loadPlugins()
-	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runIngestion(cmd.Context())
 	},
@@ -438,6 +436,11 @@ func runIngestion(ctx context.Context) error {
 		return runDestroy(ctx, config, client)
 	}
 
+	// Only the plugins this pipeline names are downloaded, not every core plugin.
+	if err := loadPlugins(ctx, pluginInstallOptions(), sourceNames(config)); err != nil {
+		return err
+	}
+
 	var served []pluginserve.LocalSource
 	var marmotURL *url.URL
 	var settings *serveSettings
@@ -472,6 +475,18 @@ func runIngestion(ctx context.Context) error {
 		return serveQueries(ctx, marmotURL, served, settings)
 	}
 	return nil
+}
+
+// sourceNames returns the plugin ID of every source in a pipeline config, in order.
+func sourceNames(config plugin.Config) []string {
+	var names []string
+	for _, run := range config.Runs {
+		for name := range run {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) error {

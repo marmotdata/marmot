@@ -17,14 +17,15 @@ import (
 const pluginBinaryPrefix = "marmot-plugin-"
 
 // LoadPlugins registers locally installed plugin binaries, then the
-// pinned version of each core plugin found in the cache: the release's
-// pin, or the override opts.Pins gives for it.
-// Locally installed plugins load first, so they shadow cached ones.
+// pinned version of each named core plugin found in the cache: the
+// release's pin, or the override opts.Pins gives for it. Every local
+// plugin loads, whether named or not, and loads first, so it shadows a
+// cached one.
 //
 // Cached versions other than the pin are ignored: several Marmot
 // binaries with different embedded manifests can share one cache and
 // each still loads exactly the versions it pins.
-func LoadPlugins(opts Options) error {
+func LoadPlugins(opts Options, names []string) error {
 	if err := loadLocalPlugins(plugin.PluginsDir()); err != nil {
 		return err
 	}
@@ -34,7 +35,7 @@ func LoadPlugins(opts Options) error {
 		return err
 	}
 
-	for _, path := range pinnedPaths(opts, manifest) {
+	for _, path := range pinnedPaths(opts, manifest, names) {
 		plugin.LoadBinary(path)
 	}
 	return nil
@@ -72,10 +73,13 @@ func loadLocalPlugins(dir string) error {
 // override is not cached, for instance because the registry was down
 // at startup, the release's pin is used if it is cached: the plugin
 // keeps working and the override is retried once Marmot is running.
-func pinnedPaths(opts Options, manifest *Manifest) []string {
+func pinnedPaths(opts Options, manifest *Manifest, names []string) []string {
 	var paths []string
-	for name := range manifest.Plugins {
-		pin, _ := opts.pin(manifest, name)
+	for _, name := range names {
+		pin, ok := opts.pin(manifest, name)
+		if !ok {
+			continue
+		}
 		path := CachedPath(opts.cacheDir(), opts.registry(manifest), name, pin.Version)
 		if !isExecutable(path) {
 			base := manifest.Plugins[name]

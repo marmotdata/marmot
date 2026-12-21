@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sort"
 )
 
 // coreManifestJSON pins the core plugin set for this Marmot release. It
@@ -45,4 +46,18 @@ func CoreManifest() (*Manifest, error) {
 		return nil, fmt.Errorf("embedded core plugin manifest has no registry")
 	}
 	return &m, nil
+}
+
+// CoreNames returns the IDs of every core plugin this release pins, sorted.
+func CoreNames() []string {
+	m, err := CoreManifest()
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(m.Plugins))
+	for name := range m.Plugins {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }

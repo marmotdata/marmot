@@ -26,7 +26,7 @@ func TestPinnedPathsReturnsCachedPinnedBinary(t *testing.T) {
 	pinned := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0")
 	writeFakeBinary(t, pinned)
 
-	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestPinnedPathsSkipsUncachedPlugins(t *testing.T) {
@@ -39,7 +39,7 @@ func TestPinnedPathsSkipsUncachedPlugins(t *testing.T) {
 	pinned := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0")
 	writeFakeBinary(t, pinned)
 
-	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestPinnedPathsIgnoresOtherCachedVersions(t *testing.T) {
@@ -52,7 +52,7 @@ func TestPinnedPathsIgnoresOtherCachedVersions(t *testing.T) {
 	pinned := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0")
 	writeFakeBinary(t, pinned)
 
-	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestPinnedPathsUsesRegistryOverride(t *testing.T) {
@@ -63,12 +63,12 @@ func TestPinnedPathsUsesRegistryOverride(t *testing.T) {
 	// exists; with an override in effect it must not be loaded.
 	writeFakeBinary(t, CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0"))
 
-	assert.Empty(t, pinnedPaths(opts, manifest))
+	assert.Empty(t, pinnedPaths(opts, manifest, manifestNames(manifest)))
 
 	pinned := CachedPath(opts.CacheDir, opts.Registry, "gcs", "1.2.0")
 	writeFakeBinary(t, pinned)
 
-	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{pinned}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestPinnedPathsSkipsNonExecutableFile(t *testing.T) {
@@ -79,7 +79,7 @@ func TestPinnedPathsSkipsNonExecutableFile(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(pinned), 0o755))
 	require.NoError(t, os.WriteFile(pinned, []byte("not executable"), 0o644))
 
-	assert.Empty(t, pinnedPaths(opts, manifest))
+	assert.Empty(t, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestLoadLocalPluginsMissingDirIsNotAnError(t *testing.T) {
@@ -98,7 +98,7 @@ func TestPinnedPathsSortsByPluginName(t *testing.T) {
 	writeFakeBinary(t, gcs)
 	writeFakeBinary(t, s3)
 
-	assert.Equal(t, []string{gcs, s3}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{gcs, s3}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 type staticPins map[string]ManifestPlugin
@@ -116,7 +116,7 @@ func TestPinnedPathsPrefersOverride(t *testing.T) {
 	override := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.3.0")
 	writeFakeBinary(t, override)
 
-	assert.Equal(t, []string{override}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{override}, pinnedPaths(opts, manifest, manifestNames(manifest)))
 }
 
 func TestPinnedPathsFallsBackToReleasePinWhenOverrideMissing(t *testing.T) {
@@ -126,5 +126,27 @@ func TestPinnedPathsFallsBackToReleasePinWhenOverrideMissing(t *testing.T) {
 	release := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0")
 	writeFakeBinary(t, release)
 
-	assert.Equal(t, []string{release}, pinnedPaths(opts, manifest))
+	assert.Equal(t, []string{release}, pinnedPaths(opts, manifest, manifestNames(manifest)))
+}
+
+func manifestNames(m *Manifest) []string {
+	names := make([]string, 0, len(m.Plugins))
+	for name := range m.Plugins {
+		names = append(names, name)
+	}
+	return names
+}
+
+func TestPinnedPathsLoadsOnlyNamedPlugins(t *testing.T) {
+	opts := Options{CacheDir: t.TempDir()}
+	manifest := testManifest(map[string]ManifestPlugin{
+		"gcs": {Version: "1.2.0"},
+		"s3":  {Version: "2.0.0"},
+	})
+	gcs := CachedPath(opts.CacheDir, manifest.Registry, "gcs", "1.2.0")
+	writeFakeBinary(t, gcs)
+	writeFakeBinary(t, CachedPath(opts.CacheDir, manifest.Registry, "s3", "2.0.0"))
+
+	assert.Equal(t, []string{gcs}, pinnedPaths(opts, manifest, []string{"gcs", "not-pinned"}))
+	assert.Empty(t, pinnedPaths(opts, manifest, nil))
 }

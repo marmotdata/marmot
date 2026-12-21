@@ -384,7 +384,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 				log.Warn().Err(err).Msg("Failed to install core plugins; continuing with what is available")
 			}
 		}
-		if err := install.LoadPlugins(installOpts); err != nil {
+		if err := install.LoadPlugins(installOpts, install.CoreNames()); err != nil {
 			log.Error().Err(err).Msg("Failed to load external plugins")
 		}
 		if pluginVersions != nil {
