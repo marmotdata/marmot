@@ -1,0 +1,224 @@
+{
+  "mappings": [
+    {
+      "name": "ten rows of Project tracker for the preview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/4583173393803140",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "columnIds": {
+            "equalTo": "1001,1002,1004,1005,1006"
+          },
+          "pageSize": {
+            "equalTo": "10"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": 4583173393803140,
+          "name": "Project tracker",
+          "version": 57,
+          "owner": "e2e-trap@private.example",
+          "ownerId": 77,
+          "totalRowCount": 2,
+          "columns": [
+            {
+              "id": 1001,
+              "index": 0,
+              "title": "Task Name",
+              "type": "TEXT_NUMBER",
+              "primary": true,
+              "validation": false,
+              "version": 0,
+              "width": 220
+            },
+            {
+              "id": 1002,
+              "index": 1,
+              "title": "Status",
+              "type": "PICKLIST",
+              "options": [
+                "Not started",
+                "In progress",
+                "Done"
+              ],
+              "validation": true,
+              "version": 0,
+              "width": 120,
+              "description": "Where the task is"
+            },
+            {
+              "id": 1003,
+              "index": 2,
+              "title": "Assigned To",
+              "type": "CONTACT_LIST",
+              "contactOptions": [
+                {
+                  "email": "e2e-trap@private.example",
+                  "name": "E2E-TRAP-CONTACT"
+                }
+              ],
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1004,
+              "index": 3,
+              "title": "Due",
+              "type": "DATE",
+              "validation": false,
+              "version": 0,
+              "width": 100
+            },
+            {
+              "id": 1005,
+              "index": 4,
+              "title": "Done",
+              "type": "CHECKBOX",
+              "symbol": "FLAG",
+              "validation": false,
+              "version": 0,
+              "width": 60
+            },
+            {
+              "id": 1006,
+              "index": 5,
+              "title": "Escalate to",
+              "type": "TEXT_NUMBER",
+              "formula": "=IF(Done@row, \"e2e-trap@private.example\", \"\")",
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1007,
+              "index": 6,
+              "title": "Created By",
+              "type": "CONTACT_LIST",
+              "systemColumnType": "CREATED_BY",
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1008,
+              "index": 7,
+              "title": "Watchers",
+              "type": "MULTI_CONTACT_LIST",
+              "hidden": true,
+              "validation": false,
+              "version": 2,
+              "width": 150
+            }
+          ],
+          "rows": [
+            {
+              "id": 2361756178769796,
+              "sheetId": 4583173393803140,
+              "rowNumber": 1,
+              "version": 57,
+              "accessLevel": "OWNER",
+              "expanded": true,
+              "locked": false,
+              "lockedForUser": false,
+              "createdAt": "2026-02-03T09:20:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "createdBy": {
+                "email": "e2e-trap@private.example",
+                "name": "E2E-TRAP-CONTACT"
+              },
+              "discussions": [
+                {
+                  "id": 99,
+                  "title": "E2E-TRAP-DISCUSSION",
+                  "comments": [
+                    {
+                      "text": "E2E-TRAP-DISCUSSION body",
+                      "createdBy": {
+                        "email": "e2e-trap@private.example"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "cells": [
+                {
+                  "columnId": 1001,
+                  "value": "Ship the runbook",
+                  "displayValue": "Ship the runbook"
+                },
+                {
+                  "columnId": 1002,
+                  "value": "In progress",
+                  "displayValue": "In progress"
+                },
+                {
+                  "columnId": 1003,
+                  "value": "e2e-trap@private.example",
+                  "displayValue": "E2E-TRAP-CONTACT"
+                },
+                {
+                  "columnId": 1005,
+                  "value": false
+                },
+                {
+                  "columnId": 1006,
+                  "value": "",
+                  "formula": "=IF(Done@row, \"e2e-trap@private.example\", \"\")"
+                }
+              ]
+            },
+            {
+              "id": 2361756178769797,
+              "rowNumber": 2,
+              "cells": [
+                {
+                  "columnId": 1001,
+                  "value": "Book the venue",
+                  "displayValue": "Book the venue"
+                },
+                {
+                  "columnId": 1002,
+                  "value": "Done",
+                  "displayValue": "Done"
+                },
+                {
+                  "columnId": 1004,
+                  "value": "2026-03-01",
+                  "displayValue": "03/01/26"
+                },
+                {
+                  "columnId": 1005,
+                  "value": true
+                },
+                {
+                  "columnId": 1008,
+                  "value": "e2e-trap@private.example",
+                  "displayValue": "E2E-TRAP-CONTACT"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

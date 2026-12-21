@@ -1335,6 +1335,18 @@
       ],
       "notes": "Stripe's official stateless mock answers prices, webhook endpoints, billing meters, balance and product reads and writes from its bundled fixtures; WireMock in front (tier C, from Stripe's OpenAPI spec3.json) adds the account (stripe-mock makes up a new account id per request), a second page of products, the meter removal and the break; plugin has api_base; set_product_active and get_balance_summary driven over the plugin protocol by fixture/toolcall"
     },
+    "smartsheet": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Smartsheet API 2.0 fake from its published OpenAPI reference; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; rows are mapped only for the update_cell and preview calls driven by fixture/toolcall, so discovery reading one fails the test",
+      "proxy": true
+    },
     "zendesk": {
       "group": "saas-files",
       "tier": "C",

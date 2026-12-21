@@ -1,0 +1,365 @@
+{
+  "plugin": "smartsheet",
+  "trace": [
+    "plugins/smartsheet/smartsheet/source.go: region absent so us, base https://api.smartsheet.com/2.0 with no base-URL setting, so the test reaches the fake through the stack's HTTPS proxy; client.go sends Authorization: Bearer e2e-smartsheet-token; include_reports and include_dashboards absent so true; enable_preview false; no workspaces filter; tags [e2e]",
+    "discover.go listWorkspaces: GET /2.0/workspaces?maxItems=1000 -> Operations with lastKey e2e-page-2, then GET with lastKey=e2e-page-2 -> Finance and no lastKey, so paging stops",
+    "discover.go walk: GET /workspaces/{id}/children?childrenResourceTypes=folders,sheets,reports,sights&maxItems=1000 for Operations (folder Projects, sheet Project tracker, report Weekly status, sight Ops dashboard) and, depth first, GET /folders/5412097683298180/children (sheet Budget lines), then Finance (sheet Invoices); items in walk order: Projects, Budget lines, Project tracker, Weekly status, Ops dashboard, Invoices",
+    "discover.go per sheet: GET /sheets/{id}/columns?includeAll=true&level=2 and GET /sheets/{id}/crosssheetreferences?includeAll=true; per report GET /reports/{id}/scope (no maxItems, no lastKey in the answer); per sight GET /sights/{id}; no call reads /rows, a bare /sheets/{id}, /discussions or /attachments, and the fixture maps none of them in fixture/mappings, so such a read hits the proxy's catch-all and fails RequireAllMatched",
+    "discover.go build: workspaces first (Operations, Finance), then items in walk order, 8 assets: 2 workspaces, 1 folder, 3 sheets, 1 report, 1 dashboard; description is never set",
+    "discover.go metadata: workspace workspace_id, access_level, url (safeLink keeps https smartsheet.com permalinks); folder folder_id, workspace_id, workspace, url, no parent_folder_id at the top level, no access_level or created_at; sheet/report/dashboard add their id key, folder_id and folder when in a folder, access_level, created_at from createdAt (RFC 3339 UTC), url; modifiedAt is not kept",
+    "discover.go sheet: column_count = number of columns read (8, 3, 2); source_sheets = sorted distinct cross-sheet reference sourceSheetId (Budget lines -> Project tracker)",
+    "discover.go columns: sheet order by index; column_name title, data_type type, is_nullable = not primary, description when set, is_pii for CONTACT_LIST, MULTI_CONTACT_LIST and CREATED_BY/MODIFIED_BY system columns, column_id, primary, system_column_type, has_formula when the column has a formula (its text dropped), options only for PICKLIST and MULTI_PICKLIST, hidden and locked only when true; contactOptions, width, version, validation and autoNumberFormat are dropped",
+    "discover.go report: source_sheets from scope assetType sheet, sorted; source_workspaces from assetType workspace (Finance); no edge from a workspace scope",
+    "discover.go dashboard: widget_count 4; referenced_sheets from contents.sheetId (CHART -> tracker, METRIC -> budget) and referenced_reports from shortcutData[].hyperlink.reportId; series, cellData and htmlContent are not decoded, so E2E-TRAP-SERIES, E2E-TRAP-CELL, E2E-TRAP-HTML and the trap address never reach an asset",
+    "discover.go lineage: CONTAINS from the folder or else the workspace for each item (6), DEPENDS_ON from each source sheet to the report (2) and from Project tracker to Budget lines (1), REFERENCES from the dashboard to two sheets and the report (3), only between catalogued MRNs; lineage_created 12"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/smartsheet@${ZONE}/7116448184199044",
+      "type": "Workspace",
+      "name": "Operations",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "7116448184199044",
+        "access_level": "OWNER",
+        "url": "https://app.smartsheet.com/workspaces/e2e7116448184199044"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workspace/smartsheet@${ZONE}/2252825283905412",
+      "type": "Workspace",
+      "name": "Finance",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "2252825283905412",
+        "access_level": "ADMIN",
+        "url": "https://app.smartsheet.com/workspaces/e2e2252825283905412"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/smartsheet@${ZONE}/5412097683298180",
+      "type": "Folder",
+      "name": "Projects",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "5412097683298180",
+        "workspace_id": "7116448184199044",
+        "workspace": "Operations",
+        "url": "https://app.smartsheet.com/folders/e2e5412097683298180"
+      }
+    },
+    {
+      "mrn": "mrn://asset/sheet/smartsheet@${ZONE}/4583173393803140",
+      "type": "Sheet",
+      "name": "Project tracker",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sheet_id": "4583173393803140",
+        "workspace_id": "7116448184199044",
+        "workspace": "Operations",
+        "access_level": "OWNER",
+        "created_at": "2026-02-03T09:15:00Z",
+        "url": "https://app.smartsheet.com/sheets/e2e4583173393803140",
+        "column_count": 8
+      },
+      "columns": [
+        {
+          "column_name": "Task Name",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": false,
+          "column_id": "1001",
+          "primary": true
+        },
+        {
+          "column_name": "Status",
+          "data_type": "PICKLIST",
+          "is_nullable": true,
+          "description": "Where the task is",
+          "column_id": "1002",
+          "options": [
+            "Not started",
+            "In progress",
+            "Done"
+          ]
+        },
+        {
+          "column_name": "Assigned To",
+          "data_type": "CONTACT_LIST",
+          "is_nullable": true,
+          "is_pii": true,
+          "column_id": "1003"
+        },
+        {
+          "column_name": "Due",
+          "data_type": "DATE",
+          "is_nullable": true,
+          "column_id": "1004"
+        },
+        {
+          "column_name": "Done",
+          "data_type": "CHECKBOX",
+          "is_nullable": true,
+          "column_id": "1005"
+        },
+        {
+          "column_name": "Escalate to",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": true,
+          "column_id": "1006",
+          "has_formula": true
+        },
+        {
+          "column_name": "Created By",
+          "data_type": "CONTACT_LIST",
+          "is_nullable": true,
+          "is_pii": true,
+          "column_id": "1007",
+          "system_column_type": "CREATED_BY"
+        },
+        {
+          "column_name": "Watchers",
+          "data_type": "MULTI_CONTACT_LIST",
+          "is_nullable": true,
+          "is_pii": true,
+          "column_id": "1008",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/report/smartsheet@${ZONE}/1234567890123456",
+      "type": "Report",
+      "name": "Weekly status",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": "1234567890123456",
+        "workspace_id": "7116448184199044",
+        "workspace": "Operations",
+        "access_level": "OWNER",
+        "created_at": "2026-02-03T09:15:00Z",
+        "url": "https://app.smartsheet.com/reports/e2e1234567890123456",
+        "source_sheets": [
+          "4583173393803140",
+          "6141831453927300"
+        ],
+        "source_workspaces": [
+          "2252825283905412"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/smartsheet@${ZONE}/3456789012345678",
+      "type": "Dashboard",
+      "name": "Ops dashboard",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": "3456789012345678",
+        "workspace_id": "7116448184199044",
+        "workspace": "Operations",
+        "access_level": "VIEWER",
+        "created_at": "2026-02-03T09:15:00Z",
+        "url": "https://app.smartsheet.com/dashboards/e2e3456789012345678",
+        "widget_count": 4,
+        "referenced_sheets": [
+          "4583173393803140",
+          "6141831453927300"
+        ],
+        "referenced_reports": [
+          "1234567890123456"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/sheet/smartsheet@${ZONE}/6141831453927300",
+      "type": "Sheet",
+      "name": "Budget lines",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sheet_id": "6141831453927300",
+        "workspace_id": "7116448184199044",
+        "workspace": "Operations",
+        "folder_id": "5412097683298180",
+        "folder": "Projects",
+        "access_level": "EDITOR",
+        "created_at": "2026-03-10T12:00:00Z",
+        "url": "https://app.smartsheet.com/sheets/e2e6141831453927300",
+        "column_count": 3,
+        "source_sheets": [
+          "4583173393803140"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Line",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": false,
+          "column_id": "2001",
+          "primary": true
+        },
+        {
+          "column_name": "Amount",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": true,
+          "column_id": "2002",
+          "locked": true
+        },
+        {
+          "column_name": "Region",
+          "data_type": "MULTI_PICKLIST",
+          "is_nullable": true,
+          "column_id": "2003",
+          "options": [
+            "EMEA",
+            "AMER",
+            "APAC"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/sheet/smartsheet@${ZONE}/8263362929485700",
+      "type": "Sheet",
+      "name": "Invoices",
+      "providers": [
+        "Smartsheet"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sheet_id": "8263362929485700",
+        "workspace_id": "2252825283905412",
+        "workspace": "Finance",
+        "access_level": "ADMIN",
+        "created_at": "2025-11-01T08:30:00Z",
+        "url": "https://app.smartsheet.com/sheets/e2e8263362929485700",
+        "column_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "Invoice",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": false,
+          "column_id": "3001",
+          "primary": true
+        },
+        {
+          "column_name": "Row ID",
+          "data_type": "TEXT_NUMBER",
+          "is_nullable": true,
+          "column_id": "3002",
+          "system_column_type": "AUTO_NUMBER"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/smartsheet@${ZONE}/7116448184199044",
+      "target": "mrn://asset/folder/smartsheet@${ZONE}/5412097683298180",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/smartsheet@${ZONE}/7116448184199044",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/4583173393803140",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/smartsheet@${ZONE}/7116448184199044",
+      "target": "mrn://asset/report/smartsheet@${ZONE}/1234567890123456",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/sheet/smartsheet@${ZONE}/4583173393803140",
+      "target": "mrn://asset/report/smartsheet@${ZONE}/1234567890123456",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/sheet/smartsheet@${ZONE}/6141831453927300",
+      "target": "mrn://asset/report/smartsheet@${ZONE}/1234567890123456",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workspace/smartsheet@${ZONE}/7116448184199044",
+      "target": "mrn://asset/dashboard/smartsheet@${ZONE}/3456789012345678",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/smartsheet@${ZONE}/3456789012345678",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/4583173393803140",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/dashboard/smartsheet@${ZONE}/3456789012345678",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/6141831453927300",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/dashboard/smartsheet@${ZONE}/3456789012345678",
+      "target": "mrn://asset/report/smartsheet@${ZONE}/1234567890123456",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/folder/smartsheet@${ZONE}/5412097683298180",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/6141831453927300",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/sheet/smartsheet@${ZONE}/4583173393803140",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/6141831453927300",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workspace/smartsheet@${ZONE}/2252825283905412",
+      "target": "mrn://asset/sheet/smartsheet@${ZONE}/8263362929485700",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 12
+  }
+}

@@ -1,0 +1,738 @@
+{
+  "mappings": [
+    {
+      "name": "workspaces page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "lastKey": "e2e-page-2",
+          "data": [
+            {
+              "id": 7116448184199044,
+              "name": "Operations",
+              "accessLevel": "OWNER",
+              "permalink": "https://app.smartsheet.com/workspaces/e2e7116448184199044"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "workspaces page 2",
+      "priority": 4,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "maxItems": {
+            "equalTo": "1000"
+          },
+          "lastKey": {
+            "equalTo": "e2e-page-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 2252825283905412,
+              "name": "Finance",
+              "accessLevel": "ADMIN",
+              "permalink": "https://app.smartsheet.com/workspaces/e2e2252825283905412"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "children of Operations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces/7116448184199044/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "childrenResourceTypes": {
+            "equalTo": "folders,sheets,reports,sights"
+          },
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 5412097683298180,
+              "name": "Projects",
+              "resourceType": "folder",
+              "permalink": "https://app.smartsheet.com/folders/e2e5412097683298180",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z"
+            },
+            {
+              "id": 4583173393803140,
+              "name": "Project tracker",
+              "resourceType": "sheet",
+              "permalink": "https://app.smartsheet.com/sheets/e2e4583173393803140",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "OWNER"
+            },
+            {
+              "id": 1234567890123456,
+              "name": "Weekly status",
+              "resourceType": "report",
+              "permalink": "https://app.smartsheet.com/reports/e2e1234567890123456",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "OWNER"
+            },
+            {
+              "id": 3456789012345678,
+              "name": "Ops dashboard",
+              "resourceType": "sight",
+              "permalink": "https://app.smartsheet.com/dashboards/e2e3456789012345678",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "VIEWER"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "children of Projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/folders/5412097683298180/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "childrenResourceTypes": {
+            "equalTo": "folders,sheets,reports,sights"
+          },
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 6141831453927300,
+              "name": "Budget lines",
+              "resourceType": "sheet",
+              "permalink": "https://app.smartsheet.com/sheets/e2e6141831453927300",
+              "createdAt": "2026-03-10T12:00:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "EDITOR"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "children of Finance",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces/2252825283905412/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "childrenResourceTypes": {
+            "equalTo": "folders,sheets,reports,sights"
+          },
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 8263362929485700,
+              "name": "Invoices",
+              "resourceType": "sheet",
+              "permalink": "https://app.smartsheet.com/sheets/e2e8263362929485700",
+              "createdAt": "2025-11-01T08:30:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "ADMIN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "columns of Project tracker",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/4583173393803140/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          },
+          "level": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 8,
+          "totalPages": 1,
+          "totalCount": 8,
+          "data": [
+            {
+              "id": 1001,
+              "index": 0,
+              "title": "Task Name",
+              "type": "TEXT_NUMBER",
+              "primary": true,
+              "validation": false,
+              "version": 0,
+              "width": 220
+            },
+            {
+              "id": 1002,
+              "index": 1,
+              "title": "Status",
+              "type": "PICKLIST",
+              "options": [
+                "Not started",
+                "In progress",
+                "Done"
+              ],
+              "validation": true,
+              "version": 0,
+              "width": 120,
+              "description": "Where the task is"
+            },
+            {
+              "id": 1003,
+              "index": 2,
+              "title": "Assigned To",
+              "type": "CONTACT_LIST",
+              "contactOptions": [
+                {
+                  "email": "e2e-trap@private.example",
+                  "name": "E2E-TRAP-CONTACT"
+                }
+              ],
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1004,
+              "index": 3,
+              "title": "Due",
+              "type": "DATE",
+              "validation": false,
+              "version": 0,
+              "width": 100
+            },
+            {
+              "id": 1005,
+              "index": 4,
+              "title": "Done",
+              "type": "CHECKBOX",
+              "symbol": "FLAG",
+              "validation": false,
+              "version": 0,
+              "width": 60
+            },
+            {
+              "id": 1006,
+              "index": 5,
+              "title": "Escalate to",
+              "type": "TEXT_NUMBER",
+              "formula": "=IF(Done@row, \"e2e-trap@private.example\", \"\")",
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1007,
+              "index": 6,
+              "title": "Created By",
+              "type": "CONTACT_LIST",
+              "systemColumnType": "CREATED_BY",
+              "validation": false,
+              "version": 0,
+              "width": 150
+            },
+            {
+              "id": 1008,
+              "index": 7,
+              "title": "Watchers",
+              "type": "MULTI_CONTACT_LIST",
+              "hidden": true,
+              "validation": false,
+              "version": 2,
+              "width": 150
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "columns of Budget lines",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/6141831453927300/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          },
+          "level": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 3,
+          "totalPages": 1,
+          "totalCount": 3,
+          "data": [
+            {
+              "id": 2001,
+              "index": 0,
+              "title": "Line",
+              "type": "TEXT_NUMBER",
+              "primary": true,
+              "validation": false,
+              "version": 0,
+              "width": 200
+            },
+            {
+              "id": 2002,
+              "index": 1,
+              "title": "Amount",
+              "type": "TEXT_NUMBER",
+              "locked": true,
+              "lockedForUser": false,
+              "validation": false,
+              "version": 0,
+              "width": 100
+            },
+            {
+              "id": 2003,
+              "index": 2,
+              "title": "Region",
+              "type": "MULTI_PICKLIST",
+              "options": [
+                "EMEA",
+                "AMER",
+                "APAC"
+              ],
+              "validation": false,
+              "version": 2,
+              "width": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "columns of Invoices",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/8263362929485700/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          },
+          "level": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 2,
+          "totalPages": 1,
+          "totalCount": 2,
+          "data": [
+            {
+              "id": 3001,
+              "index": 0,
+              "title": "Invoice",
+              "type": "TEXT_NUMBER",
+              "primary": true,
+              "validation": false,
+              "version": 0,
+              "width": 200
+            },
+            {
+              "id": 3002,
+              "index": 1,
+              "title": "Row ID",
+              "type": "TEXT_NUMBER",
+              "systemColumnType": "AUTO_NUMBER",
+              "autoNumberFormat": {
+                "prefix": "INV-",
+                "fill": "0000"
+              },
+              "validation": false,
+              "version": 0,
+              "width": 80
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cross-sheet references of Project tracker",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/4583173393803140/crosssheetreferences",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 100,
+          "totalPages": 1,
+          "totalCount": 0,
+          "data": []
+        }
+      }
+    },
+    {
+      "name": "cross-sheet references of Budget lines",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/6141831453927300/crosssheetreferences",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 100,
+          "totalPages": 1,
+          "totalCount": 1,
+          "data": [
+            {
+              "id": 11,
+              "name": "Tracker status",
+              "sourceSheetId": 4583173393803140,
+              "startColumnId": 1001,
+              "endColumnId": 1002,
+              "status": "OK"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cross-sheet references of Invoices",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/8263362929485700/crosssheetreferences",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "includeAll": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pageNumber": 1,
+          "pageSize": 100,
+          "totalPages": 1,
+          "totalCount": 0,
+          "data": []
+        }
+      }
+    },
+    {
+      "name": "scope of Weekly status",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/reports/1234567890123456/scope",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "assetType": "sheet",
+              "assetId": 4583173393803140
+            },
+            {
+              "assetType": "sheet",
+              "assetId": 6141831453927300
+            },
+            {
+              "assetType": "workspace",
+              "assetId": 2252825283905412
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dashboard Ops dashboard",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sights/3456789012345678",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": 3456789012345678,
+          "name": "Ops dashboard",
+          "accessLevel": "VIEWER",
+          "columnCount": 4,
+          "permalink": "https://app.smartsheet.com/dashboards/e2e",
+          "widgets": [
+            {
+              "id": 1,
+              "type": "CHART",
+              "title": "Burn-down",
+              "contents": {
+                "type": "CHART",
+                "sheetId": 4583173393803140,
+                "series": [
+                  {
+                    "title": "E2E-TRAP-SERIES",
+                    "seriesType": "LINE"
+                  }
+                ]
+              }
+            },
+            {
+              "id": 2,
+              "type": "METRIC",
+              "title": "Budget",
+              "contents": {
+                "type": "METRIC",
+                "sheetId": 6141831453927300,
+                "cellData": [
+                  {
+                    "label": "Total",
+                    "cell": {
+                      "columnId": 2002,
+                      "value": "E2E-TRAP-CELL",
+                      "displayValue": "E2E-TRAP-CELL"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "type": "SHORTCUTLIST",
+              "contents": {
+                "type": "SHORTCUTLIST",
+                "shortcutData": [
+                  {
+                    "label": "Weekly status",
+                    "hyperlink": {
+                      "interactionType": "SMARTSHEET_ITEM",
+                      "reportId": 1234567890123456,
+                      "url": "https://app.smartsheet.com/reports/e2e"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 4,
+              "type": "RICHTEXT",
+              "contents": {
+                "type": "RICHTEXT",
+                "htmlContent": "<p>E2E-TRAP-HTML e2e-trap@private.example</p>"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

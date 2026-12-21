@@ -856,6 +856,13 @@ export const plugins: Plugin[] = [
     icon: "logos:slack-icon",
   },
   {
+    id: "smartsheet",
+    name: "Smartsheet",
+    description:
+      "Discover Smartsheet workspaces, folders, sheets with their columns, reports and dashboards, with lineage from report sources and cross-sheet references",
+    icon: "simple-icons:smartsheet",
+  },
+  {
     id: "snowflake",
     name: "Snowflake",
     description: "Discover databases, tables, views, pipelines and warehouses from Snowflake, with lineage from its access history",

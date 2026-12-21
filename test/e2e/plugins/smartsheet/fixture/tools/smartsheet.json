@@ -1,0 +1,127 @@
+{
+  "mappings": [
+    {
+      "name": "row of Project tracker",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/4583173393803140/rows/2361756178769796",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": 2361756178769796,
+          "sheetId": 4583173393803140,
+          "rowNumber": 1,
+          "version": 57,
+          "accessLevel": "OWNER",
+          "expanded": true,
+          "locked": false,
+          "lockedForUser": false,
+          "createdAt": "2026-02-03T09:20:00Z",
+          "modifiedAt": "2026-12-20T17:42:11Z",
+          "createdBy": {
+            "email": "e2e-trap@private.example",
+            "name": "E2E-TRAP-CONTACT"
+          },
+          "discussions": [
+            {
+              "id": 99,
+              "title": "E2E-TRAP-DISCUSSION",
+              "comments": [
+                {
+                  "text": "E2E-TRAP-DISCUSSION body",
+                  "createdBy": {
+                    "email": "e2e-trap@private.example"
+                  }
+                }
+              ]
+            }
+          ],
+          "cells": [
+            {
+              "columnId": 1001,
+              "value": "Ship the runbook",
+              "displayValue": "Ship the runbook"
+            },
+            {
+              "columnId": 1002,
+              "value": "In progress",
+              "displayValue": "In progress"
+            },
+            {
+              "columnId": 1003,
+              "value": "e2e-trap@private.example",
+              "displayValue": "E2E-TRAP-CONTACT"
+            },
+            {
+              "columnId": 1005,
+              "value": false
+            },
+            {
+              "columnId": 1006,
+              "value": "",
+              "formula": "=IF(Done@row, \"e2e-trap@private.example\", \"\")"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "update the Status cell",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/sheets/4583173393803140/rows",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": "[{\"id\": 2361756178769796, \"cells\": [{\"columnId\": 1002, \"value\": \"Done\", \"strict\": false}]}]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "message": "SUCCESS",
+          "resultCode": 0,
+          "version": 58,
+          "result": [
+            {
+              "id": 2361756178769796,
+              "rowNumber": 1,
+              "cells": [
+                {
+                  "columnId": 1002,
+                  "value": "Done",
+                  "displayValue": "Done"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

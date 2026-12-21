@@ -1,0 +1,37 @@
+{
+  "mappings": [
+    {
+      "name": "children of Finance after Invoices is deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces/2252825283905412/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "childrenResourceTypes": {
+            "equalTo": "folders,sheets,reports,sights"
+          },
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": []
+        }
+      }
+    }
+  ]
+}

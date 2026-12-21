@@ -1,0 +1,73 @@
+{
+  "mappings": [
+    {
+      "name": "children of Operations with a renamed sheet",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.smartsheet.com"
+        },
+        "urlPath": "/2.0/workspaces/7116448184199044/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-smartsheet-token"
+          }
+        },
+        "queryParameters": {
+          "childrenResourceTypes": {
+            "equalTo": "folders,sheets,reports,sights"
+          },
+          "maxItems": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 5412097683298180,
+              "name": "Projects",
+              "resourceType": "folder",
+              "permalink": "https://app.smartsheet.com/folders/e2e5412097683298180",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z"
+            },
+            {
+              "id": 4583173393803140,
+              "name": "Renamed by the break step",
+              "resourceType": "sheet",
+              "permalink": "https://app.smartsheet.com/sheets/e2e4583173393803140",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "OWNER"
+            },
+            {
+              "id": 1234567890123456,
+              "name": "Weekly status",
+              "resourceType": "report",
+              "permalink": "https://app.smartsheet.com/reports/e2e1234567890123456",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "OWNER"
+            },
+            {
+              "id": 3456789012345678,
+              "name": "Ops dashboard",
+              "resourceType": "sight",
+              "permalink": "https://app.smartsheet.com/dashboards/e2e3456789012345678",
+              "createdAt": "2026-02-03T09:15:00Z",
+              "modifiedAt": "2026-12-20T17:42:11Z",
+              "accessLevel": "VIEWER"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
