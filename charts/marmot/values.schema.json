@@ -248,9 +248,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": {
-              "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["auto"] }]
-            },
+            "enabled": { "type": "boolean" },
             "storageClass": { "type": "string" },
             "accessModes": {
               "type": "array",

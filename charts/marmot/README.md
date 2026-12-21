@@ -202,7 +202,7 @@ config:
 
 Marmot downloads a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
 
-`plugins.persistence` keeps the plugins on a volume across restarts. Its default, `auto`, creates a `ReadWriteOnce` volume when autoscaling is off and `replicaCount` is 1, and switches the Deployment to the `Recreate` strategy. With autoscaling or more than one replica, set `enabled: true` with a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`:
+`plugins.persistence` keeps the plugins on a volume across restarts. It's off by default, so an upgrade never creates a volume. With `enabled: true` and autoscaling off and `replicaCount` 1, the default `ReadWriteOnce` volume works and the Deployment switches to the `Recreate` strategy. With autoscaling or more than one replica, use a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`; the chart refuses to render a `ReadWriteOnce` volume for several pods:
 
 ```yaml
 plugins:

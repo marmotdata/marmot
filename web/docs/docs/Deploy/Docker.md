@@ -32,7 +32,7 @@ marmot generate-encryption-key
 docker run -d \
   --name marmot \
   -p 8080:8080 \
-  -v marmot_plugins:/home/marmot \
+  -v marmot_plugins:/var/lib/marmot \
   -e MARMOT_SERVER_ENCRYPTION_KEY=<encryption-key> \
   -e MARMOT_DATABASE_HOST=<database-host> \
   -e MARMOT_DATABASE_PORT=5432 \
@@ -43,7 +43,7 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
-Marmot downloads each plugin the first time it's needed and keeps it under `/home/marmot`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again.
+Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once.
 
 </Step>
 <Step title="Sign in">

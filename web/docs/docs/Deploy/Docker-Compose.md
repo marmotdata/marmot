@@ -37,7 +37,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - marmot_plugins:/home/marmot
+      - marmot_plugins:/var/lib/marmot
     environment:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_PORT: 5432
@@ -69,7 +69,7 @@ volumes:
   marmot_plugins:
 ```
 
-Marmot downloads each plugin the first time it's needed and keeps it under `/home/marmot`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again.
+Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once.
 
 </Step>
 <Step title="Create your environment file">

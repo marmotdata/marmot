@@ -166,8 +166,8 @@ Marmot downloads a plugin the first time a pipeline, a run or **Install** needs 
 
 Keep the plugins on a volume so a restart doesn't download them again:
 
-- **Helm:** a single replica without autoscaling gets a `ReadWriteOnce` volume by default. With several replicas, turn on `plugins.persistence` with a `ReadWriteMany` storage class; see [plugin storage](Helm.md#plugin-storage).
-- **Docker and Docker Compose:** mount a named volume at `/home/marmot`, where the image keeps its plugins; see [Docker](Docker.md). A server without internet access installs plugins from a mirror set in `plugins.registry`; see [plugin updates](../Configure/plugin-updates.md#trust-and-air-gapped-installs).
+- **Helm:** set `plugins.persistence.enabled: true`. A single replica without autoscaling can use the default `ReadWriteOnce` volume; several replicas need a `ReadWriteMany` storage class. See [plugin storage](Helm.md#plugin-storage).
+- **Docker and Docker Compose:** mount a named volume at `/var/lib/marmot`, which holds `/var/lib/marmot/plugins` in the Alpine and distroless images alike; see [Docker](Docker.md). After upgrading from a release that kept plugins under the home directory, Marmot downloads them again once. A server without internet access installs plugins from a mirror set in `plugins.registry`; see [plugin updates](../Configure/plugin-updates.md#trust-and-air-gapped-installs).
 
 ## Plan upgrades
 

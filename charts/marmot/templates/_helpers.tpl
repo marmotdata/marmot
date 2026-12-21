@@ -97,14 +97,10 @@ The serve listener's port, taken from config.query.serve.listen_address.
 {{- end }}
 
 {{/*
-Whether the plugin cache lives on a persistent volume. "auto" turns it on for a single replica without autoscaling, where a ReadWriteOnce volume is safe; with more pods it has to be switched on explicitly with a ReadWriteMany access mode.
+Whether the plugin cache lives on a persistent volume. It is off unless plugins.persistence.enabled is true, so an upgrade never creates a claim on its own.
 */}}
 {{- define "marmot.pluginsPersistence" -}}
-{{- $p := (.Values.plugins | default dict).persistence | default dict }}
-{{- $enabled := $p.enabled }}
-{{- if or (kindIs "invalid" $enabled) (eq (toString $enabled) "auto") }}
-{{- if and (not .Values.autoscaling.enabled) (eq (int .Values.replicaCount) 1) }}true{{- end }}
-{{- else if $enabled }}true{{- end }}
+{{- if ((.Values.plugins | default dict).persistence | default dict).enabled }}true{{- end }}
 {{- end }}
 
 {{/*

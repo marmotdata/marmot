@@ -395,19 +395,19 @@ plugins:
   preinstall: []
   # A volume for the plugin cache, so a restart does not download it again.
   persistence:
-    # auto turns it on for a single replica with autoscaling off, using the
-    # access mode below. With autoscaling or more than one replica it stays off
-    # unless set to true, and then accessModes must be [ReadWriteMany] because
-    # every pod mounts the same volume.
-    enabled: auto
+    # Off by default, so an upgrade never creates a volume. With a
+    # ReadWriteOnce volume the Deployment uses the Recreate strategy, and the
+    # chart refuses to render one for autoscaling or more than one replica:
+    # every pod mounts the same volume, so accessModes must be [ReadWriteMany].
+    enabled: false
     # empty uses the cluster's default class; "-" sets no class
     storageClass: ""
     accessModes:
       - ReadWriteOnce
     # every plugin together is about 5GB
     size: 6Gi
-    # an existing claim to mount instead of creating one; set accessModes to
-    # match it
+    # an existing claim to mount instead of creating one when enabled is true;
+    # set accessModes to match it
     existingClaim: ""
     annotations: {}
 

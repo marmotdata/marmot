@@ -67,9 +67,35 @@ tests:
             value: all
         template: deployment.yaml
 
-  - it: should create and mount a ReadWriteOnce volume for a single replica without autoscaling
+  - it: should not create a volume by default, even for a single replica without autoscaling
     set:
       autoscaling.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            emptyDir: {}
+        template: deployment.yaml
+      - notExists:
+          path: spec.strategy
+        template: deployment.yaml
+
+  - it: should refuse a persistence setting other than true or false
+    set:
+      plugins.persistence.enabled: auto
+    asserts:
+      - failedTemplate:
+          errorPattern: plugins.persistence.enabled
+        template: deployment.yaml
+
+  - it: should create and mount a ReadWriteOnce volume for a single replica when enabled
+    set:
+      autoscaling.enabled: false
+      plugins.persistence.enabled: true
     asserts:
       - isKind:
           of: PersistentVolumeClaim
@@ -122,6 +148,7 @@ tests:
   - it: should keep a strategy set in values over the Recreate default
     set:
       autoscaling.enabled: false
+      plugins.persistence.enabled: true
       strategy:
         type: RollingUpdate
     asserts:
@@ -129,30 +156,6 @@ tests:
           path: spec.strategy.type
           value: RollingUpdate
         template: deployment.yaml
-
-  - it: should leave the volume off for several replicas unless asked
-    set:
-      autoscaling.enabled: false
-      replicaCount: 2
-    asserts:
-      - hasDocuments:
-          count: 0
-        template: plugins-pvc.yaml
-      - contains:
-          path: spec.template.spec.volumes
-          content:
-            name: plugins
-            emptyDir: {}
-        template: deployment.yaml
-
-  - it: should leave the volume off when disabled
-    set:
-      autoscaling.enabled: false
-      plugins.persistence.enabled: false
-    asserts:
-      - hasDocuments:
-          count: 0
-        template: plugins-pvc.yaml
 
   - it: should reject a ReadWriteOnce volume with autoscaling
     set:
@@ -200,6 +203,7 @@ tests:
   - it: should mount an existing claim without creating one
     set:
       autoscaling.enabled: false
+      plugins.persistence.enabled: true
       plugins.persistence.existingClaim: marmot-plugins
     asserts:
       - hasDocuments:
@@ -216,6 +220,7 @@ tests:
   - it: should set an empty storage class for "-"
     set:
       autoscaling.enabled: false
+      plugins.persistence.enabled: true
       plugins.persistence.storageClass: "-"
     asserts:
       - equal:

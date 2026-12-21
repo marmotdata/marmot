@@ -25,7 +25,8 @@ FROM alpine:3.25.1
 LABEL io.modelcontextprotocol.server.name="io.github.marmotdata/marmot"
 
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata
-RUN adduser -D -u 10001 marmot
+RUN adduser -D -u 10001 marmot && \
+    install -d -o marmot -g marmot -m 0755 /var/lib/marmot
 
 WORKDIR /app
 
@@ -33,6 +34,11 @@ WORKDIR /app
 COPY --from=builder /app/marmot /usr/local/bin/
 RUN chown root:root /usr/local/bin/marmot && \
     chmod 0755 /usr/local/bin/marmot
+
+# Plugins, downloaded or local, live in /var/lib/marmot/plugins in every image and in the Helm chart. A named volume
+# mounted at /var/lib/marmot starts with this directory's owner, so the marmot user can write it, and Marmot creates
+# plugins/ inside it as whichever user it runs as, so its plugin check passes for root too.
+ENV MARMOT_PLUGINS_DIR=/var/lib/marmot/plugins
 
 USER marmot
 

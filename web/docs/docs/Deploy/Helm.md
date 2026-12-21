@@ -271,14 +271,17 @@ The chart passes the list to Marmot as `MARMOT_PLUGINS_PREINSTALL`.
 
 Plugins live in `/var/lib/marmot/plugins`. Each pod's limit of 6 GiB of ephemeral storage fits every plugin, about 5 GB. The request stays at 1 GiB, so the pod still fits on a small node.
 
-A persistent volume keeps the plugins across restarts, so a new pod doesn't download them again. `plugins.persistence.enabled` defaults to `auto`:
+A persistent volume keeps the plugins across restarts, so a new pod doesn't download them again. It's off by default, so an upgrade never creates a volume. For a single replica without autoscaling, turn it on with the default 6 GiB `ReadWriteOnce` volume:
 
-| Deployment | With `auto` |
-| --- | --- |
-| `autoscaling.enabled: false` and `replicaCount: 1` | A 6 GiB `ReadWriteOnce` volume, and the Deployment uses the `Recreate` strategy so the new pod can attach it |
-| Autoscaling, or more than one replica | No volume. Each pod keeps its plugins in an `emptyDir` |
+```yaml
+plugins:
+  persistence:
+    enabled: true
+```
 
-With several pods, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
+The Deployment then uses the `Recreate` strategy, so the old pod releases the volume before the new one attaches it. A `strategy` set in values takes precedence.
+
+With autoscaling or more than one replica, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
 
 ```yaml
 plugins:
@@ -288,7 +291,7 @@ plugins:
     accessModes: [ReadWriteMany]
 ```
 
-The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To mount a claim you created yourself, set `plugins.persistence.existingClaim` and set `accessModes` to match it.
+The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To mount a claim you created yourself, set `plugins.persistence.enabled: true` and `plugins.persistence.existingClaim`, and set `accessModes` to match the claim.
 
 The pod runs as user and group `65534`, and `podSecurityContext.fsGroup` gives that group write access to the volume. Keep `fsGroup` and `securityContext.runAsGroup` the same if you change either, because Marmot refuses plugin files that another group can write.
 

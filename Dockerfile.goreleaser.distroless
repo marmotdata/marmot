@@ -1,7 +1,16 @@
+# distroless has no shell, so the plugin volume's directory is made here and copied in with the nonroot user as its owner
+FROM --platform=$BUILDPLATFORM alpine:3.25.1 AS dirs
+RUN install -d -m 0755 /out/marmot
+
 FROM gcr.io/distroless/static-debian13:nonroot
 LABEL io.modelcontextprotocol.server.name="io.github.marmotdata/marmot"
 # The binary belongs to root so the nonroot user that runs it cannot change it.
 COPY --chown=0:0 --chmod=0755 marmot /usr/local/bin/marmot
+# Plugins, downloaded or local, live in /var/lib/marmot/plugins in every image and in the Helm chart. A named volume
+# mounted at /var/lib/marmot starts with this directory's owner, so the nonroot user can write it, and Marmot creates
+# plugins/ inside it as whichever user it runs as, so its plugin check passes for root too.
+COPY --from=dirs --chown=65532:65532 /out/ /var/lib/
+ENV MARMOT_PLUGINS_DIR=/var/lib/marmot/plugins
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/marmot"]
 CMD ["run"]
