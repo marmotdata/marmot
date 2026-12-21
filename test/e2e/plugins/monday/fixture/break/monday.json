@@ -1,0 +1,657 @@
+{
+  "mappings": [
+    {
+      "name": "list boards with a changed description",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotBoards("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "page": 1
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "boards": [
+              {
+                "id": "2001",
+                "name": "Pipeline incidents",
+                "description": "Renamed by the break step",
+                "board_kind": "public",
+                "state": "active",
+                "type": "board",
+                "workspace_id": "1001",
+                "board_folder_id": "3001",
+                "item_terminology": "Incident",
+                "url": "https://e2e.monday.com/boards/2001",
+                "folder": {
+                  "id": "3001",
+                  "name": "Operations"
+                },
+                "owners": [
+                  {
+                    "name": "Ada Lovelace"
+                  },
+                  {
+                    "name": "Grace Hopper"
+                  }
+                ],
+                "groups": [
+                  {
+                    "id": "group_resolved",
+                    "title": "Resolved",
+                    "position": "65536.5",
+                    "archived": false,
+                    "deleted": false
+                  },
+                  {
+                    "id": "topics",
+                    "title": "Open",
+                    "position": "65536",
+                    "archived": false,
+                    "deleted": false
+                  },
+                  {
+                    "id": "group_old",
+                    "title": "Old incidents",
+                    "position": "1",
+                    "archived": true,
+                    "deleted": false
+                  }
+                ],
+                "columns": [
+                  {
+                    "id": "name",
+                    "title": "Name",
+                    "type": "name",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "status",
+                    "title": "Status",
+                    "type": "status",
+                    "description": "Where the incident stands",
+                    "archived": false,
+                    "settings": {
+                      "labels": [
+                        {
+                          "id": 0,
+                          "label": "Working on it",
+                          "color": "grass_green",
+                          "index": 0,
+                          "is_done": false
+                        },
+                        {
+                          "id": 1,
+                          "label": "Done",
+                          "color": "grass_green",
+                          "index": 1,
+                          "is_done": true
+                        },
+                        {
+                          "id": 2,
+                          "label": "Stuck",
+                          "color": "grass_green",
+                          "index": 2,
+                          "is_done": false
+                        },
+                        {
+                          "id": 100,
+                          "label": "Waiting",
+                          "color": "grey",
+                          "index": 100,
+                          "is_deactivated": true
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "person",
+                    "title": "Owner",
+                    "type": "people",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "email",
+                    "title": "Reporter email",
+                    "type": "email",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "text_mkx1",
+                    "title": "Details",
+                    "type": "text",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "connect_boards",
+                    "title": "Datasets",
+                    "type": "board_relation",
+                    "description": null,
+                    "archived": false,
+                    "settings": {
+                      "boardIds": [
+                        2002
+                      ],
+                      "allowMultipleItems": true
+                    }
+                  },
+                  {
+                    "id": "mirror",
+                    "title": "Dataset tier",
+                    "type": "mirror",
+                    "description": null,
+                    "archived": false,
+                    "settings": {
+                      "relation_column": {
+                        "connect_boards": true
+                      },
+                      "displayed_linked_columns": [
+                        {
+                          "board_id": "2002",
+                          "column_ids": [
+                            "dropdown"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "long_text",
+                    "title": "Old notes",
+                    "type": "long_text",
+                    "description": null,
+                    "archived": true,
+                    "settings": {}
+                  }
+                ]
+              },
+              {
+                "id": "2002",
+                "name": "Datasets",
+                "description": "",
+                "board_kind": "private",
+                "state": "active",
+                "type": "board",
+                "workspace_id": "1001",
+                "board_folder_id": null,
+                "item_terminology": null,
+                "url": "https://e2e.monday.com/boards/2002",
+                "folder": null,
+                "owners": [
+                  {
+                    "name": "Grace Hopper"
+                  }
+                ],
+                "groups": [
+                  {
+                    "id": "topics",
+                    "title": "Tables",
+                    "position": "65536",
+                    "archived": false,
+                    "deleted": false
+                  }
+                ],
+                "columns": [
+                  {
+                    "id": "name",
+                    "title": "Name",
+                    "type": "name",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "dropdown",
+                    "title": "Tier",
+                    "type": "dropdown",
+                    "description": "Service tier of the dataset",
+                    "archived": false,
+                    "settings": {
+                      "labels": [
+                        {
+                          "id": 1,
+                          "label": "Gold",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 2,
+                          "label": "Silver",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 3,
+                          "label": "Bronze",
+                          "is_deactivated": false
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "connect_boards",
+                    "title": "Incidents",
+                    "type": "board_relation",
+                    "description": null,
+                    "archived": false,
+                    "settings": {
+                      "boardIds": [
+                        2001
+                      ],
+                      "allowCreateReflectionColumn": true
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "2003",
+                "name": "Campaign calendar",
+                "description": "Launch dates for campaigns",
+                "board_kind": "share",
+                "state": "active",
+                "type": "board",
+                "workspace_id": "1002",
+                "board_folder_id": null,
+                "item_terminology": "Campaign",
+                "url": "https://e2e.monday.com/boards/2003",
+                "folder": null,
+                "owners": [],
+                "groups": [
+                  {
+                    "id": "topics",
+                    "title": "This quarter",
+                    "position": "65536",
+                    "archived": false,
+                    "deleted": false
+                  }
+                ],
+                "columns": [
+                  {
+                    "id": "name",
+                    "title": "Name",
+                    "type": "name",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "dropdown",
+                    "title": "Channel",
+                    "type": "dropdown",
+                    "description": null,
+                    "archived": false,
+                    "settings": {
+                      "labels": [
+                        {
+                          "id": 1,
+                          "label": "Channel 1",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 2,
+                          "label": "Channel 2",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 3,
+                          "label": "Channel 3",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 4,
+                          "label": "Channel 4",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 5,
+                          "label": "Channel 5",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 6,
+                          "label": "Channel 6",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 7,
+                          "label": "Channel 7",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 8,
+                          "label": "Channel 8",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 9,
+                          "label": "Channel 9",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 10,
+                          "label": "Channel 10",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 11,
+                          "label": "Channel 11",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 12,
+                          "label": "Channel 12",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 13,
+                          "label": "Channel 13",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 14,
+                          "label": "Channel 14",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 15,
+                          "label": "Channel 15",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 16,
+                          "label": "Channel 16",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 17,
+                          "label": "Channel 17",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 18,
+                          "label": "Channel 18",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 19,
+                          "label": "Channel 19",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 20,
+                          "label": "Channel 20",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 21,
+                          "label": "Channel 21",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 22,
+                          "label": "Channel 22",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 23,
+                          "label": "Channel 23",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 24,
+                          "label": "Channel 24",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 25,
+                          "label": "Channel 25",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 26,
+                          "label": "Channel 26",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 27,
+                          "label": "Channel 27",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 28,
+                          "label": "Channel 28",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 29,
+                          "label": "Channel 29",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 30,
+                          "label": "Channel 30",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 31,
+                          "label": "Channel 31",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 32,
+                          "label": "Channel 32",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 33,
+                          "label": "Channel 33",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 34,
+                          "label": "Channel 34",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 35,
+                          "label": "Channel 35",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 36,
+                          "label": "Channel 36",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 37,
+                          "label": "Channel 37",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 38,
+                          "label": "Channel 38",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 39,
+                          "label": "Channel 39",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 40,
+                          "label": "Channel 40",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 41,
+                          "label": "Channel 41",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 42,
+                          "label": "Channel 42",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 43,
+                          "label": "Channel 43",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 44,
+                          "label": "Channel 44",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 45,
+                          "label": "Channel 45",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 46,
+                          "label": "Channel 46",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 47,
+                          "label": "Channel 47",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 48,
+                          "label": "Channel 48",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 49,
+                          "label": "Channel 49",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 50,
+                          "label": "Channel 50",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 51,
+                          "label": "Channel 51",
+                          "is_deactivated": false
+                        },
+                        {
+                          "id": 52,
+                          "label": "Channel 52",
+                          "is_deactivated": false
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "timeline",
+                    "title": "Dates",
+                    "type": "timeline",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  },
+                  {
+                    "id": "connect_boards",
+                    "title": "Budget lines",
+                    "type": "board_relation",
+                    "description": null,
+                    "archived": false,
+                    "settings": {
+                      "boardIds": [
+                        9999
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "2004",
+                "name": "Subitems of Pipeline incidents",
+                "description": null,
+                "board_kind": "public",
+                "state": "active",
+                "type": "sub_items_board",
+                "workspace_id": "1001",
+                "board_folder_id": null,
+                "item_terminology": null,
+                "url": "https://e2e.monday.com/boards/2004",
+                "folder": null,
+                "owners": [],
+                "groups": [],
+                "columns": [
+                  {
+                    "id": "name",
+                    "title": "Name",
+                    "type": "name",
+                    "description": null,
+                    "archived": false,
+                    "settings": {}
+                  }
+                ]
+              },
+              {
+                "id": "2005",
+                "name": "Incident runbook",
+                "description": null,
+                "board_kind": "public",
+                "state": "active",
+                "type": "document",
+                "workspace_id": "1001",
+                "board_folder_id": null,
+                "item_terminology": null,
+                "url": "https://e2e.monday.com/docs/2005",
+                "folder": null,
+                "owners": [],
+                "groups": [],
+                "columns": []
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    }
+  ]
+}

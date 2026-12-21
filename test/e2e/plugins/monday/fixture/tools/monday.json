@@ -1,0 +1,244 @@
+{
+  "mappings": [
+    {
+      "name": "read item 5001",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotToolItem("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "ids": [
+                  "5001"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "items": [
+              {
+                "id": "5001",
+                "name": "Orders load failed",
+                "state": "active",
+                "creator_id": "7002",
+                "updated_at": "2026-12-20T10:00:00Z",
+                "board": {
+                  "id": "2001",
+                  "name": "Pipeline incidents",
+                  "state": "active"
+                },
+                "group": {
+                  "id": "topics",
+                  "title": "Open"
+                }
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    },
+    {
+      "name": "read the status of item 5001",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotToolStatus("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "ids": [
+                  "5001"
+                ],
+                "columns": [
+                  "status"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "items": [
+              {
+                "id": "5001",
+                "name": "Orders load failed",
+                "state": "active",
+                "updated_at": "2026-12-20T10:00:00Z",
+                "board": {
+                  "id": "2001",
+                  "name": "Pipeline incidents",
+                  "state": "active",
+                  "columns": [
+                    {
+                      "id": "status",
+                      "title": "Status",
+                      "type": "status",
+                      "description": "Where the incident stands",
+                      "archived": false,
+                      "settings": {
+                        "labels": [
+                          {
+                            "id": 0,
+                            "label": "Working on it",
+                            "color": "grass_green",
+                            "index": 0,
+                            "is_done": false
+                          },
+                          {
+                            "id": 1,
+                            "label": "Done",
+                            "color": "grass_green",
+                            "index": 1,
+                            "is_done": true
+                          },
+                          {
+                            "id": 2,
+                            "label": "Stuck",
+                            "color": "grass_green",
+                            "index": 2,
+                            "is_done": false
+                          },
+                          {
+                            "id": 100,
+                            "label": "Waiting",
+                            "color": "grey",
+                            "index": 100,
+                            "is_deactivated": true
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "column_values": [
+                  {
+                    "id": "status",
+                    "type": "status",
+                    "text": "Working on it",
+                    "label": "Working on it"
+                  }
+                ]
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    },
+    {
+      "name": "set the status of item 5001 to Done",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "MarmotChangeStatus("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "board": "2001",
+                "item": "5001",
+                "column": "status",
+                "value": "Done"
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "change_simple_column_value": {
+              "id": "5001"
+            }
+          },
+          "account_id": 9001
+        }
+      }
+    }
+  ]
+}

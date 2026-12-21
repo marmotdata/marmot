@@ -574,6 +574,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/MLflow",
   },
   {
+    id: "monday",
+    name: "monday.com",
+    description:
+      "Discover monday.com workspaces and boards with their columns and groups, with lineage from connected and mirrored boards",
+    icon: "logos:monday-icon",
+  },
+  {
     id: "mongodb",
     name: "MongoDB",
     description: "Discover databases and collections from MongoDB instances",

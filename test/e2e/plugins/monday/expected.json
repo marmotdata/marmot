@@ -1,0 +1,358 @@
+{
+  "plugin": "monday",
+  "trace": [
+    "plugins/monday/monday/client.go: POST https://api.monday.com/v2 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is the bare token e2e-monday-token, API-Version 2026-10, Content-Type application/json; the body is {query, variables}",
+    "source.go loadConfig: no workspaces filter, enable_preview absent so false, tags [e2e]",
+    "discover.go listWorkspaces: query MarmotWorkspaces with variables {page: 1}; 2 workspaces < 100, so no second page",
+    "discover.go listBoards: query MarmotBoards with variables {page: 1}; 5 boards < 25, so no second page; neither query names items, column values or updates, and the fixture maps no other query, so any such read hits the proxy's catch-all",
+    "discover.go newBuilder: boards whose type is not board (2004 sub_items_board, 2005 document) are dropped",
+    "discover.go build: Workspace AssetMRN(Workspace, Monday, id); name; description one line or null; metadata workspace_id, kind, created_at",
+    "discover.go board: Board AssetMRN(Board, Monday, id); description one line (2001's two lines joined with a space; 2002 empty -> null); metadata board_id, workspace (name of a catalogued workspace), workspace_id, board_kind, state, board_folder (folder.name), board_folder_id, item_terminology, url, set only when non-empty; owners = owner names (2003 has none -> absent); groups = live group titles sorted by numeric position (2001: Open 65536 before Resolved 65536.5, the archived Old incidents dropped)",
+    "discover.go columns: every non-archived column in board order (2001's archived Old notes dropped); column_name = title (unique on every board here), data_type = type, is_nullable true, description when set, column_id; status/dropdown labels without deactivated ones (Waiting dropped), at most 50 then labels_truncated (2003 Channel has 52); board_relation connected_boards = boardIds as strings; mirror connected_boards = displayed_linked_columns board_ids, relation_columns = titles of relation_column keys",
+    "discover.go board metadata connected_boards = every board_relation column's boards (2001: 2002, 2002: 2001, 2003: 9999); mirrored_boards = every mirror column's boards (2001: 2002)",
+    "discover.go lineage: CONTAINS workspace -> board for a catalogued workspace; board_relation REFERENCES board -> linked board only when the linked board is catalogued (2003 -> 9999 dropped); mirror DEPENDS_ON source board -> board with column lineage from the displayed columns' titles (2002.Tier -> 2001.Dataset tier, transform mirror)",
+    "discover.go dropShadowedReferences: 2002 -> 2001 REFERENCES shares source and target with the mirror's DEPENDS_ON, so only DEPENDS_ON is sent",
+    "documentation: 2001's two-line description goes to documentation (not compared here)",
+    "counts: 5 assets (2 workspaces, 3 boards); 5 edges (3 CONTAINS, 1 REFERENCES, 1 DEPENDS_ON), all resolved",
+    "privacy: the item E2E-TRAP-ITEM with E2E-TRAP-TEXT and e2e-trap@private.example exists only in fixture/preview, loaded for the preview call alone; no asset may carry them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/monday@${ZONE}/1001",
+      "type": "Workspace",
+      "name": "Data Platform",
+      "providers": [
+        "Monday"
+      ],
+      "description": "Pipelines, datasets and incidents.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "1001",
+        "kind": "open",
+        "created_at": "2025-03-01"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workspace/monday@${ZONE}/1002",
+      "type": "Workspace",
+      "name": "Marketing",
+      "providers": [
+        "Monday"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "1002",
+        "kind": "closed",
+        "created_at": "2025-04-15"
+      }
+    },
+    {
+      "mrn": "mrn://asset/board/monday@${ZONE}/2001",
+      "type": "Board",
+      "name": "Pipeline incidents",
+      "providers": [
+        "Monday"
+      ],
+      "description": "Every pipeline incident. One item per incident.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "2001",
+        "workspace": "Data Platform",
+        "workspace_id": "1001",
+        "board_kind": "public",
+        "state": "active",
+        "board_folder": "Operations",
+        "board_folder_id": "3001",
+        "item_terminology": "Incident",
+        "url": "https://e2e.monday.com/boards/2001",
+        "owners": [
+          "Ada Lovelace",
+          "Grace Hopper"
+        ],
+        "groups": [
+          "Open",
+          "Resolved"
+        ],
+        "connected_boards": [
+          "2002"
+        ],
+        "mirrored_boards": [
+          "2002"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "name",
+          "is_nullable": true,
+          "column_id": "name"
+        },
+        {
+          "column_name": "Status",
+          "data_type": "status",
+          "is_nullable": true,
+          "description": "Where the incident stands",
+          "column_id": "status",
+          "labels": [
+            "Working on it",
+            "Done",
+            "Stuck"
+          ]
+        },
+        {
+          "column_name": "Owner",
+          "data_type": "people",
+          "is_nullable": true,
+          "column_id": "person"
+        },
+        {
+          "column_name": "Reporter email",
+          "data_type": "email",
+          "is_nullable": true,
+          "column_id": "email"
+        },
+        {
+          "column_name": "Details",
+          "data_type": "text",
+          "is_nullable": true,
+          "column_id": "text_mkx1"
+        },
+        {
+          "column_name": "Datasets",
+          "data_type": "board_relation",
+          "is_nullable": true,
+          "column_id": "connect_boards",
+          "connected_boards": [
+            "2002"
+          ]
+        },
+        {
+          "column_name": "Dataset tier",
+          "data_type": "mirror",
+          "is_nullable": true,
+          "column_id": "mirror",
+          "connected_boards": [
+            "2002"
+          ],
+          "relation_columns": [
+            "Datasets"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/board/monday@${ZONE}/2002",
+      "type": "Board",
+      "name": "Datasets",
+      "providers": [
+        "Monday"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "2002",
+        "workspace": "Data Platform",
+        "workspace_id": "1001",
+        "board_kind": "private",
+        "state": "active",
+        "url": "https://e2e.monday.com/boards/2002",
+        "owners": [
+          "Grace Hopper"
+        ],
+        "groups": [
+          "Tables"
+        ],
+        "connected_boards": [
+          "2001"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "name",
+          "is_nullable": true,
+          "column_id": "name"
+        },
+        {
+          "column_name": "Tier",
+          "data_type": "dropdown",
+          "is_nullable": true,
+          "description": "Service tier of the dataset",
+          "column_id": "dropdown",
+          "labels": [
+            "Gold",
+            "Silver",
+            "Bronze"
+          ]
+        },
+        {
+          "column_name": "Incidents",
+          "data_type": "board_relation",
+          "is_nullable": true,
+          "column_id": "connect_boards",
+          "connected_boards": [
+            "2001"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/board/monday@${ZONE}/2003",
+      "type": "Board",
+      "name": "Campaign calendar",
+      "providers": [
+        "Monday"
+      ],
+      "description": "Launch dates for campaigns",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "2003",
+        "workspace": "Marketing",
+        "workspace_id": "1002",
+        "board_kind": "share",
+        "state": "active",
+        "item_terminology": "Campaign",
+        "url": "https://e2e.monday.com/boards/2003",
+        "groups": [
+          "This quarter"
+        ],
+        "connected_boards": [
+          "9999"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "name",
+          "is_nullable": true,
+          "column_id": "name"
+        },
+        {
+          "column_name": "Channel",
+          "data_type": "dropdown",
+          "is_nullable": true,
+          "column_id": "dropdown",
+          "labels": [
+            "Channel 1",
+            "Channel 2",
+            "Channel 3",
+            "Channel 4",
+            "Channel 5",
+            "Channel 6",
+            "Channel 7",
+            "Channel 8",
+            "Channel 9",
+            "Channel 10",
+            "Channel 11",
+            "Channel 12",
+            "Channel 13",
+            "Channel 14",
+            "Channel 15",
+            "Channel 16",
+            "Channel 17",
+            "Channel 18",
+            "Channel 19",
+            "Channel 20",
+            "Channel 21",
+            "Channel 22",
+            "Channel 23",
+            "Channel 24",
+            "Channel 25",
+            "Channel 26",
+            "Channel 27",
+            "Channel 28",
+            "Channel 29",
+            "Channel 30",
+            "Channel 31",
+            "Channel 32",
+            "Channel 33",
+            "Channel 34",
+            "Channel 35",
+            "Channel 36",
+            "Channel 37",
+            "Channel 38",
+            "Channel 39",
+            "Channel 40",
+            "Channel 41",
+            "Channel 42",
+            "Channel 43",
+            "Channel 44",
+            "Channel 45",
+            "Channel 46",
+            "Channel 47",
+            "Channel 48",
+            "Channel 49",
+            "Channel 50"
+          ],
+          "labels_truncated": true
+        },
+        {
+          "column_name": "Dates",
+          "data_type": "timeline",
+          "is_nullable": true,
+          "column_id": "timeline"
+        },
+        {
+          "column_name": "Budget lines",
+          "data_type": "board_relation",
+          "is_nullable": true,
+          "column_id": "connect_boards",
+          "connected_boards": [
+            "9999"
+          ]
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/monday@${ZONE}/1001",
+      "target": "mrn://asset/board/monday@${ZONE}/2001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/board/monday@${ZONE}/2001",
+      "target": "mrn://asset/board/monday@${ZONE}/2002",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/board/monday@${ZONE}/2002",
+      "target": "mrn://asset/board/monday@${ZONE}/2001",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "Tier"
+          ],
+          "to_column": "Dataset tier",
+          "transform": "mirror"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/workspace/monday@${ZONE}/1001",
+      "target": "mrn://asset/board/monday@${ZONE}/2002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/monday@${ZONE}/1002",
+      "target": "mrn://asset/board/monday@${ZONE}/2003",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 5
+  }
+}

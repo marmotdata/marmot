@@ -1,0 +1,235 @@
+{
+  "mappings": [
+    {
+      "name": "preview columns of Pipeline incidents",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotPreviewColumns("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "board": [
+                  "2001"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "boards": [
+              {
+                "id": "2001",
+                "workspace_id": "1001",
+                "type": "board",
+                "columns": [
+                  {
+                    "id": "name",
+                    "title": "Name",
+                    "type": "name",
+                    "archived": false
+                  },
+                  {
+                    "id": "status",
+                    "title": "Status",
+                    "type": "status",
+                    "archived": false
+                  },
+                  {
+                    "id": "person",
+                    "title": "Owner",
+                    "type": "people",
+                    "archived": false
+                  },
+                  {
+                    "id": "email",
+                    "title": "Reporter email",
+                    "type": "email",
+                    "archived": false
+                  },
+                  {
+                    "id": "text_mkx1",
+                    "title": "Details",
+                    "type": "text",
+                    "archived": false
+                  },
+                  {
+                    "id": "connect_boards",
+                    "title": "Datasets",
+                    "type": "board_relation",
+                    "archived": false
+                  },
+                  {
+                    "id": "mirror",
+                    "title": "Dataset tier",
+                    "type": "mirror",
+                    "archived": false
+                  },
+                  {
+                    "id": "long_text",
+                    "title": "Old notes",
+                    "type": "long_text",
+                    "archived": true
+                  }
+                ]
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    },
+    {
+      "name": "preview items of Pipeline incidents",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotPreviewItems("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "board": [
+                  "2001"
+                ],
+                "columns": [
+                  "status",
+                  "person",
+                  "text_mkx1",
+                  "connect_boards",
+                  "mirror"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "boards": [
+              {
+                "items_page": {
+                  "cursor": null,
+                  "items": [
+                    {
+                      "id": "5001",
+                      "name": "Orders load failed",
+                      "column_values": [
+                        {
+                          "id": "status",
+                          "text": "Working on it"
+                        },
+                        {
+                          "id": "person",
+                          "text": "Ada Lovelace"
+                        },
+                        {
+                          "id": "text_mkx1",
+                          "text": "The nightly file arrived late"
+                        },
+                        {
+                          "id": "connect_boards",
+                          "text": "orders"
+                        },
+                        {
+                          "id": "mirror",
+                          "text": "Gold"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "5002",
+                      "name": "E2E-TRAP-ITEM reported by Jane Roe",
+                      "column_values": [
+                        {
+                          "id": "status",
+                          "text": "Stuck"
+                        },
+                        {
+                          "id": "person",
+                          "text": null
+                        },
+                        {
+                          "id": "text_mkx1",
+                          "text": "E2E-TRAP-TEXT call Jane on +44 20 7946 0000"
+                        },
+                        {
+                          "id": "email",
+                          "text": "e2e-trap@private.example"
+                        },
+                        {
+                          "id": "connect_boards",
+                          "text": ""
+                        },
+                        {
+                          "id": "mirror",
+                          "text": ""
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    }
+  ]
+}
