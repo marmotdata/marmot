@@ -42,7 +42,7 @@ func TestSalesforce(t *testing.T) {
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-salesforce"), "salesforce", map[string]any{
 		"client_id": "3MVG9e2e.fake.consumer.key", "username": "e2e.integration@example.com", "private_key": privateKey,
-		"standard_objects": []string{"Account", "Contact", "Case", "Lead"},
+		"standard_objects":  []string{"Account", "Contact", "Case", "Lead"},
 		"include_knowledge": true, "include_reports": true,
 		"zone": zone, "tags": []string{"e2e"},
 	})

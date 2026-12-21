@@ -45,9 +45,9 @@ type fixture struct {
 		Dialect  string   `json:"dialect"`
 		DDL      []string `json:"ddl"`
 		Rows     []struct {
-			Table   string  `json:"table"`
+			Table   string   `json:"table"`
 			Columns []string `json:"columns"`
-			Values  [][]any `json:"values"`
+			Values  [][]any  `json:"values"`
 		} `json:"rows"`
 	} `json:"databases"`
 	DDL []struct {
@@ -286,8 +286,8 @@ type toolAnswer struct {
 		Precondition string `json:"precondition"`
 	} `json:"plan"`
 	Result *struct {
-		Target  string          `json:"target"`
-		Output  json.RawMessage `json:"output"`
+		Target string          `json:"target"`
+		Output json.RawMessage `json:"output"`
 	} `json:"result"`
 	Columns []string `json:"columns"`
 	Rows    [][]any  `json:"rows"`
