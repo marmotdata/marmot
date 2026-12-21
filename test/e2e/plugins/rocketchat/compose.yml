@@ -1,0 +1,37 @@
+# The Rocket.Chat the rocketchat plugin test seeds and discovers: the official image on a single-node MongoDB replica set, which Rocket.Chat requires. Mongo's health check starts the replica set on its first run. The admin, Ada, comes from the environment with the setup wizard marked done and email two-factor sign-in off, so the test can create the bot and its personal access token through the REST API. ROOT_URL is fixed, so the address Rocket.Chat reports, and with it every link and MRN, is the same whatever host port the run publishes. Pinned by digest; the tag is a note.
+services:
+  mongo:
+    image: mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c # mongo:8.0.40
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }"]
+      interval: 3s
+      timeout: 10s
+      retries: 60
+  rocketchat:
+    image: rocketchat/rocket.chat@sha256:326fe97842f19b86cc9d0df38658afd849b547b5d77899cf8bf4877f957e3dd7 # rocketchat/rocket.chat:9.1.1
+    environment:
+      MONGO_URL: mongodb://mongo:27017/rocketchat?replicaSet=rs0
+      ROOT_URL: http://chat.acme.test
+      PORT: "3000"
+      DEPLOY_METHOD: docker
+      ADMIN_USERNAME: ada
+      ADMIN_NAME: Ada Lovelace
+      ADMIN_EMAIL: ada@e2e.test
+      ADMIN_PASS: Ada-pass-12345!
+      OVERWRITE_SETTING_Show_Setup_Wizard: completed
+      OVERWRITE_SETTING_Site_Name: Acme Chat
+      OVERWRITE_SETTING_Accounts_TwoFactorAuthentication_By_Email_Enabled: "false"
+      OVERWRITE_SETTING_Statistics_reporting: "false"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/info"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

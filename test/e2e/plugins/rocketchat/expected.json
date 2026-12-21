@@ -1,0 +1,237 @@
+{
+  "plugin": "rocketchat",
+  "trace": [
+    "Written 2026-12-21 from compose.yml, the seed in rocketchat_test.go and plugins/rocketchat/rocketchat before the first run (R-TEST-3).",
+    "source.go loadConfig: url is the stack's http://127.0.0.1:<port>, user_id and token the bot's personal access token, include_private true from the pipeline config; skip_archived defaults to true; no channel patterns; no tags",
+    "connect: GET /api/v1/me is the bot; GET /api/v1/settings.public?_id=Site_Name,Site_Url gives Acme Chat (OVERWRITE_SETTING_Site_Name) and http://chat.acme.test (ROOT_URL), so host chat.acme.test and every link starts http://chat.acme.test; GET /api/info gives version 9.1 to a user who is not an administrator, kept as major.minor",
+    "teams: GET /api/v1/teams.list gives data (type 0) and board (type 1, private, kept because include_private is true); Ada created both, with the bot as a member",
+    "rooms: GET /api/v1/channels.list.joined and /api/v1/groups.list list only the bot's rooms: data (main room of data, team main), board (main room of board, private group), sales, pipelines (in team data, read-only), doomed, board-news (in team board), old-launch (archived) and leadership (private group), and the sales-chat discussion; general, lobby and secrets are absent because the bot is not in them, and the direct message is never listed",
+    "keep: team main rooms become the team's topic, description, created_by and url, not channel assets; old-launch is archived and skip_archived drops it; the discussion has prid and is dropped",
+    "team metadata: team_id, name, private, created_at from createdAt (timestamp, volatile), url = Site_Url/channel/<name> or /group/<name> for a private team's main room, topic and description of the main room when set (data: topic Data team, description All things data; board: description Board prep), created_by the main room's creator display name Ada Lovelace; the description is also the asset description",
+    "channel metadata: channel_id, name, private (t p), read_only (ro), archived false, url = Site_Url/channel/<name> or /group/<name>, created_by from u.name Ada Lovelace, created_at from ts (timestamp, volatile), team when the room's teamId is a kept team, topic and description when set; description is the asset description; the room name is the asset name because no channel has a different fname",
+    "MRNs: AssetMRN(Workspace, Rocket.Chat, host), AssetMRN(Team, Rocket.Chat, host, team id) and AssetMRN(Channel, Rocket.Chat, host, room id); the provider becomes rocket.chat, the host is quoted because it holds dots and the ids are lowercased; Rocket.Chat picks the ids, which the test reads through the API and passes in",
+    "lineage: workspace CONTAINS data and board; data CONTAINS pipelines; board CONTAINS board-news; workspace CONTAINS sales, doomed and leadership, which are in no team; 8 assets and 7 edges",
+    "privacy: Ada's and the bot's email addresses, usernames, member counts and the direct message's text are in the answers or the server and must reach no asset",
+    "Removal: Ada deletes doomed with channels.delete, so the room list no longer has it and the run withdraws its asset with its edge (web/docs/docs/MRNs/index.md)",
+    "Break: Ada archives sales before the first run, so skip_archived drops it and the first run has 7 assets and 6 edges"
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 7
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "type": "Workspace",
+      "name": "Acme Chat",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "name": "Acme Chat",
+        "host": "chat.acme.test",
+        "url": "http://chat.acme.test",
+        "version": "9.1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${DATA_TEAM_LC}",
+      "type": "Team",
+      "name": "data",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "All things data",
+      "tags": [],
+      "metadata": {
+        "team_id": "${DATA_TEAM}",
+        "name": "data",
+        "private": false,
+        "topic": "Data team",
+        "description": "All things data",
+        "created_by": "Ada Lovelace",
+        "url": "http://chat.acme.test/channel/data"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${BOARD_TEAM_LC}",
+      "type": "Team",
+      "name": "board",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "Board prep",
+      "tags": [],
+      "metadata": {
+        "team_id": "${BOARD_TEAM}",
+        "name": "board",
+        "private": true,
+        "description": "Board prep",
+        "created_by": "Ada Lovelace",
+        "url": "http://chat.acme.test/group/board"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${BOARD_NEWS_LC}",
+      "type": "Channel",
+      "name": "board-news",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "channel_id": "${BOARD_NEWS}",
+        "name": "board-news",
+        "private": false,
+        "read_only": false,
+        "archived": false,
+        "url": "http://chat.acme.test/channel/board-news",
+        "created_by": "Ada Lovelace",
+        "team": "board"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${DOOMED_LC}",
+      "type": "Channel",
+      "name": "doomed",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "Deleted before the third run",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${DOOMED}",
+        "name": "doomed",
+        "private": false,
+        "read_only": false,
+        "archived": false,
+        "url": "http://chat.acme.test/channel/doomed",
+        "created_by": "Ada Lovelace",
+        "description": "Deleted before the third run"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${LEADERSHIP_LC}",
+      "type": "Channel",
+      "name": "leadership",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "Leadership team",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${LEADERSHIP}",
+        "name": "leadership",
+        "private": true,
+        "read_only": false,
+        "archived": false,
+        "url": "http://chat.acme.test/group/leadership",
+        "created_by": "Ada Lovelace",
+        "description": "Leadership team"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${PIPELINES_LC}",
+      "type": "Channel",
+      "name": "pipelines",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "Where pipelines report",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${PIPELINES}",
+        "name": "pipelines",
+        "private": false,
+        "read_only": true,
+        "archived": false,
+        "url": "http://chat.acme.test/channel/pipelines",
+        "created_by": "Ada Lovelace",
+        "team": "data",
+        "description": "Where pipelines report"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${SALES_LC}",
+      "type": "Channel",
+      "name": "sales",
+      "providers": [
+        "Rocket.Chat"
+      ],
+      "description": "Daily sales numbers",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${SALES}",
+        "name": "sales",
+        "private": false,
+        "read_only": false,
+        "archived": false,
+        "url": "http://chat.acme.test/channel/sales",
+        "created_by": "Ada Lovelace",
+        "topic": "Dashboards: https://bi.example.com/sales",
+        "description": "Daily sales numbers"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "target": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${BOARD_TEAM_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "target": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${DATA_TEAM_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${BOARD_TEAM_LC}",
+      "target": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${BOARD_NEWS_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "target": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${DOOMED_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "target": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${LEADERSHIP_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/rocket.chat@${ZONE}/\"chat.acme.test\".${DATA_TEAM_LC}",
+      "target": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${PIPELINES_LC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/rocket.chat@${ZONE}/chat.acme.test",
+      "target": "mrn://asset/channel/rocket.chat@${ZONE}/\"chat.acme.test\".${SALES_LC}",
+      "type": "CONTAINS"
+    }
+  ]
+}

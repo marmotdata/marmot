@@ -823,6 +823,12 @@ export const plugins: Plugin[] = [
     icon: "material-symbols:waves",
   },
   {
+    id: "rocketchat",
+    name: "Rocket.Chat",
+    description: "Discover a Rocket.Chat workspace's teams and channels, and let tasks post messages and reports to them",
+    icon: "simple-icons:rocketdotchat",
+  },
+  {
     id: "s3",
     name: "S3",
     description: "Discover S3 buckets from AWS accounts",

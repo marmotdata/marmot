@@ -1696,6 +1696,18 @@
       ],
       "notes": "real Mattermost Team Edition (0.5 GB image) on Postgres, about 250 MB resident; seeded with mmctl --local (no shell in the image); tools and the message_posted trigger run for real through fixture/toolcall"
     },
+    "rocketchat": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "rocketchat",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "rocketchat/rocket.chat@sha256:326fe97842f19b86cc9d0df38658afd849b547b5d77899cf8bf4877f957e3dd7 # rocketchat/rocket.chat:9.1.1",
+        "mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c # mongo:8.0.40"
+      ],
+      "notes": "real Rocket.Chat 9.1 on a single-node MongoDB 8.0 replica set, about 800 MB resident (Rocket.Chat 515 MB, MongoDB 275 MB); Ada comes from the environment, the bot and its personal access token and the rooms are seeded through the REST API; tools and the message_posted trigger run for real through fixture/toolcall"
+    },
     "zulip": {
       "group": "saas-files",
       "tier": "C",
