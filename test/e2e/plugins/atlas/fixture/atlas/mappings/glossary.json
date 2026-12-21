@@ -1,0 +1,194 @@
+{
+  "mappings": [
+    {
+      "name": "glossaries",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/atlas/v2/glossary",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          }
+        },
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "guid": "6c9b2a10-0000-4000-8000-000000000901",
+            "qualifiedName": "Sales",
+            "name": "Sales",
+            "shortDescription": "Terms the sales team uses",
+            "longDescription": "Terms the sales team uses",
+            "language": "en",
+            "categories": [
+              {
+                "categoryGuid": "6c9b2a10-0000-4000-8000-000000000902",
+                "displayText": "Commerce",
+                "relationGuid": "6c9b2a10-0000-4000-8000-000000000800"
+              }
+            ],
+            "terms": [
+              {
+                "termGuid": "6c9b2a10-0000-4000-8000-000000000903",
+                "displayText": "Order",
+                "relationGuid": "6c9b2a10-0000-4000-8000-000000000801"
+              },
+              {
+                "termGuid": "6c9b2a10-0000-4000-8000-000000000904",
+                "displayText": "Revenue",
+                "relationGuid": "6c9b2a10-0000-4000-8000-000000000802"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "categories of Sales",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/atlas/v2/glossary/6c9b2a10-0000-4000-8000-000000000901/categories",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          }
+        },
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "guid": "6c9b2a10-0000-4000-8000-000000000902",
+            "qualifiedName": "Commerce@Sales",
+            "name": "Commerce",
+            "shortDescription": "Buying and selling",
+            "anchor": {
+              "glossaryGuid": "6c9b2a10-0000-4000-8000-000000000901",
+              "displayText": "Sales"
+            },
+            "terms": [
+              {
+                "termGuid": "6c9b2a10-0000-4000-8000-000000000903",
+                "displayText": "Order"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "terms of Sales",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/atlas/v2/glossary/6c9b2a10-0000-4000-8000-000000000901/terms",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          }
+        },
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "guid": "6c9b2a10-0000-4000-8000-000000000903",
+            "qualifiedName": "Order@Sales",
+            "name": "Order",
+            "shortDescription": "A customer's request to buy",
+            "longDescription": "An order holds one or more order lines and is paid once.",
+            "abbreviation": "ORD",
+            "usage": "Use for confirmed orders only",
+            "anchor": {
+              "glossaryGuid": "6c9b2a10-0000-4000-8000-000000000901",
+              "displayText": "Sales"
+            },
+            "categories": [
+              {
+                "categoryGuid": "6c9b2a10-0000-4000-8000-000000000902",
+                "displayText": "Commerce"
+              }
+            ],
+            "seeAlso": [
+              {
+                "termGuid": "6c9b2a10-0000-4000-8000-000000000904",
+                "displayText": "Revenue"
+              }
+            ],
+            "assignedEntities": [
+              {
+                "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                "typeName": "hive_table",
+                "displayText": "daily_revenue",
+                "entityStatus": "ACTIVE",
+                "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000803",
+                "relationshipStatus": "ACTIVE",
+                "uniqueAttributes": {
+                  "qualifiedName": "shop.daily_revenue@primary"
+                }
+              }
+            ],
+            "resources": [
+              {
+                "displayName": "Wiki",
+                "url": "https://wiki.example.com/order"
+              }
+            ]
+          },
+          {
+            "guid": "6c9b2a10-0000-4000-8000-000000000904",
+            "qualifiedName": "Revenue@Sales",
+            "name": "Revenue",
+            "shortDescription": "Money earned from orders",
+            "anchor": {
+              "glossaryGuid": "6c9b2a10-0000-4000-8000-000000000901",
+              "displayText": "Sales"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

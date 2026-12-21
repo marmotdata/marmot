@@ -1,0 +1,254 @@
+{
+  "mappings": [
+    {
+      "name": "bulk read with the table's description changed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/datamap/api/atlas/v2/entity/bulk",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-purview-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2023-09-01"
+          },
+          "guid": {
+            "hasExactly": [
+              {
+                "equalTo": "9d4e7c20-0000-4000-8000-000000000001"
+              },
+              {
+                "equalTo": "9d4e7c20-0000-4000-8000-000000000002"
+              },
+              {
+                "equalTo": "9d4e7c20-0000-4000-8000-000000000004"
+              }
+            ]
+          },
+          "minExtInfo": {
+            "equalTo": "false"
+          },
+          "ignoreRelationships": {
+            "equalTo": "false"
+          }
+        },
+        "host": {
+          "equalTo": "e2epurview.purview.azure.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entities": [
+            {
+              "typeName": "azure_sql_db",
+              "guid": "9d4e7c20-0000-4000-8000-000000000001",
+              "status": "ACTIVE",
+              "collectionId": "e2e-finance",
+              "attributes": {
+                "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop",
+                "name": "shop"
+              },
+              "relationshipAttributes": {},
+              "classifications": []
+            },
+            {
+              "typeName": "azure_sql_table",
+              "guid": "9d4e7c20-0000-4000-8000-000000000002",
+              "status": "ACTIVE",
+              "collectionId": "e2e-finance",
+              "attributes": {
+                "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders",
+                "name": "orders",
+                "owner": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "userDescription": "Changed in the break step",
+                "objectType": "U"
+              },
+              "relationshipAttributes": {
+                "columns": [
+                  {
+                    "guid": "9d4e7c20-0000-4000-8000-000000000101",
+                    "typeName": "azure_sql_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "id",
+                    "relationshipType": "x",
+                    "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders#id"
+                    }
+                  },
+                  {
+                    "guid": "9d4e7c20-0000-4000-8000-000000000102",
+                    "typeName": "azure_sql_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "amount",
+                    "relationshipType": "x",
+                    "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders#amount"
+                    }
+                  }
+                ],
+                "dbSchema": {
+                  "guid": "9d4e7c20-0000-4000-8000-000000000005",
+                  "typeName": "azure_sql_schema",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "sales",
+                  "relationshipType": "x",
+                  "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales"
+                  }
+                },
+                "inputToProcesses": [
+                  {
+                    "guid": "9d4e7c20-0000-4000-8000-000000000003",
+                    "typeName": "azure_data_factory_copy_activity",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "copy_orders",
+                    "relationshipType": "x",
+                    "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "https://adf-e2e.azure.com/subscriptions/0/factories/adf-e2e/pipelines/pl_export/activities/copy_orders"
+                    }
+                  }
+                ],
+                "outputFromProcesses": [],
+                "meanings": []
+              },
+              "contacts": {
+                "Owner": [
+                  {
+                    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "info": "jane.doe@contoso.com"
+                  }
+                ],
+                "Expert": [
+                  {
+                    "id": "9b2e4c11-0000-4000-8000-00000000e001",
+                    "info": "Ask about refunds"
+                  }
+                ]
+              },
+              "classifications": [
+                {
+                  "typeName": "MICROSOFT.FINANCIAL.CREDIT_CARD_NUMBER",
+                  "entityGuid": "9d4e7c20-0000-4000-8000-000000000002",
+                  "entityStatus": "ACTIVE"
+                }
+              ],
+              "meanings": [
+                {
+                  "termGuid": "9d4e7c20-0000-4000-8000-000000000903",
+                  "displayText": "Order",
+                  "relationGuid": "9d4e7c20-0000-4000-8000-000000000810",
+                  "status": "ACTIVE"
+                }
+              ],
+              "businessAttributes": {
+                "Ownership": {
+                  "cost_center": "FIN-7",
+                  "service_principal_secret": "e2e-bm-secret-trap"
+                }
+              }
+            },
+            {
+              "typeName": "azure_datalake_gen2_path",
+              "guid": "9d4e7c20-0000-4000-8000-000000000004",
+              "status": "ACTIVE",
+              "collectionId": "e2e-finance",
+              "attributes": {
+                "qualifiedName": "https://e2elake.dfs.core.windows.net/raw/orders/orders.parquet",
+                "name": "orders.parquet",
+                "isFile": true,
+                "size": 2048,
+                "modifiedTime": 1700000000000
+              },
+              "relationshipAttributes": {
+                "inputToProcesses": [],
+                "outputFromProcesses": [
+                  {
+                    "guid": "9d4e7c20-0000-4000-8000-000000000003",
+                    "typeName": "azure_data_factory_copy_activity",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "copy_orders",
+                    "relationshipType": "x",
+                    "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "https://adf-e2e.azure.com/subscriptions/0/factories/adf-e2e/pipelines/pl_export/activities/copy_orders"
+                    }
+                  }
+                ]
+              },
+              "classifications": []
+            }
+          ],
+          "referredEntities": {
+            "9d4e7c20-0000-4000-8000-000000000101": {
+              "typeName": "azure_sql_column",
+              "guid": "9d4e7c20-0000-4000-8000-000000000101",
+              "status": "ACTIVE",
+              "collectionId": "e2e-finance",
+              "attributes": {
+                "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders#id",
+                "name": "id",
+                "data_type": "int"
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "9d4e7c20-0000-4000-8000-000000000002",
+                  "typeName": "azure_sql_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders"
+                  }
+                }
+              }
+            },
+            "9d4e7c20-0000-4000-8000-000000000102": {
+              "typeName": "azure_sql_column",
+              "guid": "9d4e7c20-0000-4000-8000-000000000102",
+              "status": "ACTIVE",
+              "collectionId": "e2e-finance",
+              "attributes": {
+                "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders#amount",
+                "name": "amount",
+                "data_type": "money",
+                "userDescription": "Order total in euros"
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "9d4e7c20-0000-4000-8000-000000000002",
+                  "typeName": "azure_sql_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "9d4e7c20-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

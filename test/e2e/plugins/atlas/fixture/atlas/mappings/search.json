@@ -1,0 +1,158 @@
+{
+  "mappings": [
+    {
+      "name": "basic search for Asset and its subtypes",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/atlas/v2/search/basic",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "typeName": "Asset",
+              "excludeDeletedEntities": true,
+              "includeSubTypes": true,
+              "limit": 100,
+              "offset": 0
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "BASIC",
+          "searchParameters": {
+            "typeName": "Asset",
+            "excludeDeletedEntities": true,
+            "includeSubTypes": true,
+            "limit": 100,
+            "offset": 0
+          },
+          "entities": [
+            {
+              "typeName": "hive_db",
+              "guid": "6c9b2a10-0000-4000-8000-000000000001",
+              "status": "ACTIVE",
+              "displayText": "shop",
+              "attributes": {
+                "qualifiedName": "shop@primary",
+                "name": "shop"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000002",
+              "status": "ACTIVE",
+              "displayText": "orders",
+              "attributes": {
+                "qualifiedName": "shop.orders@primary",
+                "name": "orders"
+              },
+              "classificationNames": [
+                "PII",
+                "Finance"
+              ],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": [
+                "gold"
+              ]
+            },
+            {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000101",
+              "status": "ACTIVE",
+              "displayText": "id",
+              "attributes": {
+                "qualifiedName": "shop.orders.id@primary",
+                "name": "id"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000003",
+              "status": "ACTIVE",
+              "displayText": "daily_revenue",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary",
+                "name": "daily_revenue"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_process",
+              "guid": "6c9b2a10-0000-4000-8000-000000000004",
+              "status": "ACTIVE",
+              "displayText": "shop.daily_revenue@primary:1700000000000",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000",
+                "name": "shop.daily_revenue@primary:1700000000000"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_column_lineage",
+              "guid": "6c9b2a10-0000-4000-8000-000000000005",
+              "status": "ACTIVE",
+              "displayText": "shop.daily_revenue@primary:1700000000000:total",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000:total",
+                "name": "shop.daily_revenue@primary:1700000000000:total"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "kafka_topic",
+              "guid": "6c9b2a10-0000-4000-8000-000000000006",
+              "status": "ACTIVE",
+              "displayText": "orders.events",
+              "attributes": {
+                "qualifiedName": "orders.events@primary",
+                "name": "orders.events"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": [
+                "streaming"
+              ]
+            }
+          ],
+          "approximateCount": 7
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "plugin": "atlas",
+  "trace": [
+    "Fixture: fixture/purview/mappings, served by the stack's HTTPS proxy for login.microsoftonline.com and e2epurview.purview.azure.com; config flavor purview, account e2epurview, tenant_id, client_id, client_secret e2e-purview-secret, collections [e2e-finance], zone ${ZONE}, system_zones {sqlsrv-e2e.database.windows.net: ${ZONE}}",
+    "client.go newClient: azidentity client secret credential for https://purview.azure.net/.default; searchPurview posts {limit 1000, filter {and: [{collectionId: e2e-finance}]}} with api-version 2023-09-01; the azure_sql_column hit is skipped (model.go skipType), so the bulk read asks for the database, the table and the file",
+    "discover.go ensureRelated: the table's inputToProcesses names the copy activity, which is read in a second bulk read",
+    "mrn.go placeSQLServer: azure_sql_db mssql://<server>/shop -> Database [shop], azure_sql_table mssql://<server>/shop/sales/orders -> Table [shop, sales, orders] under SQL Server, the form test/e2e/plugins/mssql/expected.json gives; system_zones keyed by the server host gives the zone",
+    "mrn.go fallback: azure_datalake_gen2_path -> Path and the copy activity (it has inputs and outputs) -> Process, under Purview in the pipeline zone, named by the qualifiedName lower-cased with slashes as dashes (mrn.Asset)",
+    "discover.go newAsset: no cluster (the qualifiedName is a URI); collection from collectionId; business_metadata without service_principal_secret; the owner attribute is an object ID and is dropped; contacts are never read (model.go entity has no contacts field), so neither the object IDs nor the notes appear; size and modifiedTime are not recorded",
+    "discover.go columns: id int, amount money with its userDescription; is_nullable true",
+    "lineage.go: FEEDS table -> copy activity, PRODUCES copy activity -> file; columnMapping gives DEPENDS_ON table -> file with id -> order_id and amount -> amount",
+    "Glossary (asserted in the test): E2E Purview and E2E Purview.Order under it, linked to the table through the table's meanings and the term's assignedEntities",
+    "Removal: fixture/purview/remove drops the database from the search and the bulk read, so its asset is deleted and its CONTAINS edge goes"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlas": {
+          "type_name": "azure_sql_db",
+          "qualified_name": "mssql://sqlsrv-e2e.database.windows.net/shop",
+          "guid": "9d4e7c20-0000-4000-8000-000000000001",
+          "collection": "e2e-finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": "Orders from the web shop",
+      "tags": [
+        "MICROSOFT.FINANCIAL.CREDIT_CARD_NUMBER"
+      ],
+      "metadata": {
+        "atlas": {
+          "type_name": "azure_sql_table",
+          "qualified_name": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders",
+          "guid": "9d4e7c20-0000-4000-8000-000000000002",
+          "collection": "e2e-finance",
+          "business_metadata": {
+            "Ownership": {
+              "cost_center": "FIN-7"
+            }
+          }
+        }
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "money",
+          "is_nullable": true,
+          "description": "Order total in euros"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/path/purview@${ZONE}/https:--e2elake.dfs.core.windows.net-raw-orders-orders.parquet",
+      "type": "Path",
+      "name": "orders.parquet",
+      "providers": [
+        "Purview"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlas": {
+          "type_name": "azure_datalake_gen2_path",
+          "qualified_name": "https://e2elake.dfs.core.windows.net/raw/orders/orders.parquet",
+          "guid": "9d4e7c20-0000-4000-8000-000000000004",
+          "collection": "e2e-finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/purview@${ZONE}/https:--adf-e2e.azure.com-subscriptions-0-factories-adf-e2e-pipelines-pl_export-activities-copy_orders",
+      "type": "Process",
+      "name": "copy_orders",
+      "providers": [
+        "Purview"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlas": {
+          "type_name": "azure_data_factory_copy_activity",
+          "qualified_name": "https://adf-e2e.azure.com/subscriptions/0/factories/adf-e2e/pipelines/pl_export/activities/copy_orders",
+          "guid": "9d4e7c20-0000-4000-8000-000000000003",
+          "collection": "e2e-finance",
+          "input_count": 1,
+          "output_count": 1
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/process/purview@${ZONE}/https:--adf-e2e.azure.com-subscriptions-0-factories-adf-e2e-pipelines-pl_export-activities-copy_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/process/purview@${ZONE}/https:--adf-e2e.azure.com-subscriptions-0-factories-adf-e2e-pipelines-pl_export-activities-copy_orders",
+      "target": "mrn://asset/path/purview@${ZONE}/https:--e2elake.dfs.core.windows.net-raw-orders-orders.parquet",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/path/purview@${ZONE}/https:--e2elake.dfs.core.windows.net-raw-orders-orders.parquet",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 4
+  }
+}

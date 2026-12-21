@@ -1,0 +1,791 @@
+{
+  "mappings": [
+    {
+      "name": "search without the deleted topic",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/atlas/v2/search/basic",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "typeName": "Asset",
+              "excludeDeletedEntities": true,
+              "includeSubTypes": true,
+              "limit": 100,
+              "offset": 0
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "BASIC",
+          "searchParameters": {
+            "typeName": "Asset",
+            "excludeDeletedEntities": true,
+            "includeSubTypes": true,
+            "limit": 100,
+            "offset": 0
+          },
+          "entities": [
+            {
+              "typeName": "hive_db",
+              "guid": "6c9b2a10-0000-4000-8000-000000000001",
+              "status": "ACTIVE",
+              "displayText": "shop",
+              "attributes": {
+                "qualifiedName": "shop@primary",
+                "name": "shop"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000002",
+              "status": "ACTIVE",
+              "displayText": "orders",
+              "attributes": {
+                "qualifiedName": "shop.orders@primary",
+                "name": "orders"
+              },
+              "classificationNames": [
+                "PII",
+                "Finance"
+              ],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": [
+                "gold"
+              ]
+            },
+            {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000101",
+              "status": "ACTIVE",
+              "displayText": "id",
+              "attributes": {
+                "qualifiedName": "shop.orders.id@primary",
+                "name": "id"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000003",
+              "status": "ACTIVE",
+              "displayText": "daily_revenue",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary",
+                "name": "daily_revenue"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_process",
+              "guid": "6c9b2a10-0000-4000-8000-000000000004",
+              "status": "ACTIVE",
+              "displayText": "shop.daily_revenue@primary:1700000000000",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000",
+                "name": "shop.daily_revenue@primary:1700000000000"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            },
+            {
+              "typeName": "hive_column_lineage",
+              "guid": "6c9b2a10-0000-4000-8000-000000000005",
+              "status": "ACTIVE",
+              "displayText": "shop.daily_revenue@primary:1700000000000:total",
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000:total",
+                "name": "shop.daily_revenue@primary:1700000000000:total"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "isIncomplete": false,
+              "labels": []
+            }
+          ],
+          "approximateCount": 6
+        }
+      }
+    },
+    {
+      "name": "bulk read without the deleted topic",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/atlas/v2/entity/bulk",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-atlas-password"
+        },
+        "queryParameters": {
+          "guid": {
+            "hasExactly": [
+              {
+                "equalTo": "6c9b2a10-0000-4000-8000-000000000001"
+              },
+              {
+                "equalTo": "6c9b2a10-0000-4000-8000-000000000002"
+              },
+              {
+                "equalTo": "6c9b2a10-0000-4000-8000-000000000003"
+              },
+              {
+                "equalTo": "6c9b2a10-0000-4000-8000-000000000004"
+              },
+              {
+                "equalTo": "6c9b2a10-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "minExtInfo": {
+            "equalTo": "false"
+          },
+          "ignoreRelationships": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entities": [
+            {
+              "typeName": "hive_db",
+              "guid": "6c9b2a10-0000-4000-8000-000000000001",
+              "status": "ACTIVE",
+              "createTime": 1700000000000,
+              "updateTime": 1700000000000,
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop@primary",
+                "name": "shop",
+                "clusterName": "primary",
+                "owner": "etl_svc",
+                "ownerType": "USER",
+                "description": "Shop database",
+                "location": "hdfs://nn:8020/warehouse/shop.db",
+                "parameters": null
+              },
+              "relationshipAttributes": {
+                "tables": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                    "typeName": "hive_table",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "orders",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders@primary"
+                    }
+                  },
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                    "typeName": "hive_table",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "daily_revenue",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary"
+                    }
+                  }
+                ]
+              },
+              "labels": [],
+              "classifications": []
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000002",
+              "status": "ACTIVE",
+              "createTime": 1700000000000,
+              "updateTime": 1700000300000,
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.orders@primary",
+                "name": "orders",
+                "owner": "jane.doe@example.com,hive",
+                "tableType": "MANAGED_TABLE",
+                "temporary": false,
+                "createTime": 1700000000000,
+                "lastAccessTime": 1700000300000,
+                "comment": "Orders table",
+                "description": "Orders, from the Hive hook",
+                "userDescription": "Every order placed in the shop",
+                "parameters": {
+                  "orc.compress": "ZLIB",
+                  "numRows": "42",
+                  "totalSize": "1024",
+                  "transient_lastDdlTime": "1700000000",
+                  "fs.s3a.secret.key": "e2e-secret-trap"
+                }
+              },
+              "relationshipAttributes": {
+                "db": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000001",
+                  "typeName": "hive_db",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "shop",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop@primary"
+                  }
+                },
+                "columns": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000101",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "id",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders.id@primary"
+                    }
+                  },
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000102",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "customer_id",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders.customer_id@primary"
+                    }
+                  },
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000103",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "amount",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders.amount@primary"
+                    }
+                  }
+                ],
+                "partitionKeys": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000104",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "dt",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders.dt@primary"
+                    }
+                  }
+                ],
+                "sd": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000301",
+                  "typeName": "hive_storagedesc",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "shop.orders@primary_storage",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.orders@primary_storage"
+                  }
+                },
+                "inputToProcesses": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000004",
+                    "typeName": "hive_process",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "shop.daily_revenue@primary:1700000000000",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary:1700000000000"
+                    }
+                  }
+                ],
+                "outputFromProcesses": [],
+                "meanings": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000903",
+                    "typeName": "AtlasGlossaryTerm",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "Order",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "Order@Sales"
+                    }
+                  }
+                ]
+              },
+              "classifications": [
+                {
+                  "typeName": "PII",
+                  "entityGuid": "6c9b2a10-0000-4000-8000-000000000002",
+                  "entityStatus": "ACTIVE",
+                  "propagate": true,
+                  "attributes": {}
+                },
+                {
+                  "typeName": "Finance",
+                  "entityGuid": "6c9b2a10-0000-4000-8000-000000000999",
+                  "entityStatus": "ACTIVE",
+                  "propagate": true,
+                  "attributes": {}
+                }
+              ],
+              "labels": [
+                "gold"
+              ],
+              "businessAttributes": {
+                "Governance": {
+                  "steward_team": "Data Platform",
+                  "api_token": "tok-e2e-trap"
+                }
+              },
+              "customAttributes": {
+                "cost_centre": "CC-42",
+                "db_password": "hunter2-trap"
+              }
+            },
+            {
+              "typeName": "hive_table",
+              "guid": "6c9b2a10-0000-4000-8000-000000000003",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary",
+                "name": "daily_revenue",
+                "owner": "hive",
+                "tableType": "MANAGED_TABLE",
+                "description": "Revenue per day",
+                "parameters": {
+                  "numRows": "7"
+                }
+              },
+              "relationshipAttributes": {
+                "db": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000001",
+                  "typeName": "hive_db",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "shop",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop@primary"
+                  }
+                },
+                "columns": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000201",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "day",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue.day@primary"
+                    }
+                  },
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000202",
+                    "typeName": "hive_column",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "total",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue.total@primary"
+                    }
+                  }
+                ],
+                "partitionKeys": [],
+                "inputToProcesses": [],
+                "outputFromProcesses": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000004",
+                    "typeName": "hive_process",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "shop.daily_revenue@primary:1700000000000",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary:1700000000000"
+                    }
+                  }
+                ],
+                "meanings": []
+              },
+              "classifications": [],
+              "labels": []
+            },
+            {
+              "typeName": "hive_process",
+              "guid": "6c9b2a10-0000-4000-8000-000000000004",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000",
+                "name": "shop.daily_revenue@primary:1700000000000",
+                "operationType": "QUERY",
+                "userName": "jane.doe@example.com",
+                "startTime": 1700000000000,
+                "endTime": 1700000005000,
+                "queryText": "INSERT OVERWRITE TABLE shop.daily_revenue SELECT dt, sum(amount) FROM shop.orders GROUP BY dt -- password=hunter2-trap",
+                "inputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                    "typeName": "hive_table",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders@primary"
+                    }
+                  }
+                ],
+                "outputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                    "typeName": "hive_table",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary"
+                    }
+                  }
+                ]
+              },
+              "relationshipAttributes": {
+                "columnLineages": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000005",
+                    "typeName": "hive_column_lineage",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "total",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary:1700000000000:total"
+                    }
+                  }
+                ],
+                "inputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                    "typeName": "hive_table",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "orders",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders@primary"
+                    }
+                  }
+                ],
+                "outputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                    "typeName": "hive_table",
+                    "entityStatus": "ACTIVE",
+                    "displayText": "daily_revenue",
+                    "relationshipType": "x",
+                    "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                    "relationshipStatus": "ACTIVE",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue@primary"
+                    }
+                  }
+                ]
+              },
+              "classifications": []
+            },
+            {
+              "typeName": "hive_column_lineage",
+              "guid": "6c9b2a10-0000-4000-8000-000000000005",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue@primary:1700000000000:total",
+                "name": "shop.daily_revenue@primary:1700000000000:total",
+                "depenendencyType": "EXPRESSION",
+                "expression": "sum(amount)",
+                "inputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000103",
+                    "typeName": "hive_column",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.orders.amount@primary"
+                    }
+                  }
+                ],
+                "outputs": [
+                  {
+                    "guid": "6c9b2a10-0000-4000-8000-000000000202",
+                    "typeName": "hive_column",
+                    "uniqueAttributes": {
+                      "qualifiedName": "shop.daily_revenue.total@primary"
+                    }
+                  }
+                ],
+                "query": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000004",
+                  "typeName": "hive_process",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.daily_revenue@primary:1700000000000"
+                  }
+                }
+              },
+              "relationshipAttributes": {
+                "query": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000004",
+                  "typeName": "hive_process",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "shop.daily_revenue@primary:1700000000000",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.daily_revenue@primary:1700000000000"
+                  }
+                }
+              }
+            }
+          ],
+          "referredEntities": {
+            "6c9b2a10-0000-4000-8000-000000000101": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000101",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.orders.id@primary",
+                "name": "id",
+                "type": "bigint",
+                "position": 0,
+                "comment": "Order id",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.orders@primary"
+                  }
+                }
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000102": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000102",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.orders.customer_id@primary",
+                "name": "customer_id",
+                "type": "bigint",
+                "position": 1,
+                "comment": "Customer who placed the order",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.orders@primary"
+                  }
+                }
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000103": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000103",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.orders.amount@primary",
+                "name": "amount",
+                "type": "decimal(10,2)",
+                "position": 2,
+                "comment": "Order total",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.orders@primary"
+                  }
+                }
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000104": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000104",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.orders.dt@primary",
+                "name": "dt",
+                "type": "string",
+                "position": 0,
+                "comment": "Order date partition",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000002",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "orders",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.orders@primary"
+                  }
+                }
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000301": {
+              "typeName": "hive_storagedesc",
+              "guid": "6c9b2a10-0000-4000-8000-000000000301",
+              "status": "ACTIVE",
+              "attributes": {
+                "qualifiedName": "shop.orders@primary_storage",
+                "location": "hdfs://nn:8020/warehouse/shop.db/orders",
+                "inputFormat": "org.apache.hadoop.hive.ql.io.orc.OrcInputFormat"
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000201": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000201",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue.day@primary",
+                "name": "day",
+                "type": "string",
+                "position": 0,
+                "comment": "Day",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "daily_revenue",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.daily_revenue@primary"
+                  }
+                }
+              }
+            },
+            "6c9b2a10-0000-4000-8000-000000000202": {
+              "typeName": "hive_column",
+              "guid": "6c9b2a10-0000-4000-8000-000000000202",
+              "status": "ACTIVE",
+              "version": 0,
+              "attributes": {
+                "qualifiedName": "shop.daily_revenue.total@primary",
+                "name": "total",
+                "type": "decimal(12,2)",
+                "position": 1,
+                "comment": "Revenue that day",
+                "owner": "hive",
+                "description": null
+              },
+              "relationshipAttributes": {
+                "table": {
+                  "guid": "6c9b2a10-0000-4000-8000-000000000003",
+                  "typeName": "hive_table",
+                  "entityStatus": "ACTIVE",
+                  "displayText": "daily_revenue",
+                  "relationshipType": "x",
+                  "relationshipGuid": "6c9b2a10-0000-4000-8000-000000000777",
+                  "relationshipStatus": "ACTIVE",
+                  "uniqueAttributes": {
+                    "qualifiedName": "shop.daily_revenue@primary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

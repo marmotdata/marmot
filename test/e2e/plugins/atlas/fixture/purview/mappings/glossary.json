@@ -1,0 +1,147 @@
+{
+  "mappings": [
+    {
+      "name": "glossaries",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/datamap/api/atlas/v2/glossary",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          },
+          "api-version": {
+            "equalTo": "2023-09-01"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-purview-token"
+          }
+        },
+        "host": {
+          "equalTo": "e2epurview.purview.azure.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "guid": "9d4e7c20-0000-4000-8000-000000000901",
+            "qualifiedName": "E2E Purview",
+            "name": "E2E Purview",
+            "shortDescription": "Glossary of the Purview e2e fixture"
+          }
+        ]
+      }
+    },
+    {
+      "name": "categories of E2E Purview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/datamap/api/atlas/v2/glossary/9d4e7c20-0000-4000-8000-000000000901/categories",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-purview-token"
+          }
+        },
+        "host": {
+          "equalTo": "e2epurview.purview.azure.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "terms of E2E Purview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/datamap/api/atlas/v2/glossary/9d4e7c20-0000-4000-8000-000000000901/terms",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "sort": {
+            "equalTo": "ASC"
+          },
+          "api-version": {
+            "equalTo": "2023-09-01"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-purview-token"
+          }
+        },
+        "host": {
+          "equalTo": "e2epurview.purview.azure.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "guid": "9d4e7c20-0000-4000-8000-000000000903",
+            "qualifiedName": "Order@E2E Purview",
+            "name": "Order",
+            "longDescription": "<div>A confirmed purchase</div>",
+            "status": "Approved",
+            "anchor": {
+              "glossaryGuid": "9d4e7c20-0000-4000-8000-000000000901"
+            },
+            "contacts": {
+              "Expert": [
+                {
+                  "id": "9b2e4c11-0000-4000-8000-00000000e001",
+                  "info": "Ask about refunds"
+                }
+              ]
+            },
+            "assignedEntities": [
+              {
+                "guid": "9d4e7c20-0000-4000-8000-000000000002",
+                "typeName": "azure_sql_table",
+                "displayText": "orders",
+                "entityStatus": "ACTIVE",
+                "relationshipStatus": "ACTIVE"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

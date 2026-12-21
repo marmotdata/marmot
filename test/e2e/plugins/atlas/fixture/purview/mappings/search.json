@@ -1,0 +1,86 @@
+{
+  "mappings": [
+    {
+      "name": "search in the e2e-finance collection",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/datamap/api/search/query",
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2023-09-01"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-purview-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "limit": 1000,
+              "filter": {
+                "and": [
+                  {
+                    "collectionId": "e2e-finance"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "host": {
+          "equalTo": "e2epurview.purview.azure.com"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "@search.count": 4,
+          "value": [
+            {
+              "@search.score": 1.0,
+              "id": "9d4e7c20-0000-4000-8000-000000000001",
+              "name": "shop",
+              "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop",
+              "entityType": "azure_sql_db",
+              "objectType": "Tables",
+              "collectionId": "e2e-finance"
+            },
+            {
+              "@search.score": 1.0,
+              "id": "9d4e7c20-0000-4000-8000-000000000002",
+              "name": "orders",
+              "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders",
+              "entityType": "azure_sql_table",
+              "objectType": "Tables",
+              "collectionId": "e2e-finance"
+            },
+            {
+              "@search.score": 1.0,
+              "id": "9d4e7c20-0000-4000-8000-000000000101",
+              "name": "id",
+              "qualifiedName": "mssql://sqlsrv-e2e.database.windows.net/shop/sales/orders#id",
+              "entityType": "azure_sql_column",
+              "objectType": "Tables",
+              "collectionId": "e2e-finance"
+            },
+            {
+              "@search.score": 1.0,
+              "id": "9d4e7c20-0000-4000-8000-000000000004",
+              "name": "orders.parquet",
+              "qualifiedName": "https://e2elake.dfs.core.windows.net/raw/orders/orders.parquet",
+              "entityType": "azure_datalake_gen2_path",
+              "objectType": "Tables",
+              "collectionId": "e2e-finance"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

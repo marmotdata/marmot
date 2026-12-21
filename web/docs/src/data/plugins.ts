@@ -74,6 +74,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Athena",
   },
   {
+    id: "atlas",
+    name: "Atlas and Purview",
+    description: "Import entities, classifications, glossary terms and lineage from Apache Atlas or the Microsoft Purview Data Map, merged onto the assets of the systems they describe",
+    icon: "simple-icons:apache",
+  },
+  {
     id: "atlassian",
     name: "Atlassian",
     description: "Discover Jira projects and issues, and Confluence spaces and pages, from an Atlassian Cloud site",
