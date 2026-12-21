@@ -23,7 +23,7 @@ func (d *discovery) buildReferenceLineage() {
 		ownMRN := d.tableMRNs[strings.ToLower(name)]
 
 		switch table.TableType {
-		case "VIEW", "MATERIALIZED_VIEW":
+		case "VIEW", "MATERIALIZED_VIEW", "METRIC_VIEW":
 			for _, ref := range viewReferences(table) {
 				resolved := resolveReference(ref, table.CatalogName, table.SchemaName)
 				baseMRN, ok := d.tableMRNs[strings.ToLower(resolved)]

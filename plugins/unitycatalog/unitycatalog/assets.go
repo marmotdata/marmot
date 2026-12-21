@@ -38,7 +38,7 @@ func (d *discovery) tableAsset(table tableInfo) pluginsdk.Asset {
 
 	assetType := "Table"
 	switch table.TableType {
-	case "VIEW", "MATERIALIZED_VIEW":
+	case "VIEW", "MATERIALIZED_VIEW", "METRIC_VIEW":
 		assetType = "View"
 	}
 

@@ -21,7 +21,7 @@ type UnityCatalogTableFields struct {
 	Catalog          string            `json:"catalog" metadata:"catalog" description:"Catalog the table belongs to"`
 	Schema           string            `json:"schema" metadata:"schema" description:"Schema the table belongs to"`
 	TableName        string            `json:"table_name" metadata:"table_name" description:"Table or view name"`
-	TableType        string            `json:"table_type" metadata:"table_type" description:"Table type (MANAGED, EXTERNAL, VIEW, MATERIALIZED_VIEW, STREAMING_TABLE, FOREIGN)"`
+	TableType        string            `json:"table_type" metadata:"table_type" description:"Table type (MANAGED, EXTERNAL, VIEW, MATERIALIZED_VIEW, METRIC_VIEW, STREAMING_TABLE, FOREIGN)"`
 	DataSourceFormat string            `json:"data_source_format" metadata:"data_source_format" description:"Data source format (DELTA, PARQUET, CSV, ...)"`
 	StorageLocation  string            `json:"storage_location" metadata:"storage_location" description:"Storage location of the table data"`
 	Owner            string            `json:"owner" metadata:"owner" description:"Table owner"`

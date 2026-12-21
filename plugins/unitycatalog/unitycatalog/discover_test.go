@@ -207,6 +207,17 @@ func TestDiscover_MaterializedViewsAreViews(t *testing.T) {
 	assert.Nil(t, findAsset(result, "Table", "c.s.mv"))
 }
 
+func TestDiscover_MetricViewsAreViews(t *testing.T) {
+	world := newFakeUC().
+		withCatalog(`{"name":"c"}`).
+		withSchema("c", `{"name":"s","catalog_name":"c"}`).
+		withTable("c", "s", `{"name":"mv","catalog_name":"c","schema_name":"s","table_type":"METRIC_VIEW","view_definition":"SELECT 1"}`)
+	result := discover(t, world, nil)
+
+	assert.NotNil(t, findAsset(result, "View", "c.s.mv"))
+	assert.Nil(t, findAsset(result, "Table", "c.s.mv"))
+}
+
 func TestDiscover_TablesCarryNoQuery(t *testing.T) {
 	result := discover(t, sampleWorld(), nil)
 
