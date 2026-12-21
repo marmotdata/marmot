@@ -130,6 +130,36 @@ func TestEnsureInstalledLeavesLocalPluginsAlone(t *testing.T) {
 	assert.ErrorIs(t, r.m.Remove(context.Background(), installPlugin, "test"), ErrLocalOverride)
 }
 
+// compiledSource stands in for a plugin compiled into the Marmot binary.
+type compiledSource struct{}
+
+func (compiledSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, error) {
+	return c, nil
+}
+
+func (compiledSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return &plugin.DiscoveryResult{}, nil
+}
+
+// A plugin compiled into Marmot always counts as installed: it is never downloaded or recorded, a pipeline that used it before is not kept in the installed set, and it cannot be removed.
+func TestEnsureInstalledLeavesCompiledInPluginsAlone(t *testing.T) {
+	db := setupInstalls(t)
+	ctx := context.Background()
+	const compiled = "compiled-tutorial"
+	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: compiled, Name: compiled}, compiledSource{}))
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore(compiled) })
+	_, err := db.Exec(ctx, `INSERT INTO core_plugin_installs (plugin_id, source, installed_by) VALUES ($1, 'pipeline', 'migration')`, compiled)
+	require.NoError(t, err)
+	r := newReplica(t, db, nil, install.Options{})
+
+	require.NoError(t, r.m.EnsureInstalled(ctx, compiled, SourcePipeline, "test"))
+	assert.Zero(t, r.installs)
+	assert.NotContains(t, r.m.InstalledNames(), compiled)
+	assert.ErrorIs(t, r.m.Remove(ctx, compiled, "test"), ErrCompiledIn)
+	_, err = plugin.GetRegistry().Get(compiled)
+	assert.NoError(t, err, "still registered")
+}
+
 func TestEnsureInstalledRefusesUnknownAndCommunityPlugins(t *testing.T) {
 	db := setupInstalls(t)
 	r := newReplica(t, db, nil, install.Options{})

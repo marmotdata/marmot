@@ -93,6 +93,8 @@ func (h *Handler) removePlugin(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusConflict, "A pipeline uses this plugin; delete the pipelines that use it first")
 	case errors.Is(err, updates.ErrLocalOverride):
 		common.RespondError(w, http.StatusConflict, "This plugin is in the local plugins directory; remove it from there")
+	case errors.Is(err, updates.ErrCompiledIn):
+		common.RespondError(w, http.StatusConflict, "This plugin is compiled into Marmot and cannot be removed")
 	default:
 		log.Error().Err(err).Str("plugin", id).Msg("Plugin remove failed")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to remove the plugin")

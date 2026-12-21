@@ -82,12 +82,28 @@ func (m *Manager) knownLocked(name string) bool {
 	return ok
 }
 
-// EnsureInstalled makes sure a core plugin is installed and registered on this replica, recording it in the installed set so every replica has it. It is the one path every install takes: saving, validating or testing a pipeline, a scheduled run, the operator and the install route. Calling it again, or on several replicas at once, is safe. A plugin in the local plugins directory always counts as installed. With downloads turned off it succeeds only for a cached plugin and otherwise returns an error wrapping install.ErrNotCached.
+// compiledIn reports whether a plugin is compiled into this Marmot binary rather than installed from a plugin binary: registered with a source of its own, not pinned by this release and not a community plugin. Such a plugin is always installed, never downloaded or recorded, and cannot be removed.
+func (m *Manager) compiledIn(name string) bool {
+	if plugin.IsCommunityID(name) || plugin.ValidateCoreID(name) != nil {
+		return false
+	}
+	if _, pinned := m.manifest.Plugins[name]; pinned {
+		return false
+	}
+	entry, err := plugin.GetRegistry().Get(name)
+	if err != nil {
+		return false
+	}
+	_, external := entry.Source.(*plugin.ExternalSource)
+	return !external
+}
+
+// EnsureInstalled makes sure a core plugin is installed and registered on this replica, recording it in the installed set so every replica has it. It is the one path every install takes: saving, validating or testing a pipeline, a scheduled run, the operator and the install route. Calling it again, or on several replicas at once, is safe. A plugin in the local plugins directory or compiled into Marmot always counts as installed. With downloads turned off it succeeds only for a cached plugin and otherwise returns an error wrapping install.ErrNotCached.
 func (m *Manager) EnsureInstalled(ctx context.Context, name, source, by string) error {
 	if plugin.IsCommunityID(name) || plugin.ValidateCoreID(name) != nil {
 		return ErrUnknownPlugin
 	}
-	if install.HasLocalOverride(name) {
+	if install.HasLocalOverride(name) || m.compiledIn(name) {
 		return nil
 	}
 	m.mu.RLock()
@@ -157,6 +173,9 @@ func (m *Manager) Remove(ctx context.Context, name, by string) error {
 	}
 	if install.HasLocalOverride(name) {
 		return ErrLocalOverride
+	}
+	if m.compiledIn(name) {
+		return ErrCompiledIn
 	}
 	m.mu.RLock()
 	known := m.installed[name] || m.knownLocked(name)

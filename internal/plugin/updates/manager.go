@@ -62,6 +62,7 @@ var (
 	ErrNoPrevious     = errors.New("plugin has no previous version to roll back to")
 	ErrLocalOverride  = errors.New("plugin is installed locally and overrides managed versions")
 	ErrInUse          = errors.New("a pipeline uses this plugin")
+	ErrCompiledIn     = errors.New("plugin is compiled into Marmot and cannot be removed")
 )
 
 // Config configures a Manager.
@@ -253,6 +254,12 @@ func (m *Manager) refreshDesired(ctx context.Context) error {
 	installed, err := m.store.installs(ctx)
 	if err != nil {
 		return err
+	}
+	// A plugin compiled into Marmot needs no install, though a pipeline using it may have put it in the set before it was compiled in.
+	for name := range installed {
+		if m.compiledIn(name) {
+			delete(installed, name)
+		}
 	}
 	m.mu.Lock()
 	m.desired = rows

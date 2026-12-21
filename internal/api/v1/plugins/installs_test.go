@@ -122,3 +122,33 @@ func TestInstallPluginWithDownloadsOff(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "autoinstall")
 }
+
+type compiledSource struct{}
+
+func (compiledSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, error) {
+	return c, nil
+}
+
+func (compiledSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return &plugin.DiscoveryResult{}, nil
+}
+
+// A plugin compiled into Marmot is listed as installed and local, and removing it is a conflict.
+func TestCompiledInPluginIsInstalledAndCannotBeRemoved(t *testing.T) {
+	t.Setenv(plugin.PluginsDirEnvVar, t.TempDir())
+	const compiled = "compiled-tutorial"
+	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: compiled, Name: "Tutorial"}, compiledSource{}))
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore(compiled) })
+	_, h := newManager(t, install.Options{CacheDir: t.TempDir()})
+
+	p := listFrom(t, h)[compiled]
+	assert.Equal(t, StateInstalled, p.State)
+	assert.Equal(t, OriginLocal, p.Origin)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/plugins/installs/"+compiled, nil)
+	req.SetPathValue("id", compiled)
+	rec := httptest.NewRecorder()
+	h.removePlugin(rec, req)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "compiled into Marmot")
+}
