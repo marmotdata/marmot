@@ -1,0 +1,611 @@
+{
+  "mappings": [
+    {
+      "name": "card Deploy",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/cards/e2e0ca02-0000-4000-8000-000000000002/extended",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2e0ca02-0000-4000-8000-000000000002",
+          "preferredPhrase": "Deploy",
+          "slug": "Tq2Dpl02/Deploy",
+          "content": "<p>Run <code>make deploy</code> from the release branch.</p>",
+          "collection": {
+            "id": "e2e0c011-0000-4000-8000-000000000001",
+            "name": "Engineering",
+            "token": "E2E-TRAP-COLLECTION-TOKEN",
+            "slug": "engineering"
+          },
+          "tags": [
+            {
+              "id": "e2e-tag-1",
+              "value": "runbook",
+              "numberOfCards": 3
+            }
+          ],
+          "verificationState": "TRUSTED",
+          "verificationType": "RELATIVE",
+          "verificationInterval": 90,
+          "lastVerified": "2026-10-01T09:00:00.000+0000",
+          "lastVerifiedBy": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "nextVerificationDate": "2026-12-30T09:00:00.000+0000",
+          "verifiers": [
+            {
+              "type": "user",
+              "id": "e2e-ver-1",
+              "dateCreated": "2025-01-01T00:00:00.000+0000",
+              "user": {
+                "id": "grace@e2e-private.example",
+                "firstName": "Grace",
+                "lastName": "Hopper",
+                "email": "grace@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+                "userType": "USER"
+              }
+            },
+            {
+              "type": "user-group",
+              "id": "e2e-ver-2",
+              "userGroup": {
+                "id": "e2e-grp-1",
+                "name": "Platform experts",
+                "members": [
+                  {
+                    "user": {
+                      "id": "alan@e2e-private.example",
+                      "firstName": "Alan",
+                      "lastName": "Turing",
+                      "email": "alan@e2e-private.example",
+                      "status": "ACTIVE",
+                      "profilePicUrl": "https://photos.e2e-private.example/alan.png",
+                      "userType": "USER"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "owner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "originalOwner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "lastModifiedBy": {
+            "id": "grace@e2e-private.example",
+            "firstName": "Grace",
+            "lastName": "Hopper",
+            "email": "grace@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+            "userType": "USER"
+          },
+          "shareStatus": "TEAM",
+          "dateCreated": "2025-05-01T08:00:00.000+0000",
+          "lastModified": "2026-11-20T09:00:00.000+0000",
+          "version": 7,
+          "archived": false,
+          "commentCount": 1,
+          "commentsEnabled": true,
+          "lastVerificationNotes": "E2E-TRAP-NOTE about Ada's leave",
+          "collaborators": [
+            {
+              "type": "user",
+              "user": {
+                "id": "eve@e2e-private.example",
+                "firstName": "Eve",
+                "lastName": "Collaborator",
+                "email": "eve@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/eve.png",
+                "userType": "USER"
+              }
+            }
+          ],
+          "lastViewed": "2026-12-20T09:00:00.000+0000",
+          "favorited": false
+        }
+      }
+    },
+    {
+      "name": "card Escalation checklist",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/cards/e2e0ca05-0000-4000-8000-000000000005/extended",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2e0ca05-0000-4000-8000-000000000005",
+          "preferredPhrase": "Escalation checklist",
+          "slug": "Tq5Esc05/Escalation-checklist",
+          "content": "<p>Page the on-call engineer.</p>",
+          "collection": {
+            "id": "e2e0c011-0000-4000-8000-000000000001",
+            "name": "Engineering",
+            "token": "E2E-TRAP-COLLECTION-TOKEN",
+            "slug": "engineering"
+          },
+          "tags": [
+            {
+              "id": "e2e-tag-1",
+              "value": "runbook",
+              "numberOfCards": 3
+            }
+          ],
+          "verificationState": "NEEDS_VERIFICATION",
+          "verificationType": "RELATIVE",
+          "verificationInterval": 90,
+          "lastVerified": "2026-10-01T09:00:00.000+0000",
+          "lastVerifiedBy": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "nextVerificationDate": "2026-12-30T09:00:00.000+0000",
+          "verifiers": [
+            {
+              "type": "user",
+              "id": "e2e-ver-1",
+              "dateCreated": "2025-01-01T00:00:00.000+0000",
+              "user": {
+                "id": "grace@e2e-private.example",
+                "firstName": "Grace",
+                "lastName": "Hopper",
+                "email": "grace@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+                "userType": "USER"
+              }
+            },
+            {
+              "type": "user-group",
+              "id": "e2e-ver-2",
+              "userGroup": {
+                "id": "e2e-grp-1",
+                "name": "Platform experts",
+                "members": [
+                  {
+                    "user": {
+                      "id": "alan@e2e-private.example",
+                      "firstName": "Alan",
+                      "lastName": "Turing",
+                      "email": "alan@e2e-private.example",
+                      "status": "ACTIVE",
+                      "profilePicUrl": "https://photos.e2e-private.example/alan.png",
+                      "userType": "USER"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "owner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "originalOwner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "lastModifiedBy": {
+            "id": "grace@e2e-private.example",
+            "firstName": "Grace",
+            "lastName": "Hopper",
+            "email": "grace@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+            "userType": "USER"
+          },
+          "shareStatus": "TEAM",
+          "dateCreated": "2025-05-01T08:00:00.000+0000",
+          "lastModified": "2026-11-20T09:00:00.000+0000",
+          "version": 7,
+          "archived": false,
+          "commentCount": 1,
+          "commentsEnabled": true,
+          "lastVerificationNotes": "E2E-TRAP-NOTE about Ada's leave",
+          "collaborators": [
+            {
+              "type": "user",
+              "user": {
+                "id": "eve@e2e-private.example",
+                "firstName": "Eve",
+                "lastName": "Collaborator",
+                "email": "eve@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/eve.png",
+                "userType": "USER"
+              }
+            }
+          ],
+          "lastViewed": "2026-12-20T09:00:00.000+0000",
+          "favorited": false,
+          "verificationReason": "EXPIRED"
+        }
+      }
+    },
+    {
+      "name": "card in another collection",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/cards/e2e0ca09-0000-4000-8000-000000000009/extended",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2e0ca09-0000-4000-8000-000000000009",
+          "preferredPhrase": "Holiday policy",
+          "slug": "Tq9Hol09/Holiday-policy",
+          "content": "<p>E2E-TRAP-OTHER-COLLECTION</p>",
+          "collection": {
+            "id": "e2e0c012-0000-4000-8000-000000000002",
+            "name": "People"
+          },
+          "tags": [
+            {
+              "id": "e2e-tag-1",
+              "value": "runbook",
+              "numberOfCards": 3
+            }
+          ],
+          "verificationState": "TRUSTED",
+          "verificationType": "RELATIVE",
+          "verificationInterval": 90,
+          "lastVerified": "2026-10-01T09:00:00.000+0000",
+          "lastVerifiedBy": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "nextVerificationDate": "2026-12-30T09:00:00.000+0000",
+          "verifiers": [
+            {
+              "type": "user",
+              "id": "e2e-ver-1",
+              "dateCreated": "2025-01-01T00:00:00.000+0000",
+              "user": {
+                "id": "grace@e2e-private.example",
+                "firstName": "Grace",
+                "lastName": "Hopper",
+                "email": "grace@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+                "userType": "USER"
+              }
+            },
+            {
+              "type": "user-group",
+              "id": "e2e-ver-2",
+              "userGroup": {
+                "id": "e2e-grp-1",
+                "name": "Platform experts",
+                "members": [
+                  {
+                    "user": {
+                      "id": "alan@e2e-private.example",
+                      "firstName": "Alan",
+                      "lastName": "Turing",
+                      "email": "alan@e2e-private.example",
+                      "status": "ACTIVE",
+                      "profilePicUrl": "https://photos.e2e-private.example/alan.png",
+                      "userType": "USER"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "owner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "originalOwner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "lastModifiedBy": {
+            "id": "grace@e2e-private.example",
+            "firstName": "Grace",
+            "lastName": "Hopper",
+            "email": "grace@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+            "userType": "USER"
+          },
+          "shareStatus": "TEAM",
+          "dateCreated": "2025-05-01T08:00:00.000+0000",
+          "lastModified": "2026-11-20T09:00:00.000+0000",
+          "version": 7,
+          "archived": false,
+          "commentCount": 1,
+          "commentsEnabled": true,
+          "lastVerificationNotes": "E2E-TRAP-NOTE about Ada's leave",
+          "collaborators": [
+            {
+              "type": "user",
+              "user": {
+                "id": "eve@e2e-private.example",
+                "firstName": "Eve",
+                "lastName": "Collaborator",
+                "email": "eve@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/eve.png",
+                "userType": "USER"
+              }
+            }
+          ],
+          "lastViewed": "2026-12-20T09:00:00.000+0000",
+          "favorited": false
+        }
+      }
+    },
+    {
+      "name": "verify Escalation checklist",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/cards/e2e0ca05-0000-4000-8000-000000000005/verify",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      }
+    },
+    {
+      "name": "update Deploy",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/cards/e2e0ca02-0000-4000-8000-000000000002/extended",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.content == '<p>Run <code>make release</code> from the release branch.</p>')]"
+          },
+          {
+            "matchesJsonPath": "$[?(@.preferredPhrase == 'Deploy')]"
+          },
+          {
+            "matchesJsonPath": "$.verifiers[1].userGroup.name"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2e0ca02-0000-4000-8000-000000000002",
+          "preferredPhrase": "Deploy",
+          "slug": "Tq2Dpl02/Deploy",
+          "content": "<p>Run <code>make release</code> from the release branch.</p>",
+          "collection": {
+            "id": "e2e0c011-0000-4000-8000-000000000001",
+            "name": "Engineering",
+            "token": "E2E-TRAP-COLLECTION-TOKEN",
+            "slug": "engineering"
+          },
+          "tags": [
+            {
+              "id": "e2e-tag-1",
+              "value": "runbook",
+              "numberOfCards": 3
+            }
+          ],
+          "verificationState": "TRUSTED",
+          "verificationType": "RELATIVE",
+          "verificationInterval": 90,
+          "lastVerified": "2026-10-01T09:00:00.000+0000",
+          "lastVerifiedBy": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "nextVerificationDate": "2026-12-30T09:00:00.000+0000",
+          "verifiers": [
+            {
+              "type": "user",
+              "id": "e2e-ver-1",
+              "dateCreated": "2025-01-01T00:00:00.000+0000",
+              "user": {
+                "id": "grace@e2e-private.example",
+                "firstName": "Grace",
+                "lastName": "Hopper",
+                "email": "grace@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+                "userType": "USER"
+              }
+            },
+            {
+              "type": "user-group",
+              "id": "e2e-ver-2",
+              "userGroup": {
+                "id": "e2e-grp-1",
+                "name": "Platform experts",
+                "members": [
+                  {
+                    "user": {
+                      "id": "alan@e2e-private.example",
+                      "firstName": "Alan",
+                      "lastName": "Turing",
+                      "email": "alan@e2e-private.example",
+                      "status": "ACTIVE",
+                      "profilePicUrl": "https://photos.e2e-private.example/alan.png",
+                      "userType": "USER"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "owner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "originalOwner": {
+            "id": "ada@e2e-private.example",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "email": "ada@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/ada.png",
+            "userType": "USER"
+          },
+          "lastModifiedBy": {
+            "id": "grace@e2e-private.example",
+            "firstName": "Grace",
+            "lastName": "Hopper",
+            "email": "grace@e2e-private.example",
+            "status": "ACTIVE",
+            "profilePicUrl": "https://photos.e2e-private.example/grace.png",
+            "userType": "USER"
+          },
+          "shareStatus": "TEAM",
+          "dateCreated": "2025-05-01T08:00:00.000+0000",
+          "lastModified": "2026-12-21T11:00:00.000+0000",
+          "version": 8,
+          "archived": false,
+          "commentCount": 1,
+          "commentsEnabled": true,
+          "lastVerificationNotes": "E2E-TRAP-NOTE about Ada's leave",
+          "collaborators": [
+            {
+              "type": "user",
+              "user": {
+                "id": "eve@e2e-private.example",
+                "firstName": "Eve",
+                "lastName": "Collaborator",
+                "email": "eve@e2e-private.example",
+                "status": "ACTIVE",
+                "profilePicUrl": "https://photos.e2e-private.example/eve.png",
+                "userType": "USER"
+              }
+            }
+          ],
+          "lastViewed": "2026-12-20T09:00:00.000+0000",
+          "favorited": false
+        }
+      }
+    }
+  ]
+}

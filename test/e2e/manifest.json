@@ -1514,6 +1514,18 @@
       "notes": "GitBook REST API fake from its published OpenAPI description (api.gitbook.com/openapi.json, 0.0.1-beta); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in members, published addresses, a user mention and a users table column",
       "proxy": true
     },
+    "guru": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Guru REST API v1 fake from Guru's published API reference (developer.getguru.com/reference, OpenAPI 3.1 per operation): collections, folders with Link header paging, folder items with full cards, the boardCount = 0 search and the card tools; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in people emails and pictures, a collection token, collaborators, verification notes, a comment and a card of an uncatalogued collection",
+      "proxy": true
+    },
     "figma": {
       "group": "saas-files",
       "tier": "C",

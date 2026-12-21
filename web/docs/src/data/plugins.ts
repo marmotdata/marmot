@@ -464,6 +464,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Grafana",
   },
   {
+    id: "guru",
+    name: "Guru",
+    description: "Discover collections, folders and knowledge cards from Guru, with card text as documentation and each card's verification state",
+    icon: "mdi:lightbulb-on-outline",
+  },
+  {
     id: "hightouch",
     name: "Hightouch",
     description: "Discover sources, models, destinations and syncs from Hightouch, with lineage from warehouse tables to the objects syncs write in each destination",
