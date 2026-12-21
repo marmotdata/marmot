@@ -1,8 +1,8 @@
-// Command toolcall drives a built snowflake plugin binary the way a Marmot host does, over the plugin gRPC protocol, for the calls the OSS server has no endpoint for: planning and executing tools, and FetchSampleData. It reads one JSON request on stdin and writes one JSON answer on stdout, each call in a fresh plugin process like the host's.
+// Command toolcall drives a built snowflake plugin binary the way a Marmot host does, over the plugin gRPC protocol, for the calls the OSS server has no endpoint for: planning and executing tools, FetchSampleData and watching a trigger. It reads one JSON request on stdin and writes one JSON answer on stdout, each call in a fresh plugin process like the host's.
 //
-//	{"binary": "/path/to/plugin", "config": {...}, "op": "plan" | "execute" | "preview", "request": {...ToolRequest}, "asset": {...Asset}}
+//	{"binary": "/path/to/plugin", "config": {...}, "op": "plan" | "execute" | "preview" | "watch", "request": {...ToolRequest}, "asset": {...Asset}, "trigger": "...", "params": {...}}
 //
-// The answer is {"plan": ...}, {"result": ...} or {"columns": [...], "rows": [...]}, or {"error": "...", "code": "FailedPrecondition"} when the call is refused.
+// The answer is {"plan": ...}, {"result": ...}, {"columns": [...], "rows": [...]} or {"event": ...}, or {"error": "...", "code": "FailedPrecondition"} when the call is refused. A watch answers with its first event, or an error when none arrives within the call's two minutes.
 package main
 
 import (
@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/hashicorp/go-hclog"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/plugintest"
 	"google.golang.org/grpc/status"
@@ -23,15 +24,18 @@ type input struct {
 	Op      string                `json:"op"`
 	Request pluginsdk.ToolRequest `json:"request"`
 	Asset   *pluginsdk.Asset      `json:"asset"`
+	Trigger string                `json:"trigger"`
+	Params  map[string]any        `json:"params"`
 }
 
 type output struct {
-	Plan    *pluginsdk.ToolPlan   `json:"plan,omitempty"`
-	Result  *pluginsdk.ToolResult `json:"result,omitempty"`
-	Columns []string              `json:"columns,omitempty"`
-	Rows    [][]any               `json:"rows,omitempty"`
-	Error   string                `json:"error,omitempty"`
-	Code    string                `json:"code,omitempty"`
+	Plan    *pluginsdk.ToolPlan     `json:"plan,omitempty"`
+	Result  *pluginsdk.ToolResult   `json:"result,omitempty"`
+	Columns []string                `json:"columns,omitempty"`
+	Rows    [][]any                 `json:"rows,omitempty"`
+	Event   *pluginsdk.TriggerEvent `json:"event,omitempty"`
+	Error   string                  `json:"error,omitempty"`
+	Code    string                  `json:"code,omitempty"`
 }
 
 func main() {
@@ -53,6 +57,8 @@ func main() {
 		out.Result, err = bin.ExecuteTool(ctx, in.Config, in.Request)
 	case "preview":
 		out.Columns, out.Rows, err = bin.FetchSampleData(ctx, in.Config, in.Asset)
+	case "watch":
+		out.Event, err = watch(ctx, in)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown op %q\n", in.Op)
 		os.Exit(2)
@@ -64,4 +70,23 @@ func main() {
 		fmt.Fprintln(os.Stderr, "writing the answer:", err)
 		os.Exit(2)
 	}
+}
+
+// watch opens the plugin, starts the trigger and returns its first event.
+func watch(ctx context.Context, in input) (*pluginsdk.TriggerEvent, error) {
+	sum, err := pluginsdk.HashBinary(in.Binary)
+	if err != nil {
+		return nil, err
+	}
+	process, err := pluginsdk.OpenWithOptions(in.Binary, sum, hclog.NewNullLogger(), pluginsdk.OpenOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer process.Kill()
+	stream, err := process.Source.WatchTrigger(ctx, in.Config, in.Trigger, in.Params)
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	return stream.Recv()
 }

@@ -66,6 +66,9 @@ func TestBinaryToolRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, meta.SupportsTools)
 	assert.True(t, meta.SupportsQuery)
+	assert.True(t, meta.SupportsTriggers)
+	require.Len(t, meta.Triggers, 1)
+	assert.Equal(t, "task_failed", meta.Triggers[0].Name)
 
 	req := pluginsdk.ToolRequest{Tool: "suspend_warehouse", Params: map[string]any{"warehouse": "ETL_WH"}, Identity: "alice", Origin: "task_run:1"}
 	plan, err := bin.PlanTool(ctx, cfg, req)

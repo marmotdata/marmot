@@ -3,7 +3,8 @@ module github.com/marmotdata/marmot/test/e2e/plugins/snowflake/fixture/toolcall
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/hashicorp/go-hclog v1.6.3
+	github.com/marmotdata/plugin-sdk v0.1.4
 	google.golang.org/grpc v1.86.0
 )
 
@@ -36,7 +37,6 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-plugin v1.8.0 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect

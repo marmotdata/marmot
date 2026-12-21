@@ -13,6 +13,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 )
 
 // pipelineIDProperty is the table property Databricks sets on every streaming table and materialized view a pipeline publishes.
@@ -105,24 +106,28 @@ func (d *discovery) addStorageEdge(storageLocation, targetMRN string) {
 	}
 }
 
-// storageContainerMRN returns the MRN of the bucket or container a storage location lives in, or "" for a location outside cloud object storage.
+// storageContainerMRN returns the MRN of the bucket or container a storage location lives in, or "" for a location outside cloud object storage. The provider and asset type come from the SDK's projection table, which follows the S3, GCS and Azure Blob plugins.
 func storageContainerMRN(storageLocation string) string {
 	u, err := url.Parse(storageLocation)
 	if err != nil || u.Host == "" {
 		return ""
 	}
+	var technology, container string
 	switch strings.ToLower(u.Scheme) {
 	case "s3", "s3a", "s3n":
-		return mrn.Asset("Bucket", "S3", u.Host).String()
+		technology, container = "S3", u.Host
 	case "gs":
-		return mrn.Asset("Bucket", "GCS", u.Host).String()
+		technology, container = "GCS", u.Host
 	case "abfss", "abfs", "wasbs", "wasb":
 		if u.User == nil {
 			return ""
 		}
-		return mrn.Asset("Container", "AzureBlob", u.User.Username()).String()
+		technology, container = "ADLS", u.User.Username()
+	default:
+		return ""
 	}
-	return ""
+	p, _ := projection.Lookup(technology)
+	return mrn.Asset(p.ContainerType, p.Provider, container).String()
 }
 
 // The lineage-tracking API's answers. Each upstream or downstream entry names a table, the workloads that moved data across that edge, or both: an entry with workloads and no table is a workload that read the table without writing one.

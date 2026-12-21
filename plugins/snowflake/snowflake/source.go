@@ -1,4 +1,4 @@
-// Package snowflake catalogues a Snowflake account through its SQL API v2: databases, schemas, tables (dynamic, external and event tables included), views and materialised views with their columns and tags, stages, pipes, streams, tasks, functions, procedures and warehouses, with lineage from object dependencies and access history. It also answers read-only data queries, previews tables and offers typed tools for warehouses, tasks, dynamic tables and table grants.
+// Package snowflake catalogues a Snowflake account through its SQL API v2: databases, schemas, tables (dynamic, external and event tables included), views and materialised views with their columns and tags, stages, pipes, streams, tasks, functions, procedures and warehouses, with lineage from object dependencies and access history. It also answers read-only data queries, previews tables, offers typed tools for warehouses, tasks, dynamic tables and table grants, and watches for failed task runs.
 package snowflake
 
 import (
@@ -97,7 +97,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "snowflake",
 		Category:      "data-warehouse",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Statistics"},
+		Features:      []string{"Assets", "Lineage", "Statistics", "Query", "Data Preview", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas:  assetSchemas(),
 	}

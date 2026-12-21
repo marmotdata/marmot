@@ -3,6 +3,8 @@ package databricks
 import (
 	"testing"
 
+	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -34,4 +36,26 @@ func TestStorageEdgeMRNsMatchTheStoragePlugins(t *testing.T) {
 	assert.Equal(t, "mrn://asset/bucket/s3/marmot-lake", storageContainerMRN("s3://marmot-lake/tables/x"))
 	assert.Equal(t, "mrn://asset/bucket/gcs/marmot-gcs-lake", storageContainerMRN("gs://marmot-gcs-lake/x"))
 	assert.Equal(t, "mrn://asset/container/azureblob/lake", storageContainerMRN("abfss://lake@acct.dfs.core.windows.net/x"))
+	assert.Equal(t, "mrn://asset/bucket/s3/marmot-lake", storageContainerMRN("s3a://marmot-lake/x"))
+	assert.Empty(t, storageContainerMRN("abfss://acct.dfs.core.windows.net/x"), "an Azure location without a container")
+	assert.Empty(t, storageContainerMRN("dbfs:/mnt/x"), "a location outside cloud object storage")
+	assert.Empty(t, storageContainerMRN("hdfs://namenode/x"), "a scheme no storage plugin catalogues")
+}
+
+// Catalog importers name a Databricks or Unity Catalog object through the SDK's projection table, so the providers and MRNs this plugin uses must be the ones that table gives both technologies, or an imported asset and the native one would never merge.
+func TestMRNsMatchTheProjection(t *testing.T) {
+	db, ok := projection.Lookup("Databricks")
+	assert.True(t, ok)
+	uc, ok := projection.Lookup("unitycatalog")
+	assert.True(t, ok)
+	assert.Equal(t, provider, db.Provider)
+	assert.Equal(t, ucProvider, db.TableProvider)
+	assert.Equal(t, ucProvider, uc.Provider)
+
+	d := newDiscovery(&Config{}, nil)
+	for _, p := range []projection.Projection{db, uc} {
+		assert.Equal(t, p.TableMRN("Table", "shop", "sales", "orders").String(), *d.tableAsset(tableInfo{CatalogName: "shop", SchemaName: "sales", Name: "orders"}).MRN)
+		assert.Equal(t, p.TableMRN("View", "shop", "sales", "big_orders").String(), *d.tableAsset(tableInfo{CatalogName: "shop", SchemaName: "sales", Name: "big_orders", TableType: "VIEW"}).MRN)
+		assert.Equal(t, mrn.Asset(p.GroupType, p.TableProvider, p.GroupPath("shop", "sales")...).String(), *d.catalogAsset(catalogInfo{Name: "shop"}, 0, 0).MRN)
+	}
 }

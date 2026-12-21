@@ -92,7 +92,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "databricks",
 		Category:      "data-warehouse",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History", "Query", "Data Preview", "Tools", "Triggers"},
+		Features:      []string{"Assets", "Lineage", "Statistics", "Run History", "Query", "Data Preview", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{

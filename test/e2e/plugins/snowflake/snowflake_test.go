@@ -186,14 +186,31 @@ type toolAnswer struct {
 	} `json:"result"`
 	Columns []string `json:"columns"`
 	Rows    [][]any  `json:"rows"`
-	Error   string   `json:"error"`
-	Code    string   `json:"code"`
+	Event   *struct {
+		Target struct {
+			Kind      string `json:"kind"`
+			Namespace string `json:"namespace"`
+			Name      string `json:"name"`
+		} `json:"target"`
+		Facts       map[string]any `json:"facts"`
+		Fingerprint string         `json:"fingerprint"`
+		Detail      string         `json:"detail"`
+	} `json:"event"`
+	Error string `json:"error"`
+	Code  string `json:"code"`
 }
 
 // call runs one plugin call through fixture/toolcall.
 func call(t *testing.T, binary string, config map[string]any, op string, request, asset any) toolAnswer {
 	t.Helper()
-	in, err := json.Marshal(map[string]any{"binary": binary, "config": config, "op": op, "request": request, "asset": asset})
+	return callWith(t, map[string]any{"binary": binary, "config": config, "op": op, "request": request, "asset": asset})
+}
+
+// callWith sends fixture/toolcall a request it is given whole.
+func callWith(t *testing.T, request map[string]any) toolAnswer {
+	t.Helper()
+	op := request["op"]
+	in, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +407,7 @@ func testQuery(t *testing.T, c *harness.Client, config map[string]any) {
 	}
 }
 
-// testTools plans and executes tools over the plugin protocol: two reads (warehouse status from WireMock, table query history from fakesnow's ACCOUNT_USAGE tables), and a warehouse suspend that is refused on a stale precondition, runs on the planned one and is undone by its inverse. It also previews a table.
+// testTools plans and executes tools over the plugin protocol: two reads (warehouse status from WireMock, table query history from fakesnow's ACCOUNT_USAGE tables), and a warehouse suspend that is refused on a stale precondition, runs on the planned one and is undone by its inverse. It also previews a table and watches the task_failed trigger until it reports the failed run of PIPELINES.ETL.BUILD_DAILY that WireMock's TASK_HISTORY answer holds.
 func testTools(t *testing.T, base string, config map[string]any) {
 	binary := buildPlugin(t)
 	wh := map[string]any{"warehouse": "TRANSFORM_WH"}
@@ -482,5 +499,36 @@ func testTools(t *testing.T, base string, config map[string]any) {
 	sort.Strings(rows)
 	if fmt.Sprint(preview.Columns) != "[ID CUSTOMER_ID AMOUNT PLACED_AT]" || strings.Join(rows, " ") != "[1 1 12.50 2026-01-02T10:00:00Z] [2 1 250.00 2026-01-03T11:30:00Z] [3 2 99.99 2026-01-03T12:00:00Z]" {
 		t.Errorf("preview of ORDERS: columns %v rows %v", preview.Columns, preview.Rows)
+	}
+
+	// A database outside the manifest's identifier pattern is refused before the plugin sees it.
+	refused := callWith(t, map[string]any{"binary": binary, "config": config, "op": "watch", "trigger": "task_failed", "params": map[string]any{"databases": []string{`P"; DROP DATABASE X; --`}}})
+	if refused.Error == "" {
+		t.Errorf("a watch on a database name outside the manifest was accepted")
+	}
+
+	watched := callWith(t, map[string]any{"binary": binary, "config": config, "op": "watch", "trigger": "task_failed", "params": map[string]any{"databases": []string{"PIPELINES"}}})
+	if watched.Error != "" || watched.Event == nil {
+		t.Fatalf("watching task_failed: %s", watched.Error)
+	}
+	ev := watched.Event
+	if ev.Target.Kind != "snowflake/task" || ev.Target.Namespace != "e2e-account" || ev.Target.Name != "PIPELINES.ETL.BUILD_DAILY" {
+		t.Errorf("task_failed target %+v, want snowflake/task e2e-account PIPELINES.ETL.BUILD_DAILY", ev.Target)
+	}
+	if ev.Facts["condition"] != "failed" || ev.Facts["database"] != "PIPELINES" || ev.Facts["schema"] != "ETL" || ev.Facts["task"] != "BUILD_DAILY" ||
+		ev.Facts["error_code"] != "100038" || ev.Facts["query_id"] != "e2e-q-failed" {
+		t.Errorf("task_failed facts %v", ev.Facts)
+	}
+	if ev.Detail != "Numeric value 'abc' is not recognized" || !strings.HasPrefix(ev.Fingerprint, "sha256:") {
+		t.Errorf("task_failed detail %q and fingerprint %q", ev.Detail, ev.Fingerprint)
+	}
+	var polls int
+	for _, r := range journal(t, base) {
+		if strings.Contains(r.Request.Body, "marmot:task_failures") {
+			polls++
+		}
+	}
+	if polls < 1 {
+		t.Errorf("the watch never read PIPELINES's task history")
 	}
 }

@@ -1,0 +1,117 @@
+{
+  "id": "0dc346c2-4e68-5deb-aede-1284792b1ca6",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:task_failures \\*/ .*\"PIPELINES\"\\.INFORMATION_SCHEMA\\.TASK_HISTORY\\(.*"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.bindings.1.value",
+          "equalTo": "PIPELINES"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ],
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-task-failures",
+      "statementStatusUrl": "/api/v2/statements/e2e-task-failures",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "DATABASE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "SCHEMA_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "STATE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ERROR_CODE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ERROR_MESSAGE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "SCHEDULED_TIME",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMPLETED_TIME",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "QUERY_ID",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "PIPELINES",
+          "ETL",
+          "BUILD_DAILY",
+          "FAILED",
+          "100038",
+          "Numeric value 'abc' is not recognized",
+          "{{now offset='-1 minutes' format='unix'}}.000000000",
+          "{{now offset='1 minutes' format='unix'}}.000000000",
+          "e2e-q-failed"
+        ]
+      ]
+    }
+  }
+}
