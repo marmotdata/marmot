@@ -215,7 +215,8 @@ func TestMeta_DeclaresWhatDiscoverActuallyEmits(t *testing.T) {
 	assert.Equal(t, "Prefect", meta.Name)
 	assert.Equal(t, "orchestration", meta.Category)
 	assert.Equal(t, "experimental", meta.Status)
-	assert.Equal(t, []string{"Assets", "Lineage", "Run History"}, meta.Features)
+	// The plugin now also implements pluginsdk.Toolset and pluginsdk.Watcher.
+	assert.Equal(t, []string{"Assets", "Lineage", "Run History", "Tools", "Triggers"}, meta.Features)
 }
 
 func TestMeta_MarksTheCredentialFieldsSensitive(t *testing.T) {

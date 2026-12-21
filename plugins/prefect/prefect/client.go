@@ -23,9 +23,27 @@ const pageSize = 200
 // that ignores the offset cannot hang discovery.
 const maxPages = 100
 
-// errNotFound reports a 404. Only the Assets API uses it: that API is
-// Prefect Cloud only and a self-hosted server answers 404 for it.
+// errNotFound reports a 404: the Cloud-only Assets API on a self-hosted server, or a deployment or flow run that does not exist.
 var errNotFound = errors.New("not found")
+
+// httpError is a response Prefect rejected, kept with its status so a tool can say what to do about it.
+type httpError struct {
+	Path    string
+	Status  int
+	Message string
+}
+
+func (e *httpError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("prefect API %s returned %d: %s", e.Path, e.Status, e.Message)
+	}
+	return fmt.Sprintf("prefect API %s returned %d", e.Path, e.Status)
+}
+
+// Is lets a 404 match errNotFound.
+func (e *httpError) Is(target error) bool {
+	return target == errNotFound && e.Status == http.StatusNotFound
+}
 
 // Flow is a Prefect flow, the definition a Pipeline asset is built from.
 type Flow struct {
@@ -135,8 +153,20 @@ type AssetMaterialization struct {
 // validation failure fills exception_message, an unrouted path fills
 // detail.
 type apiError struct {
-	ExceptionMessage string `json:"exception_message"`
-	Detail           string `json:"detail"`
+	ExceptionMessage string          `json:"exception_message"`
+	Detail           json.RawMessage `json:"detail"`
+}
+
+// detailText reads a detail that is a string, as for an unrouted path; a validation failure's list of problems is not echoed, since it can quote the values sent.
+func detailText(detail json.RawMessage) string {
+	var text string
+	if json.Unmarshal(detail, &text) == nil {
+		return text
+	}
+	if len(detail) > 0 && string(detail) != "null" {
+		return "the request was not valid"
+	}
+	return ""
 }
 
 // ClientConfig configures a Client.
@@ -166,7 +196,7 @@ func NewClient(config ClientConfig) *Client {
 
 	transport := http.DefaultTransport
 	if !config.VerifySSL {
-		transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+		transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // the user turned verify_ssl off for a self-signed server
 	}
 
 	return &Client{
@@ -182,13 +212,46 @@ func NewClient(config ClientConfig) *Client {
 
 // do sends one request and decodes the JSON response into out. Pass a nil
 // body for a GET, and a nil out to discard the response.
+//
+// A 429, 502 or 503 is retried twice after a pause, as Prefect's own client does: the server answers 503 when its database is briefly busy, and such a request made no change.
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
-	var reader io.Reader
+	var encoded []byte
 	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if encoded, err = json.Marshal(body); err != nil {
 			return fmt.Errorf("encoding request body: %w", err)
 		}
+	}
+
+	for attempt := 0; ; attempt++ {
+		err := c.doOnce(ctx, method, path, encoded, out)
+		var he *httpError
+		if attempt >= maxRetries || !errors.As(err, &he) || !retryable(he.Status) {
+			return err
+		}
+		log.Debug().Str("path", path).Int("status", he.Status).Msg("Retrying a Prefect request")
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(retryDelay * time.Duration(attempt+1)):
+		}
+	}
+}
+
+// maxRetries is how many times a request the server was too busy for is sent again.
+const maxRetries = 2
+
+// retryDelay is the pause before the first retry; later ones wait longer.
+var retryDelay = time.Second
+
+func retryable(status int) bool {
+	return status == http.StatusTooManyRequests || status == http.StatusBadGateway || status == http.StatusServiceUnavailable
+}
+
+// doOnce sends one request with an already encoded body, or none when it is nil.
+func (c *Client) doOnce(ctx context.Context, method, path string, encoded []byte, out any) error {
+	var reader io.Reader
+	if encoded != nil {
 		reader = bytes.NewReader(encoded)
 	}
 
@@ -205,7 +268,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
+	if encoded != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 
@@ -220,21 +283,13 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		return fmt.Errorf("reading %s response: %w", path, err)
 	}
 
-	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%s: %w", path, errNotFound)
-	}
-
 	if resp.StatusCode >= 400 {
+		he := &httpError{Path: path, Status: resp.StatusCode}
 		var apiErr apiError
 		if err := json.Unmarshal(payload, &apiErr); err == nil {
-			if message := apiErr.ExceptionMessage; message != "" {
-				return fmt.Errorf("prefect API %s returned %d: %s", path, resp.StatusCode, message)
-			}
-			if apiErr.Detail != "" {
-				return fmt.Errorf("prefect API %s returned %d: %s", path, resp.StatusCode, apiErr.Detail)
-			}
+			he.Message = firstNonEmpty(apiErr.ExceptionMessage, detailText(apiErr.Detail))
 		}
-		return fmt.Errorf("prefect API %s returned %d", path, resp.StatusCode)
+		return he
 	}
 
 	if out == nil {

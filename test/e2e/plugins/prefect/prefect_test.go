@@ -82,4 +82,10 @@ func TestPrefect(t *testing.T) {
 		t.Errorf("run after deleting the cleanup flow deleted %d assets, want %d", third.AssetsDeleted, len(gone))
 	}
 	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+	if t.Failed() {
+		return
+	}
+
+	// Tools and the trigger, over the plugin protocol, after the catalog checks so the deployment they add changes none of them.
+	testTools(t, host)
 }

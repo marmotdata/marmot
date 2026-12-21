@@ -14,6 +14,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 	"github.com/rs/zerolog/log"
 )
 
@@ -36,6 +37,9 @@ type Config struct {
 	// Not omitempty: Prefect answers a limit of 0 with an empty list, so an
 	// explicit 0 would quietly discover nothing instead of failing.
 	RunHistoryLimit int `json:"run_history_limit" group:"Advanced" description:"How many recent runs to read per flow" default:"10" validate:"min=1,max=100"`
+
+	// Tools bounds which deployments the write tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which deployments tools may pause, resume and trigger, and whose flow runs they may cancel. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 var _ = `
@@ -59,7 +63,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "prefect",
 		Category:      "orchestration",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History"},
+		Features:      []string{"Assets", "Lineage", "Run History", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(PrefectPipelineFields{}, "Pipeline",
@@ -80,6 +84,16 @@ type Source struct {
 
 // Validate validates and normalises the plugin configuration.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+	s.config = config
+	return rawConfig, nil
+}
+
+// parseConfig reads, defaults and checks a config without touching the Source, for the tools and the trigger, which each run in a fresh plugin process.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshalling config: %w", err)
@@ -101,8 +115,21 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
-	s.config = config
-	return rawConfig, nil
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
+	}
+
+	return config, nil
+}
+
+// clientFor builds a client for the configured server.
+func clientFor(config *Config) *Client {
+	return NewClient(ClientConfig{
+		BaseURL:    config.Host,
+		APIKey:     config.APIKey,
+		AuthString: config.AuthString,
+		VerifySSL:  config.VerifySSL,
+	})
 }
 
 // Discover discovers Prefect flows, their tasks and their recent runs.
@@ -116,12 +143,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
-	s.client = NewClient(ClientConfig{
-		BaseURL:    s.config.Host,
-		APIKey:     s.config.APIKey,
-		AuthString: s.config.AuthString,
-		VerifySSL:  s.config.VerifySSL,
-	})
+	s.client = clientFor(s.config)
 
 	if err := s.client.Ping(ctx); err != nil {
 		return nil, fmt.Errorf("reaching the Prefect API: %w", err)
@@ -134,9 +156,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	log.Debug().Int("count", len(flows)).Msg("Found Prefect flows")
 
-	run := &discovery{source: s}
+	run := &discovery{source: s, now: time.Now()}
 	for _, flow := range flows {
-		run.flow(ctx, flow)
+		if err := run.flow(ctx, flow); err != nil {
+			return nil, err
+		}
 	}
 
 	log.Info().
@@ -160,6 +184,11 @@ type discovery struct {
 	lineage    []pluginsdk.LineageEdge
 	runHistory []pluginsdk.AssetRunHistory
 
+	now time.Time
+
+	// eventsAPIMissing is set once /events/filter answers 404, so later flows do not ask again.
+	eventsAPIMissing bool
+
 	// assetsAPIMissing is set once a flow run's materializations answer
 	// 404. Only Prefect Cloud has an Assets API, and a self-hosted server
 	// answers 404 for every flow run, so one 404 is enough to stop asking.
@@ -168,8 +197,8 @@ type discovery struct {
 
 // flow discovers one flow: its Pipeline asset, the tasks of its latest
 // run, and its recent runs. A failure reading one flow's detail is logged
-// and skipped so the rest of the workspace still lands in the catalog.
-func (d *discovery) flow(ctx context.Context, flow Flow) {
+// and skipped so the rest of the workspace still lands in the catalog. A failed read of its asset events fails the run instead, because sending the flow without them would withdraw its lineage.
+func (d *discovery) flow(ctx context.Context, flow Flow) error {
 	config := d.source.config
 
 	var deployments []Deployment
@@ -215,9 +244,62 @@ func (d *discovery) flow(ctx context.Context, flow Flow) {
 		}
 	}
 
+	var assetEdges []pluginsdk.LineageEdge
 	if len(runs) > 0 && !d.assetsAPIMissing {
-		d.lineage = append(d.lineage, d.materializationLineage(ctx, pipelineMRN, runs[0].ID)...)
+		assetEdges = append(assetEdges, d.materializationLineage(ctx, pipelineMRN, runs[0].ID)...)
 	}
+
+	if !d.eventsAPIMissing {
+		events, err := d.source.client.listAssetEvents(ctx, flow.ID, d.now)
+		switch {
+		case errors.Is(err, errNotFound):
+			d.eventsAPIMissing = true
+			log.Debug().Msg("No events API on this server, skipping asset event lineage")
+		case err != nil:
+			return fmt.Errorf("reading the asset events of flow %s: %w", flow.Name, err)
+		default:
+			assetEdges = append(assetEdges, assetEventEdges(pipelineMRN, events)...)
+		}
+	}
+
+	d.lineage = append(d.lineage, uniqueEdges(assetEdges)...)
+	return nil
+}
+
+// assetEventEdges turns a flow's asset events into lineage: an asset a run read, or built a materialization from, feeds the flow, and an asset it materialized is produced by it.
+func assetEventEdges(pipelineMRN string, events []assetEvent) []pluginsdk.LineageEdge {
+	var materializations []AssetMaterialization
+	for _, event := range events {
+		key := event.Resource["prefect.resource.id"]
+		switch event.Event {
+		case eventAssetMaterialized:
+			m := AssetMaterialization{AssetKey: key}
+			for _, related := range event.Related {
+				if related["prefect.resource.role"] == "asset" {
+					m.UpstreamAssets = append(m.UpstreamAssets, related["prefect.resource.id"])
+				}
+			}
+			materializations = append(materializations, m)
+		case eventAssetReferenced:
+			materializations = append(materializations, AssetMaterialization{UpstreamAssets: []string{key}})
+		}
+	}
+	return materializationEdges(pipelineMRN, materializations)
+}
+
+// uniqueEdges drops repeated edges, keeping the first.
+func uniqueEdges(edges []pluginsdk.LineageEdge) []pluginsdk.LineageEdge {
+	seen := make(map[string]struct{}, len(edges))
+	out := make([]pluginsdk.LineageEdge, 0, len(edges))
+	for _, e := range edges {
+		key := e.Source + "\x00" + e.Target + "\x00" + e.Type
+		if _, done := seen[key]; done {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, e)
+	}
+	return out
 }
 
 // materializationLineage reads the assets one flow run wrote and turns
@@ -696,28 +778,27 @@ func normaliseHost(host string) (string, error) {
 	return trimmed + "/api", nil
 }
 
-// nameShape says how much of a table's path belongs in its Marmot name.
-// assetKeySchemes maps a Prefect asset key scheme to the Marmot provider that owns the table, the server port to use in a host hint and the number of path levels the provider names a table by. A zero port means the key does not name a server whose address the owning plugin would know, as for cloud warehouses. The levels are counted from the end of the key, so the database comes first.
-var assetKeySchemes = map[string]struct {
-	provider string
-	port     string
-	levels   int
+// tableSchemes maps a Prefect asset key scheme to the technology whose plugin owns the table, the server port to use in a host hint and how many path levels the key carries after its server. A blank port means the owning plugin does not bind zones by host. The provider and the MRN shape come from projection.Lookup, so an edge lands on the asset the native plugin catalogues.
+var tableSchemes = map[string]struct {
+	technology string
+	port       string
+	levels     int
 }{
-	"postgres":   {"PostgreSQL", "5432", 3},
-	"postgresql": {"PostgreSQL", "5432", 3},
-	"mysql":      {"MySQL", "3306", 2},
-	"mariadb":    {"MariaDB", "3306", 2},
-	"clickhouse": {"ClickHouse", "9000", 2},
-	"snowflake":  {"Snowflake", "", 3},
-	"redshift":   {"Redshift", "", 3},
-	"databricks": {"Databricks", "", 3},
+	"postgres":   {"postgres", "5432", 3},
+	"postgresql": {"postgresql", "5432", 3},
+	"mysql":      {"mysql", "3306", 2},
+	"mariadb":    {"mariadb", "3306", 2},
+	"clickhouse": {"clickhouse", "9000", 2},
+	"redshift":   {"redshift", "5439", 3},
+	"snowflake":  {"snowflake", "", 3},
+	"databricks": {"databricks", "", 3},
 }
 
-// bucketSchemes maps an object store scheme to its Marmot provider.
-var bucketSchemes = map[string]struct{ provider, assetType string }{
-	"s3":  {"S3", "Bucket"},
-	"gs":  {"GCS", "Bucket"},
-	"gcs": {"GCS", "Bucket"},
+// bucketSchemes maps an object store scheme to the technology whose plugin catalogues its buckets.
+var bucketSchemes = map[string]string{
+	"s3":  "s3",
+	"gs":  "gcs",
+	"gcs": "gcs",
 }
 
 // assetKeyTarget is the asset another Marmot plugin owns that a Prefect asset key points at.
@@ -734,6 +815,20 @@ func (t assetKeyTarget) MRN() string {
 	return mrn.Asset(t.Type, t.Provider, t.Path...).WithHost(t.Host).String()
 }
 
+// tableTarget names a table of a technology from the levels of its qualified name, outermost first.
+func tableTarget(technology string, levels []string) assetKeyTarget {
+	p, _ := projection.Lookup(technology)
+	var database, schema, name string
+	switch len(levels) {
+	case 3:
+		database, schema, name = levels[0], levels[1], levels[2]
+	case 2:
+		// A two-level key is <database>/<table> on an engine whose database is its only namespace, which the projection files at the schema level.
+		schema, name = levels[0], levels[1]
+	}
+	return assetKeyTarget{Provider: p.TableProvider, Type: p.TableType, Path: p.TablePath(database, schema, name)}
+}
+
 // parseAssetKey turns a Prefect asset key URI into the asset it names. A scheme this plugin does not know, or a path too short to identify a table, is skipped rather than guessed at because a wrong name produces an edge the server silently drops.
 func parseAssetKey(key string) (assetKeyTarget, bool) {
 	scheme, rest, found := strings.Cut(strings.TrimSpace(key), "://")
@@ -742,12 +837,13 @@ func parseAssetKey(key string) (assetKeyTarget, bool) {
 	}
 	scheme = strings.ToLower(scheme)
 
-	if bucket, ok := bucketSchemes[scheme]; ok {
+	if technology, ok := bucketSchemes[scheme]; ok {
 		name, _, _ := strings.Cut(rest, "/")
 		if name == "" {
 			return assetKeyTarget{}, false
 		}
-		return assetKeyTarget{Provider: bucket.provider, Type: bucket.assetType, Path: []string{name}}, true
+		p, _ := projection.Lookup(technology)
+		return assetKeyTarget{Provider: p.Provider, Type: p.ContainerType, Path: []string{name}}, true
 	}
 
 	// BigQuery keys are bigquery://<project>/<dataset>/<table>, and some writers put the API host in front of the project.
@@ -759,10 +855,10 @@ func parseAssetKey(key string) (assetKeyTarget, bool) {
 		if len(segments) != 3 {
 			return assetKeyTarget{}, false
 		}
-		return assetKeyTarget{Provider: "BigQuery", Type: "Table", Path: segments}, true
+		return tableTarget("bigquery", segments), true
 	}
 
-	table, ok := assetKeySchemes[scheme]
+	table, ok := tableSchemes[scheme]
 	if !ok {
 		return assetKeyTarget{}, false
 	}
@@ -774,7 +870,7 @@ func parseAssetKey(key string) (assetKeyTarget, bool) {
 		return assetKeyTarget{}, false
 	}
 
-	target := assetKeyTarget{Provider: table.provider, Type: "Table", Path: segments}
+	target := tableTarget(table.technology, segments)
 	if table.port != "" {
 		target.Host = serverHost(server, table.port)
 	}

@@ -8,7 +8,10 @@
     "source.go dependencyEdges: DEPENDS_ON from the task run named in another's task_inputs; CONTAINS pipeline->task",
     "source.go materializationLineage: the self-hosted server has no Assets API (404), so no FEEDS/PRODUCES edges",
     "plugin-sdk mrn lowercases segments and joins a multi-part path with dots",
-    "Removal: seed.py remove deletes the cleanup flow through the Prefect client; web/docs/docs/MRNs/index.md: the Pipeline and its Task are withdrawn and deleted with their edges"
+    "Removal: seed.py remove deletes the cleanup flow through the Prefect client; web/docs/docs/MRNs/index.md: the Pipeline and its Task are withdrawn and deleted with their edges",
+    "Tools (tools_test.go, asserted in Go, not here): prefect/tools.go resolveDeployment refuses a deployment outside tools.deployments (PermissionDenied) and answers 404 as NotFound; planPause refuses a deployment already in the asked state (FailedPrecondition) and returns the opposite tool as Undo; Prefect's POST /deployments/{id}/pause_deployment and resume_deployment set paused, read back on GET /deployments/name/{flow}/{deployment}",
+    "Tools: planTrigger checks parameter names against the deployment's parameter_openapi_schema properties (orders-etl declares none, so {\"limit\": 5} is FailedPrecondition); POST /deployments/{id}/create_flow_run makes a SCHEDULED run that waits because the fixture runs no worker; planCancel sets CANCELLED on a SCHEDULED run via POST /flow_runs/{id}/set_state, and refuses a CANCELLED one; get_flow_run is Untrusted and names the flow and flow/deployment",
+    "Trigger: prefect/triggers.go polls POST /flow_runs/filter for FAILED and CRASHED runs of the watched deployments by end_time; the broken flow in fixture/flows.py raises RuntimeError(f\"the load step failed after {rows} rows\"), so the run triggered with rows 7 and executed by prefect flow-run execute ends FAILED with that text in its state message, which goes only in the event's detail; target namespace flow/deployment, name the flow run id"
   ],
   "assets": [
     {

@@ -1,4 +1,4 @@
-"""The flows the prefect plugin test runs: orders-etl (three tasks passing results along) and cleanup (one task)."""
+"""The flows the prefect plugin test runs: orders-etl (three tasks passing results along), cleanup (one task) and broken, which the tools test runs through a deployment and which always fails."""
 
 from prefect import flow, task
 
@@ -31,3 +31,8 @@ def purge():
 @flow(name="cleanup")
 def cleanup():
     purge()
+
+
+@flow(name="broken")
+def broken(rows: int = 3):
+    raise RuntimeError(f"the load step failed after {rows} rows")

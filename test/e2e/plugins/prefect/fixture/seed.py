@@ -3,6 +3,7 @@
   python seed.py          seed
   python seed.py break    seed, but with a different deployment description
   python seed.py remove   delete the cleanup flow (and its runs)
+  python seed.py tools    give the broken flow an on-demand deployment, with no schedule, for the tools and the trigger
 """
 
 import sys
@@ -21,6 +22,18 @@ with get_client(sync_client=True) as client:
         sys.exit(0)
 
     import flows
+
+    if mode == "tools":
+        client.create_deployment(
+            flow_id=client.create_flow(flows.broken),
+            name="on-demand",
+            entrypoint="flows.py:broken",
+            path="/fixture",
+            work_pool_name="local-pool",
+            parameter_openapi_schema=flows.broken.parameters.model_dump(mode="json"),
+            paused=False,
+        )
+        sys.exit(0)
 
     flows.orders_etl()
     flows.cleanup()

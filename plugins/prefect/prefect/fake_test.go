@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,12 @@ type fakePrefect struct {
 	// assetsAPI is off by default, the way a self-hosted server behaves:
 	// it answers 404 for the Cloud-only Assets API.
 	assetsAPI bool
+	// events holds the asset events of each flow, by flow id. Nil leaves the events API off, answering 404.
+	events map[string][]map[string]any
+	// eventsPageSize splits the events into pages linked by next_page when set.
+	eventsPageSize int
+	// failEvents makes /events/filter fail with a 500.
+	failEvents bool
 	// failDeploymentsFor makes one flow's deployments call fail, so a test
 	// can prove discovery carries on past it.
 	failDeploymentsFor string
@@ -93,6 +100,11 @@ func (f *fakePrefect) start(t *testing.T) string {
 			return
 		}
 
+		if path == "/events/filter/next" {
+			f.serveEventPage(w, r.URL.Query().Get("page-token"))
+			return
+		}
+
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 
@@ -111,6 +123,22 @@ func (f *fakePrefect) start(t *testing.T) string {
 			writeList(w, paginate(f.deployments[flowID], body))
 		case "flow_runs":
 			writeList(w, paginate(f.flowRuns[anyID(body, "flows", "id")], body))
+		case "events":
+			switch {
+			case f.failEvents:
+				http.Error(w, `{"exception_message":"Internal Server Error"}`, http.StatusInternalServerError)
+			case f.events == nil:
+				http.Error(w, `{"detail":"Not Found"}`, http.StatusNotFound)
+			default:
+				filter, _ := body["filter"].(map[string]any)
+				related, _ := filter["related"].(map[string]any)
+				ids, _ := related["id"].([]any)
+				flowID := ""
+				if len(ids) == 1 {
+					flowID, _ = ids[0].(string)
+				}
+				f.serveEventPage(w, strings.TrimPrefix(flowID, "prefect.flow.")+":0")
+			}
 		case "task_runs":
 			writeList(w, paginate(f.taskRuns[anyID(body, "task_runs", "flow_run_id")], body))
 		default:
@@ -120,6 +148,34 @@ func (f *fakePrefect) start(t *testing.T) string {
 	t.Cleanup(server.Close)
 
 	return server.URL
+}
+
+// withEvents turns on the events API and registers the asset events of one flow, newest first.
+func (f *fakePrefect) withEvents(t *testing.T, flowID, raw string) *fakePrefect {
+	if f.events == nil {
+		f.events = make(map[string][]map[string]any)
+	}
+	f.events[flowID] = decodeList(t, raw)
+	return f
+}
+
+// serveEventPage answers one page of a flow's events; the token is <flow id>:<offset>, opaque to the plugin.
+func (f *fakePrefect) serveEventPage(w http.ResponseWriter, token string) {
+	flowID, offsetText, _ := strings.Cut(token, ":")
+	offset, _ := strconv.Atoi(offsetText)
+	events := f.events[flowID]
+	end := len(events)
+	if f.eventsPageSize > 0 && offset+f.eventsPageSize < end {
+		end = offset + f.eventsPageSize
+	}
+	if offset > len(events) {
+		offset = len(events)
+	}
+	page := map[string]any{"events": events[offset:end], "total": len(events), "next_page": nil}
+	if end < len(events) {
+		page["next_page"] = "http://elsewhere.example/api/events/filter/next?page-token=" + flowID + ":" + strconv.Itoa(end)
+	}
+	_ = json.NewEncoder(w).Encode(page)
 }
 
 // record keeps every filter body the plugin sent, so a test can assert on
