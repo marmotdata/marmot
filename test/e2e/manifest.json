@@ -1395,6 +1395,18 @@
       "notes": "Freshdesk REST API v2 fake from Freshdesk's API reference (Link header paging, solutions, groups, agents, ticket fields, products, mailboxes, SLA policies, automation rules), with privacy traps in people, customer, mailbox and webhook fields; the account is an HTTPS subdomain of freshdesk.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
     },
+    "vanta": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Manage Vanta REST API fake from Vanta's published OpenAPI spec (client credentials token, cursor paging, frameworks, controls, tests, policies, vendors, integrations), with privacy traps in owner, vendor and connection fields and people, device and evidence endpoints that must never be called; the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake for api.vanta.com",
+      "proxy": true
+    },
     "pulsar": {
       "group": "streaming-nosql",
       "tier": "A",

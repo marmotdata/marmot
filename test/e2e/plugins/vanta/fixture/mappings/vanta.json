@@ -1,0 +1,1462 @@
+{
+  "mappings": [
+    {
+      "name": "client credentials token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/oauth/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/json"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "client_id": "e2e-vanta-client",
+              "client_secret": "e2e-vanta-secret",
+              "scope": "vanta-api.all:read",
+              "grant_type": "client_credentials"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "access_token": "vat_e2e_access_token",
+          "expires_in": 3600,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "name": "organization",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/organization",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "e2e0a1b2c3d4e5f6a7b8c9d0",
+          "displayName": "E2E Acme",
+          "region": "us-east-1"
+        }
+      }
+    },
+    {
+      "name": "frameworks",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/frameworks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "soc2",
+                "status": "ACTIVE",
+                "displayName": "SOC 2",
+                "shorthandName": "SOC 2",
+                "description": "AICPA standardized framework to prove a company's security posture to prospective customers.",
+                "isPurchased": true,
+                "activeVariants": [
+                  {
+                    "id": "SOC2_SECURITY",
+                    "label": "Security"
+                  }
+                ],
+                "numControlsCompleted": 1,
+                "numControlsTotal": 2,
+                "numDocumentsPassing": 1,
+                "numDocumentsTotal": 2,
+                "numTestsPassing": 2,
+                "numTestsTotal": 3
+              },
+              {
+                "id": "iso27001",
+                "status": "ACTIVE",
+                "displayName": "ISO 27001:2022",
+                "shorthandName": "ISO 27001",
+                "description": "International standard for information security management.",
+                "isPurchased": true,
+                "numControlsCompleted": 2,
+                "numControlsTotal": 2,
+                "numDocumentsPassing": 0,
+                "numDocumentsTotal": 0,
+                "numTestsPassing": 1,
+                "numTestsTotal": 2
+              },
+              {
+                "id": "gdpr",
+                "status": null,
+                "displayName": "GDPR",
+                "shorthandName": "GDPR",
+                "description": "EU data protection regulation.",
+                "isPurchased": false,
+                "numControlsCompleted": -1,
+                "numControlsTotal": -1,
+                "numDocumentsPassing": -1,
+                "numDocumentsTotal": -1,
+                "numTestsPassing": -1,
+                "numTestsTotal": -1
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "controls page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/controls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "ctl-crypto",
+                "externalId": "CRY-104",
+                "name": "Data encryption utilized",
+                "description": "Company data is encrypted at rest and in transit.",
+                "source": "Vanta",
+                "domains": [
+                  "CRYPTOGRAPHIC_PROTECTIONS"
+                ],
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ff9",
+                  "displayName": "Ada Lovelace",
+                  "emailAddress": "ada.owner@e2e-acme.example"
+                },
+                "role": null,
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": null,
+                "modificationDate": null,
+                "implementationDetails": "AWS KMS encrypts every S3 bucket and RDS instance.\n\n\nTLS 1.2 or later is required for every public endpoint.  "
+              },
+              {
+                "id": "ctl-access",
+                "externalId": "AC-201",
+                "name": "Access reviews performed",
+                "description": "Access to production systems is reviewed every quarter.",
+                "source": "Vanta",
+                "domains": [
+                  "IDENTITY_AND_ACCESS_MANAGEMENT"
+                ],
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ffa",
+                  "displayName": "Grace Hopper",
+                  "emailAddress": "grace.owner@e2e-acme.example"
+                },
+                "role": "CONTROLLER",
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": null,
+                "modificationDate": null,
+                "implementationDetails": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": true,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "Y3RsLXZlbmRvcg=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "controls page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/controls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "equalTo": "Y3RsLXZlbmRvcg=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "ctl-vendor",
+                "externalId": null,
+                "name": "Vendor risk managed",
+                "description": "Vendors are reviewed before they process company data.",
+                "source": "Custom",
+                "domains": [
+                  "VENDOR_MANAGEMENT",
+                  "RISK_MANAGEMENT"
+                ],
+                "owner": null,
+                "role": null,
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": "2026-03-04T09:00:00.000Z",
+                "modificationDate": "2026-06-01T12:30:00.000Z",
+                "implementationDetails": ""
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "Y3RsLXZlbmRvcg==",
+              "endCursor": "Y3RsLXZlbmRvcg=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "SOC 2 controls",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/frameworks/soc2/controls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "ctl-crypto",
+                "externalId": "CRY-104",
+                "name": "Data encryption utilized",
+                "description": "Company data is encrypted at rest and in transit.",
+                "source": "Vanta",
+                "domains": [
+                  "CRYPTOGRAPHIC_PROTECTIONS"
+                ],
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ff9",
+                  "displayName": "Ada Lovelace",
+                  "emailAddress": "ada.owner@e2e-acme.example"
+                },
+                "role": null,
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": null,
+                "modificationDate": null,
+                "implementationDetails": "AWS KMS encrypts every S3 bucket and RDS instance.\n\n\nTLS 1.2 or later is required for every public endpoint.  "
+              },
+              {
+                "id": "ctl-access",
+                "externalId": "AC-201",
+                "name": "Access reviews performed",
+                "description": "Access to production systems is reviewed every quarter.",
+                "source": "Vanta",
+                "domains": [
+                  "IDENTITY_AND_ACCESS_MANAGEMENT"
+                ],
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ffa",
+                  "displayName": "Grace Hopper",
+                  "emailAddress": "grace.owner@e2e-acme.example"
+                },
+                "role": "CONTROLLER",
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": null,
+                "modificationDate": null,
+                "implementationDetails": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ISO 27001 controls",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/frameworks/iso27001/controls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "ctl-crypto",
+                "externalId": "CRY-104",
+                "name": "Data encryption utilized",
+                "description": "Company data is encrypted at rest and in transit.",
+                "source": "Vanta",
+                "domains": [
+                  "CRYPTOGRAPHIC_PROTECTIONS"
+                ],
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ff9",
+                  "displayName": "Ada Lovelace",
+                  "emailAddress": "ada.owner@e2e-acme.example"
+                },
+                "role": null,
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": null,
+                "modificationDate": null,
+                "implementationDetails": "AWS KMS encrypts every S3 bucket and RDS instance.\n\n\nTLS 1.2 or later is required for every public endpoint.  "
+              },
+              {
+                "id": "ctl-vendor",
+                "externalId": null,
+                "name": "Vendor risk managed",
+                "description": "Vendors are reviewed before they process company data.",
+                "source": "Custom",
+                "domains": [
+                  "VENDOR_MANAGEMENT",
+                  "RISK_MANAGEMENT"
+                ],
+                "owner": null,
+                "role": null,
+                "customFields": [
+                  {
+                    "label": "Auditor notes",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "creationDate": "2026-03-04T09:00:00.000Z",
+                "modificationDate": "2026-06-01T12:30:00.000Z",
+                "implementationDetails": ""
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tests of ctl-crypto",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/controls/ctl-crypto/tests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "aws-s3-encrypted",
+                "name": "S3 buckets encrypted at rest",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Verifies that every S3 bucket has default encryption turned on.\n",
+                "failureDescription": "Some S3 buckets do not have default encryption.",
+                "remediationDescription": "Turn on default encryption for each bucket listed.\n",
+                "version": {
+                  "major": 1,
+                  "minor": 0
+                },
+                "category": "Data storage",
+                "integrations": [
+                  "aws"
+                ],
+                "status": "OK",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              },
+              {
+                "id": "github-branch-protection",
+                "name": "Branch protection enabled",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": "2026-12-01T08:00:00.000Z",
+                "description": "Verifies that the default branch of every repository requires review.",
+                "failureDescription": "Some repositories allow unreviewed pushes to the default branch.",
+                "remediationDescription": "Turn on branch protection with required reviews.",
+                "version": {
+                  "major": 2,
+                  "minor": 1
+                },
+                "category": "Software development",
+                "integrations": [
+                  "github"
+                ],
+                "status": "NEEDS_ATTENTION",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "NEEDS_WORK",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 4
+                },
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ffb",
+                  "displayName": "Alan Turing",
+                  "emailAddress": "alan.owner@e2e-acme.example"
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tests of ctl-access",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/controls/ctl-access/tests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "access-review-completed",
+                "name": "Quarterly access review completed",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Verifies that an access review was completed in the last quarter.",
+                "failureDescription": "",
+                "remediationDescription": "",
+                "version": {
+                  "major": 0,
+                  "minor": 3
+                },
+                "category": "Accounts access",
+                "integrations": [],
+                "status": "OK",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              },
+              {
+                "id": "legacy-mfa-check",
+                "name": "Legacy MFA check",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Superseded.",
+                "failureDescription": "x",
+                "remediationDescription": "y",
+                "version": {
+                  "major": 0,
+                  "minor": 1
+                },
+                "category": "Account security",
+                "integrations": [
+                  "okta"
+                ],
+                "status": "DEACTIVATED",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": true,
+                  "deactivatedReason": "Replaced by SSO",
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tests of ctl-vendor",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/controls/ctl-vendor/tests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "integrations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/integrations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "integrationId": "aws",
+                "displayName": "AWS",
+                "resourceKinds": [
+                  "AwsAccount",
+                  "S3Bucket",
+                  "RdsInstance"
+                ],
+                "connections": [
+                  {
+                    "connectionId": "62ffd6793ef7978318baefa8",
+                    "isDisabled": false,
+                    "connectionErrorMessage": null
+                  }
+                ]
+              },
+              {
+                "integrationId": "github",
+                "displayName": "GitHub",
+                "resourceKinds": [
+                  "GithubRepository"
+                ],
+                "connections": [
+                  {
+                    "connectionId": "62ffd6793ef7978318baefb1",
+                    "isDisabled": false,
+                    "connectionErrorMessage": null
+                  },
+                  {
+                    "connectionId": "62ffd6793ef7978318baefb2",
+                    "isDisabled": true,
+                    "connectionErrorMessage": "Authorization Error connecting to GitHub org e2e-secret-org"
+                  }
+                ]
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tests",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/tests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "aws-s3-encrypted",
+                "name": "S3 buckets encrypted at rest",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Verifies that every S3 bucket has default encryption turned on.\n",
+                "failureDescription": "Some S3 buckets do not have default encryption.",
+                "remediationDescription": "Turn on default encryption for each bucket listed.\n",
+                "version": {
+                  "major": 1,
+                  "minor": 0
+                },
+                "category": "Data storage",
+                "integrations": [
+                  "aws"
+                ],
+                "status": "OK",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              },
+              {
+                "id": "github-branch-protection",
+                "name": "Branch protection enabled",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": "2026-12-01T08:00:00.000Z",
+                "description": "Verifies that the default branch of every repository requires review.",
+                "failureDescription": "Some repositories allow unreviewed pushes to the default branch.",
+                "remediationDescription": "Turn on branch protection with required reviews.",
+                "version": {
+                  "major": 2,
+                  "minor": 1
+                },
+                "category": "Software development",
+                "integrations": [
+                  "github"
+                ],
+                "status": "NEEDS_ATTENTION",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "NEEDS_WORK",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 4
+                },
+                "owner": {
+                  "id": "65e1efde08e8478f143a8ffb",
+                  "displayName": "Alan Turing",
+                  "emailAddress": "alan.owner@e2e-acme.example"
+                }
+              },
+              {
+                "id": "access-review-completed",
+                "name": "Quarterly access review completed",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Verifies that an access review was completed in the last quarter.",
+                "failureDescription": "",
+                "remediationDescription": "",
+                "version": {
+                  "major": 0,
+                  "minor": 3
+                },
+                "category": "Accounts access",
+                "integrations": [],
+                "status": "OK",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": false,
+                  "deactivatedReason": null,
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              },
+              {
+                "id": "legacy-mfa-check",
+                "name": "Legacy MFA check",
+                "lastTestRunDate": "2026-12-20T20:17:38.463Z",
+                "latestFlipDate": null,
+                "description": "Superseded.",
+                "failureDescription": "x",
+                "remediationDescription": "y",
+                "version": {
+                  "major": 0,
+                  "minor": 1
+                },
+                "category": "Account security",
+                "integrations": [
+                  "okta"
+                ],
+                "status": "DEACTIVATED",
+                "deactivatedStatusInfo": {
+                  "isDeactivated": true,
+                  "deactivatedReason": "Replaced by SSO",
+                  "lastUpdatedDate": null
+                },
+                "remediationStatusInfo": {
+                  "status": "PASS",
+                  "soonestRemediateByDate": null,
+                  "itemCount": 0
+                },
+                "owner": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "policies",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/policies",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "information-security-policy",
+                "name": "Information Security Policy",
+                "description": "Sets out how the company protects its information.",
+                "status": "OK",
+                "approvedAtDate": "2026-02-10T09:00:00.000Z",
+                "latestVersion": {
+                  "status": "APPROVED"
+                },
+                "latestApprovedVersion": {
+                  "versionId": "65f1a8b2c3d4e5f60718293a",
+                  "documents": [
+                    {
+                      "language": "DE",
+                      "slugId": "de01",
+                      "url": "https://app.vanta.com/c/e2e-acme/doc/Policy-de01"
+                    },
+                    {
+                      "language": "EN",
+                      "slugId": "en01",
+                      "url": "https://app.vanta.com/c/e2e-acme/doc/Policy-en01"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "acceptable-use-policy",
+                "name": "Acceptable Use Policy",
+                "description": "",
+                "status": "NEEDS_REMEDIATION",
+                "approvedAtDate": null,
+                "latestVersion": {
+                  "status": "DRAFT"
+                },
+                "latestApprovedVersion": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "vendors",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/vendors",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "vnd-aws",
+                "name": "Amazon Web Services",
+                "websiteUrl": "https://aws.amazon.com/",
+                "accountManagerName": "Jeff Vendorperson",
+                "accountManagerEmail": "am@vendor-trap.example",
+                "servicesProvided": "Cloud infrastructure",
+                "additionalNotes": "e2e-vendor-notes-secret",
+                "securityOwnerUserId": "6626afa6490ec920099773e7",
+                "businessOwnerUserId": "6626afb14c912f0a50e85619",
+                "contractStartDate": "2024-02-01T00:00:00.000Z",
+                "contractRenewalDate": "2027-02-01T00:00:00.000Z",
+                "contractTerminationDate": null,
+                "lastSecurityReviewCompletionDate": "2026-01-15T00:00:00.000Z",
+                "nextSecurityReviewDueDate": "2027-01-15T00:00:00.000Z",
+                "isVisibleToAuditors": true,
+                "isRiskAutoScored": true,
+                "riskAttributeIds": [
+                  "6626b0298acc44f8674390da"
+                ],
+                "categoryId": "000000000000000000000001",
+                "category": {
+                  "displayName": "e2e-deprecated-category"
+                },
+                "authDetails": {
+                  "method": "O_AUTH",
+                  "passwordMFA": true,
+                  "passwordRequiresNumber": true,
+                  "passwordRequiresSymbol": true,
+                  "passwordMinimumLength": 16
+                },
+                "status": "MANAGED",
+                "inherentRiskLevel": "CRITICAL",
+                "residualRiskLevel": "MEDIUM",
+                "vendorHeadquarters": "USA",
+                "contractAmount": {
+                  "amount": 4242424,
+                  "currency": "USD"
+                },
+                "customFields": [
+                  {
+                    "label": "Budget code",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "latestDecision": {
+                  "status": "APPROVED",
+                  "lastUpdatedAt": "2026-01-15T00:00:00.000Z"
+                },
+                "linkedTaskTrackerTaskProcurementRequest": {
+                  "service": "jira",
+                  "url": "https://e2e-acme.atlassian.net/browse/PROC-7"
+                },
+                "engagements": [],
+                "parentVendor": null
+              },
+              {
+                "id": "vnd-s3",
+                "name": "Amazon S3",
+                "websiteUrl": null,
+                "accountManagerName": "Jeff Vendorperson",
+                "accountManagerEmail": "am@vendor-trap.example",
+                "servicesProvided": "Object storage",
+                "additionalNotes": "e2e-vendor-notes-secret",
+                "securityOwnerUserId": "6626afa6490ec920099773e7",
+                "businessOwnerUserId": "6626afb14c912f0a50e85619",
+                "contractStartDate": "2024-02-01T00:00:00.000Z",
+                "contractRenewalDate": "2027-02-01T00:00:00.000Z",
+                "contractTerminationDate": null,
+                "lastSecurityReviewCompletionDate": null,
+                "nextSecurityReviewDueDate": null,
+                "isVisibleToAuditors": true,
+                "isRiskAutoScored": true,
+                "riskAttributeIds": [
+                  "6626b0298acc44f8674390da"
+                ],
+                "categoryId": "000000000000000000000001",
+                "category": {
+                  "displayName": "e2e-deprecated-category"
+                },
+                "authDetails": {
+                  "method": "O_AUTH",
+                  "passwordMFA": true,
+                  "passwordRequiresNumber": true,
+                  "passwordRequiresSymbol": true,
+                  "passwordMinimumLength": 16
+                },
+                "status": "MANAGED",
+                "inherentRiskLevel": "HIGH",
+                "residualRiskLevel": "LOW",
+                "vendorHeadquarters": "USA",
+                "contractAmount": {
+                  "amount": 4242424,
+                  "currency": "USD"
+                },
+                "customFields": [
+                  {
+                    "label": "Budget code",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "latestDecision": null,
+                "linkedTaskTrackerTaskProcurementRequest": {
+                  "service": "jira",
+                  "url": "https://e2e-acme.atlassian.net/browse/PROC-7"
+                },
+                "engagements": [],
+                "parentVendor": {
+                  "id": "vnd-aws",
+                  "name": "Amazon Web Services",
+                  "status": "MANAGED",
+                  "websiteUrl": "https://aws.amazon.com/"
+                }
+              },
+              {
+                "id": "vnd-old-crm",
+                "name": "Old CRM",
+                "websiteUrl": "https://oldcrm.example/",
+                "accountManagerName": "Jeff Vendorperson",
+                "accountManagerEmail": "am@vendor-trap.example",
+                "servicesProvided": "CRM",
+                "additionalNotes": "e2e-vendor-notes-secret",
+                "securityOwnerUserId": "6626afa6490ec920099773e7",
+                "businessOwnerUserId": "6626afb14c912f0a50e85619",
+                "contractStartDate": "2024-02-01T00:00:00.000Z",
+                "contractRenewalDate": "2027-02-01T00:00:00.000Z",
+                "contractTerminationDate": null,
+                "lastSecurityReviewCompletionDate": null,
+                "nextSecurityReviewDueDate": null,
+                "isVisibleToAuditors": true,
+                "isRiskAutoScored": true,
+                "riskAttributeIds": [
+                  "6626b0298acc44f8674390da"
+                ],
+                "categoryId": "000000000000000000000001",
+                "category": {
+                  "displayName": "e2e-deprecated-category"
+                },
+                "authDetails": {
+                  "method": "O_AUTH",
+                  "passwordMFA": true,
+                  "passwordRequiresNumber": true,
+                  "passwordRequiresSymbol": true,
+                  "passwordMinimumLength": 16
+                },
+                "status": "ARCHIVED",
+                "inherentRiskLevel": "LOW",
+                "residualRiskLevel": "LOW",
+                "vendorHeadquarters": "GBR",
+                "contractAmount": {
+                  "amount": 4242424,
+                  "currency": "USD"
+                },
+                "customFields": [
+                  {
+                    "label": "Budget code",
+                    "value": "e2e-custom-field-secret"
+                  }
+                ],
+                "latestDecision": null,
+                "linkedTaskTrackerTaskProcurementRequest": {
+                  "service": "jira",
+                  "url": "https://e2e-acme.atlassian.net/browse/PROC-7"
+                },
+                "engagements": [],
+                "parentVendor": null
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "people (never called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/people",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "p1",
+                "userId": "u1",
+                "emailAddress": "people-trap@e2e-acme.example",
+                "employment": {
+                  "status": "CURRENT",
+                  "startDate": "2024-01-01T00:00:00.000Z",
+                  "jobTitle": "e2e-job-title-trap",
+                  "endDate": null
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "monitored computers (never called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/monitored-computers",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "mc1",
+                "owner": {
+                  "emailAddress": "device-trap@e2e-acme.example"
+                },
+                "serialNumber": "e2e-serial-trap"
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "evidence files (never called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/documents/doc-1/uploads",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "up1",
+                "fileName": "background-check.pdf",
+                "url": "https://e2e-evidence-trap.example/background-check.pdf"
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    }
+  ]
+}

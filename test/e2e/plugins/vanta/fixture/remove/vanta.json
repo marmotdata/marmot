@@ -1,0 +1,74 @@
+{
+  "mappings": [
+    {
+      "name": "policies (Acceptable Use Policy gone)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.vanta.com"
+        },
+        "urlPath": "/v1/policies",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer vat_e2e_access_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "results": {
+            "data": [
+              {
+                "id": "information-security-policy",
+                "name": "Information Security Policy",
+                "description": "Sets out how the company protects its information.",
+                "status": "OK",
+                "approvedAtDate": "2026-02-10T09:00:00.000Z",
+                "latestVersion": {
+                  "status": "APPROVED"
+                },
+                "latestApprovedVersion": {
+                  "versionId": "65f1a8b2c3d4e5f60718293a",
+                  "documents": [
+                    {
+                      "language": "DE",
+                      "slugId": "de01",
+                      "url": "https://app.vanta.com/c/e2e-acme/doc/Policy-de01"
+                    },
+                    {
+                      "language": "EN",
+                      "slugId": "en01",
+                      "url": "https://app.vanta.com/c/e2e-acme/doc/Policy-en01"
+                    }
+                  ]
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "hasPreviousPage": false,
+              "startCursor": "c3RhcnQ=",
+              "endCursor": "c3RhcnQ="
+            }
+          }
+        }
+      }
+    }
+  ]
+}

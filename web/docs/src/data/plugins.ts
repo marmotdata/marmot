@@ -1066,6 +1066,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Unity Catalog",
   },
   {
+    id: "vanta",
+    name: "Vanta",
+    description:
+      "Discover Vanta frameworks, controls, tests, policies, vendors and integrations as governance context, without reading people, devices or evidence files",
+    icon: "mdi:shield-check-outline",
+  },
+  {
     id: "vertexai",
     name: "Vertex AI",
     description: "Discover models, endpoints, datasets, feature groups and pipeline jobs from Google Vertex AI",

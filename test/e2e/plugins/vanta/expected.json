@@ -1,0 +1,382 @@
+{
+  "plugin": "vanta",
+  "trace": [
+    "plugins/vanta/vanta/source.go loadConfig: client_id e2e-vanta-client, client_secret e2e-vanta-secret; every include_* and link_tests absent so true; include_deactivated_tests, include_archived_vendors and gov false; base https://api.vanta.com/v1 (base)",
+    "client.go signIn: POST https://api.vanta.com/oauth/token with JSON client_id, client_secret, scope vanta-api.all:read, grant_type client_credentials, once per run; get sends Authorization: Bearer <access_token> and Accept: application/json",
+    "client.go listPages: pageSize=100, first page without pageCursor, then pageCursor=endCursor while hasNextPage (controls: page 2 at Y3RsLXZlbmRvcg==)",
+    "source.go Discover: GET /v1/organization gives the org ID e2e0a1b2c3d4e5f6a7b8c9d0; builder.mrn = AssetMRN(<type>, Vanta, <org>, <id>) so mrn://asset/<type>/vanta@<zone>/<org>.<id>",
+    "source.go Discover frameworks: gdpr isPurchased false, skipped; addFramework: name displayName, description, metadata framework_id, shorthand_name, status, active_variants labels when any (soc2 Security, iso27001 none); counts are statistics only",
+    "source.go Discover controls: /controls (2 pages, 3 controls); /frameworks/<id>/controls per kept framework gives framework CONTAINS control and the control's frameworks (shorthand names, sorted): ctl-crypto ISO 27001 + SOC 2, ctl-access SOC 2, ctl-vendor ISO 27001",
+    "source.go addControl: metadata control_id, external_id when set (null for ctl-vendor), source, domains, frameworks, role when set (ctl-access CONTROLLER), created_at/updated_at when set (ctl-vendor only), owner/owners = owner.displayName (emailAddress never decoded); customFields never decoded; implementationDetails as documentation '## Implementation' when non-empty (ctl-crypto only)",
+    "source.go Discover link_tests: /controls/<id>/tests per control gives test REFERENCES control, drawn only when the test is catalogued: legacy-mfa-check is deactivated so its edge is dropped; ctl-vendor has none",
+    "source.go addIntegration: metadata integration_id, connections = count, disabled_connections = count of isDisabled, resource_kinds; no description; connectionErrorMessage never decoded",
+    "source.go addTest: /tests; legacy-mfa-check DEACTIVATED skipped; metadata test_id, status, category, integrations when any, version major.minor, latest_flip_date when set, owner/owners; description one line; documentation from failure and remediation text when either is set (access-review-completed has neither); test DEPENDS_ON integration for each catalogued integration it names",
+    "source.go addPolicy: metadata policy_id, status, approved_at when set, latest_version_status, latest_approved_version_id and url = the EN document's url (rank EN first); empty description is null; external link the url",
+    "source.go addVendor: vnd-old-crm ARCHIVED skipped; metadata vendor_id, website_url when set (null for vnd-s3), status, inherent and residual risk, decision when set, headquarters, last_security_review and next_security_review_due when set, parent_vendor name; parent vendor CONTAINS vendor; description servicesProvided; account manager, owners, contract, authDetails, notes, category and custom fields never decoded",
+    "source.go resolve: edges kept only when both ends were catalogued in the run",
+    "Removal per web/docs/docs/MRNs/index.md: an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it (fixture/remove drops acceptable-use-policy from /policies)"
+  ],
+  "run": {
+    "assets_created": 14,
+    "lineage_created": 10
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.soc2",
+      "type": "Framework",
+      "name": "SOC 2",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "AICPA standardized framework to prove a company's security posture to prospective customers.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "framework_id": "soc2",
+        "shorthand_name": "SOC 2",
+        "status": "ACTIVE",
+        "active_variants": [
+          "Security"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.iso27001",
+      "type": "Framework",
+      "name": "ISO 27001:2022",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "International standard for information security management.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "framework_id": "iso27001",
+        "shorthand_name": "ISO 27001",
+        "status": "ACTIVE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-crypto",
+      "type": "Control",
+      "name": "Data encryption utilized",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Company data is encrypted at rest and in transit.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "control_id": "ctl-crypto",
+        "external_id": "CRY-104",
+        "source": "Vanta",
+        "domains": [
+          "CRYPTOGRAPHIC_PROTECTIONS"
+        ],
+        "frameworks": [
+          "ISO 27001",
+          "SOC 2"
+        ],
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-access",
+      "type": "Control",
+      "name": "Access reviews performed",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Access to production systems is reviewed every quarter.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "control_id": "ctl-access",
+        "external_id": "AC-201",
+        "source": "Vanta",
+        "domains": [
+          "IDENTITY_AND_ACCESS_MANAGEMENT"
+        ],
+        "frameworks": [
+          "SOC 2"
+        ],
+        "role": "CONTROLLER",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-vendor",
+      "type": "Control",
+      "name": "Vendor risk managed",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Vendors are reviewed before they process company data.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "control_id": "ctl-vendor",
+        "source": "Custom",
+        "domains": [
+          "VENDOR_MANAGEMENT",
+          "RISK_MANAGEMENT"
+        ],
+        "frameworks": [
+          "ISO 27001"
+        ],
+        "created_at": "2026-03-04T09:00:00.000Z",
+        "updated_at": "2026-06-01T12:30:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/integration/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.aws",
+      "type": "Integration",
+      "name": "AWS",
+      "providers": [
+        "Vanta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "integration_id": "aws",
+        "connections": 1,
+        "disabled_connections": 0,
+        "resource_kinds": [
+          "AwsAccount",
+          "S3Bucket",
+          "RdsInstance"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/integration/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.github",
+      "type": "Integration",
+      "name": "GitHub",
+      "providers": [
+        "Vanta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "integration_id": "github",
+        "connections": 2,
+        "disabled_connections": 1,
+        "resource_kinds": [
+          "GithubRepository"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.aws-s3-encrypted",
+      "type": "Test",
+      "name": "S3 buckets encrypted at rest",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Verifies that every S3 bucket has default encryption turned on.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "test_id": "aws-s3-encrypted",
+        "status": "OK",
+        "category": "Data storage",
+        "integrations": [
+          "aws"
+        ],
+        "version": "1.0"
+      }
+    },
+    {
+      "mrn": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.github-branch-protection",
+      "type": "Test",
+      "name": "Branch protection enabled",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Verifies that the default branch of every repository requires review.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "test_id": "github-branch-protection",
+        "status": "NEEDS_ATTENTION",
+        "category": "Software development",
+        "integrations": [
+          "github"
+        ],
+        "version": "2.1",
+        "latest_flip_date": "2026-12-01T08:00:00.000Z",
+        "owner": "Alan Turing",
+        "owners": [
+          "Alan Turing"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.access-review-completed",
+      "type": "Test",
+      "name": "Quarterly access review completed",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Verifies that an access review was completed in the last quarter.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "test_id": "access-review-completed",
+        "status": "OK",
+        "category": "Accounts access",
+        "version": "0.3"
+      }
+    },
+    {
+      "mrn": "mrn://asset/policy/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.information-security-policy",
+      "type": "Policy",
+      "name": "Information Security Policy",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Sets out how the company protects its information.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "policy_id": "information-security-policy",
+        "status": "OK",
+        "approved_at": "2026-02-10T09:00:00.000Z",
+        "latest_version_status": "APPROVED",
+        "latest_approved_version_id": "65f1a8b2c3d4e5f60718293a",
+        "url": "https://app.vanta.com/c/e2e-acme/doc/Policy-en01"
+      }
+    },
+    {
+      "mrn": "mrn://asset/policy/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.acceptable-use-policy",
+      "type": "Policy",
+      "name": "Acceptable Use Policy",
+      "providers": [
+        "Vanta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "policy_id": "acceptable-use-policy",
+        "status": "NEEDS_REMEDIATION",
+        "latest_version_status": "DRAFT"
+      }
+    },
+    {
+      "mrn": "mrn://asset/vendor/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.vnd-aws",
+      "type": "Vendor",
+      "name": "Amazon Web Services",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Cloud infrastructure",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vendor_id": "vnd-aws",
+        "website_url": "https://aws.amazon.com/",
+        "status": "MANAGED",
+        "inherent_risk_level": "CRITICAL",
+        "residual_risk_level": "MEDIUM",
+        "decision": "APPROVED",
+        "headquarters": "USA",
+        "last_security_review": "2026-01-15T00:00:00.000Z",
+        "next_security_review_due": "2027-01-15T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/vendor/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.vnd-s3",
+      "type": "Vendor",
+      "name": "Amazon S3",
+      "providers": [
+        "Vanta"
+      ],
+      "description": "Object storage",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vendor_id": "vnd-s3",
+        "status": "MANAGED",
+        "inherent_risk_level": "HIGH",
+        "residual_risk_level": "LOW",
+        "headquarters": "USA",
+        "parent_vendor": "Amazon Web Services"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.soc2",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-crypto",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.soc2",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-access",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.iso27001",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-crypto",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/framework/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.iso27001",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-vendor",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.aws-s3-encrypted",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-crypto",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.github-branch-protection",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-crypto",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.access-review-completed",
+      "target": "mrn://asset/control/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.ctl-access",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.aws-s3-encrypted",
+      "target": "mrn://asset/integration/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.aws",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/test/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.github-branch-protection",
+      "target": "mrn://asset/integration/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.github",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/vendor/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.vnd-aws",
+      "target": "mrn://asset/vendor/vanta@${ZONE}/e2e0a1b2c3d4e5f6a7b8c9d0.vnd-s3",
+      "type": "CONTAINS"
+    }
+  ]
+}
