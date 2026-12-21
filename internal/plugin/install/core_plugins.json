@@ -1,9 +1,31 @@
 {
   "registry": "ghcr.io/marmotdata/plugins",
   "plugins": {
+    "airbyte": {
+      "version": "0.1.1",
+      "digest": "sha256:d174ebcc3c9c1316407383a30db1d1cd67ba419db68172e6057787c155d43224",
+      "summary": {
+        "name": "Airbyte",
+        "description": "Discover workspaces, sources, destinations and connections from Airbyte with lineage from the tables each connection reads to the tables it writes",
+        "icon": "airbyte",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Source",
+          "Destination",
+          "Pipeline"
+        ],
+        "produces_lineage": true
+      }
+    },
     "airflow": {
-      "version": "0.4.2",
-      "digest": "sha256:adbc0148d66bc93cac036c77e9c17865f2e6fc7a8d9f4753379178071e25131b",
+      "version": "0.4.3",
+      "digest": "sha256:e246275ddd38e06349937eec85e33a1ff84abb71bbd99b8d98dcdccf77cb7f25",
       "summary": {
         "name": "Apache Airflow",
         "description": "Ingest metadata from Apache Airflow including DAGs, tasks, and dataset lineage",
@@ -17,9 +39,76 @@
         ]
       }
     },
+    "airtable": {
+      "version": "0.1.1",
+      "digest": "sha256:c774829c8c3c8d2d69e3a8cf7514eb12d1a889f14d081da72a8b3c6b057a8a28",
+      "summary": {
+        "name": "Airtable",
+        "description": "Discover Airtable bases, tables, fields and views, with lineage from linked records, lookups and rollups",
+        "icon": "airtable",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Base",
+          "Table",
+          "View"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "alation": {
+      "version": "0.1.1",
+      "digest": "sha256:1003527431d58bc08da6674d7f43cf8d52d9e6d2a4350a4ec0cf8bba3496be48",
+      "summary": {
+        "name": "Alation",
+        "description": "Import tables, columns, stewards, trust flags, documents, glossary terms and lineage from Alation Data Catalog, merged onto the assets of the systems they describe",
+        "icon": "alation",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Alation",
+          "Curation"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "amplitude": {
+      "version": "0.1.1",
+      "digest": "sha256:d51b2fe35ef6a5ed0e773e4a914583131df8509442a10cb5de8a992b0fb21ea2",
+      "summary": {
+        "name": "Amplitude",
+        "description": "Discover the event taxonomy, user properties, charts and cohorts of an Amplitude project, with lineage from events to the charts and cohorts that use them",
+        "icon": "amplitude",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Project",
+          "Event Type",
+          "User Properties",
+          "Chart",
+          "Cohort"
+        ],
+        "produces_lineage": true
+      }
+    },
     "amundsen": {
-      "version": "0.5.1",
-      "digest": "sha256:c01d5b5b60afe0cc6b16048d89bc07142b12101ea13a95e39cb514bc7ef08fd4",
+      "version": "0.5.2",
+      "digest": "sha256:61b1dcbd6160e26856e567a51bd81a7ee6dd8aa2eafbae0f43b78ba502886658",
       "summary": {
         "name": "Amundsen",
         "description": "Import tables, columns, owners, usage, dashboards and lineage from an Amundsen metadata graph",
@@ -39,9 +128,59 @@
         "produces_lineage": true
       }
     },
+    "argo": {
+      "version": "0.1.1",
+      "digest": "sha256:990d163a0fafe3a1c890071873fcf14aa571db292ed61fdfd594f0fc701c710e",
+      "summary": {
+        "name": "Argo",
+        "description": "Discover workflow templates and cron workflows from Argo Workflows and applications from Argo CD, with lineage to Git and Kubernetes",
+        "icon": "argo",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "WorkflowTemplate",
+          "ClusterWorkflowTemplate",
+          "CronWorkflow",
+          "Application",
+          "AppProject"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "asana": {
+      "version": "0.1.1",
+      "digest": "sha256:0011df6f8b70650700b3975d0153d71dce5ce3bc755a90ce2d56aa91c5ccb914",
+      "summary": {
+        "name": "Asana",
+        "description": "Discover workspaces, teams, portfolios, projects, sections, goals, custom fields and tasks from Asana",
+        "icon": "asana",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Team",
+          "Portfolio",
+          "Project",
+          "Section",
+          "Goal",
+          "Custom Field",
+          "Task"
+        ],
+        "produces_lineage": true
+      }
+    },
     "asyncapi": {
-      "version": "0.4.2",
-      "digest": "sha256:d4f8c9b708e8898bcdfa39f41764a0e72274c58a1b4cae7100724cb75d7a6b03",
+      "version": "0.4.3",
+      "digest": "sha256:24f65c58aa6daa0e92ed111f088e3e35c0e107780c6927afd1abf46da79ca326",
       "summary": {
         "name": "AsyncAPI",
         "description": "Discover metadata from AsyncAPI v3 specifications including services, channels, and message schemas",
@@ -65,8 +204,8 @@
       }
     },
     "athena": {
-      "version": "0.5.2",
-      "digest": "sha256:1a584258d9c1f8e73f33c4b8f217024d0341048cedea8e7cd976242b84cd62d1",
+      "version": "0.5.3",
+      "digest": "sha256:8a5631e46f6745a976f05041953163b79685b98593c74dd4853c8a5ce384d956",
       "summary": {
         "name": "AWS Athena",
         "description": "Discover databases, tables, workgroups and saved queries from Amazon Athena",
@@ -88,9 +227,51 @@
         "produces_lineage": true
       }
     },
-    "atlassian": {
+    "atlan": {
       "version": "0.1.1",
-      "digest": "sha256:248b85e747ce5979e655b40c558cf6393d86d1fca8bca66dedfba36642b5dbff",
+      "digest": "sha256:e3f54b0055f0d12d515c9d3703ef1f03d83fb52b85331fc0f747d5b26713adb8",
+      "summary": {
+        "name": "Atlan",
+        "description": "Import connections, assets, Atlan tags, certificates, glossary terms and lineage from Atlan, merged onto the assets of the systems they describe",
+        "icon": "atlan",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "Atlan",
+          "Curation"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "atlas": {
+      "version": "0.1.1",
+      "digest": "sha256:647d9826100ddf72778380cd76ee38c434dbadc60a26aeb0636ab6ab18adf712",
+      "summary": {
+        "name": "Apache Atlas and Microsoft Purview",
+        "description": "Import entities, classifications, glossary terms and lineage from Apache Atlas or the Microsoft Purview Data Map, merged onto the assets of the systems they describe",
+        "icon": "atlas",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "Atlas",
+          "Curation"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "atlassian": {
+      "version": "0.1.2",
+      "digest": "sha256:e2eed2fe9e631e2ced2a251ab4e22a60020a3008f0ff3e56e45d6e7a91a89a34",
       "summary": {
         "name": "Atlassian",
         "description": "Discover Jira projects and issues, and Confluence spaces and pages, from an Atlassian Cloud site",
@@ -100,7 +281,9 @@
         "features": [
           "Assets",
           "Lineage",
-          "Documentation"
+          "Documentation",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Project",
@@ -112,8 +295,8 @@
       }
     },
     "azureblob": {
-      "version": "0.4.2",
-      "digest": "sha256:53d4822db6470612e52f8a0eb2ad8605fbde6bceeeebe10c9ef5bb278b2174b9",
+      "version": "0.4.3",
+      "digest": "sha256:bfd238b771d023fbc1c65123770eae4364c4d39478fe9abebf087c48196da04a",
       "summary": {
         "name": "Azure Blob Storage",
         "description": "Discover containers from Azure Blob Storage accounts",
@@ -128,9 +311,61 @@
         ]
       }
     },
+    "azuredatafactory": {
+      "version": "0.1.0",
+      "digest": "sha256:ec7d8d382626addfa0e068e3befbbce780e2634d341ecfdbac5eca62895790ba",
+      "summary": {
+        "name": "Azure Data Factory",
+        "description": "Discover pipelines, datasets, linked services, data flows and triggers from Azure Data Factory, with lineage from the tables and containers they copy",
+        "icon": "azuredatafactory",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Factory",
+          "Pipeline",
+          "Dataset",
+          "Linked Service",
+          "Data Flow",
+          "Trigger"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "azuredevops": {
+      "version": "0.1.0",
+      "digest": "sha256:35ca795fac235767c54dcafd8b88430f06cfbb3742579576dcf5cd5c291a6480",
+      "summary": {
+        "name": "Azure DevOps",
+        "description": "Discover projects, Git repositories, pipelines, environments, wikis and pull requests from Azure DevOps, with lineage from repositories to pipelines and environments",
+        "icon": "azuredevops",
+        "category": "source-control",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Project",
+          "Repository",
+          "Pipeline",
+          "Release Pipeline",
+          "Environment",
+          "Feed",
+          "Wiki",
+          "Page",
+          "Pull Request"
+        ],
+        "produces_lineage": true
+      }
+    },
     "bigquery": {
-      "version": "0.6.2",
-      "digest": "sha256:a3199785f157fa68b87338e1a03cd126f07f9f6845350a85c2fab357917850f4",
+      "version": "0.6.3",
+      "digest": "sha256:764e4e48b8085caa4912e50ff51b725bdf90784e1a04cf9ac770d247994dfa04",
       "summary": {
         "name": "Google BigQuery",
         "description": "Discover datasets and tables from Google BigQuery projects",
@@ -139,7 +374,12 @@
         "status": "experimental",
         "features": [
           "Assets",
-          "Lineage"
+          "Lineage",
+          "Statistics",
+          "Query",
+          "Data Preview",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Dataset",
@@ -151,8 +391,8 @@
       }
     },
     "bigtable": {
-      "version": "0.4.3",
-      "digest": "sha256:6a04c63f839c965d4b0d2ff6c27a55f5bc214c99fc276b4d19893ccfff6bb0db",
+      "version": "0.4.4",
+      "digest": "sha256:65c49dc6bede3d6f7488cb5eb1e65f3effdd16a3f17f78e253bb58293ca7e907",
       "summary": {
         "name": "Google Bigtable",
         "description": "Discover instances, tables and column families from Google Cloud Bigtable",
@@ -171,9 +411,55 @@
         "produces_lineage": true
       }
     },
+    "bookstack": {
+      "version": "0.1.1",
+      "digest": "sha256:bb989eb47b386bd2821cf5ee139be55b2325a13392588eb59752200becf66dc9",
+      "summary": {
+        "name": "BookStack",
+        "description": "Discover shelves, books, chapters and pages from a BookStack wiki, with each page's text as documentation",
+        "icon": "bookstack",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Shelf",
+          "Book",
+          "Chapter",
+          "Page"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "box": {
+      "version": "0.1.1",
+      "digest": "sha256:d81328033575d0e834f7b4d188680d676cdb82a9fe6c896058f23a0ec7606b17",
+      "summary": {
+        "name": "Box",
+        "description": "Discover Box metadata templates, classification labels, folders and documents, with document text as documentation",
+        "icon": "box",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "MetadataTemplate",
+          "Classification",
+          "Folder",
+          "Document"
+        ],
+        "produces_lineage": true
+      }
+    },
     "cassandra": {
-      "version": "0.4.2",
-      "digest": "sha256:9ada7df92d2eb7fcc79cf40191d927a9725f011f7202249fbed1edc4705534fc",
+      "version": "0.4.3",
+      "digest": "sha256:7290c5bc8f6b43669e122e16300b3a6891958245dbb699f280c04621248c4e3e",
       "summary": {
         "name": "Apache Cassandra",
         "description": "Discover keyspaces, tables and materialized views from Apache Cassandra clusters",
@@ -192,9 +478,33 @@
         "produces_lineage": true
       }
     },
+    "census": {
+      "version": "0.1.1",
+      "digest": "sha256:5c593788f2e32a4a6aacd7497e5c148ddf431f3d02f05cc947e1be8ca385847f",
+      "summary": {
+        "name": "Census",
+        "description": "Discover sources, datasets, segments, destinations and syncs from Census, with lineage from warehouse tables to the objects syncs write in each destination",
+        "icon": "census",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Source",
+          "Model",
+          "Segment",
+          "Destination",
+          "Pipeline",
+          "Object"
+        ],
+        "produces_lineage": true
+      }
+    },
     "clickhouse": {
-      "version": "0.6.1",
-      "digest": "sha256:df356a48f404ad2642b420f9efc0299101134383e7807cc4d44af38a841c9ea2",
+      "version": "0.6.2",
+      "digest": "sha256:140cebfe739bf1ea8c0b7706396d838847bb2619ccb6dced1e781691e323281c",
       "summary": {
         "name": "ClickHouse",
         "description": "Discover databases, tables, and views from ClickHouse instances",
@@ -214,9 +524,32 @@
         "supports_query": true
       }
     },
+    "clickup": {
+      "version": "0.1.1",
+      "digest": "sha256:482bcf8c9691f6ee730def745e092398be4ae36dbf42801d6303596f0b34353e",
+      "summary": {
+        "name": "ClickUp",
+        "description": "Discover ClickUp workspaces, spaces, folders and lists with their statuses and custom fields, with lineage from relationship fields",
+        "icon": "clickup",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Space",
+          "Folder",
+          "List"
+        ],
+        "produces_lineage": true
+      }
+    },
     "cloudrun": {
-      "version": "0.4.3",
-      "digest": "sha256:5e3dd38c90c0376c05df6451309f59587f9e2d47cccc4848093dc9f970ad00f8",
+      "version": "0.4.4",
+      "digest": "sha256:db4653e3379cb32a6f44e0d1010dc9deab30e59d024d85c1d024603ec6f72181",
       "summary": {
         "name": "Google Cloud Run",
         "description": "Discover services and jobs from Google Cloud Run",
@@ -237,8 +570,8 @@
       }
     },
     "cockroachdb": {
-      "version": "0.6.1",
-      "digest": "sha256:9df921010c66501d902c5f17356f7b7b9060eaf87838a4b3808b9f1724b73501",
+      "version": "0.6.2",
+      "digest": "sha256:91665d7df30a4ee824eb665a869c574c6dbaf7249bd3b8fdae0a3490baefb74e",
       "summary": {
         "name": "CockroachDB",
         "description": "Discover databases, tables, views and foreign key relationships from CockroachDB clusters",
@@ -258,9 +591,55 @@
         "supports_query": true
       }
     },
+    "coda": {
+      "version": "0.1.1",
+      "digest": "sha256:96b97f903d35f4c2430ef12c43f20960ba03ed6074da18022d606630f874b8e5",
+      "summary": {
+        "name": "Coda",
+        "description": "Discover Coda docs, pages, tables and views with columns as schema and page text as documentation, with lineage from lookup columns",
+        "icon": "coda",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Folder",
+          "Doc",
+          "Page",
+          "Table",
+          "View"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "collibra": {
+      "version": "0.1.1",
+      "digest": "sha256:fe76a037c4d4c41f3433c0adf3e5337e16a6bd85a5f8e13dd028cd121eb34a79",
+      "summary": {
+        "name": "Collibra",
+        "description": "Import communities, domains, assets, the business glossary and lineage relations from Collibra, merged onto the assets of the systems they describe",
+        "icon": "collibra",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "Collibra",
+          "Curation"
+        ],
+        "produces_lineage": true
+      }
+    },
     "confluent": {
-      "version": "0.5.1",
-      "digest": "sha256:7b9dee34a83e530e2f6ad9fbd6908c0284d2bf81ee837c4234b5e4e52149a601",
+      "version": "0.5.2",
+      "digest": "sha256:1554fee56c4b1f1216c5ae9c7f6e0e72862b88e15920e1ee4536502d8934301a",
       "summary": {
         "name": "Confluent Cloud",
         "description": "Discover Kafka topics from Confluent Cloud clusters",
@@ -269,8 +648,8 @@
       }
     },
     "couchbase": {
-      "version": "0.4.2",
-      "digest": "sha256:68d2a725edf356f3b74f0aa4d27ab33866d199f05c9dabc0039a9f749961a798",
+      "version": "0.4.4",
+      "digest": "sha256:f6cc3f0b1c77fc45bf6e2177ac9f8912f9a1996b07033ce68f0b32bed0379429",
       "summary": {
         "name": "Couchbase",
         "description": "Discover buckets, scopes and collections from Couchbase clusters",
@@ -289,9 +668,29 @@
         "produces_lineage": true
       }
     },
+    "cube": {
+      "version": "0.1.0",
+      "digest": "sha256:aee04ee1c34b42e5c72a36d131003feae59c2011c1a24801084e009c329fb86b",
+      "summary": {
+        "name": "Cube",
+        "description": "Discover cubes and views with their measures, dimensions and pre-aggregations from a Cube semantic layer, with lineage from warehouse tables",
+        "icon": "cube",
+        "category": "transformation",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Cube",
+          "View"
+        ],
+        "produces_lineage": true
+      }
+    },
     "dagster": {
-      "version": "0.5.1",
-      "digest": "sha256:c9d03457d78c1519c8dccc92567655a15ecbfff68e634bc8127829e864679dfd",
+      "version": "0.5.2",
+      "digest": "sha256:5aeeb5f6c1ad13f8edb7adb478292efb1a8eef333246a50da7fc6285615b7145",
       "summary": {
         "name": "Dagster",
         "description": "Discover jobs, ops and software-defined assets from Dagster",
@@ -301,7 +700,9 @@
         "features": [
           "Assets",
           "Lineage",
-          "Run History"
+          "Run History",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Pipeline",
@@ -312,9 +713,159 @@
         "produces_lineage": true
       }
     },
+    "databricks": {
+      "version": "0.1.1",
+      "digest": "sha256:9a03441566cc87f13d07c5933594e01c35d5ba0334f09dd549221aec8d21fccd",
+      "summary": {
+        "name": "Databricks",
+        "description": "Discover Unity Catalog tables, jobs, pipelines, SQL warehouses and dashboards from a Databricks workspace, with their lineage",
+        "icon": "databricks",
+        "category": "data-warehouse",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Statistics",
+          "Run History",
+          "Query",
+          "Data Preview",
+          "Tools",
+          "Triggers"
+        ],
+        "catalogs": [
+          "Catalog",
+          "Table",
+          "Column",
+          "Volume",
+          "Function",
+          "Model",
+          "Job",
+          "Pipeline",
+          "Warehouse",
+          "Dashboard"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
+    "datacontract": {
+      "version": "0.1.0",
+      "digest": "sha256:5a4994634ab53693b9928962494230c6e0b10d932ff67a165d27e2640023cc1c",
+      "summary": {
+        "name": "Data contract",
+        "description": "Import Open Data Contract Standard contracts and Open Data Product Standard data products from files, and add them to the datasets Marmot already catalogs",
+        "icon": "datacontract",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "DataContract",
+          "DataProduct",
+          "Dataset"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "datadog": {
+      "version": "0.1.0",
+      "digest": "sha256:9df7269b164da4451fb91498a61c40d73670f9fe819c752588d0d2e769d0024b",
+      "summary": {
+        "name": "Datadog",
+        "description": "Discover Software Catalog services, datastores and queues, teams, monitors, SLOs, dashboards and notebooks from Datadog, with service dependencies as lineage",
+        "icon": "datadog",
+        "category": "observability",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Tools",
+          "Triggers"
+        ],
+        "catalogs": [
+          "Service",
+          "Team",
+          "Monitor",
+          "SLO",
+          "Dashboard",
+          "Notebook"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "dataform": {
+      "version": "0.1.1",
+      "digest": "sha256:36f09fb5219aaf62d7c881ac95c97cbac08ee111c33bfa632949207dbdbaec67",
+      "summary": {
+        "name": "Google Cloud Dataform",
+        "description": "Discover Dataform repositories, workflow configs, tables and assertions, with lineage between BigQuery tables",
+        "icon": "dataform",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Repository",
+          "Workflow",
+          "Table",
+          "Assertion",
+          "Process"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "datahub": {
+      "version": "0.1.1",
+      "digest": "sha256:b7a514e23bc456b0e7043fd1db1ba2b81eae1ddd97a3c37f4472ec4c41afabb8",
+      "summary": {
+        "name": "DataHub",
+        "description": "Import datasets, containers, dashboards, pipelines, models, glossary and lineage from a DataHub catalog",
+        "icon": "datahub",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "DataHub",
+          "Curation",
+          "Dataset",
+          "Pipeline",
+          "Dashboard"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "dataplex": {
+      "version": "0.1.1",
+      "digest": "sha256:2e48c7da3cb5010f40cf8a1121307ec9a66ea4630fb97ca597092266abb0b7bc",
+      "summary": {
+        "name": "Google Cloud Dataplex",
+        "description": "Import entries, aspects, business glossaries and lineage from Google Cloud Dataplex Universal Catalog, merged onto the assets of the Google Cloud resources they describe",
+        "icon": "dataplex",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "Dataplex",
+          "Curation"
+        ],
+        "produces_lineage": true
+      }
+    },
     "dbt": {
-      "version": "0.5.1",
-      "digest": "sha256:be5d68fa9ff6c97f32a908a6287ef72ac7cb3d37b3f2d6867e6f91de86bc9905",
+      "version": "0.5.2",
+      "digest": "sha256:be62a3fbf6af88804f27f7aefe5741ea77ad9db2b306d70f2c85d0614ea9e1a8",
       "summary": {
         "name": "dbt",
         "description": "Ingest metadata from DBT (Data Build Tool) projects including models, tests, and lineage",
@@ -336,9 +887,34 @@
         "produces_lineage": true
       }
     },
+    "dbtcloud": {
+      "version": "0.1.1",
+      "digest": "sha256:eb21d75e57a361765a8bc083812d54685290cd574d1b62d5d7d43553e63f3196",
+      "summary": {
+        "name": "dbt Cloud",
+        "description": "Discover dbt Cloud projects, environments and jobs, and the models, sources and lineage in each environment's latest run artifacts",
+        "icon": "dbt",
+        "category": "transformation",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Model",
+          "Source",
+          "Seed",
+          "Stats",
+          "Project",
+          "Environment",
+          "Job"
+        ],
+        "produces_lineage": true
+      }
+    },
     "deltalake": {
-      "version": "0.4.2",
-      "digest": "sha256:5b1712c4b925f8c57287ca30c2a70ca71023a33e74246eed003c14fcbd3eaa5e",
+      "version": "0.4.3",
+      "digest": "sha256:2ebb3d8e845ee2573d340a633a23ab58edeccf623f47862b8e23e923063c7d15",
       "summary": {
         "name": "Delta Lake",
         "description": "Discover tables from Delta Lake transaction logs on local filesystems",
@@ -354,8 +930,8 @@
       }
     },
     "discord": {
-      "version": "0.1.1",
-      "digest": "sha256:760445f86ff3e9660cb27801206059641ea086b1f675f34cfa7b41f54d3b2447",
+      "version": "0.1.2",
+      "digest": "sha256:ca7fff559aa7eec60e0b3c105abb7cb754a7dcc0ea1f955fe9e37a0f36a96e75",
       "summary": {
         "name": "Discord",
         "description": "Discover a Discord server's channels, and let tasks post messages and reports to them",
@@ -373,9 +949,33 @@
         "produces_lineage": true
       }
     },
+    "discourse": {
+      "version": "0.1.1",
+      "digest": "sha256:452f48d183e6f96ac5fe5301ab58fad1ef8b188d54588f1a033d010c842148ec",
+      "summary": {
+        "name": "Discourse",
+        "description": "Discover categories, tags, groups and wiki or pinned topics from a Discourse forum, with each topic's first post as documentation",
+        "icon": "discourse",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Category",
+          "Tag",
+          "Tag Group",
+          "Group",
+          "Topic"
+        ],
+        "produces_lineage": true
+      }
+    },
     "doris": {
-      "version": "0.5.1",
-      "digest": "sha256:774b84c335aa30f5a57a3f64213d12dc0fd4a4186deaeeda30d3140eef65093a",
+      "version": "0.5.2",
+      "digest": "sha256:3106d49fd2f3e5c3cc9a74c3b5b77299be6e364ddf3d0104c589c888f5ef8266",
       "summary": {
         "name": "Apache Doris",
         "description": "Discover databases, tables, views and materialized views from Apache Doris clusters",
@@ -393,9 +993,53 @@
         "produces_lineage": true
       }
     },
+    "dremio": {
+      "version": "0.1.0",
+      "digest": "sha256:6eb6b4fd4d25aaa557b238967af0d5b521449c3a0850548a07aa12901c56dfac",
+      "summary": {
+        "name": "Dremio",
+        "description": "Discover sources, spaces, tables and views from Dremio, with lineage from views to the datasets they read and from tables to the systems behind them",
+        "icon": "dremio",
+        "category": "query-engine",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Source",
+          "Space",
+          "Folder",
+          "Table and view"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
+    "dropbox": {
+      "version": "0.1.1",
+      "digest": "sha256:b773f5b3bc7b051b8e4fba675a2d00b1a7c9077609ae846e3fc21298835a25e7",
+      "summary": {
+        "name": "Dropbox",
+        "description": "Discover Dropbox folders, shared and team folders and documents, with Markdown, text and Paper documents as documentation",
+        "icon": "dropbox",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Folder",
+          "File"
+        ],
+        "produces_lineage": true
+      }
+    },
     "duckdb": {
-      "version": "0.5.2",
-      "digest": "sha256:177b92d5422f842d7916a449b3068cfbb2eba34e70b71282ca50df462a1db0fe",
+      "version": "0.5.3",
+      "digest": "sha256:482fc06ae2f4cd06de9977b5dea2c340791ccf799f78c12a38e50eb402556ea6",
       "summary": {
         "name": "DuckDB",
         "description": "Discover schemas, tables, views and foreign key relationships from DuckDB database files",
@@ -416,8 +1060,8 @@
       }
     },
     "dynamodb": {
-      "version": "0.4.3",
-      "digest": "sha256:a5ba86fe1fccfc445521c30b6a5fa986c812521b24c2b0d2fda55575ff74b776",
+      "version": "0.4.4",
+      "digest": "sha256:6c68b09781153b9464c02ccfb69002fb911169a389db22cbf4c7db02720f72f5",
       "summary": {
         "name": "AWS DynamoDB",
         "description": "Discover DynamoDB tables from AWS accounts",
@@ -430,8 +1074,8 @@
       }
     },
     "eks": {
-      "version": "0.4.3",
-      "digest": "sha256:594887d9dcef256766bc919e23d3daf8548b921d361761bef1ab5de1bfa1065b",
+      "version": "0.4.4",
+      "digest": "sha256:b1d4ccc9f9b1919061b6d27fb9ae484fa4c11912527f34bd1b4967b04f918890",
       "summary": {
         "name": "AWS EKS",
         "description": "Discover namespaces, services, workloads, and cron jobs from Amazon EKS clusters",
@@ -447,8 +1091,8 @@
       }
     },
     "elasticsearch": {
-      "version": "0.4.2",
-      "digest": "sha256:980956d2c7d1b337f1ebac2a380ed2769b2b77edb3a2fb173f7d9abbae19c9cb",
+      "version": "0.4.3",
+      "digest": "sha256:6a78a81e01bc0613ee16fc12d7e93e56cd5da2b995a1acb24a86e96c810ca99c",
       "summary": {
         "name": "Elasticsearch",
         "description": "Discover indices, data streams, and aliases from Elasticsearch clusters",
@@ -467,9 +1111,82 @@
         "produces_lineage": true
       }
     },
+    "eventhubs": {
+      "version": "0.1.1",
+      "digest": "sha256:615f617956147ddce75ec7e4a862c6b534ab5a36e867aa3c6305be7291ab0cac",
+      "summary": {
+        "name": "Azure Event Hubs",
+        "description": "Discover namespaces, event hubs, consumer groups and schema registry schemas from Azure Event Hubs, with lineage from Capture to the Blob containers it writes",
+        "icon": "eventhubs",
+        "category": "streaming",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Namespace",
+          "Event Hub",
+          "Consumer Group",
+          "Schema Group",
+          "Schema"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "fabric": {
+      "version": "0.1.0",
+      "digest": "sha256:ab9ca019871add2bb80cb428992562ed5a3de50e9354d7adab2acac021fdecce",
+      "summary": {
+        "name": "Microsoft Fabric",
+        "description": "Discover lakehouses, warehouses, notebooks, pipelines, eventhouses and mirrored databases from Microsoft Fabric, with lineage from the storage and databases they read",
+        "icon": "fabric",
+        "category": "data-warehouse",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Lakehouse",
+          "Warehouse",
+          "Mirrored Database",
+          "KQL Database",
+          "Table"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "figma": {
+      "version": "0.1.1",
+      "digest": "sha256:3f6ae11d7a397382a1bc6c4b9e5ec94152b0afe18961e44edab42d166ca49c3e",
+      "summary": {
+        "name": "Figma",
+        "description": "Discover teams, projects, files and the published components, styles and variables of a Figma design system, with links from components to their code",
+        "icon": "figma",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Team",
+          "Project",
+          "File",
+          "Component",
+          "Component Set",
+          "Style",
+          "Variable Collection"
+        ],
+        "produces_lineage": true
+      }
+    },
     "firebase": {
-      "version": "0.4.3",
-      "digest": "sha256:e6576a88189faa7aa33fef52f9de436daa38b77e7d5e38f072992d370b20dfae",
+      "version": "0.4.4",
+      "digest": "sha256:62581ba1ac5d61b9050c4afcd1ddc0d2d603712e302dd7bd008163c0ecd330a3",
       "summary": {
         "name": "Google Firebase",
         "description": "Discover Firestore collections and Realtime Database instances from Firebase projects",
@@ -491,8 +1208,8 @@
       }
     },
     "firehose": {
-      "version": "0.4.3",
-      "digest": "sha256:c322f26c84bd977763957a641ef254d6997d7bacd11ccd429a1404378118a905",
+      "version": "0.4.4",
+      "digest": "sha256:6c5ea6ca9306d4468da0e523bf1cacf49f0a7b17acedcbedeb3edb5200777b74",
       "summary": {
         "name": "AWS Firehose",
         "description": "Discover Amazon Data Firehose delivery streams from AWS accounts",
@@ -510,9 +1227,30 @@
         "produces_lineage": true
       }
     },
+    "fivetran": {
+      "version": "0.1.1",
+      "digest": "sha256:69c81995a095c1f08210868cdd62627929ab207f9001c9a754c621818c590d22",
+      "summary": {
+        "name": "Fivetran",
+        "description": "Discover destinations, connections and the tables they sync from Fivetran, with lineage from source to warehouse",
+        "icon": "fivetran",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Destination",
+          "Pipeline",
+          "Table"
+        ],
+        "produces_lineage": true
+      }
+    },
     "flink": {
-      "version": "0.4.2",
-      "digest": "sha256:f3507dd1446b27523a751f49b3330a40bfc98275fe712846d9bdc1b138a8d862",
+      "version": "0.4.3",
+      "digest": "sha256:8c4f831ddda6abe309cd35bd19843a45f20b173c54cdcf31ef506ce43195a26d",
       "summary": {
         "name": "Apache Flink",
         "description": "Discover jobs and their vertices from an Apache Flink JobManager",
@@ -531,9 +1269,59 @@
         "produces_lineage": true
       }
     },
+    "freshdesk": {
+      "version": "0.1.1",
+      "digest": "sha256:0efb34fc412e3d17f6b0c95ad2e0879162e60d5de8cde9dccab1a5c0a4f53420",
+      "summary": {
+        "name": "Freshdesk",
+        "description": "Discover Freshdesk knowledge base articles, groups, ticket fields, products, SLA policies and automation rules, without reading tickets or contacts",
+        "icon": "freshdesk",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Solution Category",
+          "Solution Folder",
+          "Solution Article",
+          "Team",
+          "Ticket Schema",
+          "Product",
+          "SLA Policy",
+          "Automation"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "ga4": {
+      "version": "0.1.1",
+      "digest": "sha256:262732ea9272ebe1c52225b24202c52a601bf8f3f185bc130e037ae7a8ccaa76",
+      "summary": {
+        "name": "Google Analytics",
+        "description": "Discover Google Analytics 4 accounts, properties, data streams, custom definitions, key events and audiences, with lineage to the BigQuery export dataset",
+        "icon": "googleanalytics",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Account",
+          "Property",
+          "Data Stream",
+          "Event Type",
+          "Cohort"
+        ],
+        "produces_lineage": true
+      }
+    },
     "gcs": {
-      "version": "0.4.3",
-      "digest": "sha256:8f33b2ad64422c2b980cfb8e5b98e823bb60858b41cdd6584f61efca2cf86060",
+      "version": "0.4.4",
+      "digest": "sha256:6002bec94a24d5e36a9a5e67893edddaeabd167cae064bb7bc12299b482506e2",
       "summary": {
         "name": "Google Cloud Storage",
         "description": "Discover buckets from Google Cloud Storage",
@@ -544,9 +1332,59 @@
         ]
       }
     },
+    "gitbook": {
+      "version": "0.1.1",
+      "digest": "sha256:cb8874ab044475eb09443fca528f3e6b7d6b35c89c7a98e6575f4cc4c156d748",
+      "summary": {
+        "name": "GitBook",
+        "description": "Discover organizations, collections, spaces, pages and sites from GitBook, with page text as documentation and links from Git-synced spaces to their repositories",
+        "icon": "gitbook",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Organization",
+          "Collection",
+          "Space",
+          "Page",
+          "Site"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "gitea": {
+      "version": "0.1.1",
+      "digest": "sha256:24e05545e4e89695dbaaff32d6ddecd32bdc7457349b3284b67d506f601134c4",
+      "summary": {
+        "name": "Gitea",
+        "description": "Discover organisations, repositories, branches, pull requests, issues, Actions workflows and packages from Gitea or Forgejo",
+        "icon": "gitea",
+        "category": "source-control",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Organization",
+          "Repository",
+          "Branch",
+          "Pull Request",
+          "Issue",
+          "Workflow",
+          "Package"
+        ],
+        "produces_lineage": true
+      }
+    },
     "github": {
-      "version": "0.3.2",
-      "digest": "sha256:62b3f00fe4e50f56dbf644e95638c759d0d5f63147bcc6032236c62d291387ad",
+      "version": "0.3.3",
+      "digest": "sha256:bafce93ba51f0b4b654cbb7c33363428023b9c7c668f302dec2435e555ea466b",
       "summary": {
         "name": "GitHub",
         "description": "Discover repositories, branches, pull requests and issues from a GitHub organisation or user",
@@ -556,7 +1394,9 @@
         "features": [
           "Assets",
           "Lineage",
-          "Documentation"
+          "Documentation",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Repository",
@@ -568,8 +1408,8 @@
       }
     },
     "gitlab": {
-      "version": "0.1.1",
-      "digest": "sha256:fbdbb92b4b9be7deca5925d043e844314bca9ffb80a0b248555af021794de21c",
+      "version": "0.1.2",
+      "digest": "sha256:67f4de3a6e9b8f8849b15f6bbfbe2ecb704f378b6a0ff24dd358511c745717c6",
       "summary": {
         "name": "GitLab",
         "description": "Discover groups, projects, branches, merge requests and issues from GitLab.com or a self-managed GitLab",
@@ -592,8 +1432,8 @@
       }
     },
     "gke": {
-      "version": "0.4.3",
-      "digest": "sha256:5f09b55afb44f27127fb2dff066d63d67698ccedda234baa9ed631403d77638a",
+      "version": "0.4.4",
+      "digest": "sha256:e4a9816c5699881f80b60136b41b698dfcb93e7e4099f12f824262c8386b49e2",
       "summary": {
         "name": "Google GKE",
         "description": "Discover namespaces, services, workloads, and cron jobs from Google GKE clusters",
@@ -608,9 +1448,23 @@
         "produces_lineage": true
       }
     },
+    "glossaryfile": {
+      "version": "0.1.0",
+      "digest": "sha256:a8d4e91f56893fe0ea5c62e52394556ee4da66461b62586bbda65a73a8b064fd",
+      "summary": {
+        "name": "Glossary file",
+        "description": "Import a business glossary from CSV or SKOS files, such as a glossary exported from another catalog",
+        "icon": "glossaryfile",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Glossary"
+        ]
+      }
+    },
     "glue": {
-      "version": "0.4.3",
-      "digest": "sha256:39b3e0b8b92c5e9a20ddb14670794d871ab03953c276a54927edcb2dc8e870e3",
+      "version": "0.4.4",
+      "digest": "sha256:1bba854d5fc636def421278825449d0317266710a79d2c89ad862b45113c8b89",
       "summary": {
         "name": "AWS Glue",
         "description": "Discover jobs, databases, tables and crawlers from AWS Glue",
@@ -618,19 +1472,21 @@
         "category": "etl",
         "status": "experimental",
         "features": [
-          "Assets"
+          "Assets",
+          "Lineage"
         ],
         "catalogs": [
           "Job",
           "Database",
           "Table",
           "Crawler"
-        ]
+        ],
+        "produces_lineage": true
       }
     },
     "gluepipeline": {
-      "version": "0.4.3",
-      "digest": "sha256:9cc325d75921d4a85e403e8f84e2c458a33a28a5a52276c6cfc383a4c0746737",
+      "version": "0.4.4",
+      "digest": "sha256:360fbd52cc63546d0a82aec6e467942e49a38290dce7b658118d80c09bf5a901",
       "summary": {
         "name": "AWS Glue Pipelines",
         "description": "Discover workflows, tasks and run history from AWS Glue",
@@ -651,8 +1507,8 @@
       }
     },
     "googledrive": {
-      "version": "0.4.3",
-      "digest": "sha256:099356ccb66592928595fb3ececb393adab3065088786f05e66c3c0e22648355",
+      "version": "0.4.4",
+      "digest": "sha256:4093390a7f4874a35b5dbfee840c2c125b7bd2becd70eb54e75b97a03da29ae3",
       "summary": {
         "name": "Google Drive",
         "description": "Discover folders, files and spreadsheets from Google Drive",
@@ -666,30 +1522,124 @@
         "produces_lineage": true
       }
     },
-    "grafana": {
-      "version": "0.4.2",
-      "digest": "sha256:04ca238917cc38e0f2301b0f68f5b6f803535e2d3565d1afa72dcb48ddb40486",
+    "googleworkspace": {
+      "version": "0.1.0",
+      "digest": "sha256:54b135f9fa065b4d5867ee2db8254949e14745c9ef2a16ddaffa0a235c2a46d2",
       "summary": {
-        "name": "Grafana",
-        "description": "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",
-        "icon": "grafana",
-        "category": "dashboard",
+        "name": "Google Workspace",
+        "description": "Discover groups, organisational units and shared drives from Google Workspace, with nested groups and the groups that can open each shared drive as lineage",
+        "icon": "googleworkspace",
+        "category": "identity",
         "status": "experimental",
         "features": [
           "Assets",
           "Lineage"
         ],
         "catalogs": [
+          "Group",
+          "OrgUnit",
+          "SharedDrive",
+          "Folder"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "grafana": {
+      "version": "0.4.3",
+      "digest": "sha256:52bb930317a6ac0e58e0603e31193f44683e46c531e8565ea703ec119e9e9ee2",
+      "summary": {
+        "name": "Grafana",
+        "description": "Discover dashboards, panels, alert rules and data sources from Grafana, query metrics, logs and alerts through its data sources, and silence alerts and annotate dashboards in allowed folders",
+        "icon": "grafana",
+        "category": "dashboard",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Tools",
+          "Triggers"
+        ],
+        "catalogs": [
           "Dashboard",
           "Chart",
-          "Datasource"
+          "Datasource",
+          "AlertRule"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "gravitino": {
+      "version": "0.1.1",
+      "digest": "sha256:8009b94fe004eddfeefdac20d6d42414e1d0bd520771033bd5d1d0a02a26e4ce",
+      "summary": {
+        "name": "Apache Gravitino",
+        "description": "Import metalakes, catalogs, schemas, tables, filesets, topics, models and glossary terms from Apache Gravitino, merged onto the assets of the systems it federates",
+        "icon": "gravitino",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "Gravitino",
+          "Curation",
+          "Catalog",
+          "Fileset",
+          "Model"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "guru": {
+      "version": "0.1.1",
+      "digest": "sha256:f2dbc790ec06c13b8a7d9d14c3269e5f940b119b8cd8073810476ec033423b9c",
+      "summary": {
+        "name": "Guru",
+        "description": "Discover collections, folders and knowledge cards from Guru, with card text as documentation and each card's verification state",
+        "icon": "guru",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Collection",
+          "Folder",
+          "Card"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "hightouch": {
+      "version": "0.1.1",
+      "digest": "sha256:08a3fabcd5d249ae32625c641db580b499709646c132efc1214c77e742b77512",
+      "summary": {
+        "name": "Hightouch",
+        "description": "Discover sources, models, destinations and syncs from Hightouch, with lineage from warehouse tables to the objects syncs write in each destination",
+        "icon": "hightouch",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Source",
+          "Model",
+          "Destination",
+          "Pipeline",
+          "Object"
         ],
         "produces_lineage": true
       }
     },
     "hive": {
-      "version": "0.5.1",
-      "digest": "sha256:002845745035e3bc2bdee71b7f0bd8ace192a96c2e6db076037abe4c49cc7958",
+      "version": "0.5.2",
+      "digest": "sha256:0a69478fb7c625f73b30700830fad1de23759c8b229d6d69addc4287eec91579",
       "summary": {
         "name": "Apache Hive",
         "description": "Discover databases, tables and views from Apache Hive through HiveServer2",
@@ -709,8 +1659,8 @@
       }
     },
     "iceberg": {
-      "version": "0.5.2",
-      "digest": "sha256:392417c6a28e49803152e581b9fe75746288dd73392d71639ba2d214750cbbd5",
+      "version": "0.5.3",
+      "digest": "sha256:d2f533cf7fd4d59b8d0e3c2c7349a22ffe05f02574983ce5b4b8e22e5247e53d",
       "summary": {
         "name": "Apache Iceberg",
         "description": "Discover namespaces, tables and views from Iceberg catalogs (REST and AWS Glue)",
@@ -729,9 +1679,79 @@
         "produces_lineage": true
       }
     },
+    "iglu": {
+      "version": "0.1.1",
+      "digest": "sha256:92d274d115606677201873e5dcd75f64d63a1e4b64dadc0841e30e88a79814d7",
+      "summary": {
+        "name": "Snowplow Iglu",
+        "description": "Discover vendors and self-describing JSON schemas with their versions and fields from an Iglu Server or static repository, with lineage to the warehouse tables and columns Snowplow loads them into",
+        "icon": "snowplow",
+        "category": "catalog",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Vendor",
+          "Schema",
+          "Table"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "intercom": {
+      "version": "0.1.0",
+      "digest": "sha256:3c12aa71a6983539b38ff67ff137fa9985a5b15c7b36292711d7ab1ebfbace8e",
+      "summary": {
+        "name": "Intercom",
+        "description": "Discover Intercom help center articles, collections, teams, tags, conversation data attributes and ticket types, without reading conversations",
+        "icon": "intercom",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Help Center",
+          "Collection",
+          "Section",
+          "Article",
+          "Team",
+          "Tag",
+          "Conversation Schema",
+          "Ticket Type"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "jenkins": {
+      "version": "0.1.1",
+      "digest": "sha256:2158f78695b3a0e2e438ff7b42f0e9e431167fa84628de03e16c40b2f19e9b58",
+      "summary": {
+        "name": "Jenkins",
+        "description": "Discover folders, jobs, views and nodes from Jenkins, with lineage between jobs and from the repositories they build",
+        "icon": "jenkins",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Job",
+          "Folder",
+          "View",
+          "Node"
+        ],
+        "produces_lineage": true
+      }
+    },
     "kafka": {
-      "version": "0.4.3",
-      "digest": "sha256:94c6acc275632e8d89d7f47aef1de1cb08273fda343aaff7ab2320f2d61dad51",
+      "version": "0.4.4",
+      "digest": "sha256:41568c28e5ac7d3cee51d83e9b801cd3e68031578a5511f960768d761656ee78",
       "summary": {
         "name": "Apache Kafka",
         "description": "Discover Kafka topics from Kafka clusters",
@@ -747,8 +1767,8 @@
       }
     },
     "kafkaconnect": {
-      "version": "0.4.2",
-      "digest": "sha256:8dfe443fb25d2c553c915990ec30acb3a37bd49de65679bdc40a9addb7b0395c",
+      "version": "0.4.3",
+      "digest": "sha256:e1e087d9578bab7bb90a3548b4977f6b8c6ecdac98a9aa22c502b328b328b774",
       "summary": {
         "name": "Apache Kafka Connect",
         "description": "Discover connectors, tasks and topics from Kafka Connect clusters with lineage to the systems they move data between",
@@ -767,9 +1787,51 @@
         "produces_lineage": true
       }
     },
+    "kestra": {
+      "version": "0.1.1",
+      "digest": "sha256:b3220b4d32cc88d00a534c064cbbc27279ab837160f5fecb6b60a6b3b8d8ffba",
+      "summary": {
+        "name": "Kestra",
+        "description": "Discover namespaces and flows from Kestra, with lineage between flows and to the tables their tasks write",
+        "icon": "kestra",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Namespace",
+          "Pipeline"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "keycloak": {
+      "version": "0.1.1",
+      "digest": "sha256:7fccaef444e7553c22102c06874102c3627f0b14426d87887d2d6a42b5186612",
+      "summary": {
+        "name": "Keycloak",
+        "description": "Discover realms, groups, clients and roles from Keycloak, with sub-groups, role assignments and composite roles as lineage",
+        "icon": "keycloak",
+        "category": "identity",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Realm",
+          "Group",
+          "Client",
+          "Role"
+        ],
+        "produces_lineage": true
+      }
+    },
     "kinesis": {
-      "version": "0.4.3",
-      "digest": "sha256:317a9da03f09bf057317d0ef1525af21f6595f837206a3b58a1e502d1719f6c8",
+      "version": "0.4.4",
+      "digest": "sha256:8a84cb071d0a70342902b59afaf334a3858fb31b40f3d485b13c1d1d26547dab",
       "summary": {
         "name": "AWS Kinesis",
         "description": "Discover Kinesis Data Streams from AWS accounts",
@@ -786,8 +1848,8 @@
       }
     },
     "kubernetes": {
-      "version": "0.5.1",
-      "digest": "sha256:a76a5e589f11ac4aea0fea3f66aa9f43eb67bf0ce7440f58f8eadd96418edde7",
+      "version": "0.5.2",
+      "digest": "sha256:90f5c4e352d0c41c73bd69fda0999c1242071b54058feba2270e8ec282fe97c6",
       "summary": {
         "name": "Kubernetes",
         "description": "Discover namespaces, services, workloads, cron jobs and custom resources, such as Flux's, from Kubernetes clusters",
@@ -816,25 +1878,71 @@
       }
     },
     "lambda": {
-      "version": "0.4.3",
-      "digest": "sha256:91c0f2820ea93e582677ca0c7bde4e49fd87442f09e7dec939f4d2478d8f4a36",
+      "version": "0.4.4",
+      "digest": "sha256:01e5803eb89c530c79efaae9e48986ad8e6807e1e0a8387c9bccb8f4373a57da",
       "summary": {
         "name": "AWS Lambda",
-        "description": "Discover Lambda functions from AWS accounts",
+        "description": "Discover Lambda functions from AWS accounts, with lineage from their event sources and to their destinations and dead letter queues",
         "icon": "lambda",
         "category": "compute",
         "status": "experimental",
         "features": [
-          "Assets"
+          "Assets",
+          "Lineage"
         ],
         "catalogs": [
           "AWS Lambda"
-        ]
+        ],
+        "produces_lineage": true
+      }
+    },
+    "ldap": {
+      "version": "0.1.1",
+      "digest": "sha256:ff7c427e28ad5e870fc602d87a7a9604a2f243f19c2b1d76907848c4ac8a48ff",
+      "summary": {
+        "name": "LDAP",
+        "description": "Discover groups and organisational units from OpenLDAP and Active Directory, with nested groups and containment as lineage",
+        "icon": "ldap",
+        "category": "identity",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Group",
+          "OrganizationalUnit"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "lightdash": {
+      "version": "0.1.0",
+      "digest": "sha256:b78b60e571bc3b1c2806a2cba7c62a18eb34101fbba6324bb470c1563fd714ca",
+      "summary": {
+        "name": "Lightdash",
+        "description": "Discover projects, spaces, explores, charts and dashboards from Lightdash, with lineage from dbt models and warehouse tables to dashboards",
+        "icon": "lightdash",
+        "category": "dashboard",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Organization",
+          "Project",
+          "Space",
+          "Explore",
+          "Chart",
+          "Dashboard"
+        ],
+        "produces_lineage": true
       }
     },
     "linear": {
-      "version": "0.1.1",
-      "digest": "sha256:343d48fdacecd1ce11a40fcecdd10fff0dae560d8faf99120b1fdebb3bd47450",
+      "version": "0.1.2",
+      "digest": "sha256:28cf70c062cf1bec07e7bbdc12d632d12dcc9d040728eedf52b3ad3945ae9d9e",
       "summary": {
         "name": "Linear",
         "description": "Discover teams, projects, issues and cycles from a Linear workspace",
@@ -855,9 +1963,36 @@
         "produces_lineage": true
       }
     },
+    "looker": {
+      "version": "0.1.0",
+      "digest": "sha256:9f43c69e4e2a8d9e1669162222df3bf8a7791f1b991899d252e16cf508fa0b60",
+      "summary": {
+        "name": "Looker",
+        "description": "Discover folders, LookML models, explores, views, Looks and dashboards from Looker, with lineage from warehouse tables to dashboards",
+        "icon": "looker",
+        "category": "dashboard",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Folder",
+          "LookML Project",
+          "LookML Model",
+          "Explore",
+          "LookML View",
+          "Look",
+          "Dashboard",
+          "Chart",
+          "Connection"
+        ],
+        "produces_lineage": true
+      }
+    },
     "mariadb": {
-      "version": "0.6.1",
-      "digest": "sha256:954c823d7f77f4cfffa6d10e15dd2a62132cf4f58a7a3332bd767aca22b25c5a",
+      "version": "0.6.2",
+      "digest": "sha256:24d230f62127ecdef4c959e11f5710e7d3016c18b95f3693e0e59a89b97f6b78",
       "summary": {
         "name": "MariaDB",
         "description": "Discover databases, tables, views and sequences from MariaDB servers",
@@ -880,8 +2015,8 @@
       }
     },
     "markdown": {
-      "version": "0.1.1",
-      "digest": "sha256:488f962a8f7dd1b5ef3a97772d4aa71109e08af52d03ca4d97491e53c66762a5",
+      "version": "0.1.2",
+      "digest": "sha256:88fb498f3b2854ddcdc7c239f9dcb3f8e60bb26f22a585efdfb959ea6f38c5a3",
       "summary": {
         "name": "Markdown",
         "description": "Catalog Markdown files from a folder, a Git repository or S3 as knowledge entries",
@@ -898,9 +2033,73 @@
         ]
       }
     },
+    "marquez": {
+      "version": "0.1.0",
+      "digest": "sha256:6f62dcdc8457b342a085b06fbeef0825b5518453245d7d0e6553247ad492bf27",
+      "summary": {
+        "name": "Marquez",
+        "description": "Import the namespaces, datasets, jobs and lineage a Marquez server recorded from OpenLineage events",
+        "icon": "marquez",
+        "category": "lineage",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Namespace",
+          "Dataset",
+          "Job"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "mattermost": {
+      "version": "0.1.1",
+      "digest": "sha256:72f6746cc57024815e899da33b9e2cf12106d3093d1c59b0a2a3c0ae3fc824b5",
+      "summary": {
+        "name": "Mattermost",
+        "description": "Discover a Mattermost server's teams and channels, and let tasks post messages and reports to them",
+        "icon": "mattermost",
+        "category": "communication",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Team",
+          "Channel"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "mediawiki": {
+      "version": "0.1.1",
+      "digest": "sha256:c5ebb1c5685e296b01f6cb590dc48cb3750991f76dbce2ccb03130c91f2826da",
+      "summary": {
+        "name": "MediaWiki",
+        "description": "Discover namespaces, categories and pages from a MediaWiki wiki, with page text as documentation",
+        "icon": "mediawiki",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Wiki",
+          "Namespace",
+          "Category",
+          "Page"
+        ],
+        "produces_lineage": true
+      }
+    },
     "metabase": {
-      "version": "0.4.1",
-      "digest": "sha256:5094d71e1800576827987c377d7a2b68d443a66260e4dd786eeccd6889d6484f",
+      "version": "0.4.2",
+      "digest": "sha256:d44004bd30bd5d3001c1debe22b0fc531ed349073145d43c7c50311b95442315",
       "summary": {
         "name": "Metabase",
         "description": "Discover dashboards, charts and models from Metabase, with lineage from the tables they read",
@@ -918,9 +2117,32 @@
         "produces_lineage": true
       }
     },
+    "mixpanel": {
+      "version": "0.1.1",
+      "digest": "sha256:7dc1b72f1c013cc37b1524a7ac48e35c6cd1a088281a5cc62273daee8612e6c0",
+      "summary": {
+        "name": "Mixpanel",
+        "description": "Discover the event types and profile properties in a Mixpanel project's Lexicon as schemas, with its saved funnels and cohorts",
+        "icon": "mixpanel",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Project",
+          "Event Type",
+          "Profile Properties",
+          "Report",
+          "Cohort"
+        ],
+        "produces_lineage": true
+      }
+    },
     "mlflow": {
-      "version": "0.4.1",
-      "digest": "sha256:5c24a2efff493b279d029fd776dde78753923e3b82a505e790cd6d7eabdeb26a",
+      "version": "0.4.2",
+      "digest": "sha256:84fa785879b45cdeda56f3fdb45392681af3262911a93e2b7004d8a620ea9a7e",
       "summary": {
         "name": "MLflow",
         "description": "Discover registered models, experiments and training datasets from MLflow tracking servers",
@@ -940,9 +2162,30 @@
         "produces_lineage": true
       }
     },
+    "monday": {
+      "version": "0.1.1",
+      "digest": "sha256:9059f3deda6a94489fa2fde3ff6360a9810bb4d582f5523ebfb7ce2df161d206",
+      "summary": {
+        "name": "monday.com",
+        "description": "Discover monday.com workspaces and boards with their columns and groups, with lineage from connected and mirrored boards",
+        "icon": "monday",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Board"
+        ],
+        "produces_lineage": true
+      }
+    },
     "mongodb": {
-      "version": "0.4.1",
-      "digest": "sha256:81503bb78ddb38fbc1c48f27d73b4c3edd5e0e40246d00ba81e878d867491402",
+      "version": "0.4.2",
+      "digest": "sha256:b5d51c5f8a1e056ee690e5e1dc80c87536397d3ff30d032ddfc040446978af3e",
       "summary": {
         "name": "MongoDB",
         "description": "Discover databases and collections from MongoDB instances",
@@ -962,8 +2205,8 @@
       }
     },
     "mssql": {
-      "version": "0.5.1",
-      "digest": "sha256:4fa0579a84a94ab3b0b7cea2b4104203467b755151945e86d0898613775839f6",
+      "version": "0.5.2",
+      "digest": "sha256:cd6be04cc247ae6290d5cd9c2cd6405bc2c8e3d04209dc9b3a58d85bbe120781",
       "summary": {
         "name": "Microsoft SQL Server",
         "description": "Discover databases, tables, views and routines from Microsoft SQL Server instances",
@@ -972,7 +2215,9 @@
         "status": "experimental",
         "features": [
           "Assets",
-          "Lineage"
+          "Lineage",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Database",
@@ -980,12 +2225,13 @@
           "Function",
           "Column"
         ],
-        "produces_lineage": true
+        "produces_lineage": true,
+        "supports_query": true
       }
     },
     "mysql": {
-      "version": "0.6.1",
-      "digest": "sha256:71eff1572fa89aa4de5e801d363f286d06160f701f63ac4cd531c5882ef83919",
+      "version": "0.6.2",
+      "digest": "sha256:bf09d2b056db9e9461f88ab14e1c0f003bf181b0df3c2f9a256428e31f5737a8",
       "summary": {
         "name": "MySQL",
         "description": "Discover databases and tables from MySQL instances",
@@ -1006,8 +2252,8 @@
       }
     },
     "nats": {
-      "version": "0.4.1",
-      "digest": "sha256:ffa67be4b086f5ea53a38bfb0e634cc53ea2aede78bbc3b36ab78ed4f1581d4c",
+      "version": "0.4.2",
+      "digest": "sha256:9f0fd135feff2ef264fd5462c64947685b48fe70b10fe1239f6825d897deff63",
       "summary": {
         "name": "NATS",
         "description": "Discover JetStream streams from NATS servers",
@@ -1022,9 +2268,31 @@
         ]
       }
     },
+    "neo4j": {
+      "version": "0.1.1",
+      "digest": "sha256:5ca8a9cd405ea9988c4fd58c52601099445fc7f01656649eeaffce90e2812e92",
+      "summary": {
+        "name": "Neo4j",
+        "description": "Discover databases, node labels and relationship types from Neo4j, with their properties, constraints and indexes",
+        "icon": "neo4j",
+        "category": "database",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Database",
+          "Node Label",
+          "Relationship Type"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
     "nifi": {
-      "version": "0.4.1",
-      "digest": "sha256:7e3ab90575f3ee6a2ae4a479458f14e011a4bf7dbf0018ac71cf40e305d0369c",
+      "version": "0.4.2",
+      "digest": "sha256:4a9233f3312520325037d77393fbd1c4c9ad9ddb2003aa66285ca327fd421d1d",
       "summary": {
         "name": "Apache NiFi",
         "description": "Discover process groups, processors and data flow lineage from Apache NiFi",
@@ -1045,8 +2313,8 @@
       }
     },
     "notion": {
-      "version": "0.1.1",
-      "digest": "sha256:250cf5b03188e4b1e13c88f738440e9bfbca8d62a7666d5ea844bf3d36bb393b",
+      "version": "0.1.2",
+      "digest": "sha256:a7c7b27171a0c084cec1bd580d065da669998bfcc0403a7b05cdf12e74e49088",
       "summary": {
         "name": "Notion",
         "description": "Discover pages and databases from a Notion workspace, with page content as documentation",
@@ -1065,9 +2333,54 @@
         "produces_lineage": true
       }
     },
+    "okta": {
+      "version": "0.1.1",
+      "digest": "sha256:2548b996f780c3703770eaac991c6703a9dbffa4f6da6429e78b7c887f7331ae",
+      "summary": {
+        "name": "Okta",
+        "description": "Discover groups, group rules and applications from Okta, with the groups assigned to each application as lineage",
+        "icon": "okta",
+        "category": "identity",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Group",
+          "Application"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "onetrust": {
+      "version": "0.1.1",
+      "digest": "sha256:ee2796d0a3566c427b48595616442aa84e6927bc25c1578ff6956c19c039c82a",
+      "summary": {
+        "name": "OneTrust",
+        "description": "Import processing activities, data inventory assets, vendors, data elements and Data Discovery classifications from OneTrust, with classifications added to the tables they describe",
+        "icon": "onetrust",
+        "category": "governance",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Glossary"
+        ],
+        "catalogs": [
+          "OneTrust record",
+          "Processing Activity",
+          "System",
+          "Vendor",
+          "Legal Entity",
+          "Classified table"
+        ],
+        "produces_lineage": true
+      }
+    },
     "openapi": {
-      "version": "0.4.2",
-      "digest": "sha256:53ceb77df4929316bf9c63da199ee29e991d12a4b6e298a66442fd2344e51928",
+      "version": "0.4.3",
+      "digest": "sha256:2e7146520008ae48b221e949992e375349683eb4c11ba7738ee1149accee3cb5",
       "summary": {
         "name": "OpenAPI",
         "description": "Discover OpenAPI v3 specifications",
@@ -1083,8 +2396,8 @@
       }
     },
     "openmetadata": {
-      "version": "0.5.1",
-      "digest": "sha256:f1c3694b598322b61e6766eff69eefd1980e20744d0ba920e2b53fc9bf317f02",
+      "version": "0.5.2",
+      "digest": "sha256:0188eecd2627e5e8c825636684b04d7c6b4358cde026381c894fc88dc6cea383",
       "summary": {
         "name": "OpenMetadata",
         "description": "Import tables, topics, dashboards, pipelines, models, glossary and lineage from an OpenMetadata instance",
@@ -1114,8 +2427,8 @@
       }
     },
     "opensearch": {
-      "version": "0.4.1",
-      "digest": "sha256:384edf661c04b4189e8b38d4cdc76be4f54727fae9bd583027e71b4128f3d9bf",
+      "version": "0.4.2",
+      "digest": "sha256:e41a410123af2a7d1951290da50d1d57ad5a86c69e74c2bbb7d43c5f474ba5fe",
       "summary": {
         "name": "OpenSearch",
         "description": "Discover indices, data streams, and aliases from OpenSearch clusters",
@@ -1135,8 +2448,8 @@
       }
     },
     "oracle": {
-      "version": "0.6.1",
-      "digest": "sha256:daedb559d8926b09d74b77c643c6999879f3095d3009079944172fdc82b5fa10",
+      "version": "0.6.2",
+      "digest": "sha256:828c04b827d6eb6cd56367dba965dc26b257b636c0757b336349abaec6aeeafc",
       "summary": {
         "name": "Oracle Database",
         "description": "Discover schemas, tables, views, materialized views and stored procedures from Oracle databases",
@@ -1157,9 +2470,55 @@
         "supports_query": true
       }
     },
+    "outline": {
+      "version": "0.1.1",
+      "digest": "sha256:63ad07bcdeb2581dc6e32848e9e2c897196a7df2755271fac33ed60f0c2a610d",
+      "summary": {
+        "name": "Outline",
+        "description": "Discover collections, documents and groups from an Outline knowledge base, with document text as documentation",
+        "icon": "outline",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Collection",
+          "Document",
+          "Team"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "pagerduty": {
+      "version": "0.1.0",
+      "digest": "sha256:1da71d2dbdaf761ce51811a43b1dee5ecf9db379e6c3558c641205f17e38da63",
+      "summary": {
+        "name": "PagerDuty",
+        "description": "Discover services, business services, teams, escalation policies, schedules and integrations from PagerDuty, with service dependencies as lineage",
+        "icon": "pagerduty",
+        "category": "communication",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Service",
+          "Business Service",
+          "Team",
+          "Escalation Policy",
+          "Schedule",
+          "Integration"
+        ],
+        "produces_lineage": true
+      }
+    },
     "pinot": {
-      "version": "0.4.1",
-      "digest": "sha256:069ffbc1f49eb909360ceb214b02992c3619ffbcb27b2c2efb22dd25b4047b34",
+      "version": "0.4.2",
+      "digest": "sha256:5672cd1c6ba60ce5ebe02a401f9a66754fd49e78647b1054f30153d480ca506d",
       "summary": {
         "name": "Apache Pinot",
         "description": "Discover tables, schemas and stream lineage from Apache Pinot clusters",
@@ -1179,8 +2538,8 @@
       }
     },
     "postgresql": {
-      "version": "0.6.1",
-      "digest": "sha256:33427f79e4568f83b737d76f0b53368361e0c161b3105cc301f7dc88a4ed27b5",
+      "version": "0.6.2",
+      "digest": "sha256:b36ed5503e2828470c6a8c918af8197af4f9f93cc0ebc39160e3f1bdf8413e92",
       "summary": {
         "name": "PostgreSQL",
         "description": "Discover databases, schemas, and tables from PostgreSQL instances",
@@ -1189,7 +2548,9 @@
         "status": "experimental",
         "features": [
           "Assets",
-          "Lineage"
+          "Lineage",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Postgres",
@@ -1200,9 +2561,63 @@
         "supports_query": true
       }
     },
+    "posthog": {
+      "version": "0.1.0",
+      "digest": "sha256:106ee4f83b47a73f6dcf7b5bef1cbecb5f288d173b24646790b53ffc6c2f7dd5",
+      "summary": {
+        "name": "PostHog",
+        "description": "Discover events, properties, insights, dashboards, cohorts, feature flags and warehouse tables from PostHog, with lineage from events to dashboards",
+        "icon": "posthog",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Project",
+          "Event",
+          "Event Properties",
+          "Person Properties",
+          "Insight",
+          "Dashboard",
+          "Cohort",
+          "Feature Flag",
+          "Table",
+          "View",
+          "Batch Export"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "powerbi": {
+      "version": "0.1.0",
+      "digest": "sha256:f92e94643576dd7f9bfe453958eb594c773e0d40b63fa02a715e75260bb602d4",
+      "summary": {
+        "name": "Power BI",
+        "description": "Discover workspaces, semantic models, reports, dashboards and dataflows from Power BI, with lineage from the tables they read",
+        "icon": "powerbi",
+        "category": "bi",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Semantic Model",
+          "Table",
+          "Report",
+          "Dashboard",
+          "Dataflow",
+          "Datamart"
+        ],
+        "produces_lineage": true
+      }
+    },
     "prefect": {
-      "version": "0.4.1",
-      "digest": "sha256:a093173451c113ec14c4198b2fa7ad07932f49d235c082d0e06277c9f4aef5be",
+      "version": "0.4.2",
+      "digest": "sha256:a52362560be2bcf0cb287872b715571addda45b9a8afe3a0ffc7def9ad661341",
       "summary": {
         "name": "Prefect",
         "description": "Discover flows, tasks and run history from Prefect Cloud or a self-hosted Prefect server",
@@ -1212,7 +2627,9 @@
         "features": [
           "Assets",
           "Lineage",
-          "Run History"
+          "Run History",
+          "Tools",
+          "Triggers"
         ],
         "catalogs": [
           "Pipeline",
@@ -1223,8 +2640,8 @@
       }
     },
     "presto": {
-      "version": "0.5.1",
-      "digest": "sha256:0630a4e7330c6eb3c53d08a4f084c3334e66fdef7a3aa3613dd746ba68f50004",
+      "version": "0.5.2",
+      "digest": "sha256:8deceea949a33f018e959904f3afc82c1560e90a4cfcd985901b10a8e5b66e8e",
       "summary": {
         "name": "Presto",
         "description": "Discover catalogs, schemas, tables and views from Presto clusters",
@@ -1243,9 +2660,35 @@
         "produces_lineage": true
       }
     },
+    "productboard": {
+      "version": "0.1.1",
+      "digest": "sha256:00bfb14771eef19bab25f1ff6318f2e04bdc37003f74ecbb3cd2cdd1315b9d7e",
+      "summary": {
+        "name": "Productboard",
+        "description": "Discover Productboard products, components, features, objectives and releases, with feature descriptions as documentation and lineage to releases, objectives and Jira issues",
+        "icon": "productboard",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Product",
+          "Component",
+          "Feature",
+          "Objective",
+          "Key Result",
+          "Release",
+          "Release Group"
+        ],
+        "produces_lineage": true
+      }
+    },
     "pubsub": {
-      "version": "0.4.3",
-      "digest": "sha256:f712a24aa7f05294f00263c5112e8eb0fd08b692e7ff55223772196a97c6a468",
+      "version": "0.4.4",
+      "digest": "sha256:4d56fb2dd5c2ec8ed5ad9cbfcd83bff85c49a2bf64e69ec9abe6b1e2753a01a6",
       "summary": {
         "name": "Google Pub/Sub",
         "description": "Discover topics and subscriptions from Google Cloud Pub/Sub",
@@ -1264,9 +2707,52 @@
         "produces_lineage": true
       }
     },
+    "pulsar": {
+      "version": "0.1.0",
+      "digest": "sha256:c068c24510d22078215fd22c7906a9ec4e805cb5d1aa07962e61c546531745b3",
+      "summary": {
+        "name": "Apache Pulsar",
+        "description": "Discover tenants, namespaces, topics with their schemas, and functions and IO connectors from Apache Pulsar, with lineage through functions and connectors",
+        "icon": "pulsar",
+        "category": "streaming",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Tenant",
+          "Namespace",
+          "Topic",
+          "Function",
+          "Pipeline"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "qdrant": {
+      "version": "0.1.1",
+      "digest": "sha256:c15e4f41b651dd74b1d68a0a6893b4ff77c5c7f6166b6a9b627109e7a0497cbd",
+      "summary": {
+        "name": "Qdrant",
+        "description": "Discover collections, their vector and payload index settings and aliases from Qdrant",
+        "icon": "qdrant",
+        "category": "database",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Collection",
+          "Alias"
+        ],
+        "produces_lineage": true
+      }
+    },
     "questdb": {
-      "version": "0.4.2",
-      "digest": "sha256:502b740c5cf18d55d2c892cd5099d65be31ac67bf8b37db8dc9d73a99dfeeba7",
+      "version": "0.4.3",
+      "digest": "sha256:f5e8e199c2a9929f0cbca330f3d929bb1851567cc2f95b4cde262aed3635275d",
       "summary": {
         "name": "QuestDB",
         "description": "Discover tables, views and materialized views from QuestDB instances",
@@ -1284,9 +2770,31 @@
         "produces_lineage": true
       }
     },
+    "rabbitmq": {
+      "version": "0.1.0",
+      "digest": "sha256:62fb3587a28f8b3205ca5da32541ae8e63279cceb69a4f2b92a11daeaf751f69",
+      "summary": {
+        "name": "RabbitMQ",
+        "description": "Discover virtual hosts, exchanges, queues and streams from RabbitMQ, with lineage from bindings, shovels and federation",
+        "icon": "rabbitmq",
+        "category": "messaging",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Virtual Host",
+          "Exchange",
+          "Queue",
+          "Stream"
+        ],
+        "produces_lineage": true
+      }
+    },
     "redash": {
-      "version": "0.4.2",
-      "digest": "sha256:3b2762e79035852a05ba7656f403d006d7d631543f77744bcbb7242cead8bf35",
+      "version": "0.4.3",
+      "digest": "sha256:c5f0aea3328a99b2465905e8bddeb1cda09b27df0c774888b997dffbcfe98d46",
       "summary": {
         "name": "Redash",
         "description": "Discover dashboards, charts, queries and data sources from Redash",
@@ -1307,8 +2815,8 @@
       }
     },
     "redis": {
-      "version": "0.4.2",
-      "digest": "sha256:d165359ad99f53e0325a6ea54c5b42a2869ea93d58e02a16a44be52e529865ea",
+      "version": "0.4.3",
+      "digest": "sha256:d815dae8ae502d1364685e7511354a831b61d9994afbcac3d94c397c9538761d",
       "summary": {
         "name": "Redis",
         "description": "Discover databases from Redis instances",
@@ -1324,8 +2832,8 @@
       }
     },
     "redpanda": {
-      "version": "0.5.1",
-      "digest": "sha256:5dbcc049c023bb576e2aaa5fa7fa88b02cb840d4f3b7f039f044b70eb17b395a",
+      "version": "0.5.2",
+      "digest": "sha256:9b1c88a62797bbd6f98486843a5fa43927bf90e48d7393aefc234928ab411eb0",
       "summary": {
         "name": "Redpanda",
         "description": "Discover topics from Redpanda clusters",
@@ -1333,9 +2841,79 @@
         "category": "streaming"
       }
     },
+    "redshift": {
+      "version": "0.1.0",
+      "digest": "sha256:8f1a6a5f0481345e546ae9fd27d7cd49a17701fd14ea717a9818d8c01c22d1fb",
+      "summary": {
+        "name": "Amazon Redshift",
+        "description": "Discover databases, tables, views, materialised views and Spectrum external tables from Amazon Redshift clusters and Serverless workgroups, with view and Spectrum lineage",
+        "icon": "redshift",
+        "category": "data-warehouse",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Cluster",
+          "Workgroup",
+          "Database",
+          "Table",
+          "Column"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
+    "risingwave": {
+      "version": "0.1.1",
+      "digest": "sha256:f9bbe517cf3fbb613808914208940abca709395f22e295ce385dd9c9dd0559ba",
+      "summary": {
+        "name": "RisingWave",
+        "description": "Discover tables, materialized views, sources and sinks from RisingWave, with lineage between them and to the Kafka topics and tables they read and write",
+        "icon": "risingwave",
+        "category": "database",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Tools",
+          "Triggers"
+        ],
+        "catalogs": [
+          "RisingWave",
+          "RisingWave Column",
+          "RisingWave Database",
+          "RisingWave Function"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
+    "rocketchat": {
+      "version": "0.1.1",
+      "digest": "sha256:71187bfc4c7473f806a504d30c3b26bbb5df3641ae673863e649b6ae13b199e2",
+      "summary": {
+        "name": "Rocket.Chat",
+        "description": "Discover a Rocket.Chat workspace's teams and channels, and let tasks post messages and reports to them",
+        "icon": "rocketchat",
+        "category": "communication",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Team",
+          "Channel"
+        ],
+        "produces_lineage": true
+      }
+    },
     "s3": {
-      "version": "0.4.3",
-      "digest": "sha256:32c59f2959e845051832d0312f73d2476b12c2da845c875cb1a4edf89bc5c9b2",
+      "version": "0.4.4",
+      "digest": "sha256:701cb09a4541e9216ce30c4229844f4a300f4341e53283e60d0f263f12777713",
       "summary": {
         "name": "AWS S3",
         "description": "Discover S3 buckets from AWS accounts",
@@ -1351,8 +2929,8 @@
       }
     },
     "sagemaker": {
-      "version": "0.4.3",
-      "digest": "sha256:36383604a1898ff73b7a39e652069e4e3c7260b73f514bc4eb86f37700968a89",
+      "version": "0.4.4",
+      "digest": "sha256:4afce9ca54731d7bc19d301855b8dbb9269c6bad3baffcda70b793e2cc107cdf",
       "summary": {
         "name": "AWS SageMaker",
         "description": "Discover models, endpoints, feature groups and training jobs from Amazon SageMaker",
@@ -1374,9 +2952,105 @@
         "produces_lineage": true
       }
     },
+    "salesforce": {
+      "version": "0.1.1",
+      "digest": "sha256:4e9fe25e5494575c3ac168e2e2260ee5c1f0ce0095f49f122347294fd6fc0395",
+      "summary": {
+        "name": "Salesforce",
+        "description": "Discover objects and fields, relationships, Knowledge articles, reports and dashboards from a Salesforce org",
+        "icon": "salesforce",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Table",
+          "Column",
+          "Document",
+          "Report",
+          "Dashboard"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
+    "sentry": {
+      "version": "0.1.0",
+      "digest": "sha256:1ffb754232cb1d79275424e0d5c83da5f616f80e7400f76eaea98909cd22d742",
+      "summary": {
+        "name": "Sentry",
+        "description": "Discover organizations, teams, projects, cron monitors and alerts from Sentry, with code mappings to GitHub and GitLab repositories as lineage",
+        "icon": "sentry",
+        "category": "observability",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Organization",
+          "Team",
+          "Project",
+          "Cron Monitor",
+          "Alert"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "servicebus": {
+      "version": "0.1.1",
+      "digest": "sha256:27b1dd6b13ea74f07e238520a1664ecb346971dfe8c4db1d12b7934a22bfa933",
+      "summary": {
+        "name": "Azure Service Bus",
+        "description": "Discover namespaces, queues, topics and subscriptions from Azure Service Bus, with lineage from topics to subscriptions and along forwarding and dead-letter forwarding",
+        "icon": "servicebus",
+        "category": "streaming",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Namespace",
+          "Queue",
+          "Topic",
+          "Subscription"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "servicenow": {
+      "version": "0.1.0",
+      "digest": "sha256:0a1906550b888b9adfd9f4bf1800270290042134a94f43a789d1a2e447e0b25c",
+      "summary": {
+        "name": "ServiceNow",
+        "description": "Discover business applications, services, databases, servers, clusters and knowledge articles from the ServiceNow CMDB, with CI relationships as lineage",
+        "icon": "servicenow",
+        "category": "communication",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Business Application",
+          "Application Service",
+          "Service Offering",
+          "Database Instance",
+          "Database Catalog",
+          "Server",
+          "Cluster",
+          "Document"
+        ],
+        "produces_lineage": true
+      }
+    },
     "sftp": {
-      "version": "0.4.2",
-      "digest": "sha256:72a1033a1bf45c45433eb272c2722bbfe3218aa13f5840bca1d29cd503be9af8",
+      "version": "0.4.3",
+      "digest": "sha256:8aeb105ef5c41e610350b1d3b94901e9155f29d64492f58085e6985d048fdc59",
       "summary": {
         "name": "SFTP",
         "description": "Discover directories and files from an SFTP server",
@@ -1396,9 +3070,36 @@
         "produces_lineage": true
       }
     },
+    "sharepoint": {
+      "version": "0.1.0",
+      "digest": "sha256:9fe9e7adf73e94e96f60cb5bb967bf21dccc921f6ef8d8589ee1727d470694a0",
+      "summary": {
+        "name": "Microsoft 365",
+        "description": "Discover SharePoint sites, libraries, files, lists and pages, OneDrive drives and Teams channels, with page content as documentation",
+        "icon": "sharepoint",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Site",
+          "Library",
+          "Folder",
+          "File",
+          "List",
+          "Page",
+          "Team",
+          "Channel"
+        ],
+        "produces_lineage": true
+      }
+    },
     "slack": {
-      "version": "0.1.1",
-      "digest": "sha256:2debc12c3b93172d41ce2986ed35c8ebeec7bcb59f1c3e01b3fa74c2515bfa08",
+      "version": "0.1.2",
+      "digest": "sha256:05ea21eec5c2a9ce2197529bdcf93e24614622c32d588c6d10ff8be1a32eabb7",
       "summary": {
         "name": "Slack",
         "description": "Discover a Slack workspace's channels, and let tasks post messages and reports to them",
@@ -1416,26 +3117,109 @@
         "produces_lineage": true
       }
     },
+    "smartsheet": {
+      "version": "0.1.1",
+      "digest": "sha256:bff1bc9b61d7b2510355d4c330e5fc2bd799c6b0ebf60c7d10745002d1fadcd3",
+      "summary": {
+        "name": "Smartsheet",
+        "description": "Discover Smartsheet workspaces, folders, sheets with their columns, reports and dashboards, with lineage from report sources and cross-sheet references",
+        "icon": "smartsheet",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Folder",
+          "Sheet",
+          "Report",
+          "Dashboard"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "snowflake": {
+      "version": "0.1.0",
+      "digest": "sha256:746b91c14e3ce50b0cab54b8d33c00b5917cc738536b0d1c809bab7a9fa2e731",
+      "summary": {
+        "name": "Snowflake",
+        "description": "Discover databases, tables, views, pipelines and warehouses from Snowflake, with lineage from its access history",
+        "icon": "snowflake",
+        "category": "data-warehouse",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Statistics",
+          "Query",
+          "Data Preview",
+          "Tools",
+          "Triggers"
+        ],
+        "catalogs": [
+          "Database",
+          "Schema",
+          "Table and view",
+          "Stage, pipe, stream and task",
+          "Function and procedure",
+          "Warehouse"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
+      }
+    },
     "sns": {
-      "version": "0.4.3",
-      "digest": "sha256:e62fe41b2b2c41a3c3697f08535c2f055c162a96f9ca13e6ca7bade7e475ecff",
+      "version": "0.4.4",
+      "digest": "sha256:b90bfe0a0a7b4eecac8d9a1db7510632b0fe6c91c2ec013f0bda1caf40b33a94",
       "summary": {
         "name": "AWS SNS",
-        "description": "Discover SNS topics from AWS accounts",
+        "description": "Discover SNS topics from AWS accounts, with lineage to the SQS queues and Lambda functions subscribed to them",
         "icon": "sns",
         "category": "messaging",
         "status": "experimental",
         "features": [
-          "Assets"
+          "Assets",
+          "Lineage"
         ],
         "catalogs": [
           "AWS SNS"
-        ]
+        ],
+        "produces_lineage": true
+      }
+    },
+    "spanner": {
+      "version": "0.1.1",
+      "digest": "sha256:3f2e22672e5d5f783b8019ffcb60466af491d24f5ead8a578d5d6aaf0cb844e6",
+      "summary": {
+        "name": "Google Cloud Spanner",
+        "description": "Discover instances, databases, tables, views, change streams and sequences from Google Cloud Spanner, with lineage from interleaving, foreign keys and change streams",
+        "icon": "spanner",
+        "category": "database",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Query",
+          "Data Preview",
+          "Tools"
+        ],
+        "catalogs": [
+          "Instance",
+          "Database",
+          "Table",
+          "View",
+          "ChangeStream",
+          "Sequence"
+        ],
+        "produces_lineage": true,
+        "supports_query": true
       }
     },
     "spline": {
-      "version": "0.5.1",
-      "digest": "sha256:a53992b1ee783067eac34a650ed6e373b9ab06bd3535039e19b502d552123959",
+      "version": "0.5.2",
+      "digest": "sha256:fb09a1e9890be8a40a39e4a41c0969af107813ef0ecfa1944e20495cab661514",
       "summary": {
         "name": "Spline",
         "description": "Discover Spark applications and their lineage from a Spline server",
@@ -1455,8 +3239,8 @@
       }
     },
     "sqlite": {
-      "version": "0.5.2",
-      "digest": "sha256:90281296b51c79a80fd27c5aff332153e56bb5047a3069a76891bc36aacb9bb8",
+      "version": "0.5.3",
+      "digest": "sha256:6ef882772757cfc62cbde78874306c4ab388be5cb24b43e5ab2e97c175c56363",
       "summary": {
         "name": "SQLite",
         "description": "Discover tables, views and foreign key relationships from SQLite database files",
@@ -1477,8 +3261,8 @@
       }
     },
     "sqs": {
-      "version": "0.4.3",
-      "digest": "sha256:3fe494b9b7b7d72149c570a474aa9d1c6ae4caf5b547755982cd7bb6d7f2810e",
+      "version": "0.4.4",
+      "digest": "sha256:b9d10a11da87935e3aee19f20ecc270bafec96ee34ff7867bd35212708af9cd6",
       "summary": {
         "name": "AWS SQS",
         "description": "Discover SQS queues from AWS accounts",
@@ -1496,8 +3280,8 @@
       }
     },
     "starrocks": {
-      "version": "0.5.1",
-      "digest": "sha256:68b566dfb7e7e1335071c0ff27c1b573ff577e7b11821c3b3b6807b60372728c",
+      "version": "0.5.2",
+      "digest": "sha256:9be51f6abfa5e2b0262513018c41bc1b095b254ef332ce1b0243a6fea44d729a",
       "summary": {
         "name": "StarRocks",
         "description": "Discover databases, tables, views and materialized views from StarRocks clusters",
@@ -1516,9 +3300,55 @@
         "produces_lineage": true
       }
     },
+    "stepfunctions": {
+      "version": "0.1.1",
+      "digest": "sha256:454a14e3f12f2f3e3fa0e6711a8df09bb1049e8fe7a2c178d8566c6ef87c55a8",
+      "summary": {
+        "name": "AWS Step Functions",
+        "description": "Discover state machines, activities and the EventBridge rules and schedules that start them, with lineage to the AWS resources each workflow uses",
+        "icon": "stepfunctions",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "StateMachine",
+          "Activity",
+          "Rule",
+          "Schedule"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "stripe": {
+      "version": "0.1.0",
+      "digest": "sha256:8257fbe05101b19b04a540a390f5fd23e13f56aa52d640aa8ed170aeae716b1e",
+      "summary": {
+        "name": "Stripe",
+        "description": "Discover the Stripe account, products and prices, webhook endpoints, billing meters and object schemas, with lineage to Data Pipeline warehouse tables, without reading customer records",
+        "icon": "stripe",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Account",
+          "Product",
+          "Webhook",
+          "Meter",
+          "Table",
+          "Pipeline"
+        ],
+        "produces_lineage": true
+      }
+    },
     "superset": {
-      "version": "0.4.2",
-      "digest": "sha256:5f035ecdaa067bf2c34bdf9771ce538fa6c73c98072bb403f57ecfdf069b83ae",
+      "version": "0.4.3",
+      "digest": "sha256:d18e4eea22d7f7d48b111148f06442886a2f94c5f9a52010164ccc2fba9c8cf2",
       "summary": {
         "name": "Apache Superset",
         "description": "Discover dashboards, charts, datasets and database connections from Apache Superset",
@@ -1539,9 +3369,55 @@
         "produces_lineage": true
       }
     },
+    "tableau": {
+      "version": "0.1.0",
+      "digest": "sha256:a6f06c5f3e2d3e437b23eca88110d1583948d08aee48da46a635b62b3d57cfbf",
+      "summary": {
+        "name": "Tableau",
+        "description": "Discover workbooks, sheets, dashboards and data sources from Tableau Server and Tableau Cloud, with lineage from the tables they read",
+        "icon": "tableau",
+        "category": "dashboard",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Workbook",
+          "Chart",
+          "Dashboard",
+          "Data Source",
+          "Column"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "temporal": {
+      "version": "0.1.0",
+      "digest": "sha256:c007fbf07fa6670a58619b393883ab0dfccd44667c4995c96dfcaa74a3f7580e",
+      "summary": {
+        "name": "Temporal",
+        "description": "Discover namespaces, schedules, workflow types, task queues and Nexus endpoints from Temporal, with the lineage between them",
+        "icon": "temporal",
+        "category": "orchestration",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Namespace",
+          "Schedule",
+          "Workflow",
+          "Task Queue",
+          "Nexus Endpoint"
+        ],
+        "produces_lineage": true
+      }
+    },
     "timescale": {
-      "version": "0.6.1",
-      "digest": "sha256:5348e51bcdbf23d4a5d92d37d9dbcbcf627e82afc7160ef1a561bbadf629c2a4",
+      "version": "0.6.2",
+      "digest": "sha256:0c5f4f55d2ee26d790da8665df3caf90633a49db440977faef99f7ab954c373b",
       "summary": {
         "name": "TimescaleDB",
         "description": "Discover databases, tables, hypertables and continuous aggregates from TimescaleDB instances",
@@ -1562,9 +3438,30 @@
         "supports_query": true
       }
     },
+    "trello": {
+      "version": "0.1.1",
+      "digest": "sha256:106ef1601080be4230b79553c4d918b446149658b63166b0aeb5e111a813e01d",
+      "summary": {
+        "name": "Trello",
+        "description": "Discover Trello workspaces and boards with their lists, labels and custom fields",
+        "icon": "trello",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Workspace",
+          "Board"
+        ],
+        "produces_lineage": true
+      }
+    },
     "trino": {
-      "version": "0.5.1",
-      "digest": "sha256:7350f2dd50afa7414999d022320e233eb5f487a9a349efc4ea1300db64e18089",
+      "version": "0.5.2",
+      "digest": "sha256:a70ad5342e2823ba86917443f504ae8d677a2b143da443f4add701db93acf2e8",
       "summary": {
         "name": "Trino",
         "description": "Discover catalogs, schemas, and tables from Trino clusters",
@@ -1586,8 +3483,8 @@
       }
     },
     "unitycatalog": {
-      "version": "0.4.2",
-      "digest": "sha256:d71bf5a72459544d37cceaa14c2c4fdf1fe4b3b1f3882c650a5d9f20d95b7894",
+      "version": "0.4.3",
+      "digest": "sha256:219857b9b0d97890c45090e6223dcf67f770254ae3d9dac28acbb686e553788d",
       "summary": {
         "name": "Unity Catalog",
         "description": "Discover catalogs, tables, views, volumes, functions and models from Unity Catalog servers",
@@ -1609,9 +3506,35 @@
         "produces_lineage": true
       }
     },
+    "vanta": {
+      "version": "0.1.0",
+      "digest": "sha256:d9d2024ab530d047823cd83258033b170d60e96e6fb18f4e0761c5787eacdae2",
+      "summary": {
+        "name": "Vanta",
+        "description": "Discover Vanta frameworks, controls, tests, policies, vendors and integrations as governance context, without reading people, devices or evidence files",
+        "icon": "vanta",
+        "category": "saas",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation",
+          "Statistics"
+        ],
+        "catalogs": [
+          "Framework",
+          "Control",
+          "Test",
+          "Policy",
+          "Vendor",
+          "Integration"
+        ],
+        "produces_lineage": true
+      }
+    },
     "vertexai": {
-      "version": "0.4.3",
-      "digest": "sha256:e0bfc929b1ff653fd9b6e2f39f8a052764992c050a7feaff6284e0c3a648efbd",
+      "version": "0.4.4",
+      "digest": "sha256:f5c8680ac6fad64539c05756a761bd791c4effb7f28c90c42976b0599c7f02aa",
       "summary": {
         "name": "Google Vertex AI",
         "description": "Discover models, endpoints, datasets, feature groups and pipeline jobs from Google Vertex AI",
@@ -1631,6 +3554,100 @@
           "Feature Group",
           "Feature",
           "Pipeline Job"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "weaviate": {
+      "version": "0.1.0",
+      "digest": "sha256:93af3df411cef034b394b1d64d81c7ed401dfa99467dbfffa9cf5531c713a4a6",
+      "summary": {
+        "name": "Weaviate",
+        "description": "Discover collections, their properties, vector settings, tenants and aliases from Weaviate, with cross-references as lineage",
+        "icon": "weaviate",
+        "category": "database",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Collection",
+          "Alias"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "wikijs": {
+      "version": "0.1.0",
+      "digest": "sha256:1842f3dd6935ed363daa97304f8c41f04a9242c8d011e785fe635dfc0a25e2b3",
+      "summary": {
+        "name": "Wiki.js",
+        "description": "Discover the folders and pages of a Wiki.js wiki, with page text as documentation and links between pages",
+        "icon": "wikijs",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Wiki",
+          "Folder",
+          "Page"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "zendesk": {
+      "version": "0.1.0",
+      "digest": "sha256:3537004ed71a54ca7f9d3ad25985ee537275428d134e0396424425a7643f5dba",
+      "summary": {
+        "name": "Zendesk",
+        "description": "Discover Zendesk help center articles, brands, groups, ticket fields and forms, and the macros, triggers, SLA policies and views that run support, without reading tickets",
+        "icon": "zendesk",
+        "category": "knowledge",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage",
+          "Documentation"
+        ],
+        "catalogs": [
+          "Brand",
+          "Help Center",
+          "Category",
+          "Section",
+          "Article",
+          "Team",
+          "Ticket Schema",
+          "Ticket Form",
+          "Macro",
+          "Trigger",
+          "Automation",
+          "SLA Policy",
+          "View"
+        ],
+        "produces_lineage": true
+      }
+    },
+    "zulip": {
+      "version": "0.1.0",
+      "digest": "sha256:ddf07542ad55419bcdb33eb1287e173bbb8e85fbf7929e9c17ad29d5834fcb4f",
+      "summary": {
+        "name": "Zulip",
+        "description": "Discover a Zulip organization's channels, and let tasks post messages and reports to them",
+        "icon": "zulip",
+        "category": "communication",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Organization",
+          "Channel"
         ],
         "produces_lineage": true
       }
