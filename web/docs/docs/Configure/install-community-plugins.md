@@ -335,7 +335,7 @@ The operator creates no NetworkPolicy for Run pods. You can add your own to limi
 
 ## Best-effort limits
 
-Marmot holds each plugin process to its memory, process and CPU limits. With a delegated cgroup v2 it gives every plugin process a cgroup of its own, and the kernel holds the plugin to its limits exactly. Without one the limits are best-effort: Marmot measures what the plugin uses and stops it once what it measures is over a limit, and the kernel caps the plugin's data segment at twice its memory limit. CPU isn't limited.
+Marmot holds each plugin process to its memory, process and CPU limits. With a delegated cgroup v2 it gives every plugin process a cgroup of its own, and the kernel holds the plugin to its limits exactly. Without one the limits are best-effort: Marmot measures what the plugin uses and stops it once what it measures is over a limit, and the kernel caps the plugin's data segment at twice its memory limit plus 512MiB. CPU isn't limited.
 
 Best-effort limits leave out what Marmot can't measure, and a plugin isn't stopped for it:
 

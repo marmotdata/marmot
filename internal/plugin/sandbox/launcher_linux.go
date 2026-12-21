@@ -181,13 +181,16 @@ func measureTasks() (uint64, error) {
 	return high, nil
 }
 
-// dataLimit is the cap on the plugin's data segment for a memory limit: twice the limit, so it never stops a plugin the cgroup or the watchdog would let run, and only stops one that grows faster than the watchdog looks where neither holds it. Address space is not capped, because a Go binary reserves far more of it than it uses.
+// dataLimit is the cap on the plugin's data segment for a memory limit: twice the limit plus dataReserve, so it never stops a plugin the cgroup or the watchdog would let run, and only stops one that grows faster than the watchdog looks where neither holds it. Address space is not capped, because a Go binary reserves far more of it than it uses.
 func dataLimit(memory uint64) uint64 {
-	if memory > ^uint64(0)/2 {
+	if memory > (^uint64(0)-dataReserve)/2 {
 		return ^uint64(0)
 	}
-	return 2 * memory
+	return 2*memory + dataReserve
 }
+
+// dataReserve is the room the data segment cap leaves for memory a program maps writable but never uses, which the kernel counts against the cap and the watchdog does not count as memory. A Go program maps about 85MiB of it before it allocates anything, most of it a buffer of the FIPS random number generator and an index of its heap; the launcher, which is Marmot's own binary, maps more, and a C library maps a stack for each thread. Without it a launcher or a plugin far below a small memory limit dies at the cap and is reported as over the limit.
+const dataReserve = 512 << 20
 
 func setLimits(cfg launcherConfig) error {
 	limits := cfg.Limits.withDefaults()

@@ -82,7 +82,7 @@ type ResourceControl string
 const (
 	// ResourcesCgroup gives each plugin process a cgroup v2 of its own, below a cgroup delegated to Marmot: the kernel holds it to its memory, process and CPU limits exactly.
 	ResourcesCgroup ResourceControl = "cgroup"
-	// ResourcesWatchdog is the best-effort fallback: Marmot measures the plugin's memory and processes and stops it once what it measures is over, the kernel caps its data segment at twice the memory limit, and CPU is not limited. Use Marmot cannot measure, such as a memory file the plugin holds only through a mapping where the kernel hides that from Marmot, does not stop the plugin.
+	// ResourcesWatchdog is the best-effort fallback: Marmot measures the plugin's memory and processes and stops it once what it measures is over, the kernel caps its data segment at twice the memory limit plus 512MiB, and CPU is not limited. Use Marmot cannot measure, such as a memory file the plugin holds only through a mapping where the kernel hides that from Marmot, does not stop the plugin.
 	ResourcesWatchdog ResourceControl = "watchdog"
 )
 
@@ -101,7 +101,7 @@ type LimitError struct {
 	Limit uint64
 	// By is what held it to the limit.
 	By ResourceControl
-	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit.
+	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit plus 512MiB.
 	Likely bool
 	// TooDeep is set when the plugin was stopped for keeping directories in its scratch directory deeper than Marmot measures.
 	TooDeep bool

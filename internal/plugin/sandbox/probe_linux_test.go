@@ -29,9 +29,12 @@ func TestSelfCheckAtEachLevel(t *testing.T) {
 	}
 }
 
+// The cap is twice the limit with room for what a Go program maps without using, so it never comes before the memory limit, however small.
 func TestTheDataSegmentCapNeverComesBeforeTheMemoryLimit(t *testing.T) {
-	assert.Equal(t, uint64(16<<30), dataLimit(8<<30))
+	assert.Equal(t, uint64(16<<30+512<<20), dataLimit(8<<30))
+	assert.Equal(t, uint64(128<<20+512<<20), dataLimit(64<<20))
 	assert.Equal(t, ^uint64(0), dataLimit(^uint64(0)-1))
+	assert.Equal(t, ^uint64(0), dataLimit(^uint64(0)/2))
 }
 
 // Probe always says how resources are held, and why not by a cgroup when they are not.

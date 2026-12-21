@@ -233,6 +233,18 @@ func TestEscapeMemoryLimitWithSharedMemory(t *testing.T) {
 	})
 }
 
+// A plugin well inside a small memory limit starts and answers where only the watchdog holds it: the data segment cap leaves room for what the launcher and the plugin map without using, which is more than the limit itself.
+func TestASmallMemoryLimitLetsAnIdlePluginRun(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		withWatchdog(t)
+		s := scenario{level: level, limits: Limits{MemoryBytes: 32 << 20}}
+		outcomes, launch, err := s.attempt(t, attack{"env", "env", ""})
+		require.NoError(t, err)
+		assert.Contains(t, outcomes, "env")
+		assert.Empty(t, launch.Violation())
+	})
+}
+
 // The plugin cannot keep more in its scratch directory than its limit by putting it deeper than the host walks or below a path longer than the system accepts, nor, wherever the host can see them, in a directory it made unlistable, in files it deleted but holds open or in a deleted file held only by a mapping. What the host cannot see leaves the plugin running.
 func TestEscapeScratchLimitWithHiddenFiles(t *testing.T) {
 	eachLevel(t, func(t *testing.T, level Level) {
