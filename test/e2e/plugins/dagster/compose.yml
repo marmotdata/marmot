@@ -2,7 +2,7 @@
 services:
   dagster:
     build: ./fixture
-    image: e2e-dagster-fixture:1.13.35
+    image: e2e-dagster-fixture:1.13.35-tools
     ports:
       - "127.0.0.1::3000"
     mem_limit: 1g

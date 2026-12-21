@@ -1,14 +1,19 @@
 """The code location the dagster plugin test discovers: two software-defined assets with a schema, column lineage and a warehouse table, an asset job, and an op job with a schedule and a sensor.
 
 The test changes what is defined by touching marker files and reloading the location: /tmp/e2e-remove drops cleanup_job (with its schedule and sensor), /tmp/e2e-break changes raw_orders' description.
+
+The tools test launches cleanup_job with list_files' config: fail makes the run fail and delay_seconds keeps it running long enough to terminate. It also launches orders_job, whose raw_orders materialization records row_count. Discovery reports neither op config nor what a function returns, so both leave its expectations alone.
 """
 
 import os
+import time
 
 from dagster import (
     AssetKey,
     Definitions,
+    Field,
     In,
+    MaterializeResult,
     MetadataValue,
     RunRequest,
     ScheduleDefinition,
@@ -44,7 +49,7 @@ BROKEN = os.path.exists("/tmp/e2e-break")
     },
 )
 def raw_orders():
-    return None
+    return MaterializeResult(metadata={"row_count": 2})
 
 
 @asset(
@@ -69,8 +74,17 @@ def orders_clean():
 orders_job = define_asset_job("orders_job", selection=[raw_orders, orders_clean], description="Builds the order assets")
 
 
-@op(description="Lists stale files")
-def list_files():
+@op(
+    description="Lists stale files",
+    config_schema={
+        "fail": Field(bool, default_value=False),
+        "delay_seconds": Field(int, default_value=0),
+    },
+)
+def list_files(context):
+    time.sleep(context.op_config["delay_seconds"])
+    if context.op_config["fail"]:
+        raise Exception("list_files was asked to fail")
     return []
 
 

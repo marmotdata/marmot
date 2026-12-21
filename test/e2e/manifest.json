@@ -167,7 +167,7 @@
       "images": [
         "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 # python:3.14.11-slim"
       ],
-      "notes": "python:3.14.11-slim + pip dagster-webserver (packages from PyPI)"
+      "notes": "python:3.14.11-slim + pip dagster-webserver (packages from PyPI); runs launch from the webserver; tools and the trigger driven over the plugin protocol by fixture/toolcall"
     },
     "dbt": {
       "group": "analytics",

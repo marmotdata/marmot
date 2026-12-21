@@ -5,5 +5,6 @@ WORKDIR /opt/dagster/app
 COPY defs.py workspace.yaml ./
 ENV DAGSTER_HOME=/opt/dagster/home
 RUN mkdir -p /opt/dagster/home
+COPY dagster.yaml /opt/dagster/home/
 EXPOSE 3000
 CMD ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "workspace.yaml"]

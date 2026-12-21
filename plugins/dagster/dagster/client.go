@@ -494,7 +494,7 @@ func (c *Client) do(ctx context.Context, query string, variables map[string]any,
 	}
 
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("dagster returned status %d: %s", resp.StatusCode, truncate(string(payload), 300))
+		return &httpError{Status: resp.StatusCode, Body: truncate(string(payload), 300)}
 	}
 
 	var envelope struct {
@@ -517,6 +517,16 @@ func (c *Client) do(ctx context.Context, query string, variables map[string]any,
 		return fmt.Errorf("decoding data: %w", err)
 	}
 	return nil
+}
+
+// httpError is a response the webserver answered with a status of 400 or above.
+type httpError struct {
+	Status int
+	Body   string
+}
+
+func (e *httpError) Error() string {
+	return fmt.Sprintf("dagster returned status %d: %s", e.Status, e.Body)
 }
 
 // unionError turns a GraphQL union that resolved to an error branch into a Go

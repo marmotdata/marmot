@@ -1,0 +1,4 @@
+# Launch runs straight from the webserver: no daemon runs in the fixture, so the default queued coordinator would leave every launched run queued.
+run_coordinator:
+  module: dagster._core.run_coordinator
+  class: DefaultRunCoordinator

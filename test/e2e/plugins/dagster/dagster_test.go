@@ -28,6 +28,12 @@ func TestMain(m *testing.M) {
 func reload(t *testing.T, base, marker string) {
 	t.Helper()
 	fx.Exec(t, "dagster", nil, "touch", marker)
+	reloadLocation(t, base)
+}
+
+// reloadLocation asks the webserver to load the code location again.
+func reloadLocation(t *testing.T, base string) {
+	t.Helper()
 	body := []byte(`{"query":"mutation { reloadRepositoryLocation(repositoryLocationName: \"shop\") { __typename ... on WorkspaceLocationEntry { locationOrLoadError { __typename ... on PythonError { message } } } } }"}`)
 	resp, err := http.Post(base+"/graphql", "application/json", bytes.NewReader(body))
 	if err != nil {

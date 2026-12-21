@@ -16,7 +16,7 @@ func TestMeta_DescribesThePlugin(t *testing.T) {
 	assert.Equal(t, "dagster", meta.Icon)
 	assert.Equal(t, "orchestration", meta.Category)
 	assert.Equal(t, "experimental", meta.Status)
-	assert.Equal(t, []string{"Assets", "Lineage", "Run History"}, meta.Features)
+	assert.Equal(t, []string{"Assets", "Lineage", "Run History", "Tools", "Triggers"}, meta.Features)
 }
 
 func TestValidate_ValidConfig(t *testing.T) {

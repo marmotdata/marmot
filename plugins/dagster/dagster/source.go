@@ -1,5 +1,7 @@
 // Package dagster discovers jobs, ops and software-defined assets from a
-// Dagster webserver.
+// Dagster webserver. It also offers tools to read runs, run event logs and
+// asset materializations, launch, re-execute and terminate runs and start or
+// stop schedules and sensors, and a trigger that reports failed runs.
 package dagster
 
 import (
@@ -42,6 +44,8 @@ type Config struct {
 	RunHistoryLimit   int  `json:"run_history_limit" group:"Advanced" description:"How many recent runs to read per job" default:"10" validate:"min=1,max=100"`
 
 	CodeLocations []string `json:"code_locations,omitempty" group:"Discovery" description:"Only discover these code locations. Empty means all of them"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs tools may launch, re-execute and terminate runs of, and whose schedules and sensors they may start and stop. Tools run only in a runner that allows them"`
 }
 
 // Example configuration for the plugin
@@ -76,8 +80,9 @@ func Meta() pluginsdk.Meta {
 		Category:      "orchestration",
 		Status:        "experimental",
 		// Discover emits CONTAINS, DEPENDS_ON, FEEDS and PRODUCES edges and
-		// converts job runs into run history, so all three are declared.
-		Features:   []string{"Assets", "Lineage", "Run History"},
+		// converts job runs into run history; tools.go and triggers.go add
+		// the tools and the failed-run trigger.
+		Features:   []string{"Assets", "Lineage", "Run History", "Tools", "Triggers"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(DagsterPipelineFields{}, "Pipeline",
@@ -100,6 +105,17 @@ type Source struct {
 
 // Validate validates and normalises the plugin configuration.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	s.config = config
+	return rawConfig, nil
+}
+
+// parseConfig unmarshals, defaults and validates the config; Validate, the tools and the trigger all go through it.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshalling config: %w", err)
@@ -114,9 +130,10 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
-
-	s.config = config
-	return rawConfig, nil
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 // Discover discovers Dagster jobs, ops and software-defined assets.
