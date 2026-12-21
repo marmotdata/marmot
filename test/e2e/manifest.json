@@ -1854,6 +1854,17 @@
       ],
       "notes": "Mixpanel app and query API fake from Mixpanel's published OpenAPI documents (github.com/mixpanel/docs openapi/, MIT): Lexicon schemas, saved funnels and cohorts; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in Lexicon contact emails, property examples and cohort sizes, plus mapped profile, property value, JQL and raw export endpoints that must never be called",
       "proxy": true
+    },
+    "collibra": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Collibra Core REST API 2.0 fake from Collibra's published OpenAPI document dgc-rest.json (url setting, basic auth); Collibra has no free tier or image"
     }
   },
   "suites": {

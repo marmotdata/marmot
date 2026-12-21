@@ -1,0 +1,37 @@
+{
+  "mappings": [
+    {
+      "name": "assets of Reports after the report is deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "domainId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000000d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": []
+        }
+      }
+    }
+  ]
+}

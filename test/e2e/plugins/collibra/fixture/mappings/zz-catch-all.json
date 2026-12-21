@@ -1,0 +1,17 @@
+{
+  "mappings": [
+    {
+      "id": "5990cafe-0000-4000-8000-0000c0111b7a",
+      "name": "catch-all",
+      "priority": 100,
+      "request": {
+        "method": "ANY",
+        "urlPattern": ".*"
+      },
+      "response": {
+        "status": 599,
+        "body": "not served by the fake"
+      }
+    }
+  ]
+}

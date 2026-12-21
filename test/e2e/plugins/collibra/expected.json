@@ -1,0 +1,373 @@
+{
+  "plugin": "collibra",
+  "trace": [
+    "Fixture: fixture/mappings/collibra.json from Collibra's published Core API 2.0 OpenAPI (README.md); config url=<fake>, username marmot, password e2e-collibra-password, zone ${ZONE}, connection_technologies {snowflake_prod: snowflake}, connection_zones {snowflake_prod: ${ZONE}}, attach_only false; every other setting at its default (source.go Config: include_columns, include_glossary, include_lineage true; lineage roles is source for/is source of/feeds; term link roles represents/is represented by; related term roles is synonym of/relates to/is related to)",
+    "discover.go readStructure: no communities set, so both communities and all three domains are in scope; asset types give kinds by publicId (mrn.go kindByPublicID), SnowflakeTable inheriting Table from its parent",
+    "discover.go readAssets: one listing per domain (Snowflake Catalog in two cursor pages), then GET /attributes per asset; tags via /tags and /assets?tagNames= (certified: orders, report, the Order term; pii: orders)",
+    "discover.go readResponsibilities: Jane Doe from firstName+lastName (email, user name, phone not decoded, model.go user); Data Platform group; the Technical Steward with empty names and the Business Owner whose first name is an email are dropped (safeName); the Steward user that answers 404 is dropped; owners = roles containing owner",
+    "mrn.go placeNative via projection.Lookup(snowflake): Database [ANALYTICS] -> database/snowflake analytics; Schema -> schema/snowflake analytics.raw and analytics.mart (schemaAssetProviders); Table -> table/snowflake analytics.raw.orders and analytics.mart.daily_revenue, the MRNs test/e2e/plugins/snowflake/expected.json gives; zone from connection_zones (discover.go place)",
+    "mrn.go placeOwn: legacy_dw has no technology (no connection_technologies entry, no Technology attribute), so INVOICES stays under Collibra as table/collibra <communities>.<domain>.<full name>; the Report likewise; communities and domains as Community and Domain (mrnFor); all in the pipeline zone",
+    "discover.go newAsset: name = displayName; description = Description attribute as plain text (HTML tags stripped, &amp; unescaped); metadata collibra {id, type name, full_name, domain, community path joined by /, status, attributes without Description, API Token (name marks a credential) and Source Connection (value embeds user:password@), responsibilities}; tags sorted",
+    "discover.go columns: Column assets are folded into the table above them by full name, ordered by Column Position; data type from Technical Data Type, Is Nullable false where set, Is Primary Key \"true\" read as true, description from Description",
+    "discover.go buildContainers/buildAssets: CONTAINS community->sub-community, community->domain, domain->Collibra-owned asset, and native parent->child by full name (database->schema->table); no CONTAINS from a domain to a native asset",
+    "relations.go readRelations: relation types matched on role/co-role; the groups type matches none so its relations are not read (the catch-all would fail the test); AMOUNT is source for REVENUE gives FEEDS orders->daily_revenue with column lineage AMOUNT->REVENUE; DAILY_REVENUE is source for the report gives FEEDS daily_revenue->report",
+    "Glossary (asserted in the test, not here): Data Office, Data Office.Finance, Data Office.Finance.Business Glossary (domain), its terms Order and Revenue related both ways (relates to); Revenue linked to orders (via the AMOUNT column) and daily_revenue (represents); Order linked to orders",
+    "run: 12 assets created and 12 lineage edges",
+    "Removal: fixture/remove makes the Reports domain list no assets; web/docs/docs/MRNs/index.md says an asset the pipeline stops seeing is withdrawn, so the report is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/community/collibra@${ZONE}/data-office",
+      "type": "Community",
+      "name": "Data Office",
+      "providers": [
+        "Collibra"
+      ],
+      "description": "Everything the data office governs",
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000001",
+          "type": "Community"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/community/collibra@${ZONE}/data-office.finance",
+      "type": "Community",
+      "name": "Finance",
+      "providers": [
+        "Collibra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000002",
+          "type": "Community",
+          "community": "Data Office",
+          "responsibilities": {
+            "Owner": [
+              "Jane Doe"
+            ]
+          }
+        },
+        "owners": [
+          "Jane Doe"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/domain/collibra@${ZONE}/data-office.finance.snowflake-catalog",
+      "type": "Domain",
+      "name": "Snowflake Catalog",
+      "providers": [
+        "Collibra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-00000000000b",
+          "type": "Physical Data Dictionary",
+          "community": "Data Office/Finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/domain/collibra@${ZONE}/data-office.finance.business-glossary",
+      "type": "Domain",
+      "name": "Business Glossary",
+      "providers": [
+        "Collibra"
+      ],
+      "description": "Finance terms",
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-00000000000c",
+          "type": "Glossary",
+          "community": "Data Office/Finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/domain/collibra@${ZONE}/data-office.reports",
+      "type": "Domain",
+      "name": "Reports",
+      "providers": [
+        "Collibra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-00000000000d",
+          "type": "Report Catalog",
+          "community": "Data Office"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "Database",
+      "name": "ANALYTICS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000065",
+          "type": "Database",
+          "full_name": "snowflake_prod>ANALYTICS",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "Schema",
+      "name": "RAW",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000066",
+          "type": "Schema",
+          "full_name": "snowflake_prod>ANALYTICS>RAW",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "type": "Schema",
+      "name": "MART",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000067",
+          "type": "Schema",
+          "full_name": "snowflake_prod>ANALYTICS>MART",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "Table",
+      "name": "ORDERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Every order placed in the shop & its total",
+      "tags": [
+        "certified",
+        "pii"
+      ],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000068",
+          "type": "Snowflake Table",
+          "full_name": "snowflake_prod>ANALYTICS>RAW>ORDERS",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance",
+          "status": "Accepted",
+          "attributes": {
+            "Retention Period": "7 years",
+            "Personal Data": true
+          },
+          "responsibilities": {
+            "Owner": [
+              "Jane Doe"
+            ],
+            "Steward": [
+              "Data Platform"
+            ]
+          }
+        },
+        "owners": [
+          "Jane Doe"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "AMOUNT",
+          "data_type": "NUMBER(10,2)",
+          "is_nullable": true,
+          "description": "Order total in euros"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "Table",
+      "name": "DAILY_REVENUE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-00000000006c",
+          "type": "Table",
+          "full_name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "DAY",
+          "data_type": "DATE",
+          "is_nullable": true
+        },
+        {
+          "column_name": "REVENUE",
+          "data_type": "NUMBER(12,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/collibra@${ZONE}/data-office.finance.snowflake-catalog.legacy_dw>sales>public>invoices",
+      "type": "Table",
+      "name": "INVOICES",
+      "providers": [
+        "Collibra"
+      ],
+      "description": "Invoices from the old warehouse",
+      "tags": [],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-00000000006f",
+          "type": "Table",
+          "full_name": "legacy_dw>SALES>PUBLIC>INVOICES",
+          "domain": "Snowflake Catalog",
+          "community": "Data Office/Finance",
+          "status": "Candidate"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/report/collibra@${ZONE}/data-office.reports.revenue-dashboard",
+      "type": "Report",
+      "name": "Revenue Dashboard",
+      "providers": [
+        "Collibra"
+      ],
+      "description": "Daily revenue for finance",
+      "tags": [
+        "certified"
+      ],
+      "metadata": {
+        "collibra": {
+          "id": "c0111b7a-0000-4000-8000-000000000070",
+          "type": "Report",
+          "full_name": "Revenue Dashboard",
+          "domain": "Reports",
+          "community": "Data Office",
+          "status": "Accepted"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/community/collibra@${ZONE}/data-office",
+      "target": "mrn://asset/community/collibra@${ZONE}/data-office.finance",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/community/collibra@${ZONE}/data-office.finance",
+      "target": "mrn://asset/domain/collibra@${ZONE}/data-office.finance.snowflake-catalog",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/community/collibra@${ZONE}/data-office.finance",
+      "target": "mrn://asset/domain/collibra@${ZONE}/data-office.finance.business-glossary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/community/collibra@${ZONE}/data-office",
+      "target": "mrn://asset/domain/collibra@${ZONE}/data-office.reports",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/domain/collibra@${ZONE}/data-office.finance.snowflake-catalog",
+      "target": "mrn://asset/table/collibra@${ZONE}/data-office.finance.snowflake-catalog.legacy_dw>sales>public>invoices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/domain/collibra@${ZONE}/data-office.reports",
+      "target": "mrn://asset/report/collibra@${ZONE}/data-office.reports.revenue-dashboard",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "AMOUNT"
+          ],
+          "to_column": "REVENUE"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "target": "mrn://asset/report/collibra@${ZONE}/data-office.reports.revenue-dashboard",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 12,
+    "lineage_created": 12
+  }
+}

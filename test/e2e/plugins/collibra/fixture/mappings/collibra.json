@@ -1,0 +1,2098 @@
+{
+  "mappings": [
+    {
+      "name": "asset types",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assetTypes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "offset": {
+            "equalTo": "0"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total": 7,
+          "offset": 0,
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000015",
+              "name": "Database",
+              "publicId": "Database"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000016",
+              "name": "Schema",
+              "publicId": "Schema"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000017",
+              "name": "Table",
+              "publicId": "Table"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000018",
+              "name": "Snowflake Table",
+              "publicId": "SnowflakeTable",
+              "parent": {
+                "id": "c0111b7a-0000-4000-8000-000000000017",
+                "name": "Table"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000019",
+              "name": "Column",
+              "publicId": "Column"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000001a",
+              "name": "Business Term",
+              "publicId": "BusinessTerm"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000001b",
+              "name": "Report",
+              "publicId": "Report"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "communities",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/communities",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000001",
+              "resourceType": "Community",
+              "name": "Data Office",
+              "description": "<p>Everything the data office governs</p>"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000002",
+              "resourceType": "Community",
+              "name": "Finance",
+              "parent": {
+                "id": "c0111b7a-0000-4000-8000-000000000001",
+                "name": "Data Office",
+                "resourceType": "Community"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "domains",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/domains",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000000b",
+              "resourceType": "Domain",
+              "name": "Snowflake Catalog",
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001f",
+                "name": "Physical Data Dictionary"
+              },
+              "community": {
+                "id": "c0111b7a-0000-4000-8000-000000000002",
+                "name": "Finance"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000000c",
+              "resourceType": "Domain",
+              "name": "Business Glossary",
+              "description": "Finance terms",
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000020",
+                "name": "Glossary"
+              },
+              "community": {
+                "id": "c0111b7a-0000-4000-8000-000000000002",
+                "name": "Finance"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000000d",
+              "resourceType": "Domain",
+              "name": "Reports",
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000021",
+                "name": "Report Catalog"
+              },
+              "community": {
+                "id": "c0111b7a-0000-4000-8000-000000000001",
+                "name": "Data Office"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assets of Snowflake Catalog, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "domainId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000000b"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000065",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS",
+              "displayName": "ANALYTICS",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000015",
+                "name": "Database"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000066",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW",
+              "displayName": "RAW",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000016",
+                "name": "Schema"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000067",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>MART",
+              "displayName": "MART",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000016",
+                "name": "Schema"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000068",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS",
+              "displayName": "ORDERS",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000018",
+                "name": "Snowflake Table"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006b",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>AMOUNT",
+              "displayName": "AMOUNT",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000069",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>ID",
+              "displayName": "ID",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            }
+          ],
+          "nextCursor": "e2e-page-2"
+        }
+      }
+    },
+    {
+      "name": "assets of Snowflake Catalog, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": "e2e-page-2"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "domainId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000000b"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006a",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>CUSTOMER_ID",
+              "displayName": "CUSTOMER_ID",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006c",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE",
+              "displayName": "DAILY_REVENUE",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000017",
+                "name": "Table"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006d",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>DAY",
+              "displayName": "DAY",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006e",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>REVENUE",
+              "displayName": "REVENUE",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000006f",
+              "resourceType": "Asset",
+              "name": "legacy_dw>SALES>PUBLIC>INVOICES",
+              "displayName": "INVOICES",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000017",
+                "name": "Table"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000031",
+                "name": "Candidate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assets of Business Glossary",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "domainId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000000c"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000071",
+              "resourceType": "Asset",
+              "name": "Order",
+              "displayName": "Order",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000c",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001a",
+                "name": "Business Term"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000072",
+              "resourceType": "Asset",
+              "name": "Revenue",
+              "displayName": "Revenue",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000c",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001a",
+                "name": "Business Term"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000031",
+                "name": "Candidate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assets of Reports",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "domainId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000000d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000070",
+              "resourceType": "Asset",
+              "name": "Revenue Dashboard",
+              "displayName": "Revenue Dashboard",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000d",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001b",
+                "name": "Report"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of db",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000065"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": []
+        }
+      }
+    },
+    {
+      "name": "attributes of raw",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000066"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": []
+        }
+      }
+    },
+    {
+      "name": "attributes of mart",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000067"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": []
+        }
+      }
+    },
+    {
+      "name": "attributes of orders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000068"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003e9",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Description"
+              },
+              "value": "<p>Every order placed in the shop &amp; its total</p>"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ea",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Retention Period"
+              },
+              "value": "7 years"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003eb",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "API Token"
+              },
+              "value": "abc123"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ec",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f7",
+                "name": "Source Connection"
+              },
+              "value": "jdbc:snowflake://svc:hunter2@acct.snowflakecomputing.com/ANALYTICS"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ed",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f8",
+                "name": "Personal Data"
+              },
+              "value": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of oamt",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006b"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ee",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006b",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>AMOUNT"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Technical Data Type"
+              },
+              "value": "NUMBER(10,2)"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ef",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006b",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>AMOUNT"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Column Position"
+              },
+              "value": 3
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f0",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006b",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>AMOUNT"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "Description"
+              },
+              "value": "Order total in euros"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of oid",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000069"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f1",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000069",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Technical Data Type"
+              },
+              "value": "NUMBER(38,0)"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f2",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000069",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Column Position"
+              },
+              "value": 1
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f3",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000069",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "Is Nullable"
+              },
+              "value": false
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f4",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000069",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f7",
+                "name": "Is Primary Key"
+              },
+              "value": "true"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of ocust",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006a"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f5",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006a",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>CUSTOMER_ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Technical Data Type"
+              },
+              "value": "NUMBER(38,0)"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f6",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006a",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>CUSTOMER_ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Column Position"
+              },
+              "value": 2
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f7",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006a",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS>CUSTOMER_ID"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "Is Nullable"
+              },
+              "value": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of rev",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006c"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": []
+        }
+      }
+    },
+    {
+      "name": "attributes of rday",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f8",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006d",
+                "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>DAY"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Technical Data Type"
+              },
+              "value": "DATE"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003f9",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006d",
+                "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>DAY"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Column Position"
+              },
+              "value": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of rrev",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006e"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003fa",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006e",
+                "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>REVENUE"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Technical Data Type"
+              },
+              "value": "NUMBER(12,2)"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003fb",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006e",
+                "name": "snowflake_prod>ANALYTICS>MART>DAILY_REVENUE>REVENUE"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Column Position"
+              },
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of legacy",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000006f"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003fc",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-00000000006f",
+                "name": "legacy_dw>SALES>PUBLIC>INVOICES"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Description"
+              },
+              "value": "Invoices from the old warehouse"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of report",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000070"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003fd",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000070",
+                "name": "Revenue Dashboard"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Description"
+              },
+              "value": "Daily revenue for finance"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of torder",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000071"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003fe",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000071",
+                "name": "Order"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Definition"
+              },
+              "value": "<p>A confirmed purchase by a customer</p>"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ff",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000071",
+                "name": "Order"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Description"
+              },
+              "value": "Orders are created at checkout"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000400",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000071",
+                "name": "Order"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "Example"
+              },
+              "value": "Order 1001"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "attributes of trev",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000072"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000401",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000072",
+                "name": "Revenue"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Definition"
+              },
+              "value": "Income from orders"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/tags",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "offset": {
+            "equalTo": "0"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total": 2,
+          "offset": 0,
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000321",
+              "resourceType": "Tag",
+              "name": "certified",
+              "assetsCount": 3
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000322",
+              "resourceType": "Tag",
+              "name": "pii",
+              "assetsCount": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assets tagged certified",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "tagNames": {
+            "equalTo": "certified"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000068",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS",
+              "displayName": "ORDERS",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000018",
+                "name": "Snowflake Table"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000070",
+              "resourceType": "Asset",
+              "name": "Revenue Dashboard",
+              "displayName": "Revenue Dashboard",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000d",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001b",
+                "name": "Report"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000071",
+              "resourceType": "Asset",
+              "name": "Order",
+              "displayName": "Order",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000c",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000001a",
+                "name": "Business Term"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assets tagged pii",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/assets",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "tagNames": {
+            "equalTo": "pii"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000068",
+              "resourceType": "Asset",
+              "name": "snowflake_prod>ANALYTICS>RAW>ORDERS",
+              "displayName": "ORDERS",
+              "domain": {
+                "id": "c0111b7a-0000-4000-8000-00000000000b",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-000000000018",
+                "name": "Snowflake Table"
+              },
+              "status": {
+                "id": "c0111b7a-0000-4000-8000-000000000030",
+                "name": "Accepted"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "responsibilities",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/responsibilities",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "offset": {
+            "equalTo": "0"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "includeInherited": {
+            "equalTo": "false"
+          },
+          "type": {
+            "equalTo": "RESOURCE"
+          },
+          "resourceIds": {
+            "includes": [
+              {
+                "equalTo": "c0111b7a-0000-4000-8000-000000000068"
+              },
+              {
+                "equalTo": "c0111b7a-0000-4000-8000-000000000002"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total": 6,
+          "offset": 0,
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000402",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-00000000025d",
+                "name": "Owner"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000c9",
+                "resourceType": "User"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000403",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-00000000025f",
+                "name": "Steward"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000d3",
+                "resourceType": "UserGroup"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000404",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-000000000269",
+                "name": "Technical Steward"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000ca",
+                "resourceType": "User"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000405",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-000000000266",
+                "name": "Business Owner"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000cb",
+                "resourceType": "User"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000406",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-00000000025f",
+                "name": "Steward"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000cc",
+                "resourceType": "User"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000407",
+              "resourceType": "Responsibility",
+              "role": {
+                "id": "c0111b7a-0000-4000-8000-00000000025d",
+                "name": "Owner"
+              },
+              "baseResource": {
+                "id": "c0111b7a-0000-4000-8000-000000000002",
+                "resourceType": "Asset"
+              },
+              "owner": {
+                "id": "c0111b7a-0000-4000-8000-0000000000c9",
+                "resourceType": "User"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "user jane",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/users/c0111b7a-0000-4000-8000-0000000000c9",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c0111b7a-0000-4000-8000-0000000000c9",
+          "resourceType": "User",
+          "userName": "jane.doe@example.com",
+          "firstName": "Jane",
+          "lastName": "Doe",
+          "emailAddress": "jane.doe@example.com",
+          "title": "Head of Finance Data",
+          "phoneNumbers": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000002bd",
+              "phoneNumber": "+44 20 7946 0000",
+              "type": "WORK"
+            }
+          ],
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "user svc",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/users/c0111b7a-0000-4000-8000-0000000000ca",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c0111b7a-0000-4000-8000-0000000000ca",
+          "resourceType": "User",
+          "userName": "svc-edge@example.com",
+          "firstName": "",
+          "lastName": "",
+          "emailAddress": "svc-edge@example.com",
+          "apiUser": true,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "user mail",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/users/c0111b7a-0000-4000-8000-0000000000cb",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c0111b7a-0000-4000-8000-0000000000cb",
+          "resourceType": "User",
+          "userName": "ops",
+          "firstName": "ops@example.com",
+          "lastName": "",
+          "emailAddress": "ops@example.com",
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "user gone",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/users/c0111b7a-0000-4000-8000-0000000000cc",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "errorCode": "userNotFound",
+          "statusCode": 404,
+          "titleMessage": "User not found"
+        }
+      }
+    },
+    {
+      "name": "group Data Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/userGroups/c0111b7a-0000-4000-8000-0000000000d3",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c0111b7a-0000-4000-8000-0000000000d3",
+          "resourceType": "UserGroup",
+          "name": "Data Platform",
+          "locallyManaged": true
+        }
+      }
+    },
+    {
+      "name": "relation types",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/relationTypes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "offset": {
+            "equalTo": "0"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total": 4,
+          "offset": 0,
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000012d",
+              "publicId": "ColumnIsSourceForColumn",
+              "role": "is source for",
+              "coRole": "is target of",
+              "sourceType": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              },
+              "targetType": {
+                "id": "c0111b7a-0000-4000-8000-000000000019",
+                "name": "Column"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000012e",
+              "publicId": "DataAssetRepresentsBusinessAsset",
+              "role": "represents",
+              "coRole": "is represented by",
+              "sourceType": {
+                "id": "c0111b7a-0000-4000-8000-00000000001c",
+                "name": "Data Asset"
+              },
+              "targetType": {
+                "id": "c0111b7a-0000-4000-8000-00000000001d",
+                "name": "Business Asset"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000012f",
+              "publicId": "BusinessTermRelatesToBusinessTerm",
+              "role": "relates to",
+              "coRole": "is related to",
+              "sourceType": {
+                "id": "c0111b7a-0000-4000-8000-00000000001a",
+                "name": "Business Term"
+              },
+              "targetType": {
+                "id": "c0111b7a-0000-4000-8000-00000000001a",
+                "name": "Business Term"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000130",
+              "publicId": "DatabaseGroupsSchema",
+              "role": "groups",
+              "coRole": "is grouped by",
+              "sourceType": {
+                "id": "c0111b7a-0000-4000-8000-000000000015",
+                "name": "Database"
+              },
+              "targetType": {
+                "id": "c0111b7a-0000-4000-8000-000000000016",
+                "name": "Schema"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "relations of rtlin",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/relations",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "relationTypeId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000012d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000408",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-00000000006b",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-00000000006e",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012d",
+                "resourceType": "RelationType"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-000000000409",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-00000000006c",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-000000000070",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012d",
+                "resourceType": "RelationType"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "relations of rtrep",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/relations",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "relationTypeId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000012e"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000040a",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-000000000071",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012e",
+                "resourceType": "RelationType"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000040b",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-00000000006b",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-000000000072",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012e",
+                "resourceType": "RelationType"
+              }
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000040c",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-00000000006c",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-000000000072",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012e",
+                "resourceType": "RelationType"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "relations of rtrel",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/relations",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "relationTypeId": {
+            "equalTo": "c0111b7a-0000-4000-8000-00000000012f"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-00000000040d",
+              "resourceType": "Relation",
+              "source": {
+                "id": "c0111b7a-0000-4000-8000-000000000071",
+                "name": ""
+              },
+              "target": {
+                "id": "c0111b7a-0000-4000-8000-000000000072",
+                "name": ""
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-00000000012f",
+                "resourceType": "RelationType"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "mappings": [
+    {
+      "name": "attributes of orders, changed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/rest/2.0/attributes",
+        "basicAuthCredentials": {
+          "username": "marmot",
+          "password": "e2e-collibra-password"
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": ""
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "assetId": {
+            "equalTo": "c0111b7a-0000-4000-8000-000000000068"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "results": [
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003e9",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f4",
+                "name": "Description"
+              },
+              "value": "A different description"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ea",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f5",
+                "name": "Retention Period"
+              },
+              "value": "7 years"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003eb",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f6",
+                "name": "API Token"
+              },
+              "value": "abc123"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ec",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f7",
+                "name": "Source Connection"
+              },
+              "value": "jdbc:snowflake://svc:hunter2@acct.snowflakecomputing.com/ANALYTICS"
+            },
+            {
+              "id": "c0111b7a-0000-4000-8000-0000000003ed",
+              "resourceType": "Attribute",
+              "asset": {
+                "id": "c0111b7a-0000-4000-8000-000000000068",
+                "name": "snowflake_prod>ANALYTICS>RAW>ORDERS"
+              },
+              "type": {
+                "id": "c0111b7a-0000-4000-8000-0000000001f8",
+                "name": "Personal Data"
+              },
+              "value": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

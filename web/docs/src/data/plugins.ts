@@ -188,6 +188,12 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:coda",
   },
   {
+    id: "collibra",
+    name: "Collibra",
+    description: "Import communities, domains, assets, the business glossary and lineage relations from Collibra, merged onto the assets of the systems they describe",
+    icon: "material-symbols:account-tree-outline",
+  },
+  {
     id: "confluent",
     name: "Confluent Cloud",
     description: "Discover Kafka topics from Confluent Cloud clusters",
