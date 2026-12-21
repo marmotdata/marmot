@@ -37,6 +37,12 @@ type Service interface {
 	Create(ctx context.Context, doc Documentation) error
 	CreateGlobal(ctx context.Context, doc GlobalDocumentation) error
 	CombineDocumentation(ctx context.Context, docs []Documentation) ([]Documentation, error)
+	// Upsert stores an asset's document from one source, replacing the one it had.
+	Upsert(ctx context.Context, mrn, source, content string) error
+	// Ensure stores an asset's document from one source only when it has none from that source yet.
+	Ensure(ctx context.Context, mrn, source, content string) error
+	// Delete deletes an asset's document from one source and reports whether there was one.
+	Delete(ctx context.Context, mrn, source string) (bool, error)
 }
 
 type service struct {
@@ -70,6 +76,18 @@ func (s *service) Get(ctx context.Context, mrn string) ([]Documentation, error) 
 
 func (s *service) Create(ctx context.Context, doc Documentation) error {
 	return s.repo.CreateDocumentation(ctx, doc)
+}
+
+func (s *service) Upsert(ctx context.Context, mrn, source, content string) error {
+	return s.repo.CreateDocumentation(ctx, Documentation{MRN: mrn, Source: source, Content: content})
+}
+
+func (s *service) Ensure(ctx context.Context, mrn, source, content string) error {
+	return s.repo.EnsureDocumentation(ctx, mrn, source, content)
+}
+
+func (s *service) Delete(ctx context.Context, mrn, source string) (bool, error) {
+	return s.repo.DeleteDocumentation(ctx, mrn, source)
 }
 
 func (s *service) CreateGlobal(ctx context.Context, doc GlobalDocumentation) error {

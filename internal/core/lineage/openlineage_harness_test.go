@@ -54,7 +54,7 @@ func newHarness(t *testing.T) *olHarness {
 		ctx:     ctx,
 		assets:  assetSvc,
 		lineage: lineageSvc,
-		runs:    runs.NewService(runs.NewPostgresRepository(pool), assetSvc, lineageSvc, nil, recorderStub{}),
+		runs:    runs.NewService(runs.NewPostgresRepository(pool), assetSvc, lineageSvc, nil, nil, recorderStub{}),
 	}
 	h.exec = func(sql string, args ...any) int64 {
 		tag, err := pool.Exec(ctx, sql, args...)

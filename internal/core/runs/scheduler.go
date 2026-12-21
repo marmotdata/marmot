@@ -820,6 +820,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		Str("run_id", run.ID).
 		Int("assets_created", assetsCreated).
 		Int("assets_updated", assetsUpdated).
+		Int("lineage_deleted", response.LineageDeleted).
+		Int("documentation_deleted", response.DocumentationDeleted).
 		Msg("Job run completed successfully")
 
 	return nil

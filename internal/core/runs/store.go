@@ -48,6 +48,8 @@ type Repository interface {
 	DeleteCheckpoints(ctx context.Context, pipelineName, sourceName string) error
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner string) (map[string]*plugin.RunCheckpoint, string, error)
 	ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error)
+	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
+	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
 	CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error)
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
@@ -307,6 +309,32 @@ func (r *PostgresRepository) ListOwners(ctx context.Context, pipelineName, sourc
 		return nil, fmt.Errorf("listing run owners: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error) {
+	var found bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM run_checkpoints c
+			JOIN runs r ON r.id = c.run_id
+			WHERE c.entity_type = $1 AND c.entity_mrn = $2
+			  AND c.operation NOT IN ('deleted', 'failed')
+			  AND r.status = 'completed'
+			  AND NOT (r.pipeline_name = $3 AND r.source_name = $4 AND r.owner = $5)
+			  AND (NOT $6 OR (r.pipeline_name = $3 AND r.source_name = $4))
+			  -- Only each writer's latest run that recorded anything counts, as for a baseline.
+			  AND r.id = (
+			      SELECT l.id FROM runs l
+			      WHERE l.pipeline_name = r.pipeline_name AND l.source_name = r.source_name AND l.owner = r.owner
+			        AND l.status = 'completed' AND EXISTS (SELECT 1 FROM run_checkpoints lc WHERE lc.run_id = l.id)
+			      ORDER BY l.completed_at DESC
+			      LIMIT 1))`,
+		entityType, entityMRN, pipelineName, sourceName, owner, samePipelineSource).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking other runs' checkpoints: %w", err)
+	}
+	return found, nil
 }
 
 func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {

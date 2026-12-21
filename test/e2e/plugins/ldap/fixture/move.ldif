@@ -1,0 +1,6 @@
+# The move step: developers moves from Groups into Engineering. Its entryUUID stays, so its asset must too, and the CONTAINS edge from Groups gives way to one from Engineering.
+dn: cn=developers,ou=Groups,dc=e2e,dc=example
+changetype: modrdn
+newrdn: cn=developers
+deleteoldrdn: 1
+newsuperior: ou=Engineering,ou=Groups,dc=e2e,dc=example

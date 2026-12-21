@@ -20,6 +20,8 @@ type Repository interface {
 	CreateDocumentation(ctx context.Context, doc Documentation) error
 	CreateGlobalDocumentation(ctx context.Context, doc GlobalDocumentation) error
 	GetGlobalDocumentation(ctx context.Context, source string) (string, error)
+	EnsureDocumentation(ctx context.Context, mrn, source, content string) error
+	DeleteDocumentation(ctx context.Context, mrn, source string) (bool, error)
 }
 
 type PostgresRepository struct {
@@ -90,6 +92,28 @@ func (r *PostgresRepository) CreateDocumentation(ctx context.Context, doc Docume
 		return fmt.Errorf("creating documentation: %w", err)
 	}
 	return nil
+}
+
+// EnsureDocumentation stores a document only when the asset has none from that source yet, and leaves one that is already there as it is.
+func (r *PostgresRepository) EnsureDocumentation(ctx context.Context, mrn, source, content string) error {
+	_, err := r.db.Exec(ctx, `
+        INSERT INTO documentation (mrn, content, source, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $4)
+        ON CONFLICT (mrn, source) DO NOTHING`,
+		mrn, content, source, time.Now())
+	if err != nil {
+		return fmt.Errorf("ensuring documentation: %w", err)
+	}
+	return nil
+}
+
+// DeleteDocumentation deletes an asset's document from one source and reports whether there was one.
+func (r *PostgresRepository) DeleteDocumentation(ctx context.Context, mrn, source string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `DELETE FROM documentation WHERE mrn = marmot_canonical_asset_mrn($1) AND source = $2`, mrn, source)
+	if err != nil {
+		return false, fmt.Errorf("deleting documentation: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func (r *PostgresRepository) CreateGlobalDocumentation(ctx context.Context, doc GlobalDocumentation) error {

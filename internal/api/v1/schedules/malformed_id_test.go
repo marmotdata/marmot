@@ -91,7 +91,7 @@ func TestTeardownDeleteOfAPipelineThatNeverRan(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	svc := runs.NewScheduleService(runs.NewSchedulePostgresRepository(pool))
 	assets := asset.NewService(asset.NewPostgresRepository(pool, quietRecorder{}))
-	h := NewHandler(svc, runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, quietRecorder{}), nil, nil, nil, &config.Config{}, false)
+	h := NewHandler(svc, runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, nil, quietRecorder{}), nil, nil, nil, &config.Config{}, false)
 
 	schedule, err := svc.CreateSchedule(ctx, "never-ran", "postgresql", map[string]interface{}{}, "", true, false, false, nil)
 	require.NoError(t, err)

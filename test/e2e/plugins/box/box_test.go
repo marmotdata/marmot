@@ -1,10 +1,11 @@
 //go:build e2e
 
-// Package box runs the box plugin through Marmot against a WireMock fake of the Box Platform API and Box's content host, reached at their fixed hosts through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, that one document carries documentation, and that nothing the fake sends about people, sharing or comments reaches the catalog. Then a second run changes nothing, a run with Box down changes nothing and a document the folder stops listing is removed.
+// Package box runs the box plugin through Marmot against a WireMock fake of the Box Platform API and Box's content host, reached at their fixed hosts through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, that one document carries the text Box extracted from it, and that nothing the fake sends about people, sharing or comments reaches the catalog. Then a second run changes nothing, a run with Box down changes nothing and a document the folder stops listing is removed.
 package box
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -63,9 +64,16 @@ func TestBox(t *testing.T) {
 		return
 	}
 
-	// One document carries text: policy.docx, whose extracted text the fake serves on the content host. ledger.csv is not a type whose text is kept, and Box has not made acme-msa.pdf's text yet. Marmot keeps a run's documentation as a count, so the text itself is checked by the plugin's unit tests.
+	// One document carries text: policy.docx, whose extracted text the fake serves on the content host. ledger.csv is not a type whose text is kept, and Box has not made acme-msa.pdf's text yet.
 	if first.DocumentationAdded != 1 {
 		t.Errorf("first run added documentation to %d assets, want 1", first.DocumentationAdded)
+	}
+	policy := "mrn://asset/document/box@" + zone + "/300"
+	assertPolicyText(t, c, policy)
+	for _, mrn := range []string{"mrn://asset/document/box@" + zone + "/301", "mrn://asset/document/box@" + zone + "/400"} {
+		if r := c.Do(t, http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil); r.Status != http.StatusNotFound {
+			t.Errorf("%s has documentation (status %d), want none: %s", mrn, r.Status, r.Body)
+		}
 	}
 
 	// Privacy: no trap appears in any asset.
@@ -84,6 +92,7 @@ func TestBox(t *testing.T) {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d, documentation added %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated, again.DocumentationAdded)
 	}
 	harness.AssertIdempotentRun(t, c, first, again, want)
+	assertPolicyText(t, c, policy)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -99,5 +108,25 @@ func TestBox(t *testing.T) {
 		t.Errorf("run after a document disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+	assertPolicyText(t, c, policy)
 	px.RequireAllMatched(t, apiHost, contentHost, accountHost)
+}
+
+// assertPolicyText checks that policy.docx carries the text Box extracted from it, stored once under the pipeline run's source.
+func assertPolicyText(t *testing.T, c *harness.Client, mrn string) {
+	t.Helper()
+	var docs []struct {
+		Source  string `json:"source"`
+		Content string `json:"content"`
+	}
+	c.JSON(t, http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil, http.StatusOK, &docs)
+	if len(docs) != 1 {
+		t.Fatalf("%s has %d documents, want 1: %+v", mrn, len(docs), docs)
+	}
+	if !strings.HasPrefix(docs[0].Source, "run:") {
+		t.Errorf("%s's document has source %q, want a pipeline run's source", mrn, docs[0].Source)
+	}
+	if !strings.Contains(docs[0].Content, "Claims over 500 need approval from a manager.") {
+		t.Errorf("%s's document is %q, want the text Box extracted from policy.docx", mrn, docs[0].Content)
+	}
 }

@@ -91,7 +91,7 @@ func newRunsFixture(t *testing.T, e *env, m *approvals.Manager) runsFixture {
 	assets := asset.NewService(asset.NewPostgresRepository(e.cfg.DB, rec))
 	lineageService := lineage.NewService(lineage.NewPostgresRepository(e.cfg.DB), assets)
 	glossaryService := glossary.NewService(glossary.NewPostgresRepository(e.cfg.DB, rec))
-	svc := runs.NewService(runs.NewPostgresRepository(e.cfg.DB), assets, lineageService, glossaryService, rec)
+	svc := runs.NewService(runs.NewPostgresRepository(e.cfg.DB), assets, lineageService, glossaryService, nil, rec)
 	svc.SetCommunityApprovals(m)
 	return runsFixture{svc: svc, assets: assets}
 }

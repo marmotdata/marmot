@@ -202,7 +202,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)),
 		authService.WithSigningKeyEncryptor(signingKeyEnc))
 	glossarySvc := glossaryService.NewService(glossaryRepo)
-	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, recorder)
+	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, assetDocsSvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)
 	teamSvc := teamService.NewService(teamRepo)
 	searchSvc := searchService.NewService(searchRepo)

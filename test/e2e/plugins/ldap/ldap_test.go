@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package ldap tests the ldap plugin against a real OpenLDAP 2.6 seeded from fixture/seed.ldif. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then that a second run changes nothing, that the member tools work against the real server over the plugin protocol with fixture/toolcall, that a run with the server unreachable withdraws nothing, that a group deleted from the directory is removed and that a renamed group keeps its asset.
+// Package ldap tests the ldap plugin against a real OpenLDAP 2.6 seeded from fixture/seed.ldif. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then that a second run changes nothing, that the member tools work against the real server over the plugin protocol with fixture/toolcall, that a run with the server unreachable withdraws nothing, that a group deleted from the directory is removed, that a renamed group keeps its asset and that a group moved to another unit keeps its asset and loses the CONTAINS edge from its old unit.
 package ldap
 
 import (
@@ -144,11 +144,16 @@ func TestLDAP(t *testing.T) {
 	afterRemoval := want.Without(gone)
 	harness.AssertCatalog(t, c, afterRemoval, gone)
 
-	t.Run("Rename", func(t *testing.T) { testRename(t, c, p, afterRemoval, vars) })
+	var afterRename *harness.Expected
+	t.Run("Rename", func(t *testing.T) { afterRename = testRename(t, c, p, afterRemoval, vars) })
+	if afterRename == nil {
+		return
+	}
+	t.Run("Move", func(t *testing.T) { testMove(t, c, p, afterRename, vars) })
 }
 
-// testRename renames Data Platform to Data Engineering, then checks that the next run updates the same asset in place: same MRN, new name and DN, the same lineage, and nothing created or withdrawn.
-func testRename(t *testing.T, c *harness.Client, p *harness.Pipeline, before *harness.Expected, vars map[string]string) {
+// testRename renames Data Platform to Data Engineering, then checks that the next run updates the same asset in place: same MRN, new name and DN, the same lineage, and nothing created or withdrawn. It returns the catalog it expects after the rename.
+func testRename(t *testing.T, c *harness.Client, p *harness.Pipeline, before *harness.Expected, vars map[string]string) *harness.Expected {
 	ldapmodify(t, "fixture/rename.ldif", false)
 	if got := entryUUID(t, dataEngineeringDN); got != vars["UUID_DATA_PLATFORM"] {
 		t.Fatalf("the server gave the renamed group entryUUID %s, not its old %s, so the rename cannot test anything", got, vars["UUID_DATA_PLATFORM"])
@@ -193,6 +198,63 @@ func testRename(t *testing.T, c *harness.Client, p *harness.Pipeline, before *ha
 	}
 	if !updated {
 		t.Errorf("run after the rename did not record %s as updated", mrn)
+	}
+	harness.AssertCatalog(t, c, want)
+	return want
+}
+
+// testMove moves developers from Groups into Engineering, then checks that the next run keeps its asset with the new DN, removes the CONTAINS edge from Groups that it no longer sends and records that edge as deleted, and adds the one from Engineering.
+func testMove(t *testing.T, c *harness.Client, p *harness.Pipeline, before *harness.Expected, vars map[string]string) {
+	ldapmodify(t, "fixture/move.ldif", false)
+	movedDN := "cn=developers,ou=Engineering,ou=Groups," + suffix
+	if got := entryUUID(t, movedDN); got != vars["UUID_DEVELOPERS"] {
+		t.Fatalf("the server gave the moved group entryUUID %s, not its old %s, so the move cannot test anything", got, vars["UUID_DEVELOPERS"])
+	}
+
+	groups := "mrn://asset/organizationalunit/ldap@" + zone + "/" + vars["UUID_GROUPS"]
+	engineering := "mrn://asset/organizationalunit/ldap@" + zone + "/" + vars["UUID_ENGINEERING"]
+	mrn := "mrn://asset/group/ldap@" + zone + "/" + vars["UUID_DEVELOPERS"]
+	want := &harness.Expected{Plugin: before.Plugin}
+	moved := false
+	for _, a := range before.Assets {
+		if a.MRN == mrn {
+			metadata := map[string]any{}
+			for k, v := range a.Metadata {
+				metadata[k] = v
+			}
+			metadata["dn"] = movedDN
+			a.Metadata = metadata
+			moved = true
+		}
+		want.Assets = append(want.Assets, a)
+	}
+	if !moved {
+		t.Fatalf("expected.json has no asset %s", mrn)
+	}
+	for _, l := range before.Lineage {
+		if l.Source == groups && l.Target == mrn && l.Type == "CONTAINS" {
+			l.Source = engineering
+		}
+		want.Lineage = append(want.Lineage, l)
+	}
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	if run.AssetsCreated != 0 || run.AssetsDeleted != 0 || run.LineageCreated != 1 {
+		t.Errorf("run after the move created %d and deleted %d assets and created %d edges, want 0, 0 and 1", run.AssetsCreated, run.AssetsDeleted, run.LineageCreated)
+	}
+	withdrawn := "lineage:contains:" + groups + " -> " + mrn
+	deleted := false
+	for _, ent := range c.RunEntities(t, run.ID) {
+		if ent.EntityType == "lineage" && ent.Status == "deleted" {
+			if ent.EntityMRN != withdrawn {
+				t.Errorf("run after the move deleted edge %s, want only %s", ent.EntityMRN, withdrawn)
+			}
+			deleted = true
+		}
+	}
+	if !deleted {
+		t.Errorf("run after the move did not record %s as deleted", withdrawn)
 	}
 	harness.AssertCatalog(t, c, want)
 }

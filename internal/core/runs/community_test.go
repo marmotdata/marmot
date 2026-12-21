@@ -48,7 +48,7 @@ func newCommunityFixture(t *testing.T, approved approvals) communityFixture {
 	lineageService := lineage.NewService(lineage.NewPostgresRepository(pool), assets)
 	terms := glossary.NewPostgresRepository(pool, recorder)
 	glossaryService := glossary.NewService(terms)
-	svc := NewService(NewPostgresRepository(pool), assets, lineageService, glossaryService, recorder)
+	svc := NewService(NewPostgresRepository(pool), assets, lineageService, glossaryService, nil, recorder)
 	if approved != nil {
 		svc.(*service).SetCommunityApprovals(approved)
 	}

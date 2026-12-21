@@ -95,6 +95,9 @@ type ProcessAssetsResponse struct {
 	Glossary                    *GlossaryResult `json:"glossary,omitempty"`
 	// Warnings are identity problems the run worked around, such as an old asset several new ones could be.
 	Warnings []string `json:"warnings,omitempty"`
+	// LineageDeleted and DocumentationDeleted count the edges and documents this run removed because it no longer sent them; each is also a deleted run entity.
+	LineageDeleted       int `json:"-"`
+	DocumentationDeleted int `json:"-"`
 }
 
 type AssetResult struct {
@@ -198,23 +201,32 @@ type GlossarySyncer interface {
 	SyncOwnedTerms(ctx context.Context, source string, inputs []glossary.TermInput) (*glossary.SyncResult, error)
 }
 
+// DocumentationStore keeps the documents runs send, one per asset and source. It is the asset documentation service narrowed to what a run needs.
+type DocumentationStore interface {
+	Upsert(ctx context.Context, mrn, source, content string) error
+	Ensure(ctx context.Context, mrn, source, content string) error
+	Delete(ctx context.Context, mrn, source string) (bool, error)
+}
+
 type service struct {
 	repo               Repository
 	assetService       asset.Service
 	lineageService     lineage.Service
 	glossaryService    GlossarySyncer
+	docStore           DocumentationStore
 	metricsRecorder    metrics.Recorder
 	validator          *validator.Validate
 	completionObserver RunCompletionObserver
 	communityApprovals CommunityApprovals
 }
 
-func NewService(repo Repository, assetService asset.Service, lineageService lineage.Service, glossaryService GlossarySyncer, metricsRecorder metrics.Recorder) Service {
+func NewService(repo Repository, assetService asset.Service, lineageService lineage.Service, glossaryService GlossarySyncer, docStore DocumentationStore, metricsRecorder metrics.Recorder) Service {
 	return &service{
 		repo:            repo,
 		assetService:    assetService,
 		lineageService:  lineageService,
 		glossaryService: glossaryService,
+		docStore:        docStore,
 		metricsRecorder: metricsRecorder,
 		validator:       validator.New(),
 	}
@@ -531,18 +543,22 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	owned := map[string]bool{}
+	// current holds the checkpoint keys of the edges and documents this run sent.
+	current := make(map[string]bool, len(lineage)+len(docs))
 	for _, lin := range lineage {
 		refs, err := s.assetService.ResolveMRNs(ctx, []string{lin.Source, lin.Target})
 		if err != nil {
 			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
 		}
+		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
+		// Every edge the run sent counts as still sent, refused or failed ones too, so none of them reads as withdrawn.
+		current[lineageKey] = true
 		if community != nil && !s.ownsMRN(ctx, community, owned, refs[0]) && !s.ownsMRN(ctx, community, owned, refs[1]) {
 			// An edge between two assets the plugin does not own would rewire another system's lineage, so one end must be the plugin's own.
 			response.Lineage = append(response.Lineage, LineageResult{Source: refs[0], Target: refs[1], Type: lin.Type, Status: StatusFailed,
 				Error: fmt.Sprintf("community plugin %s may only add lineage to or from an asset its own pipeline describes", community.source)})
 			continue
 		}
-		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
 		edgeHash := hashLineage(lin)
 
 		status := StatusCreated
@@ -599,12 +615,13 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if resolved, err := s.assetService.ResolveMRN(ctx, doc.AssetMRN); err == nil && resolved != "" {
 			docAsset = resolved
 		}
+		docKey := documentationCheckpointKey(doc.Type, docAsset)
+		current[docKey] = true
 		if community != nil && !s.ownsMRN(ctx, community, owned, docAsset) {
 			response.Documentation = append(response.Documentation, DocumentationResult{AssetMRN: docAsset, Type: doc.Type, Status: StatusFailed,
 				Error: fmt.Sprintf("community plugin %s may only document assets its own pipeline describes", community.source)})
 			continue
 		}
-		docKey := documentationCheckpointKey(doc.Type, docAsset)
 		docHash := hashDocumentation(doc)
 
 		status := StatusCreated
@@ -619,6 +636,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			AssetMRN: docAsset,
 			Type:     doc.Type,
 			Status:   status,
+		}
+		if err := s.storeDocumentation(ctx, docAsset, documentationSource(pipelineName, sourceName, doc.Type), doc.Content, status); err != nil {
+			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to store documentation")
+			result.Status = StatusFailed
+			result.Error = "failed to store documentation"
 		}
 		response.Documentation = append(response.Documentation, result)
 
@@ -638,6 +660,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if err := s.addCheckpoint(ctx, run, "documentation", docKey, result.Status, []string{docHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation checkpoint")
 		}
+	}
+
+	if !inheritedBaseline {
+		s.removeWithdrawn(ctx, run, lastCheckpoints, current, response)
 	}
 
 	if community != nil {
@@ -907,7 +933,16 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 						track("lineage", key, StatusDeleted, "")
 					}
 				case "documentation":
-					response.DocumentationDeleted++
+					deleted, err := s.deleteCheckpointedDocumentation(ctx, pipelineName, sourceName, key)
+					if err != nil {
+						log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete documentation")
+						track("documentation", key, StatusFailed, err.Error())
+					}
+					if deleted {
+						response.DocumentationDeleted++
+						response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, key)
+						track("documentation", key, StatusDeleted, "")
+					}
 				}
 			}
 		}
@@ -957,11 +992,10 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	destroyRun.Status = plugin.StatusCompleted
 	destroyRun.CompletedAt = &completedAt
 	destroyRun.Summary = &plugin.RunSummary{
-		AssetsDeleted:      response.AssetsDeleted,
-		LineageUpdated:     response.LineageDeleted,
-		DocumentationAdded: response.DocumentationDeleted,
-		TotalEntities:      len(response.DeletedEntityMRNs),
-		DurationSeconds:    int(completedAt.Sub(now).Seconds()),
+		AssetsDeleted:   response.AssetsDeleted,
+		LineageUpdated:  response.LineageDeleted,
+		TotalEntities:   len(response.DeletedEntityMRNs),
+		DurationSeconds: int(completedAt.Sub(now).Seconds()),
 	}
 	if err := s.repo.Update(ctx, destroyRun); err != nil {
 		log.Error().Err(err).Str("destroy_run_id", destroyRunID).Msg("Failed to complete destroy run")

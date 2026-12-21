@@ -9,6 +9,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/rs/zerolog/log"
 )
 
@@ -49,6 +50,11 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 	var req DocumentationCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if strings.HasPrefix(req.Source, runs.RunDocumentationSourcePrefix) {
+		common.RespondError(w, http.StatusBadRequest, "Sources starting with \""+runs.RunDocumentationSourcePrefix+"\" are kept for documentation pipeline runs send")
 		return
 	}
 
@@ -140,6 +146,12 @@ func (h *Handler) batchCreateDocumentation(w http.ResponseWriter, r *http.Reques
 	results := make([]BatchDocumentationResult, 0, len(req.Documentation))
 	for _, doc := range req.Documentation {
 		result := BatchDocumentationResult{Documentation: doc}
+		if strings.HasPrefix(doc.Source, runs.RunDocumentationSourcePrefix) {
+			result.Status = "failed"
+			result.Error = "sources starting with \"" + runs.RunDocumentationSourcePrefix + "\" are kept for documentation pipeline runs send"
+			results = append(results, result)
+			continue
+		}
 
 		existing, _ := h.assetDocsService.Get(r.Context(), doc.MRN)
 		doc.CreatedAt = time.Now()

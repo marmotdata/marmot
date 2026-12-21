@@ -53,7 +53,7 @@ func callRunEndpoint(t *testing.T, h *Handler, ep runEndpoint, id string) (int, 
 // A run id that is not a UUID is the caller's mistake, so it gets a 400 and never reaches the database, whose error text would describe the schema.
 func TestRunEndpoints_RejectAMalformedRunIDWithoutDatabaseDetail(t *testing.T) {
 	pool := pgtest.TempDB(t)
-	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil)}
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil, nil)}
 
 	for _, ep := range runIDEndpoints {
 		t.Run(ep.name, func(t *testing.T) {
@@ -68,7 +68,7 @@ func TestRunEndpoints_RejectAMalformedRunIDWithoutDatabaseDetail(t *testing.T) {
 
 func TestRunEndpoints_ReportAnUnknownRunAsNotFound(t *testing.T) {
 	pool := pgtest.TempDB(t)
-	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil)}
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil, nil)}
 
 	for _, ep := range runIDEndpoints {
 		t.Run(ep.name, func(t *testing.T) {
@@ -206,7 +206,7 @@ func TestRunRoutes_KeepStoreErrorsOutOfEveryResponse(t *testing.T) {
 // Input Postgres cannot store, such as a NUL byte, reaches the database on these routes, and the error it raises must not come back to the caller.
 func TestRunRoutes_HideTheDatabaseErrorForInputItCannotStore(t *testing.T) {
 	pool := pgtest.TempDB(t)
-	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil)}
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil, nil)}
 	calls := []routeCall{
 		{"list", http.MethodGet, "/api/v1/runs?pipelines=a%00b", nil, "", (*Handler).listRuns},
 		{"start", http.MethodPost, "/api/v1/runs/start", nil, `{"pipeline_name":"a\u0000b","source_name":"s"}`, (*Handler).startRun},
@@ -227,7 +227,7 @@ func TestRunRoutes_HideTheDatabaseErrorForInputItCannotStore(t *testing.T) {
 
 func TestCompleteRun_AnswersAnUnknownOrMissingRunAsTheCallersMistake(t *testing.T) {
 	pool := pgtest.TempDB(t)
-	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil)}
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil, nil)}
 
 	code, body := serveRoute(t, h, routeCall{"unknown", http.MethodPost, "/api/v1/runs/complete", nil, `{"run_id":"no-such-run","status":"completed"}`, (*Handler).completeRun})
 	assert.Equal(t, http.StatusNotFound, code, body.Error)
@@ -241,7 +241,7 @@ func TestCompleteRun_AnswersAnUnknownOrMissingRunAsTheCallersMistake(t *testing.
 func TestDestroyPipeline_AnswersAnUnknownPipelineEmptyWithoutARun(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	assets := asset.NewService(asset.NewPostgresRepository(pool, quietRecorder{}))
-	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, quietRecorder{})}
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, nil, quietRecorder{})}
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/pipelines/never-ran", nil)
 	req.SetPathValue("pipelineName", "never-ran")

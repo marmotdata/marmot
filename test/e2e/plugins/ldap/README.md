@@ -14,7 +14,8 @@ database's root DN.
 
 The server assigns each entry a new entryUUID when the seed loads, so the test reads them back with `ldapsearch` to fill the
 `UUID_` placeholders in `expected.json`. `fixture/remove.ldif` deletes Finance. `fixture/rename.ldif` renames Data Platform
-to Data Engineering, which must keep its asset. `fixture/break.ldif` redescribes SRE and
+to Data Engineering, which must keep its asset. `fixture/move.ldif` moves developers from Groups into Engineering,
+which must keep its asset and lose the CONTAINS edge from Groups. `fixture/break.ldif` redescribes SRE and
 removes Platform's mail address.
 `fixture/toolcall` drives the built plugin over the plugin protocol for the member tools, which the OSS server has no
 endpoint for: it lists developers, adds Linus to SRE by sign-in name and undoes it, checking the server with

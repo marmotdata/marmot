@@ -41,7 +41,7 @@ func newTestService(t *testing.T, pool *pgxpool.Pool) (Service, lineage.Service)
 	assetService := asset.NewService(asset.NewPostgresRepository(pool, recorder))
 	lineageService := lineage.NewService(lineage.NewPostgresRepository(pool), assetService)
 
-	return NewService(NewPostgresRepository(pool), assetService, lineageService, nil, recorder), lineageService
+	return NewService(NewPostgresRepository(pool), assetService, lineageService, nil, nil, recorder), lineageService
 }
 
 func tableInput(name string) CreateAssetInput {
