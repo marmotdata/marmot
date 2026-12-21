@@ -133,6 +133,13 @@ export const plugins: Plugin[] = [
     icon: "mdi:database-arrow-right",
   },
   {
+    id: "clickup",
+    name: "ClickUp",
+    description:
+      "Discover ClickUp workspaces, spaces, folders and lists with their statuses and custom fields, with lineage from relationship fields",
+    icon: "simple-icons:clickup",
+  },
+  {
     id: "clickhouse",
     name: "ClickHouse",
     description: "Discover databases, tables, and views from ClickHouse instances",

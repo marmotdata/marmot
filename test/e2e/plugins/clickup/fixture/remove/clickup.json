@@ -1,0 +1,40 @@
+{
+  "mappings": [
+    {
+      "name": "folderless lists of 90011 after Budgets is deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/space/90011/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "archived": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "lists": []
+        }
+      }
+    }
+  ]
+}

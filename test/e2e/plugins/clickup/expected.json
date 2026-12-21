@@ -1,0 +1,422 @@
+{
+  "plugin": "clickup",
+  "trace": [
+    "plugins/clickup/clickup/client.go: base https://api.clickup.com/api/v2 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is the bare personal token pk_e2e_clickup_token (pk_ prefix, no Bearer); every request sends Content-Type application/json",
+    "source.go loadConfig: no workspaces or spaces filter, include_archived false, include_custom_fields absent so true, include_members false, enable_preview false, tags [e2e]",
+    "discover.go listTeams: GET /team -> workspace 9001; members are decoded as username only and dropped because include_members is false, so neither E2E-TRAP-MEMBER nor e2e-trap@private.example reaches an asset",
+    "discover.go listSpaces: GET /team/9001/space?archived=false only (archivedValues) -> 90010, 90011",
+    "discover.go listFolders: GET /space/{90010,90011}/folder?archived=false -> 300, 301, 302 (parent_folder 300); none for 90011",
+    "discover.go listLists: folderless GET /space/{90010,90011}/list?archived=false -> 4003, 4005 (their placeholder 'hidden' folder object is ignored), then GET /folder/{300,301,302}/list?archived=false -> 4001, 4002, 4004",
+    "discover.go listFields: GET /list/{4003,4005,4001,4002,4004}/field; no call reads /task, /comment or attachments, and the fixture maps none, so any such read hits the proxy's catch-all and fails RequireAllMatched",
+    "discover.go build order: workspace, spaces, folders, lists (folderless lists first, then by folder), so assets_created 11",
+    "discover.go workspace: AssetMRN(Workspace, ClickUp, 9001); metadata workspace_id, url https://app.clickup.com/9001; no description",
+    "discover.go space: metadata space_id, workspace (team name), workspace_id, private, archived, multiple_assignees always; statuses by orderindex; features = enabled ClickApps sorted (90010: checklists, custom_fields, due_dates, tags; 90011 none enabled -> absent); CONTAINS from the workspace",
+    "discover.go folder: metadata folder_id, space, space_id, hidden, archived, override_statuses; parent_folder_id when set; statuses = own when override_statuses (301: draft, published) else the space's; 302's parent 300 is catalogued so 300 CONTAINS 302, others are CONTAINED by space 90010",
+    "discover.go list: metadata list_id, space, space_id, archived, override_statuses, url https://app.clickup.com/9001/v/li/<id>, folder and folder_id for folder lists; statuses own when override (4004: queued, done), else the folder's (4002: draft, published), else the space's; priority from priority.priority (4001 high); due_date 1767225600000 ms -> 2026-01-01T00:00:00Z; linked_lists from list_relationship type_config.subcategory_id (4001 -> 4003, 4003 -> 9999); description = content on one line, null when empty",
+    "discover.go columns: one column per custom field in API order, data_type = field type, is_nullable true, field_id; drop_down/labels options sorted by orderindex (Severity: Low 0, High 1); hidden_from_guests only when true; list_relationship keeps linked_list",
+    "discover.go lineage: CONTAINS down the hierarchy (11 assets, 10 CONTAINS edges) plus REFERENCES 4001 -> 4003; 4003 -> 9999 is not drawn because 9999 is not catalogued, so there is no unresolved lineage; lineage_created 11"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/clickup@${ZONE}/9001",
+      "type": "Workspace",
+      "name": "Acme Analytics",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "9001",
+        "url": "https://app.clickup.com/9001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/clickup@${ZONE}/90010",
+      "type": "Space",
+      "name": "Data Platform",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_id": "90010",
+        "workspace": "Acme Analytics",
+        "workspace_id": "9001",
+        "private": false,
+        "archived": false,
+        "multiple_assignees": true,
+        "statuses": [
+          "to do",
+          "in progress",
+          "complete"
+        ],
+        "features": [
+          "checklists",
+          "custom_fields",
+          "due_dates",
+          "tags"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/clickup@${ZONE}/90011",
+      "type": "Space",
+      "name": "Finance",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_id": "90011",
+        "workspace": "Acme Analytics",
+        "workspace_id": "9001",
+        "private": true,
+        "archived": false,
+        "multiple_assignees": false,
+        "statuses": [
+          "open",
+          "closed"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/clickup@${ZONE}/300",
+      "type": "Folder",
+      "name": "Pipelines",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "300",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "hidden": false,
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "to do",
+          "in progress",
+          "complete"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/clickup@${ZONE}/301",
+      "type": "Folder",
+      "name": "Dashboards",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "301",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "hidden": true,
+        "archived": false,
+        "override_statuses": true,
+        "statuses": [
+          "draft",
+          "published"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/clickup@${ZONE}/302",
+      "type": "Folder",
+      "name": "Ingestion jobs",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "302",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "hidden": false,
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "to do",
+          "in progress",
+          "complete"
+        ],
+        "parent_folder_id": "300"
+      }
+    },
+    {
+      "mrn": "mrn://asset/list/clickup@${ZONE}/4003",
+      "type": "List",
+      "name": "Datasets",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": "Every dataset we publish.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "4003",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "to do",
+          "in progress",
+          "complete"
+        ],
+        "url": "https://app.clickup.com/9001/v/li/4003",
+        "linked_lists": [
+          "9999"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Tier",
+          "data_type": "labels",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0006",
+          "options": [
+            "Gold",
+            "Silver",
+            "Bronze"
+          ]
+        },
+        {
+          "column_name": "Upstream",
+          "data_type": "list_relationship",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0007",
+          "linked_list": "9999"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/list/clickup@${ZONE}/4005",
+      "type": "List",
+      "name": "Budgets",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "4005",
+        "space": "Finance",
+        "space_id": "90011",
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "open",
+          "closed"
+        ],
+        "url": "https://app.clickup.com/9001/v/li/4005"
+      }
+    },
+    {
+      "mrn": "mrn://asset/list/clickup@${ZONE}/4001",
+      "type": "List",
+      "name": "Incidents",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": "Every pipeline incident. One task per incident.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "4001",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "to do",
+          "in progress",
+          "complete"
+        ],
+        "url": "https://app.clickup.com/9001/v/li/4001",
+        "folder": "Pipelines",
+        "folder_id": "300",
+        "priority": "high",
+        "due_date": "2026-01-01T00:00:00Z",
+        "linked_lists": [
+          "4003"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Severity",
+          "data_type": "drop_down",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0001",
+          "options": [
+            "Low",
+            "High"
+          ]
+        },
+        {
+          "column_name": "Reporter email",
+          "data_type": "email",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0002",
+          "hidden_from_guests": true
+        },
+        {
+          "column_name": "Root cause",
+          "data_type": "text",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0003"
+        },
+        {
+          "column_name": "Owner",
+          "data_type": "users",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0004"
+        },
+        {
+          "column_name": "Datasets",
+          "data_type": "list_relationship",
+          "is_nullable": true,
+          "field_id": "a1b2c3d4-0005",
+          "linked_list": "4003"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/list/clickup@${ZONE}/4002",
+      "type": "List",
+      "name": "Executive dashboards",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "4002",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "archived": false,
+        "override_statuses": false,
+        "statuses": [
+          "draft",
+          "published"
+        ],
+        "url": "https://app.clickup.com/9001/v/li/4002",
+        "folder": "Dashboards",
+        "folder_id": "301"
+      }
+    },
+    {
+      "mrn": "mrn://asset/list/clickup@${ZONE}/4004",
+      "type": "List",
+      "name": "Nightly loads",
+      "providers": [
+        "ClickUp"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "4004",
+        "space": "Data Platform",
+        "space_id": "90010",
+        "archived": false,
+        "override_statuses": true,
+        "statuses": [
+          "queued",
+          "done"
+        ],
+        "url": "https://app.clickup.com/9001/v/li/4004",
+        "folder": "Ingestion jobs",
+        "folder_id": "302"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/clickup@${ZONE}/9001",
+      "target": "mrn://asset/space/clickup@${ZONE}/90010",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/clickup@${ZONE}/9001",
+      "target": "mrn://asset/space/clickup@${ZONE}/90011",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/clickup@${ZONE}/90010",
+      "target": "mrn://asset/folder/clickup@${ZONE}/300",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/clickup@${ZONE}/90010",
+      "target": "mrn://asset/folder/clickup@${ZONE}/301",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/clickup@${ZONE}/300",
+      "target": "mrn://asset/folder/clickup@${ZONE}/302",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/clickup@${ZONE}/90010",
+      "target": "mrn://asset/list/clickup@${ZONE}/4003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/clickup@${ZONE}/90011",
+      "target": "mrn://asset/list/clickup@${ZONE}/4005",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/clickup@${ZONE}/300",
+      "target": "mrn://asset/list/clickup@${ZONE}/4001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/list/clickup@${ZONE}/4001",
+      "target": "mrn://asset/list/clickup@${ZONE}/4003",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/folder/clickup@${ZONE}/301",
+      "target": "mrn://asset/list/clickup@${ZONE}/4002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/clickup@${ZONE}/302",
+      "target": "mrn://asset/list/clickup@${ZONE}/4004",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 11
+  }
+}

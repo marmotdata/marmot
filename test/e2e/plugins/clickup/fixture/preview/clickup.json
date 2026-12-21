@@ -1,0 +1,293 @@
+{
+  "mappings": [
+    {
+      "name": "tasks of list 4001 for the preview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/list/4001/task",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "0"
+          },
+          "subtasks": {
+            "equalTo": "false"
+          },
+          "include_closed": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "tasks": [
+            {
+              "id": "abc123",
+              "custom_id": null,
+              "custom_item_id": 0,
+              "name": "Nightly load failed",
+              "text_content": "E2E-TRAP-BODY secret description",
+              "description": "E2E-TRAP-BODY secret description",
+              "status": {
+                "id": "p90010_todo",
+                "status": "to do",
+                "color": "#87909e",
+                "orderindex": 0,
+                "type": "open"
+              },
+              "orderindex": "1.0",
+              "date_created": "1767224000000",
+              "date_updated": "1767225000000",
+              "date_closed": null,
+              "date_done": null,
+              "archived": false,
+              "creator": {
+                "id": 102,
+                "username": "E2E-TRAP-MEMBER",
+                "color": "#7b68ee",
+                "email": "e2e-trap@private.example",
+                "profilePicture": null
+              },
+              "assignees": [
+                {
+                  "id": 102,
+                  "username": "E2E-TRAP-MEMBER",
+                  "email": "e2e-trap@private.example"
+                }
+              ],
+              "watchers": [],
+              "checklists": [],
+              "tags": [],
+              "parent": null,
+              "priority": null,
+              "due_date": null,
+              "start_date": null,
+              "points": null,
+              "time_estimate": null,
+              "custom_fields": [
+                {
+                  "id": "a1b2c3d4-0001",
+                  "name": "Severity",
+                  "type": "drop_down",
+                  "type_config": {
+                    "default": 0,
+                    "placeholder": null,
+                    "options": [
+                      {
+                        "id": "opt-high",
+                        "name": "High",
+                        "color": "#e50000",
+                        "orderindex": 1
+                      },
+                      {
+                        "id": "opt-low",
+                        "name": "Low",
+                        "color": "#04a9f4",
+                        "orderindex": 0
+                      }
+                    ]
+                  },
+                  "date_created": "1766400407303",
+                  "hide_from_guests": false,
+                  "required": false,
+                  "value": 1
+                },
+                {
+                  "id": "a1b2c3d4-0003",
+                  "name": "Root cause",
+                  "type": "text",
+                  "type_config": {},
+                  "date_created": "1766400407303",
+                  "hide_from_guests": false,
+                  "required": false,
+                  "value": "Disk full"
+                },
+                {
+                  "id": "a1b2c3d4-0002",
+                  "name": "Reporter email",
+                  "type": "email",
+                  "type_config": {},
+                  "date_created": "1766400407303",
+                  "hide_from_guests": true,
+                  "required": false,
+                  "value": "e2e-trap@private.example"
+                },
+                {
+                  "id": "a1b2c3d4-0004",
+                  "name": "Owner",
+                  "type": "users",
+                  "type_config": {
+                    "single_user": true
+                  },
+                  "date_created": "1766400407303",
+                  "hide_from_guests": false,
+                  "required": false,
+                  "value": [
+                    {
+                      "id": 102,
+                      "email": "e2e-trap@private.example"
+                    }
+                  ]
+                }
+              ],
+              "list": {
+                "id": "4001",
+                "name": "Incidents",
+                "access": true
+              },
+              "project": {
+                "id": "300",
+                "name": "Pipelines",
+                "hidden": false,
+                "access": true
+              },
+              "folder": {
+                "id": "300",
+                "name": "Pipelines",
+                "hidden": false,
+                "access": true
+              },
+              "space": {
+                "id": "90010"
+              },
+              "url": "https://app.clickup.com/t/abc123"
+            },
+            {
+              "id": "abc124",
+              "custom_id": null,
+              "custom_item_id": 0,
+              "name": "E2E-TRAP-TASK reported by Jane Roe",
+              "text_content": "E2E-TRAP-BODY secret description",
+              "description": "E2E-TRAP-BODY secret description",
+              "status": {
+                "id": "p90010_todo",
+                "status": "complete",
+                "color": "#87909e",
+                "orderindex": 0,
+                "type": "open"
+              },
+              "orderindex": "1.0",
+              "date_created": "1767224000000",
+              "date_updated": "1767225000000",
+              "date_closed": null,
+              "date_done": null,
+              "archived": false,
+              "creator": {
+                "id": 102,
+                "username": "E2E-TRAP-MEMBER",
+                "color": "#7b68ee",
+                "email": "e2e-trap@private.example",
+                "profilePicture": null
+              },
+              "assignees": [
+                {
+                  "id": 102,
+                  "username": "E2E-TRAP-MEMBER",
+                  "email": "e2e-trap@private.example"
+                }
+              ],
+              "watchers": [],
+              "checklists": [],
+              "tags": [],
+              "parent": null,
+              "priority": null,
+              "due_date": null,
+              "start_date": null,
+              "points": null,
+              "time_estimate": null,
+              "custom_fields": [
+                {
+                  "id": "a1b2c3d4-0001",
+                  "name": "Severity",
+                  "type": "drop_down",
+                  "type_config": {
+                    "default": 0,
+                    "placeholder": null,
+                    "options": [
+                      {
+                        "id": "opt-high",
+                        "name": "High",
+                        "color": "#e50000",
+                        "orderindex": 1
+                      },
+                      {
+                        "id": "opt-low",
+                        "name": "Low",
+                        "color": "#04a9f4",
+                        "orderindex": 0
+                      }
+                    ]
+                  },
+                  "date_created": "1766400407303",
+                  "hide_from_guests": false,
+                  "required": false,
+                  "value": 0
+                },
+                {
+                  "id": "a1b2c3d4-0003",
+                  "name": "Root cause",
+                  "type": "text",
+                  "type_config": {},
+                  "date_created": "1766400407303",
+                  "hide_from_guests": false,
+                  "required": false,
+                  "value": "E2E-TRAP-TEXT"
+                },
+                {
+                  "id": "a1b2c3d4-0002",
+                  "name": "Reporter email",
+                  "type": "email",
+                  "type_config": {},
+                  "date_created": "1766400407303",
+                  "hide_from_guests": true,
+                  "required": false,
+                  "value": "e2e-trap@private.example"
+                }
+              ],
+              "list": {
+                "id": "4001",
+                "name": "Incidents",
+                "access": true
+              },
+              "project": {
+                "id": "300",
+                "name": "Pipelines",
+                "hidden": false,
+                "access": true
+              },
+              "folder": {
+                "id": "300",
+                "name": "Pipelines",
+                "hidden": false,
+                "access": true
+              },
+              "space": {
+                "id": "90010"
+              },
+              "url": "https://app.clickup.com/t/abc124"
+            }
+          ],
+          "last_page": true
+        }
+      }
+    }
+  ]
+}

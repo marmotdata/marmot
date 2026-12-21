@@ -1,0 +1,271 @@
+{
+  "mappings": [
+    {
+      "name": "task abc123",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/task/abc123",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "id": "abc123",
+          "custom_id": null,
+          "custom_item_id": 0,
+          "name": "Nightly load failed",
+          "text_content": "E2E-TRAP-BODY secret description",
+          "description": "E2E-TRAP-BODY secret description",
+          "status": {
+            "id": "p90010_todo",
+            "status": "to do",
+            "color": "#87909e",
+            "orderindex": 0,
+            "type": "open"
+          },
+          "orderindex": "1.0",
+          "date_created": "1767224000000",
+          "date_updated": "1767225000000",
+          "date_closed": null,
+          "date_done": null,
+          "archived": false,
+          "creator": {
+            "id": 102,
+            "username": "E2E-TRAP-MEMBER",
+            "color": "#7b68ee",
+            "email": "e2e-trap@private.example",
+            "profilePicture": null
+          },
+          "assignees": [
+            {
+              "id": 102,
+              "username": "E2E-TRAP-MEMBER",
+              "email": "e2e-trap@private.example"
+            }
+          ],
+          "watchers": [],
+          "checklists": [],
+          "tags": [],
+          "parent": null,
+          "priority": null,
+          "due_date": null,
+          "start_date": null,
+          "points": null,
+          "time_estimate": null,
+          "custom_fields": [],
+          "list": {
+            "id": "4001",
+            "name": "Incidents",
+            "access": true
+          },
+          "project": {
+            "id": "300",
+            "name": "Pipelines",
+            "hidden": false,
+            "access": true
+          },
+          "folder": {
+            "id": "300",
+            "name": "Pipelines",
+            "hidden": false,
+            "access": true
+          },
+          "space": {
+            "id": "90010"
+          },
+          "url": "https://app.clickup.com/t/abc123"
+        }
+      }
+    },
+    {
+      "name": "list 4001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/list/4001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "id": "4001",
+          "name": "Incidents",
+          "orderindex": 0,
+          "content": "Every pipeline incident.\nOne task per incident.",
+          "archived": false,
+          "override_statuses": false,
+          "statuses": [
+            {
+              "id": "p90010_todo",
+              "status": "to do",
+              "type": "open",
+              "orderindex": 0,
+              "color": "#87909e"
+            },
+            {
+              "id": "p90010_inprogress",
+              "status": "in progress",
+              "type": "custom",
+              "orderindex": 1,
+              "color": "#87909e"
+            },
+            {
+              "id": "p90010_complete",
+              "status": "complete",
+              "type": "closed",
+              "orderindex": 2,
+              "color": "#87909e"
+            }
+          ],
+          "space": {
+            "id": "90010",
+            "name": "Data Platform",
+            "access": true
+          },
+          "folder": {
+            "id": "300",
+            "name": "Pipelines",
+            "hidden": false,
+            "access": true
+          },
+          "inbound_address": "a.t.4001.e2e@tasks.clickup.com",
+          "permission_level": "create"
+        }
+      }
+    },
+    {
+      "name": "set the status of abc123",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/task/abc123",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "status": "in progress"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "id": "abc123",
+          "custom_id": null,
+          "custom_item_id": 0,
+          "name": "Nightly load failed",
+          "text_content": "E2E-TRAP-BODY secret description",
+          "description": "E2E-TRAP-BODY secret description",
+          "status": {
+            "id": "p90010_todo",
+            "status": "in progress",
+            "color": "#87909e",
+            "orderindex": 0,
+            "type": "open"
+          },
+          "orderindex": "1.0",
+          "date_created": "1767224000000",
+          "date_updated": "1767225100000",
+          "date_closed": null,
+          "date_done": null,
+          "archived": false,
+          "creator": {
+            "id": 102,
+            "username": "E2E-TRAP-MEMBER",
+            "color": "#7b68ee",
+            "email": "e2e-trap@private.example",
+            "profilePicture": null
+          },
+          "assignees": [
+            {
+              "id": 102,
+              "username": "E2E-TRAP-MEMBER",
+              "email": "e2e-trap@private.example"
+            }
+          ],
+          "watchers": [],
+          "checklists": [],
+          "tags": [],
+          "parent": null,
+          "priority": null,
+          "due_date": null,
+          "start_date": null,
+          "points": null,
+          "time_estimate": null,
+          "custom_fields": [],
+          "list": {
+            "id": "4001",
+            "name": "Incidents",
+            "access": true
+          },
+          "project": {
+            "id": "300",
+            "name": "Pipelines",
+            "hidden": false,
+            "access": true
+          },
+          "folder": {
+            "id": "300",
+            "name": "Pipelines",
+            "hidden": false,
+            "access": true
+          },
+          "space": {
+            "id": "90010"
+          },
+          "url": "https://app.clickup.com/t/abc123"
+        }
+      }
+    }
+  ]
+}
