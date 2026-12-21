@@ -356,7 +356,7 @@ func TestManifestCreatesTheApp(t *testing.T) {
 		conversions = append(conversions, r.Method+" "+r.URL.Path)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": 4242, "slug": "marmot-acme", "name": "Marmot acme", "html_url": "https://github.com/apps/marmot-acme",
-			"client_id": "Iv1.new", "client_secret": "shh", "pem": "-----BEGIN RSA PRIVATE KEY-----\n...", "owner": map[string]any{"login": "acme"},
+			"client_id": "Iv1.new", "client_secret": "manifest-client-secret-never-stored-in-clear", "pem": "-----BEGIN RSA PRIVATE KEY-----\n...", "owner": map[string]any{"login": "acme"},
 		})
 	}))
 	defer api.Close()
@@ -400,7 +400,7 @@ func TestManifestCreatesTheApp(t *testing.T) {
 
 	// The credentials are stored encrypted.
 	raw := s.store.settings.(*memStore).data[settingsKey]
-	assert.NotContains(t, string(raw), "shh")
+	assert.NotContains(t, string(raw), "manifest-client-secret-never-stored-in-clear")
 	assert.NotContains(t, string(raw), "PRIVATE KEY")
 }
 
