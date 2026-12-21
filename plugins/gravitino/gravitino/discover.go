@@ -31,13 +31,19 @@ type collector struct {
 	client  *client
 	assets  []pluginsdk.Asset
 	lineage []pluginsdk.LineageEdge
+	terms   []pluginsdk.GlossaryTerm
 
-	// noOwners, noTags and noPolicies are set when the server answers that it does not offer the endpoint at all, such as owners with authorization off, so the run stops asking.
-	noOwners, noTags, noPolicies bool
+	// domainsOf and termsOf hold, for the metalake being walked, the domains each object is a member of and the glossary terms it is implemented by, keyed by objectKey.
+	domainsOf, termsOf map[string][]string
+	// sentTerms are the names of the glossary terms already sent, from any metalake.
+	sentTerms map[string]bool
+
+	// noOwners, noTags, noPolicies, noGlossary and noDomains are set when the server answers that it does not offer the endpoint at all, such as owners with authorization off or a glossary before Gravitino 2.0, so the run stops asking.
+	noOwners, noTags, noPolicies, noGlossary, noDomains bool
 }
 
 func newCollector(cfg *Config, c *client) *collector {
-	return &collector{cfg: cfg, client: c}
+	return &collector{cfg: cfg, client: c, sentTerms: map[string]bool{}}
 }
 
 // object is one Gravitino object on its way to becoming an asset.
@@ -96,6 +102,12 @@ func (c *collector) walkMetalake(ctx context.Context, ml metalake) error {
 		mrn: c.cfg.AssetMRN("Metalake", provider, ml.Name),
 	}
 	if err := c.emit(ctx, lake, nil); err != nil {
+		return err
+	}
+	if err := c.readDomains(ctx, ml.Name); err != nil {
+		return err
+	}
+	if err := c.readGlossary(ctx, ml.Name); err != nil {
 		return err
 	}
 
@@ -383,7 +395,7 @@ func (c *collector) link(source, target, edgeType string) {
 	c.lineage = append(c.lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: edgeType})
 }
 
-// emit reads an object's tags, policies and owner and adds its asset.
+// emit reads an object's tags, policies and owner and adds its asset with the domains and glossary terms read for its metalake.
 func (c *collector) emit(ctx context.Context, o *object, cols []pluginsdk.Column) error {
 	metadata := o.metadata
 	if metadata == nil {
@@ -422,6 +434,10 @@ func (c *collector) emit(ctx context.Context, o *object, cols []pluginsdk.Column
 	if len(owners) > 0 {
 		metadata["owners"] = owners
 	}
+	key := objectKey(o.objType, o.fullName)
+	if domains := c.domainsOf[key]; len(domains) > 0 {
+		metadata["domains"] = domains
+	}
 
 	name, id := o.name, o.mrn
 	asset := pluginsdk.Asset{
@@ -431,6 +447,7 @@ func (c *collector) emit(ctx context.Context, o *object, cols []pluginsdk.Column
 		Providers: []string{o.providerStr},
 		Metadata:  metadata,
 		Tags:      tags,
+		Terms:     c.termsOf[key],
 	}
 	if comment := strings.TrimSpace(o.comment); comment != "" {
 		asset.Description = &comment

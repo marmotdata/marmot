@@ -1,5 +1,5 @@
 {
-  "comment": "REST calls the test makes against Gravitino, in order, with ${RUN} as this run's metalake. Shapes follow docs/open-api in apache/gravitino v2.0.0. The anonymous user of simple authentication creates everything, so Gravitino makes it the owner of the metalake and of every catalog, schema, fileset and model created here; ana and finance then take over the customers table and the warehouse catalog. Assigning a tag with a value needs the v2 media type.",
+  "comment": "REST calls the test makes against Gravitino, in order, with ${RUN} as this run's metalake. Shapes follow docs/open-api in apache/gravitino v2.0.0. The anonymous user of simple authentication creates everything, so Gravitino makes it the owner of the metalake and of every catalog, schema, fileset and model created here; ana and finance then take over the customers table and the warehouse catalog. Assigning a tag with a value needs the v2 media type. Sales is a published domain whose backing tag sales is on the customers table; Planning is a draft domain on the model. Glossary terms carry the run in their names, since Marmot's glossary names are global: Customer, with Active customer and Churned customer under it, the last related to the second, and Prospect a draft bound to the orders table.",
   "calls": [
     {"method": "POST", "path": "/metalakes", "body": {"name": "${RUN}", "comment": "Shop metadata lake", "properties": {"team": "data"}}},
     {"method": "POST", "path": "/metalakes/${RUN}/users", "body": {"name": "ana"}},
@@ -21,6 +21,18 @@
     {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.customers/tags", "body": {"tagsToAdd": ["pii"]}},
     {"method": "POST", "path": "/metalakes/${RUN}/objects/model/ml.churn.churn_clf/tags", "body": {"tagsToAdd": ["pii"]}},
     {"method": "PUT", "path": "/metalakes/${RUN}/owners/table/warehouse.sales.customers", "body": {"name": "ana", "type": "USER"}},
-    {"method": "PUT", "path": "/metalakes/${RUN}/owners/catalog/warehouse", "body": {"name": "finance", "type": "GROUP"}}
+    {"method": "PUT", "path": "/metalakes/${RUN}/owners/catalog/warehouse", "body": {"name": "finance", "type": "GROUP"}},
+    {"method": "POST", "path": "/metalakes/${RUN}/domains", "body": {"name": "Sales", "comment": "Selling to customers", "backingTag": {"name": "sales", "create": true}}},
+    {"method": "PATCH", "path": "/metalakes/${RUN}/domains/Sales", "body": {"status": "published"}},
+    {"method": "POST", "path": "/metalakes/${RUN}/domains", "body": {"name": "Planning", "comment": "Not yet published", "backingTag": {"name": "planning", "create": true}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.customers/tags", "body": {"tagsToAdd": ["sales"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/model/ml.churn.churn_clf/tags", "body": {"tagsToAdd": ["planning"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/terms", "body": {"name": "Customer ${RUN}", "definition": "Someone who has placed an order", "synonyms": ["Buyer"], "domains": ["Sales"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/terms", "body": {"name": "Active customer ${RUN}", "definition": "A customer who ordered in the last year", "broader": ["Customer ${RUN}"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/terms", "body": {"name": "Churned customer ${RUN}", "definition": "A customer who has stopped ordering", "broader": ["Customer ${RUN}"], "related": ["Active customer ${RUN}"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/terms", "body": {"name": "Prospect ${RUN}", "definition": "Not agreed yet", "status": "DRAFT"}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.customers/terms", "body": {"termsToAdd": ["Customer ${RUN}"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/model/ml.churn.churn_clf/terms", "body": {"termsToAdd": ["Churned customer ${RUN}"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.orders/terms", "body": {"termsToAdd": ["Prospect ${RUN}"]}}
   ]
 }

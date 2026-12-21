@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package gravitino tests the gravitino plugin against a real Apache Gravitino server whose jdbc-postgresql catalog reads a PostgreSQL warehouse the postgresql plugin catalogs first in the same zone. The test seeds Gravitino over its REST API (fixture/seed.json), so the warehouse's tables must land on the postgresql plugin's assets with Gravitino's tags, owners and policies merged on and no second asset, while Gravitino's own metalake, catalogs, schemas, fileset and model become assets of their own. It then checks that a second run changes nothing, that a run with Gravitino unreachable fails and changes nothing, that a table dropped from the warehouse loses what Gravitino added to it while a model deleted in Gravitino is deleted, and the break step.
+// Package gravitino tests the gravitino plugin against a real Apache Gravitino server whose jdbc-postgresql catalog reads a PostgreSQL warehouse the postgresql plugin catalogs first in the same zone. The test seeds Gravitino over its REST API (fixture/seed.json), so the warehouse's tables must land on the postgresql plugin's assets with Gravitino's tags, owners, policies and domains merged on and no second asset, while Gravitino's own metalake, catalogs, schemas, fileset and model become assets of their own. It then checks that a second run changes nothing, that a run with Gravitino unreachable fails and changes nothing, that the glossary arrived with its hierarchy, related terms and asset links and without the draft term, that a table dropped from the warehouse loses what Gravitino added to it while a model deleted in Gravitino is deleted, and the break step.
 package gravitino
 
 import (
@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -169,6 +171,14 @@ func TestGravitino(t *testing.T) {
 	case ct.Role != "federated":
 		t.Errorf("the gravitino contribution to the customers table has role %q, want federated", ct.Role)
 	}
+	assertGlossary(t, c, map[string]string{
+		"Customer " + run:         "",
+		"Active customer " + run:  "Customer " + run,
+		"Churned customer " + run: "Customer " + run,
+	}, "Prospect "+run, [2]string{"Churned customer " + run, "Active customer " + run}, map[string][]string{
+		"Customer " + run:         {customers},
+		"Churned customer " + run: {"mrn://asset/model/gravitino/" + run + ".ml.churn.churn_clf"},
+	})
 	if t.Failed() {
 		return
 	}
@@ -204,6 +214,82 @@ func TestGravitino(t *testing.T) {
 			t.Errorf("%s still has a contribution from the gravitino pipeline", refunds)
 		}
 	})
+}
+
+type term struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	ParentID *string `json:"parent_term_id"`
+}
+
+// assertGlossary checks that the run's terms arrived under their parents and the draft did not, that a pair of terms is related both ways, and that terms are linked to exactly the given assets.
+func assertGlossary(t *testing.T, c *harness.Client, parents map[string]string, draft string, related [2]string, links map[string][]string) {
+	t.Helper()
+	byName, byID := map[string]term{}, map[string]term{}
+	for offset := 0; ; offset += 100 {
+		var page struct {
+			Terms []term `json:"terms"`
+			Total int    `json:"total"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/list"+harness.Q("limit", "100", "offset", strconv.Itoa(offset)), nil, http.StatusOK, &page)
+		for _, tm := range page.Terms {
+			byName[tm.Name], byID[tm.ID] = tm, tm
+		}
+		if len(page.Terms) == 0 || offset+len(page.Terms) >= page.Total {
+			break
+		}
+	}
+	for name, parent := range parents {
+		tm, ok := byName[name]
+		if !ok {
+			t.Errorf("glossary term %q is missing", name)
+			continue
+		}
+		got := ""
+		if tm.ParentID != nil {
+			got = byID[*tm.ParentID].Name
+		}
+		if got != parent {
+			t.Errorf("glossary term %q sits under %q, want %q", name, got, parent)
+		}
+	}
+	if _, ok := byName[draft]; ok {
+		t.Errorf("the draft term %q was imported", draft)
+	}
+	if t.Failed() {
+		return
+	}
+	for _, pair := range [][2]string{related, {related[1], related[0]}} {
+		var out struct {
+			RelatedTerms []struct {
+				Name string `json:"name"`
+			} `json:"related_terms"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/related/"+byName[pair[0]].ID, nil, http.StatusOK, &out)
+		var names []string
+		for _, r := range out.RelatedTerms {
+			names = append(names, r.Name)
+		}
+		if !slices.Contains(names, pair[1]) {
+			t.Errorf("glossary term %q is related to %q, want %q among them", pair[0], names, pair[1])
+		}
+	}
+	for name, want := range links {
+		var out struct {
+			Assets []struct {
+				MRN string `json:"mrn"`
+			} `json:"assets"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/assets/by-glossary-term/"+byName[name].ID+harness.Q("limit", "100"), nil, http.StatusOK, &out)
+		var got []string
+		for _, a := range out.Assets {
+			got = append(got, a.MRN)
+		}
+		sort.Strings(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("glossary term %q is linked to %v, want %v", name, got, want)
+		}
+	}
 }
 
 func mustAtoi(t *testing.T, s string) int {

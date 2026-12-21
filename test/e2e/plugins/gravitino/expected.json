@@ -8,6 +8,8 @@
     "discover.go leaf + mrn.go: jdbc-postgresql maps to the PostgreSQL projection, database from jdbc-database, so tables land on mrn://asset/table/postgresql@${ZONE}/gvshop.sales.<table> through catalog_zones; walkRelational: the JDBC catalog answers views with code 1006, so there are none",
     "discover.go emit: metadata.gravitino holds metalake, and below the metalake catalog, catalog_provider and full_name, plus properties when any are left after safeProperties drops in-use, jdbc-password, credential-providers and registry-token; owners from /owners, tags from /objects/<type>/<name>/tags with inherited tags left out (so tier:gold only on the catalog), a tag with values as name:value; policies are the enabled, not inherited policies from /objects/<type>/<name>/policies, so retain_7y on customers and churn_clf through pii; description from the comment",
     "discover.go walkFilesets: Fileset asset mrn://asset/fileset/gravitino/<metalake>.files.landing.exports with fileset_type external and storage_locations; a file: location is no bucket, so no REFERENCES edge; walkModels: Model asset with latest_version 0 (no versions registered)",
+    "fixture/seed.json, Gravitino 2.0 domains and glossary (docs/open-api/domains.yaml and terms.yaml at v2.0.0): domain Sales, published, backed by a new tag sales assigned to the customers table; domain Planning, left a draft, backed by a new tag planning assigned to the churn_clf model; terms Customer, Active customer and Churned customer (both broader Customer, Churned related to Active) and the draft Prospect, each named with the run; Customer bound to the customers table, Churned customer to churn_clf and Prospect to orders",
+    "plugins/gravitino/gravitino/glossary.go readDomains: domains with status published and a backing tag, members with a direct relation, so metadata.domains [Sales] on customers only; the draft Planning is skipped, so churn_clf has the tag planning and no domains. readGlossary: drafts left out, so Prospect is no glossary term and orders gets no term; the glossary, the parents, related terms and asset terms are asserted in the test, not here, since Marmot's glossary is not per run",
     "The plugin Federates, so on a merged table the postgresql plugin's name, description and columns win, metadata keys combine and tags are the union (web/docs/docs/MRNs/index.md, internal/core/asset MergeContributions)",
     "run: assets_created 10 (metalake, three catalogs, four schemas, the fileset and the model; the three tables already exist and are updated); lineage_created 12 (three metalake-catalog, four catalog-schema, five schema-object CONTAINS edges)"
   ],
@@ -141,7 +143,7 @@
       "name": "churn_clf",
       "providers": ["Gravitino"],
       "description": "Predicts which customers will churn",
-      "tags": ["pii"],
+      "tags": ["pii", "planning"],
       "metadata": {
         "latest_version": 0,
         "gravitino": {
@@ -158,7 +160,7 @@
       "name": "customers",
       "providers": ["PostgreSQL"],
       "description": "PostgreSQL table sales.customers in database gvshop",
-      "tags": ["pii"],
+      "tags": ["pii", "sales"],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
@@ -169,6 +171,7 @@
         "object_type": "table",
         "comment": "People who have placed an order",
         "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.sales.customers"},
+        "domains": ["Sales"],
         "owners": ["ana"],
         "policies": ["retain_7y"]
       },

@@ -1,6 +1,6 @@
 // Package gravitino imports the metalakes, catalogs, schemas, tables, views, filesets, topics and models of an Apache Gravitino server into Marmot.
 //
-// Gravitino federates other systems, so a table it lists under a jdbc-postgresql catalog is a PostgreSQL table. The plugin names such objects the way the technology's own Marmot plugin does (see mrn.go) and declares Federates, so both runs land on one asset with the native plugin's description, schema and metadata on top and Gravitino's tags, owners and policies added.
+// Gravitino federates other systems, so a table it lists under a jdbc-postgresql catalog is a PostgreSQL table. The plugin names such objects the way the technology's own Marmot plugin does (see mrn.go) and declares Federates, so both runs land on one asset with the native plugin's description, schema and metadata on top and Gravitino's tags, owners, policies, domains and glossary terms added.
 package gravitino
 
 import (
@@ -23,18 +23,18 @@ func Meta() pluginsdk.Meta {
 		ID:            "gravitino",
 		MarmotVersion: ">=0.13.0",
 		Name:          "Apache Gravitino",
-		Description:   "Import metalakes, catalogs, schemas, tables, filesets, topics and models from Apache Gravitino, merged onto the assets of the systems it federates",
+		Description:   "Import metalakes, catalogs, schemas, tables, filesets, topics, models and glossary terms from Apache Gravitino, merged onto the assets of the systems it federates",
 		Icon:          "gravitino",
 		Category:      "catalog",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Glossary"},
 		Federates:     true,
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(GravitinoFields{}, "Gravitino",
 				"Where in Gravitino an asset came from. It is set on every asset this plugin sends."),
 			pluginsdk.AssetSchemaOf(CurationFields{}, "Curation",
-				"The owner and policies Gravitino records on an object."),
+				"The owner, policies and domains Gravitino records on an object."),
 			pluginsdk.AssetSchemaOf(CatalogFields{}, "Catalog",
 				"A Gravitino catalog, which reads one external system."),
 			pluginsdk.AssetSchemaOf(FilesetFields{}, "Fileset",
@@ -68,6 +68,8 @@ type Config struct {
 	IncludeTags     bool `json:"include_tags" group:"Discovery" description:"Copy the tags assigned to each object in Gravitino onto its asset. A tag with a value becomes name:value" default:"true"`
 	IncludeOwners   bool `json:"include_owners" group:"Discovery" description:"Record the name of each object's owner. Gravitino serves owners only with authorization enabled" default:"true"`
 	IncludePolicies bool `json:"include_policies" group:"Discovery" description:"Record the policies applied to each object through its tags" default:"true"`
+	IncludeGlossary bool `json:"include_glossary" group:"Discovery" description:"Import each metalake's glossary terms, with their broader and related terms, linked to the objects they are bound to" default:"true"`
+	IncludeDomains  bool `json:"include_domains" group:"Discovery" description:"Record the published domains each object belongs to directly" default:"true"`
 
 	TimeoutSeconds     int  `json:"timeout_seconds" group:"Advanced" description:"Timeout for each request to Gravitino, in seconds" default:"60" validate:"min=1"`
 	InsecureSkipVerify bool `json:"insecure_skip_verify" group:"Advanced" description:"Skip verifying the server's TLS certificate" default:"false"`
@@ -126,7 +128,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := c.run(ctx); err != nil {
 		return nil, err
 	}
-	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage}, nil
+	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, GlossaryTerms: c.terms}, nil
 }
 
 // wantCatalog reports whether a catalog is in scope.

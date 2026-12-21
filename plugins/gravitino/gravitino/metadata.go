@@ -15,6 +15,7 @@ type GravitinoFields struct {
 type CurationFields struct {
 	Owners   []string `json:"owners" metadata:"owners" description:"Name of the Gravitino user or group that owns the object"`
 	Policies []string `json:"policies" metadata:"policies" description:"Gravitino policies applied to the object through its tags"`
+	Domains  []string `json:"domains" metadata:"domains" description:"Published Gravitino domains the object belongs to directly"`
 }
 
 // CatalogFields describes a Gravitino catalog.

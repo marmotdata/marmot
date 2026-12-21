@@ -356,3 +356,82 @@ func (c *client) objectOwner(ctx context.Context, ml, objType, fullName string) 
 	}
 	return out.Owner, c.get(ctx, "/metalakes/"+seg(ml)+"/owners/"+objType+"/"+seg(fullName), nil, &out)
 }
+
+// absent reports whether err is Gravitino's 404 for a path it does not serve, as a server older than 2.0 answers for glossary terms and domains, which also means the feature is not there.
+func absent(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
+}
+
+type termOwner struct {
+	Name string `json:"name"`
+}
+
+type term struct {
+	Name       string            `json:"name"`
+	Definition string            `json:"definition"`
+	Synonyms   []string          `json:"synonyms"`
+	Status     string            `json:"status"`
+	Domains    []string          `json:"domains"`
+	Broader    []string          `json:"broader"`
+	Related    []string          `json:"related"`
+	Properties map[string]string `json:"properties"`
+	Owner      *termOwner        `json:"owner"`
+}
+
+type objectRef struct {
+	FullName string `json:"fullName"`
+	Type     string `json:"type"`
+}
+
+type termBinding struct {
+	Kind   string    `json:"kind"`
+	Object objectRef `json:"object"`
+}
+
+type domain struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	BackingTag *struct {
+		Name string `json:"name"`
+	} `json:"backingTag"`
+}
+
+type domainRelation struct {
+	Relation string `json:"relation"`
+}
+
+type domainMember struct {
+	Object    objectRef        `json:"object"`
+	Relations []domainRelation `json:"relations"`
+}
+
+func (c *client) listTerms(ctx context.Context, ml string) ([]term, error) {
+	var out struct {
+		Terms []term `json:"terms"`
+	}
+	return out.Terms, c.get(ctx, "/metalakes/"+seg(ml)+"/terms", detailsQuery, &out)
+}
+
+// termBindings lists the objects a term is implemented by; the metrics of semantic models that use it are left out.
+func (c *client) termBindings(ctx context.Context, ml, name string) ([]termBinding, error) {
+	var out struct {
+		Bindings []termBinding `json:"bindings"`
+	}
+	return out.Bindings, c.get(ctx, "/metalakes/"+seg(ml)+"/terms/"+seg(name)+"/objects", url.Values{"kind": []string{"implemented_by"}}, &out)
+}
+
+func (c *client) listDomains(ctx context.Context, ml string) ([]domain, error) {
+	var out struct {
+		Domains []domain `json:"domains"`
+	}
+	return out.Domains, c.get(ctx, "/metalakes/"+seg(ml)+"/domains", detailsQuery, &out)
+}
+
+// domainMembers lists the objects that carry a domain's backing tag themselves, and those of its subdomains.
+func (c *client) domainMembers(ctx context.Context, ml, name string) ([]domainMember, error) {
+	var out struct {
+		Members []domainMember `json:"members"`
+	}
+	return out.Members, c.get(ctx, "/metalakes/"+seg(ml)+"/domains/"+seg(name)+"/objects", nil, &out)
+}
