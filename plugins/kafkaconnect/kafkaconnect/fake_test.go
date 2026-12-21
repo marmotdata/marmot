@@ -57,6 +57,13 @@ type fakeConnect struct {
 	username, password string
 
 	requests []string
+
+	// actions records every write call, as method and request URI.
+	actions []string
+	// actionStatus makes every write call fail with this status.
+	actionStatus int
+	// oldWorker answers a restart the way a worker older than Kafka 3.0 does, ignoring includeTasks and onlyFailed.
+	oldWorker bool
 }
 
 func newFakeConnect() *fakeConnect {
@@ -143,6 +150,8 @@ func (f *fakeConnect) start(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(pluginsFixture))
 		case path == "/connectors":
 			f.serveList(w, r)
+		case strings.HasPrefix(path, "/connectors/") && r.Method != http.MethodGet:
+			f.serveAction(w, r, strings.TrimPrefix(path, "/connectors/"))
 		case strings.HasPrefix(path, "/connectors/"):
 			f.serveConnector(w, strings.TrimPrefix(path, "/connectors/"))
 		default:

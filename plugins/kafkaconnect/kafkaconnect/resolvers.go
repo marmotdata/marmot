@@ -1,10 +1,17 @@
 package kafkaconnect
 
 import (
+	"math"
 	"net"
 	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 )
 
 // A connector's config says which database tables, collections or buckets
@@ -19,6 +26,29 @@ type dataset struct {
 	Provider string
 	Path     []string
 	Host     string
+}
+
+// Technologies, as the SDK's shared projection table names them. The table holds the provider and asset type each technology's own Marmot plugin uses, so an edge here lands on the asset that plugin made.
+const (
+	techPostgres      = "postgres"
+	techMySQL         = "mysql"
+	techMariaDB       = "mariadb"
+	techSQLServer     = "mssql"
+	techOracle        = "oracle"
+	techMongoDB       = "mongodb"
+	techSnowflake     = "snowflake"
+	techRedshift      = "redshift"
+	techBigQuery      = "bigquery"
+	techElasticsearch = "elasticsearch"
+	techS3            = "s3"
+	techGCS           = "gcs"
+	techAzureBlob     = "adls"
+)
+
+// nativeTable is a table, or the technology's equivalent such as a MongoDB collection, with the provider and asset type the technology's own plugin gives it.
+func nativeTable(technology string, path []string, host string) dataset {
+	p, _ := projection.Lookup(technology)
+	return dataset{Type: p.TableType, Provider: p.TableProvider, Path: path, Host: host}
 }
 
 // resolver reads one connector family's config.
@@ -56,23 +86,23 @@ func resolverFor(class string) (resolver, bool) {
 }
 
 func init() {
-	register(debeziumResolver("PostgreSQL", "Table", "table.include.list", "table.whitelist", "5432", pathPostgres, debeziumTopicIdentifier),
+	register(debeziumResolver(techPostgres, "table.include.list", "table.whitelist", "5432", pathPostgres, debeziumTopicIdentifier),
 		"io.debezium.connector.postgresql.PostgresConnector",
 		"PostgresCdcSource", "PostgresCdcSourceV2", "PostgresSourceConnector")
 
-	register(debeziumResolver("MySQL", "Table", "table.include.list", "table.whitelist", "3306", pathMySQL, debeziumTopicIdentifier),
+	register(debeziumResolver(techMySQL, "table.include.list", "table.whitelist", "3306", pathMySQL, debeziumTopicIdentifier),
 		"io.debezium.connector.mysql.MySqlConnector",
 		"MySqlCdcSource", "MySqlCdcSourceV2")
 
-	register(debeziumResolver("SQL Server", "Table", "table.include.list", "table.whitelist", "1433", pathSQLServer, sqlServerTopicIdentifier),
+	register(debeziumResolver(techSQLServer, "table.include.list", "table.whitelist", "1433", pathSQLServer, sqlServerTopicIdentifier),
 		"io.debezium.connector.sqlserver.SqlServerConnector",
 		"SqlServerCdcSource", "SqlServerCdcSourceV2")
 
-	register(debeziumResolver("MongoDB", "Collection", "collection.include.list", "collection.whitelist", "27017", pathMongo, debeziumTopicIdentifier),
+	register(debeziumResolver(techMongoDB, "collection.include.list", "collection.whitelist", "27017", pathMongo, debeziumTopicIdentifier),
 		"io.debezium.connector.mongodb.MongoDbConnector",
 		"MongoDbCdcSource", "MongoDbCdcSourceV2")
 
-	register(debeziumResolver("Oracle", "Table", "table.include.list", "table.whitelist", "1521", pathOracle, debeziumTopicIdentifier),
+	register(debeziumResolver(techOracle, "table.include.list", "table.whitelist", "1521", pathOracle, debeziumTopicIdentifier),
 		"io.debezium.connector.oracle.OracleConnector",
 		"OracleCdcSource")
 
@@ -82,23 +112,23 @@ func init() {
 	register(resolver{targets: jdbcSinkTargets},
 		"io.confluent.connect.jdbc.JdbcSinkConnector")
 
-	register(resolver{targets: bucketTargets("S3", "Bucket", "s3.bucket.name")},
-		"io.confluent.connect.s3.S3SinkConnector")
+	register(resolver{targets: bucketTargets(techS3, "s3.bucket.name")},
+		"io.confluent.connect.s3.S3SinkConnector", "S3_SINK")
 
-	register(resolver{targets: bucketTargets("GCS", "Bucket", "gcs.bucket.name")},
-		"io.confluent.connect.gcs.GcsSinkConnector")
+	register(resolver{targets: bucketTargets(techGCS, "gcs.bucket.name")},
+		"io.confluent.connect.gcs.GcsSinkConnector", "GcsSink")
 
-	register(resolver{targets: bucketTargets("AzureBlob", "Container", "azblob.container.name")},
-		"io.confluent.connect.azure.blob.AzureBlobStorageSinkConnector")
+	register(resolver{targets: bucketTargets(techAzureBlob, "azblob.container.name")},
+		"io.confluent.connect.azure.blob.AzureBlobStorageSinkConnector", "AzureBlobSink")
 
 	register(resolver{targets: snowflakeSinkTargets},
-		"com.snowflake.kafka.connector.SnowflakeSinkConnector")
+		"com.snowflake.kafka.connector.SnowflakeSinkConnector", "SnowflakeSink")
 
 	register(resolver{targets: bigQuerySinkTargets},
 		"com.wepay.kafka.connect.bigquery.BigQuerySinkConnector")
 
 	register(resolver{targets: elasticsearchSinkTargets},
-		"io.confluent.connect.elasticsearch.ElasticsearchSinkConnector")
+		"io.confluent.connect.elasticsearch.ElasticsearchSinkConnector", "ElasticsearchSink")
 
 	register(resolver{targets: mongoSinkTargets},
 		"com.mongodb.kafka.connect.MongoSinkConnector")
@@ -116,8 +146,8 @@ func debeziumPrefix(cfg connectorConfig) string {
 	return cfg.get("topic.prefix", "database.server.name")
 }
 
-// debeziumResolver builds the resolver for one Debezium connector. The include list names each captured object as a dotted identifier; path decides how the identifier and the connector's database settings make up the dataset path and topicID how it appears in the topic name. defaultPort fills in a connector that names a host without a port.
-func debeziumResolver(provider, assetType, includeKey, legacyKey, defaultPort string,
+// debeziumResolver builds the resolver for one Debezium connector, reading a database of the given technology. The include list names each captured object as a dotted identifier; path decides how the identifier and the connector's database settings make up the dataset path and topicID how it appears in the topic name. defaultPort fills in a connector that names a host without a port.
+func debeziumResolver(technology, includeKey, legacyKey, defaultPort string,
 	path func(cfg connectorConfig, parts []string) []string,
 	topicID func(cfg connectorConfig, parts []string) string) resolver {
 	return resolver{
@@ -130,7 +160,7 @@ func debeziumResolver(provider, assetType, includeKey, legacyKey, defaultPort st
 					continue
 				}
 				if p := path(cfg, strings.Split(id, ".")); len(p) > 0 {
-					out = append(out, dataset{Type: assetType, Provider: provider, Path: p, Host: host})
+					out = append(out, nativeTable(technology, p, host))
 				}
 			}
 			return out
@@ -273,7 +303,7 @@ func sqlServerTopicIdentifier(cfg connectorConfig, parts []string) string {
 
 // jdbcDialect is how one database behind a JDBC URL names its tables in Marmot.
 type jdbcDialect struct {
-	provider string
+	technology string
 	// defaultPort is the port the driver uses when the URL names none. It is empty for hosted warehouses, whose address says nothing a Marmot plugin could match.
 	defaultPort string
 	// path builds the dataset path from the dotted parts of a table identifier, using the connection for whatever the identifier lacks.
@@ -290,13 +320,13 @@ type jdbcURL struct {
 }
 
 var jdbcDialects = map[string]jdbcDialect{
-	"postgresql": {provider: "PostgreSQL", defaultPort: "5432", path: jdbcQualified("public")},
-	"mysql":      {provider: "MySQL", defaultPort: "3306", path: jdbcDatabaseTable},
-	"mariadb":    {provider: "MariaDB", defaultPort: "3306", path: jdbcDatabaseTable},
-	"sqlserver":  {provider: "SQL Server", defaultPort: "1433", path: jdbcQualified("dbo")},
-	"oracle":     {provider: "Oracle", defaultPort: "1521", path: jdbcOracle},
-	"snowflake":  {provider: "Snowflake", path: jdbcQualified("PUBLIC")},
-	"redshift":   {provider: "Redshift", defaultPort: "5439", path: jdbcQualified("public")},
+	"postgresql": {technology: techPostgres, defaultPort: "5432", path: jdbcQualified("public")},
+	"mysql":      {technology: techMySQL, defaultPort: "3306", path: jdbcDatabaseTable},
+	"mariadb":    {technology: techMariaDB, defaultPort: "3306", path: jdbcDatabaseTable},
+	"sqlserver":  {technology: techSQLServer, defaultPort: "1433", path: jdbcQualified("dbo")},
+	"oracle":     {technology: techOracle, defaultPort: "1521", path: jdbcOracle},
+	"snowflake":  {technology: techSnowflake, path: jdbcQualified("PUBLIC")},
+	"redshift":   {technology: techRedshift, defaultPort: "5439", path: jdbcQualified("public")},
 }
 
 // jdbcDatabaseTable names a table database.table, filling the database from the connection when the identifier is bare.
@@ -458,11 +488,11 @@ func jdbcTable(dialect jdbcDialect, conn jdbcURL, cfg connectorConfig, identifie
 	if len(path) == 0 {
 		return dataset{}, false
 	}
-	d := dataset{Type: "Table", Provider: dialect.provider, Path: path}
+	host := ""
 	if dialect.defaultPort != "" {
-		d.Host = hostPort(conn.host, conn.port, dialect.defaultPort)
+		host = hostPort(conn.host, conn.port, dialect.defaultPort)
 	}
-	return d, true
+	return nativeTable(dialect.technology, path, host), true
 }
 
 func jdbcSourceTables(cfg connectorConfig) []string {
@@ -525,13 +555,14 @@ func jdbcSinkTargets(cfg connectorConfig, topics []string) []dataset {
 // Object storage
 
 // bucketTargets makes every topic of a storage sink land in its one bucket or container.
-func bucketTargets(provider, assetType, key string) func(connectorConfig, []string) []dataset {
+func bucketTargets(technology, key string) func(connectorConfig, []string) []dataset {
 	return func(cfg connectorConfig, _ []string) []dataset {
 		name := cfg.get(key)
 		if name == "" {
 			return nil
 		}
-		return []dataset{{Type: assetType, Provider: provider, Path: []string{name}}}
+		p, _ := projection.Lookup(technology)
+		return []dataset{{Type: p.ContainerType, Provider: p.Provider, Path: []string{name}}}
 	}
 }
 
@@ -546,13 +577,64 @@ func snowflakeSinkTargets(cfg connectorConfig, topics []string) []dataset {
 	tableFor := pairs(cfg.get("snowflake.topic2table.map"))
 	var out []dataset
 	for _, topic := range topics {
-		table := tableFor[topic]
-		if table == "" {
-			table = topic
-		}
-		out = append(out, dataset{Type: "Table", Provider: "Snowflake", Path: []string{db, schema, table}})
+		out = append(out, nativeTable(techSnowflake, []string{db, schema, snowflakeTableName(topic, tableFor)}, ""))
 	}
 	return out
+}
+
+var (
+	snowflakeIdentifier = regexp.MustCompile(`^[_a-zA-Z][_$a-zA-Z0-9]+$`)
+	snowflakeLeading    = regexp.MustCompile(`^[_a-zA-Z]$`)
+	snowflakeFollowing  = regexp.MustCompile(`^[_$a-zA-Z0-9]$`)
+)
+
+// snowflakeTableName is the table the Snowflake sink writes a topic to: the table topic2table.map names for the topic, or for a pattern the topic matches in full, else the topic itself when it is a valid unquoted identifier. Any other topic has each character an identifier cannot hold replaced by an underscore and an underscore and the absolute Java hash code of the topic appended, as the connector's Utils.generateValidName does.
+func snowflakeTableName(topic string, tableFor map[string]string) string {
+	if table := tableFor[topic]; table != "" {
+		return table
+	}
+	patterns := make([]string, 0, len(tableFor))
+	for key := range tableFor {
+		patterns = append(patterns, key)
+	}
+	sort.Strings(patterns)
+	for _, key := range patterns {
+		if re, err := regexp.Compile(`^(?:` + key + `)$`); err == nil && re.MatchString(topic) {
+			return tableFor[key]
+		}
+	}
+	if snowflakeIdentifier.MatchString(topic) {
+		return topic
+	}
+	// Java walks the topic one UTF-16 code unit at a time, so a character outside the Basic Multilingual Plane becomes two underscores.
+	var b strings.Builder
+	for i, unit := range utf16.Encode([]rune(topic)) {
+		allowed := snowflakeFollowing
+		if i == 0 {
+			allowed = snowflakeLeading
+		}
+		if unit < utf8.RuneSelf && allowed.MatchString(string(rune(unit))) {
+			b.WriteByte(byte(unit))
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	hash := javaHashCode(topic)
+	if hash != math.MinInt32 {
+		hash = max(hash, -hash)
+	}
+	b.WriteByte('_')
+	b.WriteString(strconv.FormatInt(int64(hash), 10))
+	return b.String()
+}
+
+// javaHashCode is Java's String.hashCode: 31 times the hash plus each UTF-16 code unit, wrapping at 32 bits.
+func javaHashCode(s string) int32 {
+	var h int32
+	for _, unit := range utf16.Encode([]rune(s)) {
+		h = 31*h + int32(unit)
+	}
+	return h
 }
 
 var bigQueryUnsafe = regexp.MustCompile(`[^A-Za-z0-9_]`)
@@ -575,7 +657,7 @@ func bigQuerySinkTargets(cfg connectorConfig, topics []string) []dataset {
 				table = bigQueryUnsafe.ReplaceAllString(table, "_")
 			}
 		}
-		out = append(out, dataset{Type: "Table", Provider: "BigQuery", Path: []string{project, bqDataset, table}})
+		out = append(out, nativeTable(techBigQuery, []string{project, bqDataset, table}, ""))
 	}
 	return out
 }
@@ -586,9 +668,10 @@ func elasticsearchSinkTargets(cfg connectorConfig, topics []string) []dataset {
 	if first := cfg.list("connection.url"); len(first) > 0 {
 		host = urlHost(first[0], "9200")
 	}
+	p, _ := projection.Lookup(techElasticsearch)
 	var out []dataset
 	for _, topic := range topics {
-		out = append(out, dataset{Type: "Table", Provider: "Elasticsearch", Path: []string{topic}, Host: host})
+		out = append(out, dataset{Type: p.IndexType, Provider: p.Provider, Path: []string{topic}, Host: host})
 	}
 	return out
 }
@@ -612,11 +695,11 @@ func mongoSinkTargets(cfg connectorConfig, topics []string) []dataset {
 	}
 	host := mongoHost(cfg.get("connection.uri"))
 	if collection := cfg.get("collection"); collection != "" {
-		return []dataset{{Type: "Collection", Provider: "MongoDB", Path: []string{db, collection}, Host: host}}
+		return []dataset{nativeTable(techMongoDB, []string{db, collection}, host)}
 	}
 	var out []dataset
 	for _, topic := range topics {
-		out = append(out, dataset{Type: "Collection", Provider: "MongoDB", Path: []string{db, topic}, Host: host})
+		out = append(out, nativeTable(techMongoDB, []string{db, topic}, host))
 	}
 	return out
 }
@@ -626,7 +709,7 @@ func mongoSourceDatasets(cfg connectorConfig) []dataset {
 	if db == "" || collection == "" {
 		return nil
 	}
-	return []dataset{{Type: "Collection", Provider: "MongoDB", Path: []string{db, collection}, Host: mongoHost(cfg.get("connection.uri"))}}
+	return []dataset{nativeTable(techMongoDB, []string{db, collection}, mongoHost(cfg.get("connection.uri")))}
 }
 
 // mongoSourceTopics names the topic the MongoDB source connector writes to: the database and collection, behind the prefix when one is set.

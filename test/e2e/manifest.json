@@ -439,7 +439,7 @@
       "images": [
         "apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0"
       ],
-      "notes": "Connect worker from the apache/kafka image (connect-distributed.sh)"
+      "notes": "Connect worker from the apache/kafka image (connect-distributed.sh); tools and the task_failed trigger run for real through fixture/toolcall, with a FileStream sink that fails writing to the read-only fixture mount"
     },
     "kinesis": {
       "group": "aws",

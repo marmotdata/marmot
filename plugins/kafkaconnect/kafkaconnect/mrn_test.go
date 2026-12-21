@@ -138,3 +138,79 @@ func TestEveryEdge_PointsAtAnAssetFromThisRunOrAnotherPluginsIdentity(t *testing
 		assert.Contains(t, created, edge.Target)
 	}
 }
+
+// TestLineage_LandsOnTheNativePluginsMRNs runs each connector class's resolver on a config naming an object the native plugin's end-to-end fixture catalogues, and checks the edge lands on the MRN that plugin gives it, so lineage reaches the asset instead of a stub. Each want is copied from test/e2e/plugins/<name>/expected.json with ${ZONE} as z.
+func TestLineage_LandsOnTheNativePluginsMRNs(t *testing.T) {
+	cases := []struct {
+		name, class string
+		sink        bool
+		cfg         connectorConfig
+		topic       string
+		want        string
+	}{
+		// test/e2e/plugins/postgresql/expected.json
+		{"debezium postgres", "io.debezium.connector.postgresql.PostgresConnector", false,
+			connectorConfig{"database.hostname": "pg", "database.dbname": "pgshop", "topic.prefix": "cdc", "table.include.list": "sales.customers"}, "", "mrn://asset/table/postgresql@z/pgshop.sales.customers"},
+		{"jdbc source postgres", "io.confluent.connect.jdbc.JdbcSourceConnector", false,
+			connectorConfig{"connection.url": "jdbc:postgresql://pg:5432/pgshop", "table.whitelist": "inventory.products"}, "", "mrn://asset/table/postgresql@z/pgshop.inventory.products"},
+		// test/e2e/plugins/mysql/expected.json
+		{"debezium mysql", "io.debezium.connector.mysql.MySqlConnector", false,
+			connectorConfig{"database.hostname": "mysql", "topic.prefix": "cdc", "table.include.list": "shop.orders"}, "", "mrn://asset/table/mysql@z/shop.orders"},
+		{"jdbc sink mysql", "io.confluent.connect.jdbc.JdbcSinkConnector", true,
+			connectorConfig{"connection.url": "jdbc:mysql://mysql:3306/shop"}, "customers", "mrn://asset/table/mysql@z/shop.customers"},
+		// test/e2e/plugins/mariadb/expected.json
+		{"jdbc sink mariadb", "io.confluent.connect.jdbc.JdbcSinkConnector", true,
+			connectorConfig{"connection.url": "jdbc:mariadb://mariadb:3306/shop"}, "order_items", "mrn://asset/table/mariadb@z/shop.order_items"},
+		// test/e2e/plugins/mssql/expected.json
+		{"debezium sql server", "io.debezium.connector.sqlserver.SqlServerConnector", false,
+			connectorConfig{"database.hostname": "mssql", "database.names": "shop", "topic.prefix": "cdc", "table.include.list": "sales.orders"}, "", "mrn://asset/table/sql-server@z/shop.sales.orders"},
+		{"jdbc sink sql server", "io.confluent.connect.jdbc.JdbcSinkConnector", true,
+			connectorConfig{"connection.url": "jdbc:sqlserver://mssql:1433;databaseName=shop"}, "customers", "mrn://asset/table/sql-server@z/shop.dbo.customers"},
+		// test/e2e/plugins/oracle/expected.json
+		{"debezium oracle", "io.debezium.connector.oracle.OracleConnector", false,
+			connectorConfig{"database.hostname": "oracle", "database.dbname": "FREE", "database.pdb.name": "FREEPDB1", "topic.prefix": "cdc", "table.include.list": "SHOP.ORDERS"}, "", "mrn://asset/table/oracle@z/freepdb1.shop.orders"},
+		// test/e2e/plugins/mongodb/expected.json
+		{"debezium mongodb", "io.debezium.connector.mongodb.MongoDbConnector", false,
+			connectorConfig{"mongodb.connection.string": "mongodb://mongo:27017", "topic.prefix": "cdc", "collection.include.list": "shop.customers"}, "", "mrn://asset/collection/mongodb@z/shop.customers"},
+		{"mongodb sink", "com.mongodb.kafka.connect.MongoSinkConnector", true,
+			connectorConfig{"connection.uri": "mongodb://mongo:27017", "database": "inventory", "collection": "stock"}, "stock", "mrn://asset/collection/mongodb@z/inventory.stock"},
+		// test/e2e/plugins/redshift/expected.json
+		{"jdbc source redshift", "io.confluent.connect.jdbc.JdbcSourceConnector", false,
+			connectorConfig{"connection.url": "jdbc:redshift://cluster:5439/analytics", "table.whitelist": "orders"}, "", "mrn://asset/table/redshift@z/analytics.public.orders"},
+		// test/e2e/plugins/s3/expected.json
+		{"s3 sink", "io.confluent.connect.s3.S3SinkConnector", true,
+			connectorConfig{"s3.bucket.name": "e2e-landing"}, "orders", "mrn://asset/bucket/s3@z/e2e-landing"},
+		// test/e2e/plugins/gcs/expected.json
+		{"gcs sink", "io.confluent.connect.gcs.GcsSinkConnector", true,
+			connectorConfig{"gcs.bucket.name": "e2e-raw"}, "orders", "mrn://asset/bucket/gcs@z/e2e-raw"},
+		// test/e2e/plugins/azureblob/expected.json
+		{"azure blob sink", "io.confluent.connect.azure.blob.AzureBlobStorageSinkConnector", true,
+			connectorConfig{"azblob.container.name": "landing"}, "orders", "mrn://asset/container/azureblob@z/landing"},
+		// test/e2e/plugins/snowflake/expected.json
+		{"snowflake sink", "com.snowflake.kafka.connector.SnowflakeSinkConnector", true,
+			connectorConfig{"snowflake.database.name": "ANALYTICS", "snowflake.schema.name": "RAW", "snowflake.topic2table.map": "orders-v1:ORDERS"}, "orders-v1", "mrn://asset/table/snowflake@z/analytics.raw.orders"},
+		// test/e2e/plugins/bigquery/expected.json
+		{"bigquery sink", "com.wepay.kafka.connect.bigquery.BigQuerySinkConnector", true,
+			connectorConfig{"project": "e2e-project", "defaultDataset": "sales"}, "orders", "mrn://asset/table/bigquery@z/e2e-project.sales.orders"},
+		// test/e2e/plugins/elasticsearch/expected.json
+		{"elasticsearch sink", "io.confluent.connect.elasticsearch.ElasticsearchSinkConnector", true,
+			connectorConfig{"connection.url": "http://es:9200"}, "products", "mrn://asset/table/elasticsearch@z/products"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := mustResolve(t, tc.class)
+			var got []dataset
+			if tc.sink {
+				got = r.targets(tc.cfg, []string{tc.topic})
+			} else {
+				got = r.sources(tc.cfg)
+			}
+			require.Len(t, got, 1)
+			ds := got[0]
+			assert.Equal(t, tc.want, mrn.Asset(ds.Type, ds.Provider, ds.Path...).WithZone("z").String())
+			// With the zone mapped in connector_map the plugin builds the same MRN itself.
+			d := testDiscovery("", "", map[string]map[string]string{"c": {ds.Provider: "z"}})
+			assert.Equal(t, tc.want, d.datasetMRN("c", ds))
+		})
+	}
+}

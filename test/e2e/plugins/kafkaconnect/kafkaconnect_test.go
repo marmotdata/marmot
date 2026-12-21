@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package kafkaconnect tests the kafkaconnect plugin: it starts a Kafka broker and a Connect worker, creates the connectors in fixture/connectors, runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that deleting a connector removes its pipeline, its task and the topic's record of it.
+// Package kafkaconnect tests the kafkaconnect plugin: it starts a Kafka broker and a Connect worker, creates the connectors in fixture/connectors, runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that deleting a connector removes its pipeline, its task and the topic's record of it. Last it runs the tools and the task_failed trigger against the worker (tools_test.go).
 package kafkaconnect
 
 import (
@@ -199,4 +199,10 @@ func TestKafkaConnect(t *testing.T) {
 		t.Errorf("run after deleting a connector deleted %d assets, want 2", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, after, sinkPipeline, sinkTask)
+	if t.Failed() {
+		return
+	}
+
+	// Tools and the task_failed trigger, over the plugin protocol (tools_test.go).
+	testTools(t, base)
 }

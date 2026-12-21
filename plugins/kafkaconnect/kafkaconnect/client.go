@@ -103,7 +103,7 @@ func newClient(host, username, password string, verifySSL bool) *client {
 	transport := http.DefaultTransport
 	if !verifySSL {
 		insecure := http.DefaultTransport.(*http.Transport).Clone()
-		insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // G402: the user turned verify_ssl off
 		transport = insecure
 	}
 
@@ -137,6 +137,12 @@ func (e *apiError) Error() string {
 // do performs one request against a path below the base URL and decodes
 // the JSON response into out when out is not nil.
 func (c *client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	_, err := c.call(ctx, method, path, query, body, out)
+	return err
+}
+
+// call is do that also returns the status code of a successful response, for the endpoints whose 2xx code says what happened.
+func (c *client) call(ctx context.Context, method, path string, query url.Values, body, out any) (int, error) {
 	endpoint := c.baseURL + path
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
@@ -146,14 +152,14 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("encoding request for %s: %w", path, err)
+			return 0, fmt.Errorf("encoding request for %s: %w", path, err)
 		}
 		reader = bytes.NewReader(encoded)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return fmt.Errorf("building request for %s: %w", path, err)
+		return 0, fmt.Errorf("building request for %s: %w", path, err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -163,22 +169,22 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("requesting %s: %w", path, err)
+		return 0, fmt.Errorf("requesting %s: %w", path, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &apiError{Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+		return resp.StatusCode, &apiError{Path: path, Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
 	}
 
-	if out == nil {
-		return nil
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return resp.StatusCode, nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decoding %s: %w", path, err)
+		return resp.StatusCode, fmt.Errorf("decoding %s: %w", path, err)
 	}
-	return nil
+	return resp.StatusCode, nil
 }
 
 func (c *client) serverInfo(ctx context.Context) (*serverInfo, error) {

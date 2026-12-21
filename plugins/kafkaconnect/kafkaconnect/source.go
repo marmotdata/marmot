@@ -37,6 +37,8 @@ type Config struct {
 
 	BootstrapServers string                       `json:"bootstrap_servers,omitempty" group:"Discovery" description:"Bootstrap servers of the Kafka cluster behind this Connect cluster, for example broker:9092. Lets Marmot match the topics to the right Kafka zone"`
 	ConnectorMap     map[string]map[string]string `json:"connector_map,omitempty" group:"Advanced" description:"Marmot zone of the systems a connector reads or writes, as connector name to provider to zone, for example orders-sink: {PostgreSQL: prod-eu}. Takes precedence over the address in the connector's config"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which connectors tools may pause, resume and restart. Tools run only in a runner that allows them, and reads need no entry" hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -103,6 +105,10 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 
 	if config.Password != "" && config.Username == "" {
 		return nil, fmt.Errorf("username is required when password is set")
+	}
+
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
 	}
 
 	s.config = config

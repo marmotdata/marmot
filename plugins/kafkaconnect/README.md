@@ -7,6 +7,12 @@ Topics get the identity the Kafka plugin gives them, so a topic both plugins see
 
 A connector's topics come from the worker's active topics endpoint (KIP-558, Kafka 2.5 and later) when it has records for the connector, otherwise from the config, with RegexRouter transforms applied.
 
+## Required permissions
+
+Discovery reads the worker's root, connector, status, topic and connector plugin endpoints. On Confluent Platform with RBAC, `DeveloperRead` on the connectors covers them.
+
+Tools that pause, resume or restart a connector act only on the connectors listed under `tools.connectors`, by name or glob pattern such as `orders-*`, which is empty unless you set it. Reading a connector's status needs no entry. For the write tools the REST user must also be allowed to pause, resume and restart those connectors; on Confluent Platform that is the `Operator` role. Restarting only a connector's failed tasks needs Kafka 3.0 or later on the worker; an older worker restarts the connector instance alone, and the tool says so.
+
 ## Zones
 
 Set `zone` when you catalogue more than one Connect cluster. Each reference to another system carries the host and port from the connector config (`connection.url`, `database.hostname` and `database.port`, `connection.uri`, or `bootstrap.servers` for topics) as a hint, and Marmot picks the zone that owns that address. When the address is not enough, name the zone in `connector_map`.

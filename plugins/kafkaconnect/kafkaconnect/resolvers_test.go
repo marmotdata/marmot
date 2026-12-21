@@ -409,6 +409,51 @@ func TestSnowflakeSink_NoDatabaseMeansNoTargets(t *testing.T) {
 	assert.Empty(t, r.targets(connectorConfig{"snowflake.schema.name": "RAW"}, []string{"orders"}))
 }
 
+// The Snowflake connector's Utils.generateValidName: a topic that is not a valid unquoted identifier has its other characters replaced by underscores and "_" plus the absolute value of Java's String.hashCode appended. The hash codes are Java's, worked out from the String.hashCode definition.
+func TestSnowflakeSink_ATopicThatIsNoIdentifierGetsTheConnectorsGeneratedName(t *testing.T) {
+	r := mustResolve(t, "SnowflakeSinkConnector")
+	cfg := connectorConfig{"snowflake.database.name": "SHOP", "snowflake.schema.name": "RAW"}
+
+	assert.Equal(t, []dataset{
+		table("Snowflake", "SHOP", "RAW", "orders_v1_390712796"),
+		table("Snowflake", "SHOP", "RAW", "_lives_1734846574"),
+		table("Snowflake", "SHOP", "RAW", "e2e_orders_1652936890"),
+		table("Snowflake", "SHOP", "RAW", "order$s_2"),
+	}, r.targets(cfg, []string{"orders.v1", "9lives", "e2e-orders", "order$s_2"}))
+}
+
+func TestSnowflakeSink_ATopicMatchingAMapPatternUsesItsTable(t *testing.T) {
+	r := mustResolve(t, "SnowflakeSinkConnector")
+	cfg := connectorConfig{"snowflake.database.name": "SHOP", "snowflake.schema.name": "RAW", "snowflake.topic2table.map": "orders-eu:EU_ORDERS,orders-.*:ORDERS"}
+
+	assert.Equal(t, []dataset{table("Snowflake", "SHOP", "RAW", "EU_ORDERS"), table("Snowflake", "SHOP", "RAW", "ORDERS"), table("Snowflake", "SHOP", "RAW", "xorders_us_1797469454")},
+		r.targets(cfg, []string{"orders-eu", "orders-us", "xorders-us"}))
+}
+
+func TestJavaHashCode_MatchesJava(t *testing.T) {
+	// "hello".hashCode() is 99162322 in every JVM.
+	assert.Equal(t, int32(99162322), javaHashCode("hello"))
+	assert.Equal(t, int32(0), javaHashCode(""))
+}
+
+func TestConfluentCloudSinks_ResolveLikeTheSelfHostedOnes(t *testing.T) {
+	cases := []struct {
+		class string
+		cfg   connectorConfig
+		want  dataset
+	}{
+		{"S3_SINK", connectorConfig{"s3.bucket.name": "landing"}, dataset{Type: "Bucket", Provider: "S3", Path: []string{"landing"}}},
+		{"GcsSink", connectorConfig{"gcs.bucket.name": "raw"}, dataset{Type: "Bucket", Provider: "GCS", Path: []string{"raw"}}},
+		{"AzureBlobSink", connectorConfig{"azblob.container.name": "landing"}, dataset{Type: "Container", Provider: "AzureBlob", Path: []string{"landing"}}},
+		{"SnowflakeSink", connectorConfig{"snowflake.database.name": "SHOP", "snowflake.schema.name": "RAW"}, table("Snowflake", "SHOP", "RAW", "orders")},
+		{"ElasticsearchSink", connectorConfig{"connection.url": "https://es.internal:9243"}, tableAt("Elasticsearch", "es.internal:9243", "orders")},
+	}
+	for _, tc := range cases {
+		r := mustResolve(t, tc.class)
+		assert.Equal(t, []dataset{tc.want}, r.targets(tc.cfg, []string{"orders"}), tc.class)
+	}
+}
+
 // BigQuery sink
 
 func TestBigQuerySink_DefaultsTheTableToTheTopic(t *testing.T) {
