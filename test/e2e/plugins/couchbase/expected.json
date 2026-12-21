@@ -1,10 +1,10 @@
 {
   "plugin": "couchbase",
   "trace": [
-    "volatile_metadata kinds from the plugin source: data_used_bytes integer (couchbase/source.go:341 BasicStats.DataUsed int64); disk_used_bytes integer (couchbase/source.go:340 BasicStats.DiskUsed int64); mem_used_bytes integer (couchbase/source.go:342 BasicStats.MemUsed int64)",
+    "source.go bucketStatistics: the bucket's item count and disk, data and memory used bytes drift between runs, so they are sent as statistics (asset.row_count, asset.size_bytes, asset.disk_used_bytes, asset.mem_used_bytes) and are not metadata (plugins/AGENTS.md: report drifting numbers as statistics); moved after a CI run over an unchanged fixture updated the bucket",
     "plugins/couchbase/couchbase/source.go Validate: pluginsdk.ApplyDefaults, so include_columns, include_indexes and include_statistics are true and the _system scope is skipped",
-    "source.go bucketAsset: Bucket per bucket, description 'Couchbase bucket <name>', metadata bucket_type couchbase, ram_quota_mb, replicas, flush_enabled, scope_count and collection_count (without _system), storage_backend couchstore and eviction_policy valueOnly (Community defaults), durability_min_level none, cluster_version from /pools implementationVersion (8.0.2-5503-community for the pinned image's VERSION.txt 8.0.2-5503), conflict_resolution seqno, item_count (the test waits until it settles at 5), disk/data/mem used bytes (volatile)",
-    "source.go collectionAsset: Collection per collection, description 'Couchbase collection <bucket>.<scope>.<collection>', metadata bucket, scope, collection, max_ttl when set (none here: Community refuses a collection max TTL), history from the collection manifest (false for the collections the fixture creates; the built-in _default collection's manifest entry has no history field, corrected after the first run, see the streaming-nosql log), index_count, primary_index, indexes sorted, document_count from SELECT RAW COUNT(*)",
+    "source.go bucketAsset: Bucket per bucket, description 'Couchbase bucket <name>', metadata bucket_type couchbase, ram_quota_mb, replicas, flush_enabled, scope_count and collection_count (without _system), storage_backend couchstore and eviction_policy valueOnly (Community defaults), durability_min_level none, cluster_version from /pools implementationVersion (8.0.2-5503-community for the pinned image's VERSION.txt 8.0.2-5503), conflict_resolution seqno",
+    "source.go collectionAsset: Collection per collection, description 'Couchbase collection <bucket>.<scope>.<collection>', metadata bucket, scope, collection, max_ttl when set (none here: Community refuses a collection max TTL), history from the collection manifest (false for the collections the fixture creates; the built-in _default collection's manifest entry has no history field, corrected after the first run, see the streaming-nosql log), index_count, primary_index, indexes sorted; the SELECT RAW COUNT(*) document count is the asset.row_count statistic, not metadata, because it changes with every write",
     "source.go inferColumns + schema.go columnsFromDocuments/buildColumns: sampled with SELECT ... LIMIT 100 (a sequential scan where there is no index), one column per top-level field and per first-level nested field, sorted by name, data_type the JSON types joined with '|', is_nullable when a field is missing from some documents, occurrence rounded to two places; an empty collection gets no columns",
     "source.go Discover: CONTAINS from the bucket to every collection",
     "sdk mrn: mrn://asset/bucket/couchbase@<zone>/<bucket> and mrn://asset/collection/couchbase@<zone>/<bucket>.<scope>.<collection>",
@@ -35,13 +35,7 @@
         "eviction_policy": "valueOnly",
         "durability_min_level": "none",
         "cluster_version": "8.0.2-5503-community",
-        "conflict_resolution": "seqno",
-        "item_count": 5
-      },
-      "volatile_metadata": {
-        "disk_used_bytes": "integer",
-        "data_used_bytes": "integer",
-        "mem_used_bytes": "integer"
+        "conflict_resolution": "seqno"
       }
     },
     {
@@ -58,8 +52,7 @@
         "scope": "_default",
         "collection": "_default",
         "index_count": 0,
-        "primary_index": false,
-        "document_count": 0
+        "primary_index": false
       }
     },
     {
@@ -77,8 +70,7 @@
         "collection": "customers",
         "history": false,
         "index_count": 0,
-        "primary_index": false,
-        "document_count": 2
+        "primary_index": false
       },
       "columns": [
         {
@@ -132,8 +124,7 @@
         "indexes": [
           "#primary",
           "idx_orders_status"
-        ],
-        "document_count": 3
+        ]
       },
       "columns": [
         {

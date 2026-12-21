@@ -15,25 +15,20 @@ type CouchbaseBucketFields struct {
 	FlushEnabled       bool   `json:"flush_enabled" metadata:"flush_enabled" description:"Whether the bucket can be flushed"`
 	ScopeCount         int    `json:"scope_count" metadata:"scope_count" description:"Number of discovered scopes"`
 	CollectionCount    int    `json:"collection_count" metadata:"collection_count" description:"Number of discovered collections"`
-	ItemCount          int64  `json:"item_count" metadata:"item_count" description:"Number of documents in the bucket"`
-	DiskUsedBytes      int64  `json:"disk_used_bytes" metadata:"disk_used_bytes" description:"Disk space used by the bucket in bytes"`
-	DataUsedBytes      int64  `json:"data_used_bytes" metadata:"data_used_bytes" description:"Size of the bucket's data in bytes"`
-	MemUsedBytes       int64  `json:"mem_used_bytes" metadata:"mem_used_bytes" description:"Memory used by the bucket in bytes"`
 	ClusterVersion     string `json:"cluster_version" metadata:"cluster_version" description:"Couchbase Server version"`
 }
 
 // CouchbaseCollectionFields describes the metadata fields the Couchbase
 // plugin emits for collection assets.
 type CouchbaseCollectionFields struct {
-	Bucket        string   `json:"bucket" metadata:"bucket" description:"Bucket name"`
-	Scope         string   `json:"scope" metadata:"scope" description:"Scope name"`
-	Collection    string   `json:"collection" metadata:"collection" description:"Collection name"`
-	MaxTTL        int64    `json:"max_ttl" metadata:"max_ttl" description:"Maximum document expiry in seconds, when set"`
-	History       bool     `json:"history" metadata:"history" description:"Whether change history retention is enabled"`
-	IndexCount    int      `json:"index_count" metadata:"index_count" description:"Number of query indexes on the collection"`
-	Indexes       []string `json:"indexes" metadata:"indexes" description:"Query index names"`
-	PrimaryIndex  bool     `json:"primary_index" metadata:"primary_index" description:"Whether the collection has a primary index"`
-	DocumentCount int64    `json:"document_count" metadata:"document_count" description:"Number of documents in the collection"`
+	Bucket       string   `json:"bucket" metadata:"bucket" description:"Bucket name"`
+	Scope        string   `json:"scope" metadata:"scope" description:"Scope name"`
+	Collection   string   `json:"collection" metadata:"collection" description:"Collection name"`
+	MaxTTL       int64    `json:"max_ttl" metadata:"max_ttl" description:"Maximum document expiry in seconds, when set"`
+	History      bool     `json:"history" metadata:"history" description:"Whether change history retention is enabled"`
+	IndexCount   int      `json:"index_count" metadata:"index_count" description:"Number of query indexes on the collection"`
+	Indexes      []string `json:"indexes" metadata:"indexes" description:"Query index names"`
+	PrimaryIndex bool     `json:"primary_index" metadata:"primary_index" description:"Whether the collection has a primary index"`
 }
 
 // CouchbaseColumnFields describes the per-field entries embedded in a

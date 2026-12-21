@@ -154,15 +154,21 @@ func TestE2E_DiscoverBucketAsset(t *testing.T) {
 	// _default and sales; _system is skipped by default.
 	assert.EqualValues(t, 2, bucket.Metadata["scope_count"])
 	assert.EqualValues(t, 3, bucket.Metadata["collection_count"])
-	// 3 orders + 2 customers + 2 products.
-	assert.EqualValues(t, 7, bucket.Metadata["item_count"])
 	assert.Contains(t, bucket.Metadata["cluster_version"], "7.6")
-	assert.NotZero(t, bucket.Metadata["data_used_bytes"])
-	assert.NotZero(t, bucket.Metadata["mem_used_bytes"])
+	// Item count and sizes change between runs, so they are statistics, not metadata.
+	for _, key := range []string{"item_count", "disk_used_bytes", "data_used_bytes", "mem_used_bytes"} {
+		assert.NotContains(t, bucket.Metadata, key)
+	}
 
-	size, ok := statistic(result, bucketMRN, "asset.size_bytes")
-	assert.True(t, ok, "expected asset.size_bytes for the bucket")
-	assert.Greater(t, size, 0.0)
+	// 3 orders + 2 customers + 2 products.
+	items, ok := statistic(result, bucketMRN, "asset.row_count")
+	assert.True(t, ok, "expected asset.row_count for the bucket")
+	assert.Equal(t, 7.0, items)
+	for _, metric := range []string{"asset.size_bytes", "asset.disk_used_bytes", "asset.mem_used_bytes"} {
+		value, ok := statistic(result, bucketMRN, metric)
+		assert.True(t, ok, "expected %s for the bucket", metric)
+		assert.Greater(t, value, 0.0, metric)
+	}
 }
 
 func TestE2E_DiscoverSkipsSystemScope(t *testing.T) {
@@ -187,7 +193,7 @@ func TestE2E_DiscoverCollectionWithPrimaryIndex(t *testing.T) {
 	assert.EqualValues(t, 1, orders.Metadata["index_count"])
 	assert.Equal(t, true, orders.Metadata["primary_index"])
 	assert.Equal(t, []interface{}{"orders_primary"}, orders.Metadata["indexes"])
-	assert.EqualValues(t, 3, orders.Metadata["document_count"])
+	assert.NotContains(t, orders.Metadata, "document_count")
 
 	rows, ok := statistic(result, ordersMRN, "asset.row_count")
 	assert.True(t, ok, "expected asset.row_count for orders")

@@ -172,7 +172,7 @@ func TestCouchbase(t *testing.T) {
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.Repoint(c, p, func(config map[string]any) { config["connection_string"] = "couchbase://127.0.0.2" }))
 
-	// Removal: drop sales.customers; its asset and edge go, and the bucket counts one collection and two items fewer.
+	// Removal: drop sales.customers; its asset and edge go, and the bucket counts one collection fewer.
 	apply(t, "fixture/remove.n1ql")
 	settle(t, items-2)
 	gone := "mrn://asset/collection/couchbase@" + zone + "/shop.sales.customers"
@@ -184,7 +184,7 @@ func TestCouchbase(t *testing.T) {
 			for k, v := range after.Assets[i].Metadata {
 				md[k] = v
 			}
-			md["collection_count"], md["item_count"] = 2, items-2
+			md["collection_count"] = 2
 			after.Assets[i].Metadata = md
 		}
 	}

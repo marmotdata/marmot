@@ -195,3 +195,31 @@ func TestTabulate_NoDocuments(t *testing.T) {
 	assert.Empty(t, columns)
 	assert.Empty(t, rows)
 }
+
+func TestBucketAsset_KeepsDriftingNumbersOutOfMetadata(t *testing.T) {
+	s := &Source{config: &Config{}}
+	details := &bucketDetails{ConflictResolutionType: "seqno"}
+	details.BasicStats.ItemCount = 5
+	details.BasicStats.DiskUsed = 400
+	details.BasicStats.DataUsed = 300
+	details.BasicStats.MemUsed = 200
+
+	asset := s.bucketAsset(gocb.BucketSettings{Name: "shop"}, details, nil, "")
+
+	assert.Equal(t, "seqno", asset.Metadata["conflict_resolution"])
+	for _, key := range []string{"item_count", "disk_used_bytes", "data_used_bytes", "mem_used_bytes"} {
+		assert.NotContains(t, asset.Metadata, key)
+	}
+
+	got := map[string]float64{}
+	for _, stat := range bucketStatistics(*asset.MRN, details) {
+		assert.Equal(t, *asset.MRN, stat.AssetMRN)
+		got[stat.MetricName] = stat.Value
+	}
+	assert.Equal(t, map[string]float64{
+		"asset.row_count":       5,
+		"asset.size_bytes":      300,
+		"asset.disk_used_bytes": 400,
+		"asset.mem_used_bytes":  200,
+	}, got)
+}

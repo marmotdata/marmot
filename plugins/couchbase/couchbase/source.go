@@ -183,11 +183,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		bucketAsset := s.bucketAsset(bucket, details, scopes, clusterVersion)
 		assets = append(assets, bucketAsset)
 		if details != nil {
-			statistics = append(statistics, pluginsdk.Statistic{
-				AssetMRN:   *bucketAsset.MRN,
-				MetricName: "asset.size_bytes",
-				Value:      float64(details.BasicStats.DataUsed),
-			})
+			statistics = append(statistics, bucketStatistics(*bucketAsset.MRN, details)...)
 		}
 
 		for _, scope := range scopes {
@@ -336,10 +332,6 @@ func (s *Source) bucketAsset(bucket gocb.BucketSettings, details *bucketDetails,
 		if details.ConflictResolutionType != "" {
 			metadata["conflict_resolution"] = details.ConflictResolutionType
 		}
-		metadata["item_count"] = details.BasicStats.ItemCount
-		metadata["disk_used_bytes"] = details.BasicStats.DiskUsed
-		metadata["data_used_bytes"] = details.BasicStats.DataUsed
-		metadata["mem_used_bytes"] = details.BasicStats.MemUsed
 	}
 
 	name := bucket.Name
@@ -360,6 +352,17 @@ func (s *Source) bucketAsset(bucket gocb.BucketSettings, details *bucketDetails,
 			Properties: metadata,
 			Priority:   1,
 		}},
+	}
+}
+
+// bucketStatistics reports the bucket's item count and sizes as statistics rather than metadata, because they change between runs and would make every run update the asset.
+func bucketStatistics(mrnValue string, details *bucketDetails) []pluginsdk.Statistic {
+	stats := details.BasicStats
+	return []pluginsdk.Statistic{
+		{AssetMRN: mrnValue, MetricName: "asset.row_count", Value: float64(stats.ItemCount)},
+		{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(stats.DataUsed)},
+		{AssetMRN: mrnValue, MetricName: "asset.disk_used_bytes", Value: float64(stats.DiskUsed)},
+		{AssetMRN: mrnValue, MetricName: "asset.mem_used_bytes", Value: float64(stats.MemUsed)},
 	}
 }
 
@@ -395,7 +398,6 @@ func (s *Source) collectionAsset(ctx context.Context, bucket, scope string, coll
 	if s.config.IncludeStatistics {
 		count, ok := s.documentCount(ctx, keyspace, scope, coll.Name, details, collectionsInBucket)
 		if ok {
-			metadata["document_count"] = count
 			statistics = append(statistics, pluginsdk.Statistic{
 				AssetMRN:   mrnValue,
 				MetricName: "asset.row_count",
