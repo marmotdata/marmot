@@ -262,20 +262,20 @@ importers:
         specifier: ^6.0.5
         version: 6.0.5(react@19.3.1)
       '@marmotdata/css':
-        specifier: ^0.1.16
-        version: 0.1.16
+        specifier: ^0.1.18
+        version: 0.1.18
       '@marmotdata/elements':
-        specifier: ^0.1.16
-        version: 0.1.16
+        specifier: ^0.1.18
+        version: 0.1.18
       '@marmotdata/icons':
-        specifier: ^0.1.16
-        version: 0.1.16
+        specifier: ^0.1.18
+        version: 0.1.18
       '@marmotdata/react':
-        specifier: ^0.1.16
-        version: 0.1.16(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^0.1.18
+        version: 0.1.18(@types/react@19.3.4)(react@19.3.1)
       '@marmotdata/tokens':
-        specifier: ^0.1.16
-        version: 0.1.16
+        specifier: ^0.1.18
+        version: 0.1.18
       '@mdx-js/react':
         specifier: ^3.1.1
         version: 3.1.1(@types/react@19.3.4)(react@19.3.1)
@@ -1835,22 +1835,22 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@marmotdata/css@0.1.16':
-    resolution: {integrity: sha512-tlj/z6dEW5iRZ3TQN+en0QqIrBC7fWN0RFj/eeeLMWJitXmNC9q6PNfPWI2YKekGxVU/wDCw1RT588oS88rP4g==}
+  '@marmotdata/css@0.1.18':
+    resolution: {integrity: sha512-deLChizX1q8IKaYOVxxxmUz5FHYop+mDa2GlqbKTKeqMK3hF9PNuv4yI4jady141v4kv3dp0FStboNk/eP9lvw==}
 
-  '@marmotdata/elements@0.1.16':
-    resolution: {integrity: sha512-KUuYrV5hcy6iYBSJw1NJJVwYsa+y0zRcrRXM5dAbFckRh50QbHkPVVjbaG+bxWvFUQ1/0W0OVJTXdvAPU/77jw==}
+  '@marmotdata/elements@0.1.18':
+    resolution: {integrity: sha512-/Nj073Io4KauIg1yaKWEU9dQKAt00V66PfOC9aZXrHHfy8nqAqWCbzYTZmLYsghlpks3jSLvH6JBMW0hx23JlQ==}
 
-  '@marmotdata/icons@0.1.16':
-    resolution: {integrity: sha512-yMS35L1PWo1HGopUAseUD3PMErmDFVf4jN/C2iV5610zPidou1vBkwABef0fy/SDasNIMMrS9ApKbP8yb5/hLQ==}
+  '@marmotdata/icons@0.1.18':
+    resolution: {integrity: sha512-ZN1eDGQpCKn0/4PlOEFO/efn3cZjdcc3UI+hjHY4yLWg5eHmYrVdkwNYLK6tDU5XCHz2QDJJnpuGjoMh8CYaQQ==}
 
-  '@marmotdata/react@0.1.16':
-    resolution: {integrity: sha512-Z4GfgVZ2QT0iD8zG5iAuwKK1ot2HpD2xbvTTuUp36/DwSvDMkLRWuljC2ZqNuhVDn99Rlsvfbqha4Vx0hh0H3w==}
+  '@marmotdata/react@0.1.18':
+    resolution: {integrity: sha512-j9VVHR3q3+MYvi55BQ4S4s173GHnfqV+fNx0NMdsUz7ToHbahdT2Pbh/Nipebdya5zxG/iSGiQnO5WtPUj5YXg==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
 
-  '@marmotdata/tokens@0.1.16':
-    resolution: {integrity: sha512-Cho+PgvQMAnLsL0FRzyd1Vg+rDcFa4NgDuzUM/msCCENnqxXclpusa+Z6nKPq7BTUHI2WYtyaYDYvN5uPn20hA==}
+  '@marmotdata/tokens@0.1.18':
+    resolution: {integrity: sha512-MqIhf5gQ8fVX3cK+s5Kk2/AYgaTAzlBHKwgnyknXI38jqVMuYOYctqfTk9zsTUGBlSF18VzUflIALVIUsVhkgA==}
 
   '@mdx-js/mdx@3.1.1':
     resolution: {integrity: sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ==}
@@ -8986,11 +8986,11 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@marmotdata/css@0.1.16':
+  '@marmotdata/css@0.1.18':
     dependencies:
-      '@marmotdata/tokens': 0.1.16
+      '@marmotdata/tokens': 0.1.18
 
-  '@marmotdata/elements@0.1.16':
+  '@marmotdata/elements@0.1.18':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.2
@@ -9005,8 +9005,8 @@ snapshots:
       '@floating-ui/dom': 1.8.0
       '@lezer/highlight': 1.2.5
       '@lit-labs/virtualizer': 2.1.1
-      '@marmotdata/icons': 0.1.16
-      '@marmotdata/tokens': 0.1.16
+      '@marmotdata/icons': 0.1.18
+      '@marmotdata/tokens': 0.1.18
       '@tanstack/virtual-core': 3.19.8
       codemirror: 6.0.2
       d3-array: 3.2.4
@@ -9018,20 +9018,20 @@ snapshots:
       lit: 3.3.3
       tslib: 2.9.1
 
-  '@marmotdata/icons@0.1.16':
+  '@marmotdata/icons@0.1.18':
     dependencies:
       lit: 3.3.3
       tslib: 2.9.1
 
-  '@marmotdata/react@0.1.16(@types/react@19.3.4)(react@19.3.1)':
+  '@marmotdata/react@0.1.18(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
       '@lit/react': 1.0.8(@types/react@19.3.4)
-      '@marmotdata/elements': 0.1.16
+      '@marmotdata/elements': 0.1.18
       react: 19.3.1
     transitivePeerDependencies:
       - '@types/react'
 
-  '@marmotdata/tokens@0.1.16': {}
+  '@marmotdata/tokens@0.1.18': {}
 
   '@mdx-js/mdx@3.1.1(supports-color@8.1.1)':
     dependencies:
