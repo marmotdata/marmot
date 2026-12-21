@@ -1563,6 +1563,18 @@
         "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
       ],
       "notes": "checked-in ODCS and ODPS files; the shared postgres image holds the warehouse the contracts describe, which the postgresql plugin catalogues first so the contracts merge onto its table assets"
+    },
+    "mattermost": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "mattermost",
+      "gate": true,
+      "mem_mb": 1280,
+      "images": [
+        "mattermost/mattermost-team-edition@sha256:a622768eb335d90f323f1be9358f62eaa642b0483daf25012bf9a9c1e0c7d956 # mattermost/mattermost-team-edition:12.2.1",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "real Mattermost Team Edition (0.5 GB image) on Postgres, about 250 MB resident; seeded with mmctl --local (no shell in the image); tools and the message_posted trigger run for real through fixture/toolcall"
     }
   },
   "suites": {

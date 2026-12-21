@@ -540,6 +540,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:graph-outline",
   },
   {
+    id: "mattermost",
+    name: "Mattermost",
+    description: "Discover a Mattermost server's teams and channels, and let tasks post messages and reports to them",
+    icon: "logos:mattermost-icon",
+  },
+  {
     id: "mediawiki",
     name: "MediaWiki",
     description: "Discover namespaces, categories and pages from a MediaWiki wiki, with page text as documentation",

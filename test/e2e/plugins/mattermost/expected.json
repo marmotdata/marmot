@@ -1,0 +1,207 @@
+{
+  "plugin": "mattermost",
+  "trace": [
+    "Written 2026-12-20 from fixture/seed.mmctl, mattermost_test.go seed and plugins/mattermost/mattermost before the first run (R-TEST-3).",
+    "source.go loadConfig: url is the stack's http://127.0.0.1:<port>, token the bot's access token, include_private true from the pipeline config; skip_archived defaults to true; no teams or channel filters",
+    "connect: GET /users/me is the bot; GET /config/client?format=old gives SiteURL http://mattermost.e2e.test:8065 (compose MM_SERVICESETTINGS_SITEURL), used for every link in place of the configured url",
+    "teams: GET /users/me/teams returns acme only (team users add acme ada marmot); team create gives type O, so open true; no description, so none on the asset; display name Acme Corp",
+    "channels: GET /users/me/teams/<acme>/channels?include_deleted=true lists only the bot's channels: town-square and off-topic (joined with the team, no creator, purpose or header), sales, leadership, old-launch and doomed (channel users add), and analytics (Ada adds the bot); secrets and lobby are absent because the bot is not in them",
+    "keep: leadership is type P and include_private is true, so kept with private true; old-launch is archived (delete_at > 0) and skip_archived drops it",
+    "channel metadata: channel_id, name, team acme, private, archived false, url = SiteURL/acme/channels/<name>, created_at from create_at (timestamp, volatile); purpose and header only when set, header put on one line (analytics' 'Ask about **dbt**\\nmodels' becomes 'Ask about **dbt** models'); purpose is also the description",
+    "created_by: channels mmctl --local creates have no creator_id, so only analytics, which Ada created through POST /channels, has one: POST /users/ids gives first Ada last Lovelace, displayName 'Ada Lovelace'; no member counts are recorded",
+    "MRNs: AssetMRN(Team, Mattermost, team id) and AssetMRN(Channel, Mattermost, team id, channel id), joined with '.', with the run's zone; Mattermost chooses the ids, which the test reads through the API and passes in",
+    "build: team CONTAINS each of the 6 channels; 7 assets and 6 edges, all between catalogued assets; no tags",
+    "Removal: mmctl channel delete acme:doomed --confirm deletes Doomed for good, the channel list no longer has it, and web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn with its edges",
+    "Break: mmctl channel archive acme:sales before the first run, so skip_archived drops Sales and the first run has 6 assets and 5 edges"
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 6
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "type": "Team",
+      "name": "Acme Corp",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "team_id": "${ACME}",
+        "name": "acme",
+        "open": true,
+        "url": "http://mattermost.e2e.test:8065/acme"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${ANALYTICS}",
+      "type": "Channel",
+      "name": "Analytics",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": "Warehouse questions",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${ANALYTICS}",
+        "name": "analytics",
+        "team": "acme",
+        "private": false,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/analytics",
+        "purpose": "Warehouse questions",
+        "header": "Ask about **dbt** models",
+        "created_by": "Ada Lovelace"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${DOOMED}",
+      "type": "Channel",
+      "name": "Doomed",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": "Deleted before the third run",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${DOOMED}",
+        "name": "doomed",
+        "team": "acme",
+        "private": false,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/doomed",
+        "purpose": "Deleted before the third run"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${LEADERSHIP}",
+      "type": "Channel",
+      "name": "Leadership",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": "Leadership team",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${LEADERSHIP}",
+        "name": "leadership",
+        "team": "acme",
+        "private": true,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/leadership",
+        "purpose": "Leadership team"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${OFF_TOPIC}",
+      "type": "Channel",
+      "name": "Off-Topic",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "channel_id": "${OFF_TOPIC}",
+        "name": "off-topic",
+        "team": "acme",
+        "private": false,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/off-topic"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${SALES}",
+      "type": "Channel",
+      "name": "Sales",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": "Daily sales numbers",
+      "tags": [],
+      "metadata": {
+        "channel_id": "${SALES}",
+        "name": "sales",
+        "team": "acme",
+        "private": false,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/sales",
+        "purpose": "Daily sales numbers",
+        "header": "Dashboards: https://bi.example.com/sales"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${TOWN_SQUARE}",
+      "type": "Channel",
+      "name": "Town Square",
+      "providers": [
+        "Mattermost"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "channel_id": "${TOWN_SQUARE}",
+        "name": "town-square",
+        "team": "acme",
+        "private": false,
+        "archived": false,
+        "url": "http://mattermost.e2e.test:8065/acme/channels/town-square"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${ANALYTICS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${DOOMED}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${LEADERSHIP}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${OFF_TOPIC}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${SALES}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/mattermost@${ZONE}/${ACME}",
+      "target": "mrn://asset/channel/mattermost@${ZONE}/${ACME}.${TOWN_SQUARE}",
+      "type": "CONTAINS"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# The Mattermost the mattermost plugin test seeds and discovers: the official Team Edition image on Postgres. Local mode is on so the test can bootstrap the admin, team, channels and bot with mmctl --local over the container's socket (fixture/seed.mmctl, one command per line; the image has no shell), with no sign-in. SiteURL is fixed, so the links Mattermost reports are the same whatever host port the run publishes. Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: mmuser
+      POSTGRES_PASSWORD: mmuser
+      POSTGRES_DB: mattermost
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mmuser -d mattermost"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  mattermost:
+    image: mattermost/mattermost-team-edition@sha256:a622768eb335d90f323f1be9358f62eaa642b0483daf25012bf9a9c1e0c7d956 # mattermost/mattermost-team-edition:12.2.1
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mmuser:mmuser@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: http://mattermost.e2e.test:8065
+      MM_SERVICESETTINGS_ENABLELOCALMODE: "true"
+      MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION: "true"
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
+      MM_SERVICESETTINGS_ENABLEAPICHANNELDELETION: "true"
+      MM_SERVICESETTINGS_ENABLEDEVELOPER: "false"
+      MM_PLUGINSETTINGS_ENABLE: "false"
+      MM_PLUGINSETTINGS_AUTOMATICPREPACKAGEDPLUGINS: "false"
+      MM_LOGSETTINGS_CONSOLELEVEL: WARN
+      MM_RATELIMITSETTINGS_ENABLE: "false"
+      MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::8065"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "/mattermost/bin/mmctl", "system", "status", "--local"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

@@ -1,0 +1,16 @@
+# Run by mattermost_test.go before the first pipeline run: each line is one `mmctl --local` command, split on spaces with "double quotes" grouping words. The image has no shell, so the test runs them one at a time with docker compose exec.
+user create --email ada@e2e.test --username ada --password Ada-pass-12345! --firstname Ada --lastname Lovelace --system-admin
+user create --email marmot@e2e.test --username marmot --password Marmot-pass-12345! --firstname Marmot
+team create --name acme --display-name "Acme Corp" --email ada@e2e.test
+team users add acme ada marmot
+channel create --team acme --name sales --display-name Sales --purpose "Daily sales numbers" --header "Dashboards: https://bi.example.com/sales"
+channel create --team acme --name leadership --display-name Leadership --private --purpose "Leadership team"
+channel create --team acme --name secrets --display-name Secrets --private --purpose "The bot is not in this one"
+channel create --team acme --name lobby --display-name Lobby --purpose "Public, but the bot is not in it"
+channel create --team acme --name old-launch --display-name "Old launch" --purpose "Launch retro"
+channel create --team acme --name doomed --display-name Doomed --purpose "Deleted before the third run"
+channel users add acme:sales marmot
+channel users add acme:leadership marmot
+channel users add acme:old-launch marmot
+channel users add acme:doomed marmot
+channel archive acme:old-launch
