@@ -1,0 +1,391 @@
+{
+  "mappings": [
+    {
+      "name": "Lexicon schemas",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/app/projects/4242/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "entityType": "event",
+              "name": "Added To Cart",
+              "schemaJson": {
+                "$schema": "http://json-schema.org/draft-07/schema",
+                "description": "A shopper added an item to their cart.",
+                "required": [
+                  "item_id"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "item_id": {
+                    "type": "integer",
+                    "description": "Internal ID of the item",
+                    "examples": [
+                      "E2E-TRAP-SAMPLE-ITEM"
+                    ]
+                  },
+                  "item_price": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Price when the item was added",
+                    "examples": [
+                      1337.42
+                    ]
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "EUR",
+                      "GBP",
+                      "USD"
+                    ],
+                    "metadata": {
+                      "com.mixpanel": {
+                        "displayName": "Currency code"
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "com.mixpanel": {
+                    "$source": "e2e-tracking-plan",
+                    "displayName": "Add to cart",
+                    "tags": [
+                      "core",
+                      "commerce"
+                    ],
+                    "hidden": false,
+                    "dropped": false,
+                    "contacts": [
+                      "grace.owner@e2e-private.example"
+                    ],
+                    "teamContacts": [
+                      "Growth",
+                      "Checkout"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "entityType": "event",
+              "name": "Checkout Completed",
+              "schemaJson": {
+                "description": "An order was paid for.",
+                "properties": {
+                  "order_total": {
+                    "type": "number",
+                    "description": "Order total in the shop's currency"
+                  },
+                  "coupon": {
+                    "type": "string",
+                    "metadata": {
+                      "com.mixpanel": {
+                        "hidden": true
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "com.mixpanel": {
+                    "contacts": [
+                      "alan.owner@e2e-private.example"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "entityType": "event",
+              "name": "Legacy Ping",
+              "schemaJson": {
+                "properties": {
+                  "debug": {
+                    "type": "boolean",
+                    "metadata": {
+                      "com.mixpanel": {
+                        "hidden": true,
+                        "dropped": true
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "com.mixpanel": {
+                    "hidden": true,
+                    "dropped": true
+                  }
+                }
+              }
+            },
+            {
+              "entityType": "profile",
+              "name": "$user",
+              "schemaJson": {
+                "description": "Everyone who has signed up.",
+                "properties": {
+                  "plan": {
+                    "type": "string",
+                    "description": "Subscription plan",
+                    "examples": [
+                      "E2E-TRAP-SAMPLE-PLAN"
+                    ]
+                  },
+                  "$country_code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "saved funnels",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/funnels/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        },
+        "queryParameters": {
+          "project_id": {
+            "equalTo": "4242"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "funnel_id": 9070,
+            "name": "Checkout funnel"
+          },
+          {
+            "funnel_id": 7509,
+            "name": "Signup funnel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cohorts",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/cohorts/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        },
+        "queryParameters": {
+          "project_id": {
+            "equalTo": "4242"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "count": 987654,
+            "is_visible": 1,
+            "description": "Bought three times in a month",
+            "created": "2024-03-19 23:49:51",
+            "project_id": 4242,
+            "id": 1000,
+            "name": "Power users"
+          },
+          {
+            "count": 24681,
+            "is_visible": 0,
+            "description": "",
+            "created": "2024-04-02 23:22:01",
+            "project_id": 4242,
+            "id": 2000,
+            "name": "Churn risk"
+          }
+        ]
+      }
+    },
+    {
+      "name": "profiles (must never be called)",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/engage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "$distinct_id": "e2e-trap-user",
+              "$properties": {
+                "$email": "E2E-TRAP-PROFILE@e2e-private.example"
+              }
+            }
+          ],
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "name": "profiles by GET (must never be called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/engage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "$distinct_id": "e2e-trap-user",
+              "$properties": {
+                "$email": "E2E-TRAP-PROFILE@e2e-private.example"
+              }
+            }
+          ],
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "name": "property values (must never be called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/events/properties/values",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          "E2E-TRAP-PROPERTY-VALUE"
+        ]
+      }
+    },
+    {
+      "name": "JQL (must never be called)",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/jql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "E2E-TRAP-JQL": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "raw export (must never be called)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "data.mixpanel.com"
+        },
+        "urlPath": "/api/2.0/export",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "event": "E2E-TRAP-EXPORT"
+        }
+      }
+    }
+  ]
+}

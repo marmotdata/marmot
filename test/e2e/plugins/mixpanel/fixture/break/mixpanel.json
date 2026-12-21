@@ -1,0 +1,41 @@
+{
+  "mappings": [
+    {
+      "name": "saved funnels with one renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/query/funnels/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        },
+        "queryParameters": {
+          "project_id": {
+            "equalTo": "4242"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "funnel_id": 9070,
+            "name": "Checkout funnel (renamed)"
+          },
+          {
+            "funnel_id": 7509,
+            "name": "Signup funnel"
+          }
+        ]
+      }
+    }
+  ]
+}

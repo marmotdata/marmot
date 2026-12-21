@@ -1,0 +1,288 @@
+{
+  "plugin": "mixpanel",
+  "trace": [
+    "plugins/mixpanel/mixpanel/client.go: regionHosts us -> https://mixpanel.com with no base-URL setting, so the test reaches the fake through the stack's HTTPS proxy; basic auth username:secret = e2e-marmot.mp-service-account:e2e-mixpanel-secret; Lexicon at GET /api/app/projects/{id}/schemas, saved funnels at GET /api/query/funnels/list?project_id=, cohorts at POST /api/query/cohorts/list?project_id=; workspace_id is not set so not sent",
+    "source.go loadConfig: project_id 4242, username, secret, project_name Web app, zone and tags [e2e] from the test; region absent -> us; include_events, include_profile_properties, include_reports, include_cohorts absent -> true",
+    "Discover: Project AssetMRN(Project, Mixpanel, 4242) named project_name Web app, metadata project_id 4242 (int64), region us; no workspace_id; no description; tags [e2e]",
+    "addSchemas: entries split by entityType; events sorted by name: Added To Cart, Checkout Completed, Legacy Ping; Event Type AssetMRN(Event Type, Mixpanel, 4242, name) -> 4242.added-to-cart etc. (lowercased, spaces to dashes); no collisions",
+    "event metadata: project_id, event_name, hidden and dropped from com.mixpanel (false when absent), display_name only when set (Add to cart), owners = teamContacts trimmed, deduplicated and sorted -> [Checkout, Growth]; contacts and $$source are never decoded; description = schemaJson.description, null when empty; tags = config tags [e2e] then Lexicon tags sorted -> [e2e, commerce, core]",
+    "propertyColumns: properties sorted by name; data_type from type (a list drops null and sets nullable); is_nullable = null in type or not in required (item_id is required -> false); description, display_name, hidden, dropped omitted when empty/false; allowed_values from enum (EUR, GBP, USD); examples never decoded",
+    "Checkout Completed: coupon hidden true, order_total description; no Lexicon metadata besides contacts -> hidden false, dropped false, no display_name, no owners. Legacy Ping: hidden and dropped true on event and on debug; no description -> null",
+    "profile: the single $$user entry -> Profile Properties AssetMRN(Profile Properties, Mixpanel, 4242), name Profile properties, description from the first profile schema, metadata project_id; columns $$country_code, plan (examples dropped)",
+    "addReports: funnels sorted by ID 7509, 9070; Report AssetMRN(Report, Mixpanel, 4242, id); metadata report_id, project_id, report_type funnel; no description",
+    "addCohorts: sorted by ID 1000, 2000; Cohort AssetMRN(Cohort, Mixpanel, 4242, id); metadata cohort_id, project_id, visible = is_visible == 1, created_at = created as sent; description empty -> null; count never decoded",
+    "lineage: link(projectMRN, asset, CONTAINS) for every event type, the profile properties, each report and each cohort: 8 edges; 9 assets",
+    "traps: contacts emails, examples values, cohort counts 987654 and 24681, and the engage, events/properties/values, jql and data.mixpanel.com export mappings must never appear or be called"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "type": "Project",
+      "name": "Web app",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 4242,
+        "region": "us"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event-type/mixpanel@${ZONE}/4242.added-to-cart",
+      "type": "Event Type",
+      "name": "Added To Cart",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": "A shopper added an item to their cart.",
+      "tags": [
+        "e2e",
+        "commerce",
+        "core"
+      ],
+      "metadata": {
+        "project_id": 4242,
+        "event_name": "Added To Cart",
+        "display_name": "Add to cart",
+        "hidden": false,
+        "dropped": false,
+        "owners": [
+          "Checkout",
+          "Growth"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "currency",
+          "data_type": "string",
+          "is_nullable": true,
+          "display_name": "Currency code",
+          "allowed_values": [
+            "EUR",
+            "GBP",
+            "USD"
+          ]
+        },
+        {
+          "column_name": "item_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "description": "Internal ID of the item"
+        },
+        {
+          "column_name": "item_price",
+          "data_type": "number",
+          "is_nullable": true,
+          "description": "Price when the item was added"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event-type/mixpanel@${ZONE}/4242.checkout-completed",
+      "type": "Event Type",
+      "name": "Checkout Completed",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": "An order was paid for.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 4242,
+        "event_name": "Checkout Completed",
+        "hidden": false,
+        "dropped": false
+      },
+      "columns": [
+        {
+          "column_name": "coupon",
+          "data_type": "string",
+          "is_nullable": true,
+          "hidden": true
+        },
+        {
+          "column_name": "order_total",
+          "data_type": "number",
+          "is_nullable": true,
+          "description": "Order total in the shop's currency"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event-type/mixpanel@${ZONE}/4242.legacy-ping",
+      "type": "Event Type",
+      "name": "Legacy Ping",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 4242,
+        "event_name": "Legacy Ping",
+        "hidden": true,
+        "dropped": true
+      },
+      "columns": [
+        {
+          "column_name": "debug",
+          "data_type": "boolean",
+          "is_nullable": true,
+          "hidden": true,
+          "dropped": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/profile-properties/mixpanel@${ZONE}/4242",
+      "type": "Profile Properties",
+      "name": "Profile properties",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": "Everyone who has signed up.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 4242
+      },
+      "columns": [
+        {
+          "column_name": "$$country_code",
+          "data_type": "string",
+          "is_nullable": true
+        },
+        {
+          "column_name": "plan",
+          "data_type": "string",
+          "is_nullable": true,
+          "description": "Subscription plan"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/report/mixpanel@${ZONE}/4242.7509",
+      "type": "Report",
+      "name": "Signup funnel",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": 7509,
+        "project_id": 4242,
+        "report_type": "funnel"
+      }
+    },
+    {
+      "mrn": "mrn://asset/report/mixpanel@${ZONE}/4242.9070",
+      "type": "Report",
+      "name": "Checkout funnel",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": 9070,
+        "project_id": 4242,
+        "report_type": "funnel"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/mixpanel@${ZONE}/4242.1000",
+      "type": "Cohort",
+      "name": "Power users",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": "Bought three times in a month",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": 1000,
+        "project_id": 4242,
+        "visible": true,
+        "created_at": "2024-03-19 23:49:51"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/mixpanel@${ZONE}/4242.2000",
+      "type": "Cohort",
+      "name": "Churn risk",
+      "providers": [
+        "Mixpanel"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": 2000,
+        "project_id": 4242,
+        "visible": false,
+        "created_at": "2024-04-02 23:22:01"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/event-type/mixpanel@${ZONE}/4242.added-to-cart",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/event-type/mixpanel@${ZONE}/4242.checkout-completed",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/event-type/mixpanel@${ZONE}/4242.legacy-ping",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/profile-properties/mixpanel@${ZONE}/4242",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/report/mixpanel@${ZONE}/4242.7509",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/report/mixpanel@${ZONE}/4242.9070",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/cohort/mixpanel@${ZONE}/4242.1000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/mixpanel@${ZONE}/4242",
+      "target": "mrn://asset/cohort/mixpanel@${ZONE}/4242.2000",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 8
+  }
+}

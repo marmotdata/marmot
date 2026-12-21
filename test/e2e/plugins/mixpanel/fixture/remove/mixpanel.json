@@ -1,0 +1,136 @@
+{
+  "mappings": [
+    {
+      "name": "Lexicon schemas without Checkout Completed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "mixpanel.com"
+        },
+        "urlPath": "/api/app/projects/4242/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLW1hcm1vdC5tcC1zZXJ2aWNlLWFjY291bnQ6ZTJlLW1peHBhbmVsLXNlY3JldA=="
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "entityType": "event",
+              "name": "Added To Cart",
+              "schemaJson": {
+                "$schema": "http://json-schema.org/draft-07/schema",
+                "description": "A shopper added an item to their cart.",
+                "required": [
+                  "item_id"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "item_id": {
+                    "type": "integer",
+                    "description": "Internal ID of the item",
+                    "examples": [
+                      "E2E-TRAP-SAMPLE-ITEM"
+                    ]
+                  },
+                  "item_price": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Price when the item was added",
+                    "examples": [
+                      1337.42
+                    ]
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "EUR",
+                      "GBP",
+                      "USD"
+                    ],
+                    "metadata": {
+                      "com.mixpanel": {
+                        "displayName": "Currency code"
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "com.mixpanel": {
+                    "$source": "e2e-tracking-plan",
+                    "displayName": "Add to cart",
+                    "tags": [
+                      "core",
+                      "commerce"
+                    ],
+                    "hidden": false,
+                    "dropped": false,
+                    "contacts": [
+                      "grace.owner@e2e-private.example"
+                    ],
+                    "teamContacts": [
+                      "Growth",
+                      "Checkout"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "entityType": "event",
+              "name": "Legacy Ping",
+              "schemaJson": {
+                "properties": {
+                  "debug": {
+                    "type": "boolean",
+                    "metadata": {
+                      "com.mixpanel": {
+                        "hidden": true,
+                        "dropped": true
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "com.mixpanel": {
+                    "hidden": true,
+                    "dropped": true
+                  }
+                }
+              }
+            },
+            {
+              "entityType": "profile",
+              "name": "$user",
+              "schemaJson": {
+                "description": "Everyone who has signed up.",
+                "properties": {
+                  "plan": {
+                    "type": "string",
+                    "description": "Subscription plan",
+                    "examples": [
+                      "E2E-TRAP-SAMPLE-PLAN"
+                    ]
+                  },
+                  "$country_code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

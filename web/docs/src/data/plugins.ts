@@ -632,6 +632,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Metabase",
   },
   {
+    id: "mixpanel",
+    name: "Mixpanel",
+    description: "Discover the event types and profile properties in a Mixpanel project's Lexicon as schemas, with its saved funnels and cohorts",
+    icon: "simple-icons:mixpanel",
+  },
+  {
     id: "mlflow",
     name: "MLflow",
     description: "Discover registered models, experiments and training datasets from MLflow tracking servers",
