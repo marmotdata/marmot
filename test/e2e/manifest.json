@@ -1587,6 +1587,18 @@
       "notes": "Box Platform API and content host fake from Box's OpenAPI description (box/box-openapi, Apache-2.0); fixed hosts, so the fake is the HTTPS proxy with a test CA; carries privacy traps the catalog must not hold",
       "proxy": true
     },
+    "dropbox": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Dropbox API v2 RPC and content host fake from Dropbox's API spec (dropbox/dropbox-api-spec, MIT); fixed hosts, so the fake is the HTTPS proxy with a test CA; checks the team space path root and carries privacy traps the catalog must not hold",
+      "proxy": true
+    },
     "mediawiki": {
       "group": "saas-files",
       "tier": "A",

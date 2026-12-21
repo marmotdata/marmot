@@ -283,6 +283,13 @@ export const plugins: Plugin[] = [
     icon: "mdi:database-search",
   },
   {
+    id: "dropbox",
+    name: "Dropbox",
+    description:
+      "Discover Dropbox folders, shared and team folders and documents, with Markdown, text and Paper documents as documentation",
+    icon: "logos:dropbox",
+  },
+  {
     id: "duckdb",
     name: "DuckDB",
     description: "Discover schemas, tables, views and foreign key relationships from DuckDB database files",

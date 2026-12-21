@@ -1,0 +1,106 @@
+{
+  "mappings": [
+    {
+      "name": "list Policies, page 1, with Legal renamed",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_folder",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/Policies",
+              "recursive": true,
+              "include_deleted": false,
+              "include_mounted_folders": true,
+              "include_non_downloadable_files": true,
+              "limit": 2000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              ".tag": "folder",
+              "name": "Policies",
+              "path_lower": "/policies",
+              "path_display": "/Policies",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAQ"
+            },
+            {
+              ".tag": "file",
+              "name": "guide.md",
+              "path_lower": "/policies/guide.md",
+              "path_display": "/Policies/guide.md",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAg",
+              "client_modified": "2026-03-01T09:00:05Z",
+              "server_modified": "2026-03-01T09:00:05Z",
+              "rev": "5f0000000001",
+              "size": 70,
+              "is_downloadable": true,
+              "content_hash": "1f0d000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              ".tag": "folder",
+              "name": "Legal Docs",
+              "path_lower": "/policies/legal",
+              "path_display": "/Policies/Legal",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAw",
+              "sharing_info": {
+                "read_only": false,
+                "shared_folder_id": "1001",
+                "traverse_only": false,
+                "no_access": false
+              }
+            },
+            {
+              ".tag": "file",
+              "name": "notes.txt",
+              "path_lower": "/policies/notes.txt",
+              "path_display": "/Policies/notes.txt",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABA",
+              "client_modified": "2026-03-02T10:00:00Z",
+              "server_modified": "2026-03-02T10:00:00Z",
+              "rev": "5f0000000002",
+              "size": 26,
+              "is_downloadable": true,
+              "content_hash": "2a1b000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              ".tag": "file",
+              "name": "ledger.csv",
+              "path_lower": "/policies/ledger.csv",
+              "path_display": "/Policies/ledger.csv",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABQ",
+              "client_modified": "2026-03-02T10:00:00Z",
+              "server_modified": "2026-03-02T10:00:00Z",
+              "rev": "5f0000000003",
+              "size": 2048,
+              "is_downloadable": true,
+              "content_hash": "3c2d000000000000000000000000000000000000000000000000000000000000"
+            }
+          ],
+          "cursor": "e2e-lf2",
+          "has_more": true
+        }
+      }
+    }
+  ]
+}

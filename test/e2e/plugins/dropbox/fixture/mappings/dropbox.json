@@ -1,0 +1,1145 @@
+{
+  "mappings": [
+    {
+      "name": "refresh token grant",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/oauth2/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=refresh_token"
+          },
+          {
+            "contains": "refresh_token=e2e-refresh-token"
+          },
+          {
+            "contains": "client_id=e2e-app-key"
+          },
+          {
+            "contains": "client_secret=e2e-app-secret"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "access_token": "e2e-dropbox-token",
+          "expires_in": 14400,
+          "token_type": "bearer"
+        }
+      }
+    },
+    {
+      "name": "current account with a team space",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/users/get_current_account",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalTo": "null"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "account_id": "dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc",
+          "name": {
+            "given_name": "Ana",
+            "surname": "Lopez",
+            "familiar_name": "Ana",
+            "display_name": "Ana Lopez",
+            "abbreviated_name": "AL"
+          },
+          "email": "ana.lopez@example.com",
+          "email_verified": true,
+          "disabled": false,
+          "locale": "en",
+          "referral_link": "https://db.tt/e2etrapref",
+          "is_paired": false,
+          "account_type": {
+            ".tag": "business"
+          },
+          "root_info": {
+            ".tag": "team",
+            "root_namespace_id": "7000",
+            "home_namespace_id": "7001",
+            "home_path": "/Ana Lopez"
+          },
+          "team": {
+            "id": "dbtid:AAe2etrapteam",
+            "name": "Acme"
+          },
+          "team_member_id": "dbmid:AAe2etrapmember"
+        }
+      }
+    },
+    {
+      "name": "shared folders, page 1",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_folders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "limit": 1000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              "access_type": {
+                ".tag": "owner"
+              },
+              "is_inside_team_folder": false,
+              "is_team_folder": false,
+              "owner_display_names": [
+                "Ana Lopez"
+              ],
+              "owner_team": {
+                "id": "dbtid:AAe2etrapteam",
+                "name": "Acme"
+              },
+              "path_lower": "/policies/legal",
+              "path_display": "/Policies/Legal",
+              "name": "Legal",
+              "policy": {
+                "acl_update_policy": {
+                  ".tag": "owner"
+                },
+                "shared_link_policy": {
+                  ".tag": "anyone"
+                }
+              },
+              "preview_url": "https://www.dropbox.com/scl/fo/e2etrappreview1",
+              "shared_folder_id": "1001",
+              "time_invited": "2026-01-20T00:00:00Z",
+              "access_inheritance": {
+                ".tag": "inherit"
+              },
+              "folder_id": "id:Pq3nV0aXkWAAAAAAAAAAAw"
+            }
+          ],
+          "cursor": "e2e-sf2"
+        }
+      }
+    },
+    {
+      "name": "shared folders, page 2",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_folders/continue",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "cursor": "e2e-sf2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              "access_type": {
+                ".tag": "editor"
+              },
+              "is_inside_team_folder": false,
+              "is_team_folder": true,
+              "owner_display_names": [
+                "Ben Ode"
+              ],
+              "path_lower": "/handbook",
+              "path_display": "/Handbook",
+              "name": "Handbook",
+              "policy": {},
+              "preview_url": "https://www.dropbox.com/scl/fo/e2etrappreview2",
+              "shared_folder_id": "1002",
+              "time_invited": "2026-02-01T00:00:00Z",
+              "folder_id": "id:Hb7tQ2cYmZAAAAAAAAAAAQ"
+            },
+            {
+              "access_type": {
+                ".tag": "viewer"
+              },
+              "is_inside_team_folder": false,
+              "is_team_folder": false,
+              "owner_display_names": [
+                "Cara Unmounted"
+              ],
+              "name": "Unmounted",
+              "policy": {},
+              "preview_url": "https://www.dropbox.com/scl/fo/e2etrappreview3",
+              "shared_folder_id": "1003",
+              "time_invited": "2026-02-01T00:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "shared links, page 1",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_shared_links",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {}
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "links": [
+            {
+              ".tag": "file",
+              "url": "https://www.dropbox.com/scl/fi/e2epublic0001/guide.md?dl=0",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAg",
+              "name": "guide.md",
+              "path_lower": "/policies/guide.md",
+              "link_permissions": {
+                "resolved_visibility": {
+                  ".tag": "public"
+                },
+                "can_revoke": true,
+                "visibility_policies": []
+              },
+              "team_member_info": {
+                "team_info": {
+                  "id": "dbtid:AAe2etrapteam",
+                  "name": "Acme"
+                },
+                "display_name": "Ana Lopez",
+                "member_id": "dbmid:AAe2etrapmember"
+              }
+            }
+          ],
+          "has_more": true,
+          "cursor": "e2e-sl2"
+        }
+      }
+    },
+    {
+      "name": "shared links, page 2",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_shared_links",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "cursor": "e2e-sl2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "links": [
+            {
+              ".tag": "file",
+              "url": "https://www.dropbox.com/scl/fi/e2eteamonly0001/notes.txt?dl=0",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABA",
+              "name": "notes.txt",
+              "path_lower": "/policies/notes.txt",
+              "link_permissions": {
+                "resolved_visibility": {
+                  ".tag": "team_only"
+                },
+                "can_revoke": true,
+                "visibility_policies": []
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "Policies folder",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/get_metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/Policies"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          ".tag": "folder",
+          "name": "Policies",
+          "path_lower": "/policies",
+          "path_display": "/Policies",
+          "id": "id:Pq3nV0aXkWAAAAAAAAAAAQ"
+        }
+      }
+    },
+    {
+      "name": "Legal folder",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/get_metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/policies/legal"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          ".tag": "folder",
+          "name": "Legal",
+          "path_lower": "/policies/legal",
+          "path_display": "/Policies/Legal",
+          "id": "id:Pq3nV0aXkWAAAAAAAAAAAw",
+          "sharing_info": {
+            "read_only": false,
+            "shared_folder_id": "1001",
+            "traverse_only": false,
+            "no_access": false
+          }
+        }
+      }
+    },
+    {
+      "name": "Handbook folder",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/get_metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/handbook"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          ".tag": "folder",
+          "name": "Handbook",
+          "path_lower": "/handbook",
+          "path_display": "/Handbook",
+          "id": "id:Hb7tQ2cYmZAAAAAAAAAAAQ",
+          "sharing_info": {
+            "read_only": false,
+            "shared_folder_id": "1002",
+            "traverse_only": false,
+            "no_access": false
+          }
+        }
+      }
+    },
+    {
+      "name": "list Policies, page 1",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_folder",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/Policies",
+              "recursive": true,
+              "include_deleted": false,
+              "include_mounted_folders": true,
+              "include_non_downloadable_files": true,
+              "limit": 2000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              ".tag": "folder",
+              "name": "Policies",
+              "path_lower": "/policies",
+              "path_display": "/Policies",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAQ"
+            },
+            {
+              ".tag": "file",
+              "name": "guide.md",
+              "path_lower": "/policies/guide.md",
+              "path_display": "/Policies/guide.md",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAg",
+              "client_modified": "2026-03-01T09:00:05Z",
+              "server_modified": "2026-03-01T09:00:05Z",
+              "rev": "5f0000000001",
+              "size": 70,
+              "is_downloadable": true,
+              "content_hash": "1f0d000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              ".tag": "folder",
+              "name": "Legal",
+              "path_lower": "/policies/legal",
+              "path_display": "/Policies/Legal",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAw",
+              "sharing_info": {
+                "read_only": false,
+                "shared_folder_id": "1001",
+                "traverse_only": false,
+                "no_access": false
+              }
+            },
+            {
+              ".tag": "file",
+              "name": "notes.txt",
+              "path_lower": "/policies/notes.txt",
+              "path_display": "/Policies/notes.txt",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABA",
+              "client_modified": "2026-03-02T10:00:00Z",
+              "server_modified": "2026-03-02T10:00:00Z",
+              "rev": "5f0000000002",
+              "size": 26,
+              "is_downloadable": true,
+              "content_hash": "2a1b000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              ".tag": "file",
+              "name": "ledger.csv",
+              "path_lower": "/policies/ledger.csv",
+              "path_display": "/Policies/ledger.csv",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABQ",
+              "client_modified": "2026-03-02T10:00:00Z",
+              "server_modified": "2026-03-02T10:00:00Z",
+              "rev": "5f0000000003",
+              "size": 2048,
+              "is_downloadable": true,
+              "content_hash": "3c2d000000000000000000000000000000000000000000000000000000000000"
+            }
+          ],
+          "cursor": "e2e-lf2",
+          "has_more": true
+        }
+      }
+    },
+    {
+      "name": "list Policies, page 2",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_folder/continue",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "cursor": "e2e-lf2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              ".tag": "file",
+              "name": "Terms.paper",
+              "path_lower": "/policies/legal/terms.paper",
+              "path_display": "/Policies/Legal/Terms.paper",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABg",
+              "client_modified": "2026-03-03T11:00:00Z",
+              "server_modified": "2026-03-03T11:00:00Z",
+              "rev": "5f0000000004",
+              "size": 900,
+              "is_downloadable": false,
+              "content_hash": "4d3e000000000000000000000000000000000000000000000000000000000000",
+              "export_info": {
+                "export_as": "html",
+                "export_options": [
+                  "html",
+                  "markdown",
+                  "plain_text"
+                ]
+              },
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1001",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            },
+            {
+              ".tag": "file",
+              "name": "contract.pdf",
+              "path_lower": "/policies/legal/contract.pdf",
+              "path_display": "/Policies/Legal/contract.pdf",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABw",
+              "client_modified": "2026-03-04T12:00:00Z",
+              "server_modified": "2026-03-04T12:00:00Z",
+              "rev": "5f0000000005",
+              "size": 40960,
+              "is_downloadable": true,
+              "content_hash": "5e4f000000000000000000000000000000000000000000000000000000000000",
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1001",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            },
+            {
+              ".tag": "file",
+              "name": "archive.md",
+              "path_lower": "/policies/legal/archive.md",
+              "path_display": "/Policies/Legal/archive.md",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAbA",
+              "client_modified": "2026-01-05T08:00:00Z",
+              "server_modified": "2026-01-05T08:00:00Z",
+              "rev": "5f0000000006",
+              "size": 40,
+              "is_downloadable": true,
+              "content_hash": "6f50000000000000000000000000000000000000000000000000000000000000",
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1001",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            },
+            {
+              ".tag": "deleted",
+              "name": "gone.md",
+              "path_lower": "/policies/gone.md",
+              "path_display": "/Policies/gone.md"
+            }
+          ],
+          "cursor": "e2e-lf3",
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "list Handbook",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_folder",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "/handbook",
+              "recursive": true,
+              "include_deleted": false,
+              "include_mounted_folders": true,
+              "include_non_downloadable_files": true,
+              "limit": 2000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              ".tag": "file",
+              "name": "welcome.md",
+              "path_lower": "/handbook/welcome.md",
+              "path_display": "/Handbook/welcome.md",
+              "id": "id:Hb7tQ2cYmZAAAAAAAAAAAg",
+              "client_modified": "2026-03-05T09:30:00Z",
+              "server_modified": "2026-03-05T09:30:00Z",
+              "rev": "5f0000000007",
+              "size": 32,
+              "is_downloadable": true,
+              "content_hash": "7a61000000000000000000000000000000000000000000000000000000000000",
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1002",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            }
+          ],
+          "cursor": "e2e-hb2",
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "Legal members, page 1",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_folder_members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "shared_folder_id": "1001",
+              "limit": 1000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "users": [
+            {
+              "access_type": {
+                ".tag": "owner"
+              },
+              "user": {
+                "account_id": "dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc",
+                "email": "ana.lopez@example.com",
+                "display_name": "Ana Lopez",
+                "same_team": true,
+                "team_member_id": "dbmid:AAe2etrapmember"
+              },
+              "permissions": [],
+              "is_inherited": false
+            }
+          ],
+          "groups": [
+            {
+              "access_type": {
+                ".tag": "editor"
+              },
+              "group": {
+                "group_name": "Legal Team",
+                "group_id": "g:e2etrapgroup",
+                "group_management_type": {
+                  ".tag": "company_managed"
+                },
+                "group_type": {
+                  ".tag": "team"
+                },
+                "is_member": true,
+                "is_owner": false,
+                "same_team": true,
+                "member_count": 4
+              },
+              "permissions": [],
+              "is_inherited": false
+            }
+          ],
+          "invitees": [
+            {
+              "access_type": {
+                ".tag": "viewer"
+              },
+              "invitee": {
+                ".tag": "email",
+                "email": "invitee.private@example.com"
+              },
+              "permissions": [],
+              "is_inherited": false
+            }
+          ],
+          "cursor": "e2e-m2"
+        }
+      }
+    },
+    {
+      "name": "Legal members, page 2",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_folder_members/continue",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "cursor": "e2e-m2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "users": [
+            {
+              "access_type": {
+                ".tag": "viewer"
+              },
+              "user": {
+                "account_id": "dbid:AAe2etrapother",
+                "email": "ben.ode@example.com",
+                "display_name": "Ben Ode",
+                "same_team": true
+              },
+              "permissions": [],
+              "is_inherited": false
+            }
+          ],
+          "groups": [],
+          "invitees": []
+        }
+      }
+    },
+    {
+      "name": "Handbook members",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/sharing/list_folder_members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "shared_folder_id": "1002",
+              "limit": 1000
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "users": [],
+          "groups": [
+            {
+              "access_type": {
+                ".tag": "viewer"
+              },
+              "group": {
+                "group_name": "Everyone at Acme",
+                "group_id": "g:e2etrapall",
+                "group_management_type": {
+                  ".tag": "company_managed"
+                },
+                "group_type": {
+                  ".tag": "team"
+                },
+                "is_member": true,
+                "is_owner": false,
+                "same_team": true
+              },
+              "permissions": [],
+              "is_inherited": false
+            }
+          ],
+          "invitees": []
+        }
+      }
+    },
+    {
+      "name": "revisions the plugin must never read",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_revisions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "path": "id:Pq3nV0aXkWAAAAAAAAAAAg"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "is_deleted": false,
+          "entries": [
+            {
+              ".tag": "file",
+              "name": "guide.md",
+              "path_lower": "/policies/guide.md",
+              "path_display": "/Policies/guide.md",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAAg",
+              "client_modified": "2025-01-01T00:00:00Z",
+              "server_modified": "2025-01-01T00:00:00Z",
+              "rev": "e2etraprevision01",
+              "size": 12,
+              "is_downloadable": true,
+              "content_hash": "9999999999999999999999999999999999999999999999999999999999999999",
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1",
+                "modified_by": "dbid:AAe2etraprevisionauthor"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "guide.md text",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "content.dropboxapi.com"
+        },
+        "urlPath": "/2/files/download",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          },
+          "Dropbox-API-Arg": {
+            "equalTo": "{\"path\":\"id:Pq3nV0aXkWAAAAAAAAAAAg\"}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        },
+        "body": "# Expense guide\n\nClaims over 500 need approval from a manager.\n"
+      }
+    },
+    {
+      "name": "notes.txt text",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "content.dropboxapi.com"
+        },
+        "urlPath": "/2/files/download",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          },
+          "Dropbox-API-Arg": {
+            "equalTo": "{\"path\":\"id:Pq3nV0aXkWAAAAAAAAAABA\"}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        },
+        "body": "Office notes for the team\n"
+      }
+    },
+    {
+      "name": "archive.md text",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "content.dropboxapi.com"
+        },
+        "urlPath": "/2/files/download",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          },
+          "Dropbox-API-Arg": {
+            "equalTo": "{\"path\":\"id:Pq3nV0aXkWAAAAAAAAAAbA\"}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        },
+        "body": "# Archive\n\nOld policies.\n"
+      }
+    },
+    {
+      "name": "welcome.md text",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "content.dropboxapi.com"
+        },
+        "urlPath": "/2/files/download",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          },
+          "Dropbox-API-Arg": {
+            "equalTo": "{\"path\":\"id:Hb7tQ2cYmZAAAAAAAAAAAg\"}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        },
+        "body": "# Welcome to Acme\n"
+      }
+    },
+    {
+      "name": "Terms.paper as Markdown",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "content.dropboxapi.com"
+        },
+        "urlPath": "/2/files/export",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          },
+          "Dropbox-API-Arg": {
+            "equalTo": "{\"export_format\":\"markdown\",\"path\":\"id:Pq3nV0aXkWAAAAAAAAAABg\"}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        },
+        "body": "# Terms\n\n- Payment within 30 days\n"
+      }
+    }
+  ]
+}

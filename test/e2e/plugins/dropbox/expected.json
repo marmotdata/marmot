@@ -1,0 +1,253 @@
+{
+  "plugin": "dropbox",
+  "trace": [
+    "Written 2026-12-21 from fixture/mappings/dropbox.json and plugins/dropbox/dropbox before the first run (R-TEST-3).",
+    "client.go: refresh_token grant POST https://api.dropboxapi.com/oauth2/token with grant_type, refresh_token, client_id and client_secret; RPC routes POST api.dropboxapi.com/2/<route> with a JSON body, content routes POST content.dropboxapi.com/2/<route> with Dropbox-API-Arg; neither host has a setting, so the test reaches the fake through the stack's HTTPS proxy",
+    "discovery.go run: team_space defaults true, so users/get_current_account (body null, no path root) reads root_info; .tag team with root 7000 != home 7001 sets Dropbox-API-Path-Root {\".tag\": \"root\", \"root\": \"7000\"} on every later request; only root_info is decoded",
+    "sharing/list_folders {limit 1000} then list_folders/continue e2e-sf2: Legal 1001 mounted at /policies/legal, Handbook 1002 at /handbook (team folder), Unmounted 1003 without a path is not a root; include_shared_folders defaults true, so roots are /Policies (configured) then /handbook and /policies/legal sorted",
+    "include_files defaults true, so sharing/list_shared_links {} then {cursor e2e-sl2}: guide.md's link is resolved_visibility public and on www.dropbox.com, so it becomes public_link; notes.txt's link is team_only and is dropped",
+    "walk /Policies: files/get_metadata {path /Policies} gives the root folder; files/list_folder recursive then continue e2e-lf2; the root entry is skipped, entries sorted parents first; ledger.csv is not in the default extensions md, txt, docx, pdf, paper; the deleted entry is skipped; Legal is a shared mount (sharing_info.shared_folder_id 1001)",
+    "walk /handbook: get_metadata gives Handbook (not seen yet), listing gives welcome.md; walk /policies/legal: get_metadata gives Legal, already seen, so it is not listed again",
+    "addFolder: folder_id, path (path_display), url https://www.dropbox.com/home/<path>; for a shared mount shared true, shared_folder_id, team_folder only when true, owners from owner_display_names sorted; include_members is set by the test, so sharing/list_folder_members (+ continue e2e-m2) gives members by display_name sorted and groups by group_name; email, account_id, team_member_id and invitees are never decoded",
+    "addFile: file_id, path, extension, modified (server_modified), content_hash, public_link when one is public, url https://www.dropbox.com/preview/<path>; size goes to the asset.size_bytes statistic; sharing_info.modified_by is never decoded",
+    "MRNs: AssetMRN(Folder|File, Dropbox, mrnName(id)) where mrnName hex-encodes the base64url bytes of the ID after id:, so archive.md (...AAbA) and notes.txt (...ABA) differ; with zone",
+    "include_text defaults true: guide.md, notes.txt, archive.md and welcome.md are downloaded (files/download with Range), Terms.paper is not downloadable and is exported with export_format markdown; contract.pdf has no text read: documentation on 5 assets",
+    "tags: pipeline tags [e2e]; 9 assets and 7 CONTAINS edges on the first run"
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 7
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000001",
+      "type": "Folder",
+      "name": "Policies",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "id:Pq3nV0aXkWAAAAAAAAAAAQ",
+        "path": "/Policies",
+        "url": "https://www.dropbox.com/home/Policies"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000003",
+      "type": "Folder",
+      "name": "Legal",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "id:Pq3nV0aXkWAAAAAAAAAAAw",
+        "path": "/Policies/Legal",
+        "shared": true,
+        "shared_folder_id": "1001",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "members": [
+          "Ana Lopez",
+          "Ben Ode"
+        ],
+        "groups": [
+          "Legal Team"
+        ],
+        "url": "https://www.dropbox.com/home/Policies/Legal"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/dropbox@${ZONE}/1dbeed43671899900000000000000001",
+      "type": "Folder",
+      "name": "Handbook",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "id:Hb7tQ2cYmZAAAAAAAAAAAQ",
+        "path": "/Handbook",
+        "shared": true,
+        "shared_folder_id": "1002",
+        "team_folder": true,
+        "owners": [
+          "Ben Ode"
+        ],
+        "groups": [
+          "Everyone at Acme"
+        ],
+        "url": "https://www.dropbox.com/home/Handbook"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000002",
+      "type": "File",
+      "name": "guide.md",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Pq3nV0aXkWAAAAAAAAAAAg",
+        "path": "/Policies/guide.md",
+        "extension": "md",
+        "modified": "2026-03-01T09:00:05Z",
+        "content_hash": "1f0d000000000000000000000000000000000000000000000000000000000000",
+        "public_link": "https://www.dropbox.com/scl/fi/e2epublic0001/guide.md?dl=0",
+        "url": "https://www.dropbox.com/preview/Policies/guide.md"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000004",
+      "type": "File",
+      "name": "notes.txt",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Pq3nV0aXkWAAAAAAAAAABA",
+        "path": "/Policies/notes.txt",
+        "extension": "txt",
+        "modified": "2026-03-02T10:00:00Z",
+        "content_hash": "2a1b000000000000000000000000000000000000000000000000000000000000",
+        "url": "https://www.dropbox.com/preview/Policies/notes.txt"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000006",
+      "type": "File",
+      "name": "Terms.paper",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Pq3nV0aXkWAAAAAAAAAABg",
+        "path": "/Policies/Legal/Terms.paper",
+        "extension": "paper",
+        "modified": "2026-03-03T11:00:00Z",
+        "content_hash": "4d3e000000000000000000000000000000000000000000000000000000000000",
+        "url": "https://www.dropbox.com/preview/Policies/Legal/Terms.paper"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000007",
+      "type": "File",
+      "name": "contract.pdf",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Pq3nV0aXkWAAAAAAAAAABw",
+        "path": "/Policies/Legal/contract.pdf",
+        "extension": "pdf",
+        "modified": "2026-03-04T12:00:00Z",
+        "content_hash": "5e4f000000000000000000000000000000000000000000000000000000000000",
+        "url": "https://www.dropbox.com/preview/Policies/Legal/contract.pdf"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/3eade75746979160000000000000006c",
+      "type": "File",
+      "name": "archive.md",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Pq3nV0aXkWAAAAAAAAAAbA",
+        "path": "/Policies/Legal/archive.md",
+        "extension": "md",
+        "modified": "2026-01-05T08:00:00Z",
+        "content_hash": "6f50000000000000000000000000000000000000000000000000000000000000",
+        "url": "https://www.dropbox.com/preview/Policies/Legal/archive.md"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/dropbox@${ZONE}/1dbeed43671899900000000000000002",
+      "type": "File",
+      "name": "welcome.md",
+      "providers": [
+        "Dropbox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "id:Hb7tQ2cYmZAAAAAAAAAAAg",
+        "path": "/Handbook/welcome.md",
+        "extension": "md",
+        "modified": "2026-03-05T09:30:00Z",
+        "content_hash": "7a61000000000000000000000000000000000000000000000000000000000000",
+        "url": "https://www.dropbox.com/preview/Handbook/welcome.md"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000001",
+      "target": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000001",
+      "target": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000001",
+      "target": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000003",
+      "target": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000006",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000003",
+      "target": "mrn://asset/file/dropbox@${ZONE}/3eade757469791600000000000000007",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/3eade757469791600000000000000003",
+      "target": "mrn://asset/file/dropbox@${ZONE}/3eade75746979160000000000000006c",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dropbox@${ZONE}/1dbeed43671899900000000000000001",
+      "target": "mrn://asset/file/dropbox@${ZONE}/1dbeed43671899900000000000000002",
+      "type": "CONTAINS"
+    }
+  ]
+}

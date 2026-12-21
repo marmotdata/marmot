@@ -1,0 +1,92 @@
+{
+  "mappings": [
+    {
+      "name": "list Policies, page 2, without contract.pdf",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.dropboxapi.com"
+        },
+        "urlPath": "/2/files/list_folder/continue",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-dropbox-token"
+          },
+          "Dropbox-API-Path-Root": {
+            "equalTo": "{\".tag\": \"root\", \"root\": \"7000\"}"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "cursor": "e2e-lf2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              ".tag": "file",
+              "name": "Terms.paper",
+              "path_lower": "/policies/legal/terms.paper",
+              "path_display": "/Policies/Legal/Terms.paper",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAABg",
+              "client_modified": "2026-03-03T11:00:00Z",
+              "server_modified": "2026-03-03T11:00:00Z",
+              "rev": "5f0000000004",
+              "size": 900,
+              "is_downloadable": false,
+              "content_hash": "4d3e000000000000000000000000000000000000000000000000000000000000",
+              "export_info": {
+                "export_as": "html",
+                "export_options": [
+                  "html",
+                  "markdown",
+                  "plain_text"
+                ]
+              },
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1001",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            },
+            {
+              ".tag": "file",
+              "name": "archive.md",
+              "path_lower": "/policies/legal/archive.md",
+              "path_display": "/Policies/Legal/archive.md",
+              "id": "id:Pq3nV0aXkWAAAAAAAAAAbA",
+              "client_modified": "2026-01-05T08:00:00Z",
+              "server_modified": "2026-01-05T08:00:00Z",
+              "rev": "5f0000000006",
+              "size": 40,
+              "is_downloadable": true,
+              "content_hash": "6f50000000000000000000000000000000000000000000000000000000000000",
+              "sharing_info": {
+                "read_only": false,
+                "parent_shared_folder_id": "1001",
+                "modified_by": "dbid:AAEufNrMPSPe0dMQijRP0N_aZtBJRm26W4Q"
+              }
+            },
+            {
+              ".tag": "deleted",
+              "name": "gone.md",
+              "path_lower": "/policies/gone.md",
+              "path_display": "/Policies/gone.md"
+            }
+          ],
+          "cursor": "e2e-lf3",
+          "has_more": false
+        }
+      }
+    }
+  ]
+}
