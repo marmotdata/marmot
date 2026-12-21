@@ -1,0 +1,456 @@
+{
+  "plugin": "freshdesk",
+  "trace": [
+    "plugins/freshdesk/freshdesk/source.go loadConfig: domain e2e-acme gives https://e2e-acme.freshdesk.com; api_key signs in as basic auth e2e-freshdesk-key:X (client.go send); every include_* absent so true except include_drafts and include_inactive, false; include_group_agents set true by the test; categories empty so every category",
+    "client.go list: paged lists send per_page=100&page=1 and follow the Link header's rel=next on the same host and path (articles of folder 7021: page 1 then page=2); ticket_fields is the one unpaged list (paged=false in readSupport); automation rules are read from the rules key",
+    "source.go readKnowledgeBase: categories 7011 and 7012; folders of each; readFolders lists each folder's articles and, when sub_folders_count > 0, its subfolders (7021 has 7022, recorded with parentID 7021 and category 7011)",
+    "source.go Discover groups: list /api/v2/groups, then with include_group_agents /api/v2/groups/<id> for agent_ids; needAgentNames true (article authors and group agents) so /api/v2/agents is listed and only id and contact.name kept (9001 Ada Lovelace, 9002 Grace Hopper, 9004 Alan Turing)",
+    "source.go addKnowledgeBase categories: name, description oneLine (null when empty), metadata category_id and url = <base>/support/solutions/<id>; external link the same",
+    "source.go addKnowledgeBase folders: metadata folder_id, category_id, category name, visibility from visibilityNames (1 all_users, 2 logged_in_users, 3 agents), parent_folder_id when nested, url = <base>/support/solutions/folders/<id>; edge parent folder (or category) CONTAINS folder; company_ids never decoded",
+    "source.go addKnowledgeBase articles: status 1 (draft 7032) skipped as include_drafts is false; metadata article_id, folder_id, category_id (from the folder), status published, folder and category names, visibility from the folder, article_type 1 permanent / 2 workaround, created_at, updated_at, tags de-duplicated when any (7033 password,accounts), owner/owners = author name; hits, thumbs and seo_data never decoded; description = excerpt(htmlToText(description)) (text.go: script dropped, h2 marks stripped, https links as [text](url), &amp; unescaped); tags = config tags then article tags; folder CONTAINS article",
+    "source.go addGroup: metadata group_id, escalate_after = unassigned_for when set, assignment from assignmentNames (1 round_robin, 0 disabled); with include_group_agents escalate_to = name of escalate_to (9004 Alan Turing) and agents = names of agent_ids sorted (Ada Lovelace, Grace Hopper), omitted when none; description null when null",
+    "source.go readSupport ticket fields: sorted by position; column: label as column_name, type as data_type, is_nullable = !required_for_agents, description when non-empty, field_name, required_for_customers and required_for_closure when true; choices: none for default_requester and default_agent (noChoices), status map by number taking the agent label (Open, Pending, Resolved, Closed), priority map by value (Low, Medium, High, Urgent), dropdown list as given, nested field top-level keys (usa, india); Ticket Schema 'Tickets' MRN AssetMRN(Ticket Schema, Freshdesk, e2e-acme, tickets) with metadata domain",
+    "source.go readSupport products: metadata product_id; then /api/v2/email/mailboxes, decoding only product_id and group_id: mailbox 1 gives product 7051 CONTAINS team 7041; mailbox 2 has no product",
+    "source.go readSupport SLA policies: inactive 7062 skipped; metadata policy_id, active, default, targets in priority_4..priority_1 order as '<priority> respond <respond_within/60> min resolve <resolve_within/60> min (calendar hours|business hours)'; applicable_to.group_ids give policy FEEDS team (7041); company_ids and escalation never decoded",
+    "source.go readSupport automations: types 1 (ticket_creation), 4 (ticket_updates), 3 (hourly_triggers) read from /api/v2/automations/<id>/rules under rules; inactive 7073 skipped; metadata rule_id, kind, active, events = field names when any (7072 priority, status); conditions, actions and performer never decoded; no description",
+    "Removal per web/docs/docs/MRNs/index.md: an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it (fixture/remove drops rule 7072 from the ticket update rules)"
+  ],
+  "run": {
+    "assets_created": 15,
+    "lineage_created": 8
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/solution-category/freshdesk@${ZONE}/e2e-acme.7011",
+      "type": "Solution Category",
+      "name": "Getting started",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "First steps",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "category_id": "7011",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/7011"
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-category/freshdesk@${ZONE}/e2e-acme.7012",
+      "type": "Solution Category",
+      "name": "Internal",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "category_id": "7012",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/7012"
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7021",
+      "type": "Solution Folder",
+      "name": "Accounts",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "Signing in and out",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "7021",
+        "category_id": "7011",
+        "category": "Getting started",
+        "visibility": "all_users",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/folders/7021"
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7022",
+      "type": "Solution Folder",
+      "name": "Passwords",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "7022",
+        "category_id": "7011",
+        "category": "Getting started",
+        "parent_folder_id": "7021",
+        "visibility": "logged_in_users",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/folders/7022"
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7023",
+      "type": "Solution Folder",
+      "name": "Runbooks",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "How support runs",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "7023",
+        "category_id": "7012",
+        "category": "Internal",
+        "visibility": "agents",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/folders/7023"
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7031",
+      "type": "Solution Article",
+      "name": "Single sign-on for staff",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "Staff sign in with SSO.",
+      "tags": [
+        "e2e",
+        "sso"
+      ],
+      "metadata": {
+        "article_id": "7031",
+        "folder_id": "7021",
+        "folder": "Accounts",
+        "category_id": "7011",
+        "category": "Getting started",
+        "status": "published",
+        "article_type": "permanent",
+        "visibility": "all_users",
+        "tags": [
+          "sso"
+        ],
+        "created_at": "2026-02-02T10:00:00Z",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/articles/7031",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7033",
+      "type": "Solution Article",
+      "name": "Reset your password",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "Steps Open [the reset page](https://acme.example/reset) & follow it.",
+      "tags": [
+        "e2e",
+        "password",
+        "accounts"
+      ],
+      "metadata": {
+        "article_id": "7033",
+        "folder_id": "7022",
+        "folder": "Passwords",
+        "category_id": "7011",
+        "category": "Getting started",
+        "status": "published",
+        "article_type": "workaround",
+        "visibility": "logged_in_users",
+        "tags": [
+          "password",
+          "accounts"
+        ],
+        "created_at": "2026-01-10T10:00:00Z",
+        "updated_at": "2026-03-01T10:00:00Z",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/articles/7033",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7034",
+      "type": "Solution Article",
+      "name": "Restart the mail queue",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "Run the restart job, then check the queue.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "article_id": "7034",
+        "folder_id": "7023",
+        "folder": "Runbooks",
+        "category_id": "7012",
+        "category": "Internal",
+        "status": "published",
+        "article_type": "permanent",
+        "visibility": "agents",
+        "created_at": "2026-04-04T10:00:00Z",
+        "updated_at": "2026-04-05T10:00:00Z",
+        "url": "https://e2e-acme.freshdesk.com/support/solutions/articles/7034",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/freshdesk@${ZONE}/e2e-acme.7041",
+      "type": "Team",
+      "name": "Tier 1",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "First line support",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "7041",
+        "escalate_after": "30m",
+        "assignment": "round_robin",
+        "escalate_to": "Alan Turing",
+        "agents": [
+          "Ada Lovelace",
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/freshdesk@${ZONE}/e2e-acme.7042",
+      "type": "Team",
+      "name": "Billing",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "7042",
+        "assignment": "disabled"
+      }
+    },
+    {
+      "mrn": "mrn://asset/ticket-schema/freshdesk@${ZONE}/e2e-acme.tickets",
+      "type": "Ticket Schema",
+      "name": "Tickets",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "The fields of a ticket in this Freshdesk account",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "domain": "e2e-acme"
+      },
+      "columns": [
+        {
+          "column_name": "Search a requester",
+          "data_type": "default_requester",
+          "is_nullable": false,
+          "description": "Ticket requester",
+          "field_name": "requester",
+          "required_for_customers": true
+        },
+        {
+          "column_name": "Subject",
+          "data_type": "default_subject",
+          "is_nullable": false,
+          "description": "Ticket subject",
+          "field_name": "subject",
+          "required_for_customers": true
+        },
+        {
+          "column_name": "Status",
+          "data_type": "default_status",
+          "is_nullable": false,
+          "description": "Ticket status",
+          "field_name": "status",
+          "choices": [
+            "Open",
+            "Pending",
+            "Resolved",
+            "Closed"
+          ]
+        },
+        {
+          "column_name": "Priority",
+          "data_type": "default_priority",
+          "is_nullable": true,
+          "description": "Ticket priority",
+          "field_name": "priority",
+          "choices": [
+            "Low",
+            "Medium",
+            "High",
+            "Urgent"
+          ]
+        },
+        {
+          "column_name": "Agent",
+          "data_type": "default_agent",
+          "is_nullable": true,
+          "description": "Agent",
+          "field_name": "agent"
+        },
+        {
+          "column_name": "Plan",
+          "data_type": "custom_dropdown",
+          "is_nullable": true,
+          "description": "Customer's plan",
+          "field_name": "cf_plan",
+          "choices": [
+            "Free",
+            "Pro",
+            "Enterprise"
+          ],
+          "required_for_closure": true
+        },
+        {
+          "column_name": "Country",
+          "data_type": "nested_field",
+          "is_nullable": true,
+          "field_name": "cf_country",
+          "choices": [
+            "usa",
+            "india"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/product/freshdesk@${ZONE}/e2e-acme.7051",
+      "type": "Product",
+      "name": "Acme Cloud",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "The hosted product",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "product_id": "7051"
+      }
+    },
+    {
+      "mrn": "mrn://asset/sla-policy/freshdesk@${ZONE}/e2e-acme.7061",
+      "type": "SLA Policy",
+      "name": "Premium",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": "Fast replies for premium customers",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "policy_id": "7061",
+        "active": true,
+        "default": false,
+        "targets": [
+          "urgent respond 15 min resolve 60 min (calendar hours)",
+          "high respond 30 min resolve 120 min (calendar hours)",
+          "medium respond 60 min resolve 240 min (business hours)",
+          "low respond 1440 min resolve 2880 min (business hours)"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/automation/freshdesk@${ZONE}/e2e-acme.7071",
+      "type": "Automation",
+      "name": "Route billing mail",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "7071",
+        "kind": "ticket_creation",
+        "active": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/automation/freshdesk@${ZONE}/e2e-acme.7072",
+      "type": "Automation",
+      "name": "Escalate urgent updates",
+      "providers": [
+        "Freshdesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "7072",
+        "kind": "ticket_updates",
+        "active": true,
+        "events": [
+          "priority",
+          "status"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/solution-category/freshdesk@${ZONE}/e2e-acme.7011",
+      "target": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7021",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7021",
+      "target": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7022",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/solution-category/freshdesk@${ZONE}/e2e-acme.7012",
+      "target": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7023",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7021",
+      "target": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7031",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7022",
+      "target": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7033",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/solution-folder/freshdesk@${ZONE}/e2e-acme.7023",
+      "target": "mrn://asset/solution-article/freshdesk@${ZONE}/e2e-acme.7034",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/product/freshdesk@${ZONE}/e2e-acme.7051",
+      "target": "mrn://asset/team/freshdesk@${ZONE}/e2e-acme.7041",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/sla-policy/freshdesk@${ZONE}/e2e-acme.7061",
+      "target": "mrn://asset/team/freshdesk@${ZONE}/e2e-acme.7041",
+      "type": "FEEDS"
+    }
+  ]
+}

@@ -331,6 +331,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Flink",
   },
   {
+    id: "freshdesk",
+    name: "Freshdesk",
+    description:
+      "Discover Freshdesk knowledge base articles, groups, ticket fields, products, SLA policies and automation rules, without reading tickets or contacts",
+    icon: "simple-icons:freshdesk",
+  },
+  {
     id: "gitbook",
     name: "GitBook",
     description:

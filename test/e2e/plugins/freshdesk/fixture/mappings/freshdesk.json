@@ -1,0 +1,1411 @@
+{
+  "mappings": [
+    {
+      "name": "solution categories",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/categories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7011,
+            "name": "Getting started",
+            "description": "First steps",
+            "visible_in_portals": [
+              1
+            ],
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 7012,
+            "name": "Internal",
+            "description": "",
+            "visible_in_portals": [],
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-01-02T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders of Getting started",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/categories/7011/folders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7021,
+            "name": "Accounts",
+            "description": "Signing in and out",
+            "parent_folder_id": null,
+            "hierarchy": [
+              {
+                "level": 0,
+                "type": "category",
+                "data": {
+                  "id": 7011,
+                  "name": "Getting started",
+                  "language": "en"
+                }
+              }
+            ],
+            "articles_count": 2,
+            "sub_folders_count": 1,
+            "visibility": 1,
+            "created_at": "2024-01-03T10:00:00Z",
+            "updated_at": "2026-01-03T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "folders of Internal",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/categories/7012/folders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7023,
+            "name": "Runbooks",
+            "description": "How support runs",
+            "parent_folder_id": null,
+            "articles_count": 1,
+            "sub_folders_count": 0,
+            "visibility": 3,
+            "company_ids": [
+              7099001
+            ],
+            "created_at": "2024-01-03T10:00:00Z",
+            "updated_at": "2026-01-03T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "subfolders of Accounts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/folders/7021/subfolders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7022,
+            "name": "Passwords",
+            "description": "",
+            "parent_folder_id": 7021,
+            "articles_count": 1,
+            "sub_folders_count": 0,
+            "visibility": 2,
+            "created_at": "2024-01-04T10:00:00Z",
+            "updated_at": "2026-01-04T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "articles of Accounts, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/folders/7021/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1",
+          "Link": "<https://e2e-acme.freshdesk.com/api/v2/solutions/folders/7021/articles?per_page=100&page=2>;rel=\"next\""
+        },
+        "jsonBody": [
+          {
+            "id": 7031,
+            "type": 1,
+            "category_id": 7011,
+            "folder_id": 7021,
+            "agent_id": 9001,
+            "title": "Single sign-on for staff",
+            "description": "<p>Staff sign in with SSO.</p>",
+            "description_text": "Staff sign in with SSO.",
+            "status": 2,
+            "tags": [
+              "sso"
+            ],
+            "hits": 1234,
+            "thumbs_up": 17,
+            "thumbs_down": 2,
+            "feedback_count": 1,
+            "seo_data": {
+              "meta_title": "Single sign-on for staff",
+              "meta_description": "seo text",
+              "meta_keywords": "seo-keyword"
+            },
+            "created_at": "2026-02-02T10:00:00Z",
+            "updated_at": "2026-02-03T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "articles of Accounts, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/folders/7021/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7032,
+            "type": 1,
+            "category_id": 7011,
+            "folder_id": 7021,
+            "agent_id": 9003,
+            "title": "Half-written",
+            "description": "<p>todo</p>",
+            "description_text": "todo",
+            "status": 1,
+            "tags": [],
+            "hits": 1234,
+            "thumbs_up": 17,
+            "thumbs_down": 2,
+            "feedback_count": 1,
+            "seo_data": {
+              "meta_title": "Half-written",
+              "meta_description": "seo text",
+              "meta_keywords": "seo-keyword"
+            },
+            "created_at": "2026-01-10T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "articles of Passwords",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/folders/7022/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7033,
+            "type": 2,
+            "category_id": 7011,
+            "folder_id": 7022,
+            "agent_id": 9002,
+            "title": "Reset your password",
+            "description": "<h2>Steps</h2><p>Open <a href=\"https://acme.example/reset\">the reset page</a> &amp; follow it.</p><script>alert(1)</script>",
+            "description_text": "Steps Open the reset page & follow it.",
+            "status": 2,
+            "tags": [
+              "password",
+              "accounts",
+              "password"
+            ],
+            "hits": 1234,
+            "thumbs_up": 17,
+            "thumbs_down": 2,
+            "feedback_count": 1,
+            "seo_data": {
+              "meta_title": "Reset your password",
+              "meta_description": "seo text",
+              "meta_keywords": "seo-keyword"
+            },
+            "created_at": "2026-01-10T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "articles of Runbooks",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/solutions/folders/7023/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7034,
+            "type": 1,
+            "category_id": 7012,
+            "folder_id": 7023,
+            "agent_id": 9001,
+            "title": "Restart the mail queue",
+            "description": "<p>Run the restart job, then check the queue.</p>",
+            "description_text": "Run the restart job, then check the queue.",
+            "status": 2,
+            "tags": [],
+            "hits": 1234,
+            "thumbs_up": 17,
+            "thumbs_down": 2,
+            "feedback_count": 1,
+            "seo_data": {
+              "meta_title": "Restart the mail queue",
+              "meta_description": "seo text",
+              "meta_keywords": "seo-keyword"
+            },
+            "created_at": "2026-04-04T10:00:00Z",
+            "updated_at": "2026-04-05T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "agents",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/agents",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "available": true,
+            "occasional": false,
+            "id": 9001,
+            "ticket_scope": 1,
+            "signature": "<p>Ada, Acme support, +44 20 7946 0123</p>",
+            "type": "support_agent",
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z",
+            "contact": {
+              "active": true,
+              "email": "ada@acme.example",
+              "job_title": "Support engineer",
+              "language": "en",
+              "last_login_at": "2026-12-01T10:00:00Z",
+              "mobile": "+44 7700 900123",
+              "name": "Ada Lovelace",
+              "phone": "+44 20 7946 0123",
+              "time_zone": "London",
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          },
+          {
+            "available": false,
+            "occasional": false,
+            "id": 9002,
+            "ticket_scope": 1,
+            "signature": null,
+            "type": "support_agent",
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z",
+            "contact": {
+              "active": true,
+              "email": "grace@acme.example",
+              "job_title": "Support engineer",
+              "language": "en",
+              "last_login_at": "2026-12-01T10:00:00Z",
+              "mobile": "+44 7700 900123",
+              "name": "Grace Hopper",
+              "phone": "+44 20 7946 0123",
+              "time_zone": "London",
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          },
+          {
+            "available": true,
+            "occasional": true,
+            "id": 9004,
+            "ticket_scope": 2,
+            "signature": null,
+            "type": "support_agent",
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z",
+            "contact": {
+              "active": true,
+              "email": "alan@acme.example",
+              "job_title": "Support engineer",
+              "language": "en",
+              "last_login_at": "2026-12-01T10:00:00Z",
+              "mobile": "+44 7700 900123",
+              "name": "Alan Turing",
+              "phone": "+44 20 7946 0123",
+              "time_zone": "London",
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7041,
+            "name": "Tier 1",
+            "description": "First line support",
+            "business_hour_id": null,
+            "escalate_to": 9004,
+            "unassigned_for": "30m",
+            "auto_ticket_assign": 1,
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7042,
+            "name": "Billing",
+            "description": null,
+            "business_hour_id": null,
+            "escalate_to": null,
+            "unassigned_for": null,
+            "auto_ticket_assign": 0,
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "group Tier 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/groups/7041",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "id": 7041,
+          "name": "Tier 1",
+          "description": "First line support",
+          "business_hour_id": null,
+          "escalate_to": 9004,
+          "unassigned_for": "30m",
+          "agent_ids": [
+            9002,
+            9001
+          ],
+          "auto_ticket_assign": 1,
+          "created_at": "2024-01-02T10:00:00Z",
+          "updated_at": "2026-06-01T10:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "group Billing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/groups/7042",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "id": 7042,
+          "name": "Billing",
+          "description": null,
+          "business_hour_id": null,
+          "escalate_to": null,
+          "unassigned_for": null,
+          "agent_ids": [],
+          "auto_ticket_assign": 0,
+          "created_at": "2024-01-02T10:00:00Z",
+          "updated_at": "2026-06-01T10:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "ticket fields",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/ticket_fields",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "absent": true
+          },
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7101,
+            "name": "requester",
+            "label": "Search a requester",
+            "description": "Ticket requester",
+            "position": 1,
+            "type": "default_requester",
+            "label_for_customers": "Requester",
+            "default": true,
+            "required_for_closure": false,
+            "required_for_agents": true,
+            "required_for_customers": true,
+            "customers_can_edit": true,
+            "displayed_to_customers": true,
+            "portal_cc": false,
+            "portal_cc_to": "company",
+            "choices": {
+              "Pat Customer <pat@customer.example>": 1
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7102,
+            "name": "subject",
+            "label": "Subject",
+            "description": "Ticket subject",
+            "position": 2,
+            "type": "default_subject",
+            "label_for_customers": "Subject",
+            "default": true,
+            "required_for_closure": false,
+            "required_for_agents": true,
+            "required_for_customers": true,
+            "customers_can_edit": true,
+            "displayed_to_customers": true,
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7106,
+            "name": "status",
+            "label": "Status",
+            "description": "Ticket status",
+            "position": 3,
+            "type": "default_status",
+            "label_for_customers": "Status",
+            "default": true,
+            "required_for_closure": false,
+            "required_for_agents": true,
+            "required_for_customers": false,
+            "customers_can_edit": false,
+            "displayed_to_customers": true,
+            "choices": {
+              "3": [
+                "Pending",
+                "Awaiting your Reply"
+              ],
+              "2": [
+                "Open",
+                "Being Processed"
+              ],
+              "4": [
+                "Resolved",
+                "This ticket has been Resolved"
+              ],
+              "5": [
+                "Closed",
+                "This ticket has been Closed"
+              ]
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7107,
+            "name": "priority",
+            "label": "Priority",
+            "description": "Ticket priority",
+            "position": 4,
+            "type": "default_priority",
+            "label_for_customers": "Priority",
+            "default": true,
+            "required_for_closure": false,
+            "required_for_agents": false,
+            "required_for_customers": false,
+            "customers_can_edit": false,
+            "displayed_to_customers": true,
+            "choices": {
+              "Urgent": 4,
+              "Low": 1,
+              "High": 3,
+              "Medium": 2
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7108,
+            "name": "agent",
+            "label": "Agent",
+            "description": "Agent",
+            "position": 5,
+            "type": "default_agent",
+            "label_for_customers": "Assigned to",
+            "default": true,
+            "required_for_closure": false,
+            "required_for_agents": false,
+            "required_for_customers": false,
+            "customers_can_edit": false,
+            "displayed_to_customers": true,
+            "choices": {
+              "Ada Lovelace": 9001,
+              "Grace Hopper": 9002
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7118,
+            "name": "cf_plan",
+            "label": "Plan",
+            "description": "Customer's plan",
+            "position": 6,
+            "type": "custom_dropdown",
+            "label_for_customers": "Plan",
+            "default": false,
+            "required_for_closure": true,
+            "required_for_agents": false,
+            "required_for_customers": false,
+            "customers_can_edit": true,
+            "displayed_to_customers": true,
+            "choices": [
+              "Free",
+              "Pro",
+              "Enterprise"
+            ],
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7121,
+            "name": "cf_country",
+            "label": "Country",
+            "description": "",
+            "position": 7,
+            "type": "nested_field",
+            "label_for_customers": "Country",
+            "default": false,
+            "required_for_closure": false,
+            "required_for_agents": false,
+            "required_for_customers": false,
+            "customers_can_edit": true,
+            "displayed_to_customers": true,
+            "choices": [
+              {
+                "usa": [
+                  {
+                    "texas": [
+                      "austin"
+                    ]
+                  }
+                ]
+              },
+              {
+                "india": [
+                  {
+                    "kerala": [
+                      "kochi"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "nested_ticket_fields": [
+              {
+                "id": 3,
+                "name": "cf_state",
+                "label": "State",
+                "level": 2,
+                "ticket_field_id": 7121
+              }
+            ],
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "products",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/products",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7051,
+            "name": "Acme Cloud",
+            "description": "The hosted product",
+            "primary_email": "cloud@acme.example",
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mailboxes",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/email/mailboxes",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 1,
+            "name": "Cloud support",
+            "support_email": "help@acme.example",
+            "group_id": 7041,
+            "default_reply_email": true,
+            "active": true,
+            "mailbox_type": "custom_mailbox",
+            "product_id": 7051,
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z",
+            "custom_mailbox": {
+              "access_type": "both",
+              "incoming": {
+                "mail_server": "imap.acme.example",
+                "port": 993,
+                "use_ssl": true,
+                "authentication": "plain",
+                "user_name": "help@acme.example",
+                "password": "e2e-mailbox-password"
+              }
+            }
+          },
+          {
+            "id": 2,
+            "name": "General",
+            "support_email": "support@acme.example",
+            "group_id": 7042,
+            "default_reply_email": true,
+            "active": true,
+            "mailbox_type": "freshdesk_mailbox",
+            "product_id": null,
+            "freshdesk_mailbox": {
+              "forward_email": "supportacme@e2e-acme.freshdesk.com"
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SLA policies",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/sla_policies",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": [
+          {
+            "id": 7061,
+            "name": "Premium",
+            "description": "Fast replies for premium customers",
+            "active": true,
+            "is_default": false,
+            "position": 1,
+            "sla_target": {
+              "priority_4": {
+                "respond_within": 900,
+                "resolve_within": 3600,
+                "business_hours": false,
+                "escalation_enabled": true
+              },
+              "priority_3": {
+                "respond_within": 1800,
+                "resolve_within": 7200,
+                "business_hours": false,
+                "escalation_enabled": true
+              },
+              "priority_2": {
+                "respond_within": 3600,
+                "resolve_within": 14400,
+                "business_hours": true,
+                "escalation_enabled": false
+              },
+              "priority_1": {
+                "respond_within": 86400,
+                "resolve_within": 172800,
+                "business_hours": true,
+                "escalation_enabled": false
+              }
+            },
+            "applicable_to": {
+              "group_ids": [
+                7041
+              ],
+              "company_ids": [
+                7099001
+              ],
+              "product_ids": [
+                7051
+              ],
+              "ticket_types": [
+                "Incident"
+              ]
+            },
+            "escalation": {
+              "response": {
+                "escalation_time": 1800,
+                "agent_ids": [
+                  9001
+                ]
+              },
+              "resolution": {
+                "level_1": {
+                  "escalation_time": 3600,
+                  "agent_ids": [
+                    9002
+                  ]
+                }
+              }
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          },
+          {
+            "id": 7062,
+            "name": "Retired",
+            "description": "",
+            "active": false,
+            "is_default": false,
+            "position": 2,
+            "sla_target": {},
+            "applicable_to": {
+              "group_ids": [
+                7042
+              ]
+            },
+            "created_at": "2024-01-02T10:00:00Z",
+            "updated_at": "2026-06-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "automations on ticket creation",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/automations/1/rules",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "rules": [
+            {
+              "id": 7071,
+              "name": "Route billing mail",
+              "position": 1,
+              "active": true,
+              "automation_type_id": 1,
+              "performer": {
+                "type": "1",
+                "members": []
+              },
+              "events": [],
+              "conditions": [
+                {
+                  "name": "condition_set_1",
+                  "match_type": "all",
+                  "properties": [
+                    {
+                      "resource_type": "ticket",
+                      "field_name": "from_email",
+                      "operator": "is",
+                      "value": "vip@customer.example"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "field_name": "group_id",
+                  "value": "7042"
+                },
+                {
+                  "field_name": "trigger_webhook",
+                  "request_type": "POST",
+                  "url": "https://hooks.acme.example/e2e",
+                  "auth_header": {
+                    "username": "hook",
+                    "password": "e2e-webhook-password"
+                  },
+                  "api_key": "e2e-webhook-api-key"
+                }
+              ],
+              "outdated": false,
+              "last_updated_by": 9001,
+              "summary": {
+                "conditions": {
+                  "condition_set_1": [
+                    "Requester email is vip@customer.example"
+                  ]
+                }
+              },
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          ],
+          "meta": {
+            "count": 1,
+            "cascading_rules": true
+          }
+        }
+      }
+    },
+    {
+      "name": "automations on ticket updates",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/automations/4/rules",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "rules": [
+            {
+              "id": 7072,
+              "name": "Escalate urgent updates",
+              "position": 1,
+              "active": true,
+              "automation_type_id": 4,
+              "performer": {
+                "type": "1"
+              },
+              "events": [
+                {
+                  "field_name": "priority",
+                  "from": "--",
+                  "to": "4"
+                },
+                {
+                  "field_name": "status",
+                  "from": "2",
+                  "to": "3"
+                }
+              ],
+              "actions": [
+                {
+                  "field_name": "send_email_to_agent",
+                  "email_to": 9001,
+                  "email_body": "<p>Dear customer, ticket body copied here</p>"
+                }
+              ],
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            },
+            {
+              "id": 7073,
+              "name": "Old rule",
+              "position": 2,
+              "active": false,
+              "automation_type_id": 4,
+              "events": [],
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          ],
+          "meta": {
+            "count": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "hourly automations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/automations/3/rules",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "rules": [],
+          "meta": {
+            "count": 0
+          }
+        }
+      }
+    }
+  ]
+}

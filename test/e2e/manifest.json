@@ -1347,6 +1347,18 @@
       "notes": "Zendesk Support and Help Center API fake from Zendesk's published OpenAPI descriptions (cursor pagination meta, brands, help center lists, Support configuration); the account and each brand are HTTPS subdomains of zendesk.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
     },
+    "freshdesk": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Freshdesk REST API v2 fake from Freshdesk's API reference (Link header paging, solutions, groups, agents, ticket fields, products, mailboxes, SLA policies, automation rules), with privacy traps in people, customer, mailbox and webhook fields; the account is an HTTPS subdomain of freshdesk.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
+    },
     "pulsar": {
       "group": "streaming-nosql",
       "tier": "A",

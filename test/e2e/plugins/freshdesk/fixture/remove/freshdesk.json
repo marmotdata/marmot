@@ -1,0 +1,57 @@
+{
+  "mappings": [
+    {
+      "name": "automations on ticket updates (Escalate urgent updates removed)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.freshdesk.com"
+        },
+        "urlPath": "/api/v2/automations/4/rules",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWZyZXNoZGVzay1rZXk6WA=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-RateLimit-Total": "700.0",
+          "X-RateLimit-Remaining": "650.0",
+          "X-RateLimit-Used-CurrentRequest": "1"
+        },
+        "jsonBody": {
+          "rules": [
+            {
+              "id": 7073,
+              "name": "Old rule",
+              "position": 2,
+              "active": false,
+              "automation_type_id": 4,
+              "events": [],
+              "created_at": "2024-01-02T10:00:00Z",
+              "updated_at": "2026-06-01T10:00:00Z"
+            }
+          ],
+          "meta": {
+            "count": 1
+          }
+        }
+      }
+    }
+  ]
+}
