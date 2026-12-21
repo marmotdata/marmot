@@ -966,4 +966,10 @@ export const plugins: Plugin[] = [
       "Discover Zendesk help center articles, brands, groups, ticket fields and forms, and the macros, triggers, SLA policies and views that run support, without reading tickets",
     icon: "simple-icons:zendesk",
   },
+  {
+    id: "zulip",
+    name: "Zulip",
+    description: "Discover a Zulip organization's channels, and let tasks post messages and reports to them",
+    icon: "simple-icons:zulip",
+  },
 ];

@@ -1624,6 +1624,18 @@
       ],
       "notes": "real Mattermost Team Edition (0.5 GB image) on Postgres, about 250 MB resident; seeded with mmctl --local (no shell in the image); tools and the message_posted trigger run for real through fixture/toolcall"
     },
+    "zulip": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Zulip REST API v1 fake from Zulip's published OpenAPI description (zerver/openapi/zulip.yaml, Apache-2.0), served by the stack's fail-closed HTTPS proxy at https://acme.zulipchat.com; the real docker-zulip stack is five containers, 3.5 GB of images and about 4.8 GB resident, so it is not used; no message endpoint is mapped for discovery; tools run through fixture/toolcall",
+      "proxy": true
+    },
     "discourse": {
       "group": "saas-files",
       "tier": "A",

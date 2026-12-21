@@ -1,0 +1,196 @@
+{
+  "mappings": [
+    {
+      "name": "subscribed channels with sales described differently",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "acme.zulipchat.com"
+        },
+        "urlPath": "/api/v1/users/me/subscriptions",
+        "basicAuthCredentials": {
+          "username": "marmot-bot@acme.zulipchat.com",
+          "password": "e2e-zulip-api-key"
+        },
+        "queryParameters": {
+          "include_subscribers": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "result": "success",
+          "msg": "",
+          "subscriptions": [
+            {
+              "stream_id": 12,
+              "name": "sales",
+              "description": "Renamed for the break step",
+              "rendered_description": "<p>Daily sales numbers\nand questions about them</p>",
+              "date_created": 1733000000,
+              "creator_id": 8,
+              "invite_only": false,
+              "is_web_public": false,
+              "is_archived": false,
+              "subscribers": [
+                8,
+                9,
+                50
+              ],
+              "subscriber_count": 3,
+              "color": "#e79ab5",
+              "is_muted": false,
+              "pin_to_top": false,
+              "desktop_notifications": null,
+              "email_notifications": null,
+              "push_notifications": null,
+              "audible_notifications": null,
+              "wildcard_mentions_notify": null,
+              "history_public_to_subscribers": true,
+              "first_message_id": 1200,
+              "message_retention_days": null,
+              "stream_weekly_traffic": 42,
+              "is_recently_active": true,
+              "can_send_message_group": 2,
+              "can_delete_own_message_group": 2
+            },
+            {
+              "stream_id": 10,
+              "name": "general chat",
+              "description": "Everything else",
+              "rendered_description": "<p>Everything else</p>",
+              "date_created": 1732900000,
+              "creator_id": null,
+              "invite_only": false,
+              "is_web_public": true,
+              "is_archived": false,
+              "subscribers": [
+                8,
+                9,
+                50
+              ],
+              "subscriber_count": 3,
+              "color": "#e79ab5",
+              "is_muted": false,
+              "pin_to_top": false,
+              "desktop_notifications": null,
+              "email_notifications": null,
+              "push_notifications": null,
+              "audible_notifications": null,
+              "wildcard_mentions_notify": null,
+              "history_public_to_subscribers": true,
+              "first_message_id": 1000,
+              "message_retention_days": null,
+              "stream_weekly_traffic": 42,
+              "is_recently_active": true,
+              "can_send_message_group": 2,
+              "can_delete_own_message_group": 2
+            },
+            {
+              "stream_id": 14,
+              "name": "leadership",
+              "description": "Board prep",
+              "rendered_description": "<p>Board prep</p>",
+              "date_created": 1733100000,
+              "creator_id": 9,
+              "invite_only": true,
+              "is_web_public": false,
+              "is_archived": false,
+              "subscribers": [
+                8,
+                9,
+                50
+              ],
+              "subscriber_count": 3,
+              "color": "#e79ab5",
+              "is_muted": false,
+              "pin_to_top": false,
+              "desktop_notifications": null,
+              "email_notifications": null,
+              "push_notifications": null,
+              "audible_notifications": null,
+              "wildcard_mentions_notify": null,
+              "history_public_to_subscribers": true,
+              "first_message_id": 1400,
+              "message_retention_days": null,
+              "stream_weekly_traffic": 42,
+              "is_recently_active": true,
+              "can_send_message_group": 2,
+              "can_delete_own_message_group": 2
+            },
+            {
+              "stream_id": 16,
+              "name": "old launch",
+              "description": "",
+              "rendered_description": "",
+              "date_created": 1733150000,
+              "creator_id": null,
+              "invite_only": false,
+              "is_web_public": false,
+              "is_archived": true,
+              "subscribers": [
+                8,
+                9,
+                50
+              ],
+              "subscriber_count": 3,
+              "color": "#e79ab5",
+              "is_muted": false,
+              "pin_to_top": false,
+              "desktop_notifications": null,
+              "email_notifications": null,
+              "push_notifications": null,
+              "audible_notifications": null,
+              "wildcard_mentions_notify": null,
+              "history_public_to_subscribers": true,
+              "first_message_id": 1600,
+              "message_retention_days": null,
+              "stream_weekly_traffic": 42,
+              "is_recently_active": true,
+              "can_send_message_group": 2,
+              "can_delete_own_message_group": 2
+            },
+            {
+              "stream_id": 18,
+              "name": "doomed",
+              "description": "Going away soon",
+              "rendered_description": "<p>Going away soon</p>",
+              "date_created": 1733200000,
+              "creator_id": 8,
+              "invite_only": false,
+              "is_web_public": false,
+              "is_archived": false,
+              "subscribers": [
+                8,
+                9,
+                50
+              ],
+              "subscriber_count": 3,
+              "color": "#e79ab5",
+              "is_muted": false,
+              "pin_to_top": false,
+              "desktop_notifications": null,
+              "email_notifications": null,
+              "push_notifications": null,
+              "audible_notifications": null,
+              "wildcard_mentions_notify": null,
+              "history_public_to_subscribers": true,
+              "first_message_id": 1800,
+              "message_retention_days": null,
+              "stream_weekly_traffic": 42,
+              "is_recently_active": true,
+              "can_send_message_group": 2,
+              "can_delete_own_message_group": 2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

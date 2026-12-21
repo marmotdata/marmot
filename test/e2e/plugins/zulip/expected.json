@@ -1,0 +1,156 @@
+{
+  "plugin": "zulip",
+  "trace": [
+    "plugins/zulip/zulip/client.go: base = url + /api/v1, HTTP basic auth bot email marmot-bot@acme.zulipchat.com and API key e2e-zulip-api-key; the pipeline's url is https://acme.zulipchat.com, which the stack's HTTPS proxy answers from fixture/mappings",
+    "source.go loadConfig: include_private true, skip_archived absent so true, no channel patterns, tags [e2e]",
+    "source.go connect: GET /server_settings -> realm_name Acme Corp, realm_url https://acme.zulipchat.com/ (trailing slash dropped), host acme.zulipchat.com; GET /users/me -> user_id 50",
+    "source.go subscriptions: GET /users/me/subscriptions?include_subscribers=false -> 5 channels; old launch (16) is archived and dropped; leadership (14) is private and kept because include_private is true",
+    "source.go Discover: creators 8 and 9 looked up with GET /users/8 and /users/9, full_name only (Ada Lovelace, Grace Hopper); channels with creator_id null get no created_by",
+    "source.go Discover: Organization AssetMRN(Organization, Zulip, host) -> mrn://asset/organization/zulip@ZONE/acme.zulipchat.com, name Acme Corp, no description, metadata name, host, url",
+    "source.go Discover: Channel AssetMRN(Channel, Zulip, host, stream_id); JoinPath quotes the host because it holds dots; name = channel name; description one line, cut to 500 bytes (sales: two lines joined); metadata channel_id, name, organization, private (invite_only), web_public, archived, description when set, created_by when known, created_at from date_created in UTC RFC 3339, url = realm_url/#narrow/channel/<id>-<name with spaces as dashes>",
+    "source.go Discover: one CONTAINS edge organization -> channel per kept channel",
+    "counts: 5 assets (1 organization, 4 channels: general chat, sales, leadership, doomed); 4 edges",
+    "privacy: realm_description, the bot's email, user emails, delivery emails, timezones, the phone in profile_data and the subscriber lists are in the answers and must reach no asset; fixture/mappings maps no /messages endpoint, so any message read by discovery hits the proxy's catch-all",
+    "removal: fixture/remove drops doomed (18) from the subscriptions; break: fixture/break changes sales' description"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/organization/zulip@${ZONE}/acme.zulipchat.com",
+      "type": "Organization",
+      "name": "Acme Corp",
+      "providers": [
+        "Zulip"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "name": "Acme Corp",
+        "host": "acme.zulipchat.com",
+        "url": "https://acme.zulipchat.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".12",
+      "type": "Channel",
+      "name": "sales",
+      "providers": [
+        "Zulip"
+      ],
+      "description": "Daily sales numbers and questions about them",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": 12,
+        "name": "sales",
+        "organization": "Acme Corp",
+        "private": false,
+        "web_public": false,
+        "archived": false,
+        "url": "https://acme.zulipchat.com/#narrow/channel/12-sales",
+        "description": "Daily sales numbers and questions about them",
+        "created_by": "Ada Lovelace",
+        "created_at": "2024-11-30T20:53:20Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".10",
+      "type": "Channel",
+      "name": "general chat",
+      "providers": [
+        "Zulip"
+      ],
+      "description": "Everything else",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": 10,
+        "name": "general chat",
+        "organization": "Acme Corp",
+        "private": false,
+        "web_public": true,
+        "archived": false,
+        "url": "https://acme.zulipchat.com/#narrow/channel/10-general-chat",
+        "description": "Everything else",
+        "created_at": "2024-11-29T17:06:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".14",
+      "type": "Channel",
+      "name": "leadership",
+      "providers": [
+        "Zulip"
+      ],
+      "description": "Board prep",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": 14,
+        "name": "leadership",
+        "organization": "Acme Corp",
+        "private": true,
+        "web_public": false,
+        "archived": false,
+        "url": "https://acme.zulipchat.com/#narrow/channel/14-leadership",
+        "description": "Board prep",
+        "created_by": "Grace Hopper",
+        "created_at": "2024-12-02T00:40:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".18",
+      "type": "Channel",
+      "name": "doomed",
+      "providers": [
+        "Zulip"
+      ],
+      "description": "Going away soon",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": 18,
+        "name": "doomed",
+        "organization": "Acme Corp",
+        "private": false,
+        "web_public": false,
+        "archived": false,
+        "url": "https://acme.zulipchat.com/#narrow/channel/18-doomed",
+        "description": "Going away soon",
+        "created_by": "Ada Lovelace",
+        "created_at": "2024-12-03T04:26:40Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organization/zulip@${ZONE}/acme.zulipchat.com",
+      "target": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".10",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/zulip@${ZONE}/acme.zulipchat.com",
+      "target": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".12",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/zulip@${ZONE}/acme.zulipchat.com",
+      "target": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".14",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/zulip@${ZONE}/acme.zulipchat.com",
+      "target": "mrn://asset/channel/zulip@${ZONE}/\"acme.zulipchat.com\".18",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 4
+  }
+}

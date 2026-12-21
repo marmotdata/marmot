@@ -1,0 +1,197 @@
+{
+  "mappings": [
+    {
+      "name": "send the message to sales",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "acme.zulipchat.com"
+        },
+        "urlPath": "/api/v1/messages",
+        "basicAuthCredentials": {
+          "username": "marmot-bot@acme.zulipchat.com",
+          "password": "e2e-zulip-api-key"
+        },
+        "formParameters": {
+          "type": {
+            "equalTo": "stream"
+          },
+          "to": {
+            "equalTo": "12"
+          },
+          "topic": {
+            "equalTo": "Daily sales"
+          },
+          "content": {
+            "equalTo": "Figures are in, @⁠**all**\n\n*Sent by a Marmot task (run e2e)*"
+          }
+        },
+        "headers": {
+          "Idempotency-Key": {
+            "matches": "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "result": "success",
+          "msg": "",
+          "id": 7001,
+          "message_url": "https://acme.zulipchat.com/#narrow/channel/12-sales/topic/Daily.20sales/near/7001",
+          "message_link": "[#sales > Daily sales @ 💬](https://acme.zulipchat.com/#narrow/channel/12-sales/topic/Daily.20sales/near/7001)"
+        }
+      }
+    },
+    {
+      "name": "read the bot's message",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "acme.zulipchat.com"
+        },
+        "urlPath": "/api/v1/messages/7001",
+        "basicAuthCredentials": {
+          "username": "marmot-bot@acme.zulipchat.com",
+          "password": "e2e-zulip-api-key"
+        },
+        "queryParameters": {
+          "apply_markdown": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "result": "success",
+          "msg": "",
+          "raw_content": "Figures are in, @⁠**all**\n\n*Sent by a Marmot task (run e2e)*",
+          "message": {
+            "id": 7001,
+            "type": "stream",
+            "stream_id": 12,
+            "display_recipient": "sales",
+            "subject": "Daily sales",
+            "sender_id": 50,
+            "sender_full_name": "Marmot",
+            "sender_email": "marmot-bot@acme.zulipchat.com",
+            "sender_realm_str": "acme",
+            "content": "Figures are in, @⁠**all**\n\n*Sent by a Marmot task (run e2e)*",
+            "content_type": "text/x-markdown",
+            "timestamp": 1733300000,
+            "recipient_id": 20,
+            "client": "marmot-plugin-zulip",
+            "flags": [
+              "read"
+            ],
+            "reactions": [],
+            "submessages": [],
+            "topic_links": [],
+            "is_me_message": false,
+            "avatar_url": null
+          }
+        }
+      }
+    },
+    {
+      "name": "delete the bot's message",
+      "priority": 5,
+      "request": {
+        "method": "DELETE",
+        "host": {
+          "equalTo": "acme.zulipchat.com"
+        },
+        "urlPath": "/api/v1/messages/7001",
+        "basicAuthCredentials": {
+          "username": "marmot-bot@acme.zulipchat.com",
+          "password": "e2e-zulip-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "result": "success",
+          "msg": ""
+        }
+      }
+    },
+    {
+      "name": "read a direct message the bot sent",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "acme.zulipchat.com"
+        },
+        "urlPath": "/api/v1/messages/7002",
+        "basicAuthCredentials": {
+          "username": "marmot-bot@acme.zulipchat.com",
+          "password": "e2e-zulip-api-key"
+        },
+        "queryParameters": {
+          "apply_markdown": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "result": "success",
+          "msg": "",
+          "raw_content": "E2E-TRAP-DM salary review",
+          "message": {
+            "id": 7002,
+            "type": "private",
+            "display_recipient": [
+              {
+                "id": 50,
+                "email": "marmot-bot@acme.zulipchat.com",
+                "full_name": "Marmot",
+                "is_mirror_dummy": false
+              },
+              {
+                "id": 8,
+                "email": "ada.e2e-trap@private.example",
+                "full_name": "Ada Lovelace",
+                "is_mirror_dummy": false
+              }
+            ],
+            "subject": "",
+            "sender_id": 50,
+            "sender_full_name": "Marmot",
+            "sender_email": "marmot-bot@acme.zulipchat.com",
+            "content": "E2E-TRAP-DM salary review",
+            "content_type": "text/x-markdown",
+            "timestamp": 1733300100,
+            "recipient_id": 31,
+            "client": "marmot-plugin-zulip",
+            "flags": [
+              "read"
+            ],
+            "reactions": [],
+            "submessages": [],
+            "topic_links": [],
+            "is_me_message": false,
+            "avatar_url": null
+          }
+        }
+      }
+    }
+  ]
+}
