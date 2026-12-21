@@ -38,10 +38,11 @@ type Config struct {
 
 	IncludePanels      bool `json:"include_panels" group:"Discovery" description:"Discover dashboard panels as Chart assets" default:"true"`
 	IncludeDatasources bool `json:"include_datasources" group:"Discovery" description:"Discover data sources as DataSource assets" default:"true"`
-	DiscoverLineage    bool `json:"discover_lineage" group:"Discovery" description:"Link charts and dashboards to the tables their SQL queries read" default:"true"`
+	IncludeAlertRules  bool `json:"include_alert_rules" group:"Discovery" description:"Discover Grafana-managed alert rules as AlertRule assets" default:"true"`
+	DiscoverLineage    bool `json:"discover_lineage" group:"Discovery" description:"Link charts, dashboards and alert rules to the tables their queries read, or to their data source when a query names no table" default:"true"`
 	PageSize           int  `json:"page_size" group:"Advanced" description:"Dashboards per search request" default:"100" validate:"min=1,max=5000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the metric, log and alert reads tools make. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what the tools read, and the folders the alerting tools act in. Tools run only in a runner that allows them"`
 }
 
 // loadConfig decodes, defaults and checks a raw config without calling
@@ -86,6 +87,7 @@ host: "https://grafana.company.com"
 api_key: "glsa_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_xxxxxxxx"
 include_panels: true
 include_datasources: true
+include_alert_rules: true
 discover_lineage: true
 tags:
   - "grafana"
@@ -97,11 +99,11 @@ func Meta() pluginsdk.Meta {
 		ID:            "grafana",
 		MarmotVersion: ">=0.13.0",
 		Name:          "Grafana",
-		Description:   "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",
+		Description:   "Discover dashboards, panels, alert rules and data sources from Grafana, query metrics, logs and alerts through its data sources, and silence alerts and annotate dashboards in allowed folders",
 		Icon:          "grafana",
 		Category:      "dashboard",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		// Grafana's JWT sign-in trusts Marmot's own identity, so no service
 		// account token is created or rotated: the host mints a token bound
@@ -115,6 +117,8 @@ func Meta() pluginsdk.Meta {
 				"The metadata fields emitted for Chart assets, one per dashboard panel."),
 			pluginsdk.AssetSchemaOf(GrafanaDatasourceFields{}, "Datasource",
 				"The metadata fields emitted for DataSource assets. Credentials are never read."),
+			pluginsdk.AssetSchemaOf(GrafanaAlertRuleFields{}, "AlertRule",
+				"The metadata fields emitted for AlertRule assets, one per Grafana-managed alert rule. Queries are never recorded."),
 		},
 	}
 }
@@ -161,6 +165,8 @@ type Source struct {
 	config *Config
 	// now stands in for the clock in tests of the tools' time ranges.
 	now func() time.Time
+	// tick, when set, replaces the trigger's poll interval in tests.
+	tick time.Duration
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -247,6 +253,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		d.discoverDashboard(ctx, resp)
 		dashboards++
+	}
+
+	// A rule listing that fails fails the run, so a refused read never
+	// reads as every rule removed.
+	if s.config.IncludeAlertRules {
+		if err := d.discoverAlertRules(ctx); err != nil {
+			return nil, fmt.Errorf("listing alert rules: %w", err)
+		}
 	}
 
 	log.Info().
@@ -367,19 +381,28 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 			continue
 		}
 		for _, q := range queries {
-			database, host := "", ""
-			if q.ds != nil {
-				database = q.ds.databaseName()
-				host = q.ds.URL
-			}
-			for _, tableMRN := range sqlTableMRNs(q.datasourceType(), database, host, q.sql()) {
+			tables := readTables(q.datasourceType(), q.ds, q.target, q.sql())
+			for _, tableMRN := range tables {
 				if chartMRN != "" {
 					d.link(tableMRN, chartMRN, "FEEDS")
 				}
 				d.link(tableMRN, dashMRN, "FEEDS")
 			}
+			// A query that names no table, such as PromQL, still
+			// depends on its data source.
+			if len(tables) == 0 {
+				d.linkDatasource(q.ds, dashMRN)
+			}
 		}
 	}
+}
+
+// linkDatasource records that target reads a catalogued data source.
+func (d *discovery) linkDatasource(ds *datasource, target string) {
+	if ds == nil || !d.config.IncludeDatasources {
+		return
+	}
+	d.link(d.assetMRN("DataSource", ds.Name), target, "FEEDS")
 }
 
 // chartPanels returns the panels of a dashboard that become charts,

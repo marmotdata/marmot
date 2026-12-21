@@ -51,7 +51,7 @@ func newClient(host, token string, verifySSL bool, caPEM string) (*client, error
 		// Clone rather than replace, so proxy settings and connection
 		// pooling behave the same with a custom TLS config.
 		custom := http.DefaultTransport.(*http.Transport).Clone()
-		custom.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !verifySSL}
+		custom.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !verifySSL} //nolint:gosec // verify_ssl off is the user's opt-in for self-signed servers
 		if caPEM != "" {
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM([]byte(caPEM)) {
@@ -223,6 +223,55 @@ func (c *client) getLimited(ctx context.Context, path string, query url.Values, 
 	return resp.StatusCode, nil
 }
 
+// maxWriteResponseBytes bounds what is read of the answer to a write,
+// which is a short JSON object naming what was made.
+const maxWriteResponseBytes = 64 << 10
+
+// send performs a write (POST or DELETE) with a JSON body and decodes the
+// answer into out when it is not nil. Any 2xx answer is success.
+func (c *client) send(ctx context.Context, method, path string, body, out any) error {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encoding the request for %s: %w", path, err)
+		}
+		reader = strings.NewReader(string(data))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	if err != nil {
+		return fmt.Errorf("building request for %s: %w", path, err)
+	}
+	if err := c.setHeaders(req); err != nil {
+		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("requesting %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return newAPIError(path, resp)
+	}
+	if out == nil {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxWriteResponseBytes+1))
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if len(data) > maxWriteResponseBytes {
+		return fmt.Errorf("%s: %w", path, errTooLarge)
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("decoding %s: %w", path, err)
+	}
+	return nil
+}
+
 // apiError is a non-200 response from Grafana. Grafana wraps most
 // failures as {"message": "..."}; the message is kept because it is
 // what tells a wrong token ("Invalid API key") from a missing permission.
@@ -242,11 +291,12 @@ func newAPIError(path string, resp *http.Response) *apiError {
 		Error   string `json:"error"`
 	}
 	message := ""
-	if json.Unmarshal(body, &payload) == nil && payload.Message != "" {
+	switch {
+	case json.Unmarshal(body, &payload) == nil && payload.Message != "":
 		message = payload.Message
-	} else if payload.Error != "" {
+	case payload.Error != "":
 		message = payload.Error
-	} else {
+	default:
 		message = strings.TrimSpace(string(body))
 	}
 
@@ -380,6 +430,13 @@ type target struct {
 	RawSQL     flexString     `json:"rawSql"`
 	Query      flexString     `json:"query"`
 	Expr       flexString     `json:"expr"`
+	// QueryText is where the Snowflake data sources keep their SQL.
+	QueryText flexString `json:"queryText"`
+	// Project, Dataset and Table name the table a query builder reads,
+	// as the BigQuery and SQL builders record it beside the SQL.
+	Project flexString `json:"project"`
+	Dataset flexString `json:"dataset"`
+	Table   flexString `json:"table"`
 }
 
 // datasourceRef is how a panel or target names its data source. Grafana
@@ -473,6 +530,12 @@ type datasource struct {
 	Access    string `json:"access"`
 	JSONData  struct {
 		Database string `json:"database"`
+		// Schema is the Snowflake data sources' default schema.
+		Schema string `json:"schema"`
+		// DefaultProject is the BigQuery data source's project.
+		DefaultProject string `json:"defaultProject"`
+		// Index is the Elasticsearch or OpenSearch index or pattern.
+		Index string `json:"index"`
 	} `json:"jsonData"`
 }
 
@@ -482,7 +545,19 @@ func (d *datasource) databaseName() string {
 	if d.Database != "" {
 		return d.Database
 	}
-	return d.JSONData.Database
+	if d.JSONData.Database != "" {
+		return d.JSONData.Database
+	}
+	return d.JSONData.DefaultProject
+}
+
+// defaultSchema is the schema a Snowflake data source qualifies
+// unqualified tables with. Other types have none.
+func (d *datasource) defaultSchema() string {
+	if src, ok := datasourceMap[d.Type]; ok && src.Technology == "snowflake" {
+		return d.JSONData.Schema
+	}
+	return ""
 }
 
 func (c *client) datasources(ctx context.Context) ([]datasource, error) {

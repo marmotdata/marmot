@@ -1,0 +1,33 @@
+{
+  "title": "warehouse",
+  "folderUid": "sales",
+  "interval": 10,
+  "rules": [
+    {
+      "uid": "orders-present",
+      "title": "Orders present",
+      "folderUID": "sales",
+      "ruleGroup": "warehouse",
+      "condition": "B",
+      "for": "0s",
+      "noDataState": "NoData",
+      "execErrState": "Error",
+      "labels": {"team": "sales"},
+      "annotations": {"summary": "The warehouse holds orders"},
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": {"from": 600, "to": 0},
+          "datasourceUid": "warehouse",
+          "model": {"refId": "A", "format": "table", "editorMode": "code", "rawQuery": true, "rawSql": "SELECT count(*) AS value FROM sales.orders"}
+        },
+        {
+          "refId": "B",
+          "relativeTimeRange": {"from": 0, "to": 0},
+          "datasourceUid": "__expr__",
+          "model": {"refId": "B", "type": "threshold", "expression": "A", "conditions": [{"evaluator": {"type": "gt", "params": [0]}}]}
+        }
+      ]
+    }
+  ]
+}

@@ -99,10 +99,10 @@ func codeOf(err error) codes.Code {
 	return status.Code(err)
 }
 
-func TestToolSpecs_AreAValidReadOnlyManifest(t *testing.T) {
+func TestToolSpecs_AreAValidManifest(t *testing.T) {
 	specs := ToolSpecs()
 	require.NoError(t, pluginsdk.ValidateManifest(specs))
-	for _, s := range specs {
+	for _, s := range readToolSpecs() {
 		assert.True(t, s.ReadOnly(), s.Name)
 	}
 	assert.True(t, strings.HasPrefix(pluginsdk.ManifestDigest(specs), "sha256:"))

@@ -10,7 +10,13 @@
     "source.go chartAsset: name = dashboard name/panel title, a repeated title in one dashboard gets ' (panel <id>)'; metadata panel_id, panel_type, chart_type (panels.go chartType: timeseries Line, stat Text, gauge Gauge), dashboard, dashboard_uid, url ...?viewPanel=<id>, target_count, datasource/datasource_type/datasource_uid from the resolved data source; description from the panel",
     "source.go discoverDashboard: CONTAINS dashboard->chart; FEEDS data source->chart for each catalogued data source a panel reads; SQL lineage (sql.go sqlTableMRNs) FEEDS table->chart and table->dashboard for sales.orders and sales.customers in database shop, which point at PostgreSQL tables that are not in Marmot, so the 5 edges are dropped (internal/core/lineage/store.go:91-101) and lineage_created counts the 10 stored edges",
     "plugin-sdk mrn: a single-segment name is lowercased with / and spaces turned into -",
-    "Removal: the test deletes dashboard platform-health through /api/dashboards/uid; web/docs/docs/MRNs/index.md: its Dashboard and Chart assets are deleted with their edges"
+    "Removal: the test deletes dashboard platform-health through /api/dashboards/uid; web/docs/docs/MRNs/index.md: its Dashboard and Chart assets are deleted with their edges",
+    "2026-12-21 lineage: grafana/source.go:385-395 discoverDashboard calls lineage.go:11 readTables per query; a query naming no table (PromQL) links its data source to the dashboard through source.go:401 linkDatasource, so Metrics FEEDS Sales/Orders overview (library panel Error rate) and Platform health (two CPU gauges, one edge after link de-duplication); the SQL panels of Orders overview name tables, so Shop Postgres gets no dashboard edge",
+    "fixture/datasources.json Warehouse: grafana-postgresql-datasource at postgres:5432 with jsonData.database grafshop; source.go datasourceAsset gives uid warehouse, type_name PostgreSQL (Grafana's plugin name), url, database grafshop, is_default false, read_only false, access proxy; secureJsonData is never decoded (client.go datasource struct)",
+    "fixture/dashboards/warehouse-orders.json: dashboard Warehouse orders in folder sales, one stat panel Orders on Warehouse running SELECT count(*) AS orders FROM sales.orders; chart_type Text (panels.go chartType stat); no refresh or tags, so neither is in metadata (cleanMetadata)",
+    "sql.go:444 tableMRNs: sales.orders on a grafana-postgresql-datasource with database grafshop is projection postgres TablePath grafshop.sales.orders with host hint postgres:5432 (sql.go hostFromURL); grafana_test.go binds postgresql/postgres:5432 to the test zone (web/docs/docs/MRNs/zones.md: a hint resolves to the zone bound to that host), and the postgresql pipeline in that zone catalogs mrn://asset/table/postgresql@zone/grafshop.sales.orders, so table FEEDS chart, dashboard and alert rule resolve",
+    "rules.go:101 alertRule from /api/ruler/grafana/api/v1/rules (fixture/rule-group.json): name = folder title + '/' + title = Sales/Orders present, MRN AssetMRN(AlertRule, Grafana, name); metadata uid orders-present, url host+/alerting/grafana/orders-present/view, folder Sales, folder_uid sales, rule_group warehouse, for 0s (Grafana renders a zero duration 0s), paused false, no_data_state NoData, exec_err_state Error, labels {team: sales}; no description and no query; query A on Warehouse names sales.orders, so the table FEEDS the rule and the threshold expression B (__expr__) is skipped (rules.go isExpression)",
+    "run counts: 9 earlier assets plus Warehouse, Sales/Warehouse orders, its Orders chart and the alert rule = 13; 10 earlier stored edges plus 2 Metrics->dashboard, CONTAINS, Warehouse->chart and 3 table edges = 17"
   ],
   "assets": [
     {
@@ -232,6 +238,104 @@
         "datasource_type": "prometheus",
         "datasource_uid": "metrics"
       }
+    },
+    {
+      "mrn": "mrn://asset/datasource/grafana@${ZONE}/warehouse",
+      "type": "DataSource",
+      "name": "Warehouse",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "warehouse",
+        "type": "grafana-postgresql-datasource",
+        "type_name": "PostgreSQL",
+        "url": "postgres:5432",
+        "database": "grafshop",
+        "is_default": false,
+        "read_only": false,
+        "access": "proxy"
+      },
+      "volatile_metadata": {
+        "id": "integer"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/grafana@${ZONE}/sales-warehouse-orders",
+      "type": "Dashboard",
+      "name": "Sales/Warehouse orders",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "warehouse-orders",
+        "url": "${URL}/d/warehouse-orders/warehouse-orders",
+        "folder": "Sales",
+        "folder_uid": "sales",
+        "version": 1,
+        "created_by": "admin",
+        "updated_by": "admin",
+        "provisioned": false,
+        "time_from": "now-6h",
+        "time_to": "now",
+        "panel_count": 1,
+        "schema_version": 41
+      },
+      "volatile_metadata": {
+        "id": "integer",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/sales-warehouse-orders-orders",
+      "type": "Chart",
+      "name": "Sales/Warehouse orders/Orders",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "panel_id": 1,
+        "panel_type": "stat",
+        "chart_type": "Text",
+        "dashboard": "Warehouse orders",
+        "dashboard_uid": "warehouse-orders",
+        "url": "${URL}/d/warehouse-orders/warehouse-orders?viewPanel=1",
+        "target_count": 1,
+        "datasource": "Warehouse",
+        "datasource_type": "grafana-postgresql-datasource",
+        "datasource_uid": "warehouse"
+      }
+    },
+    {
+      "mrn": "mrn://asset/alertrule/grafana@${ZONE}/sales-orders-present",
+      "type": "AlertRule",
+      "name": "Sales/Orders present",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "orders-present",
+        "url": "${URL}/alerting/grafana/orders-present/view",
+        "folder": "Sales",
+        "folder_uid": "sales",
+        "rule_group": "warehouse",
+        "for": "0s",
+        "paused": false,
+        "no_data_state": "NoData",
+        "exec_err_state": "Error",
+        "labels": {
+          "team": "sales"
+        }
+      }
     }
   ],
   "unresolved_lineage": [
@@ -311,10 +415,45 @@
       "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
       "target": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu-(panel-2)",
       "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "target": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "target": "mrn://asset/dashboard/grafana@${ZONE}/platform-health",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/sales-warehouse-orders",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-warehouse-orders-orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/warehouse",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-warehouse-orders-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/grafshop.sales.orders",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-warehouse-orders-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/grafshop.sales.orders",
+      "target": "mrn://asset/dashboard/grafana@${ZONE}/sales-warehouse-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/grafshop.sales.orders",
+      "target": "mrn://asset/alertrule/grafana@${ZONE}/sales-orders-present",
+      "type": "FEEDS"
     }
   ],
   "run": {
-    "assets_created": 9,
-    "lineage_created": 10
+    "assets_created": 13,
+    "lineage_created": 17
   }
 }

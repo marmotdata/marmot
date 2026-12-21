@@ -172,7 +172,10 @@ func (q panelQuery) sql() string {
 		return s
 	}
 	if _, ok := datasourceMap[q.datasourceType()]; ok {
-		return strings.TrimSpace(string(q.target.Query))
+		if s := strings.TrimSpace(string(q.target.Query)); s != "" {
+			return s
+		}
+		return strings.TrimSpace(string(q.target.QueryText))
 	}
 	return ""
 }

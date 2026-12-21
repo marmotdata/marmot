@@ -37,6 +37,12 @@ type ToolsConfig struct {
 	MinStepSeconds int      `json:"min_step_seconds,omitempty" description:"Smallest step of a range query, from 1 to 3600 seconds" default:"15"`
 	MaxLogLines    int      `json:"max_log_lines,omitempty" description:"Most log lines query_logs returns, from 1 to 500" default:"100"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" description:"How long one tool call may take, from 1 to 120 seconds" default:"30"`
+	// Folders bounds the alerting tools. It is the runner's own config,
+	// and tools never run from a pipeline, so the pipeline form hides it.
+	Folders []string `json:"folders,omitempty" hidden:"true" description:"Folders, by uid or title, whose alert rules and dashboards get_alert_state, silence_alert, expire_silence, annotate_dashboard and delete_annotation may act on, General standing for dashboards at the root. Empty allows none"`
+	// ReceiptKey keys annotation receipts when the runner signs in
+	// without a service account token.
+	ReceiptKey string `json:"receipt_key,omitempty" hidden:"true" sensitive:"true" description:"Secret that keys the receipts annotate_dashboard returns, so delete_annotation removes only annotations the tools added. Needed only when the runner signs in without a service account token"`
 }
 
 // Ceilings are the manifest's static bounds, so its digest is too; the
@@ -73,6 +79,11 @@ func (c *ToolsConfig) Validate() error {
 	for _, ds := range c.Datasources {
 		if !datasourceRefPattern.MatchString(ds) {
 			return fmt.Errorf("tools.datasources: %q is not a data source uid or name", ds)
+		}
+	}
+	for _, f := range c.Folders {
+		if !datasourceRefPattern.MatchString(f) {
+			return fmt.Errorf("tools.folders: %q is not a folder uid or title", f)
 		}
 	}
 	if c.AlertSource != "" && !datasourceRefPattern.MatchString(c.AlertSource) {
@@ -171,8 +182,14 @@ var (
 	}
 )
 
-// ToolSpecs is the plugin's tool manifest: four reads and no writes.
+// ToolSpecs is the plugin's tool manifest: the metric, log and alert reads,
+// then the alerting tools, which act only in tools.folders.
 func ToolSpecs() []pluginsdk.ToolSpec {
+	return append(readToolSpecs(), alertingToolSpecs()...)
+}
+
+// readToolSpecs are the reads of metrics, logs and alerts.
+func readToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:        toolListDatasources,
@@ -243,33 +260,87 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 	return ToolSpecs()
 }
 
-// PlanTool is never reached for these tools: Serve refuses to plan a read.
-// It answers anyway, so the Toolset interface is whole.
-func (s *Source) PlanTool(context.Context, pluginsdk.RawConfig, pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
-	return nil, status.Error(codes.FailedPrecondition, "the Grafana tools only read: execute them directly, there is nothing to plan")
-}
-
-// ExecuteTool runs one read.
-func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	// Checked here as well as in Serve, so a test or a host calling the
-	// Source directly gets the same refusals.
-	if _, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, true); err != nil {
+// PlanTool previews a write without changing anything. A read has nothing
+// to plan, which Serve refuses before this is reached.
+func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+	spec, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, false)
+	if err != nil {
+		if spec.ReadOnly() {
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
+	r, cancel, err := s.toolReader(ctx, rawConfig, req)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	st, err := r.lookWrite(r.ctx, req)
+	if err != nil {
+		return nil, r.fail(err)
+	}
+	return st.plan, nil
+}
+
+// toolReader is a reader for one tool call, with the call's timeout.
+func (s *Source) toolReader(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*reader, context.CancelFunc, error) {
 	config, err := loadConfig(rawConfig)
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, fmt.Sprintf("validating config: %v", err))
+		return nil, nil, status.Error(codes.InvalidArgument, fmt.Sprintf("validating config: %v", err))
 	}
 	r, err := s.newReader(ctx, config, req.Origin)
 	if err != nil {
-		return nil, wireError(err)
+		return nil, nil, wireError(err)
 	}
+	callCtx, cancel := context.WithTimeout(ctx, config.Tools.timeout())
+	r.ctx = callCtx
+	return r, cancel, nil
+}
 
-	ctx, cancel := context.WithTimeout(ctx, config.Tools.timeout())
+// fail turns an error into a wire error, naming the timeout when the call
+// ran out of time.
+func (r *reader) fail(err error) error {
+	if r.ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		err = fmt.Errorf("%w: the call took longer than tools.timeout_seconds (%s)", ErrTimeout, r.config.Tools.timeout())
+	}
+	return wireError(err)
+}
+
+// ExecuteTool runs a read, or a write after checking nothing changed since
+// its plan.
+func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	// Checked here as well as in Serve, so a test or a host calling the
+	// Source directly gets the same refusals.
+	spec, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, true)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	r, cancel, err := s.toolReader(ctx, rawConfig, req)
+	if err != nil {
+		return nil, err
+	}
 	defer cancel()
+	ctx = r.ctx
+
+	if !spec.ReadOnly() {
+		st, err := r.lookWrite(ctx, req)
+		if err != nil {
+			return nil, r.fail(err)
+		}
+		if st.plan.Precondition != req.Precondition {
+			return nil, wireError(ErrStale)
+		}
+		result, err := r.executeWrite(ctx, st, req.Origin)
+		if err != nil {
+			return nil, r.fail(err)
+		}
+		return result, nil
+	}
 
 	var result *pluginsdk.ToolResult
 	switch req.Tool {
+	case toolGetAlertState:
+		result, err = r.getAlertState(ctx, req)
 	case toolQueryMetrics:
 		result, err = r.queryMetrics(ctx, req)
 	case toolQueryLogs:
@@ -282,10 +353,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 		err = fmt.Errorf("unknown tool %q", req.Tool)
 	}
 	if err != nil {
-		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			err = fmt.Errorf("%w: the call took longer than tools.timeout_seconds (%s)", ErrTimeout, config.Tools.timeout())
-		}
-		return nil, wireError(err)
+		return nil, r.fail(err)
 	}
 	return result, nil
 }
@@ -295,6 +363,8 @@ type reader struct {
 	client *client
 	config *Config
 	now    time.Time
+	// ctx bounds one tool call by tools.timeout_seconds.
+	ctx context.Context
 }
 
 func (s *Source) newReader(ctx context.Context, config *Config, origin string) (*reader, error) {
@@ -505,7 +575,9 @@ func wireError(err error) error {
 	msg := capText(stripControl(err.Error()), maxErrorText)
 	var apiErr *apiError
 	switch {
-	case errors.Is(err, ErrOutOfScope):
+	case errors.Is(err, ErrStale):
+		return status.Error(codes.FailedPrecondition, msg)
+	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
 		return status.Error(codes.PermissionDenied, msg)
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, msg)

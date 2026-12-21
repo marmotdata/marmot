@@ -52,3 +52,19 @@ type GrafanaDatasourceFields struct {
 	ReadOnly  bool   `json:"read_only" metadata:"read_only" description:"Whether the data source is read-only in Grafana"`
 	Access    string `json:"access" metadata:"access" description:"Access mode (proxy or direct)"`
 }
+
+// GrafanaAlertRuleFields describes the metadata fields emitted for
+// AlertRule assets, one per Grafana-managed alert rule. The rule's queries
+// are never recorded, only the tables and data sources they read.
+type GrafanaAlertRuleFields struct {
+	UID          string            `json:"uid" metadata:"uid" description:"Alert rule uid"`
+	URL          string            `json:"url" metadata:"url" description:"URL of the rule in Grafana"`
+	Folder       string            `json:"folder" metadata:"folder" description:"Title of the folder holding the rule"`
+	FolderUID    string            `json:"folder_uid" metadata:"folder_uid" description:"Uid of the folder holding the rule"`
+	RuleGroup    string            `json:"rule_group" metadata:"rule_group" description:"Rule group the rule is evaluated in"`
+	For          string            `json:"for" metadata:"for" description:"How long the condition must hold before the rule fires"`
+	Paused       bool              `json:"paused" metadata:"paused" description:"Whether evaluation of the rule is paused"`
+	NoDataState  string            `json:"no_data_state" metadata:"no_data_state" description:"State the rule takes when its query returns no data"`
+	ExecErrState string            `json:"exec_err_state" metadata:"exec_err_state" description:"State the rule takes when its query fails"`
+	Labels       map[string]string `json:"labels" metadata:"labels" description:"Labels the rule adds to its alerts"`
+}

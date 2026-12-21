@@ -6,28 +6,47 @@ import (
 	"unicode"
 
 	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 )
 
-// sqlSource describes how the tables read through one Grafana data source type are catalogued by the Marmot plugin for that technology. A lineage edge only lands when it uses the exact provider and path that plugin produces, so both are pinned here.
+// sqlSource describes how the tables read through one Grafana data source type are catalogued by the Marmot plugin for that technology. A lineage edge only lands when it uses the exact provider and path that plugin produces, so both come from projection.Lookup, the table the catalog importers share.
 type sqlSource struct {
-	// Provider is the Marmot provider string of the technology, used verbatim as the provider of the table's MRN.
-	Provider string
+	// Technology is the name projection.Lookup knows the technology by.
+	Technology string
 
-	// tablePath builds the levels of the table's MRN from the parts of a reference in the query. database is the reference's own database when it has one, otherwise the data source's configured database.
+	// tablePath builds the levels of the table's MRN from the parts of a reference in the query. database is the reference's own database when it has one, otherwise the data source's configured database; defaultSchema is the data source's configured schema, if any.
 	tablePath func(database, schema, table string) []string
 
-	// Port is the port the database listens on when the data source URL names a host without one.
+	// Port is the port the database listens on when the data source URL names a host without one. Empty for a service named by an account or project rather than an address, which gets no host hint.
 	Port string
+
+	// dottedQuotes reads a quoted name holding dots, such as BigQuery's `project.dataset.table`, as a qualified name.
+	dottedQuotes bool
 }
 
-// datasourceMap maps the Grafana data source types that run SQL to the naming of the native Marmot plugin for the same technology. Older Grafana releases report the PostgreSQL data source as postgres.
+// datasourceMap maps the Grafana data source types that run SQL to the naming of the native Marmot plugin for the same technology. Older Grafana releases report the PostgreSQL data source as postgres; BigQuery and Snowflake each have a Grafana Labs and a community data source.
 var datasourceMap = map[string]sqlSource{
-	"grafana-postgresql-datasource":    {Provider: "PostgreSQL", tablePath: postgresPath, Port: "5432"},
-	"postgres":                         {Provider: "PostgreSQL", tablePath: postgresPath, Port: "5432"},
-	"mysql":                            {Provider: "MySQL", tablePath: databaseTablePath, Port: "3306"},
-	"mssql":                            {Provider: "SQL Server", tablePath: sqlServerPath, Port: "1433"},
-	"grafana-clickhouse-datasource":    {Provider: "ClickHouse", tablePath: databaseTablePath, Port: "9000"},
-	"vertamedia-clickhouse-datasource": {Provider: "ClickHouse", tablePath: databaseTablePath, Port: "8123"},
+	"grafana-postgresql-datasource":    {Technology: "postgres", tablePath: postgresPath, Port: "5432"},
+	"postgres":                         {Technology: "postgres", tablePath: postgresPath, Port: "5432"},
+	"mysql":                            {Technology: "mysql", tablePath: databaseTablePath, Port: "3306"},
+	"mssql":                            {Technology: "mssql", tablePath: sqlServerPath, Port: "1433"},
+	"grafana-clickhouse-datasource":    {Technology: "clickhouse", tablePath: databaseTablePath, Port: "9000"},
+	"vertamedia-clickhouse-datasource": {Technology: "clickhouse", tablePath: databaseTablePath, Port: "8123"},
+	"grafana-bigquery-datasource":      {Technology: "bigquery", tablePath: qualifiedPath, dottedQuotes: true},
+	"doitintl-bigquery-datasource":     {Technology: "bigquery", tablePath: qualifiedPath, dottedQuotes: true},
+	"grafana-snowflake-datasource":     {Technology: "snowflake", tablePath: snowflakePath},
+	"michelin-snowflake-datasource":    {Technology: "snowflake", tablePath: snowflakePath},
+}
+
+// provider is the provider of the tables the technology's plugin catalogues.
+func (s sqlSource) provider() string {
+	return projectionFor(s.Technology).TableProvider
+}
+
+// projectionFor is the native naming of a technology. Every technology in datasourceMap is one projection.Lookup knows; a unit test pins that.
+func projectionFor(technology string) projection.Projection {
+	p, _ := projection.Lookup(technology)
+	return p
 }
 
 // postgresPath names a table database.schema.table with the schema defaulting to public. Without a database there is no path the PostgreSQL plugin would recognise, so none is produced.
@@ -38,10 +57,10 @@ func postgresPath(database, schema, table string) []string {
 	if schema == "" {
 		schema = "public"
 	}
-	return []string{database, schema, table}
+	return projectionFor("postgres").TablePath(database, schema, table)
 }
 
-// databaseTablePath names a table database.table, the way the MySQL and ClickHouse plugins do. A query's schema qualifier is the database for these engines.
+// databaseTablePath names a table database.table, the way the MySQL and ClickHouse plugins do. A query's schema qualifier is the database for these engines, which the projection holds at its schema level.
 func databaseTablePath(database, schema, table string) []string {
 	if schema != "" {
 		database = schema
@@ -49,7 +68,7 @@ func databaseTablePath(database, schema, table string) []string {
 	if database == "" {
 		return nil
 	}
-	return []string{database, table}
+	return projectionFor("mysql").TablePath("", database, table)
 }
 
 // sqlServerPath names a table database.schema.table with the schema defaulting to dbo, the way the SQL Server plugin does. Without a database there is no path that plugin would recognise, so none is produced.
@@ -60,7 +79,26 @@ func sqlServerPath(database, schema, table string) []string {
 	if schema == "" {
 		schema = "dbo"
 	}
-	return []string{database, schema, table}
+	return projectionFor("mssql").TablePath(database, schema, table)
+}
+
+// qualifiedPath names a BigQuery table project.dataset.table. BigQuery has no default dataset, so a table the query does not qualify with one is not guessed at.
+func qualifiedPath(database, schema, table string) []string {
+	if database == "" || schema == "" {
+		return nil
+	}
+	return projectionFor("bigquery").TablePath(database, schema, table)
+}
+
+// snowflakePath names a Snowflake table database.schema.table with the schema defaulting to PUBLIC, Snowflake's own default; the data source's configured schema is passed in as schema when the query names none.
+func snowflakePath(database, schema, table string) []string {
+	if database == "" {
+		return nil
+	}
+	if schema == "" {
+		schema = "PUBLIC"
+	}
+	return projectionFor("snowflake").TablePath(database, schema, table)
 }
 
 // tableRef is one table a query reads, split into the parts the query
@@ -392,25 +430,72 @@ func isWordRune(r rune) bool {
 
 // sqlTableMRNs returns the MRNs of the tables a query reads through a data source of the given type, named the way the native plugin for that technology names them. host is the data source's address and becomes a hint, so Marmot picks the zone that owns that server. Data source types that do not run SQL yield nothing.
 func sqlTableMRNs(datasourceType, database, host, sql string) []string {
+	return tableMRNs(datasourceType, tableSource{database: database, host: host}, extractTables(sql))
+}
+
+// tableSource is what a data source contributes to naming the tables a query reads: its configured database (a BigQuery project), its default schema and its address.
+type tableSource struct {
+	database string
+	schema   string
+	host     string
+}
+
+// tableMRNs names the tables refs, read through a data source of the given type.
+func tableMRNs(datasourceType string, ds tableSource, refs []tableRef) []string {
 	src, ok := datasourceMap[datasourceType]
-	if !ok || strings.TrimSpace(sql) == "" {
+	if !ok {
 		return nil
 	}
-	hint := hostFromURL(host, src.Port)
+	p := projectionFor(src.Technology)
+	hint := ""
+	if src.Port != "" {
+		hint = hostFromURL(ds.host, src.Port)
+	}
 
 	var out []string
-	for _, ref := range extractTables(sql) {
+	seen := make(map[string]bool)
+	for _, ref := range refs {
+		if src.dottedQuotes && ref.Schema == "" && ref.Database == "" && strings.Contains(ref.Table, ".") {
+			parts := strings.Split(ref.Table, ".")
+			if len(parts) > 3 || slicesContainsEmpty(parts) {
+				continue
+			}
+			ref = tableRef{Table: parts[len(parts)-1]}
+			if len(parts) >= 2 {
+				ref.Schema = parts[len(parts)-2]
+			}
+			if len(parts) == 3 {
+				ref.Database = parts[0]
+			}
+		}
 		db := ref.Database
 		if db == "" {
-			db = database
+			db = ds.database
 		}
-		path := src.tablePath(db, ref.Schema, ref.Table)
+		schema := ref.Schema
+		if schema == "" && ref.Database == "" {
+			schema = ds.schema
+		}
+		path := src.tablePath(db, schema, ref.Table)
 		if len(path) == 0 {
 			continue
 		}
-		out = append(out, mrn.Asset("Table", src.Provider, path...).WithHost(hint).String())
+		m := mrn.Asset(p.TableType, p.TableProvider, path...).WithHost(hint).String()
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
 	}
 	return out
+}
+
+func slicesContainsEmpty(parts []string) bool {
+	for _, p := range parts {
+		if p == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // hostFromURL reads the host:port of a data source URL, which Grafana stores as host:port or as a full URL. The default port fills in when it names none.

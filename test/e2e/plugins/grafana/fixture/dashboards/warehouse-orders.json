@@ -1,0 +1,20 @@
+{
+  "folderUid": "sales",
+  "overwrite": false,
+  "dashboard": {
+    "uid": "warehouse-orders",
+    "title": "Warehouse orders",
+    "schemaVersion": 41,
+    "time": {"from": "now-6h", "to": "now"},
+    "panels": [
+      {
+        "id": 1,
+        "type": "stat",
+        "title": "Orders",
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+        "datasource": {"type": "grafana-postgresql-datasource", "uid": "warehouse"},
+        "targets": [{"refId": "A", "format": "table", "rawSql": "SELECT count(*) AS orders FROM sales.orders"}]
+      }
+    ]
+  }
+}

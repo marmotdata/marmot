@@ -392,10 +392,15 @@
       "tier": "A",
       "family": "grafana",
       "gate": true,
-      "mem_mb": 512,
+      "needs_plugins": [
+        "postgresql"
+      ],
+      "mem_mb": 768,
       "images": [
-        "grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2 # grafana/grafana:13.4.0"
-      ]
+        "grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2 # grafana/grafana:13.4.0",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "the Warehouse data source and the alert rule query the postgres container, which the postgresql plugin catalogues first so the dashboard, chart and rule edges land on its table"
     },
     "hive": {
       "group": "analytics",

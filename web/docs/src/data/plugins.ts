@@ -513,7 +513,7 @@ export const plugins: Plugin[] = [
   {
     id: "grafana",
     name: "Grafana",
-    description: "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",
+    description: "Discover dashboards, panels, alert rules and data sources from Grafana, query metrics, logs and alerts through its data sources, and silence alerts and annotate dashboards in allowed folders",
     icon: "logos:grafana",
     docId: "Plugins/Grafana",
   },

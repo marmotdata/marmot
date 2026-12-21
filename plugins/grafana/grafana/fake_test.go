@@ -153,6 +153,10 @@ type fakeGrafana struct {
 	unreadable  map[string]bool
 	dsStatus    int
 	requests    []string
+	// rules is the ruler listing, by folder title; nil answers 404 as a
+	// Grafana without unified alerting does. rulesStatus fails it.
+	rules       map[string]any
+	rulesStatus int
 }
 
 func newFakeGrafana() *fakeGrafana {
@@ -242,6 +246,15 @@ func (f *fakeGrafana) start(t *testing.T) *httptest.Server {
 				list = []map[string]any{}
 			}
 			writeJSON(w, http.StatusOK, list)
+		case path == rulerPath:
+			switch {
+			case f.rulesStatus != 0:
+				writeJSON(w, f.rulesStatus, map[string]any{"message": "rules unavailable"})
+			case f.rules == nil:
+				writeJSON(w, http.StatusNotFound, map[string]any{"message": "Not found"})
+			default:
+				writeJSON(w, http.StatusOK, f.rules)
+			}
 		case strings.HasPrefix(path, "/api/library-elements/"):
 			uid := strings.TrimPrefix(path, "/api/library-elements/")
 			model, ok := f.library[uid]

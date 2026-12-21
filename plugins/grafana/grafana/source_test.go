@@ -110,7 +110,7 @@ func TestMeta_DescribesThePlugin(t *testing.T) {
 	assert.Equal(t, "grafana", meta.Icon)
 	assert.Equal(t, "dashboard", meta.Category)
 	assert.Equal(t, "experimental", meta.Status)
-	assert.Equal(t, []string{"Assets", "Lineage"}, meta.Features)
+	assert.Equal(t, []string{"Assets", "Lineage", "Tools", "Triggers"}, meta.Features)
 	assert.NotEmpty(t, meta.ConfigSpec)
 }
 

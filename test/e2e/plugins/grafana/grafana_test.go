@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package grafana tests the grafana plugin against a real Grafana seeded through its HTTP API from fixture/: two data sources, a folder, a library panel and two dashboards. The plugin signs in with a Viewer service account token, as its README documents.
+// Package grafana tests the grafana plugin against a real Grafana seeded through its HTTP API from fixture/: three data sources, a folder, a library panel, three dashboards and an alert rule. One data source points at a PostgreSQL warehouse the postgresql plugin catalogs first, so the Warehouse orders chart, its dashboard and the alert rule land on its orders table. Discovery signs in with a Viewer service account token, as the plugin's README documents; the tools sign in with an Editor's.
 package grafana
 
 import (
@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -51,8 +52,8 @@ func api(t *testing.T, base, method, path string, body []byte, out any) {
 	}
 }
 
-// seed creates the fixture through Grafana's API and returns a Viewer service account token.
-func seed(t *testing.T, base string) string {
+// seed creates the fixture through Grafana's API and returns a Viewer and an Editor service account token.
+func seed(t *testing.T, base string) (viewer, editor string) {
 	t.Helper()
 	var sources []json.RawMessage
 	if err := json.Unmarshal(fx.File(t, "fixture/datasources.json"), &sources); err != nil {
@@ -70,15 +71,25 @@ func seed(t *testing.T, base string) string {
 	for _, d := range dashboards {
 		api(t, base, http.MethodPost, "/api/dashboards/db", fx.File(t, "fixture/dashboards/"+filepath.Base(d)), nil)
 	}
+	// The rule group evaluates every 10 seconds, so the rule fires soon after seeding.
+	api(t, base, http.MethodPut, "/api/v1/provisioning/folder/sales/rule-groups/warehouse", fx.File(t, "fixture/rule-group.json"), nil)
 
+	return serviceToken(t, base, "marmot", "Viewer"), serviceToken(t, base, "marmot-tools", "Editor")
+}
+
+// serviceToken creates a service account with a role and returns a token of it.
+func serviceToken(t *testing.T, base, name, role string) string {
+	t.Helper()
 	var account struct {
 		ID int64 `json:"id"`
 	}
-	api(t, base, http.MethodPost, "/api/serviceaccounts", []byte(`{"name":"marmot","role":"Viewer"}`), &account)
+	body, _ := json.Marshal(map[string]string{"name": name, "role": role})
+	api(t, base, http.MethodPost, "/api/serviceaccounts", body, &account)
 	var token struct {
 		Key string `json:"key"`
 	}
-	api(t, base, http.MethodPost, "/api/serviceaccounts/"+itoa(account.ID)+"/tokens", []byte(`{"name":"e2e"}`), &token)
+	// Token names are unique within the organisation, so each is named after its account.
+	api(t, base, http.MethodPost, "/api/serviceaccounts/"+itoa(account.ID)+"/tokens", []byte(`{"name":"`+name+`"}`), &token)
 	if token.Key == "" {
 		t.Fatal("Grafana returned no service account token")
 	}
@@ -93,7 +104,24 @@ func TestGrafana(t *testing.T) {
 	fx.Up(t)
 
 	base := "http://127.0.0.1:" + fx.Port(t, "grafana", 3000)
-	token := seed(t, base)
+	token, editor := seed(t, base)
+
+	// The warehouse's own pipeline, in the test's zone. Grafana reaches the warehouse as postgres:5432 on the compose network, which is the host hint its edges carry, so that address is bound to the zone the way an operator pins one.
+	pgPort, err := strconv.Atoi(fx.Port(t, "postgres", 5432))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wh := c.CreatePipeline(t, harness.UniqueName("e2e-grafana-warehouse"), "postgresql", map[string]any{
+		"host": "127.0.0.1", "port": pgPort, "user": "shop", "password": "shop", "ssl_mode": "disable", "zone": zone,
+		"enable_metrics": false, "filter": map[string]any{"exclude": []string{"^postgres$"}},
+	})
+	t.Cleanup(func() { c.DeletePipeline(t, wh.ID) })
+	harness.RequireSucceeded(t, c.RunPipeline(t, wh.ID, 3*time.Minute))
+	c.JSON(t, http.MethodPut, "/api/v1/zone-bindings", map[string]any{"provider": "postgresql", "host": "postgres:5432", "zone": zone}, http.StatusOK, nil)
+	t.Cleanup(func() {
+		c.Do(t, http.MethodDelete, "/api/v1/zone-bindings"+harness.Q("provider", "postgresql", "host", "postgres:5432"), nil)
+	})
+
 	if harness.Breaking() {
 		// Break: the Metrics data source disappears, so its asset and every chart's link to it go.
 		api(t, base, http.MethodDelete, "/api/datasources/uid/metrics", nil, nil)
@@ -129,6 +157,8 @@ func TestGrafana(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	t.Run("Tools", func(t *testing.T) { testTools(t, base, editor) })
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))

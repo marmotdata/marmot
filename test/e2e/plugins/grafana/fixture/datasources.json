@@ -7,7 +7,10 @@
     "url": "pg.internal:5432",
     "user": "grafana",
     "isDefault": true,
-    "jsonData": {"database": "shop", "sslmode": "disable"}
+    "jsonData": {
+      "database": "shop",
+      "sslmode": "disable"
+    }
   },
   {
     "uid": "metrics",
@@ -17,5 +20,21 @@
     "url": "http://prom.internal:9090",
     "isDefault": false,
     "jsonData": {}
+  },
+  {
+    "uid": "warehouse",
+    "name": "Warehouse",
+    "type": "grafana-postgresql-datasource",
+    "access": "proxy",
+    "url": "postgres:5432",
+    "user": "shop",
+    "isDefault": false,
+    "jsonData": {
+      "database": "grafshop",
+      "sslmode": "disable"
+    },
+    "secureJsonData": {
+      "password": "shop"
+    }
   }
 ]

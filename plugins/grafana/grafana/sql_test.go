@@ -14,7 +14,7 @@ func TestDatasourceMap_PostgreSQLIsDatabaseTable(t *testing.T) {
 	src, ok := datasourceMap["grafana-postgresql-datasource"]
 	require.True(t, ok)
 
-	assert.Equal(t, "PostgreSQL", src.Provider)
+	assert.Equal(t, "PostgreSQL", src.provider())
 	assert.Equal(t, []string{"shop", "public", "orders"}, src.tablePath("shop", "public", "orders"))
 }
 
@@ -22,7 +22,7 @@ func TestDatasourceMap_OlderGrafanaCallsPostgreSQLPostgres(t *testing.T) {
 	src, ok := datasourceMap["postgres"]
 	require.True(t, ok)
 
-	assert.Equal(t, "PostgreSQL", src.Provider)
+	assert.Equal(t, "PostgreSQL", src.provider())
 	assert.Equal(t, []string{"shop", "public", "orders"}, src.tablePath("shop", "public", "orders"))
 }
 
@@ -30,7 +30,7 @@ func TestDatasourceMap_MySQLIsDatabaseTable(t *testing.T) {
 	src, ok := datasourceMap["mysql"]
 	require.True(t, ok)
 
-	assert.Equal(t, "MySQL", src.Provider)
+	assert.Equal(t, "MySQL", src.provider())
 	assert.Equal(t, []string{"shop", "orders"}, src.tablePath("shop", "", "orders"))
 }
 
@@ -38,7 +38,7 @@ func TestDatasourceMap_SQLServerIsDatabaseSchemaTable(t *testing.T) {
 	src, ok := datasourceMap["mssql"]
 	require.True(t, ok)
 
-	assert.Equal(t, "SQL Server", src.Provider)
+	assert.Equal(t, "SQL Server", src.provider())
 	assert.Equal(t, []string{"sales", "dbo", "orders"}, src.tablePath("sales", "dbo", "orders"))
 }
 
@@ -46,7 +46,7 @@ func TestDatasourceMap_ClickHouseIsDatabaseTable(t *testing.T) {
 	src, ok := datasourceMap["grafana-clickhouse-datasource"]
 	require.True(t, ok)
 
-	assert.Equal(t, "ClickHouse", src.Provider)
+	assert.Equal(t, "ClickHouse", src.provider())
 	assert.Equal(t, []string{"default", "events"}, src.tablePath("default", "default", "events"))
 }
 
@@ -54,12 +54,12 @@ func TestDatasourceMap_CommunityClickHouseIsDatabaseTable(t *testing.T) {
 	src, ok := datasourceMap["vertamedia-clickhouse-datasource"]
 	require.True(t, ok)
 
-	assert.Equal(t, "ClickHouse", src.Provider)
+	assert.Equal(t, "ClickHouse", src.provider())
 	assert.Equal(t, []string{"default", "events"}, src.tablePath("default", "default", "events"))
 }
 
 func TestDatasourceMap_HasExactlyTheSQLSources(t *testing.T) {
-	assert.Len(t, datasourceMap, 6)
+	assert.Len(t, datasourceMap, 10)
 	assert.NotContains(t, datasourceMap, "prometheus")
 	assert.NotContains(t, datasourceMap, "elasticsearch")
 }
