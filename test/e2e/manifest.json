@@ -1865,6 +1865,17 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Collibra Core REST API 2.0 fake from Collibra's published OpenAPI document dgc-rest.json (url setting, basic auth); Collibra has no free tier or image"
+    },
+    "atlan": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Atlan metadata API fake (index search and typedefs under /api/meta) built from Atlan's raw REST documentation and the Apache-2.0 atlan-python SDK models, reached through the base_url setting; Atlan is paid SaaS with no local edition"
     }
   },
   "suites": {

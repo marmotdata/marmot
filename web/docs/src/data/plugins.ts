@@ -81,6 +81,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Athena",
   },
   {
+    id: "atlan",
+    name: "Atlan",
+    description:
+      "Import connections, assets, Atlan tags, certificates, glossary terms and lineage from Atlan, merged onto the assets of the systems they describe",
+    icon: "mdi:sail-boat",
+  },
+  {
     id: "atlas",
     name: "Atlas and Purview",
     description: "Import entities, classifications, glossary terms and lineage from Apache Atlas or the Microsoft Purview Data Map, merged onto the assets of the systems they describe",

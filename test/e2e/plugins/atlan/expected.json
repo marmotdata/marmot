@@ -1,0 +1,237 @@
+{
+  "plugin": "atlan",
+  "trace": [
+    "Fixture: fixture/mappings (WireMock, every request matched on Authorization: Bearer e2e-atlan-token); config base_url=${BASE}, api_token e2e-atlan-token, zone ${ZONE}, connection_zones {default/snowflake/1700000000: ${ZONE}}; every other setting at its default (source.go Config: include_columns, include_lineage, include_processes, include_glossary true, attach_only false)",
+    "discover.go readTypedefs: GET /api/meta/types/typedefs/?type=CLASSIFICATION gives PII and Finance by internal ID; ?type=BUSINESS_METADATA gives Governance with Steward team, API token, Data domain and the archived Retired field (left out, so not asked for)",
+    "discover.go run: connectionQuery (no connections configured) returns both connections; assetQuery (exists connectionQualifiedName, must_not Column/Process/ColumnProcess/BIProcess/Connection) asks for the Governance attributes by set.attribute ID and returns ANALYTICS, RAW, ORDERS and stg_orders; the Column search returns the three columns of ORDERS (parentQN of each is the table's qualified name)",
+    "discover.go readProcesses: ORDERS' outputFromProcesses and stg_orders' inputToProcesses both name process ...0010, read by __guid; its columnProcesses name ...0011, read by __guid. Each search returns fewer than 100 and its approximateCount, so one page each (client.go search)",
+    "mrn.go place: Database/Schema/Table under connector snowflake with 1, 2 and 3 levels -> Database [ANALYTICS], Schema [ANALYTICS, RAW], Table [ANALYTICS, RAW, ORDERS] under Snowflake, the MRN test/e2e/plugins/snowflake/expected.json gives tables (mrn.Asset lower-cases); connection_zones maps the connection to ${ZONE} (discover.go nativeZone). Connection, DbtModel and Process have no native mapping: fallback type from the last word of the type name (Connection, Model, Process) under Atlan with the qualified name, in the pipeline zone",
+    "discover.go newAsset: name attribute; description userDescription, else description; tags = display names of own classifications (Finance's entityGuid is another asset, so it is left out); owners = ownerUsers without values containing @ (jane.doe@example.com and bob.smith@example.com dropped), owner_groups = ownerGroups; atlan {type_name, qualified_name, guid, connector_name, connection_qualified_name (left out on a connection, which is its own), connection_category on connections, certificate_status and certificate_message, custom_metadata by display name without API token (secret marker 'token'), the archived Retired field and Data domain (its value embeds svc:hunter2@ in a URL), input_count/output_count on a process}; announcements are never read",
+    "discover.go columnsOf: columns sorted by order; isNullable and isPrimary read, is_primary_key only on ID; description userDescription else description",
+    "discover.go buildAssets: connections first, then the assets; CONTAINS from the asset whose qualified name is the parent path: snowflake connection -> ANALYTICS -> RAW -> ORDERS (stg_orders' parent path .../model is no asset)",
+    "lineage.go buildLineage: include_processes, so the process is an asset with FEEDS stg_orders -> process and PRODUCES process -> ORDERS; the column process maps DbtModelColumn .../shop.stg_orders/amount (its parent path is the dbt model, sent in this run) to ORDERS.AMOUNT, giving DEPENDS_ON stg_orders -> ORDERS with column lineage amount -> AMOUNT and the process as job (not in the expectation format)",
+    "Glossary (asserted in the test, not here): Atlan Commerce, Atlan Commerce.Sales under it, Atlan Commerce.Order under Atlan Commerce.Sales related to Atlan Commerce.Revenue (seeAlso), Atlan Commerce.Revenue under Atlan Commerce; both terms linked to ORDERS (Order through the table's meanings and assignedEntities, Revenue through assignedEntities)",
+    "Removal: fixture/remove drops the dbt connection from the connection search; web/docs/docs/MRNs/index.md says an asset the pipeline stops seeing is withdrawn, so its asset is deleted; it has no edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/connection/atlan@${ZONE}/default-snowflake-1700000000",
+      "type": "Connection",
+      "name": "snowflake-prod",
+      "providers": [
+        "Atlan"
+      ],
+      "description": "Production Snowflake account",
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "Connection",
+          "qualified_name": "default/snowflake/1700000000",
+          "guid": "a7a10000-0000-4000-8000-000000000001",
+          "connector_name": "snowflake",
+          "connection_category": "warehouse"
+        },
+        "owners": [
+          "jane.doe"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/connection/atlan@${ZONE}/default-dbt-1700000010",
+      "type": "Connection",
+      "name": "dbt-cloud",
+      "providers": [
+        "Atlan"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "Connection",
+          "qualified_name": "default/dbt/1700000010",
+          "guid": "a7a10000-0000-4000-8000-000000000002",
+          "connector_name": "dbt",
+          "connection_category": "elt"
+        },
+        "owner_groups": [
+          "analytics-engineering"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "Database",
+      "name": "ANALYTICS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Analytics database",
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "Database",
+          "qualified_name": "default/snowflake/1700000000/ANALYTICS",
+          "guid": "a7a10000-0000-4000-8000-000000000003",
+          "connector_name": "snowflake",
+          "connection_qualified_name": "default/snowflake/1700000000"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "Schema",
+      "name": "RAW",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "Schema",
+          "qualified_name": "default/snowflake/1700000000/ANALYTICS/RAW",
+          "guid": "a7a10000-0000-4000-8000-000000000004",
+          "connector_name": "snowflake",
+          "connection_qualified_name": "default/snowflake/1700000000"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "Table",
+      "name": "ORDERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Every order placed in the shop",
+      "tags": [
+        "PII"
+      ],
+      "metadata": {
+        "atlan": {
+          "type_name": "Table",
+          "qualified_name": "default/snowflake/1700000000/ANALYTICS/RAW/ORDERS",
+          "guid": "a7a10000-0000-4000-8000-000000000005",
+          "connector_name": "snowflake",
+          "connection_qualified_name": "default/snowflake/1700000000",
+          "certificate_status": "VERIFIED",
+          "certificate_message": "Reviewed by the data platform team",
+          "custom_metadata": {
+            "Governance": {
+              "Steward team": "Data Platform"
+            }
+          }
+        },
+        "owners": [
+          "jane.doe"
+        ],
+        "owner_groups": [
+          "data-platform"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "AMOUNT",
+          "data_type": "NUMBER",
+          "is_nullable": true,
+          "description": "Order total"
+        },
+        {
+          "column_name": "CUSTOMER_EMAIL",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/atlan@${ZONE}/default-dbt-1700000010-model-shop.stg_orders",
+      "type": "Model",
+      "name": "stg_orders",
+      "providers": [
+        "Atlan"
+      ],
+      "description": "Staged orders",
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "DbtModel",
+          "qualified_name": "default/dbt/1700000010/model/shop.stg_orders",
+          "guid": "a7a10000-0000-4000-8000-000000000006",
+          "connector_name": "dbt",
+          "connection_qualified_name": "default/dbt/1700000010"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/atlan@${ZONE}/default-dbt-1700000010-process-stg_orders-to-orders",
+      "type": "Process",
+      "name": "stg_orders to ORDERS",
+      "providers": [
+        "Atlan"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "atlan": {
+          "type_name": "Process",
+          "qualified_name": "default/dbt/1700000010/process/stg_orders-to-orders",
+          "guid": "a7a10000-0000-4000-8000-000000000010",
+          "connector_name": "dbt",
+          "connection_qualified_name": "default/dbt/1700000010",
+          "input_count": 1,
+          "output_count": 1
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/connection/atlan@${ZONE}/default-snowflake-1700000000",
+      "target": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/model/atlan@${ZONE}/default-dbt-1700000010-model-shop.stg_orders",
+      "target": "mrn://asset/process/atlan@${ZONE}/default-dbt-1700000010-process-stg_orders-to-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/process/atlan@${ZONE}/default-dbt-1700000010-process-stg_orders-to-orders",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/model/atlan@${ZONE}/default-dbt-1700000010-model-shop.stg_orders",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "AMOUNT"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 6
+  }
+}

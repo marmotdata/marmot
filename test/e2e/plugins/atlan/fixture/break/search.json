@@ -1,0 +1,233 @@
+{
+  "mappings": [
+    {
+      "name": "assets with the PII tag removed from ORDERS",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/meta/search/indexsearch",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.query",
+              "equalToJson": {
+                "bool": {
+                  "filter": [
+                    {
+                      "term": {
+                        "__state": "ACTIVE"
+                      }
+                    },
+                    {
+                      "exists": {
+                        "field": "connectionQualifiedName"
+                      }
+                    }
+                  ],
+                  "must_not": [
+                    {
+                      "terms": {
+                        "__typeName.keyword": [
+                          "Column",
+                          "Process",
+                          "ColumnProcess",
+                          "BIProcess",
+                          "Connection"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.from",
+              "equalTo": "0"
+            }
+          },
+          {
+            "matchesJsonPath": "$.dsl[?(@.size == 100)]"
+          },
+          {
+            "matchesJsonPath": "$.dsl.sort[0].__guid[?(@.order == 'asc')]"
+          },
+          {
+            "matchesJsonPath": "$.attributes[?(@ == 'Kp4Rm8Tq2Wx6Yz0Bc3De5.Fg7Hj9Kl1Mn')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "INDEX",
+          "searchParameters": {
+            "showSearchScore": false,
+            "suppressLogs": true,
+            "excludeMeanings": false,
+            "excludeClassifications": false
+          },
+          "approximateCount": 4,
+          "entities": [
+            {
+              "typeName": "Database",
+              "guid": "a7a10000-0000-4000-8000-000000000003",
+              "status": "ACTIVE",
+              "displayText": "ANALYTICS",
+              "attributes": {
+                "name": "ANALYTICS",
+                "qualifiedName": "default/snowflake/1700000000/ANALYTICS",
+                "connectorName": "snowflake",
+                "connectionQualifiedName": "default/snowflake/1700000000",
+                "description": "Analytics database",
+                "ownerUsers": [],
+                "ownerGroups": []
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            },
+            {
+              "typeName": "Schema",
+              "guid": "a7a10000-0000-4000-8000-000000000004",
+              "status": "ACTIVE",
+              "displayText": "RAW",
+              "attributes": {
+                "name": "RAW",
+                "qualifiedName": "default/snowflake/1700000000/ANALYTICS/RAW",
+                "connectorName": "snowflake",
+                "connectionQualifiedName": "default/snowflake/1700000000",
+                "ownerUsers": [],
+                "ownerGroups": []
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            },
+            {
+              "typeName": "Table",
+              "guid": "a7a10000-0000-4000-8000-000000000005",
+              "status": "ACTIVE",
+              "displayText": "ORDERS",
+              "attributes": {
+                "name": "ORDERS",
+                "qualifiedName": "default/snowflake/1700000000/ANALYTICS/RAW/ORDERS",
+                "connectorName": "snowflake",
+                "connectionQualifiedName": "default/snowflake/1700000000",
+                "description": "Orders table crawled from Snowflake",
+                "userDescription": "Every order placed in the shop",
+                "certificateStatus": "VERIFIED",
+                "certificateStatusMessage": "Reviewed by the data platform team",
+                "ownerUsers": [
+                  "jane.doe",
+                  "bob.smith@example.com"
+                ],
+                "ownerGroups": [
+                  "data-platform"
+                ],
+                "announcementType": "warning",
+                "announcementTitle": "Migration",
+                "announcementMessage": "Questions to alice.jones@example.com",
+                "meanings": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000015",
+                    "typeName": "AtlasGlossaryTerm",
+                    "uniqueAttributes": {
+                      "qualifiedName": "Order@Xg1Commerce"
+                    },
+                    "displayText": "Order"
+                  }
+                ],
+                "outputFromProcesses": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000010",
+                    "typeName": "Process",
+                    "uniqueAttributes": {
+                      "qualifiedName": "default/dbt/1700000010/process/stg_orders-to-orders"
+                    }
+                  }
+                ],
+                "inputToProcesses": []
+              },
+              "classificationNames": [
+                "b8Hc3MnO0qS5uV2xY4zA6d"
+              ],
+              "meaningNames": [
+                "Order"
+              ],
+              "meanings": [
+                {
+                  "termGuid": "a7a10000-0000-4000-8000-000000000015",
+                  "relationGuid": "a7a10000-0000-4000-8000-000000000201",
+                  "displayText": "Order",
+                  "confidence": 0
+                }
+              ],
+              "labels": [],
+              "isIncomplete": false,
+              "classifications": [
+                {
+                  "typeName": "b8Hc3MnO0qS5uV2xY4zA6d",
+                  "entityGuid": "a7a10000-0000-4000-8000-000000000017",
+                  "entityStatus": "ACTIVE",
+                  "propagate": true
+                }
+              ],
+              "businessAttributes": {
+                "Kp4Rm8Tq2Wx6Yz0Bc3De5": {
+                  "Fg7Hj9Kl1Mn": "Data Platform",
+                  "Pq3Rs5Tu7Vw": "atlan-e2e-secret-token",
+                  "Xy9Za1Bc3De": "stale",
+                  "Gh5Ij7Kl9Mn": "jdbc:snowflake://svc:hunter2@acme-e2e.snowflakecomputing.com"
+                }
+              }
+            },
+            {
+              "typeName": "DbtModel",
+              "guid": "a7a10000-0000-4000-8000-000000000006",
+              "status": "ACTIVE",
+              "displayText": "stg_orders",
+              "attributes": {
+                "name": "stg_orders",
+                "qualifiedName": "default/dbt/1700000010/model/shop.stg_orders",
+                "connectorName": "dbt",
+                "connectionQualifiedName": "default/dbt/1700000010",
+                "description": "Staged orders",
+                "ownerUsers": [],
+                "ownerGroups": [],
+                "inputToProcesses": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000010",
+                    "typeName": "Process",
+                    "uniqueAttributes": {
+                      "qualifiedName": "default/dbt/1700000010/process/stg_orders-to-orders"
+                    }
+                  }
+                ],
+                "outputFromProcesses": []
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

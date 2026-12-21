@@ -1,0 +1,97 @@
+{
+  "mappings": [
+    {
+      "name": "connections after the dbt connection is deleted",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/meta/search/indexsearch",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.query",
+              "equalToJson": {
+                "bool": {
+                  "filter": [
+                    {
+                      "term": {
+                        "__state": "ACTIVE"
+                      }
+                    },
+                    {
+                      "term": {
+                        "__typeName.keyword": "Connection"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.from",
+              "equalTo": "0"
+            }
+          },
+          {
+            "matchesJsonPath": "$.dsl[?(@.size == 100)]"
+          },
+          {
+            "matchesJsonPath": "$.dsl.sort[0].__guid[?(@.order == 'asc')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "INDEX",
+          "searchParameters": {
+            "showSearchScore": false,
+            "suppressLogs": true,
+            "excludeMeanings": false,
+            "excludeClassifications": false
+          },
+          "approximateCount": 1,
+          "entities": [
+            {
+              "typeName": "Connection",
+              "guid": "a7a10000-0000-4000-8000-000000000001",
+              "status": "ACTIVE",
+              "displayText": "snowflake-prod",
+              "attributes": {
+                "name": "snowflake-prod",
+                "qualifiedName": "default/snowflake/1700000000",
+                "connectorName": "snowflake",
+                "category": "warehouse",
+                "host": "acme-e2e.snowflakecomputing.com",
+                "port": 443,
+                "ownerUsers": [
+                  "jane.doe",
+                  "jane.doe@example.com"
+                ],
+                "ownerGroups": [],
+                "certificateStatus": null,
+                "description": null,
+                "userDescription": "Production Snowflake account"
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

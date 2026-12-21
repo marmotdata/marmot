@@ -1,0 +1,344 @@
+{
+  "mappings": [
+    {
+      "name": "glossaries",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/meta/search/indexsearch",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.query",
+              "equalToJson": {
+                "bool": {
+                  "filter": [
+                    {
+                      "term": {
+                        "__state": "ACTIVE"
+                      }
+                    },
+                    {
+                      "term": {
+                        "__typeName.keyword": "AtlasGlossary"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.from",
+              "equalTo": "0"
+            }
+          },
+          {
+            "matchesJsonPath": "$.dsl[?(@.size == 100)]"
+          },
+          {
+            "matchesJsonPath": "$.dsl.sort[0].__guid[?(@.order == 'asc')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "INDEX",
+          "searchParameters": {
+            "showSearchScore": false,
+            "suppressLogs": true,
+            "excludeMeanings": false,
+            "excludeClassifications": false
+          },
+          "approximateCount": 1,
+          "entities": [
+            {
+              "typeName": "AtlasGlossary",
+              "guid": "a7a10000-0000-4000-8000-000000000013",
+              "status": "ACTIVE",
+              "displayText": "Atlan Commerce",
+              "attributes": {
+                "name": "Atlan Commerce",
+                "qualifiedName": "Xg1Commerce",
+                "shortDescription": "Terms of the shop",
+                "longDescription": null
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "categories",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/meta/search/indexsearch",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.query",
+              "equalToJson": {
+                "bool": {
+                  "filter": [
+                    {
+                      "term": {
+                        "__state": "ACTIVE"
+                      }
+                    },
+                    {
+                      "term": {
+                        "__typeName.keyword": "AtlasGlossaryCategory"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.from",
+              "equalTo": "0"
+            }
+          },
+          {
+            "matchesJsonPath": "$.dsl[?(@.size == 100)]"
+          },
+          {
+            "matchesJsonPath": "$.dsl.sort[0].__guid[?(@.order == 'asc')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "INDEX",
+          "searchParameters": {
+            "showSearchScore": false,
+            "suppressLogs": true,
+            "excludeMeanings": false,
+            "excludeClassifications": false
+          },
+          "approximateCount": 1,
+          "entities": [
+            {
+              "typeName": "AtlasGlossaryCategory",
+              "guid": "a7a10000-0000-4000-8000-000000000014",
+              "status": "ACTIVE",
+              "displayText": "Sales",
+              "attributes": {
+                "name": "Sales",
+                "qualifiedName": "Cat1@Xg1Commerce",
+                "shortDescription": "Selling",
+                "anchor": {
+                  "guid": "a7a10000-0000-4000-8000-000000000013",
+                  "typeName": "AtlasGlossary",
+                  "uniqueAttributes": {
+                    "qualifiedName": "Xg1Commerce"
+                  }
+                },
+                "parentCategory": null
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "terms",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/meta/search/indexsearch",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.query",
+              "equalToJson": {
+                "bool": {
+                  "filter": [
+                    {
+                      "term": {
+                        "__state": "ACTIVE"
+                      }
+                    },
+                    {
+                      "term": {
+                        "__typeName.keyword": "AtlasGlossaryTerm"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.dsl.from",
+              "equalTo": "0"
+            }
+          },
+          {
+            "matchesJsonPath": "$.dsl[?(@.size == 100)]"
+          },
+          {
+            "matchesJsonPath": "$.dsl.sort[0].__guid[?(@.order == 'asc')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "queryType": "INDEX",
+          "searchParameters": {
+            "showSearchScore": false,
+            "suppressLogs": true,
+            "excludeMeanings": false,
+            "excludeClassifications": false
+          },
+          "approximateCount": 2,
+          "entities": [
+            {
+              "typeName": "AtlasGlossaryTerm",
+              "guid": "a7a10000-0000-4000-8000-000000000015",
+              "status": "ACTIVE",
+              "displayText": "Order",
+              "attributes": {
+                "name": "Order",
+                "qualifiedName": "Order@Xg1Commerce",
+                "shortDescription": "A customer's purchase",
+                "longDescription": "A customer's purchase of one or more products",
+                "abbreviation": "ORD",
+                "certificateStatus": "VERIFIED",
+                "anchor": {
+                  "guid": "a7a10000-0000-4000-8000-000000000013",
+                  "typeName": "AtlasGlossary",
+                  "uniqueAttributes": {
+                    "qualifiedName": "Xg1Commerce"
+                  }
+                },
+                "categories": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000014",
+                    "typeName": "AtlasGlossaryCategory",
+                    "uniqueAttributes": {
+                      "qualifiedName": "Cat1@Xg1Commerce"
+                    }
+                  }
+                ],
+                "seeAlso": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000016",
+                    "typeName": "AtlasGlossaryTerm",
+                    "uniqueAttributes": {
+                      "qualifiedName": "Revenue@Xg1Commerce"
+                    },
+                    "displayText": "Revenue"
+                  }
+                ],
+                "synonyms": [],
+                "assignedEntities": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000005",
+                    "typeName": "Table",
+                    "uniqueAttributes": {
+                      "qualifiedName": "default/snowflake/1700000000/ANALYTICS/RAW/ORDERS"
+                    },
+                    "displayText": "ORDERS"
+                  }
+                ]
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            },
+            {
+              "typeName": "AtlasGlossaryTerm",
+              "guid": "a7a10000-0000-4000-8000-000000000016",
+              "status": "ACTIVE",
+              "displayText": "Revenue",
+              "attributes": {
+                "name": "Revenue",
+                "qualifiedName": "Revenue@Xg1Commerce",
+                "shortDescription": "Money from orders",
+                "anchor": {
+                  "guid": "a7a10000-0000-4000-8000-000000000013",
+                  "typeName": "AtlasGlossary",
+                  "uniqueAttributes": {
+                    "qualifiedName": "Xg1Commerce"
+                  }
+                },
+                "categories": [],
+                "seeAlso": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000015",
+                    "typeName": "AtlasGlossaryTerm",
+                    "uniqueAttributes": {
+                      "qualifiedName": "Order@Xg1Commerce"
+                    },
+                    "displayText": "Order"
+                  }
+                ],
+                "synonyms": [],
+                "assignedEntities": [
+                  {
+                    "guid": "a7a10000-0000-4000-8000-000000000005",
+                    "typeName": "Table",
+                    "uniqueAttributes": {
+                      "qualifiedName": "default/snowflake/1700000000/ANALYTICS/RAW/ORDERS"
+                    },
+                    "displayText": "ORDERS"
+                  }
+                ]
+              },
+              "classificationNames": [],
+              "meaningNames": [],
+              "meanings": [],
+              "labels": [],
+              "isIncomplete": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

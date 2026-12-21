@@ -1,0 +1,135 @@
+{
+  "mappings": [
+    {
+      "name": "typedefs CLASSIFICATION",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/meta/types/typedefs/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "CLASSIFICATION"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "enumDefs": [],
+          "structDefs": [],
+          "classificationDefs": [
+            {
+              "category": "CLASSIFICATION",
+              "guid": "a7a10000-0000-4000-8000-000000000101",
+              "name": "x7Kq2LmN9pR4sT1vW3yZ5a",
+              "displayName": "PII",
+              "description": "Personal data",
+              "attributeDefs": [],
+              "superTypes": [],
+              "entityTypes": [],
+              "subTypes": []
+            },
+            {
+              "category": "CLASSIFICATION",
+              "guid": "a7a10000-0000-4000-8000-000000000102",
+              "name": "b8Hc3MnO0qS5uV2xY4zA6d",
+              "displayName": "Finance",
+              "description": "",
+              "attributeDefs": [],
+              "superTypes": [],
+              "entityTypes": [],
+              "subTypes": []
+            }
+          ],
+          "entityDefs": [],
+          "relationshipDefs": [],
+          "businessMetadataDefs": []
+        }
+      }
+    },
+    {
+      "name": "typedefs BUSINESS_METADATA",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/meta/types/typedefs/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-atlan-token"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "BUSINESS_METADATA"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "enumDefs": [],
+          "structDefs": [],
+          "classificationDefs": [],
+          "entityDefs": [],
+          "relationshipDefs": [],
+          "businessMetadataDefs": [
+            {
+              "category": "BUSINESS_METADATA",
+              "guid": "a7a10000-0000-4000-8000-000000000103",
+              "name": "Kp4Rm8Tq2Wx6Yz0Bc3De5",
+              "displayName": "Governance",
+              "description": "",
+              "attributeDefs": [
+                {
+                  "name": "Fg7Hj9Kl1Mn",
+                  "displayName": "Steward team",
+                  "typeName": "string",
+                  "options": {
+                    "isArchived": "false",
+                    "customApplicableEntityTypes": "[\"Table\"]"
+                  }
+                },
+                {
+                  "name": "Pq3Rs5Tu7Vw",
+                  "displayName": "API token",
+                  "typeName": "string",
+                  "options": {
+                    "isArchived": "false"
+                  }
+                },
+                {
+                  "name": "Xy9Za1Bc3De",
+                  "displayName": "Retired field",
+                  "typeName": "string",
+                  "options": {
+                    "isArchived": "true",
+                    "archivedAt": "1700000000000"
+                  }
+                },
+                {
+                  "name": "Gh5Ij7Kl9Mn",
+                  "displayName": "Data domain",
+                  "typeName": "string",
+                  "options": {
+                    "isArchived": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
