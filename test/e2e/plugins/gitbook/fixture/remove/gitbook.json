@@ -1,0 +1,76 @@
+{
+  "mappings": [
+    {
+      "name": "page tree of Handbook without Setup",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp1/content",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "revision",
+          "id": "rev-e2esp1",
+          "parents": [],
+          "files": [],
+          "reusableContents": [],
+          "tags": [],
+          "createdAt": "2026-12-01T08:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/"
+          },
+          "pages": [
+            {
+              "id": "e2ep1",
+              "title": "Welcome",
+              "kind": "sheet",
+              "type": "document",
+              "path": "welcome",
+              "pages": []
+            },
+            {
+              "id": "e2eg1",
+              "title": "Guides",
+              "kind": "group",
+              "type": "group",
+              "path": "guides",
+              "pages": [
+                {
+                  "id": "e2ep3",
+                  "title": "Deploy",
+                  "kind": "sheet",
+                  "type": "document",
+                  "path": "guides/deploy",
+                  "pages": []
+                }
+              ]
+            },
+            {
+              "id": "e2el1",
+              "title": "Status page",
+              "kind": "link",
+              "type": "link",
+              "target": {
+                "kind": "url",
+                "url": "https://status.e2e-acme.example"
+              },
+              "href": "https://status.e2e-acme.example"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

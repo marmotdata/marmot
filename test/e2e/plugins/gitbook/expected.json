@@ -1,0 +1,374 @@
+{
+  "plugin": "gitbook",
+  "trace": [
+    "plugins/gitbook/gitbook/client.go: base https://api.gitbook.com/v1 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; the token goes as Authorization: Bearer; lists send limit=100 and follow next.page",
+    "source.go loadConfig: token e2e-gitbook-token, no connection; include_content, include_links, include_sites absent so true; include_members set true by the test; no organizations or spaces filter; zone and tags [e2e] from the test",
+    "discover.go read: GET /orgs -> e2eorg1 'E2E Acme'; Organization AssetMRN(Organization, GitBook, e2eorg1), metadata organization_id, type business, created_at, url = urls.app; emailDomains not decoded",
+    "discover.go readOrganization: GET /orgs/e2eorg1/collections -> e2ecol1 Engineering (description 'How we build things'), e2ecol2 Runbooks (parent e2ecol1); Collection metadata collection_id, organization_id, parent_collection_id when set, url; CONTAINS org -> e2ecol1 (no parent), e2ecol1 -> e2ecol2",
+    "readOrganization: GET /orgs/e2eorg1/spaces page 1 -> e2esp1 with next.page e2e-next; page 2 -> e2esp2 and e2esp3, which has deletedAt and is skipped",
+    "readOrganization: include_members: GET /members -> Ada Lovelace and Grace Hopper by user.displayName, CI bot dropped as serviceAccount, sorted -> organization metadata members; emails and photoURL are not decoded",
+    "readOrganization: include_sites: GET /sites -> e2esite1, e2esite2; GET site-spaces of each -> e2esp1 and e2esp2; Site metadata site_id, organization_id, published, type, visibility, created_at, url = urls.app; published_url = urls.published without query only when published and visibility public or unlisted: e2esite1 'https://docs.e2e-acme.example/' (token query dropped), e2esite2 share-link has none; CONTAINS org -> site, REFERENCES site -> its spaces",
+    "build spaces: metadata space_id, organization_id, collection_id = parent, visibility, language, created_at, url; updatedAt, revision, emoji and counts not recorded. e2esp1 public -> published_url 'https://e2e-acme.gitbook.io/handbook' (query dropped); e2esp2 share-link -> no published_url (its URL carries the trap token)",
+    "build spaces: e2esp1 gitSync github: git_provider github, git_repository e2e-acme/handbook, git_url = url without query, git_branch = segment after /tree/ = main; mrn.go repositoryMRN(https://github.com/e2e-acme/handbook/tree/main/docs) = mrn.Asset(Repository, GitHub, e2e-acme, handbook), no zone -> REFERENCES e2esp1 -> mrn://asset/repository/github/e2e-acme.handbook, which nothing catalogues: unresolved_lineage",
+    "build spaces: CONTAINS e2ecol1 -> e2esp1, e2ecol2 -> e2esp2",
+    "readPages e2esp1: GET /spaces/e2esp1/content -> Welcome (e2ep1, child Setup e2ep2), group Guides (e2eg1, child Deploy e2ep3), link Status page (type link, skipped); document pages read with GET .../content/page/<id>?format=document; group pages are not read",
+    "readPages: the tree has no urls, times or description, so a document page takes them from the page read: createdAt 2026-01-02T10:00:00.000Z, updatedAt 2026-11-20T09:00:00.000Z, url = urls.app, description (Welcome: 'Start here' -> asset description)",
+    "build pages: Page AssetMRN(Page, GitBook, space, page) -> page/gitbook@zone/<space>.<page>; metadata page_id, space_id, space (space title), page_type, hidden false, path, parent_page_id when nested, created_at, updated_at, url; group e2eg1 has only page_id, space_id, space, page_type group, hidden, path",
+    "build pages: CONTAINS e2esp1 -> e2ep1, e2ep1 -> e2ep2, e2esp1 -> e2eg1, e2eg1 -> e2ep3, e2esp2 -> e2ep4",
+    "document.go: Welcome links page e2ep3 (same space) -> REFERENCES e2ep1 -> e2ep3; the user mention renders nothing. Escalation links page e2ep2 in space e2esp1 -> REFERENCES e2ep4 -> e2ep2. Deploy's table has a users column, left blank",
+    "documentation: four document pages carry text, source GitBook; Setup's is 'Install the toolchain with `make setup`.'",
+    "run counters: 12 assets created; 15 lineage edges created (the repository edge fails as unresolved and is not counted)",
+    "removal fixture: the Handbook tree drops Setup (e2ep2): the run deletes that one asset, and its CONTAINS and the REFERENCES from Escalation go with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/organization/gitbook@${ZONE}/e2eorg1",
+      "type": "Organization",
+      "name": "E2E Acme",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization_id": "e2eorg1",
+        "type": "business",
+        "created_at": "2024-03-01T09:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/",
+        "members": [
+          "Ada Lovelace",
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/gitbook@${ZONE}/e2ecol1",
+      "type": "Collection",
+      "name": "Engineering",
+      "providers": [
+        "GitBook"
+      ],
+      "description": "How we build things",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "collection_id": "e2ecol1",
+        "organization_id": "e2eorg1",
+        "url": "https://app.gitbook.com/o/e2eorg1/c/e2ecol1/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/gitbook@${ZONE}/e2ecol2",
+      "type": "Collection",
+      "name": "Runbooks",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "collection_id": "e2ecol2",
+        "organization_id": "e2eorg1",
+        "parent_collection_id": "e2ecol1",
+        "url": "https://app.gitbook.com/o/e2eorg1/c/e2ecol2/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "type": "Space",
+      "name": "Handbook",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_id": "e2esp1",
+        "organization_id": "e2eorg1",
+        "collection_id": "e2ecol1",
+        "visibility": "public",
+        "language": "en",
+        "created_at": "2025-05-01T08:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/",
+        "published_url": "https://e2e-acme.gitbook.io/handbook",
+        "git_provider": "github",
+        "git_repository": "e2e-acme/handbook",
+        "git_url": "https://github.com/e2e-acme/handbook/tree/main/docs",
+        "git_branch": "main"
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/gitbook@${ZONE}/e2esp2",
+      "type": "Space",
+      "name": "On-call",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_id": "e2esp2",
+        "organization_id": "e2eorg1",
+        "collection_id": "e2ecol2",
+        "visibility": "share-link",
+        "language": "en",
+        "created_at": "2025-05-01T08:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep1",
+      "type": "Page",
+      "name": "Welcome",
+      "providers": [
+        "GitBook"
+      ],
+      "description": "Start here",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "e2ep1",
+        "space_id": "e2esp1",
+        "space": "Handbook",
+        "page_type": "document",
+        "hidden": false,
+        "path": "welcome",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "updated_at": "2026-11-20T09:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/welcome"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep2",
+      "type": "Page",
+      "name": "Setup",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "e2ep2",
+        "space_id": "e2esp1",
+        "space": "Handbook",
+        "page_type": "document",
+        "hidden": false,
+        "path": "welcome/setup",
+        "parent_page_id": "e2ep1",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "updated_at": "2026-11-20T09:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/welcome/setup"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2eg1",
+      "type": "Page",
+      "name": "Guides",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "e2eg1",
+        "space_id": "e2esp1",
+        "space": "Handbook",
+        "page_type": "group",
+        "hidden": false,
+        "path": "guides"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep3",
+      "type": "Page",
+      "name": "Deploy",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "e2ep3",
+        "space_id": "e2esp1",
+        "space": "Handbook",
+        "page_type": "document",
+        "hidden": false,
+        "path": "guides/deploy",
+        "parent_page_id": "e2eg1",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "updated_at": "2026-11-20T09:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/guides/deploy"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/gitbook@${ZONE}/e2esp2.e2ep4",
+      "type": "Page",
+      "name": "Escalation",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "e2ep4",
+        "space_id": "e2esp2",
+        "space": "On-call",
+        "page_type": "document",
+        "hidden": false,
+        "path": "escalation",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "updated_at": "2026-11-20T09:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/escalation"
+      }
+    },
+    {
+      "mrn": "mrn://asset/site/gitbook@${ZONE}/e2esite1",
+      "type": "Site",
+      "name": "E2E Acme docs",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site_id": "e2esite1",
+        "organization_id": "e2eorg1",
+        "published": true,
+        "type": "premium",
+        "visibility": "public",
+        "created_at": "2025-06-01T00:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/sites/e2esite1",
+        "published_url": "https://docs.e2e-acme.example/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/site/gitbook@${ZONE}/e2esite2",
+      "type": "Site",
+      "name": "Partner portal",
+      "providers": [
+        "GitBook"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site_id": "e2esite2",
+        "organization_id": "e2eorg1",
+        "published": true,
+        "type": "ultimate",
+        "visibility": "share-link",
+        "created_at": "2025-07-01T00:00:00.000Z",
+        "url": "https://app.gitbook.com/o/e2eorg1/sites/e2esite2"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organization/gitbook@${ZONE}/e2eorg1",
+      "target": "mrn://asset/collection/gitbook@${ZONE}/e2ecol1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/gitbook@${ZONE}/e2ecol1",
+      "target": "mrn://asset/collection/gitbook@${ZONE}/e2ecol2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/gitbook@${ZONE}/e2ecol1",
+      "target": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/gitbook@${ZONE}/e2ecol2",
+      "target": "mrn://asset/space/gitbook@${ZONE}/e2esp2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep1",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2eg1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2eg1",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep3",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/gitbook@${ZONE}/e2esp2",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp2.e2ep4",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep1",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep3",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/gitbook@${ZONE}/e2esp2.e2ep4",
+      "target": "mrn://asset/page/gitbook@${ZONE}/e2esp1.e2ep2",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/organization/gitbook@${ZONE}/e2eorg1",
+      "target": "mrn://asset/site/gitbook@${ZONE}/e2esite1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/gitbook@${ZONE}/e2eorg1",
+      "target": "mrn://asset/site/gitbook@${ZONE}/e2esite2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/site/gitbook@${ZONE}/e2esite1",
+      "target": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/site/gitbook@${ZONE}/e2esite2",
+      "target": "mrn://asset/space/gitbook@${ZONE}/e2esp2",
+      "type": "REFERENCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/space/gitbook@${ZONE}/e2esp1",
+      "target": "mrn://asset/repository/github/e2e-acme.handbook",
+      "type": "REFERENCES"
+    }
+  ],
+  "run": {
+    "assets_created": 12,
+    "lineage_created": 15
+  }
+}

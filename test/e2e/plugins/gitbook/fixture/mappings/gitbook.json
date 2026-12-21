@@ -1,0 +1,1172 @@
+{
+  "mappings": [
+    {
+      "name": "organizations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "organization",
+              "id": "e2eorg1",
+              "title": "E2E Acme",
+              "type": "business",
+              "createdAt": "2024-03-01T09:00:00.000Z",
+              "emailDomains": [
+                "e2e-private.example"
+              ],
+              "inviteLinks": false,
+              "urls": {
+                "location": "https://api.gitbook.com/v1/orgs/e2eorg1",
+                "app": "https://app.gitbook.com/o/e2eorg1/"
+              },
+              "permissions": {
+                "view": true
+              }
+            }
+          ],
+          "count": 1
+        }
+      }
+    },
+    {
+      "name": "collections",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/collections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "collection",
+              "id": "e2ecol1",
+              "title": "Engineering",
+              "description": "How we build things",
+              "organization": "e2eorg1",
+              "defaultLevel": "inherit",
+              "urls": {
+                "location": "https://api.gitbook.com/v1/collections/e2ecol1",
+                "app": "https://app.gitbook.com/o/e2eorg1/c/e2ecol1/"
+              },
+              "permissions": {
+                "view": true
+              }
+            },
+            {
+              "object": "collection",
+              "id": "e2ecol2",
+              "title": "Runbooks",
+              "organization": "e2eorg1",
+              "parent": "e2ecol1",
+              "defaultLevel": "inherit",
+              "urls": {
+                "location": "https://api.gitbook.com/v1/collections/e2ecol2",
+                "app": "https://app.gitbook.com/o/e2eorg1/c/e2ecol2/"
+              },
+              "permissions": {
+                "view": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "spaces, first page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "space",
+              "id": "e2esp1",
+              "title": "Handbook",
+              "emoji": "1f4d8",
+              "organization": "e2eorg1",
+              "visibility": "public",
+              "revision": "rev-e2esp1",
+              "createdAt": "2025-05-01T08:00:00.000Z",
+              "updatedAt": "2026-12-01T08:00:00.000Z",
+              "comments": 2,
+              "changeRequests": 3,
+              "changeRequestsOpen": 1,
+              "changeRequestsDraft": 0,
+              "mergeRules": {
+                "type": "inherit"
+              },
+              "defaultLevel": "inherit",
+              "language": "en",
+              "editMode": "live",
+              "permissions": {
+                "view": true
+              },
+              "urls": {
+                "location": "https://api.gitbook.com/v1/spaces/e2esp1",
+                "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/",
+                "published": "https://e2e-acme.gitbook.io/handbook?ref=E2E-TRAP-SHARE-TOKEN"
+              },
+              "parent": "e2ecol1",
+              "gitSync": {
+                "repoName": "e2e-acme/handbook",
+                "installationProvider": "github",
+                "installationStatus": "active",
+                "installationId": "e2einst1",
+                "url": "https://github.com/e2e-acme/handbook/tree/main/docs",
+                "updatedAt": "2026-10-01T00:00:00.000Z"
+              }
+            }
+          ],
+          "next": {
+            "page": "e2e-next"
+          },
+          "count": 3
+        }
+      }
+    },
+    {
+      "name": "spaces, second page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "e2e-next"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "space",
+              "id": "e2esp2",
+              "title": "On-call",
+              "emoji": "1f4d8",
+              "organization": "e2eorg1",
+              "visibility": "share-link",
+              "revision": "rev-e2esp2",
+              "createdAt": "2025-05-01T08:00:00.000Z",
+              "updatedAt": "2026-12-01T08:00:00.000Z",
+              "comments": 2,
+              "changeRequests": 3,
+              "changeRequestsOpen": 1,
+              "changeRequestsDraft": 0,
+              "mergeRules": {
+                "type": "inherit"
+              },
+              "defaultLevel": "inherit",
+              "language": "en",
+              "editMode": "live",
+              "permissions": {
+                "view": true
+              },
+              "urls": {
+                "location": "https://api.gitbook.com/v1/spaces/e2esp2",
+                "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/",
+                "published": "https://e2e-acme.gitbook.io/oncall/E2E-TRAP-SHARE-TOKEN"
+              },
+              "parent": "e2ecol2"
+            },
+            {
+              "object": "space",
+              "id": "e2esp3",
+              "title": "Old notes",
+              "emoji": "1f4d8",
+              "organization": "e2eorg1",
+              "visibility": "private",
+              "revision": "rev-e2esp3",
+              "createdAt": "2025-05-01T08:00:00.000Z",
+              "updatedAt": "2026-12-01T08:00:00.000Z",
+              "comments": 2,
+              "changeRequests": 3,
+              "changeRequestsOpen": 1,
+              "changeRequestsDraft": 0,
+              "mergeRules": {
+                "type": "inherit"
+              },
+              "defaultLevel": "inherit",
+              "language": "en",
+              "editMode": "live",
+              "permissions": {
+                "view": true
+              },
+              "urls": {
+                "location": "https://api.gitbook.com/v1/spaces/e2esp3",
+                "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp3/"
+              },
+              "deletedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "members",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "member",
+              "id": "e2etrapuser",
+              "role": "admin",
+              "user": {
+                "object": "user",
+                "id": "e2etrapuser",
+                "displayName": "Ada Lovelace",
+                "email": "ada@e2e-private.example",
+                "photoURL": "https://photos.e2e.example/e2etrapuser",
+                "urls": {
+                  "location": "https://api.gitbook.com/v1/users/e2etrapuser"
+                }
+              },
+              "disabled": false,
+              "personalAPITokens": true,
+              "joinedAt": "2024-01-01T00:00:00.000Z",
+              "sso": false,
+              "spaces": 2,
+              "teams": 1,
+              "sites": 1
+            },
+            {
+              "object": "member",
+              "id": "e2euser2",
+              "role": "editor",
+              "user": {
+                "object": "user",
+                "id": "e2euser2",
+                "displayName": "Grace Hopper",
+                "email": "grace@e2e-private.example",
+                "photoURL": "https://photos.e2e.example/e2euser2",
+                "urls": {
+                  "location": "https://api.gitbook.com/v1/users/e2euser2"
+                }
+              },
+              "disabled": false,
+              "personalAPITokens": true,
+              "joinedAt": "2024-02-01T00:00:00.000Z",
+              "sso": false,
+              "spaces": 1,
+              "teams": 0,
+              "sites": 0
+            },
+            {
+              "object": "member",
+              "id": "e2ebot",
+              "role": "editor",
+              "serviceAccount": true,
+              "user": {
+                "object": "user",
+                "id": "e2ebot",
+                "displayName": "CI bot",
+                "email": "bot@e2e-private.example",
+                "photoURL": "https://photos.e2e.example/e2ebot",
+                "urls": {
+                  "location": "https://api.gitbook.com/v1/users/e2ebot"
+                }
+              },
+              "disabled": false,
+              "personalAPITokens": true,
+              "joinedAt": "2024-02-01T00:00:00.000Z",
+              "sso": false,
+              "spaces": 1,
+              "teams": 0,
+              "sites": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "sites",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/sites",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "site",
+              "id": "e2esite1",
+              "type": "premium",
+              "appliedType": "premium",
+              "title": "E2E Acme docs",
+              "visibility": "public",
+              "published": true,
+              "siteSpaces": 1,
+              "createdAt": "2025-06-01T00:00:00.000Z",
+              "urls": {
+                "location": "https://api.gitbook.com/v1/orgs/e2eorg1/sites/e2esite1",
+                "app": "https://app.gitbook.com/o/e2eorg1/sites/e2esite1",
+                "published": "https://docs.e2e-acme.example/?token=E2E-TRAP-SHARE-TOKEN"
+              }
+            },
+            {
+              "object": "site",
+              "id": "e2esite2",
+              "type": "ultimate",
+              "appliedType": "ultimate",
+              "title": "Partner portal",
+              "visibility": "share-link",
+              "published": true,
+              "siteSpaces": 1,
+              "createdAt": "2025-07-01T00:00:00.000Z",
+              "urls": {
+                "location": "https://api.gitbook.com/v1/orgs/e2eorg1/sites/e2esite2",
+                "app": "https://app.gitbook.com/o/e2eorg1/sites/e2esite2",
+                "published": "https://partners.e2e-acme.example/E2E-TRAP-SHARE-TOKEN"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "spaces of site 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/sites/e2esite1/site-spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "site-space",
+              "id": "e2ess1",
+              "space": {
+                "object": "space",
+                "id": "e2esp1",
+                "title": "Handbook",
+                "emoji": "1f4d8",
+                "organization": "e2eorg1",
+                "visibility": "public",
+                "revision": "rev-e2esp1",
+                "createdAt": "2025-05-01T08:00:00.000Z",
+                "updatedAt": "2026-12-01T08:00:00.000Z",
+                "comments": 2,
+                "changeRequests": 3,
+                "changeRequestsOpen": 1,
+                "changeRequestsDraft": 0,
+                "mergeRules": {
+                  "type": "inherit"
+                },
+                "defaultLevel": "inherit",
+                "language": "en",
+                "editMode": "live",
+                "permissions": {
+                  "view": true
+                },
+                "urls": {
+                  "location": "https://api.gitbook.com/v1/spaces/e2esp1",
+                  "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/"
+                },
+                "parent": "e2ecol1"
+              },
+              "title": "Handbook",
+              "path": "",
+              "draft": false,
+              "urls": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "spaces of site 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/sites/e2esite2/site-spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "site-space",
+              "id": "e2ess2",
+              "space": {
+                "object": "space",
+                "id": "e2esp2",
+                "title": "On-call",
+                "emoji": "1f4d8",
+                "organization": "e2eorg1",
+                "visibility": "share-link",
+                "revision": "rev-e2esp2",
+                "createdAt": "2025-05-01T08:00:00.000Z",
+                "updatedAt": "2026-12-01T08:00:00.000Z",
+                "comments": 2,
+                "changeRequests": 3,
+                "changeRequestsOpen": 1,
+                "changeRequestsDraft": 0,
+                "mergeRules": {
+                  "type": "inherit"
+                },
+                "defaultLevel": "inherit",
+                "language": "en",
+                "editMode": "live",
+                "permissions": {
+                  "view": true
+                },
+                "urls": {
+                  "location": "https://api.gitbook.com/v1/spaces/e2esp2",
+                  "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/"
+                },
+                "parent": "e2ecol2"
+              },
+              "title": "On-call",
+              "path": "oncall",
+              "draft": false,
+              "urls": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "page tree of Handbook",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp1/content",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "revision",
+          "id": "rev-e2esp1",
+          "parents": [],
+          "files": [],
+          "reusableContents": [],
+          "tags": [],
+          "createdAt": "2026-12-01T08:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/"
+          },
+          "pages": [
+            {
+              "id": "e2ep1",
+              "title": "Welcome",
+              "kind": "sheet",
+              "type": "document",
+              "path": "welcome",
+              "pages": [
+                {
+                  "id": "e2ep2",
+                  "title": "Setup",
+                  "kind": "sheet",
+                  "type": "document",
+                  "path": "welcome/setup",
+                  "pages": []
+                }
+              ]
+            },
+            {
+              "id": "e2eg1",
+              "title": "Guides",
+              "kind": "group",
+              "type": "group",
+              "path": "guides",
+              "pages": [
+                {
+                  "id": "e2ep3",
+                  "title": "Deploy",
+                  "kind": "sheet",
+                  "type": "document",
+                  "path": "guides/deploy",
+                  "pages": []
+                }
+              ]
+            },
+            {
+              "id": "e2el1",
+              "title": "Status page",
+              "kind": "link",
+              "type": "link",
+              "target": {
+                "kind": "url",
+                "url": "https://status.e2e-acme.example"
+              },
+              "href": "https://status.e2e-acme.example"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "page tree of On-call",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp2/content",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "revision",
+          "id": "rev-e2esp2",
+          "parents": [],
+          "files": [],
+          "reusableContents": [],
+          "tags": [],
+          "createdAt": "2026-12-01T08:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/"
+          },
+          "pages": [
+            {
+              "id": "e2ep4",
+              "title": "Escalation",
+              "kind": "sheet",
+              "type": "document",
+              "path": "escalation",
+              "pages": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "page Welcome",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp1/content/page/e2ep1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "format": {
+            "equalTo": "document"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2ep1",
+          "title": "Welcome",
+          "kind": "sheet",
+          "type": "document",
+          "path": "welcome",
+          "slug": "welcome",
+          "createdAt": "2026-01-02T10:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/welcome"
+          },
+          "document": {
+            "object": "document",
+            "data": {},
+            "nodes": [
+              {
+                "object": "block",
+                "type": "heading-1",
+                "data": {},
+                "nodes": [
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "Welcome",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "object": "block",
+                "type": "paragraph",
+                "data": {},
+                "nodes": [
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "Read the ",
+                        "marks": []
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "setup guide",
+                        "marks": [
+                          {
+                            "object": "mark",
+                            "type": "bold"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": " first, then ",
+                        "marks": []
+                      }
+                    ]
+                  },
+                  {
+                    "object": "inline",
+                    "type": "link",
+                    "data": {
+                      "ref": {
+                        "kind": "page",
+                        "page": "e2ep3"
+                      }
+                    },
+                    "nodes": [
+                      {
+                        "object": "text",
+                        "leaves": [
+                          {
+                            "object": "leaf",
+                            "text": "deploy",
+                            "marks": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": ".",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "object": "block",
+                "type": "paragraph",
+                "data": {},
+                "nodes": [
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "Ask ",
+                        "marks": []
+                      }
+                    ]
+                  },
+                  {
+                    "object": "inline",
+                    "type": "mention",
+                    "isVoid": true,
+                    "data": {
+                      "ref": {
+                        "kind": "user",
+                        "user": "e2etrapuser"
+                      }
+                    }
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": " for access.",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "description": "Start here"
+        }
+      }
+    },
+    {
+      "name": "page Setup",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp1/content/page/e2ep2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "format": {
+            "equalTo": "document"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2ep2",
+          "title": "Setup",
+          "kind": "sheet",
+          "type": "document",
+          "path": "welcome/setup",
+          "slug": "setup",
+          "createdAt": "2026-01-02T10:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/welcome/setup"
+          },
+          "document": {
+            "object": "document",
+            "data": {},
+            "nodes": [
+              {
+                "object": "block",
+                "type": "paragraph",
+                "data": {},
+                "nodes": [
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "Install the toolchain with ",
+                        "marks": []
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "make setup",
+                        "marks": [
+                          {
+                            "object": "mark",
+                            "type": "code"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": ".",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "page Deploy",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp1/content/page/e2ep3",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "format": {
+            "equalTo": "document"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2ep3",
+          "title": "Deploy",
+          "kind": "sheet",
+          "type": "document",
+          "path": "guides/deploy",
+          "slug": "deploy",
+          "createdAt": "2026-01-02T10:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/guides/deploy"
+          },
+          "document": {
+            "object": "document",
+            "data": {},
+            "nodes": [
+              {
+                "object": "block",
+                "type": "table",
+                "isVoid": true,
+                "data": {
+                  "view": {
+                    "type": "grid",
+                    "columns": [
+                      "c1",
+                      "c2"
+                    ],
+                    "hideHeader": false
+                  },
+                  "definition": {
+                    "c1": {
+                      "id": "c1",
+                      "title": "Step",
+                      "type": "text",
+                      "textAlignment": "left"
+                    },
+                    "c2": {
+                      "id": "c2",
+                      "title": "Owner",
+                      "type": "users"
+                    }
+                  },
+                  "records": {
+                    "r1": {
+                      "orderIndex": "a",
+                      "values": {
+                        "c1": "f1",
+                        "c2": [
+                          "e2etrapuser"
+                        ]
+                      }
+                    },
+                    "r2": {
+                      "orderIndex": "b",
+                      "values": {
+                        "c1": "f2",
+                        "c2": [
+                          "e2etrapuser"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "fragments": [
+                  {
+                    "object": "fragment",
+                    "fragment": "f1",
+                    "nodes": [
+                      {
+                        "object": "block",
+                        "type": "paragraph",
+                        "data": {},
+                        "nodes": [
+                          {
+                            "object": "text",
+                            "leaves": [
+                              {
+                                "object": "leaf",
+                                "text": "Build",
+                                "marks": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "object": "fragment",
+                    "fragment": "f2",
+                    "nodes": [
+                      {
+                        "object": "block",
+                        "type": "paragraph",
+                        "data": {},
+                        "nodes": [
+                          {
+                            "object": "text",
+                            "leaves": [
+                              {
+                                "object": "leaf",
+                                "text": "Ship",
+                                "marks": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "page Escalation",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/spaces/e2esp2/content/page/e2ep4",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "format": {
+            "equalTo": "document"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "e2ep4",
+          "title": "Escalation",
+          "kind": "sheet",
+          "type": "document",
+          "path": "escalation",
+          "slug": "escalation",
+          "createdAt": "2026-01-02T10:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "urls": {
+            "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp2/escalation"
+          },
+          "document": {
+            "object": "document",
+            "data": {},
+            "nodes": [
+              {
+                "object": "block",
+                "type": "paragraph",
+                "data": {},
+                "nodes": [
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": "Page the on-call, then follow ",
+                        "marks": []
+                      }
+                    ]
+                  },
+                  {
+                    "object": "inline",
+                    "type": "link",
+                    "data": {
+                      "ref": {
+                        "kind": "page",
+                        "page": "e2ep2",
+                        "space": "e2esp1"
+                      }
+                    },
+                    "nodes": [
+                      {
+                        "object": "text",
+                        "leaves": [
+                          {
+                            "object": "leaf",
+                            "text": "setup",
+                            "marks": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "object": "text",
+                    "leaves": [
+                      {
+                        "object": "leaf",
+                        "text": ".",
+                        "marks": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

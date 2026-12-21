@@ -331,6 +331,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Flink",
   },
   {
+    id: "gitbook",
+    name: "GitBook",
+    description:
+      "Discover organizations, collections, spaces, pages and sites from GitBook, with page text as documentation and links from Git-synced spaces to their repositories",
+    icon: "simple-icons:gitbook",
+  },
+  {
     id: "gitea",
     name: "Gitea",
     description: "Discover organisations, repositories, branches, pull requests, issues, Actions workflows and packages from Gitea or Forgejo",

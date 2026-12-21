@@ -1,0 +1,76 @@
+{
+  "mappings": [
+    {
+      "name": "spaces, first page, renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.gitbook.com"
+        },
+        "urlPath": "/v1/orgs/e2eorg1/spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-gitbook-token"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "object": "space",
+              "id": "e2esp1",
+              "title": "Handbook (broken)",
+              "emoji": "1f4d8",
+              "organization": "e2eorg1",
+              "visibility": "public",
+              "revision": "rev-e2esp1",
+              "createdAt": "2025-05-01T08:00:00.000Z",
+              "updatedAt": "2026-12-01T08:00:00.000Z",
+              "comments": 2,
+              "changeRequests": 3,
+              "changeRequestsOpen": 1,
+              "changeRequestsDraft": 0,
+              "mergeRules": {
+                "type": "inherit"
+              },
+              "defaultLevel": "inherit",
+              "language": "en",
+              "editMode": "live",
+              "permissions": {
+                "view": true
+              },
+              "urls": {
+                "location": "https://api.gitbook.com/v1/spaces/e2esp1",
+                "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp1/",
+                "published": "https://e2e-acme.gitbook.io/handbook"
+              },
+              "parent": "e2ecol1",
+              "gitSync": {
+                "repoName": "e2e-acme/handbook",
+                "installationProvider": "github",
+                "installationStatus": "active",
+                "installationId": "e2einst1",
+                "url": "https://github.com/e2e-acme/handbook/tree/main/docs",
+                "updatedAt": "2026-10-01T00:00:00.000Z"
+              }
+            }
+          ],
+          "next": {
+            "page": "e2e-next"
+          }
+        }
+      }
+    }
+  ]
+}
