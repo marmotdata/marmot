@@ -141,40 +141,6 @@ class TestBatchCreateRequest(unittest.TestCase):
             )
         else:
             return BatchCreateRequest(
-                assets = [
-                    marmot.generated.models.run_create_asset_request.RunCreateAssetRequest(
-                        attach_only = True,
-                        description = '',
-                        external_links = [
-                            {
-                                'key' : ''
-                                }
-                            ],
-                        metadata = { },
-                        mrn = '',
-                        name = '',
-                        previous_mrns = [
-                            ''
-                            ],
-                        providers = [
-                            ''
-                            ],
-                        schema = { },
-                        sources = [
-                            marmot.generated.models.asset_source.AssetSource(
-                                last_sync_at = '',
-                                name = '',
-                                priority = 56,
-                                properties = { }, )
-                            ],
-                        tags = [
-                            ''
-                            ],
-                        terms = [
-                            ''
-                            ],
-                        type = '', )
-                    ],
                 pipeline_name = '',
                 run_id = '',
                 source_name = '',

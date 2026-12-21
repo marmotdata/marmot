@@ -304,7 +304,7 @@ func (a *Client) GetRunsIDEntitiesContext(ctx context.Context, params *GetRunsID
 
 // PostRunsAssetsBatch batches create assets.
 //
-// Create/update assets within a run.
+// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -323,7 +323,7 @@ func (a *Client) PostRunsAssetsBatch(params *PostRunsAssetsBatchParams, authInfo
 
 // PostRunsAssetsBatchContext batches create assets.
 //
-// Create/update assets within a run.
+// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed..
 //
 // Do not use the deprecated [PostRunsAssetsBatchParams.Context] with this method: it would be ignored.
 func (a *Client) PostRunsAssetsBatchContext(ctx context.Context, params *PostRunsAssetsBatchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsAssetsBatchOK, error) {

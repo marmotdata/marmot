@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import pprint
 import re  # noqa: F401
-from typing import Annotated, Any, ClassVar
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
@@ -34,7 +34,10 @@ class BatchCreateRequest(BaseModel):
     BatchCreateRequest
     """
 
-    assets: Annotated[list[RunCreateAssetRequest], Field(min_length=1)]
+    assets: list[RunCreateAssetRequest] | None = Field(
+        default=None,
+        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.",
+    )
     config: dict[str, Any] | None = None
     documentation: list[CreateDocRequest] | None = None
     glossary_terms: list[CreateGlossaryTermRequest] | None = None

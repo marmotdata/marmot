@@ -673,9 +673,11 @@ definitions:
   BatchCreateRequest:
     properties:
       assets:
+        description: 'Assets may be empty or absent: a discovery that found only lineage,
+          documentation or glossary terms sends those alone, and one that found nothing
+          at all still withdraws what the source sent before.'
         items:
           $ref: '#/definitions/RunCreateAssetRequest'
-        minItems: 1
         type: array
       config:
         $ref: '#/definitions/RawPluginConfig'
@@ -712,7 +714,6 @@ definitions:
           $ref: '#/definitions/ZoneBinding'
         type: array
     required:
-    - assets
     - pipeline_name
     - run_id
     - source_name
@@ -14970,7 +14971,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create/update assets within a run
+      description: 'Create/update assets within a run. A batch with no assets is accepted:
+        its lineage, documentation and glossary terms are processed as usual, and
+        whatever the source sent in its previous run and no longer sends is removed.'
       operationId: postRunsAssetsBatch
       parameters:
       - description: Batch create request

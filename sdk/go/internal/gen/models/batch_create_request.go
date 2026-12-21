@@ -19,9 +19,7 @@ import (
 // swagger:model BatchCreateRequest
 type BatchCreateRequest struct {
 
-	// assets
-	// Required: true
-	// Min Items: 1
+	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.
 	Assets []*RunCreateAssetRequest `json:"assets"`
 
 	// config
@@ -109,15 +107,8 @@ func (m *BatchCreateRequest) Validate(formats strfmt.Registry) error {
 }
 
 func (m *BatchCreateRequest) validateAssets(formats strfmt.Registry) error {
-
-	if err := validate.Required("assets", "body", m.Assets); err != nil {
-		return err
-	}
-
-	iAssetsSize := int64(len(m.Assets))
-
-	if err := validate.MinItems("assets", "body", iAssetsSize, 1); err != nil {
-		return err
+	if typeutils.IsZero(m.Assets) { // not required
+		return nil
 	}
 
 	for i := 0; i < len(m.Assets); i++ {

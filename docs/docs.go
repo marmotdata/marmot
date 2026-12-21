@@ -12343,7 +12343,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Create/update assets within a run",
+                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17520,15 +17520,14 @@ const docTemplate = `{
         "BatchCreateRequest": {
             "type": "object",
             "required": [
-                "assets",
                 "pipeline_name",
                 "run_id",
                 "source_name"
             ],
             "properties": {
                 "assets": {
+                    "description": "Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.",
                     "type": "array",
-                    "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/RunCreateAssetRequest"
                     }

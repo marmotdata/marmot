@@ -46,7 +46,8 @@ type CreateRunHistoryRequest struct {
 } // @name CreateRunHistoryRequest
 
 type BatchCreateRequest struct {
-	Assets        []CreateAssetRequest        `json:"assets" validate:"required,min=1"`
+	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.
+	Assets        []CreateAssetRequest        `json:"assets"`
 	Lineage       []CreateLineageRequest      `json:"lineage"`
 	Documentation []CreateDocRequest          `json:"documentation"`
 	Statistics    []CreateStatRequest         `json:"statistics"`
@@ -271,7 +272,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
 // @Tags runs
 // @Accept json
 // @Produce json
