@@ -1,0 +1,334 @@
+{
+  "plugin": "stripe",
+  "trace": [
+    "plugins/stripe/stripe/client.go: stripe-go v87 with BackendConfig.URL = api_base (the WireMock in front of stripe-mock), Authorization Bearer rk_test_e2e; every list sends limit=100 and follows has_more with starting_after",
+    "source.go Discover: GET /v1/account (fixture/mappings/account.json, stripe-mock's account fixture with a fixed id acct_1E2eKelpOutfit because stripe-mock generates a new account id on every request; business_profile.name Kelp Outfitters is the name and business_name, business_type company, country US, default_currency usd, controller.type account, capabilities card_payments and transfers active, charges/payouts/details false); mode test from the rk_test_ prefix; email site@stripe.com, support_phone, external_accounts and requirements are not read",
+    "source.go discoverProducts: include_archived_products defaults to true so no active filter; GET /v1/products page 1 (fixture/mappings/products-page-1.json: T-shirt, has_more true) then starting_after=prod_QXg1hqf4jFNsqG (products-page-2.json: archived Legacy plan); metadata product_id, active, livemode, default_price, tax_code, unit_label, statement_descriptor, url when set, metadata_keys sorted when any, created as RFC3339 UTC of the unix time; description from the product",
+    "source.go discoverProducts: GET /v1/prices proxied to stripe-mock: one price price_1PgafmB7WZ01zgkW6dKueIc5 of prod_QXg1hqf4jFNsqG, recurring month x1 licensed, per_unit, usd, tax_behavior unspecified, nickname and lookup_key null, so one priceColumn without amounts; the Legacy plan has no prices and no columns",
+    "source.go discoverWebhooks: GET /v1/webhook_endpoints proxied to stripe-mock: we_1Pgc6yB7WZ01zgkWzAudq4eU, url host example.com is the name, description kept, events sorted, api_version and application null and left out",
+    "source.go discoverMeters: GET /v1/billing/meters proxied to stripe-mock: meter_123 test-meter, sum, active, customer key customer, value key value, event_time_window null, livemode true",
+    "source.go discoverObjects: objects [balance_transaction]; Table AssetMRN(Table, Stripe, account id, object) with the description and fields of objects.json (columns in file order, id the primary key, is_nullable always sent); data_pipeline snowflake STRIPE.STRIPE zone WH_ZONE adds the Pipeline AssetMRN(Pipeline, Stripe, account id, data_pipeline) and mrn.go destinationTable -> mrn.Asset(Table, Snowflake, STRIPE, STRIPE, BALANCE_TRANSACTIONS).WithZone(WH_ZONE), name BALANCE_TRANSACTIONS, providers [Snowflake]",
+    "lineage: the account CONTAINS each product, webhook, meter, the pipeline and the object table; the object FEEDS the pipeline, the pipeline PRODUCES the warehouse table; MRN helpers lowercase IDs; tags [e2e] everywhere"
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 8
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "type": "Account",
+      "name": "Kelp Outfitters",
+      "providers": [
+        "Stripe"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "account_id": "acct_1E2eKelpOutfit",
+        "mode": "test",
+        "country": "US",
+        "default_currency": "usd",
+        "business_name": "Kelp Outfitters",
+        "business_type": "company",
+        "controller_type": "account",
+        "charges_enabled": false,
+        "payouts_enabled": false,
+        "details_submitted": false,
+        "capabilities": [
+          "card_payments",
+          "transfers"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/product/stripe@${ZONE}/prod_qxg1hqf4jfnsqg",
+      "type": "Product",
+      "name": "T-shirt",
+      "providers": [
+        "Stripe"
+      ],
+      "description": "Comfortable gray cotton t-shirt",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "product_id": "prod_QXg1hqf4jFNsqG",
+        "active": true,
+        "livemode": false,
+        "default_price": "price_1PgafmB7WZ01zgkW02Hf9z6c",
+        "created": "2009-02-13T23:31:30Z"
+      },
+      "columns": [
+        {
+          "column_name": "price_1PgafmB7WZ01zgkW6dKueIc5",
+          "data_type": "recurring",
+          "active": true,
+          "currency": "usd",
+          "billing_scheme": "per_unit",
+          "interval": "month",
+          "interval_count": 1,
+          "usage_type": "licensed",
+          "tax_behavior": "unspecified"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/product/stripe@${ZONE}/prod_e2elegacyplan",
+      "type": "Product",
+      "name": "Legacy plan",
+      "providers": [
+        "Stripe"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "product_id": "prod_E2eLegacyPlan",
+        "active": false,
+        "livemode": false,
+        "tax_code": "txcd_10103001",
+        "unit_label": "seat",
+        "statement_descriptor": "KELP LEGACY",
+        "url": "https://shop.example.com/legacy",
+        "metadata_keys": [
+          "owner",
+          "plan_family"
+        ],
+        "created": "2024-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/webhook/stripe@${ZONE}/we_1pgc6yb7wz01zgkwzaudq4eu",
+      "type": "Webhook",
+      "name": "example.com",
+      "providers": [
+        "Stripe"
+      ],
+      "description": "This is my webhook, I like it a lot",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "endpoint_id": "we_1Pgc6yB7WZ01zgkWzAudq4eU",
+        "url_host": "example.com",
+        "status": "enabled",
+        "enabled_events": [
+          "charge.failed",
+          "charge.succeeded"
+        ],
+        "livemode": false,
+        "created": "2009-02-13T23:31:30Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/meter/stripe@${ZONE}/meter_123",
+      "type": "Meter",
+      "name": "test-meter",
+      "providers": [
+        "Stripe"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "meter_id": "meter_123",
+        "event_name": "test-meter-event-name",
+        "aggregation": "sum",
+        "status": "active",
+        "customer_mapping_key": "customer",
+        "value_key": "value",
+        "livemode": true,
+        "created": "2009-02-13T23:31:30Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/stripe@${ZONE}/acct_1e2ekelpoutfit.data_pipeline",
+      "type": "Pipeline",
+      "name": "Stripe Data Pipeline",
+      "providers": [
+        "Stripe"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "warehouse": "snowflake",
+        "database": "STRIPE",
+        "schema": "STRIPE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/stripe@${ZONE}/acct_1e2ekelpoutfit.balance_transaction",
+      "type": "Table",
+      "name": "balance_transaction",
+      "providers": [
+        "Stripe"
+      ],
+      "description": "Balance transactions represent funds moving through your Stripe account.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "stripe_object": "balance_transaction",
+        "api_version": "2026-09-30.endive",
+        "data_pipeline_table": "balance_transactions"
+      },
+      "columns": [
+        {
+          "column_name": "amount",
+          "data_type": "integer",
+          "is_nullable": false,
+          "description": "Gross amount of this transaction (in cents (or local equivalent))."
+        },
+        {
+          "column_name": "available_on",
+          "data_type": "timestamp",
+          "is_nullable": false,
+          "description": "The date that the transaction's net funds become available in the Stripe balance."
+        },
+        {
+          "column_name": "balance_type",
+          "data_type": "enum",
+          "is_nullable": false,
+          "description": "The balance that this transaction impacts."
+        },
+        {
+          "column_name": "created",
+          "data_type": "timestamp",
+          "is_nullable": false,
+          "description": "Time at which the object was created."
+        },
+        {
+          "column_name": "currency",
+          "data_type": "string",
+          "is_nullable": false,
+          "description": "Three-letter ISO currency code, in lowercase."
+        },
+        {
+          "column_name": "description",
+          "data_type": "string",
+          "is_nullable": true,
+          "description": "An arbitrary string attached to the object."
+        },
+        {
+          "column_name": "exchange_rate",
+          "data_type": "number",
+          "is_nullable": true,
+          "description": "If applicable, this transaction uses an exchange rate."
+        },
+        {
+          "column_name": "fee",
+          "data_type": "integer",
+          "is_nullable": false,
+          "description": "Fees (in cents (or local equivalent)) paid for this transaction."
+        },
+        {
+          "column_name": "fee_details",
+          "data_type": "array",
+          "is_nullable": false,
+          "description": "Detailed breakdown of fees (in cents (or local equivalent)) paid for this transaction."
+        },
+        {
+          "column_name": "id",
+          "data_type": "string",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "description": "Unique identifier for the object."
+        },
+        {
+          "column_name": "net",
+          "data_type": "integer",
+          "is_nullable": false,
+          "description": "Net impact to a Stripe balance (in cents (or local equivalent))."
+        },
+        {
+          "column_name": "reporting_category",
+          "data_type": "string",
+          "is_nullable": false,
+          "description": "Learn more about how reporting categories can help you understand balance transactions from an accounting perspective."
+        },
+        {
+          "column_name": "source",
+          "data_type": "string",
+          "is_nullable": true,
+          "description": "This transaction relates to the Stripe object."
+        },
+        {
+          "column_name": "status",
+          "data_type": "string",
+          "is_nullable": false,
+          "description": "The transaction's net funds status in the Stripe balance, which are either `available` or `pending`."
+        },
+        {
+          "column_name": "type",
+          "data_type": "enum",
+          "is_nullable": false,
+          "description": "Transaction type: `tax_fund`, `adjustment`, `advance`, `advance_funding`, `anticipation_repayment`, `application_fee`, `application_fee_refund`, `charge`, `climate_order_purchase`, `climate_order_refund`, `connect_collection_transfer`, `contribution`, `inbound_transfer`, `inbound_transfer_reversa..."
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${WH_ZONE}/stripe.stripe.balance_transactions",
+      "type": "Table",
+      "name": "BALANCE_TRANSACTIONS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "stripe_object": "balance_transaction"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/product/stripe@${ZONE}/prod_qxg1hqf4jfnsqg",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/product/stripe@${ZONE}/prod_e2elegacyplan",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/webhook/stripe@${ZONE}/we_1pgc6yb7wz01zgkwzaudq4eu",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/meter/stripe@${ZONE}/meter_123",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/pipeline/stripe@${ZONE}/acct_1e2ekelpoutfit.data_pipeline",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/account/stripe@${ZONE}/acct_1e2ekelpoutfit",
+      "target": "mrn://asset/table/stripe@${ZONE}/acct_1e2ekelpoutfit.balance_transaction",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/stripe@${ZONE}/acct_1e2ekelpoutfit.balance_transaction",
+      "target": "mrn://asset/pipeline/stripe@${ZONE}/acct_1e2ekelpoutfit.data_pipeline",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/stripe@${ZONE}/acct_1e2ekelpoutfit.data_pipeline",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/stripe.stripe.balance_transactions",
+      "type": "PRODUCES"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "id": "2b9a7f0e-0000-4000-8000-000000000005",
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/products",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer rk_test_e2e"
+      }
+    },
+    "queryParameters": {
+      "limit": {
+        "equalTo": "100"
+      },
+      "starting_after": {
+        "absent": true
+      },
+      "active": {
+        "absent": true
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "object": "list",
+      "url": "/v1/products",
+      "has_more": true,
+      "data": [
+        {
+          "id": "prod_QXg1hqf4jFNsqG",
+          "object": "product",
+          "active": true,
+          "created": 1234567890,
+          "default_price": "price_1PgafmB7WZ01zgkW02Hf9z6c",
+          "description": "Comfortable gray cotton t-shirt",
+          "images": [],
+          "livemode": false,
+          "marketing_features": [],
+          "metadata": {},
+          "name": "T-shirt (renamed)",
+          "package_dimensions": null,
+          "shippable": null,
+          "statement_descriptor": null,
+          "tax_code": null,
+          "tax_details": {
+            "performance_location": null,
+            "tax_code": null
+          },
+          "unit_label": null,
+          "updated": 1234567890,
+          "url": null
+        }
+      ]
+    }
+  }
+}

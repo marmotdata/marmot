@@ -1323,6 +1323,18 @@
       ],
       "notes": "Neo4j 5 Community, JVM heap capped at 512 MB and page cache at 64 MB under a 1 GB limit; query, preview and the index tools run against the real server"
     },
+    "stripe": {
+      "group": "saas-files",
+      "tier": "B",
+      "family": "stripe-mock",
+      "gate": true,
+      "mem_mb": 384,
+      "images": [
+        "stripe/stripe-mock@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf # stripe/stripe-mock:v0.208.0",
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Stripe's official stateless mock answers prices, webhook endpoints, billing meters, balance and product reads and writes from its bundled fixtures; WireMock in front (tier C, from Stripe's OpenAPI spec3.json) adds the account (stripe-mock makes up a new account id per request), a second page of products, the meter removal and the break; plugin has api_base; set_product_active and get_balance_summary driven over the plugin protocol by fixture/toolcall"
+    },
     "zendesk": {
       "group": "saas-files",
       "tier": "C",

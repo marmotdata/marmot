@@ -870,6 +870,13 @@ export const plugins: Plugin[] = [
     icon: "logos:aws-step-functions",
   },
   {
+    id: "stripe",
+    name: "Stripe",
+    description:
+      "Discover the Stripe account, products and prices, webhook endpoints, billing meters and object schemas, with lineage to Data Pipeline warehouse tables, without reading customer records",
+    icon: "simple-icons:stripe",
+  },
+  {
     id: "superset",
     name: "Superset",
     description: "Discover dashboards, charts, datasets and database connections from Apache Superset",

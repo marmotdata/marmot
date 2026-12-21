@@ -1,0 +1,64 @@
+{
+  "id": "2b9a7f0e-0000-4000-8000-000000000003",
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/products",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer rk_test_e2e"
+      }
+    },
+    "queryParameters": {
+      "limit": {
+        "equalTo": "100"
+      },
+      "starting_after": {
+        "equalTo": "prod_QXg1hqf4jFNsqG"
+      },
+      "active": {
+        "absent": true
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "object": "list",
+      "url": "/v1/products",
+      "has_more": false,
+      "data": [
+        {
+          "id": "prod_E2eLegacyPlan",
+          "object": "product",
+          "active": false,
+          "created": 1704067200,
+          "default_price": null,
+          "description": null,
+          "images": [],
+          "livemode": false,
+          "marketing_features": [],
+          "metadata": {
+            "plan_family": "legacy",
+            "owner": "billing-team"
+          },
+          "name": "Legacy plan",
+          "package_dimensions": null,
+          "shippable": null,
+          "statement_descriptor": "KELP LEGACY",
+          "tax_code": "txcd_10103001",
+          "tax_details": {
+            "performance_location": null,
+            "tax_code": "txcd_10103001"
+          },
+          "unit_label": "seat",
+          "updated": 1704067200,
+          "url": "https://shop.example.com/legacy"
+        }
+      ]
+    }
+  }
+}

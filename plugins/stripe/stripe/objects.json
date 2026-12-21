@@ -1,0 +1,2300 @@
+{
+ "api_version": "2026-09-30.endive",
+ "objects": {
+  "balance_transaction": {
+   "description": "Balance transactions represent funds moving through your Stripe account.",
+   "fields": [
+    {
+     "description": "Gross amount of this transaction (in cents (or local equivalent)).",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The date that the transaction's net funds become available in the Stripe balance.",
+     "name": "available_on",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The balance that this transaction impacts.",
+     "name": "balance_type",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If applicable, this transaction uses an exchange rate.",
+     "name": "exchange_rate",
+     "nullable": true,
+     "type": "number"
+    },
+    {
+     "description": "Fees (in cents (or local equivalent)) paid for this transaction.",
+     "name": "fee",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Detailed breakdown of fees (in cents (or local equivalent)) paid for this transaction.",
+     "name": "fee_details",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Net impact to a Stripe balance (in cents (or local equivalent)).",
+     "name": "net",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Learn more about how reporting categories can help you understand balance transactions from an accounting perspective.",
+     "name": "reporting_category",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "This transaction relates to the Stripe object.",
+     "name": "source",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The transaction's net funds status in the Stripe balance, which are either `available` or `pending`.",
+     "name": "status",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Transaction type: `tax_fund`, `adjustment`, `advance`, `advance_funding`, `anticipation_repayment`, `application_fee`, `application_fee_refund`, `charge`, `climate_order_purchase`, `climate_order_refund`, `connect_collection_transfer`, `contribution`, `inbound_transfer`, `inbound_transfer_reversa...",
+     "name": "type",
+     "nullable": false,
+     "type": "enum"
+    }
+   ]
+  },
+  "charge": {
+   "description": "The `Charge` object represents a single attempt to move money into your Stripe account.",
+   "fields": [
+    {
+     "description": "Amount intended to be collected by this payment.",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Amount in cents (or local equivalent) captured (can be less than the amount attribute on the charge if a partial capture was made).",
+     "name": "amount_captured",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Amount in cents (or local equivalent) refunded (can be less than the amount attribute on the charge if a partial refund was issued).",
+     "name": "amount_refunded",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the Connect application that created the charge.",
+     "name": "application",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The application fee (if any) for the charge.",
+     "name": "application_fee",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The amount of the application fee (if any) requested for the charge.",
+     "name": "application_fee_amount",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the balance transaction that describes the impact of this charge on your account balance (not including refunds or disputes).",
+     "name": "balance_transaction",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "billing_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The full statement descriptor that is passed to card networks, and that is displayed on your customers' credit card and bank statements.",
+     "name": "calculated_statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If the charge was created without capturing, this Boolean represents whether it is still uncaptured or has since been captured.",
+     "name": "captured",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "ID of the customer this charge is for if one exists.",
+     "name": "customer",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Whether the charge has been disputed.",
+     "name": "disputed",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "ID of the balance transaction that describes the reversal of the balance on your account due to payment failure.",
+     "name": "failure_balance_transaction",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Error code explaining reason for charge failure if available (see the errors section for a list of codes).",
+     "name": "failure_code",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Message to user further explaining reason for charge failure if available.",
+     "name": "failure_message",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Information on fraud assessments for the charge.",
+     "name": "fraud_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The account (if any) the charge was made on behalf of without triggering an automatic transfer.",
+     "name": "on_behalf_of",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Details about whether the payment was accepted, and why.",
+     "name": "outcome",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "`true` if the charge succeeded, or was successfully authorized for later capture.",
+     "name": "paid",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "ID of the PaymentIntent associated with this charge, if one exists.",
+     "name": "payment_intent",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the payment method used in this charge.",
+     "name": "payment_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Details about the payment method at the time of the transaction.",
+     "name": "payment_method_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "name": "presentment_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "name": "radar_options",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "This is the email address that the receipt for this charge was sent to.",
+     "name": "receipt_email",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "This is the transaction number that appears on email receipts sent for this charge.",
+     "name": "receipt_number",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "This is the URL to view the receipt for this charge.",
+     "name": "receipt_url",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Whether the charge has been fully refunded.",
+     "name": "refunded",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "A list of refunds that have been applied to the charge.",
+     "name": "refunds",
+     "nullable": true,
+     "type": "list"
+    },
+    {
+     "description": "ID of the review associated with this charge if one exists.",
+     "name": "review",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Shipping information for the charge.",
+     "name": "shipping",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The transfer ID which created this charge.",
+     "name": "source_transfer",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "For a non-card charge, text that appears on the customer's statement as the statement descriptor.",
+     "name": "statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Provides information about a card charge.",
+     "name": "statement_descriptor_suffix",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The status of the payment is either `succeeded`, `pending`, or `failed`.",
+     "name": "status",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "ID of the transfer to the `destination` account (only applicable if the charge was created using the `destination` parameter).",
+     "name": "transfer",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "An optional dictionary including the account to automatically transfer to as part of a destination charge.",
+     "name": "transfer_data",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "A string that identifies this transaction as part of a group.",
+     "name": "transfer_group",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "customer": {
+   "description": "This object represents a customer of your business.",
+   "fields": [
+    {
+     "description": "The customer's billing address.",
+     "name": "address",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The current balance, if any, that's stored on the customer in their default currency.",
+     "name": "balance",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The customer's business name.",
+     "name": "business_name",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The current funds being held by Stripe on behalf of the customer.",
+     "name": "cash_balance",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO code for the currency the customer can be charged in for recurring billing purposes.",
+     "name": "currency",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The ID of an Account representing a customer.",
+     "name": "customer_account",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the default payment source for the customer.",
+     "name": "default_source",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Tracks the most recent state change on any invoice belonging to the customer.",
+     "name": "delinquent",
+     "nullable": true,
+     "type": "boolean"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Describes the current discount active on the customer, if there is one.",
+     "name": "discount",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The customer's email address.",
+     "name": "email",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The customer's individual name.",
+     "name": "individual_name",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The current multi-currency balances, if any, that's stored on the customer.",
+     "name": "invoice_credit_balance",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The prefix for the customer used to generate unique invoice numbers.",
+     "name": "invoice_prefix",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "invoice_settings",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The customer's full name or business name.",
+     "name": "name",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The suffix of the customer's next invoice number (for example, 0001).",
+     "name": "next_invoice_sequence",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The customer's phone number.",
+     "name": "phone",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The customer's preferred locales (languages), ordered by preference.",
+     "name": "preferred_locales",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "Mailing and shipping address for the customer.",
+     "name": "shipping",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The customer's payment sources, if any.",
+     "name": "sources",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "description": "The customer's current subscriptions, if any.",
+     "name": "subscriptions",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "name": "tax",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Describes the customer's tax exemption status, which is `none`, `exempt`, or `reverse`.",
+     "name": "tax_exempt",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "The customer's tax IDs.",
+     "name": "tax_ids",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "description": "ID of the test clock that this customer belongs to.",
+     "name": "test_clock",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "dispute": {
+   "description": "A dispute occurs when a customer questions your charge with their card issuer.",
+   "fields": [
+    {
+     "description": "Disputed amount.",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "List of zero, one, or two balance transactions that show funds withdrawn and reinstated to your Stripe account as a result of this dispute.",
+     "name": "balance_transactions",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "ID of the charge that's disputed.",
+     "name": "charge",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "List of eligibility types that are included in `enhanced_evidence`.",
+     "name": "enhanced_eligibility_types",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "name": "evidence",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "name": "evidence_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "If true, it's still possible to refund the disputed payment.",
+     "name": "is_charge_refundable",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "ID of the PaymentIntent that's disputed.",
+     "name": "payment_intent",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "payment_method_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Reason given by cardholder for dispute.",
+     "name": "reason",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The current status of a dispute.",
+     "name": "status",
+     "nullable": false,
+     "type": "enum"
+    }
+   ]
+  },
+  "invoice": {
+   "description": "Invoices are statements of amounts owed by a customer, and are either generated one-off, or generated periodically from a subscription.",
+   "fields": [
+    {
+     "description": "The country of the business associated with this invoice, most often the business creating the invoice.",
+     "name": "account_country",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The public name of the business associated with this invoice, most often the business creating the invoice.",
+     "name": "account_name",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The account tax IDs associated with the invoice.",
+     "name": "account_tax_ids",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "Final amount due at this time for this invoice.",
+     "name": "amount_due",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Amount that was overpaid on the invoice.",
+     "name": "amount_overpaid",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The amount, in cents (or local equivalent), that was paid.",
+     "name": "amount_paid",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Amount, in cents (or local equivalent), that was paid on the invoice outside of Stripe.",
+     "name": "amount_paid_off_stripe",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The difference between amount_due and amount_paid, in cents (or local equivalent).",
+     "name": "amount_remaining",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "This is the sum of all the shipping amounts.",
+     "name": "amount_shipping",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the Connect Application that created the invoice.",
+     "name": "application",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Number of payment attempts made for this invoice, from the perspective of the payment retry schedule.",
+     "name": "attempt_count",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Whether an attempt has been made to pay the invoice.",
+     "name": "attempted",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Controls whether Stripe performs automatic collection of the invoice.",
+     "name": "auto_advance",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "name": "automatic_tax",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The time when this invoice is currently scheduled to be automatically finalized.",
+     "name": "automatically_finalizes_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Indicates the reason why the invoice was created.",
+     "name": "billing_reason",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "Either `charge_automatically`, or `send_invoice`.",
+     "name": "collection_method",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "The confirmation secret associated with this invoice.",
+     "name": "confirmation_secret",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Custom fields displayed on the invoice.",
+     "name": "custom_fields",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "The ID of the customer to bill.",
+     "name": "customer",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The ID of the account representing the customer to bill.",
+     "name": "customer_account",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The customer's address.",
+     "name": "customer_address",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The customer's email.",
+     "name": "customer_email",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The customer's name.",
+     "name": "customer_name",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The customer's phone number.",
+     "name": "customer_phone",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The customer's shipping information.",
+     "name": "customer_shipping",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The customer's tax exempt status.",
+     "name": "customer_tax_exempt",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "The customer's tax IDs.",
+     "name": "customer_tax_ids",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "ID of the default payment method for the invoice.",
+     "name": "default_payment_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the default payment source for the invoice.",
+     "name": "default_source",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The tax rates applied to this invoice, if any.",
+     "name": "default_tax_rates",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The discounts applied to the invoice.",
+     "name": "discounts",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "The date on which payment for this invoice is due.",
+     "name": "due_date",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "The date when this invoice is in effect.",
+     "name": "effective_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Ending customer balance after the invoice is finalized.",
+     "name": "ending_balance",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "Footer displayed on the invoice.",
+     "name": "footer",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Details of the invoice that was cloned.",
+     "name": "from_invoice",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The URL for the hosted invoice page, which allows customers to view and pay an invoice.",
+     "name": "hosted_invoice_url",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The link to download the PDF for the invoice.",
+     "name": "invoice_pdf",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "issuer",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The error encountered during the previous attempt to finalize the invoice.",
+     "name": "last_finalization_error",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The ID of the most recent non-draft revision of this invoice",
+     "name": "latest_revision",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The individual line items that make up the invoice.",
+     "name": "lines",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The time at which payment will next be attempted.",
+     "name": "next_payment_attempt",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "A unique, identifying string that appears on emails sent to the customer for this invoice.",
+     "name": "number",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The account (if any) for which the funds of the invoice payment are intended.",
+     "name": "on_behalf_of",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The parent that generated this invoice",
+     "name": "parent",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "name": "payment_settings",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Payments for this invoice.",
+     "name": "payments",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "description": "The latest timestamp at which invoice items can be associated with this invoice.",
+     "name": "period_end",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The earliest timestamp at which invoice items can be associated with this invoice.",
+     "name": "period_start",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Total amount of all post-payment credit notes issued for this invoice.",
+     "name": "post_payment_credit_notes_amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Total amount of all pre-payment credit notes issued for this invoice.",
+     "name": "pre_payment_credit_notes_amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "This is the transaction number that appears on email receipts sent for this invoice.",
+     "name": "receipt_number",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The rendering-related settings that control how invoices render in customer-facing interfaces such as the PDF or hosted invoice page.",
+     "name": "rendering",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The details of the cost of shipping, including the ShippingRate applied on the invoice.",
+     "name": "shipping_cost",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Shipping details for the invoice.",
+     "name": "shipping_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Starting customer balance before the invoice is finalized.",
+     "name": "starting_balance",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Extra information about an invoice for the customer's credit card statement.",
+     "name": "statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The status of the invoice, one of `draft`, `open`, `paid`, `uncollectible`, or `void`.",
+     "name": "status",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "name": "status_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "name": "status_transitions",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Total of all subscriptions, invoice items, and prorations on the invoice before any invoice level discount or exclusive tax is applied.",
+     "name": "subtotal",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The integer amount in cents (or local equivalent) representing the subtotal of the invoice before any invoice level discount or tax is applied.",
+     "name": "subtotal_excluding_tax",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the test clock this invoice belongs to.",
+     "name": "test_clock",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "threshold_reason",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Total after discounts and taxes.",
+     "name": "total",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The aggregate amounts calculated per discount across all line items.",
+     "name": "total_discount_amounts",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "The integer amount in cents (or local equivalent) representing the total amount of the invoice including all discounts but excluding all tax.",
+     "name": "total_excluding_tax",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "Contains pretax credit amounts (ex: discount, credit grants, etc) that apply to this invoice.",
+     "name": "total_pretax_credit_amounts",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "The aggregate tax information of all line items.",
+     "name": "total_taxes",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "Invoices are automatically paid or sent 1 hour after webhooks are delivered, or until all webhook delivery attempts have been exhausted.",
+     "name": "webhooks_delivered_at",
+     "nullable": true,
+     "type": "timestamp"
+    }
+   ]
+  },
+  "payment_intent": {
+   "description": "A PaymentIntent guides you through the process of collecting a payment from your customer.",
+   "fields": [
+    {
+     "description": "The list of payment method types allowed for use with this payment.",
+     "name": "allowed_payment_method_types",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "Amount intended to be collected by this PaymentIntent.",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Amount that can be captured from this PaymentIntent.",
+     "name": "amount_capturable",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "name": "amount_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Amount that this PaymentIntent collects.",
+     "name": "amount_received",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the Connect application that created the PaymentIntent.",
+     "name": "application",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The amount of the application fee (if any) that will be requested to be applied to the payment and transferred to the application owner's Stripe account.",
+     "name": "application_fee_amount",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "Settings to configure compatible payment methods from the Stripe Dashboard",
+     "name": "automatic_payment_methods",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Populated when `status` is `canceled`, this is the time at which the PaymentIntent was canceled.",
+     "name": "canceled_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Reason for cancellation of this PaymentIntent, either user-provided (`duplicate`, `fraudulent`, `requested_by_customer`, or `abandoned`) or generated by Stripe internally (`failed_invoice`, `void_invoice`, `automatic`, or `expired`).",
+     "name": "cancellation_reason",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "Controls when the funds will be captured from the customer's account.",
+     "name": "capture_method",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "The client secret of this PaymentIntent.",
+     "name": "client_secret",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Describes whether we can confirm this PaymentIntent automatically, or if it requires customer action to confirm the payment.",
+     "name": "confirmation_method",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "ID of the Customer this PaymentIntent belongs to, if one exists.",
+     "name": "customer",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the Account representing the customer that this PaymentIntent belongs to, if one exists.",
+     "name": "customer_account",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The list of payment method types to exclude from use with this payment.",
+     "name": "excluded_payment_method_types",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "name": "hooks",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The payment error encountered in the previous PaymentIntent confirmation.",
+     "name": "last_payment_error",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "ID of the latest Charge object created by this PaymentIntent.",
+     "name": "latest_charge",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Settings for Managed Payments.",
+     "name": "managed_payments",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "If present, this property tells you what actions you need to take in order for your customer to fulfill a payment using the provided source.",
+     "name": "next_action",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "You can specify the settlement merchant as the connected account using the `on_behalf_of` attribute on the charge.",
+     "name": "on_behalf_of",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "payment_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "ID of the payment method used in this PaymentIntent.",
+     "name": "payment_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Information about the payment method configuration used for this PaymentIntent.",
+     "name": "payment_method_configuration_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Payment-method-specific configuration for this PaymentIntent.",
+     "name": "payment_method_options",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The list of payment method types (e.g.",
+     "name": "payment_method_types",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "ID of the Payment Record object created by this PaymentIntent.",
+     "name": "payment_record",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "name": "presentment_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "If present, this property tells you about the processing state of the payment.",
+     "name": "processing",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Email address that the receipt for the resulting payment will be sent to.",
+     "name": "receipt_email",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the review associated with this PaymentIntent, if any.",
+     "name": "review",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Indicates that you intend to make future payments with this PaymentIntent's payment method.",
+     "name": "setup_future_usage",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "Shipping information for this PaymentIntent.",
+     "name": "shipping",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Text that appears on the customer's statement as the statement descriptor for a non-card charge.",
+     "name": "statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Provides information about a card charge.",
+     "name": "statement_descriptor_suffix",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Status of this PaymentIntent, one of `requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, `requires_capture`, `canceled`, or `succeeded`.",
+     "name": "status",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "The data that automatically creates a Transfer after the payment finalizes.",
+     "name": "transfer_data",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "A string that identifies the resulting payment as part of a group.",
+     "name": "transfer_group",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "payout": {
+   "description": "A `Payout` object is created when you receive funds from Stripe, or when you initiate a payout to either a bank account or debit card of a connected Stripe account.",
+   "fields": [
+    {
+     "description": "The amount (in cents (or local equivalent)) that transfers to your bank account or debit card.",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The application fee (if any) for the payout.",
+     "name": "application_fee",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The amount of the application fee (if any) requested for the payout.",
+     "name": "application_fee_amount",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "Date that you can expect the payout to arrive in the bank.",
+     "name": "arrival_date",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Returns `true` if the payout is created by an automated payout schedule and `false` if it's requested manually.",
+     "name": "automatic",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "ID of the balance transaction that describes the impact of this payout on your account balance.",
+     "name": "balance_transaction",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the bank account or card the payout is sent to.",
+     "name": "destination",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If the payout fails or cancels, this is the ID of the balance transaction that reverses the initial balance transaction and returns the funds from the failed payout back in your balance.",
+     "name": "failure_balance_transaction",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Error code that provides a reason for a payout failure, if available.",
+     "name": "failure_code",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Message that provides the reason for a payout failure, if available.",
+     "name": "failure_message",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The method used to send this payout, which can be `standard` or `instant`.",
+     "name": "method",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "If the payout reverses another, this is the ID of the original payout.",
+     "name": "original_payout",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the v2 FinancialAccount the funds are sent to.",
+     "name": "payout_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If `completed`, you can use the Balance Transactions API to list all balance transactions that are paid out in this payout.",
+     "name": "reconciliation_status",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "If the payout reverses, this is the ID of the payout that reverses this payout.",
+     "name": "reversed_by",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The source balance this payout came from, which can be one of the following: `card`, `fpx`, or `bank_account`.",
+     "name": "source_type",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Extra information about a payout that displays on the user's bank statement.",
+     "name": "statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Current status of the payout: `paid`, `pending`, `in_transit`, `canceled` or `failed`.",
+     "name": "status",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "A value that generates from the beneficiary's bank that allows users to track payouts with their bank.",
+     "name": "trace_id",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Can be `bank_account` or `card`.",
+     "name": "type",
+     "nullable": false,
+     "type": "enum"
+    }
+   ]
+  },
+  "price": {
+   "description": "Prices define the unit cost, currency, and (optional) billing cycle for both recurring and one-time purchases of products.",
+   "fields": [
+    {
+     "description": "Whether the price can be used for new purchases.",
+     "name": "active",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Describes how to compute the price per period.",
+     "name": "billing_scheme",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Prices defined in each available currency option.",
+     "name": "currency_options",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "When set, provides configuration for the amount to be adjusted by the customer during Checkout Sessions and Payment Links.",
+     "name": "custom_unit_amount",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "A lookup key used to retrieve prices dynamically from a static string.",
+     "name": "lookup_key",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "A brief description of the price, hidden from customers.",
+     "name": "nickname",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The ID of the product this price is associated with.",
+     "name": "product",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The recurring components of a price such as `interval` and `usage_type`.",
+     "name": "recurring",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Only required if a default tax behavior) was not provided in the Stripe Tax settings.",
+     "name": "tax_behavior",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "Each element represents a pricing tier.",
+     "name": "tiers",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "Defines if the tiering price should be `graduated` or `volume` based.",
+     "name": "tiers_mode",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "Apply a transformation to the reported usage or set quantity before computing the amount billed.",
+     "name": "transform_quantity",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "One of `one_time` or `recurring` depending on whether the price is for a one-time purchase or a recurring (subscription) purchase.",
+     "name": "type",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "The unit amount in cents (or local equivalent) to be charged, represented as a whole integer if possible.",
+     "name": "unit_amount",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "The unit amount in cents (or local equivalent) to be charged, represented as a decimal string with at most 12 decimal places.",
+     "name": "unit_amount_decimal",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "product": {
+   "description": "Products describe the specific goods or services you offer to your customers.",
+   "fields": [
+    {
+     "description": "Whether the product is currently available for purchase.",
+     "name": "active",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The ID of the Price object that is the default price for this product.",
+     "name": "default_price",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The product's description, meant to be displayable to the customer.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "A list of up to 8 URLs of images for this product, meant to be displayable to the customer.",
+     "name": "images",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "A list of up to 15 marketing features for this product.",
+     "name": "marketing_features",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The product's name, meant to be displayable to the customer.",
+     "name": "name",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The dimensions of this product for shipping purposes.",
+     "name": "package_dimensions",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Whether this product is shipped (i.e., physical goods).",
+     "name": "shippable",
+     "nullable": true,
+     "type": "boolean"
+    },
+    {
+     "description": "Extra information about a product which will appear on your customer's credit card statement.",
+     "name": "statement_descriptor",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "A tax code ID.",
+     "name": "tax_code",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Tax details for this product, including the tax code and an optional performance location.",
+     "name": "tax_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "A label that represents units of this product.",
+     "name": "unit_label",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Time at which the object was last updated.",
+     "name": "updated",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "A URL of a publicly-accessible webpage for this product.",
+     "name": "url",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "refund": {
+   "description": "Refund objects allow you to refund a previously created charge that isn't refunded yet.",
+   "fields": [
+    {
+     "description": "Amount, in cents (or local equivalent).",
+     "name": "amount",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "Balance transaction that describes the impact on your account balance.",
+     "name": "balance_transaction",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the charge that's refunded.",
+     "name": "charge",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "ID of the customer of this refund.",
+     "name": "customer",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the account of this refund.",
+     "name": "customer_account",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "An arbitrary string attached to the object.",
+     "name": "description",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "name": "destination_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "After the refund fails, this balance transaction describes the adjustment made on your account balance that reverses the initial balance transaction.",
+     "name": "failure_balance_transaction",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Provides the reason for the refund failure.",
+     "name": "failure_reason",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "For payment methods without native refund support (for example, Konbini, PromptPay), provide an email address for the customer to receive refund instructions.",
+     "name": "instructions_email",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "name": "next_action",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "ID of the PaymentIntent that's refunded.",
+     "name": "payment_intent",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the payment method associated with this refund.",
+     "name": "payment_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Provides the reason for why the refund is pending.",
+     "name": "pending_reason",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "name": "presentment_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Reason for the refund, which is either user-provided (`duplicate`, `fraudulent`, or `requested_by_customer`) or generated by Stripe internally (`expired_uncaptured_charge`).",
+     "name": "reason",
+     "nullable": true,
+     "type": "enum"
+    },
+    {
+     "description": "This is the transaction number that appears on email receipts sent for this refund.",
+     "name": "receipt_number",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The transfer reversal that's associated with the refund.",
+     "name": "source_transfer_reversal",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Status of the refund.",
+     "name": "status",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "This refers to the transfer reversal object if the accompanying transfer reverses.",
+     "name": "transfer_reversal",
+     "nullable": true,
+     "type": "string"
+    }
+   ]
+  },
+  "subscription": {
+   "description": "Subscriptions allow you to charge a customer on a recurring basis.",
+   "fields": [
+    {
+     "description": "ID of the Connect Application that created the subscription.",
+     "name": "application",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "A non-negative decimal between 0 and 100, with at most two decimal places.",
+     "name": "application_fee_percent",
+     "nullable": true,
+     "type": "number"
+    },
+    {
+     "name": "automatic_tax",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The reference point that aligns future billing cycle dates.",
+     "name": "billing_cycle_anchor",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The fixed values used to calculate the `billing_cycle_anchor`.",
+     "name": "billing_cycle_anchor_config",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "name": "billing_mode",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Billing schedules for this subscription.",
+     "name": "billing_schedules",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "Define thresholds at which an invoice will be sent, and the subscription advanced to a new billing period",
+     "name": "billing_thresholds",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "A date in the future at which the subscription will automatically get canceled",
+     "name": "cancel_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Whether this subscription will (if `status=active`) or did (if `status=canceled`) cancel at the end of the current billing period.",
+     "name": "cancel_at_period_end",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "If the subscription has been canceled, the date of that cancellation.",
+     "name": "canceled_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Details about why this subscription was cancelled",
+     "name": "cancellation_details",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Either `charge_automatically`, or `send_invoice`.",
+     "name": "collection_method",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Three-letter ISO currency code, in lowercase.",
+     "name": "currency",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "ID of the customer who owns the subscription.",
+     "name": "customer",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "ID of the account representing the customer who owns the subscription.",
+     "name": "customer_account",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Number of days a customer has to pay invoices generated by this subscription.",
+     "name": "days_until_due",
+     "nullable": true,
+     "type": "integer"
+    },
+    {
+     "description": "ID of the default payment method for the subscription.",
+     "name": "default_payment_method",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "ID of the default payment source for the subscription.",
+     "name": "default_source",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The tax rates that will apply to any subscription item that does not have `tax_rates` set.",
+     "name": "default_tax_rates",
+     "nullable": true,
+     "type": "array"
+    },
+    {
+     "description": "The subscription's description, meant to be displayable to the customer.",
+     "name": "description",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The discounts applied to the subscription.",
+     "name": "discounts",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "If the subscription has ended, the date the subscription ended.",
+     "name": "ended_at",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "name": "invoice_settings",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "List of subscription items, each with an attached price.",
+     "name": "items",
+     "nullable": false,
+     "type": "list"
+    },
+    {
+     "description": "The most recent invoice this subscription has generated over its lifecycle (for example, when it cycles or is updated).",
+     "name": "latest_invoice",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If the object exists in live mode, the value is `true`.",
+     "name": "livemode",
+     "nullable": false,
+     "type": "boolean"
+    },
+    {
+     "description": "Settings for Managed Payments for this Subscription and resulting Invoices and PaymentIntents.",
+     "name": "managed_payments",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "Specifies the approximate timestamp on which any pending invoice items will be billed according to the schedule provided at `pending_invoice_item_interval`.",
+     "name": "next_pending_invoice_item_invoice",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "The account (if any) the charge was made on behalf of for charges associated with this subscription.",
+     "name": "on_behalf_of",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If specified, payment collection for this subscription will be paused.",
+     "name": "pause_collection",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Payment settings passed on to invoices created by the subscription.",
+     "name": "payment_settings",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Specifies an interval for how often to bill for any pending invoice items.",
+     "name": "pending_invoice_item_interval",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "You can use this SetupIntent to collect user authentication when creating a subscription without immediate payment or updating a subscription's payment method, allowing you to optimize for off-session payments.",
+     "name": "pending_setup_intent",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "If specified, pending updates that will be applied to the subscription once the `latest_invoice` has been paid.",
+     "name": "pending_update",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "name": "presentment_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The schedule attached to the subscription",
+     "name": "schedule",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "Date when the subscription was first created.",
+     "name": "start_date",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Possible values are `incomplete`, `incomplete_expired`, `trialing`, `active`, `past_due`, `canceled`, `unpaid`, or `paused`.",
+     "name": "status",
+     "nullable": false,
+     "type": "enum"
+    },
+    {
+     "name": "status_details",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "ID of the test clock this subscription belongs to.",
+     "name": "test_clock",
+     "nullable": true,
+     "type": "string"
+    },
+    {
+     "description": "The account (if any) the subscription's payments will be attributed to for tax reporting, and where funds from each payment will be transferred to for each of the subscription's invoices.",
+     "name": "transfer_data",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "If the subscription has a trial, the end of that trial.",
+     "name": "trial_end",
+     "nullable": true,
+     "type": "timestamp"
+    },
+    {
+     "description": "Settings related to subscription trials.",
+     "name": "trial_settings",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "If the subscription has a trial, the beginning of that trial.",
+     "name": "trial_start",
+     "nullable": true,
+     "type": "timestamp"
+    }
+   ]
+  },
+  "subscription_item": {
+   "description": "Subscription items allow you to create customer subscriptions with more than one plan, making it easy to represent complex billing relationships.",
+   "fields": [
+    {
+     "description": "The time period the subscription item has been billed for.",
+     "name": "billed_until",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "Define thresholds at which an invoice will be sent, and the related subscription advanced to a new billing period",
+     "name": "billing_thresholds",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "Time at which the object was created.",
+     "name": "created",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The end time of this subscription item's current billing period.",
+     "name": "current_period_end",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The start time of this subscription item's current billing period.",
+     "name": "current_period_start",
+     "nullable": false,
+     "type": "timestamp"
+    },
+    {
+     "description": "The current trial that is applied to this subscription item.",
+     "name": "current_trial",
+     "nullable": true,
+     "type": "object"
+    },
+    {
+     "description": "The discounts applied to the subscription item.",
+     "name": "discounts",
+     "nullable": false,
+     "type": "array"
+    },
+    {
+     "description": "Unique identifier for the object.",
+     "name": "id",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "Set of key-value pairs that you can attach to an object.",
+     "name": "metadata",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "name": "price",
+     "nullable": false,
+     "type": "object"
+    },
+    {
+     "description": "The quantity of the plan to which the customer should be subscribed.",
+     "name": "quantity",
+     "nullable": false,
+     "type": "integer"
+    },
+    {
+     "description": "The `subscription` this `subscription_item` belongs to.",
+     "name": "subscription",
+     "nullable": false,
+     "type": "string"
+    },
+    {
+     "description": "The tax rates which apply to this `subscription_item`.",
+     "name": "tax_rates",
+     "nullable": true,
+     "type": "array"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "2b9a7f0e-0000-4000-8000-000000000004",
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/billing/meters",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer rk_test_e2e"
+      }
+    },
+    "queryParameters": {
+      "limit": {
+        "equalTo": "100"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "object": "list",
+      "url": "/v1/billing/meters",
+      "has_more": false,
+      "data": []
+    }
+  }
+}

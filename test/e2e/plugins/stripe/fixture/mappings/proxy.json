@@ -1,0 +1,15 @@
+{
+  "id": "2b9a7f0e-0000-4000-8000-000000000001",
+  "priority": 10,
+  "request": {
+    "urlPattern": "/v1/.*",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer rk_test_e2e"
+      }
+    }
+  },
+  "response": {
+    "proxyBaseUrl": "http://stripe-mock:12111"
+  }
+}

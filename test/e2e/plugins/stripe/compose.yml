@@ -1,0 +1,28 @@
+# The stripe plugin test: stripe-mock, Stripe's official stateless API mock, answers every call from its bundled fixtures, and WireMock in front of it answers what stripe-mock cannot (a stable account, a second page of products, the removal and the break) from fixture/mappings and passes everything else through (see README.md). Pinned by digest; the tag is a note.
+services:
+  stripe-mock:
+    image: stripe/stripe-mock@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf # stripe/stripe-mock:v0.208.0
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header", "Authorization: Bearer sk_test_health", "http://127.0.0.1:12111/v1/products"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  stripe:
+    image: wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3
+    environment:
+      JAVA_OPTS: "-Xmx128m"
+    command: ["--port", "8080", "--disable-banner"]
+    volumes:
+      - ./fixture/mappings:/home/wiremock/mappings:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 256m
+    depends_on:
+      stripe-mock:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/__admin/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 120
