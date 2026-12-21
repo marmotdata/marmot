@@ -47,6 +47,19 @@ func admin(t *testing.T, base, method, path, contentType string, body []byte) (i
 	return resp.StatusCode, raw
 }
 
+// adminSetup calls the admin REST API for a fixture change, retrying for up to 60s while Pulsar answers 503, as it does until the functions worker has elected its leader; that waits on the fixture, never on an assertion.
+func adminSetup(t *testing.T, base, method, path, contentType string, body []byte) (int, []byte) {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		status, raw := admin(t, base, method, path, contentType, body)
+		if status != http.StatusServiceUnavailable || time.Now().After(deadline) {
+			return status, raw
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
 // apply runs the admin calls in a fixture file in order.
 func apply(t *testing.T, base, file string) {
 	t.Helper()
@@ -59,7 +72,7 @@ func apply(t *testing.T, base, file string) {
 		t.Fatalf("reading %s: %v", file, err)
 	}
 	for _, call := range calls {
-		status, body := admin(t, base, call.Method, call.Path, "application/json", call.Body)
+		status, body := adminSetup(t, base, call.Method, call.Path, "application/json", call.Body)
 		if status >= 300 {
 			t.Fatalf("%s %s: status %d: %s", call.Method, call.Path, status, body)
 		}
@@ -87,7 +100,7 @@ func createFunction(t *testing.T, base string) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	status, body := admin(t, base, http.MethodPost, "/admin/v3/functions/shop/orders/enrich", w.FormDataContentType(), buf.Bytes())
+	status, body := adminSetup(t, base, http.MethodPost, "/admin/v3/functions/shop/orders/enrich", w.FormDataContentType(), buf.Bytes())
 	if status >= 300 {
 		t.Fatalf("creating function enrich: status %d: %s", status, body)
 	}
@@ -169,7 +182,7 @@ func TestPulsar(t *testing.T) {
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
 	// Removal: delete the function; its asset and edges go, and Pulsar removes its subscription on raw, which the topic no longer lists.
-	if status, body := admin(t, base, http.MethodDelete, "/admin/v3/functions/shop/orders/enrich", "", nil); status >= 300 {
+	if status, body := adminSetup(t, base, http.MethodDelete, "/admin/v3/functions/shop/orders/enrich", "", nil); status >= 300 {
 		t.Fatalf("deleting function: status %d: %s", status, body)
 	}
 	waitNoSubscription(t, base)
