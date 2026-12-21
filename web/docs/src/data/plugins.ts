@@ -973,6 +973,13 @@ export const plugins: Plugin[] = [
     icon: "logos:weaviate-icon",
   },
   {
+    id: "wikijs",
+    name: "Wiki.js",
+    description:
+      "Discover the folders and pages of a Wiki.js wiki, with page text as documentation and links between pages",
+    icon: "simple-icons:wikidotjs",
+  },
+  {
     id: "zendesk",
     name: "Zendesk",
     description:

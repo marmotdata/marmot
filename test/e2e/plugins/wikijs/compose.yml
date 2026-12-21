@@ -1,0 +1,35 @@
+# The wiki the wikijs plugin test seeds and discovers: the official Wiki.js 2 image on PostgreSQL. A fresh database starts Wiki.js in setup mode; the test finishes setup by posting the administrator to /finalize, signs in through the GraphQL authentication.login mutation, turns API access on and creates the API keys, then seeds pages, a user and a comment through the GraphQL API. Pinned by digest; the tags are notes.
+services:
+  postgres:
+    image: postgres@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf # postgres:16-alpine
+    environment:
+      POSTGRES_USER: wikijs
+      POSTGRES_PASSWORD: wikijs
+      POSTGRES_DB: wiki
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wikijs -d wiki"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  wikijs:
+    image: ghcr.io/requarks/wiki@sha256:e4708eed80c014449c0c8426c8d466c7a52a62131555bb44372fa48378b448b8 # ghcr.io/requarks/wiki:2 (2.5.317)
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: wikijs
+      DB_PASS: wikijs
+      DB_NAME: wiki
+      LOG_LEVEL: warn
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 3s
+      timeout: 5s
+      retries: 60

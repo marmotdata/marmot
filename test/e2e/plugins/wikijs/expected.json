@@ -1,0 +1,166 @@
+{
+  "plugin": "wikijs",
+  "trace": [
+    "Written 2026-12-21 from wikijs_test.go seed and plugins/wikijs/wikijs before the first run (R-TEST-3).",
+    "Config: url http://${HOST} (127.0.0.1 and the published port), api_key the key of the Marmot group (read:pages, read:source, write:pages, manage:pages on every path), zone; loadConfig defaults include_content, include_links and include_authors to true, include_unpublished and include_private to false, max_pages 10000.",
+    "MRNs: AssetMRN(type, WikiJS, host, ...) with the run's zone, so the provider part is wikijs. The wiki has the host as its only part, unquoted; folders add the locale and path segments and pages their Wiki.js ID, so the host, which holds dots, is quoted. Page IDs come from the create answers.",
+    "siteTitle: site.config needs manage:system, which the Marmot group lacks, so Wiki.js answers Forbidden and the wiki is named by its host; metadata url = the configured URL.",
+    "read: users.profile accepts the key; pages.list lists DEPLOY, DRAFT, RUNBOOKS and HOME; keep drops DRAFT (isPublished false). Pages are read with single, fields id path locale title description contentType editor isPublished isPrivate createdAt updatedAt tags authorName creatorName content.",
+    "Pages: name = title, description = description; metadata page_id, path, locale en, tags sorted (RUNBOOKS was created with Runbook and ops, which Wiki.js lowercases; the others none), published true, private false, editor (markdown, or ckeditor for HOME), content_type (markdown, html for HOME), author and creator = authorName/creatorName (Administrator for pages made with the admin's session, Ada Lovelace for RUNBOOKS, made with Ada's), url = base/en/<path>; created_at and updated_at are Wiki.js times, volatile.",
+    "Folders: path prefixes of the kept pages: en/engineering (from RUNBOOKS and DEPLOY) and en/engineering/runbooks (from DEPLOY); drafts is not a folder since DRAFT is left out. Name = last segment, metadata path and locale.",
+    "Lineage: wiki CONTAINS engineering and HOME (root page); engineering CONTAINS engineering/runbooks and RUNBOOKS; engineering/runbooks CONTAINS DEPLOY. pages.links(en) gives HOME -> en/engineering/runbooks and RUNBOOKS -> en/engineering/runbooks/deploy and en/drafts/salary-review; the draft is not catalogued, so no edge. 6 assets and 7 edges, no asset tags.",
+    "Documentation: DEPLOY, RUNBOOKS and HOME; HOME's HTML converted by htmlToMarkdown. The comment, the draft and both email addresses are never read.",
+    "Removal: deleting DEPLOY drops it and en/engineering/runbooks, which no other kept page is in, with their three edges.",
+    "Break: DEPLOY is deleted before the first run, so DEPLOY, the runbooks folder and their edges are missing."
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 7
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/wiki/wikijs@${ZONE}/${HOST}",
+      "type": "Wiki",
+      "name": "${HOST}",
+      "providers": ["Wiki.js"],
+      "tags": [],
+      "metadata": {
+        "url": "${BASE}"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering",
+      "type": "Folder",
+      "name": "engineering",
+      "providers": ["Wiki.js"],
+      "tags": [],
+      "metadata": {
+        "path": "engineering",
+        "locale": "en"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering.runbooks",
+      "type": "Folder",
+      "name": "runbooks",
+      "providers": ["Wiki.js"],
+      "tags": [],
+      "metadata": {
+        "path": "engineering/runbooks",
+        "locale": "en"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${HOME}",
+      "type": "Page",
+      "name": "Home",
+      "providers": ["Wiki.js"],
+      "description": "Start here",
+      "tags": [],
+      "metadata": {
+        "page_id": ${HOME},
+        "path": "home",
+        "locale": "en",
+        "tags": [],
+        "published": true,
+        "private": false,
+        "editor": "ckeditor",
+        "content_type": "html",
+        "author": "Administrator",
+        "creator": "Administrator",
+        "url": "${BASE}/en/home"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "Page",
+      "name": "Runbooks",
+      "providers": ["Wiki.js"],
+      "description": "Every runbook we keep",
+      "tags": [],
+      "metadata": {
+        "page_id": ${RUNBOOKS},
+        "path": "engineering/runbooks",
+        "locale": "en",
+        "tags": ["ops", "runbook"],
+        "published": true,
+        "private": false,
+        "editor": "markdown",
+        "content_type": "markdown",
+        "author": "Ada Lovelace",
+        "creator": "Ada Lovelace",
+        "url": "${BASE}/en/engineering/runbooks"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "Page",
+      "name": "Deploy",
+      "providers": ["Wiki.js"],
+      "description": "How to ship",
+      "tags": [],
+      "metadata": {
+        "page_id": ${DEPLOY},
+        "path": "engineering/runbooks/deploy",
+        "locale": "en",
+        "tags": [],
+        "published": true,
+        "private": false,
+        "editor": "markdown",
+        "content_type": "markdown",
+        "author": "Administrator",
+        "creator": "Administrator",
+        "url": "${BASE}/en/engineering/runbooks/deploy"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/wiki/wikijs@${ZONE}/${HOST}",
+      "target": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering",
+      "target": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering.runbooks",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/wiki/wikijs@${ZONE}/${HOST}",
+      "target": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${HOME}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering",
+      "target": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/wikijs@${ZONE}/\"${HOST}\".en.engineering.runbooks",
+      "target": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${HOME}",
+      "target": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "target": "mrn://asset/page/wikijs@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "REFERENCES"
+    }
+  ]
+}
