@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +67,10 @@ type GlossaryTermInput struct {
 	Synonyms    []string               `json:"synonyms,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	// RelatedTerms names terms that sit beside this one; each is linked both ways when the glossary holds it.
+	RelatedTerms []string `json:"related_terms,omitempty"`
+	// AssetMRNs are assets the term describes. Each one the catalog holds is linked to the term; a missing one is skipped, never created.
+	AssetMRNs []string `json:"asset_mrns,omitempty"`
 }
 
 // GlossaryResult reports what a run did to the glossary.
@@ -75,6 +80,8 @@ type GlossaryResult struct {
 	TermsUnchanged int `json:"terms_unchanged"`
 	AssetsLinked   int `json:"assets_linked"`
 	TermsFailed    int `json:"terms_failed"`
+	// TermsRemoved are terms this pipeline sent before, no longer sends and nobody else describes, so they were deleted.
+	TermsRemoved int `json:"terms_removed"`
 	// Failed are the terms the run could not create, such as those past the limit, each with the reason.
 	Failed []GlossaryTermFailure `json:"failed,omitempty"`
 }
@@ -162,6 +169,7 @@ type DestroyRunResponse struct {
 	AssetsDeleted        int      `json:"assets_deleted"`
 	LineageDeleted       int      `json:"lineage_deleted"`
 	DocumentationDeleted int      `json:"documentation_deleted"`
+	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
 }
 
@@ -199,6 +207,9 @@ type RunCompletionObserver interface {
 type GlossarySyncer interface {
 	SyncTerms(ctx context.Context, source string, inputs []glossary.TermInput) (*glossary.SyncResult, error)
 	SyncOwnedTerms(ctx context.Context, source string, inputs []glossary.TermInput) (*glossary.SyncResult, error)
+	RecordWriter(ctx context.Context, writer string, termIDs []string) error
+	TermsByWriter(ctx context.Context, writer string) (map[string][]string, error)
+	Withdraw(ctx context.Context, termID, writer string) (bool, error)
 }
 
 // DocumentationStore keeps the documents runs send, one per asset and source. It is the asset documentation service narrowed to what a run needs.
@@ -364,7 +375,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// The glossary is synced before the assets so that an asset can be
 	// linked to its terms the moment it is written.
-	termIDsByName := s.syncGlossary(ctx, sourceName, terms, response, community != nil)
+	termIDsByName, sentTermIDs, glossarySynced := s.syncGlossary(ctx, sourceName, terms, response, community != nil)
 
 	var claimable func(*asset.Asset) bool
 	if community != nil {
@@ -541,8 +552,13 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if !inheritedBaseline {
 		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
 	}
+	if glossarySynced {
+		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, sentTermIDs, response)
+	}
 
 	owned := map[string]bool{}
+	s.linkTermAssets(ctx, terms, termIDsByName, sourceName, community, owned, response)
+
 	// current holds the checkpoint keys of the edges and documents this run sent.
 	current := make(map[string]bool, len(lineage)+len(docs))
 	for _, lin := range lineage {
@@ -677,12 +693,16 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 }
 
 // syncGlossary upserts the terms a run discovered and returns their ids
-// by name, ready for the assets that reference them. A glossary is
+// by name, ready for the assets that reference them, the ids of the terms
+// the run itself sent, and whether the sync went through. A glossary is
 // supporting detail: failing to write it is reported but never fails the
 // run, so an ingestion still lands its assets.
-func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []GlossaryTermInput, response *ProcessAssetsResponse, owned bool) map[string]string {
-	if len(terms) == 0 || s.glossaryService == nil {
-		return nil
+func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []GlossaryTermInput, response *ProcessAssetsResponse, owned bool) (map[string]string, []string, bool) {
+	if s.glossaryService == nil {
+		return nil, nil, false
+	}
+	if len(terms) == 0 {
+		return nil, nil, true
 	}
 
 	inputs := make([]glossary.TermInput, 0, len(terms))
@@ -695,6 +715,8 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 			Synonyms:    term.Synonyms,
 			Tags:        term.Tags,
 			Metadata:    term.Metadata,
+
+			RelatedTerms: term.RelatedTerms,
 		})
 	}
 
@@ -706,7 +728,7 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 	result, err := sync(ctx, sourceName, inputs)
 	if err != nil {
 		log.Error().Err(err).Str("source", sourceName).Msg("Failed to sync glossary terms")
-		return nil
+		return nil, nil, false
 	}
 
 	response.Glossary = &GlossaryResult{
@@ -719,7 +741,119 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 		response.Glossary.Failed = append(response.Glossary.Failed, GlossaryTermFailure{Name: f.Name, Error: f.Error})
 	}
 
-	return result.IDsByName
+	// IDsByName also holds parents looked up from earlier runs, so the terms this run sent are found by their own names.
+	sent := make([]string, 0, len(terms))
+	seen := make(map[string]bool, len(terms))
+	for _, term := range terms {
+		if id, ok := result.IDsByName[strings.TrimSpace(term.Name)]; ok && !seen[id] {
+			seen[id] = true
+			sent = append(sent, id)
+		}
+	}
+
+	return result.IDsByName, sent, true
+}
+
+// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline hands over that owner's terms instead of withdrawing anything, as it does for assets.
+func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline bool, sent []string, response *ProcessAssetsResponse) {
+	if err := s.glossaryService.RecordWriter(ctx, writer, sent); err != nil {
+		// Without the record of what this run sent, withdrawing would remove terms it still sends.
+		log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
+		return
+	}
+	if inheritedBaseline {
+		if writer != legacyWriter {
+			for _, termID := range sent {
+				if _, err := s.glossaryService.Withdraw(ctx, termID, legacyWriter); err != nil {
+					log.Warn().Err(err).Str("term_id", termID).Msg("Failed to hand over the pre-owner glossary term")
+				}
+			}
+		}
+		return
+	}
+
+	previous, err := s.glossaryService.TermsByWriter(ctx, writer)
+	if err != nil {
+		log.Error().Err(err).Str("writer", writer).Msg("Failed to read the glossary terms the pipeline sent before")
+		return
+	}
+	keep := make(map[string]bool, len(sent))
+	for _, id := range sent {
+		keep[id] = true
+	}
+	removed := 0
+	for termID := range previous {
+		if keep[termID] {
+			continue
+		}
+		deleted, err := s.glossaryService.Withdraw(ctx, termID, writer)
+		if err != nil {
+			log.Error().Err(err).Str("term_id", termID).Msg("Failed to withdraw a glossary term the run no longer sends")
+			continue
+		}
+		if deleted {
+			removed++
+		}
+	}
+	if removed > 0 {
+		if response.Glossary == nil {
+			response.Glossary = &GlossaryResult{}
+		}
+		response.Glossary.TermsRemoved = removed
+	}
+}
+
+// linkTermAssets links each term to the assets it names. It runs after the run's own assets are written, so a term can name an asset from the same run; an MRN the catalog does not hold is skipped rather than created. A community plugin links only assets its own pipelines describe, as it may only document those.
+func (s *service) linkTermAssets(ctx context.Context, terms []GlossaryTermInput, idsByName map[string]string, sourceName string, community *communityRun, owned map[string]bool, response *ProcessAssetsResponse) {
+	var refs []string
+	for _, term := range terms {
+		if _, ok := idsByName[strings.TrimSpace(term.Name)]; ok {
+			refs = append(refs, term.AssetMRNs...)
+		}
+	}
+	if len(refs) == 0 {
+		return
+	}
+	found, err := s.assetService.GetByMRNs(ctx, refs)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to look up the assets glossary terms name")
+		return
+	}
+
+	termsByAsset := map[string][]string{}
+	var assetOrder []string
+	for _, term := range terms {
+		termID, ok := idsByName[strings.TrimSpace(term.Name)]
+		if !ok {
+			continue
+		}
+		for _, ref := range term.AssetMRNs {
+			a := found[ref]
+			if a == nil {
+				log.Debug().Str("term", term.Name).Str("asset_mrn", ref).Msg("Glossary term names an asset the catalog does not hold, skipping the link")
+				continue
+			}
+			if community != nil && !s.ownsMRN(ctx, community, owned, ref) {
+				log.Debug().Str("term", term.Name).Str("asset_mrn", ref).Msg("Community plugin named an asset it does not describe, skipping the link")
+				continue
+			}
+			if _, seen := termsByAsset[a.ID]; !seen {
+				assetOrder = append(assetOrder, a.ID)
+			}
+			if !slices.Contains(termsByAsset[a.ID], termID) {
+				termsByAsset[a.ID] = append(termsByAsset[a.ID], termID)
+			}
+		}
+	}
+	for _, assetID := range assetOrder {
+		if err := s.assetService.AddTerms(ctx, assetID, termsByAsset[assetID], sourceName, ""); err != nil {
+			log.Error().Err(err).Str("asset_id", assetID).Msg("Failed to link glossary terms to asset")
+			continue
+		}
+		if response.Glossary != nil {
+			response.Glossary.AssetsLinked++
+		}
+	}
 }
 
 // linkTerms attaches an asset to the glossary terms it names, and
@@ -982,6 +1116,10 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		}
 	}
 
+	if s.glossaryService != nil {
+		response.GlossaryTermsDeleted = s.withdrawPipelineTerms(ctx, pipelineName)
+	}
+
 	for sourceName := range sourceNames {
 		if err := s.repo.DeleteCheckpoints(ctx, pipelineName, sourceName); err != nil {
 			log.Error().Err(err).Str("pipeline", pipelineName).Str("source", sourceName).Msg("Failed to delete checkpoints")
@@ -1010,6 +1148,33 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		Msg("Pipeline destruction completed")
 
 	return response, nil
+}
+
+// withdrawPipelineTerms withdraws every writer of a pipeline from the glossary terms it sent and returns how many terms nobody describes any more and were deleted.
+func (s *service) withdrawPipelineTerms(ctx context.Context, pipelineName string) int {
+	terms, err := s.glossaryService.TermsByWriter(ctx, writerPrefix(pipelineName)+"*")
+	if err != nil {
+		log.Error().Err(err).Str("pipeline", pipelineName).Msg("Failed to list the pipeline's glossary terms")
+		return 0
+	}
+	deleted := 0
+	for termID, writers := range terms {
+		for _, w := range writers {
+			// The prefix also matches a pipeline whose name continues past a slash, so the pipeline is compared whole.
+			if asset.ParseWriter(w).Pipeline != pipelineName {
+				continue
+			}
+			gone, err := s.glossaryService.Withdraw(ctx, termID, w)
+			if err != nil {
+				log.Error().Err(err).Str("term_id", termID).Msg("Failed to withdraw the pipeline from a glossary term")
+				break
+			}
+			if gone {
+				deleted++
+			}
+		}
+	}
+	return deleted
 }
 
 // deleteCheckpointedEdge deletes the edge a lineage checkpoint names. Keys from before kinded MRNs mangled the MRNs inside them beyond recovery and are skipped.

@@ -18617,6 +18617,13 @@ const docTemplate = `{
         "CreateGlossaryTermRequest": {
             "type": "object",
             "properties": {
+                "asset_mrns": {
+                    "description": "AssetMRNs are assets the term describes; each the catalog holds is linked to the term, and a missing one is skipped.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "definition": {
                     "type": "string"
                 },
@@ -18632,6 +18639,13 @@ const docTemplate = `{
                 },
                 "parent": {
                     "type": "string"
+                },
+                "related_terms": {
+                    "description": "RelatedTerms names terms that sit beside this one; each the glossary holds is linked both ways.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "synonyms": {
                     "type": "array",
@@ -19439,6 +19453,9 @@ const docTemplate = `{
                     }
                 },
                 "documentation_deleted": {
+                    "type": "integer"
+                },
+                "glossary_terms_deleted": {
                     "type": "integer"
                 },
                 "lineage_deleted": {
@@ -23244,6 +23261,9 @@ const docTemplate = `{
                 },
                 "glossary_terms_created": {
                     "description": "Glossary counts are absent from runs that predate them, and from\nsources that curate no business terms.",
+                    "type": "integer"
+                },
+                "glossary_terms_removed": {
                     "type": "integer"
                 },
                 "glossary_terms_updated": {

@@ -15,4 +15,4 @@ Whoever runs the plugin needs read access to the files. A URL is fetched without
 
 ## Limits
 
-A term name must be unique across every file a pipeline reads, and a malformed row fails the run with its file and line unless `lenient` is set. Related terms and asset links are kept in each term's metadata, because Marmot does not yet link terms to each other or to assets from a plugin. For the same reason a term removed from the files stays in Marmot until someone deletes it.
+A term name must be unique across every file a pipeline reads, and a malformed row fails the run with its file and line unless `lenient` is set. Related terms and asset links are kept in each term's metadata. A term removed from the files is removed from Marmot on the next successful run, unless another pipeline also sends it or someone has edited it in Marmot.

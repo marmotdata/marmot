@@ -33,11 +33,17 @@ class TestCreateGlossaryTermRequest(unittest.TestCase):
         model = CreateGlossaryTermRequest()
         if include_optional:
             return CreateGlossaryTermRequest(
+                asset_mrns = [
+                    ''
+                    ],
                 definition = '',
                 description = '',
                 metadata = { },
                 name = '',
                 parent = '',
+                related_terms = [
+                    ''
+                    ],
                 synonyms = [
                     ''
                     ],

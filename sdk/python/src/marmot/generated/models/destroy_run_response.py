@@ -29,11 +29,13 @@ class DestroyRunResponse(BaseModel):
     assets_deleted: StrictInt | None = None
     deleted_entity_mrns: list[StrictStr] | None = None
     documentation_deleted: StrictInt | None = None
+    glossary_terms_deleted: StrictInt | None = None
     lineage_deleted: StrictInt | None = None
     __properties: ClassVar[list[str]] = [
         "assets_deleted",
         "deleted_entity_mrns",
         "documentation_deleted",
+        "glossary_terms_deleted",
         "lineage_deleted",
     ]
 
@@ -89,6 +91,7 @@ class DestroyRunResponse(BaseModel):
                 "assets_deleted": obj.get("assets_deleted"),
                 "deleted_entity_mrns": obj.get("deleted_entity_mrns"),
                 "documentation_deleted": obj.get("documentation_deleted"),
+                "glossary_terms_deleted": obj.get("glossary_terms_deleted"),
                 "lineage_deleted": obj.get("lineage_deleted"),
             }
         )

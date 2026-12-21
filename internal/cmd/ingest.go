@@ -103,6 +103,9 @@ type CreateGlossaryTermRequest struct {
 	Synonyms    []string               `json:"synonyms,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	// RelatedTerms and AssetMRNs link the term to other terms and to assets the catalog holds. A server that predates them ignores them.
+	RelatedTerms []string `json:"related_terms,omitempty"`
+	AssetMRNs    []string `json:"asset_mrns,omitempty"`
 }
 
 type CreateAssetRequest struct {
@@ -188,6 +191,7 @@ type GlossaryResult struct {
 	TermsUnchanged int `json:"terms_unchanged"`
 	AssetsLinked   int `json:"assets_linked"`
 	TermsFailed    int `json:"terms_failed"`
+	TermsRemoved   int `json:"terms_removed"`
 	// Failed are the terms the server could not create, such as those past the instance's limit, each with the reason.
 	Failed []GlossaryTermFailure `json:"failed,omitempty"`
 }
@@ -233,6 +237,7 @@ type Summary struct {
 	DocumentationAdded   int
 	GlossaryTermsCreated int
 	GlossaryTermsUpdated int
+	GlossaryTermsRemoved int
 	AssetsTermsLinked    int
 	ErrorsEncountered    int
 }
@@ -241,6 +246,7 @@ type DestroyRunResponse struct {
 	AssetsDeleted        int      `json:"assets_deleted"`
 	LineageDeleted       int      `json:"lineage_deleted"`
 	DocumentationDeleted int      `json:"documentation_deleted"`
+	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
 }
 
@@ -492,7 +498,7 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 		return err
 	}
 
-	totalDeleted := destroyResp.AssetsDeleted + destroyResp.LineageDeleted + destroyResp.DocumentationDeleted
+	totalDeleted := destroyResp.AssetsDeleted + destroyResp.LineageDeleted + destroyResp.DocumentationDeleted + destroyResp.GlossaryTermsDeleted
 
 	if totalDeleted == 0 {
 		printWarning("No resources found to delete")
@@ -728,6 +734,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 				Synonyms:    term.Synonyms,
 				Tags:        term.Tags,
 				Metadata:    term.Metadata,
+
+				RelatedTerms: term.RelatedTerms,
+				AssetMRNs:    term.AssetMRNs,
 			})
 		}
 
@@ -875,10 +884,12 @@ func processGlossaryResult(result *GlossaryResult, runSummary *plugin.RunSummary
 
 	runSummary.GlossaryTermsCreated = result.TermsCreated
 	runSummary.GlossaryTermsUpdated = result.TermsUpdated
+	runSummary.GlossaryTermsRemoved = result.TermsRemoved
 	runSummary.AssetsTermsLinked = result.AssetsLinked
 
 	overallSummary.GlossaryTermsCreated += result.TermsCreated
 	overallSummary.GlossaryTermsUpdated += result.TermsUpdated
+	overallSummary.GlossaryTermsRemoved += result.TermsRemoved
 	overallSummary.AssetsTermsLinked += result.AssetsLinked
 
 	if result.TermsCreated > 0 {
@@ -886,6 +897,9 @@ func processGlossaryResult(result *GlossaryResult, runSummary *plugin.RunSummary
 	}
 	if result.TermsUpdated > 0 {
 		printChange(symbolUpdate, "glossary", "", fmt.Sprintf("%d terms", result.TermsUpdated), statusUpdated)
+	}
+	if result.TermsRemoved > 0 {
+		printChange(symbolDelete, "glossary", "", fmt.Sprintf("%d terms", result.TermsRemoved), statusDeleted)
 	}
 	// A refused term is an error of the run, as a failed asset is.
 	for _, f := range result.Failed {
@@ -1025,6 +1039,9 @@ func printSummary(summary *Summary) {
 	if summary.GlossaryTermsUpdated > 0 {
 		changes = append(changes, fmt.Sprintf("%s%d updated%s", colorYellow, summary.GlossaryTermsUpdated, colorReset))
 	}
+	if summary.GlossaryTermsRemoved > 0 {
+		changes = append(changes, fmt.Sprintf("%s%d removed%s", colorRed, summary.GlossaryTermsRemoved, colorReset))
+	}
 	if summary.AssetsTermsLinked > 0 {
 		changes = append(changes, fmt.Sprintf("%s%d assets linked%s", colorCyan, summary.AssetsTermsLinked, colorReset))
 	}
@@ -1057,6 +1074,9 @@ func printDestroySummary(response *DestroyRunResponse, totalDeleted int, pipelin
 		}
 		if response.DocumentationDeleted > 0 {
 			changes = append(changes, fmt.Sprintf("%s%d docs%s", colorRed, response.DocumentationDeleted, colorReset))
+		}
+		if response.GlossaryTermsDeleted > 0 {
+			changes = append(changes, fmt.Sprintf("%s%d glossary terms%s", colorRed, response.GlossaryTermsDeleted, colorReset))
 		}
 
 		fmt.Printf("Deleted: %s\n", strings.Join(changes, ", "))

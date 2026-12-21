@@ -203,6 +203,8 @@ func cleanCommunityInputs(assets []CreateAssetInput, lineage []LineageInput, doc
 		text(&t.Description)
 		lines(t.Synonyms)
 		lines(t.Tags)
+		lines(t.RelatedTerms)
+		lines(t.AssetMRNs)
 		t.Metadata = cleanAnyMap(t.Metadata)
 	}
 }

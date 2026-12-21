@@ -683,6 +683,9 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 			Synonyms:    t.Synonyms,
 			Tags:        t.Tags,
 			Metadata:    t.Metadata,
+
+			RelatedTerms: t.RelatedTerms,
+			AssetMRNs:    t.AssetMRNs,
 		})
 	}
 
@@ -780,6 +783,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if response.Glossary != nil {
 		summary.GlossaryTermsCreated = response.Glossary.TermsCreated
 		summary.GlossaryTermsUpdated = response.Glossary.TermsUpdated
+		summary.GlossaryTermsRemoved = response.Glossary.TermsRemoved
 		summary.AssetsTermsLinked = response.Glossary.AssetsLinked
 	}
 	// Link assets to this schedule for preview lookups (non-fatal if it fails)

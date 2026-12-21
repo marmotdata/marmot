@@ -73,6 +73,10 @@ type GlossaryTerm struct {
 	Synonyms    []string               `json:"synonyms,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	// RelatedTerms names terms that sit beside this one.
+	RelatedTerms []string `json:"related_terms,omitempty"`
+	// AssetMRNs are assets the term describes; only assets the catalog already holds are linked.
+	AssetMRNs []string `json:"asset_mrns,omitempty"`
 }
 
 // AssetRunHistory contains run history events for an asset
@@ -139,6 +143,7 @@ type RunSummary struct {
 	// sources that curate no business terms.
 	GlossaryTermsCreated int `json:"glossary_terms_created,omitempty"`
 	GlossaryTermsUpdated int `json:"glossary_terms_updated,omitempty"`
+	GlossaryTermsRemoved int `json:"glossary_terms_removed,omitempty"`
 	AssetsTermsLinked    int `json:"assets_terms_linked,omitempty"`
 } // @name RunSummary
 

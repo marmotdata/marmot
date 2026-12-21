@@ -14,6 +14,9 @@ import (
 // swagger:model CreateGlossaryTermRequest
 type CreateGlossaryTermRequest struct {
 
+	// AssetMRNs are assets the term describes; each the catalog holds is linked to the term, and a missing one is skipped.
+	AssetMrns []string `json:"asset_mrns"`
+
 	// definition
 	Definition string `json:"definition,omitempty"`
 
@@ -28,6 +31,9 @@ type CreateGlossaryTermRequest struct {
 
 	// parent
 	Parent string `json:"parent,omitempty"`
+
+	// RelatedTerms names terms that sit beside this one; each the glossary holds is linked both ways.
+	RelatedTerms []string `json:"related_terms"`
 
 	// synonyms
 	Synonyms []string `json:"synonyms"`

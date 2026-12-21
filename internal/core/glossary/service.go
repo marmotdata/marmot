@@ -134,6 +134,12 @@ type Service interface {
 	SyncTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error)
 	// SyncOwnedTerms is SyncTerms for a source that may only write the terms it created itself: a term another source or a person made is left as it is and reported as failed, and a term is never placed under one that is not the source's own.
 	SyncOwnedTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error)
+	// RecordWriter records a pipeline run's writer as describing each term.
+	RecordWriter(ctx context.Context, writer string, termIDs []string) error
+	// TermsByWriter returns the live terms a writer describes, each with the matching writers; a trailing * matches a writer prefix.
+	TermsByWriter(ctx context.Context, writer string) (map[string][]string, error)
+	// Withdraw removes a writer from a term and deletes the term when nobody describes it any more, reporting whether it did.
+	Withdraw(ctx context.Context, termID, writer string) (bool, error)
 	SetSearchObserver(observer SearchObserver)
 }
 
@@ -240,6 +246,10 @@ func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryT
 		if err := s.repo.SetRelatedTerms(ctx, term.ID, related); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := s.repo.AddWriter(ctx, ManualWriter, []string{term.ID}); err != nil {
+		return nil, err
 	}
 
 	if s.searchObserver != nil {
@@ -379,6 +389,11 @@ func (s *service) Update(ctx context.Context, id string, input UpdateTermInput) 
 		if err := s.repo.SetRelatedTerms(ctx, id, related); err != nil {
 			return nil, err
 		}
+	}
+
+	// A person's edit keeps the term when the pipelines that imported it stop sending it.
+	if err := s.repo.AddWriter(ctx, ManualWriter, []string{id}); err != nil {
+		return nil, err
 	}
 
 	if s.searchObserver != nil {

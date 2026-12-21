@@ -75,11 +75,17 @@ class TestBatchCreateRequest(unittest.TestCase):
                     ],
                 glossary_terms = [
                     marmot.generated.models.create_glossary_term_request.CreateGlossaryTermRequest(
+                        asset_mrns = [
+                            ''
+                            ],
                         definition = '',
                         description = '',
                         metadata = { },
                         name = '',
                         parent = '',
+                        related_terms = [
+                            ''
+                            ],
                         synonyms = [
                             ''
                             ],

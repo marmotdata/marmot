@@ -45,6 +45,7 @@ class TestCompleteRunRequest(unittest.TestCase):
                     duration_seconds = 56,
                     errors_count = 56,
                     glossary_terms_created = 56,
+                    glossary_terms_removed = 56,
                     glossary_terms_updated = 56,
                     lineage_created = 56,
                     lineage_updated = 56,

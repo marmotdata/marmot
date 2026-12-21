@@ -32,6 +32,9 @@ type Repository interface {
 	AddRelatedTerm(ctx context.Context, termID, relatedTermID string) error
 	RemoveRelatedTerm(ctx context.Context, termID, relatedTermID string) error
 	SuggestAssets(ctx context.Context, termID string, words []string, limit int) ([]SuggestedAsset, error)
+	AddWriter(ctx context.Context, writer string, termIDs []string) error
+	DeleteWriter(ctx context.Context, termID, writer string) (int, error)
+	TermsByWriter(ctx context.Context, writer string) (map[string][]string, error)
 }
 
 // termColumns is what every read of a term selects, in the order scanTerm expects. The linked asset count includes assets whose schema fields carry the term, each asset once. The author's name and the linked asset count are scalar subqueries rather than joins so the callers' unqualified WHERE clauses stay unambiguous.

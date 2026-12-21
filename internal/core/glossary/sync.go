@@ -31,6 +31,8 @@ type TermInput struct {
 	Synonyms    []string               `json:"synonyms,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	// RelatedTerms names terms that sit beside this one. Each is linked both ways; a name the glossary does not hold is skipped.
+	RelatedTerms []string `json:"related_terms,omitempty"`
 }
 
 // SyncResult reports what a sync did. IDsByName lets the caller turn the
@@ -201,6 +203,33 @@ func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInp
 		if err := s.repo.SetParent(ctx, termID, &parentID); err != nil {
 			log.Error().Err(err).Str("term", name).Str("parent", parentName).
 				Msg("Failed to set glossary term parent")
+		}
+	}
+
+	// Third pass: related terms. Links are only added, as asset links are, so a link a person made stays.
+	for _, in := range inputs {
+		name := strings.TrimSpace(in.Name)
+		termID, ok := result.IDsByName[name]
+		if !ok || !managed[name] || len(in.RelatedTerms) == 0 {
+			continue
+		}
+		for _, related := range in.RelatedTerms {
+			related = strings.TrimSpace(related)
+			relatedID, ok := result.IDsByName[related]
+			if !ok {
+				other, err := s.repo.GetByName(ctx, related)
+				if err != nil || (owned && other.Source != source) {
+					log.Debug().Str("term", name).Str("related", related).Msg("Related glossary term not found, skipping the link")
+					continue
+				}
+				relatedID = other.ID
+			}
+			if relatedID == termID {
+				continue
+			}
+			if err := s.repo.AddRelatedTerm(ctx, termID, relatedID); err != nil {
+				log.Error().Err(err).Str("term", name).Str("related", related).Msg("Failed to link related glossary terms")
+			}
 		}
 	}
 

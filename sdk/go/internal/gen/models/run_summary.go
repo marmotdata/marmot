@@ -39,6 +39,9 @@ type RunSummary struct {
 	// sources that curate no business terms.
 	GlossaryTermsCreated int64 `json:"glossary_terms_created,omitempty"`
 
+	// glossary terms removed
+	GlossaryTermsRemoved int64 `json:"glossary_terms_removed,omitempty"`
+
 	// glossary terms updated
 	GlossaryTermsUpdated int64 `json:"glossary_terms_updated,omitempty"`
 

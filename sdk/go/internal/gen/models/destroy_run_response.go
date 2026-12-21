@@ -23,6 +23,9 @@ type DestroyRunResponse struct {
 	// documentation deleted
 	DocumentationDeleted int64 `json:"documentation_deleted,omitempty"`
 
+	// glossary terms deleted
+	GlossaryTermsDeleted int64 `json:"glossary_terms_deleted,omitempty"`
+
 	// lineage deleted
 	LineageDeleted int64 `json:"lineage_deleted,omitempty"`
 }

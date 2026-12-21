@@ -11,7 +11,7 @@
     "skos.go parseSKOS: the ConceptScheme is a term defined by dct:description with skos.iri; Asset sits under the scheme through skos:hasTopConcept; Cash sits under Asset through Asset's skos:narrower, ahead of its skos:inScheme; Liability sits under the scheme through skos:topConceptOf; skos:related goes both ways; English labels win over French; altLabel in English only; notation kept under skos",
     "glossary.go glossaryTerm: owners, related_terms and assets added to metadata as lists; a term with no definition is defined by its name; synonyms and tags sent as lists",
     "internal/core/glossary/sync.go metadataOf: Marmot folds synonyms into metadata.synonyms; the parent is set by name in a second pass; the term's description is nil when empty",
-    "Removal: the plugin stops sending a term whose row is gone. internal/core/runs/service.go syncGlossary never withdraws a term, so the Removal subtest is recorded in expected_failures.json"
+    "Removal: the plugin stops sending a term whose row is gone. internal/core/runs/service.go trackTermWriters withdraws the pipeline from a term it sent before and not this time, and internal/core/glossary/writers.go Withdraw deletes a term nobody else describes"
   ],
   "run": {
     "glossary_terms_created": 12

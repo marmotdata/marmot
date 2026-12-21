@@ -387,6 +387,22 @@ Only `column_name` and `data_type` are required. Any other keys you emit are pre
 
 Pick one spelling per key and stay consistent. The accepted aliases (`primary_key` for `is_primary_key`, `comment` for `description`, the string form of `is_nullable`) exist because the core plugins predate a single convention; the Formatted view reads all of them so every plugin renders correctly. New plugins should prefer the keys in the [Column schema](#column-schema) table.
 
+## Glossary terms
+
+A plugin that reads a curated glossary returns it in `DiscoveryResult.GlossaryTerms`, and its manifest declares the `glossary` capability. Marmot identifies a term by `Name`, so keep names unique and stable across runs:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `Name` | string | The term's name, unique across what the plugin sends. |
+| `Definition`, `Description` | string | What the term means. A term with no definition is defined by its name. |
+| `Parent` | string | The `Name` of the term this one sits under. |
+| `Synonyms`, `Tags` | []string | Other names for the term, and its tags. |
+| `Metadata` | map | Anything else the source records. |
+| `RelatedTerms` | []string | The `Name`s of terms that sit beside this one. Marmot links each both ways and skips a name it does not hold. Needs SDK v0.1.3. |
+| `AssetMRNs` | []string | MRNs of assets the term describes. Marmot links the term to each asset it already holds, including assets the same run returns, and skips the rest. Needs SDK v0.1.3. |
+
+Return every term on every run. A term the pipeline returned before and no longer returns is deleted after a successful run, unless another pipeline still sends it or someone created or edited it in Marmot.
+
 ## Sign in with Marmot's identity
 
 A plugin whose system can trust an external issuer can sign in with [Marmot's identity](../workload-identity.md) instead of a password or key. List the ways to sign in in `Meta.SignIn`, and embed `pluginsdk.Federation` in the config. A method with `Identity: pluginsdk.SignInIdentityMarmot` declares in `Federation` how the system takes the token, which also decides the token's audience:

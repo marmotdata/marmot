@@ -37,6 +37,7 @@ class RunSummary(BaseModel):
         default=None,
         description="Glossary counts are absent from runs that predate them, and from sources that curate no business terms.",
     )
+    glossary_terms_removed: StrictInt | None = None
     glossary_terms_updated: StrictInt | None = None
     lineage_created: StrictInt | None = None
     lineage_updated: StrictInt | None = None
@@ -50,6 +51,7 @@ class RunSummary(BaseModel):
         "duration_seconds",
         "errors_count",
         "glossary_terms_created",
+        "glossary_terms_removed",
         "glossary_terms_updated",
         "lineage_created",
         "lineage_updated",
@@ -113,6 +115,7 @@ class RunSummary(BaseModel):
                 "duration_seconds": obj.get("duration_seconds"),
                 "errors_count": obj.get("errors_count"),
                 "glossary_terms_created": obj.get("glossary_terms_created"),
+                "glossary_terms_removed": obj.get("glossary_terms_removed"),
                 "glossary_terms_updated": obj.get("glossary_terms_updated"),
                 "lineage_created": obj.get("lineage_created"),
                 "lineage_updated": obj.get("lineage_updated"),

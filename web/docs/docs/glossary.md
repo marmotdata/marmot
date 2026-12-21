@@ -62,6 +62,10 @@ A term can also describe one column. On an asset's **Schema** tab, select a fiel
 
 Linking manually doesn't keep up with a growing catalog. An [asset rule](asset-rules.md) links a term to every asset that matches a query and keeps doing it as new assets arrive, so "every table in the revenue mart carries Net revenue" stays true without anyone maintaining it. Terms can also be declared in [Terraform](Populating/Terraform.md) with `marmot_glossary_term`, which suits a vocabulary a governance group reviews.
 
+## Import terms from a pipeline
+
+Plugins such as Glossary file, DataHub and OpenMetadata bring in the glossary a source system curates. Each run updates the terms it sends, and a term that disappears from the source is deleted on the next successful run. A term stays when another pipeline still sends it, or when someone created or edited it in Marmot. [Assets that disappear from a source](MRNs/index.md#assets-that-disappear-from-a-source) explains the rule, which is the same for assets.
+
 ## Find terms
 
 Terms are searchable alongside everything else. The **Glossary terms** filter on **Discover** narrows results to terms, and `@kind: "glossary"` does the same in the [query language](queries.md).

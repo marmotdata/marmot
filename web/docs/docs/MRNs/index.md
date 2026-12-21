@@ -227,6 +227,8 @@ Two assets in one pipeline run with the same MRN are never merged. The run fails
 
 A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it.
 
+Glossary terms that a pipeline imports work the same way. When a successful run no longer sends a term that the pipeline sent before, the pipeline withdraws from it, and Marmot deletes the term unless another pipeline still sends it or someone created or edited it in Marmot. A run that fails changes nothing. Deleting a term this way is the same as deleting it in Marmot: terms nested under it stay.
+
 Each run belongs to an owner: the pipeline for scheduled runs, and the user or service account for runs from the CLI or API. Two people running the same pipeline file from their own machines don't delete each other's assets. `marmot ingest --destroy` withdraws the pipeline's contributions for every owner.
 
 ## Merge two assets

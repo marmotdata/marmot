@@ -26,6 +26,7 @@ type fakeRepo struct {
 	createCall int
 	updateCall int
 	parentCall int
+	writers    map[string]map[string]bool // term id to writers
 }
 
 func newFakeRepo() *fakeRepo {
@@ -453,6 +454,34 @@ func (r *fakeRepo) RemoveRelatedTerm(ctx context.Context, termID, relatedTermID 
 
 func (r *fakeRepo) SuggestAssets(ctx context.Context, termID string, words []string, limit int) ([]SuggestedAsset, error) {
 	return []SuggestedAsset{}, nil
+}
+
+func (r *fakeRepo) AddWriter(ctx context.Context, writer string, termIDs []string) error {
+	if r.writers == nil {
+		r.writers = map[string]map[string]bool{}
+	}
+	for _, id := range termIDs {
+		if r.writers[id] == nil {
+			r.writers[id] = map[string]bool{}
+		}
+		r.writers[id][writer] = true
+	}
+	return nil
+}
+
+func (r *fakeRepo) DeleteWriter(ctx context.Context, termID, writer string) (int, error) {
+	delete(r.writers[termID], writer)
+	return len(r.writers[termID]), nil
+}
+
+func (r *fakeRepo) TermsByWriter(ctx context.Context, writer string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for id, writers := range r.writers {
+		if writers[writer] {
+			out[id] = []string{writer}
+		}
+	}
+	return out, nil
 }
 
 // capGuard refuses a glossary term once the store holds cap live terms, as a guard that enforces a limit does.

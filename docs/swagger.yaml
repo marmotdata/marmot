@@ -1427,6 +1427,12 @@ definitions:
     type: object
   CreateGlossaryTermRequest:
     properties:
+      asset_mrns:
+        description: AssetMRNs are assets the term describes; each the catalog holds
+          is linked to the term, and a missing one is skipped.
+        items:
+          type: string
+        type: array
       definition:
         type: string
       description:
@@ -1438,6 +1444,12 @@ definitions:
         type: string
       parent:
         type: string
+      related_terms:
+        description: RelatedTerms names terms that sit beside this one; each the glossary
+          holds is linked both ways.
+        items:
+          type: string
+        type: array
       synonyms:
         items:
           type: string
@@ -1996,6 +2008,8 @@ definitions:
           type: string
         type: array
       documentation_deleted:
+        type: integer
+      glossary_terms_deleted:
         type: integer
       lineage_deleted:
         type: integer
@@ -4622,6 +4636,8 @@ definitions:
         description: |-
           Glossary counts are absent from runs that predate them, and from
           sources that curate no business terms.
+        type: integer
+      glossary_terms_removed:
         type: integer
       glossary_terms_updated:
         type: integer

@@ -73,12 +73,17 @@ type CreateGlossaryTermRequest struct {
 	Synonyms    []string               `json:"synonyms,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	// RelatedTerms names terms that sit beside this one; each the glossary holds is linked both ways.
+	RelatedTerms []string `json:"related_terms,omitempty"`
+	// AssetMRNs are assets the term describes; each the catalog holds is linked to the term, and a missing one is skipped.
+	AssetMRNs []string `json:"asset_mrns,omitempty"`
 } // @name CreateGlossaryTermRequest
 
 type DestroyRunResponse struct {
 	AssetsDeleted        int      `json:"assets_deleted"`
 	LineageDeleted       int      `json:"lineage_deleted"`
 	DocumentationDeleted int      `json:"documentation_deleted"`
+	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
 } // @name DestroyRunResponse
 
@@ -333,6 +338,9 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 			Synonyms:    term.Synonyms,
 			Tags:        term.Tags,
 			Metadata:    term.Metadata,
+
+			RelatedTerms: term.RelatedTerms,
+			AssetMRNs:    term.AssetMRNs,
 		}
 	}
 	// Bindings first, so this batch's own lineage can already resolve host hints to the zones they name.

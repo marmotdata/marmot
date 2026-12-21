@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,19 +26,29 @@ class CreateGlossaryTermRequest(BaseModel):
     CreateGlossaryTermRequest
     """
 
+    asset_mrns: list[StrictStr] | None = Field(
+        default=None,
+        description="AssetMRNs are assets the term describes; each the catalog holds is linked to the term, and a missing one is skipped.",
+    )
     definition: StrictStr | None = None
     description: StrictStr | None = None
     metadata: dict[str, Any] | None = None
     name: StrictStr | None = None
     parent: StrictStr | None = None
+    related_terms: list[StrictStr] | None = Field(
+        default=None,
+        description="RelatedTerms names terms that sit beside this one; each the glossary holds is linked both ways.",
+    )
     synonyms: list[StrictStr] | None = None
     tags: list[StrictStr] | None = None
     __properties: ClassVar[list[str]] = [
+        "asset_mrns",
         "definition",
         "description",
         "metadata",
         "name",
         "parent",
+        "related_terms",
         "synonyms",
         "tags",
     ]
@@ -92,11 +102,13 @@ class CreateGlossaryTermRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "asset_mrns": obj.get("asset_mrns"),
                 "definition": obj.get("definition"),
                 "description": obj.get("description"),
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),
                 "parent": obj.get("parent"),
+                "related_terms": obj.get("related_terms"),
                 "synonyms": obj.get("synonyms"),
                 "tags": obj.get("tags"),
             }
