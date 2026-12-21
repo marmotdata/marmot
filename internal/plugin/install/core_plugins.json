@@ -1111,6 +1111,27 @@
         "produces_lineage": true
       }
     },
+    "entraid": {
+      "version": "0.1.2",
+      "digest": "sha256:4642ab05fd9f648529ad77ec08998279dfb0b9062e15ceb1d780c15e2301361d",
+      "summary": {
+        "name": "Microsoft Entra ID",
+        "description": "Discover groups and enterprise applications from Microsoft Entra ID, with nested groups and application assignments as lineage",
+        "icon": "entraid",
+        "category": "identity",
+        "status": "experimental",
+        "features": [
+          "Assets",
+          "Lineage"
+        ],
+        "catalogs": [
+          "Group",
+          "Application",
+          "AdministrativeUnit"
+        ],
+        "produces_lineage": true
+      }
+    },
     "eventhubs": {
       "version": "0.1.1",
       "digest": "sha256:615f617956147ddce75ec7e4a862c6b534ab5a36e867aa3c6305be7291ab0cac",
