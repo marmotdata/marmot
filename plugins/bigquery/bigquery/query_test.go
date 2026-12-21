@@ -195,7 +195,7 @@ func TestParseConfigDefaultsMaxBytesBilled(t *testing.T) {
 
 	config, err = parseConfig(map[string]any{"project_id": "p", "use_default_credentials": true, "max_bytes_billed": 0})
 	require.NoError(t, err)
-	assert.Zero(t, config.MaxBytesBilled, "an explicit zero is kept, falling back to the project's own limit")
+	assert.Equal(t, int64(defaultMaxBytesBilled), config.MaxBytesBilled, "every query carries a cap, so an explicit zero is the default rather than none")
 }
 
 // Two sources served by one process must each keep their own client; asking
@@ -226,4 +226,10 @@ func TestQueryClientsCloseIdleClients(t *testing.T) {
 	q.clients["a"].lastUsed = time.Now().Add(-clientIdleTTL - time.Second)
 
 	assert.Nil(t, q.get("a"), "an idle client is closed and forgotten")
+}
+
+// A statement whose dry run estimates more than max_bytes_billed is refused before a job starts.
+func TestWithinCap(t *testing.T) {
+	require.NoError(t, withinCap(&bigquery.QueryStatistics{TotalBytesProcessed: 100}, 100))
+	require.ErrorContains(t, withinCap(&bigquery.QueryStatistics{TotalBytesProcessed: 101}, 100), "more than max_bytes_billed")
 }

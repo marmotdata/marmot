@@ -1,0 +1,33 @@
+[
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets",
+  "body": {
+   "datasetReference": {
+    "projectId": "e2e-project",
+    "datasetId": "tools_e2e"
+   },
+   "location": "US"
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/tools_e2e/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "tools_e2e",
+    "tableId": "events"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "id",
+      "type": "STRING"
+     }
+    ]
+   },
+   "expirationTime": "1924992000000"
+  }
+ }
+]

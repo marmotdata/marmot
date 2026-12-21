@@ -31,7 +31,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "bigquery",
 		Category:      "data-warehouse",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Statistics", "Query", "Data Preview", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -65,7 +65,18 @@ type Config struct {
 	ExcludeSystemDatasets bool `json:"exclude_system_datasets" group:"Discovery" description:"Whether to exclude system datasets (_script, _analytics, etc.)" default:"true"`
 	MaxConcurrentRequests int  `json:"max_concurrent_requests" group:"Advanced" description:"Maximum number of concurrent API requests" default:"10" validate:"omitempty,min=1,max=100"`
 
-	MaxBytesBilled int64 `json:"max_bytes_billed,omitempty" group:"Advanced" label:"Max Bytes Billed" description:"Caps the bytes a data query may bill for; BigQuery fails the query rather than exceed it. Defaults to 10GiB (10737418240); set to 0 to fall back to the project's own default limit instead" default:"10737418240" validate:"omitempty,min=0"`
+	IncludeJobLineage      bool `json:"include_job_lineage" group:"Discovery" label:"Lineage from job history" description:"Read lineage from the query jobs in INFORMATION_SCHEMA.JOBS: a FEEDS edge from each table a job read to the table it wrote. Needs bigquery.jobs.listAll on the project, which roles/bigquery.resourceViewer grants; without it the run fails" default:"false"`
+	JobLineageLookbackDays int  `json:"job_lineage_lookback_days,omitempty" group:"Discovery" label:"Job lineage lookback in days" description:"How many days of job history to read lineage from, up to the 180 days BigQuery keeps" default:"7" validate:"omitempty,min=1,max=180"`
+
+	MaxBytesBilled int64 `json:"max_bytes_billed,omitempty" group:"Advanced" label:"Max Bytes Billed" description:"Caps the bytes any query the plugin runs may bill for: data queries, previews of views and external tables, job lineage and materialized view refreshes. BigQuery fails a query rather than exceed it, and a data query whose dry run already estimates more is refused before it runs. Defaults to 10GiB (10737418240); 0 also means the default" default:"10737418240" validate:"omitempty,min=0"`
+
+	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets tools may change. Tools run only in a runner that allows them." hidden:"true"`
+}
+
+// ToolsConfig bounds what the write tools may change, on top of what the service account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
+type ToolsConfig struct {
+	Datasets []string `json:"datasets,omitempty" label:"Datasets" description:"Datasets in the project whose tables, materialized views and jobs the write tools may change. Empty allows no changes."`
 }
 
 // Example configuration for the plugin
@@ -99,6 +110,9 @@ type Source struct {
 
 	// connectTimeout bounds the connection check before discovery. Zero means defaultConnectTimeout; tests shorten it.
 	connectTimeout time.Duration
+
+	// now is the watch's clock; tests set it.
+	now func() time.Time
 }
 
 // bigqueryReadOnlyScope is all discovery needs; the IAM role bound to
@@ -143,8 +157,12 @@ func (c *Config) ApplyDefaults(rawConfig pluginsdk.RawConfig) {
 	if _, exists := rawConfig["exclude_system_datasets"]; !exists {
 		c.ExcludeSystemDatasets = true
 	}
-	if _, exists := rawConfig["max_bytes_billed"]; !exists {
+	// Every query the plugin runs carries a cap, so an unset or zero cap is the default rather than none.
+	if c.MaxBytesBilled <= 0 {
 		c.MaxBytesBilled = defaultMaxBytesBilled
+	}
+	if c.JobLineageLookbackDays == 0 {
+		c.JobLineageLookbackDays = defaultJobLineageLookbackDays
 	}
 }
 
@@ -219,6 +237,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var statistics []pluginsdk.Statistic
 
 	// Discover datasets
 	log.Debug().Msg("Starting dataset discovery")
@@ -242,10 +261,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 		log.Debug().Str("dataset", datasetID).Msg("Starting table discovery")
 		// A dataset whose tables cannot be read fails the run, because its tables would otherwise be withdrawn.
-		tableAssets, err := s.discoverTables(ctx, datasetID)
+		tableAssets, tableStats, err := s.discoverTables(ctx, datasetID)
 		if err != nil {
 			return nil, fmt.Errorf("discovering tables: %w", err)
 		}
+		statistics = append(statistics, tableStats...)
 
 		assets = append(assets, tableAssets...)
 		log.Debug().Int("count", len(tableAssets)).Str("dataset", datasetID).Msg("Discovered tables")
@@ -265,9 +285,18 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	// Views can read any dataset, so their lineage waits for every table.
 	lineages = append(lineages, s.discoverViewLineage(ctx, assets)...)
 
+	if s.config.IncludeJobLineage {
+		edges, err := s.discoverJobLineage(ctx, datasetAssets, assets, s.readJobPairs)
+		if err != nil {
+			return nil, fmt.Errorf("reading job lineage: %w", err)
+		}
+		lineages = append(lineages, edges...)
+	}
+
 	return &pluginsdk.DiscoveryResult{
-		Assets:  assets,
-		Lineage: lineages,
+		Assets:     assets,
+		Lineage:    lineages,
+		Statistics: statistics,
 	}, nil
 }
 
@@ -278,13 +307,15 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 func newClient(ctx context.Context, config *Config, scope string) (*bigquery.Client, error) {
 	var opts []option.ClientOption
 
-	if emulatorHost := os.Getenv("BIGQUERY_EMULATOR_HOST"); emulatorHost != "" {
+	emulatorHost := os.Getenv("BIGQUERY_EMULATOR_HOST")
+	switch {
+	case emulatorHost != "":
 		if !strings.HasPrefix(emulatorHost, "http://") {
 			emulatorHost = "http://" + emulatorHost
 		}
 		opts = append(opts, option.WithEndpoint(emulatorHost))
 		opts = append(opts, option.WithoutAuthentication())
-	} else if config.WorkloadIdentityProvider != "" {
+	case config.WorkloadIdentityProvider != "":
 		// The Marmot identity token the host minted for this run is
 		// exchanged at Google STS; the SDK reads it from the file the
 		// host keeps fresh, so a long run follows the refreshes.
@@ -294,9 +325,9 @@ func newClient(ctx context.Context, config *Config, scope string) (*bigquery.Cli
 			return nil, fmt.Errorf("configuring workload identity federation: %w", err)
 		}
 		opts = append(opts, option.WithTokenSource(ts))
-	} else if config.CredentialsPath != "" {
+	case config.CredentialsPath != "":
 		opts = append(opts, option.WithCredentialsFile(config.CredentialsPath))
-	} else if config.CredentialsJSON != "" {
+	case config.CredentialsJSON != "":
 		opts = append(opts, option.WithCredentialsJSON([]byte(config.CredentialsJSON)))
 	}
 
@@ -311,7 +342,12 @@ func newClient(ctx context.Context, config *Config, scope string) (*bigquery.Cli
 const defaultConnectTimeout = 30 * time.Second
 
 func (s *Source) initClient(ctx context.Context) error {
-	client, err := newClient(ctx, s.config, bigqueryReadOnlyScope)
+	// Job lineage runs a query, which the read-only scope does not allow.
+	scope := bigqueryReadOnlyScope
+	if s.config.IncludeJobLineage {
+		scope = bigquery.Scope
+	}
+	client, err := newClient(ctx, s.config, scope)
 	if err != nil {
 		return err
 	}
@@ -438,11 +474,12 @@ func isNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound
 }
 
-func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]pluginsdk.Asset, error) {
+func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	dataset := s.client.Dataset(datasetID)
 	it := dataset.Tables(ctx)
 
 	var assets []pluginsdk.Asset
+	var stats []pluginsdk.Statistic
 
 	for {
 		table, err := it.Next()
@@ -450,7 +487,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("listing tables in dataset %s: %w", datasetID, err)
+			return nil, nil, fmt.Errorf("listing tables in dataset %s: %w", datasetID, err)
 		}
 
 		tableID := table.TableID
@@ -461,7 +498,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading metadata of table %s.%s: %w", datasetID, tableID, err)
+			return nil, nil, fmt.Errorf("reading metadata of table %s.%s: %w", datasetID, tableID, err)
 		}
 
 		tableType := s.getTableType(metadata)
@@ -566,6 +603,13 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 
 		mrnValue := s.tableMRN(assetType, datasetID, tableID)
 
+		if s.config.IncludeTableStats && tableType == TableTypeTable {
+			stats = append(stats,
+				pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.row_count", Value: float64(metadata.NumRows)},
+				pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(metadata.NumBytes)},
+			)
+		}
+
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, assetMetadata)
 
 		var schema map[string]string
@@ -593,7 +637,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 		})
 	}
 
-	return assets, nil
+	return assets, stats, nil
 }
 
 func (s *Source) getTableType(metadata *bigquery.TableMetadata) TableType {
@@ -734,131 +778,4 @@ func (s *Source) extractRequiredFields(fields bigquery.Schema) []string {
 		}
 	}
 	return required
-}
-
-// FetchSampleData implements the DataFetcher interface to retrieve sample data from a BigQuery table
-func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig, a *pluginsdk.Asset) ([]string, [][]interface{}, error) {
-	if a == nil || a.Metadata == nil {
-		return nil, nil, fmt.Errorf("asset or asset metadata is nil")
-	}
-
-	parsedConfig, err := pluginsdk.UnmarshalConfig[Config](config)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parsing plugin config: %w", err)
-	}
-	s.config = parsedConfig
-
-	dataset, _ := a.Metadata["dataset_id"].(string)
-	table, _ := a.Metadata["table_id"].(string)
-
-	if dataset == "" {
-		return nil, nil, fmt.Errorf("could not determine dataset from asset metadata")
-	}
-	if table == "" && a.Name != nil {
-		table = *a.Name
-	}
-	if table == "" {
-		return nil, nil, fmt.Errorf("could not determine table name from asset metadata")
-	}
-
-	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	if err := s.initClient(fetchCtx); err != nil {
-		return nil, nil, fmt.Errorf("connecting to BigQuery: %w", err)
-	}
-	defer s.closeClient()
-
-	tableID := fmt.Sprintf("%s.%s.%s", s.config.ProjectID, dataset, table)
-
-	query := fmt.Sprintf("SELECT * FROM `%s` LIMIT 20",
-		strings.ReplaceAll(tableID, "`", "``"))
-
-	datasetMeta, err := s.client.Dataset(dataset).Metadata(fetchCtx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("getting dataset metadata: %w", err)
-	}
-
-	q := s.client.Query(query)
-	q.Location = datasetMeta.Location
-
-	log.Debug().
-		Str("dataset", dataset).
-		Str("table", table).
-		Str("location", q.Location).
-		Msg("Fetching sample data")
-
-	it, err := q.Read(fetchCtx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("querying table: %w", err)
-	}
-
-	var columnNames []string
-	var dataRows [][]interface{}
-
-	for {
-		row := make([]bigquery.Value, 0)
-		err := it.Next(&row)
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to scan row, skipping")
-			continue
-		}
-
-		if len(columnNames) == 0 {
-			schema := it.Schema
-			for _, field := range schema {
-				columnNames = append(columnNames, field.Name)
-			}
-		}
-
-		// Convert values to JSON-friendly formats
-		convertedRow := make([]interface{}, len(row))
-		for i, val := range row {
-			convertedRow[i] = convertBigQueryValue(val)
-		}
-
-		dataRows = append(dataRows, convertedRow)
-	}
-
-	log.Debug().
-		Int("columns", len(columnNames)).
-		Int("rows", len(dataRows)).
-		Msg("Successfully fetched sample data")
-
-	return columnNames, dataRows, nil
-}
-
-// convertBigQueryValue converts BigQuery-specific types to JSON-friendly formats
-func convertBigQueryValue(val interface{}) interface{} {
-	if val == nil {
-		return nil
-	}
-
-	switch v := val.(type) {
-	case []byte:
-		// For binary types, convert to hex string
-		return fmt.Sprintf("0x%x", v)
-	case time.Time:
-		// Return time as ISO string
-		return v.Format(time.RFC3339)
-	case map[string]bigquery.Value:
-		// Convert struct/record types
-		converted := make(map[string]interface{})
-		for k, val := range v {
-			converted[k] = convertBigQueryValue(val)
-		}
-		return converted
-	case []bigquery.Value:
-		// Convert array types
-		converted := make([]interface{}, len(v))
-		for i, val := range v {
-			converted[i] = convertBigQueryValue(val)
-		}
-		return converted
-	default:
-		return val
-	}
 }

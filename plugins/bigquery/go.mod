@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	cloud.google.com/go v0.123.0
 	cloud.google.com/go/bigquery v1.87.0
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.4
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/api v0.319.0

@@ -173,6 +173,14 @@ func classifyStatement(stats *bigquery.QueryStatistics) error {
 	return nil
 }
 
+// withinCap refuses a statement whose dry run already estimates more bytes than the cap, so it fails at once with the estimate rather than after BigQuery starts the job. Clustering can make a job read less than its estimate, so a statement near the cap may be refused that would have fitted; MaxBytesBilled on the job stays the real limit either way.
+func withinCap(stats *bigquery.QueryStatistics, maxBytesBilled int64) error {
+	if maxBytesBilled > 0 && stats.TotalBytesProcessed > maxBytesBilled {
+		return fmt.Errorf("the statement would process about %d bytes, more than max_bytes_billed (%d)", stats.TotalBytesProcessed, maxBytesBilled)
+	}
+	return nil
+}
+
 // externalQueryCall matches BigQuery's federated query function, the
 // standard way a statement reads from an external database at execution
 // time without that database's tables ever showing up as referenced tables.
@@ -354,6 +362,9 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		return err
 	}
 	if err := classifyStatement(stats); err != nil {
+		return err
+	}
+	if err := withinCap(stats, config.MaxBytesBilled); err != nil {
 		return err
 	}
 
