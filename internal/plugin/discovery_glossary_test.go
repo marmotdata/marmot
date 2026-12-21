@@ -15,13 +15,15 @@ import (
 func TestConvertDiscoveryResult_CarriesGlossaryTerms(t *testing.T) {
 	result, err := convertDiscoveryResult(&pluginsdk.DiscoveryResult{
 		GlossaryTerms: []pluginsdk.GlossaryTerm{{
-			Name:        "BusinessTerms.Customer.LifetimeValue",
-			Definition:  "Value over time.",
-			Description: "What a customer is worth.",
-			Parent:      "BusinessTerms.Customer",
-			Synonyms:    []string{"CLV"},
-			Tags:        []string{"finance"},
-			Metadata:    map[string]interface{}{"glossary": "BusinessTerms"},
+			Name:         "BusinessTerms.Customer.LifetimeValue",
+			Definition:   "Value over time.",
+			Description:  "What a customer is worth.",
+			Parent:       "BusinessTerms.Customer",
+			Synonyms:     []string{"CLV"},
+			Tags:         []string{"finance"},
+			Metadata:     map[string]interface{}{"glossary": "BusinessTerms"},
+			RelatedTerms: []string{"BusinessTerms.Customer.ChurnRate"},
+			AssetMRNs:    []string{"mrn://asset/table/postgresql/shop.public.customers"},
 		}},
 	})
 	require.NoError(t, err)
@@ -35,6 +37,8 @@ func TestConvertDiscoveryResult_CarriesGlossaryTerms(t *testing.T) {
 	assert.Equal(t, []string{"CLV"}, term.Synonyms)
 	assert.Equal(t, []string{"finance"}, term.Tags)
 	assert.Equal(t, "BusinessTerms", term.Metadata["glossary"])
+	assert.Equal(t, []string{"BusinessTerms.Customer.ChurnRate"}, term.RelatedTerms)
+	assert.Equal(t, []string{"mrn://asset/table/postgresql/shop.public.customers"}, term.AssetMRNs)
 }
 
 func TestConvertDiscoveryResult_CarriesAnAssetsTermNames(t *testing.T) {
