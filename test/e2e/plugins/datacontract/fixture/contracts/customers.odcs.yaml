@@ -1,0 +1,32 @@
+# ODCS v3.2.0: a team with no name, so the members with an owner role own the data.
+apiVersion: v3.2.0
+kind: DataContract
+id: customers-${RUN}
+version: 1.0.0
+status: draft
+servers:
+  - server: production
+    type: postgresql
+    host: 127.0.0.1
+    port: ${PG_PORT}
+    database: dcshop
+    schema: sales
+schema:
+  - name: customers
+    physicalType: table
+    description: People who place orders.
+    properties:
+      - name: id
+        physicalType: integer
+        primaryKey: true
+      - name: email
+        physicalType: text
+        required: true
+        classification: restricted
+team:
+  members:
+    - username: grace@example.com
+      name: Grace Hopper
+      role: Data owner
+    - username: alan@example.com
+      role: steward

@@ -190,6 +190,13 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:databricks",
   },
   {
+    id: "datacontract",
+    name: "Data contract",
+    description:
+      "Import Open Data Contract Standard contracts and Open Data Product Standard data products from files, and add them to the datasets Marmot already catalogs",
+    icon: "material-symbols:contract-outline",
+  },
+  {
     id: "dataform",
     name: "Dataform",
     description:

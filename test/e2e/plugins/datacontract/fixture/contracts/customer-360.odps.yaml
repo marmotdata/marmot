@@ -1,0 +1,29 @@
+# ODPS v1.1.0: one input port reads through the orders contract, one through a payments contract no file describes, and the output port serves the customers contract.
+apiVersion: v1.1.0
+kind: DataProduct
+id: customer-360-${RUN}
+name: Customer 360 ${RUN}
+version: 1.0.0
+status: active
+domain: sales
+type: consumerAligned
+description:
+  purpose: One view of each customer.
+  limitations: Excludes test accounts.
+tags: [customer]
+inputPorts:
+  - name: orders
+    version: 2.1.0
+    contractId: orders-${RUN}
+  - name: payments
+    version: 1.0.0
+    contractId: payments-${RUN}
+outputPorts:
+  - name: customers
+    version: 1.0.0
+    contractId: customers-${RUN}
+team:
+  name: Customer team
+support:
+  - channel: "#customer-360"
+    url: https://chat.example.com/customer-360

@@ -1,0 +1,18 @@
+# The PostgreSQL warehouse the data contract plugin test's contracts describe. The postgresql plugin catalogs it first, so a contract's datasets land on the real table assets. Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: dcshop
+    volumes:
+      - ./fixture/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql:ro
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d dcshop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

@@ -1,0 +1,15 @@
+{
+  "apiVersion": "v3.2.0",
+  "kind": "DataContract",
+  "id": "clickstream",
+  "name": "Clickstream",
+  "version": "1.0.0",
+  "status": "active",
+  "servers": [
+    {"server": "events", "type": "kafka", "host": "broker1:9092,broker2:9092"},
+    {"server": "lake", "type": "s3", "location": "s3://acme-lake/clickstream/"}
+  ],
+  "schema": [
+    {"name": "clicks", "physicalType": "topic", "description": "Every click."}
+  ]
+}

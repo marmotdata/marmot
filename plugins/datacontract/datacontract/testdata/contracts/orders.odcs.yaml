@@ -1,0 +1,82 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: orders
+name: Orders
+version: 2.1.0
+status: active
+domain: sales
+tenant: Acme
+tags: [sales, gold]
+description:
+  purpose: Orders placed in the web shop.
+  usage: Revenue reporting.
+  limitations: Excludes test orders.
+servers:
+  - server: production
+    type: postgres
+    environment: prod
+    host: db.internal
+    port: 5432
+    database: shop
+    schema: sales
+  - server: development
+    type: postgres
+    environment: dev
+    host: localhost
+    port: 5433
+    database: shop
+    schema: sales
+schema:
+  - name: orders
+    physicalType: table
+    businessName: Customer orders
+    description: One row per order.
+    dataGranularityDescription: One order
+    tags: [orders]
+    properties:
+      - name: id
+        physicalType: integer
+        logicalType: integer
+        primaryKey: true
+        description: Order id.
+      - name: customer_email
+        physicalType: text
+        logicalType: string
+        required: true
+        classification: restricted
+        criticalDataElement: true
+        description: Who placed the order.
+        quality:
+          - metric: nullValues
+            mustBe: 0
+            dimension: completeness
+    quality:
+      - metric: rowCount
+        mustBeGreaterThan: 0
+        dimension: completeness
+        severity: error
+  - name: order_totals
+    physicalType: view
+    description: Total per customer.
+team:
+  name: Orders team
+  members:
+    - username: ada@example.com
+      name: Ada Lovelace
+      role: owner
+    - username: old@example.com
+      role: steward
+      dateOut: "2025-01-01"
+support:
+  - channel: "#orders"
+    url: https://chat.example.com/orders
+slaProperties:
+  - property: latency
+    value: 4
+    unit: h
+  - property: retention
+    value: 3
+    unit: y
+authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://example.com/contracts/orders

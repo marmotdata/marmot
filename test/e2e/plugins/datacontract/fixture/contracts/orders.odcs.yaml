@@ -1,0 +1,61 @@
+# ODCS v3.1.0: two datasets on the warehouse, named by host and port, with a team, a service level and quality rules.
+apiVersion: v3.1.0
+kind: DataContract
+id: orders-${RUN}
+name: Orders ${RUN}
+version: 2.1.0
+status: active
+domain: sales
+tags: [sales]
+description:
+  purpose: Orders placed in the web shop.
+  usage: Revenue reporting.
+servers:
+  - server: production
+    type: postgres
+    environment: prod
+    host: 127.0.0.1
+    port: ${PG_PORT}
+    database: dcshop
+    schema: sales
+schema:
+  - name: orders
+    physicalType: table
+    businessName: Customer orders
+    description: One row per order.
+    tags: [orders]
+    properties:
+      - name: id
+        physicalType: integer
+        primaryKey: true
+        description: Order id.
+      - name: customer_id
+        physicalType: integer
+        required: true
+        quality:
+          - metric: nullValues
+            mustBe: 0
+            dimension: completeness
+      - name: amount
+        physicalType: numeric(10,2)
+        required: true
+    quality:
+      - metric: rowCount
+        mustBeGreaterThan: 0
+        severity: error
+  - name: order_totals
+    physicalType: view
+    description: Total spend per customer.
+team:
+  name: Orders team
+  members:
+    - username: ada@example.com
+      name: Ada Lovelace
+      role: owner
+slaProperties:
+  - property: latency
+    value: 4
+    unit: h
+support:
+  - channel: "#orders"
+    url: https://chat.example.com/orders

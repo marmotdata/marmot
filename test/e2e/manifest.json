@@ -1549,6 +1549,20 @@
       ],
       "notes": "Airtable Web API fake hand-written from its published API reference (no downloadable spec; Medium fidelity); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; records are mapped only for the preview call, so discovery reading one fails the test",
       "proxy": true
+    },
+    "datacontract": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "file-contract",
+      "gate": true,
+      "needs_plugins": [
+        "postgresql"
+      ],
+      "mem_mb": 256,
+      "images": [
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "checked-in ODCS and ODPS files; the shared postgres image holds the warehouse the contracts describe, which the postgresql plugin catalogues first so the contracts merge onto its table assets"
     }
   },
   "suites": {

@@ -1,0 +1,7 @@
+The JSON schemas in this folder are copied unchanged from the Bitol project (a Linux Foundation AI & Data project),
+under the Apache License 2.0 in LICENSE:
+
+- odcs-json-schema-v3.0.2.json, odcs-json-schema-v3.1.0.json, odcs-json-schema-v3.2.0.json: Open Data Contract
+  Standard, https://github.com/bitol-io/open-data-contract-standard, schema/ at tag v3.2.0.
+- odps-json-schema-v1.1.0.json: Open Data Product Standard, https://github.com/bitol-io/open-data-product-standard,
+  schema/ at tag v1.1.0.

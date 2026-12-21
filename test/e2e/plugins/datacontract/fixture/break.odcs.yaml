@@ -1,0 +1,13 @@
+# A contract whose server port is not a number, which the ODCS v3.1.0 schema rejects: a strict run fails naming this file and line 11.
+apiVersion: v3.1.0
+kind: DataContract
+id: broken-${RUN}
+version: 1.0.0
+status: active
+servers:
+  - server: production
+    type: postgres
+    host: 127.0.0.1
+    port: not-a-port
+    database: dcshop
+    schema: sales

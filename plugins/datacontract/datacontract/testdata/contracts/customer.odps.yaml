@@ -1,0 +1,21 @@
+apiVersion: v1.1.0
+kind: DataProduct
+id: customer-360
+name: Customer 360
+version: 1.0.0
+status: active
+domain: sales
+type: consumerAligned
+description:
+  purpose: One view of each customer.
+tags: [customer]
+inputPorts:
+  - name: orders
+    version: 2.1.0
+    contractId: orders
+outputPorts:
+  - name: customers
+    version: 1.0.0
+    contractId: customers
+team:
+  name: Customer team

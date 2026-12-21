@@ -1,0 +1,12 @@
+apiVersion: v3.1.0
+kind: DataContract
+id: broken
+version: 1.0.0
+status: active
+servers:
+  - server: production
+    type: postgres
+    host: db.internal
+    port: not-a-port
+    database: shop
+    schema: sales

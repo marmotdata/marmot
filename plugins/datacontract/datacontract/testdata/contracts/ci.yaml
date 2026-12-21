@@ -1,0 +1,4 @@
+# Not a contract: skipped.
+on: push
+jobs:
+  lint: {}

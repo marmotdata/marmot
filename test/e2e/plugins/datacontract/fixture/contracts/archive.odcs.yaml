@@ -1,0 +1,19 @@
+# ODCS v3.0.2: a dataset on Vertica, which Marmot has no plugin for, so it is listed on the contract and no asset is made for it.
+apiVersion: v3.0.2
+kind: DataContract
+id: archive-${RUN}
+version: 1.0.0
+status: retired
+servers:
+  - server: archive
+    type: vertica
+    host: vertica.internal
+    port: 5433
+    database: archive
+    schema: sales
+schema:
+  - name: orders_2019
+    physicalType: table
+team:
+  - username: ada@example.com
+    role: owner
