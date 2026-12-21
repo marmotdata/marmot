@@ -15,7 +15,7 @@ import (
 
 func tableMRN(database, cluster, schema, table, assetType string) string {
 	p := projectionFor(database)
-	return assetMRN(assetType, p.Provider, p.tablePath(cluster, schema, table)...)
+	return assetMRN(assetType, p.TableProvider, p.TablePath(cluster, schema, table)...)
 }
 
 func TestTableMRN_PostgresTableIsDatabaseSchemaTable(t *testing.T) {
@@ -99,4 +99,62 @@ func TestLineage_EndpointsArePinnedToTheProjectedMRNs(t *testing.T) {
 		"orders feeds the revenue dashboard")
 	assert.True(t, hasEdge(c, "mrn://asset/dashboard/superset/finance-revenue", "mrn://asset/chart/superset/finance-revenue.revenue-by-region", "CONTAINS"),
 		"the dashboard contains its chart")
+}
+
+// databricksRows are a Unity Catalog table and view as Amundsen's Databricks extractor stores them, with the catalog in the cluster slot, and a Power BI dashboard.
+func databricksGraph() *fakeReader {
+	f := newFakeReader()
+	f.rows[tableQuery] = []map[string]any{
+		{"database": "databricks", "cluster": "shop", "schema": "sales", "name": "customers", "key": "databricks://shop.sales/customers", "is_view": false},
+		{"database": "databricks", "cluster": "shop", "schema": "sales", "name": "daily_revenue", "key": "databricks://shop.sales/daily_revenue", "is_view": true},
+	}
+	f.rows[tableLineageQuery] = []map[string]any{
+		{"downstream": "databricks://shop.sales/daily_revenue", "upstream": "databricks://shop.sales/orders"},
+	}
+	f.rows[dashboardQuery] = []map[string]any{{
+		"group_name": "finance", "name": "revenue", "cluster": "prod",
+		"key": "powerbi_dashboard://prod.finance/revenue", "product": "powerbi",
+		"charts": []any{map[string]any{"name": "Revenue by region", "id": "c1"}},
+	}}
+	return f
+}
+
+// TestDiscover_MatchesNativePluginsForRenamedProviders checks that Databricks tables land on the MRN plugins/databricks gives the same object. Each want is copied from test/e2e/plugins/databricks/expected.json without its ${ZONE}: Amundsen holds no address for the systems it describes, so this plugin never sets a zone.
+func TestDiscover_MatchesNativePluginsForRenamedProviders(t *testing.T) {
+	c := discover(t, testConfig(), databricksGraph())
+
+	assert.Equal(t, "mrn://asset/table/unity-catalog/shop.sales.customers", *assetNamed(t, c, "Table", "customers").MRN)
+	assert.Equal(t, "mrn://asset/view/unity-catalog/shop.sales.daily_revenue", *assetNamed(t, c, "View", "daily_revenue").MRN)
+	assert.True(t, hasEdge(c, "mrn://asset/table/unity-catalog/shop.sales.orders", "mrn://asset/view/unity-catalog/shop.sales.daily_revenue", "FEEDS"),
+		"a lineage endpoint Amundsen has no table node for is named the same way")
+}
+
+// Amundsen names a dashboard by its group and name, where plugins/powerbi names it by its Power BI id, so only the provider can agree with test/e2e/plugins/powerbi/expected.json (mrn://asset/dashboard/power-bi@${ZONE}/<id>).
+func TestDiscover_PowerBIUsesThePowerBIPluginsProvider(t *testing.T) {
+	c := discover(t, testConfig(), databricksGraph())
+
+	dashboard := assetNamed(t, c, "Dashboard", "finance/revenue")
+	assert.Equal(t, []string{"Power BI"}, dashboard.Providers)
+	assert.Equal(t, "mrn://asset/dashboard/power-bi/finance-revenue", *dashboard.MRN)
+}
+
+// An asset an earlier release filed under the old provider is listed in PreviousMRNs, so the server moves it to the new MRN and keeps its id, history and edits instead of withdrawing it.
+func TestDiscover_RenamedProvidersListTheMRNTheLastReleaseGave(t *testing.T) {
+	c := discover(t, testConfig(), databricksGraph())
+
+	assert.Contains(t, assetNamed(t, c, "Table", "customers").PreviousMRNs, "mrn://asset/table/databricks/shop.sales.customers")
+	assert.Contains(t, assetNamed(t, c, "Dashboard", "finance/revenue").PreviousMRNs, "mrn://asset/dashboard/powerbi/finance-revenue")
+	assert.Contains(t, assetNamed(t, c, "Chart", "Revenue by region").PreviousMRNs, "mrn://asset/chart/powerbi/finance-revenue.revenue-by-region")
+}
+
+func TestDiscover_UnchangedProvidersListNoOtherProvider(t *testing.T) {
+	c := discover(t, testConfig(), seededGraph())
+
+	for _, asset := range c.assets {
+		for _, previous := range asset.PreviousMRNs {
+			parsed, err := mrn.ParseMRN(previous)
+			require.NoError(t, err)
+			assert.Equal(t, strings.ReplaceAll(strings.ToLower(asset.Providers[0]), " ", "-"), parsed.Provider, previous)
+		}
+	}
 }

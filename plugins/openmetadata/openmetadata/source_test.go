@@ -160,8 +160,8 @@ func TestDiscover_UnmappedServicesOfOneTechnologyMergeAndReportIt(t *testing.T) 
 	base := entityBase{ID: "a", FullyQualifiedName: "pg_prod.shop.public.orders", ServiceType: "Postgres"}
 	other := entityBase{ID: "b", FullyQualifiedName: "pg_staging.shop.public.orders", ServiceType: "Postgres"}
 
-	c.add("a", c.newAsset(base, "table", "Table", p, c.tableIdent(p, "shop", "public", "orders"), nil))
-	c.add("b", c.newAsset(other, "table", "Table", p, c.tableIdent(p, "shop", "public", "orders"), nil))
+	c.add("a", c.newAsset(base, "table", "Table", p.TableProvider, c.tableIdent(p, "shop", "public", "orders"), nil))
+	c.add("b", c.newAsset(other, "table", "Table", p.TableProvider, c.tableIdent(p, "shop", "public", "orders"), nil))
 
 	require.Len(t, c.collisions, 1)
 	assert.Equal(t, "mrn://asset/table/postgresql/shop.public.orders", c.collisions[0].MRN)

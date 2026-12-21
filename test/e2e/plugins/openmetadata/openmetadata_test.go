@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package openmetadata tests the openmetadata plugin against a real OpenMetadata server seeded through its REST API from fixture/content.json: a Postgres database service with a database, two tables, column lineage between them, a classification tag and a glossary term.
+// Package openmetadata tests the openmetadata plugin against a real OpenMetadata server seeded through its REST API from fixture/content.json: a Postgres database service with a database, two tables, column lineage between them, a classification tag and two related glossary terms.
 package openmetadata
 
 import (
@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -97,8 +99,9 @@ type content struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 		Terms       []struct {
-			Name        string `json:"name"`
-			Description string `json:"description"`
+			Name         string   `json:"name"`
+			Description  string   `json:"description"`
+			RelatedTerms []string `json:"relatedTerms"`
 		} `json:"terms"`
 	} `json:"glossary"`
 	Lineage []struct {
@@ -134,7 +137,11 @@ func seed(t *testing.T, a *api) map[string]string {
 	a.json(http.MethodPost, "/v1/services/databaseServices", c.Service, &svc)
 	a.json(http.MethodPost, "/v1/glossaries", map[string]any{"name": c.Glossary.Name, "description": c.Glossary.Description}, &glossary)
 	for _, term := range c.Glossary.Terms {
-		a.json(http.MethodPost, "/v1/glossaryTerms", map[string]any{"glossary": glossary.FullyQualifiedName, "name": term.Name, "description": term.Description}, nil)
+		body := map[string]any{"glossary": glossary.FullyQualifiedName, "name": term.Name, "description": term.Description}
+		if len(term.RelatedTerms) > 0 {
+			body["relatedTerms"] = term.RelatedTerms
+		}
+		a.json(http.MethodPost, "/v1/glossaryTerms", body, nil)
 	}
 	a.json(http.MethodPost, "/v1/databases", map[string]any{"name": c.Database.Name, "description": c.Database.Description, "service": svc.FullyQualifiedName}, &db)
 	a.json(http.MethodPost, "/v1/databaseSchemas", map[string]any{"name": c.Schema.Name, "database": db.FullyQualifiedName}, &schema)
@@ -208,6 +215,7 @@ func TestOpenMetadata(t *testing.T) {
 		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
+	assertRelated(t, c)
 	if t.Failed() {
 		return
 	}
@@ -233,4 +241,55 @@ func TestOpenMetadata(t *testing.T) {
 		t.Errorf("run after deleting a table deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+}
+
+// assertRelated checks that the two glossary terms related in OpenMetadata are linked in Marmot from both sides (glossary.go relatedNames, imported as RelatedTerms). Term names carry the per-run glossary name, so they are this run's terms.
+func assertRelated(t *testing.T, c *harness.Client) {
+	t.Helper()
+	revenue, income := "Business"+service+".Revenue", "Business"+service+".Income"
+	ids := termIDs(t, c, revenue, income)
+	for _, pair := range [][2]string{{revenue, income}, {income, revenue}} {
+		id, ok := ids[pair[0]]
+		if !ok {
+			t.Errorf("glossary term %q is missing", pair[0])
+			continue
+		}
+		var out struct {
+			RelatedTerms []struct {
+				Name string `json:"name"`
+			} `json:"related_terms"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/related/"+id, nil, http.StatusOK, &out)
+		var names []string
+		for _, r := range out.RelatedTerms {
+			names = append(names, r.Name)
+		}
+		if !slices.Contains(names, pair[1]) {
+			t.Errorf("glossary term %q is related to %q, want %q among them", pair[0], names, pair[1])
+		}
+	}
+}
+
+// termIDs finds the ids of glossary terms by name.
+func termIDs(t *testing.T, c *harness.Client, names ...string) map[string]string {
+	t.Helper()
+	ids := map[string]string{}
+	for offset := 0; ; offset += 100 {
+		var page struct {
+			Terms []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"terms"`
+			Total int `json:"total"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/list"+harness.Q("limit", "100", "offset", strconv.Itoa(offset)), nil, http.StatusOK, &page)
+		for _, tm := range page.Terms {
+			if slices.Contains(names, tm.Name) {
+				ids[tm.Name] = tm.ID
+			}
+		}
+		if len(page.Terms) == 0 || offset+len(page.Terms) >= page.Total {
+			return ids
+		}
+	}
 }

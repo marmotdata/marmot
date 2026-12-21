@@ -1,6 +1,7 @@
 package amundsen
 
 import (
+	"slices"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -85,9 +86,7 @@ func (c *collector) newAsset(assetType, provider string, id identity, descriptio
 		}},
 	}
 
-	if old := mrn.New(assetType, provider, id.Legacy); old != mrnValue {
-		asset.PreviousMRNs = []string{old}
-	}
+	asset.PreviousMRNs = previousMRNs(assetType, provider, id, mrnValue)
 
 	if c.config.IncludeDescriptions && description != "" {
 		asset.Description = &description
@@ -151,11 +150,28 @@ func assetMRN(assetType, provider string, path ...string) string {
 	return mrn.Asset(assetType, provider, path...).String()
 }
 
+// previousMRNs lists the MRNs earlier releases gave an asset when they differ from the current one: the single-string legacy name, and, for a technology whose provider has since changed, the same MRN and legacy name under the earlier provider. The server moves an asset found under one of them to the new MRN, keeping its id and everything attached to it.
+func previousMRNs(assetType, provider string, id identity, current string) []string {
+	candidates := []string{mrn.New(assetType, provider, id.Legacy)}
+	if id.EarlierProvider != "" && id.EarlierProvider != provider {
+		candidates = append(candidates, assetMRN(assetType, id.EarlierProvider, id.Path...), mrn.New(assetType, id.EarlierProvider, id.Legacy))
+	}
+	var previous []string
+	for _, m := range candidates {
+		if m != current && !slices.Contains(previous, m) {
+			previous = append(previous, m)
+		}
+	}
+	return previous
+}
+
 // identity is what names one asset: its own name, the levels its MRN is built from and the single string earlier releases built the MRN from.
 type identity struct {
 	Name   string
 	Path   []string
 	Legacy string
+	// EarlierProvider is the provider earlier releases filed the asset under, when it has since changed to match the technology's own plugin.
+	EarlierProvider string
 }
 
 // flatIdent names an asset by one level.

@@ -183,7 +183,7 @@ func (c *collector) discoverTables(ctx context.Context, r reader) error {
 
 func (c *collector) addTable(table tableRow, use usage) bool {
 	p := projectionFor(table.Database)
-	legacy := p.TableName(table.Database, table.Cluster, table.Schema, table.Name)
+	legacy := p.LegacyName(table.Cluster, table.Schema, table.Name)
 	if legacy == "" {
 		log.Warn().Str("key", table.Key).Msg("Skipping an Amundsen table whose projected name is empty")
 		return false
@@ -232,7 +232,7 @@ func (c *collector) addTable(table tableRow, use usage) bool {
 		putIf(metadata, "owner_teams", teams)
 	}
 
-	asset := c.newAsset(table.assetType(), p.Provider, identity{Name: table.Name, Path: p.tablePath(table.Cluster, table.Schema, table.Name), Legacy: legacy}, table.Description, c.assetTags(table.Tags), metadata)
+	asset := c.newAsset(table.assetType(), p.TableProvider, identity{Name: table.Name, Path: p.TablePath(table.Cluster, table.Schema, table.Name), Legacy: legacy, EarlierProvider: earlierProvider(table.Database)}, table.Description, c.assetTags(table.Tags), metadata)
 
 	if columns := table.assetColumns(c.config.IncludeDescriptions); len(columns) > 0 {
 		if err := pluginsdk.SetColumns(&asset, columns); err != nil {
@@ -381,10 +381,10 @@ func (c *collector) tableMRN(key string) string {
 	}
 
 	p := projectionFor(parts.Database)
-	if p.TableName(parts.Database, parts.Cluster, parts.Schema, parts.Table) == "" {
+	if p.LegacyName(parts.Cluster, parts.Schema, parts.Table) == "" {
 		return ""
 	}
-	return assetMRN("Table", p.Provider, p.tablePath(parts.Cluster, parts.Schema, parts.Table)...)
+	return assetMRN("Table", p.TableProvider, p.TablePath(parts.Cluster, parts.Schema, parts.Table)...)
 }
 
 // tableKey is an Amundsen table key split into its levels.

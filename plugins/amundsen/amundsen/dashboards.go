@@ -149,7 +149,9 @@ func (c *collector) addDashboard(dashboard dashboardRow, use usage) (bool, int) 
 	metadata := map[string]any{"amundsen": provenance}
 	putIf(metadata, "chart_count", int64(len(dashboard.Charts)))
 
-	asset := c.newAsset("Dashboard", provider, flatIdent(name), dashboard.Description, c.assetTags(dashboard.Tags), metadata)
+	id := flatIdent(name)
+	id.EarlierProvider = earlierProvider(dashboard.Product)
+	asset := c.newAsset("Dashboard", provider, id, dashboard.Description, c.assetTags(dashboard.Tags), metadata)
 	asset.ExternalLinks = append(c.dashboardLinks(dashboard, provider), asset.ExternalLinks...)
 
 	if !c.add(dashboard.Key, asset) {
@@ -182,7 +184,7 @@ func (c *collector) addChart(dashboard dashboardRow, chart chartRow, provider, d
 	}
 
 	dashboardPath := dashboardName(dashboard.GroupName, dashboard.Name)
-	chartID := identity{Name: label, Path: []string{dashboardPath, label}, Legacy: dashboardPath + "/" + label}
+	chartID := identity{Name: label, Path: []string{dashboardPath, label}, Legacy: dashboardPath + "/" + label, EarlierProvider: earlierProvider(dashboard.Product)}
 
 	provenance := map[string]any{}
 	putIf(provenance, "dashboard_key", dashboard.Key)

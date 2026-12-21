@@ -117,8 +117,8 @@ func (c *collector) ident(name, fqn string) identity {
 }
 
 // assetMRN builds the MRN of an asset in the system an OpenMetadata service describes. It follows the Marmot zone of the system an OpenMetadata service describes. An explicit service_map entry wins; otherwise the service's own address is passed on as a host hint, and with neither no zone is used.
-func (c *collector) assetMRN(base entityBase, assetType string, p projection, path []string) string {
-	m := mrn.Asset(assetType, p.Provider, path...)
+func (c *collector) assetMRN(base entityBase, assetType, provider string, path []string) string {
+	m := mrn.Asset(assetType, provider, path...)
 	if zone, ok := c.config.ServiceMap[base.Service.Name]; ok && zone != "" {
 		return m.WithZone(zone).String()
 	}
@@ -127,10 +127,12 @@ func (c *collector) assetMRN(base entityBase, assetType string, p projection, pa
 
 // newAsset builds the asset shared by every entity kind: identity,
 // description, the OpenMetadata provenance metadata, tags, and links
-// back to OpenMetadata and to the system the entity lives in.
-func (c *collector) newAsset(base entityBase, kind, assetType string, p projection, id identity, metadata map[string]interface{}) pluginsdk.Asset {
+// back to OpenMetadata and to the system the entity lives in. provider
+// is the projection's TableProvider for tables, views, routines and
+// their container, and its Provider for everything else.
+func (c *collector) newAsset(base entityBase, kind, assetType, provider string, id identity, metadata map[string]interface{}) pluginsdk.Asset {
 	name := id.Name
-	mrnValue := c.assetMRN(base, assetType, p, id.Path)
+	mrnValue := c.assetMRN(base, assetType, provider, id.Path)
 
 	if metadata == nil {
 		metadata = make(map[string]interface{})
@@ -142,7 +144,7 @@ func (c *collector) newAsset(base entityBase, kind, assetType string, p projecti
 		Name:          &name,
 		MRN:           &mrnValue,
 		Type:          assetType,
-		Providers:     []string{p.Provider},
+		Providers:     []string{provider},
 		Metadata:      metadata,
 		Schema:        make(map[string]string),
 		Tags:          c.tagsFor(base, metadata),
@@ -156,7 +158,7 @@ func (c *collector) newAsset(base entityBase, kind, assetType string, p projecti
 		}},
 	}
 
-	asset.PreviousMRNs = c.previousMRNs(base, assetType, p, id, mrnValue)
+	asset.PreviousMRNs = c.previousMRNs(base, assetType, provider, id, mrnValue)
 
 	if description := strings.TrimSpace(base.Description); description != "" {
 		asset.Description = &description
@@ -165,14 +167,29 @@ func (c *collector) newAsset(base entityBase, kind, assetType string, p projecti
 	return asset
 }
 
-// previousMRNs lists the MRNs earlier releases gave the asset when they differ from the current one: the single-string name of native mode, and the full path including the service of the opt-in qualified mode. A release's own guess of Type, Provider and Name needs no listing because the server tries it anyway.
-func (c *collector) previousMRNs(base entityBase, assetType string, p projection, id identity, current string) []string {
-	var previous []string
-	for _, name := range []string{id.Legacy, strings.Join(splitFQN(base.FullyQualifiedName), ".")} {
-		if name == "" {
-			continue
+// previousMRNs lists the MRNs earlier releases gave the asset when they differ from the current one: the single-string name of native mode, and the full path including the service of the opt-in qualified mode. For a service type whose provider has since changed to match the technology's own plugin, it also lists the MRN the last release gave the asset under the earlier provider, and those names under it. A release's own guess of Type, Provider and Name needs no listing because the server tries it anyway.
+func (c *collector) previousMRNs(base entityBase, assetType, provider string, id identity, current string) []string {
+	var candidates []string
+	providers := []string{provider}
+	if earlier := earlierProvider(base.ServiceType); earlier != "" && earlier != provider {
+		providers = append(providers, earlier)
+		candidates = append(candidates, c.assetMRN(base, assetType, earlier, id.Path))
+		// The server never stores a host hint: it resolves the hint to a zone, or keeps no zone when no zone claims the host.
+		if m, err := mrn.ParseMRN(candidates[0]); err == nil {
+			if _, hinted := m.HostHint(); hinted {
+				candidates = append(candidates, m.WithZone("").String())
+			}
 		}
-		old := mrn.New(assetType, p.Provider, name)
+	}
+	for _, prov := range providers {
+		for _, name := range []string{id.Legacy, strings.Join(splitFQN(base.FullyQualifiedName), ".")} {
+			if name != "" {
+				candidates = append(candidates, mrn.New(assetType, prov, name))
+			}
+		}
+	}
+	var previous []string
+	for _, old := range candidates {
 		if old != current && !slices.Contains(previous, old) {
 			previous = append(previous, old)
 		}

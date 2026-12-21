@@ -65,7 +65,7 @@ func (c *collector) discoverContainers(ctx context.Context, client *client) erro
 
 		name := strings.Join(parts, "/")
 
-		asset := c.newAsset(ct.entityBase, "container", assetType, p, storageIdent(parts, name), metadata)
+		asset := c.newAsset(ct.entityBase, "container", assetType, p.Provider, storageIdent(parts, name), metadata)
 		if ct.DataModel != nil && c.config.IncludeColumns {
 			setColumns(&asset, ct.DataModel.Columns)
 		}

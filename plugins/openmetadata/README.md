@@ -16,6 +16,8 @@ When you are ready to catalogue a system directly, add its own pipeline. Importe
 
 The MRN path is the OpenMetadata name below the service, trimmed to the levels the native plugin uses: MySQL names a table `<database>.<table>`, BigQuery `<project>.<dataset>.<table>`, and so on. Map each OpenMetadata service to the zone of its native plugin with `service_map`, for example `{prod-postgres: prod-eu}`. An unmapped service passes its connection address as a host hint and Marmot picks the zone that owns it; with neither, two services holding the same table merge into one asset, and the run logs what it merged.
 
+Databricks tables, views and catalogs are filed under Unity Catalog, and Power BI, Kafka Connect and dbt Cloud entities under those plugins' own providers, so they merge with what the native plugins catalogue. Earlier releases used `Databricks`, `PowerBI`, `Kafka` and `DBT`. On the first run after upgrading, an asset under an old name moves to its new name and keeps everything added to it in Marmot. If the native plugin has already catalogued the same object, the old asset stays as it is and the run warns, so you can merge the two.
+
 ## Glossary
 
 Each glossary becomes a term with its terms under it, named by their OpenMetadata fully qualified name. Related terms are linked both ways, and a term assigned to an entity is linked to its asset. Links are only added: a link removed in OpenMetadata stays in Marmot until someone removes it there.

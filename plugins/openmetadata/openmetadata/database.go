@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 	"github.com/rs/zerolog/log"
 )
 
@@ -43,7 +44,7 @@ func (c *collector) discoverDatabases(ctx context.Context, client *client) (tabl
 			continue
 		}
 		p := projectionFor(db.ServiceType)
-		if p.TableGroup != groupDatabase {
+		if p.Group != projection.GroupDatabase {
 			continue
 		}
 
@@ -59,7 +60,7 @@ func (c *collector) discoverDatabases(ctx context.Context, client *client) (tabl
 			continue
 		}
 		p := projectionFor(schema.ServiceType)
-		if p.TableGroup != groupSchema {
+		if p.Group != projection.GroupSchema {
 			continue
 		}
 
@@ -77,7 +78,7 @@ func (c *collector) discoverDatabases(ctx context.Context, client *client) (tabl
 // addTableGroup creates the container asset a service's tables hang off,
 // named the way the technology's own Marmot plugin names it: the
 // database for Postgres, the dataset for BigQuery.
-func (c *collector) addTableGroup(base entityBase, p projection, kind string, groups tableGroups) {
+func (c *collector) addTableGroup(base entityBase, p projection.Projection, kind string, groups tableGroups) {
 	// The last level is the one that means anything: an OpenMetadata
 	// database for Postgres, a schema for MySQL, a dataset for BigQuery,
 	// a namespace for Iceberg. The level above it is a placeholder
@@ -88,12 +89,16 @@ func (c *collector) addTableGroup(base entityBase, p projection, kind string, gr
 
 	metadata := map[string]interface{}{}
 	putIf(metadata, "database", parts[0])
-	if p.TableGroup == groupSchema && len(parts) > 1 {
+	schema := ""
+	if len(parts) > 1 {
+		schema = parts[1]
+	}
+	if p.Group == projection.GroupSchema && schema != "" {
 		putIf(metadata, "schema", parts[len(parts)-1])
 	}
 
-	id := identity{Name: nativeName, Path: p.groupPath(parts), Legacy: nativeName}
-	asset := c.newAsset(base, kind, p.TableGroupType, p, id, metadata)
+	id := identity{Name: nativeName, Path: p.GroupPath(parts[0], schema), Legacy: nativeName}
+	asset := c.newAsset(base, kind, p.GroupType, p.TableProvider, id, metadata)
 	c.add(base.ID, asset)
 
 	groups[containerKey(base.FullyQualifiedName, p)] = *asset.MRN
@@ -136,8 +141,8 @@ func (c *collector) discoverTables(ctx context.Context, client *client, groups t
 			putIf(metadata, "primary_key", keys)
 		}
 
-		assetType := p.assetTypeFor(t.TableType)
-		asset := c.newAsset(t.entityBase, "table", assetType, p, c.tableIdent(p, databaseName, schemaName, tableName), metadata)
+		assetType := assetTypeFor(p, t.TableType)
+		asset := c.newAsset(t.entityBase, "table", assetType, p.TableProvider, c.tableIdent(p, databaseName, schemaName, tableName), metadata)
 		if c.config.IncludeColumns {
 			setColumns(&asset, t.Columns)
 		}
@@ -184,7 +189,7 @@ func (c *collector) discoverStoredProcedures(ctx context.Context, client *client
 		putIf(metadata, "schema", schemaName)
 		putIf(metadata, "procedure_type", sp.StoredProcedureType)
 
-		asset := c.newAsset(sp.entityBase, "storedProcedure", "Function", p, c.tableIdent(p, databaseName, schemaName, procedureName), metadata)
+		asset := c.newAsset(sp.entityBase, "storedProcedure", "Function", p.TableProvider, c.tableIdent(p, databaseName, schemaName, procedureName), metadata)
 
 		if sp.Code != nil && sp.Code.Code != "" {
 			query, language := sp.Code.Code, sp.Code.Language
@@ -210,14 +215,14 @@ func (c *collector) discoverStoredProcedures(ctx context.Context, client *client
 // built from the split parts rather than the raw fully qualified name so
 // that a name containing a dot, which OpenMetadata quotes, matches the
 // same key on both sides of the lookup.
-func containerKey(fqn string, p projection) string {
+func containerKey(fqn string, p projection.Projection) string {
 	parts := splitFQN(fqn)
 
-	depth := 2
-	switch p.TableGroup {
-	case groupDatabase:
+	var depth int
+	switch p.Group {
+	case projection.GroupDatabase:
 		depth = 2
-	case groupSchema:
+	case projection.GroupSchema:
 		depth = 3
 	default:
 		return ""
@@ -239,6 +244,6 @@ func constraintColumns(constraints []constraint, kind string) []string {
 }
 
 // tableIdent names a table, view or stored procedure by its own name, with the levels of its MRN taken from the projection and the single string of earlier releases kept as the legacy name.
-func (c *collector) tableIdent(p projection, database, schema, name string) identity {
-	return identity{Name: name, Path: p.tablePath(database, schema, name), Legacy: p.TableName(database, schema, name)}
+func (c *collector) tableIdent(p projection.Projection, database, schema, name string) identity {
+	return identity{Name: name, Path: p.TablePath(database, schema, name), Legacy: p.LegacyName(database, schema, name)}
 }

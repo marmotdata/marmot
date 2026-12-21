@@ -10,7 +10,8 @@
     "assets.go columnFields: column_name, data_type, data_type_display (OpenMetadata fills it in lower case), comment, constraint with is_nullable/is_primary_key when a constraint is set, ordinal_position only when OpenMetadata reports one (it does not for API-created columns)",
     "lineage.go collectEdges/columnEdges: each lineage edge between imported entities is DEPENDS_ON with column lineage, columns relative to the table FQN, transform = the recorded function",
     "Ids, service name (placeholder SVC, unique per run) and zone are substituted from the seeding",
-    "Removal: the test soft-deletes order_summary; include_deleted defaults to false, and web/docs/docs/MRNs/index.md says the asset and its edges are deleted"
+    "Removal: the test soft-deletes order_summary; include_deleted defaults to false, and web/docs/docs/MRNs/index.md says the asset and its edges are deleted",
+    "2026-12-21 (related terms): the fixture glossary gains a second term, Income, created with relatedTerms [Revenue]; glossary.go relatedNames imports it as a related term and the test checks GET /api/v1/glossary/related/{id} on both terms (assertRelated). Glossary terms are not assets, so no asset or lineage expectation changes"
   ],
   "assets": [
     {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/mrn/projection"
 	"github.com/rs/zerolog/log"
 )
 
@@ -39,7 +40,7 @@ func (c *collector) discoverPipelines(ctx context.Context, client *client) error
 		putIf(metadata, "concurrency", pl.Concurrency)
 		putIf(metadata, "task_count", len(pl.Tasks))
 
-		asset := c.newAsset(pl.entityBase, "pipeline", "Pipeline", p, c.ident(pipelineName, pl.FullyQualifiedName), metadata)
+		asset := c.newAsset(pl.entityBase, "pipeline", "Pipeline", p.Provider, c.ident(pipelineName, pl.FullyQualifiedName), metadata)
 		c.add(pl.ID, asset)
 		discovered++
 
@@ -165,7 +166,7 @@ func runEventType(status string) string {
 // taskAsset builds a task asset. Tasks are nested inside the pipeline in
 // OpenMetadata rather than being entities of their own, so they have no
 // id, no tags of their own worth carrying, and no OpenMetadata page.
-func (c *collector) taskAsset(pl pipeline, task pipelineTask, p projection, pipelineName string) pluginsdk.Asset {
+func (c *collector) taskAsset(pl pipeline, task pipelineTask, p projection.Projection, pipelineName string) pluginsdk.Asset {
 	name := pipelineName + "." + task.Name
 
 	metadata := map[string]interface{}{}
@@ -183,7 +184,7 @@ func (c *collector) taskAsset(pl pipeline, task pipelineTask, p projection, pipe
 	base.Tags = task.Tags
 	base.Owners = task.Owners
 
-	asset := c.newAsset(base, "", "Task", p, identity{Name: task.Name, Path: append(fqnBelowService(pl.FullyQualifiedName), task.Name), Legacy: name}, metadata)
+	asset := c.newAsset(base, "", "Task", p.Provider, identity{Name: task.Name, Path: append(fqnBelowService(pl.FullyQualifiedName), task.Name), Legacy: name}, metadata)
 
 	// The task's own OpenMetadata address is the pipeline it belongs to.
 	if url := c.entityURL(pl.entityBase, "pipeline"); url != "" {

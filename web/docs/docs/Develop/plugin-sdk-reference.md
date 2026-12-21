@@ -265,6 +265,16 @@ target := mrn.Asset("Table", "PostgreSQL", "shop", "public", "orders").
 
 Marmot resolves the hint to the zone bound to that host and falls back to no zone, and never stores the hint itself. Don't use a host hint for your own assets. If your config can name the zone outright, as `catalog_map` does in the Trino plugin, prefer that over the hint.
 
+When your plugin reads another catalog and only knows a technology by name, such as an OpenMetadata service type, look it up with `projection.Lookup` from `github.com/marmotdata/plugin-sdk/mrn/projection`. It returns the provider and naming that technology's own plugin uses, so your assets merge with that plugin's:
+
+```go
+p, _ := projection.Lookup("Postgres")
+target := p.TableMRN("Table", "shop", "public", "orders").String()
+// mrn://asset/table/postgresql/shop.public.orders
+```
+
+Pass the levels as database, schema and name, with an empty string for a level your catalog doesn't have. The second result is false for a technology the table doesn't know, which keeps its own name as the provider and every level in the MRN.
+
 ### Report the hosts you connect to
 
 A plugin that connects to a server over the network reports the host, port and zone in `ZoneBindings`, so other plugins' host hints for that server land in its zone:

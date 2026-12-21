@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/amundsen
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.3
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.7
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
