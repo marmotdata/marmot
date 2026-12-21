@@ -1357,13 +1357,13 @@
       "group": "streaming-nosql",
       "tier": "A",
       "family": "iglu",
-      "gate": false,
+      "gate": true,
       "mem_mb": 544,
       "images": [
         "snowplow/iglu-server@sha256:5b8b684f9bf4960d3687f397fd0f1a0468ffc7f73ae65d6f482cda2616c7c216 # snowplow/iglu-server:0.15.3-distroless",
         "busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 # busybox:1.37"
       ],
-      "notes": "Not in the gate until the Snowplow Limited Use License the server image requires is reviewed. Snowplow's official Iglu Server on in-memory (dummy) storage, JVM heap capped at 256 MB under a 512 MB limit (measured at about 270 MB), seeded over POST /api/schemas with public and private schemas and two versions of one; busybox httpd in its network namespace serves a static Iglu repository and carries the health check, since the server image is distroless. The image starts only with ACCEPT_LIMITED_USE_LICENSE=yes (Snowplow Limited Use License)"
+      "notes": "Snowplow's official Iglu Server on in-memory (dummy) storage, JVM heap capped at 256 MB under a 512 MB limit (measured at about 270 MB), seeded over POST /api/schemas with public and private schemas and two versions of one; busybox httpd in its network namespace serves a static Iglu repository and carries the health check, since the server image is distroless. The image starts only with ACCEPT_LIMITED_USE_LICENSE=yes (Snowplow Limited Use License)"
     },
     "stripe": {
       "group": "saas-files",
