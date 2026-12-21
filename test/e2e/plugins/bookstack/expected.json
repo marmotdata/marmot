@@ -1,0 +1,253 @@
+{
+  "plugin": "bookstack",
+  "trace": [
+    "Written 2026-12-21 from compose.yml, fixture/token.php, the bookstack_test.go seed and plugins/bookstack/bookstack before the first run (R-TEST-3).",
+    "Config: url http://${HOST} (127.0.0.1 and the published port), the admin token token.php mints, zone; parseConfig defaults include_shelves, include_content and include_links to true, include_drafts and include_templates to false, max_pages 10000, no books filter.",
+    "MRNs: wiki.mrn = AssetMRN(type, BookStack, host, id) with the run's zone; the host 127.0.0.1:<port> holds dots, so mrn quotes it. Every item by its BookStack ID, read from the create answers (BookStack v26 numbers shelves, books, chapters and pages from one sequence).",
+    "readSystem: GET /api/system gives base_url http://wiki.e2e.test (APP_URL in compose.yml), so links to that host resolve. readBooks: GET /api/books lists Engineering Handbook and Office; GET /api/books/<id> gives tags, owner, creator, updater (display names) and contents. readShelves: Company holds both books. readContents: the chapter Runbooks with Deploy, then the book-level Overview, Template and Draft; Template (template = 1 by SQL) and Draft (draft = 1 by SQL, created by the token's user so still visible to it) are skipped by wanted() and never read; Office holds Wifi.",
+    "Metadata (common): url built from the configured base, tags as name or name: value in BookStack's order, owner/created_by/updated_by display names: everything was made by the token's user Admin (BookStack's install account), and the handbook's owner was set to Ada Lovelace through PUT /api/content-permissions/book/<id>; created_at and updated_at are timestamps (volatile). Books and shelves: id and slug, description the plain description. Chapter: book name and id, priority 1 as created. Pages: page_id, slug, book, book_id, chapter and chapter_id for Deploy only, priority as created, editor markdown for Markdown pages and wysiwyg2024 for the HTML page (the default editor migration 2026_11_03 in the pinned image), draft false, template false; tags only on Deploy (service: orders, runbook).",
+    "Descriptions: a page's is the first paragraph of its rendered HTML as text, so Deploy's drops the bold markup; the overview's callout paragraph comes second.",
+    "Lineage: Company CONTAINS both books; Handbook CONTAINS Runbooks and Overview (no chapter); Runbooks CONTAINS Deploy; Office CONTAINS Wifi. Deploy's Markdown links /link/<OVERVIEW>, rendered absolute on wiki.e2e.test, so REFERENCES Overview; Overview's HTML links http://wiki.e2e.test/books/engineering-handbook/page/deploying-the-orders-service, resolved by book and page slug, so REFERENCES Deploy. 7 assets and 8 edges, no Marmot tags.",
+    "Documentation: Deploy's Markdown as written, Overview's HTML converted (callout as a quote), Wifi's Markdown: 3 documents. The comment on Deploy, the changelog of its second revision and Ada's email address are never read into anything.",
+    "Removal: DELETE /api/pages/<WIFI> moves it to the recycle bin, so Office's contents no longer list it and the run withdraws its asset and its edge.",
+    "Break: UPDATE entity_page_data SET template = 1 for Overview before the first run, so Overview, its documentation and its three edges are missing."
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 8
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/shelf/bookstack@${ZONE}/\"${HOST}\".${COMPANY}",
+      "type": "Shelf",
+      "name": "Company",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "Everything the company writes down.",
+      "tags": [],
+      "metadata": {
+        "shelf_id": ${COMPANY},
+        "slug": "company",
+        "tags": [
+          "scope: company"
+        ],
+        "url": "${BASE}/shelves/company",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "type": "Book",
+      "name": "Engineering Handbook",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "How the engineering team builds and runs things.",
+      "tags": [],
+      "metadata": {
+        "book_id": ${HANDBOOK},
+        "slug": "engineering-handbook",
+        "tags": [
+          "team: platform"
+        ],
+        "url": "${BASE}/books/engineering-handbook",
+        "owner": "Ada Lovelace",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${OFFICE}",
+      "type": "Book",
+      "name": "Office",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "Practical facts about the office.",
+      "tags": [],
+      "metadata": {
+        "book_id": ${OFFICE},
+        "slug": "office",
+        "url": "${BASE}/books/office",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chapter/bookstack@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "Chapter",
+      "name": "Runbooks",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "Step-by-step guides for operations.",
+      "tags": [],
+      "metadata": {
+        "chapter_id": ${RUNBOOKS},
+        "slug": "runbooks",
+        "book": "Engineering Handbook",
+        "book_id": ${HANDBOOK},
+        "priority": 1,
+        "tags": [
+          "area: operations"
+        ],
+        "url": "${BASE}/books/engineering-handbook/chapter/runbooks",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "Page",
+      "name": "Deploying the orders service",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "How to deploy the orders service.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${DEPLOY},
+        "slug": "deploying-the-orders-service",
+        "book": "Engineering Handbook",
+        "book_id": ${HANDBOOK},
+        "chapter": "Runbooks",
+        "chapter_id": ${RUNBOOKS},
+        "priority": 1,
+        "editor": "markdown",
+        "draft": false,
+        "template": false,
+        "tags": [
+          "service: orders",
+          "runbook"
+        ],
+        "url": "${BASE}/books/engineering-handbook/page/deploying-the-orders-service",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${OVERVIEW}",
+      "type": "Page",
+      "name": "Service overview",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "The orders service takes payments and hands them to billing.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${OVERVIEW},
+        "slug": "service-overview",
+        "book": "Engineering Handbook",
+        "book_id": ${HANDBOOK},
+        "priority": 2,
+        "editor": "wysiwyg2024",
+        "draft": false,
+        "template": false,
+        "url": "${BASE}/books/engineering-handbook/page/service-overview",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${WIFI}",
+      "type": "Page",
+      "name": "Guest wifi",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "The guest network is marmot-guest.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${WIFI},
+        "slug": "guest-wifi",
+        "book": "Office",
+        "book_id": ${OFFICE},
+        "priority": 1,
+        "editor": "markdown",
+        "draft": false,
+        "template": false,
+        "url": "${BASE}/books/office/page/guest-wifi",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/shelf/bookstack@${ZONE}/\"${HOST}\".${COMPANY}",
+      "target": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/shelf/bookstack@${ZONE}/\"${HOST}\".${COMPANY}",
+      "target": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${OFFICE}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "target": "mrn://asset/chapter/bookstack@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/chapter/bookstack@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "target": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "target": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${OVERVIEW}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/book/bookstack@${ZONE}/\"${HOST}\".${OFFICE}",
+      "target": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${WIFI}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "target": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${OVERVIEW}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${OVERVIEW}",
+      "target": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "REFERENCES"
+    }
+  ]
+}

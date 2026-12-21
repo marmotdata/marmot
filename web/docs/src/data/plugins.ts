@@ -113,6 +113,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Bigtable",
   },
   {
+    id: "bookstack",
+    name: "BookStack",
+    description:
+      "Discover shelves, books, chapters and pages from a BookStack wiki, with each page's text as documentation",
+    icon: "simple-icons:bookstack",
+  },
+  {
     id: "box",
     name: "Box",
     description:

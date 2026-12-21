@@ -1,0 +1,42 @@
+# The wiki the bookstack plugin test seeds and discovers: the LinuxServer.io BookStack image on MariaDB. The image runs its migrations on first boot; fixture/token.php mints the API token through BookStack's own models, and the test seeds the rest through the REST API, with two flags only a database update can set (a template and a draft). APP_URL is fixed, so the links BookStack writes are the same whatever host port the run publishes. The API rate limit is raised so seeding and three runs do not wait on it; the plugin's handling of 429 is covered by its unit tests. Pinned by digest; the tag is a note.
+services:
+  mariadb:
+    image: mariadb@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c # mariadb:13.1.2
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: bookstack
+      MARIADB_USER: bookstack
+      MARIADB_PASSWORD: bookstack
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+  bookstack:
+    image: lscr.io/linuxserver/bookstack@sha256:7d4ed5088c55a7c4c32cbd50619928bdbc8f928a7e266f8b5b2388cd38f4662c # lscr.io/linuxserver/bookstack:26.12.1
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      APP_URL: http://wiki.e2e.test
+      APP_KEY: base64:T0NEW0QWctx/Pkn5JkN184sf8d1wvtAeyXXxE6X6YtI=
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_USERNAME: bookstack
+      DB_PASSWORD: bookstack
+      DB_DATABASE: bookstack
+      API_REQUESTS_PER_MIN: "100000"
+    volumes:
+      - ./fixture:/fixture:ro
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::80"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/status"]
+      interval: 3s
+      timeout: 5s
+      retries: 80

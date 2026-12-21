@@ -1574,6 +1574,18 @@
       ],
       "notes": "Real MediaWiki on SQLite, installed by the fixture entrypoint and seeded with maintenance scripts; about 100 MB at peak"
     },
+    "bookstack": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "bookstack",
+      "gate": true,
+      "mem_mb": 320,
+      "images": [
+        "lscr.io/linuxserver/bookstack@sha256:7d4ed5088c55a7c4c32cbd50619928bdbc8f928a7e266f8b5b2388cd38f4662c # lscr.io/linuxserver/bookstack:26.12.1",
+        "mariadb@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c # mariadb:13.1.2"
+      ],
+      "notes": "Real BookStack (LinuxServer.io image) on MariaDB, ready in about 20 s; about 230 MB resident at peak (BookStack 80 MB, MariaDB 146 MB); API token minted by fixture/token.php, the rest seeded through the REST API with two flags set in SQL; tools and the page_updated trigger run for real through fixture/toolcall"
+    },
     "airtable": {
       "group": "saas-files",
       "tier": "C",
