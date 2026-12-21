@@ -1,0 +1,51 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/assets/22222222-2222-4222-8222-222222222222",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "isEditable": true,
+        "isDeletable": true,
+        "canViewDetails": true,
+        "isParent": false,
+        "createdDate": "2026-05-29T12:06:35.787Z",
+        "updatedDate": "2026-12-01T10:00:00.000Z",
+        "createdBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "creator@acme.example"
+        },
+        "updatedBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "updater@acme.example"
+        },
+        "id": "22222222-2222-4222-8222-222222222222",
+        "name": "CRM",
+        "number": 4,
+        "organization": {
+          "id": "o1",
+          "value": "Acme"
+        },
+        "status": {
+          "key": "active"
+        },
+        "type": {
+          "id": "t2",
+          "value": "Application"
+        },
+        "description": "Sales CRM."
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/22222222-2222-4222-8222-111111111111/personal-data",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "id": "pd-EmailAddress",
+          "dataElement": {
+            "id": "de-EmailAddress",
+            "name": "Email Address",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "status": "active",
+            "visible": true
+          },
+          "dataCategories": [
+            {
+              "id": "dc-ContactDetails",
+              "name": "Contact Details",
+              "nameKey": null,
+              "description": null,
+              "descriptionKey": null,
+              "source": "System"
+            }
+          ],
+          "dataSubjectType": {
+            "id": "dst-Customers",
+            "name": "Customers",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "visible": true
+          },
+          "dataClassifications": [],
+          "personalDataAssociationValues": {},
+          "source": "Inventory",
+          "dateLinked": "2026-06-19T06:53:49.340Z",
+          "hidden": false
+        }
+      ]
+    }
+  }
+}

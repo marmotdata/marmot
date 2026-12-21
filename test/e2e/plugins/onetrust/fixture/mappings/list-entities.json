@@ -1,0 +1,63 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/entities",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "id": "44444444-4444-4444-8444-111111111111",
+          "name": "Acme Ltd",
+          "organization": {
+            "id": "o1",
+            "value": "Acme"
+          },
+          "primaryOperatingLocation": {
+            "id": "uk",
+            "value": "United Kingdom"
+          },
+          "status": {
+            "key": "active"
+          },
+          "number": 6,
+          "isParent": false
+        }
+      ],
+      "meta": {
+        "page": {
+          "first": true,
+          "last": true,
+          "number": 0,
+          "size": 50,
+          "totalElements": 1,
+          "totalPages": 1,
+          "sort": [
+            {
+              "direction": "ASC",
+              "property": "name"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

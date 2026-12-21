@@ -1,0 +1,78 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/processing-activities/11111111-1111-4111-8111-111111111111",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "isEditable": true,
+        "isDeletable": true,
+        "canViewDetails": true,
+        "isParent": false,
+        "createdDate": "2026-05-29T12:06:35.787Z",
+        "updatedDate": "2026-12-01T10:00:00.000Z",
+        "createdBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "creator@acme.example"
+        },
+        "updatedBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "updater@acme.example"
+        },
+        "id": "11111111-1111-4111-8111-111111111111",
+        "name": "Customer onboarding",
+        "number": 1,
+        "organization": {
+          "id": "o1",
+          "value": "Acme"
+        },
+        "description": "Creating and verifying customer accounts.",
+        "status": {
+          "key": "active"
+        },
+        "riskLevel": "MEDIUM",
+        "owner": [
+          {
+            "id": "99999999-9999-4999-8999-000000000001",
+            "value": "Priya Shah"
+          },
+          {
+            "id": "99999999-9999-4999-8999-000000000002",
+            "value": "dpo@acme.example"
+          },
+          {
+            "id": "99999999-9999-4999-8999-000000000003"
+          }
+        ],
+        "customField1001": [
+          {
+            "id": "p1",
+            "value": "Account creation"
+          },
+          {
+            "id": "p2",
+            "value": "Fraud prevention"
+          }
+        ],
+        "customField1002": {
+          "id": "lb1",
+          "value": "Contract"
+        },
+        "textFields": {
+          "customField1003": "7 years after account closure"
+        }
+      }
+    }
+  }
+}

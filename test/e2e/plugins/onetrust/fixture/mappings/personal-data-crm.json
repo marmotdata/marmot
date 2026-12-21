@@ -1,0 +1,29 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/22222222-2222-4222-8222-222222222222/personal-data",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": []
+    }
+  }
+}

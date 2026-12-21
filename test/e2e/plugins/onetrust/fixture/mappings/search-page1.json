@@ -1,0 +1,67 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/data-governance/v2/catalog/search",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      },
+      "x-onetrust-continuationToken": {
+        "absent": true
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {}
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "facets": {},
+      "documents": {
+        "data": [
+          {
+            "id": "da-col-email",
+            "documentType": "COLUMN",
+            "name": "email",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          },
+          {
+            "id": "da-col-dob",
+            "documentType": "COLUMN",
+            "name": "date_of_birth",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          },
+          {
+            "id": "da-db-shop",
+            "documentType": "DATABASE",
+            "name": "shop",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          }
+        ],
+        "errors": [],
+        "meta": {
+          "page": {
+            "first": true,
+            "last": false,
+            "number": 0,
+            "size": 50
+          }
+        }
+      },
+      "continuationToken": "AAEADummyToken-page-2"
+    }
+  }
+}

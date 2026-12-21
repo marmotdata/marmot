@@ -1,0 +1,12 @@
+{
+  "id": "5990cafe-0000-4000-8000-00000000a7a1",
+  "priority": 100,
+  "request": {
+    "method": "ANY",
+    "urlPattern": ".*"
+  },
+  "response": {
+    "status": 599,
+    "body": "unmatched request: this fake serves only the documented OneTrust calls in fixture/mappings"
+  }
+}

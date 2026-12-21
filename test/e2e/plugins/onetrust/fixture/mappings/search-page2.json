@@ -1,0 +1,74 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/data-governance/v2/catalog/search",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      },
+      "x-onetrust-continuationToken": {
+        "equalTo": "AAEADummyToken-page-2"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {}
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "facets": {},
+      "documents": {
+        "data": [
+          {
+            "id": "da-col-country",
+            "documentType": "COLUMN",
+            "name": "country",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          },
+          {
+            "id": "da-col-notes",
+            "documentType": "COLUMN",
+            "name": "notes",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          },
+          {
+            "id": "da-tbl-customers",
+            "documentType": "TABLE",
+            "name": "customers",
+            "properties": {},
+            "jobId": null,
+            "source": "DATA_DISCOVERY"
+          }
+        ],
+        "errors": [],
+        "meta": {
+          "page": {
+            "first": true,
+            "last": true,
+            "number": 0,
+            "size": 50,
+            "totalElements": 1,
+            "totalPages": 1,
+            "sort": [
+              {
+                "direction": "ASC",
+                "property": "name"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

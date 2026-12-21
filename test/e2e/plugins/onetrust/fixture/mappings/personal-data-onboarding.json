@@ -1,0 +1,183 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/11111111-1111-4111-8111-111111111111/personal-data",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "id": "pd-EmailAddress",
+          "dataElement": {
+            "id": "de-EmailAddress",
+            "name": "Email Address",
+            "nameKey": null,
+            "description": "An email address used to contact a person.",
+            "descriptionKey": null,
+            "source": "System",
+            "status": "active",
+            "visible": true
+          },
+          "dataCategories": [
+            {
+              "id": "dc-ContactDetails",
+              "name": "Contact Details",
+              "nameKey": null,
+              "description": null,
+              "descriptionKey": null,
+              "source": "System"
+            }
+          ],
+          "dataSubjectType": {
+            "id": "dst-Customers",
+            "name": "Customers",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "visible": true
+          },
+          "dataClassifications": [],
+          "personalDataAssociationValues": {},
+          "source": "Inventory",
+          "dateLinked": "2026-06-19T06:53:49.340Z",
+          "hidden": false
+        },
+        {
+          "id": "pd-DateofBirth",
+          "dataElement": {
+            "id": "de-DateofBirth",
+            "name": "Date of Birth",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "status": "active",
+            "visible": true
+          },
+          "dataCategories": [
+            {
+              "id": "dc-PersonalIdentification",
+              "name": "Personal Identification",
+              "nameKey": null,
+              "description": null,
+              "descriptionKey": null,
+              "source": "System"
+            }
+          ],
+          "dataSubjectType": {
+            "id": "dst-Customers",
+            "name": "Customers",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "visible": true
+          },
+          "dataClassifications": [
+            {
+              "id": "cl-Sensitive",
+              "name": "Sensitive"
+            }
+          ],
+          "personalDataAssociationValues": {},
+          "source": "Inventory",
+          "dateLinked": "2026-06-19T06:53:49.340Z",
+          "hidden": false
+        },
+        {
+          "id": "pd-EmailAddress",
+          "dataElement": {
+            "id": "de-EmailAddress",
+            "name": "Email Address",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "status": "active",
+            "visible": true
+          },
+          "dataCategories": [
+            {
+              "id": "dc-ContactDetails",
+              "name": "Contact Details",
+              "nameKey": null,
+              "description": null,
+              "descriptionKey": null,
+              "source": "System"
+            }
+          ],
+          "dataSubjectType": {
+            "id": "dst-Prospects",
+            "name": "Prospects",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "visible": true
+          },
+          "dataClassifications": [],
+          "personalDataAssociationValues": {},
+          "source": "Inventory",
+          "dateLinked": "2026-06-19T06:53:49.340Z",
+          "hidden": false
+        },
+        {
+          "id": "pd-BankAccountNumber",
+          "dataElement": {
+            "id": "de-BankAccountNumber",
+            "name": "Bank Account Number",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "status": "active",
+            "visible": true
+          },
+          "dataCategories": [
+            {
+              "id": "dc-Financial",
+              "name": "Financial",
+              "nameKey": null,
+              "description": null,
+              "descriptionKey": null,
+              "source": "System"
+            }
+          ],
+          "dataSubjectType": {
+            "id": "dst-Customers",
+            "name": "Customers",
+            "nameKey": null,
+            "description": null,
+            "descriptionKey": null,
+            "source": "System",
+            "visible": true
+          },
+          "dataClassifications": [],
+          "personalDataAssociationValues": {},
+          "source": "Inventory",
+          "dateLinked": "2026-06-19T06:53:49.340Z",
+          "hidden": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/vendors/33333333-3333-4333-8333-111111111111",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "isEditable": true,
+        "isDeletable": true,
+        "canViewDetails": true,
+        "isParent": false,
+        "createdDate": "2026-05-29T12:06:35.787Z",
+        "updatedDate": "2026-12-01T10:00:00.000Z",
+        "createdBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "creator@acme.example"
+        },
+        "updatedBy": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "updater@acme.example"
+        },
+        "id": "33333333-3333-4333-8333-111111111111",
+        "name": "Mailer Inc",
+        "number": 5,
+        "organization": {
+          "id": "o1",
+          "value": "Acme"
+        },
+        "status": {
+          "key": "active"
+        },
+        "type": {
+          "id": "vt2",
+          "value": "Payments"
+        },
+        "riskLevel": "HIGH",
+        "vendorCriticality": {
+          "id": "vc",
+          "value": "High"
+        },
+        "vendorClassification": {
+          "id": "vcl",
+          "value": "Processor"
+        },
+        "location": {
+          "id": "loc",
+          "value": "United States"
+        },
+        "primaryContact": {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "value": "contact@mailer.example"
+        },
+        "contactPhoneNumber": "+1-555-0100",
+        "owner": [
+          {
+            "id": "99999999-9999-4999-8999-000000000003"
+          }
+        ]
+      }
+    }
+  }
+}

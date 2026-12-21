@@ -1,0 +1,76 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/assets",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "id": "22222222-2222-4222-8222-111111111111",
+          "name": "Customer database",
+          "organization": {
+            "id": "o1",
+            "value": "Acme"
+          },
+          "location": {
+            "id": "l1",
+            "value": "EU West"
+          },
+          "status": {
+            "key": "active"
+          },
+          "number": 3,
+          "isParent": false
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "name": "CRM",
+          "organization": {
+            "id": "o1",
+            "value": "Acme"
+          },
+          "status": {
+            "key": "active"
+          },
+          "number": 4,
+          "isParent": false
+        }
+      ],
+      "meta": {
+        "page": {
+          "first": true,
+          "last": true,
+          "number": 0,
+          "size": 50,
+          "totalElements": 1,
+          "totalPages": 1,
+          "sort": [
+            {
+              "direction": "ASC",
+              "property": "name"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

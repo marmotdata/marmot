@@ -1,0 +1,45 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/entities",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [],
+      "meta": {
+        "page": {
+          "first": true,
+          "last": true,
+          "number": 0,
+          "size": 50,
+          "totalElements": 1,
+          "totalPages": 1,
+          "sort": [
+            {
+              "direction": "ASC",
+              "property": "name"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

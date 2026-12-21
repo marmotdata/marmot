@@ -1,0 +1,58 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/inventories/22222222-2222-4222-8222-222222222222/relations/vendors",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    },
+    "queryParameters": {
+      "page": {
+        "equalTo": "0"
+      },
+      "size": {
+        "equalTo": "50"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "inventoryId": "33333333-3333-4333-8333-111111111111",
+          "inventoryAssociationId": "ra-33333333SubPro",
+          "inventoryType": "vendors",
+          "anchorInventoryId": "anchor",
+          "inventoryAssociationTypeKey": "SubProcessorLinkType",
+          "inventoryAssociationType": "SubProcessor",
+          "name": "Mailer Inc",
+          "organization": "Acme",
+          "organizationId": "o1",
+          "editable": true
+        }
+      ],
+      "meta": {
+        "page": {
+          "first": true,
+          "last": true,
+          "number": 0,
+          "size": 50,
+          "totalElements": 1,
+          "totalPages": 1,
+          "sort": [
+            {
+              "direction": "ASC",
+              "property": "name"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

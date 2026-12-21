@@ -1,0 +1,115 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory/v2/schemas/processing-activities",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": [
+      {
+        "id": "attr-name",
+        "name": "Name",
+        "fieldName": "name",
+        "nameKey": "ProcessingActivitiesname",
+        "description": "Name",
+        "required": false,
+        "status": "enabled",
+        "attributeType": "none",
+        "responseType": "text",
+        "readOnly": false,
+        "seeded": false,
+        "hiddenAtInventory": false,
+        "source": "System",
+        "schemaName": "ProcessingActivities",
+        "hidden": false,
+        "allowLabels": false,
+        "responseSubType": null
+      },
+      {
+        "id": "attr-owner",
+        "name": "Owner",
+        "fieldName": "owner",
+        "nameKey": "ProcessingActivitiesowner",
+        "description": "Owner",
+        "required": false,
+        "status": "enabled",
+        "attributeType": "users",
+        "responseType": "single-select",
+        "readOnly": false,
+        "seeded": false,
+        "hiddenAtInventory": false,
+        "source": "System",
+        "schemaName": "ProcessingActivities",
+        "hidden": false,
+        "allowLabels": false,
+        "responseSubType": null
+      },
+      {
+        "id": "attr-customField1001",
+        "name": "Purpose",
+        "fieldName": "customField1001",
+        "nameKey": "ProcessingActivitiescustomField1001",
+        "description": "Purpose",
+        "required": false,
+        "status": "enabled",
+        "attributeType": "none",
+        "responseType": "multi-select",
+        "readOnly": false,
+        "seeded": false,
+        "hiddenAtInventory": false,
+        "source": "System",
+        "schemaName": "ProcessingActivities",
+        "hidden": false,
+        "allowLabels": false,
+        "responseSubType": null
+      },
+      {
+        "id": "attr-customField1002",
+        "name": "Legal Basis",
+        "fieldName": "customField1002",
+        "nameKey": "ProcessingActivitiescustomField1002",
+        "description": "Legal Basis",
+        "required": false,
+        "status": "enabled",
+        "attributeType": "none",
+        "responseType": "single-select",
+        "readOnly": false,
+        "seeded": false,
+        "hiddenAtInventory": false,
+        "source": "System",
+        "schemaName": "ProcessingActivities",
+        "hidden": false,
+        "allowLabels": false,
+        "responseSubType": null
+      },
+      {
+        "id": "attr-customField1003",
+        "name": "Retention Period",
+        "fieldName": "customField1003",
+        "nameKey": "ProcessingActivitiescustomField1003",
+        "description": "Retention Period",
+        "required": false,
+        "status": "enabled",
+        "attributeType": "none",
+        "responseType": "text",
+        "readOnly": false,
+        "seeded": false,
+        "hiddenAtInventory": false,
+        "source": "System",
+        "schemaName": "ProcessingActivities",
+        "hidden": false,
+        "allowLabels": false,
+        "responseSubType": null
+      }
+    ]
+  }
+}

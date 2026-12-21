@@ -1,0 +1,59 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/data-governance/v1/data-assets/da-sch-public",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-onetrust-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "id": "da-sch-public",
+      "name": "public",
+      "shortDescription": null,
+      "dataSource": {
+        "id": "da-ds",
+        "name": "Prod Postgres",
+        "systemType": "PostgreSQL"
+      },
+      "type": "SCHEMA",
+      "parentId": "da-db-shop",
+      "oneTrustAssetId": null,
+      "oneTrustSourceSystemId": "da-ds",
+      "technicalOwners": [
+        {
+          "id": "99999999-9999-4999-8999-000000000002",
+          "name": "steward@acme.example"
+        }
+      ],
+      "businessOwners": [],
+      "dataStewards": [
+        {
+          "id": "99999999-9999-4999-8999-000000000001",
+          "name": "Priya Shah"
+        }
+      ],
+      "pii": false,
+      "additionalAttributes": [],
+      "terms": [],
+      "tags": [],
+      "createdDate": "2026-06-01T00:00:00Z",
+      "createdBy": {
+        "id": "99999999-9999-4999-8999-000000000002",
+        "name": "scanner@acme.example"
+      },
+      "updatedDate": "2026-06-01T00:00:00Z",
+      "updatedBy": {
+        "id": "99999999-9999-4999-8999-000000000002",
+        "name": "scanner@acme.example"
+      }
+    }
+  }
+}

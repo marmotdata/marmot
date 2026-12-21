@@ -1,0 +1,27 @@
+{
+  "id": "7a7a0000-0000-4000-8000-00000000d5a1",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/api/datasubject/v2/requestqueues/.*"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "content": [
+        {
+          "requestQueueId": "dsar-1",
+          "firstName": "Robin",
+          "lastName": "Trap",
+          "email": "robin.trap@example.com",
+          "requestTypes": [
+            "Access"
+          ]
+        }
+      ]
+    }
+  }
+}

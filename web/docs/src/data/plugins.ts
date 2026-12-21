@@ -740,6 +740,12 @@ export const plugins: Plugin[] = [
     icon: "logos:okta-icon",
   },
   {
+    id: "onetrust",
+    name: "OneTrust",
+    description: "Import processing activities, data inventory assets, vendors, data elements and Data Discovery classifications from OneTrust, with classifications added to the tables they describe",
+    icon: "material-symbols:policy-outline",
+  },
+  {
     id: "openapi",
     name: "OpenAPI",
     description: "Discover OpenAPI v3 specifications",

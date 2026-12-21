@@ -1,0 +1,27 @@
+{
+  "id": "7a7a0000-0000-4000-8000-00000000c0a1",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/consentmanager/v1/datasubjects/profiles"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "content": [
+        {
+          "Identifier": "consent.trap@example.com",
+          "Purposes": [
+            {
+              "Name": "Newsletter",
+              "Status": "ACTIVE"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

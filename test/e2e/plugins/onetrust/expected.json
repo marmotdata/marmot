@@ -1,0 +1,265 @@
+{
+  "plugin": "onetrust",
+  "trace": [
+    "Fixture: fixture/mappings; config hostname e2e.my.onetrust.com, api_base ${BASE}, client_id e2e-onetrust-client, client_secret e2e-onetrust-secret, include_classifications true, attach_only false, zone ${ZONE}, system_zones {Prod Postgres: ${ZONE}}; every other setting at its default (source.go Config: include_processing_activities, include_assets, include_vendors, include_legal_entities, include_personal_data true; no tags)",
+    "client.go accessToken: one multipart client_credentials POST to /api/access/v1/oauth/token (token.json), then Bearer e2e-onetrust-token on every call; listPaged asks page=0&size=50 and follows meta.page.last (processing activities come over two pages); personal-data answers carry no meta, so a page shorter than 50 ends them",
+    "discover.go run: lists processing-activities, assets, vendors, entities; each record ID becomes mrn://asset/<type>/onetrust@${ZONE}/<id> with types Processing Activity, System, Vendor, Legal Entity (config.AssetMRN)",
+    "classify.go classify (include_classifications): search-page1 then search-page2 by the continuation token; COLUMN docs email, date_of_birth, country, notes are read (data-asset-*); date_of_birth is PENDING and dropped, country keeps Confidential (APPROVED) and drops Location (REJECTED), notes has no tags; email (pii true) -> pii:email-address, country (pii false) -> classification:confidential (classificationTag); the walk customers TABLE -> public SCHEMA -> shop DATABASE -> Prod Postgres DATASOURCE gives tableLevels PostgreSQL shop.public.customers -> mrn.go nativeTable projection postgresql Table [shop, public, customers], zone ${ZONE} from system_zones[Prod Postgres]; metadata onetrust.column_classifications {country: [Confidential], email: [Email Address]}, onetrust.data_source Prod Postgres; owners, stewards and createdBy of data assets are not decoded (client.go dataAsset)",
+    "classify.go linkDatabase: shop DATABASE carries oneTrustAssetId 22222222-...-111111111111 (Customer database) -> nativeDatabase PostgreSQL Database [shop] @${ZONE}",
+    "discover.go activityFields: schema-processing-activities names Purpose customField1001, Legal Basis customField1002, Retention Period customField1003 (attributeNames)",
+    "discover.go addRecord: name, description, onetrust.number from number (JSON number -> \"1\"), onetrust.organization from organization.value, onetrust.status from status.key, onetrust.risk_level from riskLevel; owners = owner values without @ and without bare IDs (record.people): Priya Shah kept, dpo@acme.example and the ID-only owner dropped; createdBy/updatedBy, primaryContact and contactPhoneNumber are never read; Customer onboarding purpose [Account creation, Fraud prevention], legal_basis [Contract], retention from textFields.customField1003; assets add asset_type (type), hosting_location (location), hosting_provider, hosting_type, retention (dataRetention) and owners owner + technicalOwner (Priya Shah, Sam Lee); vendors add services (type), criticality, classification, headquarters (location), the ID-only owner dropped; entities add location (primaryOperatingLocation)",
+    "discover.go personalData (processing activities and assets): onboarding holds Email Address (Contact Details; Customers, Prospects) and Date of Birth (Personal Identification; Customers); the hidden Bank Account Number item is skipped; lists sorted; tags personal-data:<slug(category)>; Customer database holds Email Address (Contact Details, Customers); marketing and CRM hold nothing",
+    "discover.go relate: onboarding -> assets Customer database, CRM (DEPENDS_ON), vendors Mailer Inc and entities Acme Ltd (REFERENCES); marketing -> CRM (DEPENDS_ON), the unlisted 5555... asset is not drawn; Customer database -> no vendors; CRM -> Mailer Inc (REFERENCES)",
+    "discover.go attachNative: Customer database is linked to the shop database, which gets the system's metadata without onetrust.id and onetrust.number plus onetrust.system Customer database, and its personal-data tag; attach_only false, so it and the customers table are created",
+    "discover.go result: glossary Contact Details and Personal Identification (default definition), Email Address under Contact Details with the onboarding and Customer database MRNs, Date of Birth under Personal Identification tagged classification:sensitive",
+    "Never called: trap-dsar-requestqueues (/api/datasubject/v2/requestqueues/...) and trap-consent-profiles (/api/consentmanager/v1/datasubjects/profiles)",
+    "Run counts: 8 assets created, 6 lineage edges created"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-111111111111",
+      "type": "Processing Activity",
+      "name": "Customer onboarding",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": "Creating and verifying customer accounts.",
+      "tags": [
+        "personal-data:contact-details",
+        "personal-data:personal-identification"
+      ],
+      "metadata": {
+        "onetrust.id": "11111111-1111-4111-8111-111111111111",
+        "onetrust.number": "1",
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.risk_level": "MEDIUM",
+        "owners": [
+          "Priya Shah"
+        ],
+        "onetrust.purpose": [
+          "Account creation",
+          "Fraud prevention"
+        ],
+        "onetrust.legal_basis": [
+          "Contract"
+        ],
+        "onetrust.retention": "7 years after account closure",
+        "onetrust.data_subject_categories": [
+          "Customers",
+          "Prospects"
+        ],
+        "onetrust.data_categories": [
+          "Contact Details",
+          "Personal Identification"
+        ],
+        "onetrust.data_elements": [
+          "Date of Birth",
+          "Email Address"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-222222222222",
+      "type": "Processing Activity",
+      "name": "Marketing analytics",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "onetrust.id": "11111111-1111-4111-8111-222222222222",
+        "onetrust.number": "2",
+        "onetrust.organization": "Acme",
+        "onetrust.status": "draft"
+      }
+    },
+    {
+      "mrn": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-111111111111",
+      "type": "System",
+      "name": "Customer database",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": null,
+      "tags": [
+        "personal-data:contact-details"
+      ],
+      "metadata": {
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.asset_type": "Database",
+        "onetrust.hosting_location": "EU West",
+        "onetrust.hosting_provider": "AWS",
+        "onetrust.hosting_type": "Cloud",
+        "onetrust.retention": "7 years",
+        "owners": [
+          "Priya Shah",
+          "Sam Lee"
+        ],
+        "onetrust.data_subject_categories": [
+          "Customers"
+        ],
+        "onetrust.data_categories": [
+          "Contact Details"
+        ],
+        "onetrust.data_elements": [
+          "Email Address"
+        ],
+        "onetrust.id": "22222222-2222-4222-8222-111111111111",
+        "onetrust.number": "3"
+      }
+    },
+    {
+      "mrn": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-222222222222",
+      "type": "System",
+      "name": "CRM",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": "Sales CRM.",
+      "tags": [],
+      "metadata": {
+        "onetrust.id": "22222222-2222-4222-8222-222222222222",
+        "onetrust.number": "4",
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.asset_type": "Application"
+      }
+    },
+    {
+      "mrn": "mrn://asset/vendor/onetrust@${ZONE}/33333333-3333-4333-8333-111111111111",
+      "type": "Vendor",
+      "name": "Mailer Inc",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "onetrust.id": "33333333-3333-4333-8333-111111111111",
+        "onetrust.number": "5",
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.risk_level": "HIGH",
+        "onetrust.services": "Email delivery",
+        "onetrust.criticality": "High",
+        "onetrust.classification": "Processor",
+        "onetrust.headquarters": "United States"
+      }
+    },
+    {
+      "mrn": "mrn://asset/legal-entity/onetrust@${ZONE}/44444444-4444-4444-8444-111111111111",
+      "type": "Legal Entity",
+      "name": "Acme Ltd",
+      "providers": [
+        "OneTrust"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "onetrust.id": "44444444-4444-4444-8444-111111111111",
+        "onetrust.number": "6",
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.location": "United Kingdom"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [
+        "classification:confidential",
+        "pii:email-address"
+      ],
+      "metadata": {
+        "onetrust.column_classifications": {
+          "country": [
+            "Confidential"
+          ],
+          "email": [
+            "Email Address"
+          ]
+        },
+        "onetrust.data_source": "Prod Postgres"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [
+        "personal-data:contact-details"
+      ],
+      "metadata": {
+        "onetrust.organization": "Acme",
+        "onetrust.status": "active",
+        "onetrust.asset_type": "Database",
+        "onetrust.hosting_location": "EU West",
+        "onetrust.hosting_provider": "AWS",
+        "onetrust.hosting_type": "Cloud",
+        "onetrust.retention": "7 years",
+        "owners": [
+          "Priya Shah",
+          "Sam Lee"
+        ],
+        "onetrust.data_subject_categories": [
+          "Customers"
+        ],
+        "onetrust.data_categories": [
+          "Contact Details"
+        ],
+        "onetrust.data_elements": [
+          "Email Address"
+        ],
+        "onetrust.system": "Customer database"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-111111111111",
+      "target": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-111111111111",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-111111111111",
+      "target": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-222222222222",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-111111111111",
+      "target": "mrn://asset/vendor/onetrust@${ZONE}/33333333-3333-4333-8333-111111111111",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-111111111111",
+      "target": "mrn://asset/legal-entity/onetrust@${ZONE}/44444444-4444-4444-8444-111111111111",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/processing-activity/onetrust@${ZONE}/11111111-1111-4111-8111-222222222222",
+      "target": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-222222222222",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/system/onetrust@${ZONE}/22222222-2222-4222-8222-222222222222",
+      "target": "mrn://asset/vendor/onetrust@${ZONE}/33333333-3333-4333-8333-111111111111",
+      "type": "REFERENCES"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 6
+  }
+}

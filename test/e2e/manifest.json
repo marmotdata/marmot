@@ -1899,6 +1899,17 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Alation REST API fake from Alation's published OpenAPI files (documentation.alation.com/openapi/alation-cloud-service-latest/, no licence stated) and the Trust Check Flags API reference, reached through the url setting: refresh token sign-in, a Snowflake data source with a schema, two paged tables and columns, stewards, trust flags, a glossary with two related terms, a document and a dataflow with column lineage; privacy traps in steward emails, a steward whose display name is an email, user IDs, a flag reason, the data source password and two credential custom fields"
+    },
+    "onetrust": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "OneTrust Data Mapping, Data Catalog and OAuth token fake from OneTrust's published OpenAPI 3.1 documents (developer.onetrust.com/onetrust/openapi/, Apache-2.0), reached through the api_base setting; OneTrust is paid only with no emulator; privacy traps in owner, creator, vendor contact and data steward emails, plus mapped DSAR request queue and consent profile endpoints that must never be called"
     }
   },
   "suites": {
