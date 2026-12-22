@@ -1,20 +1,32 @@
 ---
-title: Let tasks act on a Kubernetes cluster
-description: Run a runner in your cluster so tasks can read workload status and logs, start when something breaks and propose fixes people approve.
+title: Act on a Kubernetes cluster
+description: Give Marmot's Kubernetes tools the access they need, with a runner of your own or with the one that comes with Marmot.
 ---
 
-import { Steps, Step } from '@site/src/components/Steps';
+import { Steps, Step, TipBox } from '@site/src/components/Steps';
 
-# Let tasks act on a Kubernetes cluster
+# Act on a Kubernetes cluster
 
-Run a runner in your cluster so [tasks](../Cloud/Tasks/index.md) can look at what's wrong, start on their own when a workload breaks and propose a fix for people to approve. The runner connects out to Marmot, holds the cluster credentials and decides what it will do. [Runners](../Configure/serving-plugins.md) explains what it trusts.
+Let people in [Ask Marmot](../plugin-tools.md), agents and [tasks](../Cloud/Tasks/index.md) read a workload's status and logs and propose fixes for people to approve. The tools run in a [runner](../Configure/serving-plugins.md), which connects out to Marmot and holds the access to your cluster.
+
+## Choose a runner
+
+| | A runner of your own | The runner that comes with Marmot |
+| --- | --- | --- |
+| Who gets the access | A service account that only the runner uses | The whole Marmot server |
+| What it can reach | The namespaces you list, and nodes if you allow it | The namespace Marmot runs in |
+| What holds it to the tools' own changes | An admission policy in the cluster | Marmot's checks alone |
+| What you set up | A chart, a policy and a Deployment | One chart value |
+
+A runner of your own is the safer choice, and the only one on Marmot Cloud. The rest of this page sets one up. For a self-hosted Marmot whose tools only need to read, the [built-in runner](#use-the-runner-that-comes-with-marmot) is quicker.
 
 ## Before you start
 
 - You can install a Helm chart in the cluster and create a namespace.
 - The cluster can reach Marmot on port 443 and on the serve port, 8443.
 - You have a Marmot service account with **Serve ingestion** (`ingestion:serve`) and its API key. See [Serve queries from your network](serve-queries.md#serve-the-source).
-- Tasks are turned on for your instance.
+- On a self-hosted Marmot, [serving is turned on](serve-queries.md#serve-the-source).
+- To use the tools from tasks, tasks are turned on for your instance.
 
 ## How it works
 
@@ -25,7 +37,7 @@ A chart gives the runner's service account only the access each tool needs, and 
 <Steps>
 <Step title="Install the tools chart">
 
-The chart creates the runner's service account, a Role in each namespace you list and the admission policy. List the namespaces tasks may touch:
+The chart creates the runner's service account, a Role in each namespace you list and the admission policy. List the namespaces tools may touch:
 
 ```bash
 helm install marmot-tools marmotdata/marmot-kubernetes-tools \
@@ -52,7 +64,7 @@ runs:
       queryable: true
 ```
 
-The source takes the pipeline's name, so tasks see it as `prod-cluster`. Run in the cluster as the chart's service account, the plugin needs no host or token.
+The source takes the pipeline's name, so people and tasks see it as `prod-cluster`. Run in the cluster as the chart's service account, the plugin needs no host or token.
 
 </Step>
 <Step title="Write the runner's policy">
@@ -86,7 +98,7 @@ sources:
         cooldown: 30m
 ```
 
-This runner lets tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
+This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
 
 </Step>
 <Step title="Start the runner">
@@ -152,6 +164,10 @@ sources:
 
 ## Check that it worked
 
+In Ask Marmot, ask for the status of a workload in one of your namespaces. The answer comes from the cluster. The pipeline's **Tools** tab says **This pipeline has its own runner** and lists what your policy allows.
+
+With tasks:
+
 1. Open **Tasks** and select **New task**. **For your cluster** offers **Restart crash-looping deployments**.
 2. Select **Start from scratch**, then choose **When something happens**. Under **Where from**, `prod-cluster` shows **Set up**.
 3. Continue to **What may it do?**. It lists **Offered by the runner for prod-cluster**, with the reads and the tools your policy allows.
@@ -162,12 +178,36 @@ To check the runner's own record:
 marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 ```
 
+## Use the runner that comes with Marmot
+
+When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
+
+```yaml
+localRunner:
+  kubernetesTools: [workload_status, pod_logs, recent_events]
+```
+
+This grants access and switches nothing on. Then [switch the tools on](../plugin-tools.md) for a pipeline that signs in as the service account of the cluster it runs in. The chart needs `serviceAccount.automount`, which is on by default.
+
+| Tools | Names |
+| --- | --- |
+| Reads | `workload_status`, `pod_logs`, `recent_events`, `flux_status`, `flux_list` |
+| Changes | `scale`, `rollout_restart`, `rollout_undo`, `suspend_cronjob`, `resume_cronjob` |
+| Flux changes | `reconcile`, `suspend`, `resume` |
+
+The chart refuses `cordon` and `uncordon`, because nodes need access to the whole cluster.
+
+<TipBox variant="warning" title="A change tool gives the server far more than that change">
+Every part of the Marmot server gets this access, including every plugin it runs. Kubernetes can't limit it to one field, so whoever may change a workload can run any image in the namespace and read any Secret there, Marmot's encryption key included. For changes, use a runner of your own.
+</TipBox>
+
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
 | `--allow-tools needs --audit-log` | Add `--audit-log` with a writable path. |
 | `tool "<name>" is not in the plugin's manifest` or `has no parameter` | The policy names something the plugin doesn't offer. Check the spelling against the [plugin's tools](https://plugins.marmotdata.io). |
+| The Marmot chart fails with `cordon changes nodes` | The Marmot chart never grants access to nodes. Use a runner of your own. |
 | `no approvers configured: the policy has no approvals section` | Add `approvals: {trust: marmot}` to the policy. |
 | `the plugin's manifest is sha256:…, and the policy pins sha256:…` | The plugin's tools changed since you pinned them. Review what changed, then copy the new digest into `manifest`. |
 | A tool is listed under **Not allowed by the runner** | The policy doesn't name it. Add it and restart the runner. |
@@ -178,6 +218,7 @@ marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 
 ## Next steps
 
+- [Approving changes](../approve-changes.md): who approves what someone asks for in Ask Marmot.
 - [Create a task](../Cloud/Tasks/create-a-task.md): start a task when a workload keeps crashing.
-- [Approve changes](../Cloud/Tasks/approve-changes.md): review, approve and undo what tasks propose.
+- [Approve changes from tasks](../Cloud/Tasks/approve-changes.md): review, approve and undo what tasks propose.
 - [Runner reference](../Configure/serving-reference.md): every trigger, policy key and chart value.

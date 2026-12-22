@@ -30,7 +30,7 @@ A pipeline can start a task when an ingestion run finishes. Choose whether that'
 
 An alert can start a task when it starts firing or when it resolves. Connect your alerting system first: see [Start tasks from your alerts](alert-sources.md).
 
-A runner can report problems in the system it serves, such as a Kubernetes workload that keeps crashing. See [Let tasks act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
+A runner can report problems in the system it serves, such as a Kubernetes workload that keeps crashing. See [Act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
 
 ### Repeats
 

@@ -13,7 +13,7 @@ On its own, a [task](index.md) only reads your catalog and data. To let it look 
 - Your role holds `task:manage`.
 - A pipeline offers the tools you want, in one of two ways:
   - **In Marmot**, for a system Marmot reaches through a connection, such as GitHub. On the pipeline's edit page, turn on **Run tools in Marmot** under **Tools**. This needs `ingestion:manage`, `task:manage` and `iam:manage`.
-  - **In a [runner](../../Configure/serving-plugins.md)**, for a system on your own network, such as a Kubernetes cluster. The runner holds the system's credentials, and its own policy decides what it does. See [Let tasks act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
+  - **In a [runner](../../Configure/serving-plugins.md)**, for a system on your own network, such as a Kubernetes cluster. The runner holds the system's credentials, and its own policy decides what it does. See [Act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
 
 The pipeline's **Tools** section also sets how many people must approve each change. It can limit the values a tool takes, such as the repositories a task may change. A task can narrow these rules but never widen them.
 
