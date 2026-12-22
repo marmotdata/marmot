@@ -126,10 +126,14 @@
 </div>
 
 <style>
-	/* Sticky keeps the sub-navigation beside long tables; once the split stacks, its grid area is only as tall as the nav so it stays put */
 	.settings-nav {
 		--mm-gap: var(--space-5);
-		position: sticky;
-		top: 0;
+	}
+	/* Sticky keeps the sub-navigation beside long tables. At 960px the split stacks, where a sticky nav would lie over the page as it scrolls */
+	@media (min-width: 961px) {
+		.settings-nav {
+			position: sticky;
+			top: 0;
+		}
 	}
 </style>
