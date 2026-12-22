@@ -40,7 +40,7 @@
 	// Each section counts the attention rows that point into it, from the same check the gear and the Overview read
 	function attentionFor(item: SettingsItem): number {
 		return $settingsAttentionRows.filter(
-			(row) => row.href === item.href || row.href.startsWith(item.href + '/')
+			({ href }) => href.split('?')[0] === item.href || href.startsWith(item.href + '/')
 		).length;
 	}
 
