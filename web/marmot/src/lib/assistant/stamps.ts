@@ -1,4 +1,4 @@
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 // When a conversation was last written in, in the person's own time zone.
 
@@ -13,8 +13,8 @@ export function formatStamp(iso: string): string {
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return '';
 	if (daysFromToday(date) >= -1)
-		return date.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
-	return date.toLocaleDateString(getLocale(), {
+		return date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+	return date.toLocaleDateString(dateLocale(), {
 		day: 'numeric',
 		month: 'short',
 		year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'

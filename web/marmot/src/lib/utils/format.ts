@@ -1,12 +1,13 @@
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 /**
  * Format a date string as a date in the active UI locale
  */
 export function formatDate(dateString: string): string {
 	if (!dateString) return m.common_unknown();
-	return new Date(dateString).toLocaleDateString(getLocale(), {
+	return new Date(dateString).toLocaleDateString(dateLocale(), {
 		year: 'numeric',
 		month: 'short',
 		day: 'numeric'
@@ -18,7 +19,7 @@ export function formatDate(dateString: string): string {
  */
 export function formatDateTime(dateString: string): string {
 	if (!dateString) return m.common_unknown();
-	return new Date(dateString).toLocaleString(getLocale(), {
+	return new Date(dateString).toLocaleString(dateLocale(), {
 		year: 'numeric',
 		month: 'short',
 		day: 'numeric',

@@ -32,8 +32,8 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { websocketService, type JobRunEvent } from '#lib/websocket.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/utils/format.ts';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	type StatusFilter = 'all' | 'succeeded' | 'failed' | 'running' | 'cancelled';
 
@@ -127,7 +127,7 @@
 		const tomorrow = new Date(today.getTime() + DAY);
 		const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 		return {
-			value: d.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }),
+			value: d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }),
 			context: sameDay(d, today)
 				? m.plugins_today()
 				: sameDay(d, tomorrow)

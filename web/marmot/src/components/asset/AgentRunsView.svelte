@@ -10,6 +10,7 @@
 	import '@marmotdata/elements/code-sample.js';
 	import '@marmotdata/elements/toolbar.js';
 	import type { Run as StripRun } from '@marmotdata/elements/classes/run-strip.js';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	// An agent's runs as a list on the left and the selected run read as a story on the right, as the guidelines ask for runs and traces.
 	let { asset }: { asset: Asset } = $props();
@@ -121,7 +122,7 @@
 	);
 
 	function when(iso: string): string {
-		return new Date(iso).toLocaleString(getLocale(), {
+		return new Date(iso).toLocaleString(dateLocale(), {
 			month: 'short',
 			day: 'numeric',
 			hour: '2-digit',

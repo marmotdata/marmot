@@ -3,6 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { fetchApi } from '#lib/api.ts';
 import type { Run as StripRun } from '@marmotdata/elements/classes/run-strip.js';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 // Shapes and helpers shared by the Plugins list, the pipeline page and the pipeline create and edit forms
 
@@ -211,7 +212,7 @@ export function formatRunDuration(ms: number | null | undefined): string {
 
 // "27 Oct, 02:00", the way runs are named in the table and the drawer
 export function formatStamp(iso: string): string {
-	return new Date(iso).toLocaleString(getLocale(), {
+	return new Date(iso).toLocaleString(dateLocale(), {
 		day: 'numeric',
 		month: 'short',
 		hour: '2-digit',

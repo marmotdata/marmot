@@ -15,7 +15,6 @@
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { Owner } from '#lib/dataproducts/types.ts';
 	import QueryAccessSection from '#components/dataquery/QueryAccessSection.svelte';
 	import ConfigFields from '#components/runs/ConfigFields.svelte';
@@ -42,6 +41,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const STEPS: Step[] = ['plugin', 'basics', 'configure', 'schedule'];
@@ -155,7 +155,7 @@
 		try {
 			const next = new Cron(cronExpression).nextRun();
 			return next
-				? next.toLocaleString(getLocale(), {
+				? next.toLocaleString(dateLocale(), {
 						weekday: 'short',
 						day: 'numeric',
 						month: 'short',

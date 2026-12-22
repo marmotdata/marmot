@@ -20,6 +20,7 @@
 		stackedLayout,
 		textWidth
 	} from '#lib/assistant/chart.ts';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	// A query card's chart, drawn from the rows the server chose it for: a title with the total where one adds up, then the chart in SVG with a tooltip on hover. The table stays one button away on the card.
 	let { chart, card }: { chart: Chart; card: QueryCard } = $props();
@@ -28,6 +29,7 @@
 	// Until the card has a width, lay out at the panel's usual one
 	const w = $derived(width > 0 ? width : 400);
 	const locale = $derived(getLocale());
+	const dates = $derived(dateLocale());
 
 	const values = $derived(chart.rows.map((r) => r[r.length - 1]));
 	const scale = $derived(columnScale(values));
@@ -50,7 +52,7 @@
 	);
 	function when(at: Date | string): string {
 		const d = typeof at === 'string' ? parseTime(at) : at;
-		return d.toLocaleString(locale, {
+		return d.toLocaleString(dates, {
 			day: 'numeric',
 			month: 'short',
 			year: years > 1 ? 'numeric' : undefined,

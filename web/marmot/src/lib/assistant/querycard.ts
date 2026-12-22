@@ -49,6 +49,8 @@ const INTL_UNITS: Record<string, string> = {
 };
 
 export interface CellFormat {
+	/** The locale a date is written in, when it is a regional form of the one numbers are, such as en-GB beside en */
+	dateLocale?: string;
 	/** The column's name, for the money heuristic when format is absent */
 	column?: string;
 	format?: FigureFormat;
@@ -129,7 +131,7 @@ export function columnFormat(cells: (string | undefined)[]): FigureFormat | unde
 export function formatCell(raw: string | undefined, locale: string, opts: CellFormat = {}): string {
 	const text = (raw ?? '').trim();
 	const { format, unit } = opts;
-	if (format === 'date') return formatDateCell(text, locale);
+	if (format === 'date') return formatDateCell(text, opts.dateLocale ?? locale);
 	if (!NUMERIC.test(text)) return text;
 
 	const money = isMoney(text, opts);

@@ -2,7 +2,6 @@
 	import { fetchApi } from '#lib/api.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatMs } from './assetFormat';
 	import '@marmotdata/elements/run-strip.js';
 	import '@marmotdata/elements/line-chart.js';
@@ -11,6 +10,7 @@
 	import { html } from 'lit';
 	import '@marmotdata/elements/code-sample.js';
 	import { BladeSlot } from '#lib/mm/index.ts';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	// The Run history tab: the last 30 runs as a strip and a build-time line, then every run in a paged table.
 	let { asset }: { asset: Asset } = $props();
@@ -50,7 +50,7 @@
 
 	function dateTime(v?: string): string {
 		if (!v) return '';
-		return new Date(v).toLocaleString(getLocale(), {
+		return new Date(v).toLocaleString(dateLocale(), {
 			month: 'short',
 			day: 'numeric',
 			hour: '2-digit',
@@ -119,7 +119,7 @@
 			header: m.asset_page_runs_col_started(),
 			width: 180,
 			value: (r) =>
-				new Date(r.started).toLocaleString(getLocale(), {
+				new Date(r.started).toLocaleString(dateLocale(), {
 					month: 'short',
 					day: 'numeric',
 					hour: '2-digit',

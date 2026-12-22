@@ -15,6 +15,7 @@
 	} from '#lib/assistant/querycard.ts';
 	import { parseTime, unitless } from '#lib/assistant/chart.ts';
 	import QueryChart from './QueryChart.svelte';
+	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
 	// A query Marmot ran, shown as one quiet card under the reply: a single value as one figure with its label, anything else as the first rows in a grid that scrolls sideways, then the SQL folded away, Copy SQL and a way to carry on in Query.
 	let { card }: { card: QueryCard } = $props();
@@ -34,7 +35,8 @@
 		formatCell(raw, getLocale(), {
 			column: card.columns[0],
 			format: card.format ?? columnFormat([raw]),
-			unit: card.unit
+			unit: card.unit,
+			dateLocale: dateLocale()
 		})
 	);
 
@@ -66,7 +68,7 @@
 			value: (row) => row.cells[c] ?? '',
 			render: (row) => {
 				const value = row.cells[c] ?? '';
-				const text = formatCell(value, getLocale(), formats[c]);
+				const text = formatCell(value, getLocale(), { ...formats[c], dateLocale: dateLocale() });
 				return html`<span title=${text === value ? '' : value}>${text}</span>`;
 			}
 		}))
@@ -83,7 +85,7 @@
 		if (!p) return '';
 		const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(p);
 		return m.assistant_chart_partial({
-			period: parseTime(p).toLocaleString(getLocale(), {
+			period: parseTime(p).toLocaleString(dateLocale(), {
 				day: 'numeric',
 				month: 'short',
 				hour: dateOnly ? undefined : '2-digit',
