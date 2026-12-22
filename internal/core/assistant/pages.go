@@ -17,6 +17,8 @@ var pagePatterns = []string{
 	"/account/connected-apps",
 	"/account/notifications",
 	"/account/subscriptions",
+	"/actions",
+	"/actions/[id]",
 	"/admin",
 	"/asset-rules",
 	"/asset-rules/[id]",
