@@ -20,6 +20,8 @@
 	import AssetMetadata from '#components/asset/AssetMetadata.svelte';
 	import Lineage from '#components/lineage/Lineage.svelte';
 	import { flowNeighbourCount } from '#components/lineage/graph.ts';
+	import AssetTools from '#components/asset/AssetTools.svelte';
+	import { getAssetTools, type AssetTool } from '#lib/changes/api.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
 	import AssetEnvironmentsView from '#components/asset/AssetEnvironmentsView.svelte';
@@ -50,7 +52,8 @@
 		| 'queries'
 		| 'query'
 		| 'environments'
-		| 'contents';
+		| 'contents'
+		| 'tools';
 
 	interface TabDef {
 		id: TabId;
@@ -66,6 +69,7 @@
 
 	let owners: AssetOwner[] = $state([]);
 	let counts = $state<AssetTabCounts | null>(null);
+	let tools = $state<AssetTool[]>([]);
 	let children: Asset[] = $state([]);
 	let parents: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
@@ -177,6 +181,13 @@
 				show:
 					driveProviders.has((a.providers?.[0] ?? '').toLowerCase()) &&
 					(children.length > 0 || parents.length > 0)
+			},
+			{
+				id: 'tools',
+				label: m.changes_tools_tab(),
+				icon: 'construction',
+				count: tools.length,
+				show: tools.length > 0
 			},
 			{ id: 'metadata', label: m.discover_tab_metadata(), icon: 'data-object', show: isAgent }
 		];
@@ -306,6 +317,18 @@
 			if (response.ok && asset?.id === id) counts = await response.json();
 		} catch {
 			counts = null;
+		}
+	}
+
+	// The tab is there only when a plugin's tool works on this asset, so a failure or a missing permission leaves the page as it was
+	async function fetchTools() {
+		if (!asset?.id || !auth.hasPermission('tool', 'use')) return;
+		const id = asset.id;
+		try {
+			const found = await getAssetTools(id);
+			if (asset?.id === id) tools = found;
+		} catch {
+			tools = [];
 		}
 	}
 
@@ -480,6 +503,8 @@
 			fetchOwners();
 			fetchChildren();
 			fetchCounts();
+			tools = [];
+			fetchTools();
 			editingNotes = false;
 		}
 	});
@@ -687,6 +712,8 @@
 				<AssetRunHistory {asset} />
 			{:else if activeTab === 'contents'}
 				<AssetContents {children} {parents} loading={loadingChildren} />
+			{:else if activeTab === 'tools'}
+				<AssetTools {tools} />
 			{:else if activeTab === 'lineage'}
 				<Lineage currentAsset={asset} />
 			{/if}
