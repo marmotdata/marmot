@@ -178,12 +178,14 @@
 		{
 			key: 'protocol',
 			header: m.models_col_protocol(),
-			width: 130,
-			minWidth: 120,
+			width: 104,
+			minWidth: 104,
 			value: (c) =>
-				c.protocol === 'anthropic' ? m.models_protocol_anthropic() : m.models_protocol_openai()
+				c.protocol === 'anthropic'
+					? m.models_protocol_anthropic_short()
+					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 120 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 200 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
@@ -215,8 +217,8 @@
 		{
 			key: 'actions',
 			header: m.common_actions(),
-			width: 216,
-			minWidth: 216,
+			width: 132,
+			minWidth: 132,
 			align: 'end',
 			render: (c) =>
 				canManage || c.read_only
@@ -231,7 +233,7 @@
 											?loading=${testingID === c.id}
 											label=${m.models_test_named({ name: c.name })}
 											@click=${() => runTest(c)}
-											>${m.models_test_button()}</mm-button
+											>${m.models_test_row_button()}</mm-button
 										>`
 									: nothing
 							}

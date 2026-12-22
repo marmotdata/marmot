@@ -29,6 +29,9 @@
 		max: m.models_effort_max
 	};
 
+	const priceText = (price: number | undefined) =>
+		price == null ? m.models_not_set() : m.models_price_value({ price: price.toString() });
+
 	function keyText(c: ModelConnection): string {
 		if (!c.has_api_key) return m.models_api_key_none();
 		const name = c.api_key_source?.name ?? '';
@@ -66,57 +69,33 @@
 	{#if conn}
 		<div class="mm-stack" style="--mm-gap: var(--space-5)">
 			<mm-callout tone="info" compact>{m.models_config_dialog_note()}</mm-callout>
-			<mm-text-field readonly label={m.common_name()} value={conn.name}></mm-text-field>
-			<mm-text-field
-				readonly
-				label={m.models_protocol_label()}
-				value={conn.protocol === 'anthropic'
-					? m.models_protocol_anthropic()
-					: m.models_protocol_openai()}
-			></mm-text-field>
-			<mm-text-field
-				readonly
-				mono
-				label={m.models_base_url_label()}
-				value={conn.base_url || m.models_base_url_anthropic_placeholder()}
-			></mm-text-field>
-			<mm-text-field readonly mono label={m.models_model_label()} value={conn.model}
-			></mm-text-field>
-			<div class="pair">
-				<mm-text-field
-					readonly
-					label={m.models_context_label()}
-					value={conn.context_tokens.toLocaleString()}
-				></mm-text-field>
-				<mm-text-field
-					readonly
-					label={m.models_max_output_label()}
-					value={conn.max_output_tokens
-						? conn.max_output_tokens.toLocaleString()
-						: m.models_not_set()}
-				></mm-text-field>
-			</div>
-			<mm-text-field
-				readonly
-				label={m.models_effort_label()}
-				value={(effortLabel[conn.effort] ?? m.models_effort_default)()}
-			></mm-text-field>
-			<div class="pair">
-				<mm-text-field
-					readonly
-					label={m.models_input_price_label()}
-					help={m.models_price_help()}
-					value={conn.input_price_per_mtok?.toString() ?? m.models_not_set()}
-				></mm-text-field>
-				<mm-text-field
-					readonly
-					label={m.models_output_price_label()}
-					help={m.models_price_help()}
-					value={conn.output_price_per_mtok?.toString() ?? m.models_not_set()}
-				></mm-text-field>
-			</div>
-			<mm-text-field readonly label={m.models_api_key_label()} value={keyText(conn)}
-			></mm-text-field>
+			<mm-description-list>
+				<mm-description term={m.models_protocol_label()}>
+					{conn.protocol === 'anthropic'
+						? m.models_protocol_anthropic()
+						: m.models_protocol_openai()}
+				</mm-description>
+				<mm-description term={m.models_base_url_label()} mono>
+					{conn.base_url || m.models_base_url_anthropic_placeholder()}
+				</mm-description>
+				<mm-description term={m.models_model_label()} mono>{conn.model}</mm-description>
+				<mm-description term={m.models_context_label()}>
+					{m.models_tokens({ count: conn.context_tokens.toLocaleString() })}
+				</mm-description>
+				<mm-description term={m.models_max_output_label()}>
+					{conn.max_output_tokens ? conn.max_output_tokens.toLocaleString() : m.models_not_set()}
+				</mm-description>
+				<mm-description term={m.models_effort_label()}>
+					{(effortLabel[conn.effort] ?? m.models_effort_default)()}
+				</mm-description>
+				<mm-description term={m.models_input_price_label()}>
+					{priceText(conn.input_price_per_mtok)}
+				</mm-description>
+				<mm-description term={m.models_output_price_label()}>
+					{priceText(conn.output_price_per_mtok)}
+				</mm-description>
+				<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
+			</mm-description-list>
 			{#if result}
 				<ModelTestOutcome {result} />
 			{/if}
@@ -132,11 +111,3 @@
 		</mm-button>
 	{/if}
 </mm-dialog>
-
-<style>
-	.pair {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-		gap: var(--space-4);
-	}
-</style>
