@@ -397,7 +397,10 @@ type Proposal struct {
 	DecidedAt      *time.Time `json:"decided_at,omitempty"`
 	ExecutedAt     *time.Time `json:"executed_at,omitempty"`
 	FinishedAt     *time.Time `json:"finished_at,omitempty"`
-	Undoable       bool       `json:"undoable"`
+	// UndoWaiting is the change that would undo this one, while it waits or runs.
+	UndoWaiting string `json:"undo_waiting,omitempty"`
+	// Undoable says whether there is something to undo and no undo of it already. Can says whether whoever is looking may.
+	Undoable bool `json:"undoable"`
 	// NeedsRecentSignIn says approving it, or undoing it, needs a sign-in within the last hour.
 	NeedsRecentSignIn bool `json:"needs_recent_sign_in"`
 	// CanApprove says whether whoever is looking may approve it now.
@@ -417,6 +420,8 @@ type Proposal struct {
 	undoAskedBy string
 	// undoUnknown is set when an undo of it may have run and nobody can say.
 	undoUnknown bool
+	// undoTaken is set for an undo when another of the same change waits, runs or has been done.
+	undoTaken bool
 }
 
 // OriginKind is the kind of what asked for p.
@@ -504,18 +509,20 @@ func (s *Service) allowed(ctx context.Context) error {
 }
 
 // mayRun is allowed, the tool's own switch and the caller's guard.
-func (s *Service) mayRun(ctx context.Context, p *Proposal) error {
-	if err := s.allowed(ctx); err != nil {
+func (s *Service) mayRun(ctx context.Context, p *Proposal) error { return s.facts().mayRun(ctx, p) }
+
+func (f *facts) mayRun(ctx context.Context, p *Proposal) error {
+	if err := f.open(ctx); err != nil {
 		return err
 	}
-	on, err := s.deps.Switches.ToolOn(ctx, p.Source, p.Action)
+	on, err := f.toolOn(ctx, p.Source, p.Action)
 	if err != nil {
 		return fmt.Errorf("reading which tools are switched on: %w", err)
 	}
 	if !on {
 		return ErrToolOff
 	}
-	g, err := s.guard(p)
+	g, err := f.s.guard(p)
 	if err != nil {
 		return err
 	}

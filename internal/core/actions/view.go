@@ -2,7 +2,6 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -208,22 +207,32 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err := loadApprovals(ctx, s.db, ps); err != nil {
 		return err
 	}
+	f := s.facts()
 	voters := make([]*electorate, len(ps))
-	seen := map[string]*electorate{}
 	for i, p := range ps {
+		p.Undoable = undoable(p) == nil
+		p.NeedsRecentSignIn = NeedsRecentSignIn(p.Risk, p.Reversibility)
 		if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
 			continue
 		}
-		key, err := json.Marshal(alike(p))
-		if err != nil {
+		var err error
+		if voters[i], err = f.electorate(ctx, p); err != nil {
 			return err
 		}
-		if seen[string(key)] == nil {
-			if seen[string(key)], err = s.electorate(ctx, s.db, p); err != nil {
-				return err
+		if !v.isPerson() || p.Version == "" {
+			continue
+		}
+		// Asked while p is as it was saved. What cannot be told now cannot be approved now.
+		sa, err := f.couldRun(ctx, p)
+		if err != nil {
+			continue
+		}
+		if st, err := standingOf(p, voters[i], sa, Person{userID: v.id}, s.now().UTC()); err == nil {
+			p.CanApprove = true
+			if st.rule == RuleSoleAdmin {
+				p.ConfirmName = confirmName(p)
 			}
 		}
-		voters[i] = seen[string(key)]
 	}
 	for i, p := range ps {
 		if voters[i] != nil {
@@ -233,51 +242,22 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err := nameApprovers(ctx, s.db, ps); err != nil {
 		return err
 	}
-	names, err := pipelineNames(ctx, s.db, ps)
-	if err != nil {
-		return err
-	}
-	tools := map[string]*servedTool{}
 	for i, p := range ps {
-		p.Undoable = undoable(p) == nil
-		p.NeedsRecentSignIn = NeedsRecentSignIn(p.Risk, p.Reversibility)
 		if voters[i] == nil {
 			continue
 		}
 		all := voters[i].all
-		pool := active(all)
 		if p.Risk >= int(pluginsdk.RiskDestructive) {
+			var err error
 			if p.ApproverRecord, err = approverRecord(ctx, s.db, p, all); err != nil {
 				return err
 			}
 		}
 		// More people than when it was planned means two of them. Fewer changes nothing until it is planned again.
-		if p.ApprovalRule == RuleSoleAdmin && len(pool) >= 2 {
+		if p.ApprovalRule == RuleSoleAdmin && len(active(all)) >= 2 {
 			p.ApprovalRule = RuleTwoPeople
 		}
 		p.ApprovalsRequired = needed(p.ApprovalRule, p.approvalsFloor)
-		me, ok := find(pool, v.id)
-		if !ok || !v.isPerson() || slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.UserID == v.id }) {
-			continue
-		}
-		if names[p.PipelineID] != p.Source {
-			continue
-		}
-		key2 := p.Source + "\x00" + p.Action
-		sa, ok := tools[key2]
-		if !ok {
-			// Without a runner's report nothing can be approved now.
-			sa, _ = s.lookup(ctx, p.Source, p.Action)
-			tools[key2] = sa
-		}
-		if sa == nil || changed(p, sa) != nil || decider(p, me, p.ApprovalRule, sa.policy) != nil {
-			continue
-		}
-		p.CanApprove = true
-		if p.ApprovalRule == RuleSoleAdmin {
-			p.ConfirmName = confirmName(p)
-			p.CanApprove = soleAdminAccepted(p.approvalsFloor, sa) == nil && p.ConfirmName != ""
-		}
 	}
 	return nil
 }

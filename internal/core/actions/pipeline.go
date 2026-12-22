@@ -86,8 +86,8 @@ func (s *Service) bind(ctx context.Context, p *Proposal) error {
 var errUndoMoved = fmt.Errorf("%w: the pipeline's settings changed after it ran, so an undo could reach something else. Ask for the opposite change instead", ErrNotUndoable)
 
 // follow moves a change to what its pipeline is called and points at now, for planning it again. An undo stays with the settings the change it undoes ran on: its parameters came from there, and mean nothing anywhere else.
-func (s *Service) follow(ctx context.Context, p *Proposal) error {
-	name, b, err := s.pipelineNow(ctx, p.PipelineID)
+func (f *facts) follow(ctx context.Context, p *Proposal) error {
+	name, b, err := f.pipeline(ctx, p.PipelineID)
 	if err != nil {
 		if p.UndoOf != "" && errors.Is(err, ErrPipelineDeleted) {
 			return fmt.Errorf("%w: %w", ErrNotUndoable, err)
@@ -103,7 +103,11 @@ func (s *Service) follow(ctx context.Context, p *Proposal) error {
 
 // unchanged refuses a change whose pipeline is not what it was planned against, and says at once when an undo can never be planned again. The runner checks the same for itself.
 func (s *Service) unchanged(ctx context.Context, p *Proposal) error {
-	name, b, err := s.pipelineNow(ctx, p.PipelineID)
+	return s.facts().unchanged(ctx, p)
+}
+
+func (f *facts) unchanged(ctx context.Context, p *Proposal) error {
+	name, b, err := f.pipeline(ctx, p.PipelineID)
 	if err != nil {
 		return err
 	}
@@ -114,27 +118,4 @@ func (s *Service) unchanged(ctx context.Context, p *Proposal) error {
 		return fmt.Errorf("%w: this pipeline has changed since the change was planned", ErrPlanAgain)
 	}
 	return nil
-}
-
-// pipelineNames are the names now of the pipelines open changes belong to, by id. One that was deleted is missing.
-func pipelineNames(ctx context.Context, q Queryer, ps []*Proposal) (map[string]string, error) {
-	ids := []string{}
-	for _, p := range ps {
-		if isOpen(p.Status) {
-			ids = append(ids, p.PipelineID)
-		}
-	}
-	out := map[string]string{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := q.Query(ctx, `SELECT id::text, name FROM ingestion_schedules WHERE id::text = ANY($1)`, ids)
-	if err != nil {
-		return nil, fmt.Errorf("reading the changes' pipelines: %w", err)
-	}
-	var id, name string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { out[id] = name; return nil }); err != nil {
-		return nil, fmt.Errorf("reading the changes' pipelines: %w", err)
-	}
-	return out, nil
 }

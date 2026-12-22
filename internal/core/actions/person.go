@@ -13,6 +13,9 @@ type Person struct {
 	userID          string
 	username        string
 	authenticatedAt time.Time
+	// approves and views are whether they may approve tools and view assets, from the request they came with.
+	approves bool
+	views    bool
 }
 
 // ID is the person's user id.
@@ -47,7 +50,7 @@ func (s *Service) SignedIn(ctx context.Context, in SignIn) (Person, error) {
 	if at.IsZero() {
 		return Person{}, ErrNotSignedIn
 	}
-	return Person{userID: u.ID, username: u.Username, authenticatedAt: at}, nil
+	return Person{userID: u.ID, username: u.Username, authenticatedAt: at, approves: in.Principal.HasPermission("tool", "approve"), views: in.Principal.HasPermission("assets", "view")}, nil
 }
 
 // assistantAsks reports whether the assistant made the request. With no way to tell, it did.

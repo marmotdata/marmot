@@ -63,7 +63,9 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	p.result, p.error_code, p.error, COALESCE(p.undo_of::text, ''), COALESCE(p.undone_by::text, ''),
 	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers, p.version, p.approver_record, p.undo_asked_by,
 	EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status = 'failed' AND u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')),
-	COALESCE(p.pipeline_id::text, ''), p.config_hash`
+	COALESCE(p.pipeline_id::text, ''), p.config_hash,
+	COALESCE((SELECT u.id::text FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status IN ('pending', 'approving', 'executing') LIMIT 1), ''),
+	p.undo_of IS NOT NULL AND EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.undo_of AND u.id <> p.id AND (u.status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')))`
 
 func scanProposal(row pgx.Row) (*Proposal, error) {
 	var (
@@ -81,7 +83,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
 		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.undoAskedBy, &p.undoUnknown,
-		&p.PipelineID, &configHash)
+		&p.PipelineID, &configHash, &p.UndoWaiting, &p.undoTaken)
 	if err != nil {
 		return nil, err
 	}
