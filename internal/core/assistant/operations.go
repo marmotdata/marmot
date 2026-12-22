@@ -31,13 +31,14 @@ const (
 	GroupMine      Group = "My work and attention"
 	GroupHealth    Group = "Catalogue health and numbers"
 	GroupPipelines Group = "Pipelines and runs"
+	GroupAgents    Group = "Agents Marmot runs, their runs and the changes they asked for"
 	GroupQueries   Group = "Queries"
 	GroupEditing   Group = "Editing assets, docs, glossary and products"
 	GroupSettings  Group = "My settings"
 )
 
 // groupOrder is the order groups are listed in.
-var groupOrder = []Group{GroupMine, GroupHealth, GroupPipelines, GroupQueries, GroupEditing, GroupSettings}
+var groupOrder = []Group{GroupMine, GroupHealth, GroupPipelines, GroupAgents, GroupQueries, GroupEditing, GroupSettings}
 
 // AllowedOperation is one API operation the assistant may call. Name is how the model refers to it: the spec's operation ID where it has one. UseWhen is the hand-written line the model reads instead of the spec's summary, Keywords are extra words people use for it (matched against what they write) and Alias names the model may write for it instead. Covered names the catalog tool that already answers what the operation reads, so it is left out of the index and the hints but stays callable.
 type AllowedOperation struct {
@@ -94,6 +95,22 @@ var allowList = []AllowedOperation{
 		UseWhen: "one scheduled pipeline job in full, with its log", Keywords: "job log error", Step: "Looked at a pipeline run"},
 	{Name: "getAssetsIDRunHistory", Method: "GET", Path: "/api/v1/assets/run-history/{id}", Effect: EffectRead, Group: GroupPipelines,
 		UseWhen: "the runs that last refreshed one asset", Keywords: "asset run history refreshed last updated", Step: "Checked the asset's runs"},
+
+	// Agents. Only reads: a person makes, changes, runs, pauses and deletes one, and draft_agent has them save what it drafts
+	{Name: "getTaskOverview", Method: "GET", Path: "/api/v1/tasks/overview", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "what is happening with agents: changes waiting for my approval, what runs now and next", Keywords: "agents agent task tasks overview happening running next automation", Step: "Checked on agents"},
+	{Name: "listTasks", Method: "GET", Path: "/api/v1/tasks", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "the agents there are, searched by name or mine=true for mine", Keywords: "agents agent task tasks list automations scheduled mine paused", Step: "Looked at agents"},
+	{Name: "getTask", Method: "GET", Path: "/api/v1/tasks/{id}", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "one agent with its instructions, when it runs and its latest result", Keywords: "agent task result instructions", Step: "Found {name}"},
+	{Name: "listTaskRuns", Method: "GET", Path: "/api/v1/tasks/{id}/runs", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "one agent's runs", Keywords: "agent task runs history", Step: "Looked at the agent's runs"},
+	{Name: "getTaskRun", Method: "GET", Path: "/api/v1/task-runs/{id}", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "one run of an agent in full, with its result, its steps and why it failed", Keywords: "agent task run result steps failed why", Step: "Looked at an agent's run"},
+	{Name: "listTaskResults", Method: "GET", Path: "/api/v1/task-runs", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "what agents found lately, newest first: mine=true for my agents, attention=true for failures", Keywords: "agent agents task tasks results found finished latest week", Step: "Checked what agents found"},
+	{Name: "listTaskProposals", Method: "GET", Path: "/api/v1/task-proposals", Effect: EffectRead, Group: GroupAgents,
+		UseWhen: "the changes one agent asked for, by its id as task_id (getTaskOverview has those waiting for my approval)", Keywords: "agent proposal proposals proposed change changes asked", Step: "Checked what the agent asked to change"},
 
 	// Saved queries and the query log (running a query goes through the catalog tools)
 	{Name: "listSavedQueries", Method: "GET", Path: "/api/v1/query/saved", Effect: EffectRead, Group: GroupQueries,

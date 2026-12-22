@@ -51,6 +51,7 @@ import (
 	searchAPI "github.com/marmotdata/marmot/internal/api/v1/search"
 	serviceaccountsAPI "github.com/marmotdata/marmot/internal/api/v1/serviceaccounts"
 	subscriptionsAPI "github.com/marmotdata/marmot/internal/api/v1/subscriptions"
+	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/api/v1/teams"
 	"github.com/marmotdata/marmot/internal/api/v1/ui"
 	"github.com/marmotdata/marmot/internal/api/v1/users"
@@ -81,6 +82,7 @@ import (
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/subscription"
+	"github.com/marmotdata/marmot/internal/core/tasks"
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
 	webhookService "github.com/marmotdata/marmot/internal/core/webhook"
@@ -166,6 +168,9 @@ type Server struct {
 
 	// assistant answers people on the connected model; it calls the routes RegisterRoutes sets up
 	assistant *assistant.Service
+
+	// agents runs the agents people made, or is nil where they are switched off
+	agents *tasks.Service
 
 	handlers []interface{ Routes() []common.Route }
 }
@@ -710,11 +715,13 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		)
 	}
 
+	agentAccess := newAgentAccess(userSvc, serviceAccountSvc)
+	agentReporter := tasks.NewNotificationReporter(agentAccess, notificationSvc)
 	server := &Server{
 		config:                     config,
 		localRunner:                localRunner.runner,
 		pluginSockets:              pluginSockets,
-		actions:                    newActions(db, localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub, authSvc, notificationSvc),
+		actions:                    newActions(db, localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub, authSvc, newAgentAnnouncer(db, notificationSvc, agentReporter)),
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -733,6 +740,16 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore)
+	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
+	agentDeps := tasks.Deps{
+		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
+		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
+		Reporter: agentReporter, Mirror: tasks.NewAssetMirror(assetSvc),
+	}
+	if syncSvc != nil {
+		agentDeps.Search = syncSvc
+	}
+	server.agents = newAgents(config, agentDeps, server.actions, localRunner.runner, serveHub)
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
 	if workloadIssuer != nil {
@@ -745,18 +762,25 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
-
 	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)).
-		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService})
+		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
+		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
+	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, userSvc, authSvc, config)
+	var toolSets []assistant.ToolSet
 	if server.actions.hub != nil {
 		sources := actionSources{db: db, schedules: scheduleSvc}
 		tools := mcp.NewActionTools(server.actions.service, sources, assetSvc)
 		mcpHandler.WithActions(tools)
-		server.assistant.WithTools(assistant.JoinTools(assistant.ToolSet{
+		toolSets = append(toolSets, assistant.ToolSet{
 			Name: pluginToolSet, Tools: &pluginTools{tools: tools, broker: server.actions.service, sources: sources, changes: actionsHandler},
-		}))
+		})
+	}
+	if server.agents != nil {
+		toolSets = append(toolSets, assistant.ToolSet{Name: agentToolSet, Tools: tasksHandler.AssistantTools()})
+	}
+	if len(toolSets) > 0 {
+		server.assistant.WithTools(assistant.JoinTools(toolSets...))
 	}
 
 	server.handlers = []interface{ Routes() []common.Route }{
@@ -793,6 +817,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
 		actionsHandler,
+		tasksHandler,
 		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),
 	}
 	if querySvc != nil {
@@ -854,6 +879,10 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 func (s *Server) Stop() {
 	if s.assistant != nil {
 		s.assistant.Stop()
+	}
+	// Before what they act through, so that a run under way ends as interrupted rather than as failed
+	if s.agents != nil {
+		s.agents.Stop()
 	}
 	if s.actions != nil {
 		s.actions.stop()

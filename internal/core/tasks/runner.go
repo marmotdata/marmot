@@ -34,6 +34,13 @@ var (
 
 // runLoop claims due runs and runs them until ctx ends.
 func (s *Service) runLoop(ctx context.Context) {
+	if s.ready != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.ready:
+		}
+	}
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {

@@ -841,6 +841,11 @@ definitions:
         $ref: '#/definitions/AssistantPageContext'
       text:
         type: string
+      time_zone:
+        description: TimeZone is the browser's IANA time zone, such as Europe/London,
+          which a time of day in the message is read in. Left out or unknown, times
+          are UTC.
+        type: string
     type: object
   AssistantSettings:
     properties:
@@ -4950,6 +4955,11 @@ definitions:
     required:
     - term_id
     type: object
+  RenameTaskRequest:
+    properties:
+      name:
+        type: string
+    type: object
   ReorderDataProductRulesRequest:
     properties:
       rule_ids:
@@ -5880,6 +5890,1435 @@ definitions:
         type: string
     required:
     - tag
+    type: object
+  TaskActionBinding:
+    properties:
+      action:
+        type: string
+      any_target:
+        description: AnyTarget lets a run started by an alert act on any object within
+          the binding's narrowed scope, not only the one the alert is about.
+        type: boolean
+      approvals:
+        description: 'Approvals is how many distinct people must approve a write:
+          at least what the runner''s policy requires, and at least 2 for risk 3.
+          Zero means the write runs without approval, which only a low risk write
+          that can be undone may do, and only where the policy allows it; zero on
+          any other write is lifted to its minimum. Always 0 for a read.'
+        type: integer
+      approvers:
+        description: 'Approvers names who may approve the write: people and teams,
+          any member of a team counting. Empty leaves it to the people who approve
+          that source''s changes by default, and a write that runs without approval
+          still waits on someone when its run read sensitive data. Always empty for
+          a read.'
+        items:
+          $ref: '#/definitions/TaskApprover'
+        type: array
+      manifest_digest:
+        type: string
+      params:
+        additionalProperties:
+          $ref: '#/definitions/TaskActionParamNarrowing'
+        description: 'Params narrows the manifest''s parameters: allowed values, bounds.
+          Never wider than the manifest; checked when the task is saved.'
+        type: object
+      provider:
+        description: Provider is the plugin behind the source, for its logo, when
+          known. Read only.
+        type: string
+      reversibility:
+        type: string
+      risk:
+        description: Risk, Reversibility, Title and ManifestDigest are the manifest's
+          when the task was saved. Read only.
+        type: integer
+      source:
+        type: string
+      title:
+        type: string
+    type: object
+  TaskActionParamNarrowing:
+    properties:
+      max:
+        type: integer
+      min:
+        type: integer
+      values:
+        items:
+          type: string
+        type: array
+    type: object
+  TaskActionSpec:
+    properties:
+      allowed:
+        description: Allowed is false when the runner's policy leaves the tool out,
+          so no task may name it.
+        type: boolean
+      approvals:
+        description: Approvals is the fewest approvals a task may ask for, none for
+          a tool that only reads and for a change that may run without one.
+        type: integer
+      description:
+        type: string
+      inverse:
+        description: |-
+          Inverse names the tool that undoes this one, and is set exactly
+          when Reversibility is ReversibilityReversible.
+        type: string
+      name:
+        description: Name is the tool's identifier, snake_case, such as "scale".
+        type: string
+      params:
+        items:
+          $ref: '#/definitions/pluginsdk.ToolParam'
+        type: array
+      reversibility:
+        $ref: '#/definitions/pluginsdk.Reversibility'
+      risk:
+        $ref: '#/definitions/pluginsdk.RiskTier'
+      switched_on:
+        description: SwitchedOn is false while the tool is switched off for the pipeline.
+          A task may still name it, and waits until someone switches it on.
+        type: boolean
+      targets:
+        description: Targets lists every kind of object the tool can change.
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        description: |-
+          Version is bumped whenever the tool's meaning changes, so a policy
+          written against one version does not silently cover the next.
+        type: integer
+    type: object
+  TaskAlertLabelMatcher:
+    properties:
+      name:
+        type: string
+      op:
+        type: string
+      value:
+        type: string
+    type: object
+  TaskAlertSource:
+    properties:
+      auth:
+        description: Auth is how the secret is sent, for the provider.
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      provider:
+        type: string
+      rotated_at:
+        type: string
+      url:
+        description: URL is where the alerting system sends to. Its last part is unguessable
+          and, with the secret, authenticates the sender. Only returned to administrators.
+        type: string
+    type: object
+  TaskAlertSourceInput:
+    properties:
+      name:
+        type: string
+      provider:
+        type: string
+    type: object
+  TaskAlertSourceList:
+    properties:
+      alert_sources:
+        items:
+          $ref: '#/definitions/TaskAlertSource'
+        type: array
+    type: object
+  TaskAlertSourceSecret:
+    properties:
+      auth:
+        description: Auth is how the secret is sent, for the provider.
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      provider:
+        type: string
+      rotated_at:
+        type: string
+      secret:
+        type: string
+      url:
+        description: URL is where the alerting system sends to. Its last part is unguessable
+          and, with the secret, authenticates the sender. Only returned to administrators.
+        type: string
+    type: object
+  TaskApprover:
+    properties:
+      id:
+        type: string
+      name:
+        description: Name is the person's or team's name now. Read only.
+        type: string
+      profile_picture:
+        type: string
+      type:
+        enum:
+        - user
+        - team
+        type: string
+      username:
+        description: Username and ProfilePicture are a person's, for showing them.
+          Read only.
+        type: string
+    type: object
+  TaskCapabilitiesWithOptions:
+    properties:
+      actions:
+        description: 'Actions is true when tasks can act here: plugin serving is on
+          and the configuration does not switch actions off.'
+        type: boolean
+      alert_providers:
+        description: AlertProviders lists the alerting systems an alert source can
+          be.
+        items:
+          type: string
+        type: array
+      can:
+        $ref: '#/definitions/TaskCapabilityOptions'
+      ceilings:
+        $ref: '#/definitions/TaskLimits'
+      defaults:
+        $ref: '#/definitions/TaskLimits'
+      enabled:
+        description: Enabled is true when a task could run now. Reason says why when
+          it is false.
+        type: boolean
+      events:
+        items:
+          type: string
+        type: array
+      model:
+        description: Model is the name of the default model connection for tasks.
+        type: string
+      reason:
+        enum:
+        - no_model
+        - no_default
+        - model_unavailable
+        - disabled
+        type: string
+    type: object
+  TaskCapabilityOptions:
+    properties:
+      create:
+        $ref: '#/definitions/AllowedOption'
+      draft:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: Draft is drafting one from a sentence, which takes a model for
+          chat.
+      manage_alert_sources:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: ManageAlertSources is setting up what may send to a webhook.
+    type: object
+  TaskDraft:
+    properties:
+      assumptions:
+        description: Assumptions are what the model took for granted, and Questions
+          what only the person can answer and the task cannot work without.
+        items:
+          type: string
+        type: array
+      dropped:
+        description: Dropped says what the model proposed that the person may not
+          grant here and why, and what is still worth checking in the draft, so nothing
+          is left out silently.
+        items:
+          type: string
+        type: array
+      id:
+        description: ID names the draft in the action log; send it as draft_id when
+          creating the task.
+        type: string
+      model:
+        type: string
+      model_connection_id:
+        description: ModelConnectionID is the model connection the task would run
+          on; empty is the instance's default for tasks. ModelWarning says why that
+          model may not do, such as a context window too small for the task's tools.
+        type: string
+      model_warning:
+        type: string
+      name:
+        type: string
+      needs_switching_on:
+        description: NeedsSwitchingOn is every tool and event it uses that is switched
+          off, worked out when the draft is read. Saving the task switches none of
+          them on.
+        items:
+          $ref: '#/definitions/TaskSwitchOn'
+        type: array
+      prompt:
+        type: string
+      questions:
+        items:
+          $ref: '#/definitions/TaskDraftQuestion'
+        type: array
+      reads:
+        description: Reads and Writes are the tools it would be bound to, each with
+          the model's reason. Writes are only ever proposed and need approval.
+        items:
+          $ref: '#/definitions/TaskDraftAction'
+        type: array
+      reports_to:
+        allOf:
+        - $ref: '#/definitions/TaskReportsTo'
+        description: ReportsTo is the team the person said the results are for. Absent
+          is the person themselves.
+      runs_on:
+        allOf:
+        - $ref: '#/definitions/TaskDraftModel'
+        description: RunsOn is that connection as it is now, and absent when there
+          is none to run on. Model is the one that wrote the draft.
+      steps:
+        items:
+          type: string
+        type: array
+      summary:
+        description: Summary is the whole task in one plain sentence, and Steps what
+          it does in a few plain steps, for the person to grasp it at a glance. Neither
+          is saved; Prompt is what the agent follows.
+        type: string
+      trigger:
+        allOf:
+        - $ref: '#/definitions/TaskTrigger'
+        description: Trigger is when it runs, with any schedule in UTC.
+      when:
+        description: When says when it runs in the person's words and time zone, as
+          the model put it; Trigger is what is saved.
+        type: string
+      writes:
+        items:
+          $ref: '#/definitions/TaskDraftAction'
+        type: array
+    type: object
+  TaskDraftAction:
+    properties:
+      binding:
+        $ref: '#/definitions/TaskActionBinding'
+      delivers_results:
+        description: DeliversResults marks a write that sends the result somewhere,
+          such as a report posted to a channel.
+        type: boolean
+      plugin:
+        description: Plugin is the source's plugin, for showing its logo.
+        type: string
+      reason:
+        type: string
+    type: object
+  TaskDraftCurrent:
+    properties:
+      actions:
+        items:
+          $ref: '#/definitions/TaskActionBinding'
+        type: array
+      name:
+        type: string
+      trigger:
+        $ref: '#/definitions/TaskTrigger'
+    type: object
+  TaskDraftInput:
+    properties:
+      current:
+        allOf:
+        - $ref: '#/definitions/TaskDraftCurrent'
+        description: 'Current is the task as it stands when the person changes its
+          words and asks again: the draft starts from it and changes only what the
+          words now say differently. It grants nothing, as what comes back is checked
+          as any draft is.'
+      description:
+        type: string
+      guidance:
+        description: Guidance is what the person adds when asking for another draft.
+        type: string
+      time_zone:
+        description: TimeZone is the person's IANA time zone, which times in the description
+          are read in. Empty or unknown means UTC.
+        type: string
+    type: object
+  TaskDraftModel:
+    properties:
+      default:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  TaskDraftQuestion:
+    properties:
+      options:
+        items:
+          type: string
+        type: array
+      question:
+        type: string
+    type: object
+  TaskEventCondition:
+    properties:
+      allowed:
+        description: Allowed is false when every runner's policy leaves it out.
+        type: boolean
+      name:
+        type: string
+    type: object
+  TaskEventFilter:
+    properties:
+      asset_types:
+        items:
+          type: string
+        type: array
+      pipelines:
+        items:
+          type: string
+        type: array
+      providers:
+        items:
+          type: string
+        type: array
+    type: object
+  TaskEventFilters:
+    properties:
+      asset_types:
+        description: AssetTypes and Providers narrow catalogue events.
+        items:
+          type: string
+        type: array
+      kinds:
+        items:
+          type: string
+        type: array
+      matchers:
+        description: Matchers narrow an alert by label; every one must match.
+        items:
+          $ref: '#/definitions/TaskAlertLabelMatcher'
+        type: array
+      name_prefix:
+        type: string
+      namespaces:
+        description: Namespaces, Kinds and NamePrefix narrow a plugin's or an alert's
+          target.
+        items:
+          type: string
+        type: array
+      pipelines:
+        description: 'Pipelines and Result narrow pipeline events: empty Result is
+          any.'
+        items:
+          type: string
+        type: array
+      providers:
+        items:
+          type: string
+        type: array
+      result:
+        type: string
+      severities:
+        description: Severities keeps alerts whose severity label is one of these.
+        items:
+          type: string
+        type: array
+    type: object
+  TaskEventSource:
+    properties:
+      connect:
+        description: Connect is the plugin whose source, once connected with its alert
+          tools on, makes an alerting system ready with nothing else set up. Empty
+          for a system only an alert source can send.
+        type: string
+      events:
+        items:
+          $ref: '#/definitions/TaskEventSpec'
+        type: array
+      instances:
+        description: Instances are the plugin's runner sources, or the alerting system's
+          connected sources Marmot reads its alerts from and its alert sources. An
+          alerting system with none is not set up yet.
+        items:
+          $ref: '#/definitions/TaskEventSourceInstance'
+        type: array
+      kind:
+        type: string
+      pipelines:
+        description: Pipelines are the pipeline names a pipelines trigger can narrow
+          to, for callers who may see ingestion.
+        items:
+          type: string
+        type: array
+      plugin:
+        description: Plugin is the plugin or the alerting system.
+        type: string
+      ready:
+        description: 'Ready is whether a task can listen to it now: it has an instance.'
+        type: boolean
+      same_problem:
+        description: SameProblem says what makes two events the same problem for the
+          repeat control.
+        type: string
+    type: object
+  TaskEventSourceInstance:
+    properties:
+      connected:
+        description: Connected is whether a runner serving it is connected now. Always
+          true for an alert source, which needs no connection.
+        type: boolean
+      name:
+        type: string
+      namespaces:
+        description: Namespaces are the namespaces the runner's policy watches, when
+          it lists them.
+        items:
+          type: string
+        type: array
+      "off":
+        description: Off are the plugin's triggers that are switched off for this
+          pipeline. A task may still listen for them, and waits until someone switches
+          them on.
+        items:
+          type: string
+        type: array
+      via:
+        description: 'Via is how an alerting system''s alerts arrive: source, read
+          from a connected source, or webhook, sent to an alert source.'
+        type: string
+    type: object
+  TaskEventSources:
+    properties:
+      sources:
+        items:
+          $ref: '#/definitions/TaskEventSource'
+        type: array
+    type: object
+  TaskEventSpec:
+    properties:
+      allowed:
+        description: Allowed is false when no runner's policy runs the trigger. One
+          that is switched off everywhere counts as allowed, since no policy has been
+          asked.
+        type: boolean
+      conditions:
+        description: Conditions are a plugin trigger's conditions, each of which a
+          task may choose alone as trigger/condition.
+        items:
+          $ref: '#/definitions/TaskEventCondition'
+        type: array
+      description:
+        type: string
+      name:
+        description: 'Name is what a trigger lists: an event, or a plugin''s trigger.'
+        type: string
+      switched_on:
+        description: SwitchedOn is false for a plugin's trigger that is switched off
+          for every pipeline that has it. A task may still name it, and waits until
+          someone switches it on.
+        type: boolean
+      targets:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+    type: object
+  TaskEventTrigger:
+    properties:
+      events:
+        description: Events are the events that count. A plugin event is a trigger
+          the runner reports, alone (any condition) or as trigger/condition.
+        items:
+          type: string
+        type: array
+      filter:
+        $ref: '#/definitions/TaskEventFilters'
+      plugin:
+        description: Plugin is the plugin a runner serves (kubernetes) for a plugin
+          trigger, and the alerting system (alertmanager, grafana, datadog) for an
+          alert trigger.
+        type: string
+      source_kind:
+        description: SourceKind is catalogue, pipelines, plugin or alert.
+        type: string
+      sources:
+        description: Sources narrows a plugin or alert trigger to these runner sources
+          or alert sources by name; empty means any of the plugin's or provider's.
+        items:
+          type: string
+        type: array
+    type: object
+  TaskInput:
+    properties:
+      actions:
+        description: Actions replaces the task's action bindings; leaving it out removes
+          them, so saving a task never keeps actions the saver did not see.
+        items:
+          $ref: '#/definitions/TaskActionBinding'
+        type: array
+      description:
+        type: string
+      draft_id:
+        description: DraftID names the draft a new task was made from, for the action
+          log. It changes nothing about the task, which is checked like any other.
+        type: string
+      enabled:
+        type: boolean
+      limits:
+        $ref: '#/definitions/TaskLimits'
+      model_connection_id:
+        description: ModelConnectionID picks the model connection the task runs on;
+          empty follows the instance's default for tasks.
+        type: string
+      name:
+        description: 'Name is optional on create: left empty, the task is named after
+          its prompt. Left empty on update, the task keeps its name.'
+        type: string
+      prompt:
+        type: string
+      reports_to:
+        allOf:
+        - $ref: '#/definitions/TaskReportsTo'
+        description: ReportsTo picks the person or team told when a run finishes.
+          Left out, it is the task's owner.
+      run_as_service_account_id:
+        description: RunAsServiceAccountID makes the task run as a service account
+          instead of the caller.
+        type: string
+      sources:
+        items:
+          type: string
+        type: array
+      trigger:
+        $ref: '#/definitions/TaskTrigger'
+    type: object
+  TaskKnowledgeUsed:
+    properties:
+      id:
+        description: ID is the entry's asset id, which the knowledge pages link by.
+        type: string
+      kind:
+        type: string
+      mrn:
+        type: string
+      title:
+        type: string
+    type: object
+  TaskLimitUsage:
+    properties:
+      month_resets_at:
+        type: string
+      runs_per_day:
+        type: integer
+      runs_today:
+        type: integer
+      tokens_per_month:
+        type: integer
+      tokens_this_month:
+        type: integer
+    type: object
+  TaskLimits:
+    properties:
+      max_queries:
+        type: integer
+      max_rows:
+        type: integer
+      max_steps:
+        type: integer
+      max_tokens:
+        type: integer
+      timeout_seconds:
+        type: integer
+    type: object
+  TaskList:
+    properties:
+      attention:
+        description: 'Attention, Running and Paused count the agents that match every
+          filter but state: those that need someone, those with a run waiting or under
+          way and those that are switched off.'
+        type: integer
+      limit:
+        type: integer
+      offset:
+        type: integer
+      paused:
+        type: integer
+      running:
+        type: integer
+      tasks:
+        items:
+          $ref: '#/definitions/TaskWithOptions'
+        type: array
+      total:
+        type: integer
+    type: object
+  TaskOptions:
+    properties:
+      change:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: Change is saving, renaming, pausing and deleting it, stopping
+          its runs, discarding held events and pausing or resuming its actions.
+      read_results:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: ReadResults is reading what its runs found and did. A run says
+          so for itself in can.read_result.
+      resume:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: 'Resume is whether it may be switched on. It says nothing about
+          whether it is on already: enabled does.'
+      run:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: Run is running it now, on its held events too.
+    type: object
+  TaskOverview:
+    properties:
+      running:
+        items:
+          $ref: '#/definitions/TaskOverviewRun'
+        type: array
+      upcoming:
+        items:
+          $ref: '#/definitions/TaskOverviewNext'
+        type: array
+      usage:
+        $ref: '#/definitions/TaskLimitUsage'
+      waiting:
+        description: Waiting is the changes that wait for the caller's approval, oldest
+          first. Empty for a caller who may not approve.
+        items:
+          $ref: '#/definitions/TaskOverviewWaiting'
+        type: array
+    type: object
+  TaskOverviewNext:
+    properties:
+      acts:
+        description: Acts is true when the run may propose changes.
+        type: boolean
+      next_run_at:
+        type: string
+      task_id:
+        type: string
+      task_name:
+        type: string
+      trigger:
+        $ref: '#/definitions/TaskTrigger'
+    type: object
+  TaskOverviewRun:
+    properties:
+      id:
+        type: string
+      started_at:
+        type: string
+      status:
+        type: string
+      step:
+        description: 'Step is what the agent last did, such as "Ran query q1 on shop:
+          5 row(s)". Steps can quote data, so it is only filled in for callers who
+          may read results.'
+        type: string
+      task_id:
+        type: string
+      task_name:
+        type: string
+    type: object
+  TaskOverviewWaiting:
+    properties:
+      action:
+        type: string
+      approvals:
+        type: integer
+      approvals_required:
+        type: integer
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      risk:
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      summary:
+        type: string
+      target:
+        type: string
+      task_id:
+        type: string
+      task_name:
+        type: string
+    type: object
+  TaskOwner:
+    properties:
+      id:
+        type: string
+      name:
+        description: Name is the person's or account's name now. Read only.
+        type: string
+      type:
+        enum:
+        - user
+        - service_account
+        type: string
+    type: object
+  TaskProposalList:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        description: Counts is how many match the other filters, by status, whatever
+          the status filter. Only with counts=true.
+        type: object
+      limit:
+        type: integer
+      offset:
+        type: integer
+      proposals:
+        items:
+          $ref: '#/definitions/actions.Proposal'
+        type: array
+      total:
+        type: integer
+    type: object
+  TaskReach:
+    properties:
+      acts:
+        description: Acts is true when the task may propose writes.
+        type: boolean
+      observes:
+        description: Observes is true when the task may run reads on served sources.
+        type: boolean
+      "on":
+        description: On lists the served sources its bindings name.
+        items:
+          type: string
+        type: array
+    type: object
+  TaskReasonRequest:
+    properties:
+      reason:
+        type: string
+    type: object
+  TaskRefusal:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/ValidationErrorDetail'
+        type: array
+      request_id:
+        description: RequestID matches the X-Request-Id header and the server log
+          line.
+        type: string
+    type: object
+  TaskReportsTo:
+    properties:
+      id:
+        type: string
+      name:
+        description: Name is the person's or team's name now. Read only.
+        type: string
+      type:
+        enum:
+        - user
+        - team
+        type: string
+    type: object
+  TaskResult:
+    properties:
+      figures:
+        items:
+          $ref: '#/definitions/TaskResultFigure'
+        type: array
+      knowledge:
+        description: |-
+          Knowledge is the knowledge entries the run read in full, so a reader
+          can see which of the organisation's definitions the answer rests on.
+        items:
+          $ref: '#/definitions/TaskKnowledgeUsed'
+        type: array
+      outcome:
+        description: |-
+          Outcome is how the agent says the task went: completed, partial,
+          not_completed or declined.
+        type: string
+      queries:
+        items:
+          $ref: '#/definitions/TaskResultQuery'
+        type: array
+      summary:
+        type: string
+      tables:
+        items:
+          $ref: '#/definitions/TaskResultTable'
+        type: array
+      template:
+        type: string
+    type: object
+  TaskResultFigure:
+    properties:
+      column:
+        type: string
+      display:
+        type: string
+      id:
+        type: string
+      label:
+        type: string
+      query:
+        type: string
+      query_id:
+        type: string
+      row:
+        type: integer
+      value: {}
+    type: object
+  TaskResultQuery:
+    properties:
+      query:
+        type: string
+      query_id:
+        type: string
+      source:
+        type: string
+      statement:
+        type: string
+    type: object
+  TaskResultTable:
+    properties:
+      columns:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      query:
+        type: string
+      query_id:
+        type: string
+      rows:
+        items:
+          items: {}
+          type: array
+        type: array
+      title:
+        type: string
+      truncated:
+        type: boolean
+    type: object
+  TaskRun:
+    properties:
+      created_at:
+        type: string
+      error:
+        type: string
+      error_code:
+        type: string
+      excerpt:
+        description: Excerpt is the start of the result as plain text, on lists, for
+          callers who may read results.
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      knowledge:
+        description: Knowledge is the knowledge the result rests on, kept beside the
+          excerpt on lists, where the result itself is left out.
+        items:
+          $ref: '#/definitions/TaskKnowledgeUsed'
+        type: array
+      model:
+        description: Model is the model that answered, as its API names it.
+        type: string
+      model_connection_id:
+        description: 'ModelConnectionID and ModelConnectionName are the connection
+          the run used, kept as they were then: the connection may since have been
+          renamed or removed.'
+        type: string
+      model_connection_name:
+        type: string
+      outcome:
+        description: 'Outcome is how the agent says the task went: completed, partial,
+          not_completed or declined; empty when it handed in nothing.'
+        type: string
+      requested_by:
+        type: string
+      result:
+        allOf:
+        - $ref: '#/definitions/TaskResult'
+        description: Result and Steps carry data the task read, so they are only returned
+          to callers who may read task results.
+      run_as:
+        $ref: '#/definitions/TaskRunAs'
+      scheduled_for:
+        type: string
+      started_at:
+        type: string
+      status:
+        type: string
+      steps:
+        items:
+          $ref: '#/definitions/TaskRunStep'
+        type: array
+      task_id:
+        type: string
+      task_name:
+        type: string
+      trigger:
+        type: string
+      trigger_detail:
+        type: object
+      usage:
+        $ref: '#/definitions/TaskUsage'
+    type: object
+  TaskRunAs:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+    type: object
+  TaskRunCounts:
+    properties:
+      changes:
+        type: integer
+      problems:
+        type: integer
+    type: object
+  TaskRunList:
+    properties:
+      counts:
+        allOf:
+        - $ref: '#/definitions/TaskRunCounts'
+        description: Counts is how many of the agent's runs are of each kind, whatever
+          the kind filter. Only on one agent's runs.
+      limit:
+        type: integer
+      offset:
+        type: integer
+      runs:
+        items:
+          $ref: '#/definitions/TaskRunWithOptions'
+        type: array
+      total:
+        type: integer
+    type: object
+  TaskRunOptions:
+    properties:
+      cancel:
+        $ref: '#/definitions/AllowedOption'
+      read_result:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: ReadResult is reading its result, its steps and what started
+          it, which are left out where it is not allowed.
+    type: object
+  TaskRunStep:
+    properties:
+      created_at:
+        type: string
+      duration_ms:
+        type: integer
+      input:
+        type: object
+      kind:
+        type: string
+      output:
+        description: Output is what an observation returned, bounded. It is untrusted
+          text from the watched system.
+        type: string
+      query_id:
+        type: string
+      seq:
+        type: integer
+      status:
+        type: string
+      summary:
+        type: string
+      tool:
+        type: string
+    type: object
+  TaskRunWithOptions:
+    properties:
+      can:
+        $ref: '#/definitions/TaskRunOptions'
+      created_at:
+        type: string
+      error:
+        type: string
+      error_code:
+        type: string
+      excerpt:
+        description: Excerpt is the start of the result as plain text, on lists, for
+          callers who may read results.
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      knowledge:
+        description: Knowledge is the knowledge the result rests on, kept beside the
+          excerpt on lists, where the result itself is left out.
+        items:
+          $ref: '#/definitions/TaskKnowledgeUsed'
+        type: array
+      model:
+        description: Model is the model that answered, as its API names it.
+        type: string
+      model_connection_id:
+        description: 'ModelConnectionID and ModelConnectionName are the connection
+          the run used, kept as they were then: the connection may since have been
+          renamed or removed.'
+        type: string
+      model_connection_name:
+        type: string
+      outcome:
+        description: 'Outcome is how the agent says the task went: completed, partial,
+          not_completed or declined; empty when it handed in nothing.'
+        type: string
+      requested_by:
+        type: string
+      result:
+        allOf:
+        - $ref: '#/definitions/TaskResult'
+        description: Result and Steps carry data the task read, so they are only returned
+          to callers who may read task results.
+      run_as:
+        $ref: '#/definitions/TaskRunAs'
+      scheduled_for:
+        type: string
+      started_at:
+        type: string
+      status:
+        type: string
+      steps:
+        items:
+          $ref: '#/definitions/TaskRunStep'
+        type: array
+      task_id:
+        type: string
+      task_name:
+        type: string
+      trigger:
+        type: string
+      trigger_detail:
+        type: object
+      usage:
+        $ref: '#/definitions/TaskUsage'
+    type: object
+  TaskServedActions:
+    properties:
+      manifest:
+        items:
+          $ref: '#/definitions/TaskActionSpec'
+        type: array
+      manifest_digest:
+        type: string
+      policy:
+        $ref: '#/definitions/pluginserve.PolicySummary'
+      triggers:
+        items:
+          $ref: '#/definitions/TaskTriggerSpec'
+        type: array
+      triggers_digest:
+        type: string
+    type: object
+  TaskSourceActions:
+    properties:
+      connected:
+        description: Connected is whether the runner is connected to Marmot now.
+        type: boolean
+      report:
+        $ref: '#/definitions/TaskServedActions'
+      source:
+        type: string
+    type: object
+  TaskSwitchOn:
+    properties:
+      kind:
+        enum:
+        - tool
+        - trigger
+        type: string
+      name:
+        type: string
+      pipeline:
+        description: Pipeline is the pipeline's name, as bindings and event triggers
+          name it, and PipelineID its id.
+        type: string
+      pipeline_id:
+        type: string
+      title:
+        type: string
+    type: object
+  TaskSystem:
+    properties:
+      logo:
+        description: 'Logo is the mm-provider-logo key: the icon the plugin''s registry
+          entry names, or its id.'
+        type: string
+      plugin:
+        type: string
+    type: object
+  TaskTakeover:
+    properties:
+      owner:
+        allOf:
+        - $ref: '#/definitions/TaskOwner'
+        description: 'Owner is who owns it afterwards: whoever saves it. Until then
+          it is the task''s own owner, who can no longer change it once it is saved.'
+      run_as:
+        allOf:
+        - $ref: '#/definitions/TaskRunAs'
+        description: RunAs is who it runs as afterwards, unless the save names a service
+          account.
+    type: object
+  TaskTrigger:
+    properties:
+      concurrency:
+        description: 'Concurrency is what an event does while a run waits or runs:
+          coalesce into the waiting run, queue a run of its own (at most QueueLimit
+          waiting), or ignore. Event tasks only.'
+        type: string
+      cooldown_seconds:
+        type: integer
+      cron:
+        description: Cron is a five field expression, evaluated in UTC.
+        type: string
+      events:
+        description: 'Events and Filter are the catalogue event list from before event
+          triggers named their source. Deprecated: accepted on input, mapped onto
+          On, and never returned.'
+        items:
+          type: string
+        type: array
+      filter:
+        $ref: '#/definitions/TaskEventFilter'
+      "on":
+        allOf:
+        - $ref: '#/definitions/TaskEventTrigger'
+        description: On says which events start an event task.
+      queue_limit:
+        type: integer
+      repeat:
+        description: 'Repeat is whether the same problem reported again starts the
+          task: every_time, or after_cooldown once CooldownSeconds have passed since
+          it last did. Event tasks only.'
+        type: string
+      run_at:
+        description: RunAt is when a once task runs. Absent means when it is created.
+        type: string
+      type:
+        type: string
+    type: object
+  TaskTriggerSpec:
+    properties:
+      allowed:
+        description: Allowed is false when the runner's policy leaves the trigger
+          out.
+        type: boolean
+      conditions:
+        description: |-
+          Conditions lists every value an event's "condition" fact can take,
+          when the trigger sets one. A trigger whose conditions the host's
+          configuration names, such as a customer's own CEL condition, leaves
+          it empty.
+        items:
+          type: string
+        type: array
+      description:
+        type: string
+      name:
+        description: Name is the trigger's identifier, snake_case, such as "workload_unhealthy".
+        type: string
+      params:
+        description: |-
+          Params take the same types and bounds as tool parameters, and
+          also lists and longer strings, since they come from the host's own
+          configuration.
+        items:
+          $ref: '#/definitions/pluginsdk.ToolParam'
+        type: array
+      switched_on:
+        description: SwitchedOn is false while the trigger is switched off for the
+          pipeline.
+        type: boolean
+      targets:
+        description: Targets lists every kind of object an event can name.
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        description: Version is bumped whenever the trigger's meaning changes.
+        type: integer
+    type: object
+  TaskUsage:
+    properties:
+      estimated_cost_usd:
+        description: 'EstimatedCostUSD is what the tokens cost in US dollars, by the
+          model''s prices when the run ended. It is an estimate: cached tokens are
+          priced as any others. It is absent until the run ends, and where the model
+          has no prices.'
+        type: number
+      input_tokens:
+        type: integer
+      output_tokens:
+        type: integer
+      queries:
+        type: integer
+      steps:
+        type: integer
+    type: object
+  TaskWebhookAccepted:
+    properties:
+      accepted:
+        type: integer
+    type: object
+  TaskWithOptions:
+    properties:
+      actions:
+        description: Actions are the reads and writes the task may use on served sources.
+        items:
+          $ref: '#/definitions/TaskActionBinding'
+        type: array
+      actions_paused:
+        description: ActionsPaused stops the task observing and proposing, set by
+          a person or by the circuit breaker, whose reason says why.
+        type: boolean
+      actions_paused_at:
+        type: string
+      actions_paused_by:
+        type: string
+      actions_paused_reason:
+        type: string
+      asset_id:
+        description: AssetID is the Agent asset that stands for the task in the catalog
+          (see Mirror). Empty until it has been made.
+        type: string
+      can:
+        $ref: '#/definitions/TaskOptions'
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      disabled_reason:
+        type: string
+      enabled:
+        type: boolean
+      held_events:
+        description: HeldEvents is how many events arrived in a flood and are held
+          for a person to run or discard.
+        type: integer
+      id:
+        type: string
+      last_run:
+        $ref: '#/definitions/TaskRun'
+      latest_result:
+        allOf:
+        - $ref: '#/definitions/TaskRun'
+        description: LatestResult is the most recent run that handed in a result,
+          with the result, for callers who may read results.
+      limits:
+        $ref: '#/definitions/TaskLimits'
+      model:
+        description: Model is the name of the connection a run would use now, to show
+          people. It is looked up on read and never saved, and is empty when there
+          is none.
+        type: string
+      model_connection_id:
+        description: ModelConnectionID is the model connection the task's owner chose.
+          Empty follows the instance's default for tasks.
+        type: string
+      name:
+        type: string
+      needs_switching_on:
+        description: NeedsSwitchingOn is every tool and event the task uses that is
+          switched off for its pipeline, worked out each time the task is read. A
+          task saved while there are any is paused, and can be resumed once there
+          are none.
+        items:
+          $ref: '#/definitions/TaskSwitchOn'
+        type: array
+      next_run_at:
+        type: string
+      owner:
+        allOf:
+        - $ref: '#/definitions/TaskOwner'
+        description: Owner is the person or service account that last saved the task,
+          who may change it and read its results. A person also hears about it. Absent
+          when their account was removed.
+      prompt:
+        type: string
+      reach:
+        allOf:
+        - $ref: '#/definitions/TaskReach'
+        description: Reach summarises Actions for lists.
+      reports_to:
+        allOf:
+        - $ref: '#/definitions/TaskReportsTo'
+        description: ReportsTo is the person or team told when a run finishes. Absent
+          means its owner, whoever that is after the next save, and so does one whose
+          account or team was removed.
+      run_as:
+        $ref: '#/definitions/TaskRunAs'
+      sources:
+        items:
+          type: string
+        type: array
+      systems:
+        description: 'Systems are the plugins of the pipelines and query sources the
+          task touches, for its logo: those its definition names and, for callers
+          who may read task results, those its recent runs queried. Only on lists
+          and getTask.'
+        items:
+          $ref: '#/definitions/TaskSystem'
+        type: array
+      takeover:
+        allOf:
+        - $ref: '#/definitions/TaskTakeover'
+        description: Takeover is there when saving the agent would take it over from
+          someone else, and says who would own it and who it would run as. Tell the
+          person before they save.
+      trigger:
+        $ref: '#/definitions/TaskTrigger'
+      updated_at:
+        type: string
+      updated_by:
+        type: string
     type: object
   Team:
     properties:
@@ -6954,6 +8393,149 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  actions.Proposal:
+    properties:
+      action:
+        type: string
+      approval_expires_at:
+        type: string
+      approval_reason:
+        description: ApprovalReason says why a change that could have run without
+          approval waited for one.
+        type: string
+      approval_rule:
+        description: ApprovalRule is none, approvers, two_people or sole_admin, or
+          earlier for a change that ran before these rules.
+        type: string
+      approvals:
+        items:
+          $ref: '#/definitions/actions.Approval'
+        type: array
+      approvals_required:
+        description: ApprovalsRequired is how many different people must approve under
+          ApprovalRule.
+        type: integer
+      approver_record:
+        allOf:
+        - $ref: '#/definitions/actions.ApproverRecord'
+        description: 'ApproverRecord is set for a destructive change: as things are
+          now while it waits, and as they were at the last approval once it does not.'
+      approvers:
+        description: Approvers are the people and teams named to approve or, while
+          it waits, those of them who still count. Empty means the pipeline's owner
+          and the admins.
+        items:
+          $ref: '#/definitions/actions.ApproverRef'
+        type: array
+      can_approve:
+        description: CanApprove says whether whoever is looking may approve it now.
+        type: boolean
+      confirm_name:
+        description: ConfirmName is what a sole admin must type to approve it, set
+          only while that is what it waits for. It comes from the plugin's plan, never
+          from what a model said.
+        type: string
+      decided_at:
+        type: string
+      decided_by:
+        type: string
+      error:
+        type: string
+      error_code:
+        type: string
+      evidence:
+        items:
+          type: object
+        type: array
+      execute_receipt:
+        type: object
+      executed_at:
+        type: string
+      expires_at:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      manifest_digest:
+        type: string
+      needs_recent_sign_in:
+        description: NeedsRecentSignIn says approving it, or undoing it, needs a sign-in
+          within the last hour.
+        type: boolean
+      origin:
+        description: 'Origin is what asked: chat_turn:<id>, mcp_call:<id> or task_run:<id>.'
+        type: string
+      outcome_unknown:
+        description: 'OutcomeUnknown is set when it may have run and nobody can say:
+          look at the target.'
+        type: boolean
+      params:
+        type: object
+      pipeline_id:
+        description: PipelineID is the pipeline, Source its name when the change was
+          planned and Action the tool.
+        type: string
+      plan:
+        $ref: '#/definitions/actions.Plan'
+      plan_receipt:
+        type: object
+      proposed_at:
+        type: string
+      reason:
+        allOf:
+        - $ref: '#/definitions/actions.Reason'
+        description: 'Reason is marked with who wrote it: a model''s words are shown
+          as such and decide nothing.'
+      result:
+        $ref: '#/definitions/actions.Result'
+      reversibility:
+        type: string
+      risk:
+        type: integer
+      run_as:
+        $ref: '#/definitions/actions.RunAs'
+      run_id:
+        type: string
+      source:
+        type: string
+      status:
+        type: string
+      summary:
+        type: string
+      target:
+        type: string
+      target_kind:
+        type: string
+      task_id:
+        description: TaskID and RunID are links only. Both are empty once the task
+          or the run is gone, and TaskName is what the task was called when it asked.
+        type: string
+      task_name:
+        type: string
+      tool_title:
+        description: ToolTitle is what the plugin called the tool when it was asked
+          for, empty for a change from before titles were kept.
+        type: string
+      trigger_target:
+        type: object
+      undo_of:
+        type: string
+      undo_waiting:
+        description: UndoWaiting is the change that would undo this one, while it
+          waits or runs.
+        type: string
+      undoable:
+        description: Undoable says whether there is something to undo and no undo
+          of it already. Can says whether whoever is looking may.
+        type: boolean
+      undone_by:
+        type: string
+      version:
+        description: Version names the plan someone is looking at. Approve takes it
+          back, so nobody approves a plan they have not seen.
+        type: string
     type: object
   actions.Reason:
     properties:
@@ -12409,6 +13991,70 @@ paths:
       summary: Suggest assets for a term
       tags:
       - glossary
+  /api/v1/hooks/tasks/{endpoint}:
+    post:
+      consumes:
+      - application/json
+      description: 'Where an alerting system, or anything that can sign a request,
+        sends what starts agents. There is no sign-in: the URL and the secret are
+        checked in the way the alert source was set up for. alertmanager sends Authorization:
+        Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana
+        and generic sign the request instead, grafana in X-Grafana-Alerting-Signature
+        and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256
+        of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature
+        counts for five minutes, and for a generic source once. A generic request
+        with the same Idempotency-Key as an earlier one, or with the same body when
+        it has none, is the same event again. A URL that does not exist and a secret
+        that is wrong get the same answer. A request is at most 256 KiB, and each
+        URL takes about one a second. 202 means what it says was recorded, and 503
+        that nothing was: send the same request again.'
+      operationId: sendToTaskAlertSource
+      parameters:
+      - description: The last part of the URL
+        in: path
+        name: endpoint
+        required: true
+        type: string
+      - description: What the sender has to say
+        in: body
+        name: body
+        required: true
+        schema:
+          type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/TaskWebhookAccepted'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      summary: Send to an alert source
+      tags:
+      - tasks
   /api/v1/host-identities:
     get:
       description: 'Which identities a source can sign in with instead of a secret
@@ -18353,6 +19999,1489 @@ paths:
       summary: Update an SSO team mapping
       tags:
       - sso
+  /api/v1/task-actions/sources/{source}:
+    get:
+      description: The tools and events of one pipeline, by name, for choosing what
+        an agent may use. allowed is false where the runner's policy leaves one out.
+        One with switched_on false can be chosen, and the agent waits until someone
+        switches it on. A pipeline nothing can run tools for is answered like one
+        that does not exist.
+      operationId: getTaskSourceActions
+      parameters:
+      - description: Pipeline name
+        in: path
+        name: source
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskSourceActions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the tools an agent can use on a pipeline
+      tags:
+      - tasks
+  /api/v1/task-alert-sources:
+    get:
+      description: List the alerting systems and other senders that may start agents,
+        each with the URL it sends to and how it proves who it is. Administrators
+        only.
+      operationId: listTaskAlertSources
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskAlertSourceList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List alert sources
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      description: 'Make a URL and a secret for something that starts agents: alertmanager,
+        grafana, datadog, or generic for anything that can sign a request. The secret
+        is in this answer and never shown again. Administrators only. Grafana and
+        generic need an encryption key on the server, and are refused with needs_encryption_key
+        without one.'
+      operationId: createTaskAlertSource
+      parameters:
+      - description: Its name and what it is
+        in: body
+        name: source
+        required: true
+        schema:
+          $ref: '#/definitions/TaskAlertSourceInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/TaskAlertSourceSecret'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set up an alert source
+      tags:
+      - tasks
+  /api/v1/task-alert-sources/{id}:
+    delete:
+      description: Remove an alert source. Its URL stops working, and agents that
+        listen to it hear nothing more from it. Administrators only.
+      operationId: deleteTaskAlertSource
+      parameters:
+      - description: Alert source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete an alert source
+      tags:
+      - tasks
+  /api/v1/task-alert-sources/{id}/rotate:
+    post:
+      description: Give an alert source a new URL and secret. The old ones stop working
+        at once. The secret is in this answer and never shown again. Administrators
+        only.
+      operationId: rotateTaskAlertSource
+      parameters:
+      - description: Alert source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskAlertSourceSecret'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Replace an alert source's URL and secret
+      tags:
+      - tasks
+  /api/v1/task-drafts/{id}:
+    get:
+      description: Get a draft the person asking had made and has not saved or taken
+        yet. Someone else's is answered as one that does not exist, and so is one
+        that lapsed.
+      operationId: getTaskDraft
+      parameters:
+      - description: Draft ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskDraft'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a draft
+      tags:
+      - tasks
+  /api/v1/task-drafts/{id}/take:
+    post:
+      description: 'Get a draft and remove it, so that however often it is accepted
+        it is used once. It saves no agent: create one with it. Creating an agent
+        with a draft_id removes that draft too, so a form that shows a draft for editing
+        has no need of this.'
+      operationId: takeTaskDraft
+      parameters:
+      - description: Draft ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskDraft'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Take a draft
+      tags:
+      - tasks
+  /api/v1/task-event-sources:
+    get:
+      description: 'Everything that can start an agent, for choosing one: the catalog,
+        pipelines, each plugin with its pipelines and what they report, and each alerting
+        system or webhook. Pipelines are named only for those who may see them. An
+        event with switched_on false can be chosen, and the agent waits until someone
+        switches it on.'
+      operationId: listTaskEventSources
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskEventSources'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List where events come from
+      tags:
+      - tasks
+  /api/v1/task-proposals:
+    get:
+      description: List the changes one agent asked for, newest first. Those who may
+        read what the agent found see them all, and anyone else those they asked for
+        or may approve. Read one and decide it at /api/v1/actions.
+      operationId: listTaskProposals
+      parameters:
+      - description: Agent ID
+        in: query
+        name: task_id
+        required: true
+        type: string
+      - description: 'Only these statuses, separated by commas: pending, approving,
+          executing, succeeded, failed, stale, rejected, expired, refused or undone'
+        in: query
+        name: status
+        type: string
+      - description: Only changes with this in their summary or target
+        in: query
+        name: search
+        type: string
+      - description: Add how many match the other filters, by status
+        in: query
+        name: counts
+        type: boolean
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskProposalList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the changes an agent asked for
+      tags:
+      - tasks
+  /api/v1/task-runs:
+    get:
+      description: List the finished runs of every agent, latest first, without those
+        that were stopped. Each has the start of its result for those who may read
+        it.
+      operationId: listTaskResults
+      parameters:
+      - description: Only runs of agents the person asking owns or last saved, and
+          of those that run as them
+        in: query
+        name: mine
+        type: boolean
+      - description: Only the latest finished run of each agent, where it failed
+        in: query
+        name: attention
+        type: boolean
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskRunList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List what agents found
+      tags:
+      - tasks
+  /api/v1/task-runs/{id}:
+    get:
+      description: Get a run of an agent. Its result, the record of what it did and
+        what started it are included only for those who may read them, which can.read_result
+        says.
+      operationId: getTaskRun
+      parameters:
+      - description: Run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskRunWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a run
+      tags:
+      - tasks
+  /api/v1/task-runs/{id}/cancel:
+    post:
+      description: Drop a run that has not started, or ask one under way to stop.
+        Only the agent's owner and administrators can.
+      operationId: cancelTaskRun
+      parameters:
+      - description: Run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskRunWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Stop a run
+      tags:
+      - tasks
+  /api/v1/tasks:
+    get:
+      description: 'List every agent Marmot runs. Everyone who may see agents sees
+        them all, with what each does and how its last run went. What a run found
+        is included only for those who may read it: latest_result is then the last
+        run that found something, with the start of its result.'
+      operationId: listTasks
+      parameters:
+      - description: Only agents with this in their name or description
+        in: query
+        name: search
+        type: string
+      - description: Only agents the person asking owns or last saved, and those that
+          run as them
+        in: query
+        name: mine
+        type: boolean
+      - description: once, schedule, event or manual
+        in: query
+        name: trigger
+        type: string
+      - description: true for agents that run on their own, false for those that run
+          once or when asked
+        in: query
+        name: repeating
+        type: boolean
+      - description: active, paused, running (a run waiting or under way) or attention
+          (the last run failed, or Marmot paused it)
+        in: query
+        name: state
+        type: string
+      - default: name
+        description: name, recent (latest run first) or attention (what needs someone
+          first)
+        in: query
+        name: sort
+        type: string
+      - default: 50
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List agents
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      description: 'Save a new agent. It belongs to whoever saves it and runs as them,
+        or as the service account they name: an administrator may name any and anyone
+        else one they created. Without a name it is named after its instructions.
+        One that uses a tool or an event that is switched off is saved paused, and
+        needs_switching_on lists what to switch on. The assistant cannot save an agent:
+        it drafts one, and a person saves it.'
+      operationId: createTask
+      parameters:
+      - description: The agent
+        in: body
+        name: task
+        required: true
+        schema:
+          $ref: '#/definitions/TaskInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create an agent
+      tags:
+      - tasks
+  /api/v1/tasks/{id}:
+    delete:
+      description: Delete an agent, its runs and the asset that stands for it in the
+        catalog. The changes it asked for stay on record. Only its owner and administrators
+        can.
+      operationId: deleteTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete an agent
+      tags:
+      - tasks
+    get:
+      description: Get an agent with its last run and what the person asking may do
+        about it now. latest_result, the last run that found something with its whole
+        result, is included only for those who may read it. takeover is there when
+        saving it would take it over from someone else.
+      operationId: getTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get an agent
+      tags:
+      - tasks
+    put:
+      consumes:
+      - application/json
+      description: 'Replace everything about an agent. Only its owner and administrators
+        can. It then belongs to whoever saved it and runs as them or as the service
+        account they name, so an administrator who saves someone else''s agent takes
+        it over: takeover in the agent says so beforehand. Leaving out enabled keeps
+        it on or paused as it was. What else is left out is removed.'
+      operationId: updateTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The agent
+        in: body
+        name: task
+        required: true
+        schema:
+          $ref: '#/definitions/TaskInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Save an agent
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/actions/pause:
+    post:
+      consumes:
+      - application/json
+      description: Stop an agent from using its tools. It still runs and answers,
+        and the changes it already asked for cannot be approved until its actions
+        are resumed. Only its owner and administrators can.
+      operationId: pauseTaskActions
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Why
+        in: body
+        name: reason
+        schema:
+          $ref: '#/definitions/TaskReasonRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Pause an agent's actions
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/actions/resume:
+    post:
+      description: Let an agent use its tools again, also after Marmot paused them
+        because a change did not help. Only its owner and administrators can.
+      operationId: resumeTaskActions
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Resume an agent's actions
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/held-events/discard:
+    post:
+      description: Drop the events that were held because too many arrived at once,
+        without running the agent on them. Only its owner and administrators can.
+      operationId: discardTaskHeldEvents
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Discard an agent's held events
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/held-events/run:
+    post:
+      description: Run an agent once on every event that was held because too many
+        arrived at once. Who can is the same as for running it now.
+      operationId: runTaskHeldEvents
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/TaskRunWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Run an agent on its held events
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/pause:
+    post:
+      description: Stop an agent from running and drop its runs that have not started.
+        Only its owner and administrators can.
+      operationId: pauseTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Pause an agent
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/rename:
+    post:
+      consumes:
+      - application/json
+      description: Change an agent's name and nothing else. Unlike saving it, this
+        changes neither whose it is nor who it runs as. Only its owner and administrators
+        can.
+      operationId: renameTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The new name
+        in: body
+        name: name
+        required: true
+        schema:
+          $ref: '#/definitions/RenameTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Rename an agent
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/resume:
+    post:
+      description: Let a paused agent run again. Only its owner and administrators
+        can, and only when it runs as them or as a service account they may use. An
+        agent that uses a tool or an event that is still switched off is refused with
+        needs_switching_on.
+      operationId: resumeTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Resume an agent
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/runs:
+    get:
+      description: List an agent's runs, newest first. Each has the start of its result
+        for those who may read it.
+      operationId: listTaskRuns
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: problems (failed or partly done) or changes (asked for a change)
+        in: query
+        name: kind
+        type: string
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskRunList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List an agent's runs
+      tags:
+      - tasks
+    post:
+      description: Queue a run, or return the one already asked for that has not started.
+        Only its owner and administrators can, and only when it runs as them or as
+        a service account they may use, since a run reads with that access.
+      operationId: runTask
+      parameters:
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/TaskRunWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Run an agent now
+      tags:
+      - tasks
+  /api/v1/tasks/capabilities:
+    get:
+      description: 'Whether agents can run and, when they cannot, why: no_model, no_default,
+        model_unavailable or disabled. Also the events that can start one, the limits
+        one may set, and what the person asking may do.'
+      operationId: getTaskCapabilities
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskCapabilitiesWithOptions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What agents can do on this instance
+      tags:
+      - tasks
+  /api/v1/tasks/draft:
+    post:
+      consumes:
+      - application/json
+      description: 'Have the model for chat propose a whole agent from the person''s
+        own words: its instructions, when it runs, the tools it would use with a reason
+        for each, and what it took for granted. What the person could not give an
+        agent is left out and listed in dropped. Nothing is saved but the draft, which
+        only they can read and which lapses after a day. Create the agent with it,
+        edited or not, sending its id as draft_id. Refused with no_model when no model
+        is connected, no_default when none is chosen for chat, and secret_refused
+        when the description looks like it holds a credential. It can take up to two
+        minutes.'
+      operationId: draftTask
+      parameters:
+      - description: What the agent should do
+        in: body
+        name: draft
+        required: true
+        schema:
+          $ref: '#/definitions/TaskDraftInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskDraft'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/TaskRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/CodedError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Draft an agent from a description
+      tags:
+      - tasks
+  /api/v1/tasks/overview:
+    get:
+      description: The changes agents asked for that wait for the person asking, their
+        own agents' runs in progress, those that run next, and how much of the instance's
+        limits is used. Approve or reject a change at /api/v1/actions.
+      operationId: getTaskOverview
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TaskOverview'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What is happening with your agents
+      tags:
+      - tasks
   /api/v1/teams:
     get:
       consumes:

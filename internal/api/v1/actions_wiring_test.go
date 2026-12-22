@@ -38,7 +38,7 @@ func wired(t *testing.T, db *pgxpool.Pool, runnerEnabled bool) (*actionsSetup, *
 	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
 	users := user.NewService(user.NewPostgresRepository(db))
 	runner := newLocalRunner(cfg, db, schedules, nil, pluginserve.Principals{Users: users}).runner
-	s := newActions(db, runner, runnerEnabled, nil, auth.NewService(auth.NewPostgresRepository(db), users), noNotices{})
+	s := newActions(db, runner, runnerEnabled, nil, auth.NewService(auth.NewPostgresRepository(db), users), actions.NewAnnouncer(noNotices{}))
 	t.Cleanup(func() {
 		s.stop()
 		runner.Stop()

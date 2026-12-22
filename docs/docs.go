@@ -6654,6 +6654,84 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/hooks/tasks/{endpoint}": {
+            "post": {
+                "description": "Where an alerting system, or anything that can sign a request, sends what starts agents. There is no sign-in: the URL and the secret are checked in the way the alert source was set up for. alertmanager sends Authorization: Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana and generic sign the request instead, grafana in X-Grafana-Alerting-Signature and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256 of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature counts for five minutes, and for a generic source once. A generic request with the same Idempotency-Key as an earlier one, or with the same body when it has none, is the same event again. A URL that does not exist and a secret that is wrong get the same answer. A request is at most 256 KiB, and each URL takes about one a second. 202 means what it says was recorded, and 503 that nothing was: send the same request again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Send to an alert source",
+                "operationId": "sendToTaskAlertSource",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The last part of the URL",
+                        "name": "endpoint",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What the sender has to say",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWebhookAccepted"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/host-identities": {
             "get": {
                 "description": "Which identities a source can sign in with instead of a secret on this server: Marmot's own identity, with its issuer and key set URL, wherever the server has an issuer, and the service account of the Kubernetes cluster Marmot runs in. Never returns a token.",
@@ -15829,6 +15907,2211 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/task-actions/sources/{source}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The tools and events of one pipeline, by name, for choosing what an agent may use. allowed is false where the runner's policy leaves one out. One with switched_on false can be chosen, and the agent waits until someone switches it on. A pipeline nothing can run tools for is answered like one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List the tools an agent can use on a pipeline",
+                "operationId": "getTaskSourceActions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pipeline name",
+                        "name": "source",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskSourceActions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-alert-sources": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the alerting systems and other senders that may start agents, each with the URL it sends to and how it proves who it is. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List alert sources",
+                "operationId": "listTaskAlertSources",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskAlertSourceList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Make a URL and a secret for something that starts agents: alertmanager, grafana, datadog, or generic for anything that can sign a request. The secret is in this answer and never shown again. Administrators only. Grafana and generic need an encryption key on the server, and are refused with needs_encryption_key without one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Set up an alert source",
+                "operationId": "createTaskAlertSource",
+                "parameters": [
+                    {
+                        "description": "Its name and what it is",
+                        "name": "source",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TaskAlertSourceInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/TaskAlertSourceSecret"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-alert-sources/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Remove an alert source. Its URL stops working, and agents that listen to it hear nothing more from it. Administrators only.",
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Delete an alert source",
+                "operationId": "deleteTaskAlertSource",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Alert source ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-alert-sources/{id}/rotate": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Give an alert source a new URL and secret. The old ones stop working at once. The secret is in this answer and never shown again. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Replace an alert source's URL and secret",
+                "operationId": "rotateTaskAlertSource",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Alert source ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskAlertSourceSecret"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-drafts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get a draft the person asking had made and has not saved or taken yet. Someone else's is answered as one that does not exist, and so is one that lapsed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Get a draft",
+                "operationId": "getTaskDraft",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Draft ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskDraft"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-drafts/{id}/take": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get a draft and remove it, so that however often it is accepted it is used once. It saves no agent: create one with it. Creating an agent with a draft_id removes that draft too, so a form that shows a draft for editing has no need of this.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Take a draft",
+                "operationId": "takeTaskDraft",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Draft ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskDraft"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-event-sources": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everything that can start an agent, for choosing one: the catalog, pipelines, each plugin with its pipelines and what they report, and each alerting system or webhook. Pipelines are named only for those who may see them. An event with switched_on false can be chosen, and the agent waits until someone switches it on.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List where events come from",
+                "operationId": "listTaskEventSources",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskEventSources"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-proposals": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the changes one agent asked for, newest first. Those who may read what the agent found see them all, and anyone else those they asked for or may approve. Read one and decide it at /api/v1/actions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List the changes an agent asked for",
+                "operationId": "listTaskProposals",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "task_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only changes with this in their summary or target",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Add how many match the other filters, by status",
+                        "name": "counts",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskProposalList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-runs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the finished runs of every agent, latest first, without those that were stopped. Each has the start of its result for those who may read it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List what agents found",
+                "operationId": "listTaskResults",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Only runs of agents the person asking owns or last saved, and of those that run as them",
+                        "name": "mine",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only the latest finished run of each agent, where it failed",
+                        "name": "attention",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-runs/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get a run of an agent. Its result, the record of what it did and what started it are included only for those who may read them, which can.read_result says.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Get a run",
+                "operationId": "getTaskRun",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/task-runs/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Drop a run that has not started, or ask one under way to stop. Only the agent's owner and administrators can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Stop a run",
+                "operationId": "cancelTaskRun",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List every agent Marmot runs. Everyone who may see agents sees them all, with what each does and how its last run went. What a run found is included only for those who may read it: latest_result is then the last run that found something, with the start of its result.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List agents",
+                "operationId": "listTasks",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only agents with this in their name or description",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only agents the person asking owns or last saved, and those that run as them",
+                        "name": "mine",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "once, schedule, event or manual",
+                        "name": "trigger",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for agents that run on their own, false for those that run once or when asked",
+                        "name": "repeating",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "default": "name",
+                        "description": "name, recent (latest run first) or attention (what needs someone first)",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Save a new agent. It belongs to whoever saves it and runs as them, or as the service account they name: an administrator may name any and anyone else one they created. Without a name it is named after its instructions. One that uses a tool or an event that is switched off is saved paused, and needs_switching_on lists what to switch on. The assistant cannot save an agent: it drafts one, and a person saves it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Create an agent",
+                "operationId": "createTask",
+                "parameters": [
+                    {
+                        "description": "The agent",
+                        "name": "task",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TaskInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/capabilities": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether agents can run and, when they cannot, why: no_model, no_default, model_unavailable or disabled. Also the events that can start one, the limits one may set, and what the person asking may do.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "What agents can do on this instance",
+                "operationId": "getTaskCapabilities",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskCapabilitiesWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/draft": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It can take up to two minutes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Draft an agent from a description",
+                "operationId": "draftTask",
+                "parameters": [
+                    {
+                        "description": "What the agent should do",
+                        "name": "draft",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TaskDraftInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskDraft"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/overview": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The changes agents asked for that wait for the person asking, their own agents' runs in progress, those that run next, and how much of the instance's limits is used. Approve or reject a change at /api/v1/actions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "What is happening with your agents",
+                "operationId": "getTaskOverview",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskOverview"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get an agent with its last run and what the person asking may do about it now. latest_result, the last run that found something with its whole result, is included only for those who may read it. takeover is there when saving it would take it over from someone else.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Get an agent",
+                "operationId": "getTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replace everything about an agent. Only its owner and administrators can. It then belongs to whoever saved it and runs as them or as the service account they name, so an administrator who saves someone else's agent takes it over: takeover in the agent says so beforehand. Leaving out enabled keeps it on or paused as it was. What else is left out is removed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Save an agent",
+                "operationId": "updateTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The agent",
+                        "name": "task",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TaskInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Delete an agent, its runs and the asset that stands for it in the catalog. The changes it asked for stay on record. Only its owner and administrators can.",
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Delete an agent",
+                "operationId": "deleteTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/actions/pause": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stop an agent from using its tools. It still runs and answers, and the changes it already asked for cannot be approved until its actions are resumed. Only its owner and administrators can.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Pause an agent's actions",
+                "operationId": "pauseTaskActions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "reason",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/TaskReasonRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/actions/resume": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Let an agent use its tools again, also after Marmot paused them because a change did not help. Only its owner and administrators can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Resume an agent's actions",
+                "operationId": "resumeTaskActions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/held-events/discard": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Drop the events that were held because too many arrived at once, without running the agent on them. Only its owner and administrators can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Discard an agent's held events",
+                "operationId": "discardTaskHeldEvents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/held-events/run": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Run an agent once on every event that was held because too many arrived at once. Who can is the same as for running it now.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Run an agent on its held events",
+                "operationId": "runTaskHeldEvents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/pause": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stop an agent from running and drop its runs that have not started. Only its owner and administrators can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Pause an agent",
+                "operationId": "pauseTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/rename": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Change an agent's name and nothing else. Unlike saving it, this changes neither whose it is nor who it runs as. Only its owner and administrators can.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Rename an agent",
+                "operationId": "renameTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new name",
+                        "name": "name",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RenameTaskRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/resume": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Let a paused agent run again. Only its owner and administrators can, and only when it runs as them or as a service account they may use. An agent that uses a tool or an event that is still switched off is refused with needs_switching_on.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Resume an agent",
+                "operationId": "resumeTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{id}/runs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List an agent's runs, newest first. Each has the start of its result for those who may read it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "List an agent's runs",
+                "operationId": "listTaskRuns",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "problems (failed or partly done) or changes (asked for a change)",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "summary": "Run an agent now",
+                "operationId": "runTask",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Agent ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/TaskRunWithOptions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/teams": {
             "get": {
                 "security": [
@@ -20109,6 +22392,10 @@ const docTemplate = `{
                     "$ref": "#/definitions/AssistantPageContext"
                 },
                 "text": {
+                    "type": "string"
+                },
+                "time_zone": {
+                    "description": "TimeZone is the browser's IANA time zone, such as Europe/London, which a time of day in the message is read in. Left out or unknown, times are UTC.",
                     "type": "string"
                 }
             }
@@ -26022,6 +28309,14 @@ const docTemplate = `{
                 }
             }
         },
+        "RenameTaskRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "ReorderDataProductRulesRequest": {
             "type": "object",
             "required": [
@@ -27316,6 +29611,1951 @@ const docTemplate = `{
             ],
             "properties": {
                 "tag": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskActionBinding": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "any_target": {
+                    "description": "AnyTarget lets a run started by an alert act on any object within the binding's narrowed scope, not only the one the alert is about.",
+                    "type": "boolean"
+                },
+                "approvals": {
+                    "description": "Approvals is how many distinct people must approve a write: at least what the runner's policy requires, and at least 2 for risk 3. Zero means the write runs without approval, which only a low risk write that can be undone may do, and only where the policy allows it; zero on any other write is lifted to its minimum. Always 0 for a read.",
+                    "type": "integer"
+                },
+                "approvers": {
+                    "description": "Approvers names who may approve the write: people and teams, any member of a team counting. Empty leaves it to the people who approve that source's changes by default, and a write that runs without approval still waits on someone when its run read sensitive data. Always empty for a read.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskApprover"
+                    }
+                },
+                "manifest_digest": {
+                    "type": "string"
+                },
+                "params": {
+                    "description": "Params narrows the manifest's parameters: allowed values, bounds. Never wider than the manifest; checked when the task is saved.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/TaskActionParamNarrowing"
+                    }
+                },
+                "provider": {
+                    "description": "Provider is the plugin behind the source, for its logo, when known. Read only.",
+                    "type": "string"
+                },
+                "reversibility": {
+                    "type": "string"
+                },
+                "risk": {
+                    "description": "Risk, Reversibility, Title and ManifestDigest are the manifest's when the task was saved. Read only.",
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskActionParamNarrowing": {
+            "type": "object",
+            "properties": {
+                "max": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "integer"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TaskActionSpec": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is false when the runner's policy leaves the tool out, so no task may name it.",
+                    "type": "boolean"
+                },
+                "approvals": {
+                    "description": "Approvals is the fewest approvals a task may ask for, none for a tool that only reads and for a change that may run without one.",
+                    "type": "integer"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "inverse": {
+                    "description": "Inverse names the tool that undoes this one, and is set exactly\nwhen Reversibility is ReversibilityReversible.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the tool's identifier, snake_case, such as \"scale\".",
+                    "type": "string"
+                },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.ToolParam"
+                    }
+                },
+                "reversibility": {
+                    "$ref": "#/definitions/pluginsdk.Reversibility"
+                },
+                "risk": {
+                    "$ref": "#/definitions/pluginsdk.RiskTier"
+                },
+                "switched_on": {
+                    "description": "SwitchedOn is false while the tool is switched off for the pipeline. A task may still name it, and waits until someone switches it on.",
+                    "type": "boolean"
+                },
+                "targets": {
+                    "description": "Targets lists every kind of object the tool can change.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is bumped whenever the tool's meaning changes, so a policy\nwritten against one version does not silently cover the next.",
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskAlertLabelMatcher": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "op": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskAlertSource": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "description": "Auth is how the secret is sent, for the provider.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "rotated_at": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is where the alerting system sends to. Its last part is unguessable and, with the secret, authenticates the sender. Only returned to administrators.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskAlertSourceInput": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskAlertSourceList": {
+            "type": "object",
+            "properties": {
+                "alert_sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskAlertSource"
+                    }
+                }
+            }
+        },
+        "TaskAlertSourceSecret": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "description": "Auth is how the secret is sent, for the provider.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "rotated_at": {
+                    "type": "string"
+                },
+                "secret": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is where the alerting system sends to. Its last part is unguessable and, with the secret, authenticates the sender. Only returned to administrators.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskApprover": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the person's or team's name now. Read only.",
+                    "type": "string"
+                },
+                "profile_picture": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "team"
+                    ]
+                },
+                "username": {
+                    "description": "Username and ProfilePicture are a person's, for showing them. Read only.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskCapabilitiesWithOptions": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "description": "Actions is true when tasks can act here: plugin serving is on and the configuration does not switch actions off.",
+                    "type": "boolean"
+                },
+                "alert_providers": {
+                    "description": "AlertProviders lists the alerting systems an alert source can be.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "can": {
+                    "$ref": "#/definitions/TaskCapabilityOptions"
+                },
+                "ceilings": {
+                    "$ref": "#/definitions/TaskLimits"
+                },
+                "defaults": {
+                    "$ref": "#/definitions/TaskLimits"
+                },
+                "enabled": {
+                    "description": "Enabled is true when a task could run now. Reason says why when it is false.",
+                    "type": "boolean"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "model": {
+                    "description": "Model is the name of the default model connection for tasks.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "no_model",
+                        "no_default",
+                        "model_unavailable",
+                        "disabled"
+                    ]
+                }
+            }
+        },
+        "TaskCapabilityOptions": {
+            "type": "object",
+            "properties": {
+                "create": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "draft": {
+                    "description": "Draft is drafting one from a sentence, which takes a model for chat.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "manage_alert_sources": {
+                    "description": "ManageAlertSources is setting up what may send to a webhook.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                }
+            }
+        },
+        "TaskDraft": {
+            "type": "object",
+            "properties": {
+                "assumptions": {
+                    "description": "Assumptions are what the model took for granted, and Questions what only the person can answer and the task cannot work without.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "dropped": {
+                    "description": "Dropped says what the model proposed that the person may not grant here and why, and what is still worth checking in the draft, so nothing is left out silently.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID names the draft in the action log; send it as draft_id when creating the task.",
+                    "type": "string"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "model_connection_id": {
+                    "description": "ModelConnectionID is the model connection the task would run on; empty is the instance's default for tasks. ModelWarning says why that model may not do, such as a context window too small for the task's tools.",
+                    "type": "string"
+                },
+                "model_warning": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "needs_switching_on": {
+                    "description": "NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskSwitchOn"
+                    }
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskDraftQuestion"
+                    }
+                },
+                "reads": {
+                    "description": "Reads and Writes are the tools it would be bound to, each with the model's reason. Writes are only ever proposed and need approval.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskDraftAction"
+                    }
+                },
+                "reports_to": {
+                    "description": "ReportsTo is the team the person said the results are for. Absent is the person themselves.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskReportsTo"
+                        }
+                    ]
+                },
+                "runs_on": {
+                    "description": "RunsOn is that connection as it is now, and absent when there is none to run on. Model is the one that wrote the draft.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskDraftModel"
+                        }
+                    ]
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "summary": {
+                    "description": "Summary is the whole task in one plain sentence, and Steps what it does in a few plain steps, for the person to grasp it at a glance. Neither is saved; Prompt is what the agent follows.",
+                    "type": "string"
+                },
+                "trigger": {
+                    "description": "Trigger is when it runs, with any schedule in UTC.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskTrigger"
+                        }
+                    ]
+                },
+                "when": {
+                    "description": "When says when it runs in the person's words and time zone, as the model put it; Trigger is what is saved.",
+                    "type": "string"
+                },
+                "writes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskDraftAction"
+                    }
+                }
+            }
+        },
+        "TaskDraftAction": {
+            "type": "object",
+            "properties": {
+                "binding": {
+                    "$ref": "#/definitions/TaskActionBinding"
+                },
+                "delivers_results": {
+                    "description": "DeliversResults marks a write that sends the result somewhere, such as a report posted to a channel.",
+                    "type": "boolean"
+                },
+                "plugin": {
+                    "description": "Plugin is the source's plugin, for showing its logo.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskDraftCurrent": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskActionBinding"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "$ref": "#/definitions/TaskTrigger"
+                }
+            }
+        },
+        "TaskDraftInput": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "description": "Current is the task as it stands when the person changes its words and asks again: the draft starts from it and changes only what the words now say differently. It grants nothing, as what comes back is checked as any draft is.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskDraftCurrent"
+                        }
+                    ]
+                },
+                "description": {
+                    "type": "string"
+                },
+                "guidance": {
+                    "description": "Guidance is what the person adds when asking for another draft.",
+                    "type": "string"
+                },
+                "time_zone": {
+                    "description": "TimeZone is the person's IANA time zone, which times in the description are read in. Empty or unknown means UTC.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskDraftModel": {
+            "type": "object",
+            "properties": {
+                "default": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskDraftQuestion": {
+            "type": "object",
+            "properties": {
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "question": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskEventCondition": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is false when every runner's policy leaves it out.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskEventFilter": {
+            "type": "object",
+            "properties": {
+                "asset_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pipelines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TaskEventFilters": {
+            "type": "object",
+            "properties": {
+                "asset_types": {
+                    "description": "AssetTypes and Providers narrow catalogue events.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "matchers": {
+                    "description": "Matchers narrow an alert by label; every one must match.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskAlertLabelMatcher"
+                    }
+                },
+                "name_prefix": {
+                    "type": "string"
+                },
+                "namespaces": {
+                    "description": "Namespaces, Kinds and NamePrefix narrow a plugin's or an alert's target.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pipelines": {
+                    "description": "Pipelines and Result narrow pipeline events: empty Result is any.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "result": {
+                    "type": "string"
+                },
+                "severities": {
+                    "description": "Severities keeps alerts whose severity label is one of these.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TaskEventSource": {
+            "type": "object",
+            "properties": {
+                "connect": {
+                    "description": "Connect is the plugin whose source, once connected with its alert tools on, makes an alerting system ready with nothing else set up. Empty for a system only an alert source can send.",
+                    "type": "string"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskEventSpec"
+                    }
+                },
+                "instances": {
+                    "description": "Instances are the plugin's runner sources, or the alerting system's connected sources Marmot reads its alerts from and its alert sources. An alerting system with none is not set up yet.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskEventSourceInstance"
+                    }
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "pipelines": {
+                    "description": "Pipelines are the pipeline names a pipelines trigger can narrow to, for callers who may see ingestion.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "plugin": {
+                    "description": "Plugin is the plugin or the alerting system.",
+                    "type": "string"
+                },
+                "ready": {
+                    "description": "Ready is whether a task can listen to it now: it has an instance.",
+                    "type": "boolean"
+                },
+                "same_problem": {
+                    "description": "SameProblem says what makes two events the same problem for the repeat control.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskEventSourceInstance": {
+            "type": "object",
+            "properties": {
+                "connected": {
+                    "description": "Connected is whether a runner serving it is connected now. Always true for an alert source, which needs no connection.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespaces": {
+                    "description": "Namespaces are the namespaces the runner's policy watches, when it lists them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "off": {
+                    "description": "Off are the plugin's triggers that are switched off for this pipeline. A task may still listen for them, and waits until someone switches them on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "via": {
+                    "description": "Via is how an alerting system's alerts arrive: source, read from a connected source, or webhook, sent to an alert source.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskEventSources": {
+            "type": "object",
+            "properties": {
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskEventSource"
+                    }
+                }
+            }
+        },
+        "TaskEventSpec": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is false when no runner's policy runs the trigger. One that is switched off everywhere counts as allowed, since no policy has been asked.",
+                    "type": "boolean"
+                },
+                "conditions": {
+                    "description": "Conditions are a plugin trigger's conditions, each of which a task may choose alone as trigger/condition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskEventCondition"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is what a trigger lists: an event, or a plugin's trigger.",
+                    "type": "string"
+                },
+                "switched_on": {
+                    "description": "SwitchedOn is false for a plugin's trigger that is switched off for every pipeline that has it. A task may still name it, and waits until someone switches it on.",
+                    "type": "boolean"
+                },
+                "targets": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskEventTrigger": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "description": "Events are the events that count. A plugin event is a trigger the runner reports, alone (any condition) or as trigger/condition.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "filter": {
+                    "$ref": "#/definitions/TaskEventFilters"
+                },
+                "plugin": {
+                    "description": "Plugin is the plugin a runner serves (kubernetes) for a plugin trigger, and the alerting system (alertmanager, grafana, datadog) for an alert trigger.",
+                    "type": "string"
+                },
+                "source_kind": {
+                    "description": "SourceKind is catalogue, pipelines, plugin or alert.",
+                    "type": "string"
+                },
+                "sources": {
+                    "description": "Sources narrows a plugin or alert trigger to these runner sources or alert sources by name; empty means any of the plugin's or provider's.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TaskInput": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "description": "Actions replaces the task's action bindings; leaving it out removes them, so saving a task never keeps actions the saver did not see.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskActionBinding"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "draft_id": {
+                    "description": "DraftID names the draft a new task was made from, for the action log. It changes nothing about the task, which is checked like any other.",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "limits": {
+                    "$ref": "#/definitions/TaskLimits"
+                },
+                "model_connection_id": {
+                    "description": "ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.",
+                    "type": "string"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "reports_to": {
+                    "description": "ReportsTo picks the person or team told when a run finishes. Left out, it is the task's owner.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskReportsTo"
+                        }
+                    ]
+                },
+                "run_as_service_account_id": {
+                    "description": "RunAsServiceAccountID makes the task run as a service account instead of the caller.",
+                    "type": "string"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "trigger": {
+                    "$ref": "#/definitions/TaskTrigger"
+                }
+            }
+        },
+        "TaskKnowledgeUsed": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "ID is the entry's asset id, which the knowledge pages link by.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskLimitUsage": {
+            "type": "object",
+            "properties": {
+                "month_resets_at": {
+                    "type": "string"
+                },
+                "runs_per_day": {
+                    "type": "integer"
+                },
+                "runs_today": {
+                    "type": "integer"
+                },
+                "tokens_per_month": {
+                    "type": "integer"
+                },
+                "tokens_this_month": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskLimits": {
+            "type": "object",
+            "properties": {
+                "max_queries": {
+                    "type": "integer"
+                },
+                "max_rows": {
+                    "type": "integer"
+                },
+                "max_steps": {
+                    "type": "integer"
+                },
+                "max_tokens": {
+                    "type": "integer"
+                },
+                "timeout_seconds": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskList": {
+            "type": "object",
+            "properties": {
+                "attention": {
+                    "description": "Attention, Running and Paused count the agents that match every filter but state: those that need someone, those with a run waiting or under way and those that are switched off.",
+                    "type": "integer"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "paused": {
+                    "type": "integer"
+                },
+                "running": {
+                    "type": "integer"
+                },
+                "tasks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskWithOptions"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskOptions": {
+            "type": "object",
+            "properties": {
+                "change": {
+                    "description": "Change is saving, renaming, pausing and deleting it, stopping its runs, discarding held events and pausing or resuming its actions.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "read_results": {
+                    "description": "ReadResults is reading what its runs found and did. A run says so for itself in can.read_result.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "resume": {
+                    "description": "Resume is whether it may be switched on. It says nothing about whether it is on already: enabled does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "run": {
+                    "description": "Run is running it now, on its held events too.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                }
+            }
+        },
+        "TaskOverview": {
+            "type": "object",
+            "properties": {
+                "running": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskOverviewRun"
+                    }
+                },
+                "upcoming": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskOverviewNext"
+                    }
+                },
+                "usage": {
+                    "$ref": "#/definitions/TaskLimitUsage"
+                },
+                "waiting": {
+                    "description": "Waiting is the changes that wait for the caller's approval, oldest first. Empty for a caller who may not approve.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskOverviewWaiting"
+                    }
+                }
+            }
+        },
+        "TaskOverviewNext": {
+            "type": "object",
+            "properties": {
+                "acts": {
+                    "description": "Acts is true when the run may propose changes.",
+                    "type": "boolean"
+                },
+                "next_run_at": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "$ref": "#/definitions/TaskTrigger"
+                }
+            }
+        },
+        "TaskOverviewRun": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "step": {
+                    "description": "Step is what the agent last did, such as \"Ran query q1 on shop: 5 row(s)\". Steps can quote data, so it is only filled in for callers who may read results.",
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskOverviewWaiting": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "approvals": {
+                    "type": "integer"
+                },
+                "approvals_required": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "risk": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskOwner": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the person's or account's name now. Read only.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "service_account"
+                    ]
+                }
+            }
+        },
+        "TaskProposalList": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "description": "Counts is how many match the other filters, by status, whatever the status filter. Only with counts=true.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "proposals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Proposal"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskReach": {
+            "type": "object",
+            "properties": {
+                "acts": {
+                    "description": "Acts is true when the task may propose writes.",
+                    "type": "boolean"
+                },
+                "observes": {
+                    "description": "Observes is true when the task may run reads on served sources.",
+                    "type": "boolean"
+                },
+                "on": {
+                    "description": "On lists the served sources its bindings name.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TaskReasonRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskRefusal": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ValidationErrorDetail"
+                    }
+                },
+                "request_id": {
+                    "description": "RequestID matches the X-Request-Id header and the server log line.",
+                    "type": "string"
+                }
+            }
+        },
+        "TaskReportsTo": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the person's or team's name now. Read only.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "team"
+                    ]
+                }
+            }
+        },
+        "TaskResult": {
+            "type": "object",
+            "properties": {
+                "figures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskResultFigure"
+                    }
+                },
+                "knowledge": {
+                    "description": "Knowledge is the knowledge entries the run read in full, so a reader\ncan see which of the organisation's definitions the answer rests on.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskKnowledgeUsed"
+                    }
+                },
+                "outcome": {
+                    "description": "Outcome is how the agent says the task went: completed, partial,\nnot_completed or declined.",
+                    "type": "string"
+                },
+                "queries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskResultQuery"
+                    }
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "tables": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskResultTable"
+                    }
+                },
+                "template": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskResultFigure": {
+            "type": "object",
+            "properties": {
+                "column": {
+                    "type": "string"
+                },
+                "display": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "query": {
+                    "type": "string"
+                },
+                "query_id": {
+                    "type": "string"
+                },
+                "row": {
+                    "type": "integer"
+                },
+                "value": {}
+            }
+        },
+        "TaskResultQuery": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string"
+                },
+                "query_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "statement": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskResultTable": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "query": {
+                    "type": "string"
+                },
+                "query_id": {
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {}
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "TaskRun": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "excerpt": {
+                    "description": "Excerpt is the start of the result as plain text, on lists, for callers who may read results.",
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge": {
+                    "description": "Knowledge is the knowledge the result rests on, kept beside the excerpt on lists, where the result itself is left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskKnowledgeUsed"
+                    }
+                },
+                "model": {
+                    "description": "Model is the model that answered, as its API names it.",
+                    "type": "string"
+                },
+                "model_connection_id": {
+                    "description": "ModelConnectionID and ModelConnectionName are the connection the run used, kept as they were then: the connection may since have been renamed or removed.",
+                    "type": "string"
+                },
+                "model_connection_name": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.",
+                    "type": "string"
+                },
+                "requested_by": {
+                    "type": "string"
+                },
+                "result": {
+                    "description": "Result and Steps carry data the task read, so they are only returned to callers who may read task results.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskResult"
+                        }
+                    ]
+                },
+                "run_as": {
+                    "$ref": "#/definitions/TaskRunAs"
+                },
+                "scheduled_for": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskRunStep"
+                    }
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "type": "string"
+                },
+                "trigger_detail": {
+                    "type": "object"
+                },
+                "usage": {
+                    "$ref": "#/definitions/TaskUsage"
+                }
+            }
+        },
+        "TaskRunAs": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskRunCounts": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "integer"
+                },
+                "problems": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskRunList": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "description": "Counts is how many of the agent's runs are of each kind, whatever the kind filter. Only on one agent's runs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskRunCounts"
+                        }
+                    ]
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "runs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskRunWithOptions"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskRunOptions": {
+            "type": "object",
+            "properties": {
+                "cancel": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "read_result": {
+                    "description": "ReadResult is reading its result, its steps and what started it, which are left out where it is not allowed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                }
+            }
+        },
+        "TaskRunStep": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "input": {
+                    "type": "object"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "output": {
+                    "description": "Output is what an observation returned, bounded. It is untrusted text from the watched system.",
+                    "type": "string"
+                },
+                "query_id": {
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "tool": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskRunWithOptions": {
+            "type": "object",
+            "properties": {
+                "can": {
+                    "$ref": "#/definitions/TaskRunOptions"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "excerpt": {
+                    "description": "Excerpt is the start of the result as plain text, on lists, for callers who may read results.",
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge": {
+                    "description": "Knowledge is the knowledge the result rests on, kept beside the excerpt on lists, where the result itself is left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskKnowledgeUsed"
+                    }
+                },
+                "model": {
+                    "description": "Model is the model that answered, as its API names it.",
+                    "type": "string"
+                },
+                "model_connection_id": {
+                    "description": "ModelConnectionID and ModelConnectionName are the connection the run used, kept as they were then: the connection may since have been renamed or removed.",
+                    "type": "string"
+                },
+                "model_connection_name": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.",
+                    "type": "string"
+                },
+                "requested_by": {
+                    "type": "string"
+                },
+                "result": {
+                    "description": "Result and Steps carry data the task read, so they are only returned to callers who may read task results.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskResult"
+                        }
+                    ]
+                },
+                "run_as": {
+                    "$ref": "#/definitions/TaskRunAs"
+                },
+                "scheduled_for": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskRunStep"
+                    }
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "type": "string"
+                },
+                "trigger_detail": {
+                    "type": "object"
+                },
+                "usage": {
+                    "$ref": "#/definitions/TaskUsage"
+                }
+            }
+        },
+        "TaskServedActions": {
+            "type": "object",
+            "properties": {
+                "manifest": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskActionSpec"
+                    }
+                },
+                "manifest_digest": {
+                    "type": "string"
+                },
+                "policy": {
+                    "$ref": "#/definitions/pluginserve.PolicySummary"
+                },
+                "triggers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskTriggerSpec"
+                    }
+                },
+                "triggers_digest": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskSourceActions": {
+            "type": "object",
+            "properties": {
+                "connected": {
+                    "description": "Connected is whether the runner is connected to Marmot now.",
+                    "type": "boolean"
+                },
+                "report": {
+                    "$ref": "#/definitions/TaskServedActions"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskSwitchOn": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "tool",
+                        "trigger"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "pipeline": {
+                    "description": "Pipeline is the pipeline's name, as bindings and event triggers name it, and PipelineID its id.",
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskSystem": {
+            "type": "object",
+            "properties": {
+                "logo": {
+                    "description": "Logo is the mm-provider-logo key: the icon the plugin's registry entry names, or its id.",
+                    "type": "string"
+                },
+                "plugin": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskTakeover": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "description": "Owner is who owns it afterwards: whoever saves it. Until then it is the task's own owner, who can no longer change it once it is saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskOwner"
+                        }
+                    ]
+                },
+                "run_as": {
+                    "description": "RunAs is who it runs as afterwards, unless the save names a service account.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskRunAs"
+                        }
+                    ]
+                }
+            }
+        },
+        "TaskTrigger": {
+            "type": "object",
+            "properties": {
+                "concurrency": {
+                    "description": "Concurrency is what an event does while a run waits or runs: coalesce into the waiting run, queue a run of its own (at most QueueLimit waiting), or ignore. Event tasks only.",
+                    "type": "string"
+                },
+                "cooldown_seconds": {
+                    "type": "integer"
+                },
+                "cron": {
+                    "description": "Cron is a five field expression, evaluated in UTC.",
+                    "type": "string"
+                },
+                "events": {
+                    "description": "Events and Filter are the catalogue event list from before event triggers named their source. Deprecated: accepted on input, mapped onto On, and never returned.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "filter": {
+                    "$ref": "#/definitions/TaskEventFilter"
+                },
+                "on": {
+                    "description": "On says which events start an event task.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskEventTrigger"
+                        }
+                    ]
+                },
+                "queue_limit": {
+                    "type": "integer"
+                },
+                "repeat": {
+                    "description": "Repeat is whether the same problem reported again starts the task: every_time, or after_cooldown once CooldownSeconds have passed since it last did. Event tasks only.",
+                    "type": "string"
+                },
+                "run_at": {
+                    "description": "RunAt is when a once task runs. Absent means when it is created.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "TaskTriggerSpec": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "description": "Allowed is false when the runner's policy leaves the trigger out.",
+                    "type": "boolean"
+                },
+                "conditions": {
+                    "description": "Conditions lists every value an event's \"condition\" fact can take,\nwhen the trigger sets one. A trigger whose conditions the host's\nconfiguration names, such as a customer's own CEL condition, leaves\nit empty.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the trigger's identifier, snake_case, such as \"workload_unhealthy\".",
+                    "type": "string"
+                },
+                "params": {
+                    "description": "Params take the same types and bounds as tool parameters, and\nalso lists and longer strings, since they come from the host's own\nconfiguration.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.ToolParam"
+                    }
+                },
+                "switched_on": {
+                    "description": "SwitchedOn is false while the trigger is switched off for the pipeline.",
+                    "type": "boolean"
+                },
+                "targets": {
+                    "description": "Targets lists every kind of object an event can name.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is bumped whenever the trigger's meaning changes.",
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskUsage": {
+            "type": "object",
+            "properties": {
+                "estimated_cost_usd": {
+                    "description": "EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate: cached tokens are priced as any others. It is absent until the run ends, and where the model has no prices.",
+                    "type": "number"
+                },
+                "input_tokens": {
+                    "type": "integer"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "queries": {
+                    "type": "integer"
+                },
+                "steps": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskWebhookAccepted": {
+            "type": "object",
+            "properties": {
+                "accepted": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TaskWithOptions": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "description": "Actions are the reads and writes the task may use on served sources.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskActionBinding"
+                    }
+                },
+                "actions_paused": {
+                    "description": "ActionsPaused stops the task observing and proposing, set by a person or by the circuit breaker, whose reason says why.",
+                    "type": "boolean"
+                },
+                "actions_paused_at": {
+                    "type": "string"
+                },
+                "actions_paused_by": {
+                    "type": "string"
+                },
+                "actions_paused_reason": {
+                    "type": "string"
+                },
+                "asset_id": {
+                    "description": "AssetID is the Agent asset that stands for the task in the catalog (see Mirror). Empty until it has been made.",
+                    "type": "string"
+                },
+                "can": {
+                    "$ref": "#/definitions/TaskOptions"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "disabled_reason": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "held_events": {
+                    "description": "HeldEvents is how many events arrived in a flood and are held for a person to run or discard.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_run": {
+                    "$ref": "#/definitions/TaskRun"
+                },
+                "latest_result": {
+                    "description": "LatestResult is the most recent run that handed in a result, with the result, for callers who may read results.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskRun"
+                        }
+                    ]
+                },
+                "limits": {
+                    "$ref": "#/definitions/TaskLimits"
+                },
+                "model": {
+                    "description": "Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.",
+                    "type": "string"
+                },
+                "model_connection_id": {
+                    "description": "ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "needs_switching_on": {
+                    "description": "NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskSwitchOn"
+                    }
+                },
+                "next_run_at": {
+                    "type": "string"
+                },
+                "owner": {
+                    "description": "Owner is the person or service account that last saved the task, who may change it and read its results. A person also hears about it. Absent when their account was removed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskOwner"
+                        }
+                    ]
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "reach": {
+                    "description": "Reach summarises Actions for lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskReach"
+                        }
+                    ]
+                },
+                "reports_to": {
+                    "description": "ReportsTo is the person or team told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account or team was removed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskReportsTo"
+                        }
+                    ]
+                },
+                "run_as": {
+                    "$ref": "#/definitions/TaskRunAs"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "systems": {
+                    "description": "Systems are the plugins of the pipelines and query sources the task touches, for its logo: those its definition names and, for callers who may read task results, those its recent runs queried. Only on lists and getTask.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskSystem"
+                    }
+                },
+                "takeover": {
+                    "description": "Takeover is there when saving the agent would take it over from someone else, and says who would own it and who it would run as. Tell the person before they save.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TaskTakeover"
+                        }
+                    ]
+                },
+                "trigger": {
+                    "$ref": "#/definitions/TaskTrigger"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
                     "type": "string"
                 }
             }
@@ -28837,6 +33077,192 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "actions.Proposal": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "approval_expires_at": {
+                    "type": "string"
+                },
+                "approval_reason": {
+                    "description": "ApprovalReason says why a change that could have run without approval waited for one.",
+                    "type": "string"
+                },
+                "approval_rule": {
+                    "description": "ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.",
+                    "type": "string"
+                },
+                "approvals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Approval"
+                    }
+                },
+                "approvals_required": {
+                    "description": "ApprovalsRequired is how many different people must approve under ApprovalRule.",
+                    "type": "integer"
+                },
+                "approver_record": {
+                    "description": "ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.ApproverRecord"
+                        }
+                    ]
+                },
+                "approvers": {
+                    "description": "Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.ApproverRef"
+                    }
+                },
+                "can_approve": {
+                    "description": "CanApprove says whether whoever is looking may approve it now.",
+                    "type": "boolean"
+                },
+                "confirm_name": {
+                    "description": "ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "decided_by": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "execute_receipt": {
+                    "type": "object"
+                },
+                "executed_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "manifest_digest": {
+                    "type": "string"
+                },
+                "needs_recent_sign_in": {
+                    "description": "NeedsRecentSignIn says approving it, or undoing it, needs a sign-in within the last hour.",
+                    "type": "boolean"
+                },
+                "origin": {
+                    "description": "Origin is what asked: chat_turn:\u003cid\u003e, mcp_call:\u003cid\u003e or task_run:\u003cid\u003e.",
+                    "type": "string"
+                },
+                "outcome_unknown": {
+                    "description": "OutcomeUnknown is set when it may have run and nobody can say: look at the target.",
+                    "type": "boolean"
+                },
+                "params": {
+                    "type": "object"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID is the pipeline, Source its name when the change was planned and Action the tool.",
+                    "type": "string"
+                },
+                "plan": {
+                    "$ref": "#/definitions/actions.Plan"
+                },
+                "plan_receipt": {
+                    "type": "object"
+                },
+                "proposed_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is marked with who wrote it: a model's words are shown as such and decide nothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.Reason"
+                        }
+                    ]
+                },
+                "result": {
+                    "$ref": "#/definitions/actions.Result"
+                },
+                "reversibility": {
+                    "type": "string"
+                },
+                "risk": {
+                    "type": "integer"
+                },
+                "run_as": {
+                    "$ref": "#/definitions/actions.RunAs"
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_kind": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "description": "TaskID and RunID are links only. Both are empty once the task or the run is gone, and TaskName is what the task was called when it asked.",
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                },
+                "tool_title": {
+                    "description": "ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.",
+                    "type": "string"
+                },
+                "trigger_target": {
+                    "type": "object"
+                },
+                "undo_of": {
+                    "type": "string"
+                },
+                "undo_waiting": {
+                    "description": "UndoWaiting is the change that would undo this one, while it waits or runs.",
+                    "type": "string"
+                },
+                "undoable": {
+                    "description": "Undoable says whether there is something to undo and no undo of it already. Can says whether whoever is looking may.",
+                    "type": "boolean"
+                },
+                "undone_by": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.",
+                    "type": "string"
                 }
             }
         },

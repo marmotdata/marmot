@@ -1318,3 +1318,37 @@ func firstTool(steps []Step) *Step {
 	}
 	return nil
 }
+
+func TestRunsWaitUntilTheSourcesCanBeQueried(t *testing.T) {
+	h := newHarness(t)
+	ready := make(chan struct{})
+	h.svc.ready = ready
+	h.model.replies = []func(llm.Turn) *llm.Reply{done("Nothing is wrong.")}
+	h.svc.Start(t.Context())
+	t.Cleanup(h.svc.Stop)
+	task, err := h.svc.Create(t.Context(), h.alice, ordersTask())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.svc.RunNow(t.Context(), h.alice, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		got, err := h.svc.GetRun(t.Context(), r.ID, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status
+	}
+	time.Sleep(pollInterval + time.Second)
+	if s := status(); s != StatusPending {
+		t.Fatalf("it is %s before the plugins are loaded", s)
+	}
+	close(ready)
+	for end := time.Now().Add(30 * time.Second); status() != StatusSucceeded; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it never ran")
+		}
+	}
+}

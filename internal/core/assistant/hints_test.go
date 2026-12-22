@@ -33,6 +33,10 @@ func TestTheHintsNameWhatFits(t *testing.T) {
 		{"Mark the email column as personal data", "asset", "putAssetsFieldAnnotationsID"},
 		{"Switch me to dark mode", "", "putUsersPreferences"},
 		{"Connect Kafka", "", "navigate"},
+		{"What have my agents found this week?", "", "listTaskResults"},
+		{"Show me my agents", "", "listTasks"},
+		{"Why did this run fail?", "agent run", "getTaskRun"},
+		{"Make an agent that checks for failed pipelines every morning", "", "draft_agent"},
 	}
 	for _, c := range cases {
 		var page *PageContext

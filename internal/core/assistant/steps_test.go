@@ -24,6 +24,7 @@ func TestStepLabels(t *testing.T) {
 		{op: "getAssetsMyAssets", body: `{}`, status: 200, label: "Looked at your assets"},
 		{op: "getRuns", body: `{}`, status: 200, label: "Checked pipeline runs"},
 		{op: "getIngestionRuns", body: `{}`, status: 200, label: "Checked pipeline runs"},
+		{op: "getTask", body: `{"id":"t1","name":"Daily freshness check"}`, status: 200, label: "Found Daily freshness check", ref: "t1"},
 		{op: "getUsersMe", body: `{"id":"u1"}`, status: 200, hidden: true},
 		{op: "getMRNResolve", body: `{"kind":"asset","id":"a1","mrn":"mrn://asset/x"}`, status: 200, label: "Found orders", ref: "a1"},
 		{op: "getMRNResolve", body: `{"kind":"asset","id":"a9"}`, status: 200, label: "Found it", ref: "a9"},

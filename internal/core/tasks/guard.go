@@ -152,3 +152,20 @@ func decodeTargets(raw json.RawMessage) ([]*agent.AlertTarget, error) {
 	}
 	return []*agent.AlertTarget{one}, nil
 }
+
+// SwitchedOff is the Guard where the configuration switches agents off: nothing they asked for goes ahead, and what they changed can still be undone.
+func SwitchedOff() actions.Guard { return switchedOff{} }
+
+type switchedOff struct{ actions.Unguarded }
+
+func (switchedOff) Allowed(_ context.Context, p *actions.Proposal) error {
+	if p.UndoOf != "" {
+		return nil
+	}
+	return guardRefusal("agents are switched off on this instance")
+}
+
+// Approvers returns nobody, since whether those the agent named still count is for the agents' own guard to say.
+func (switchedOff) Approvers(context.Context, actions.Queryer, *actions.Proposal) ([]actions.ApproverRef, error) {
+	return nil, nil
+}

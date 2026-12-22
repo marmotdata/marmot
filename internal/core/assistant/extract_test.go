@@ -28,6 +28,29 @@ func TestListResultsBecomeRows(t *testing.T) {
 			body: `{"assets":[{"id":"a1","name":"orders","type":"Table","mrn":"mrn://asset/postgres/table/orders","providers":["PostgreSQL"]},{"id":"k1","name":"Refund policy","type":"Policy","mrn":"mrn://asset/marmot/policy/refund"}],"total":2,"limit":20,"offset":0,"filters":{}}`,
 			want: []itemRef{{Kind: "asset", ID: "a1"}, {Kind: "knowledge", ID: "k1"}},
 		},
+		"getTaskOverview": {
+			body: `{"waiting":[{"id":"p1","task_id":"t1","task_name":"Tidy","status":"pending","summary":"Add owner","created_at":"2026-12-07T08:00:00Z","risk":1}],
+				"running":[{"id":"r1","task_id":"t2","task_name":"Docs","status":"running","step":"search","started_at":"2026-12-07T08:30:00Z"}],
+				"upcoming":[{"task_id":"t3","task_name":"Weekly","next_run_at":"2026-12-08T08:00:00Z","acts":false}],
+				"usage":{}}`,
+			want: []itemRef{
+				{Kind: "change", ID: "p1", Status: "pending", Time: "2026-12-07T08:00:00Z"},
+				{Kind: "agent_run", ID: "r1", Status: "running", Time: "2026-12-07T08:30:00Z"},
+				{Kind: "agent", ID: "t3"},
+			},
+		},
+		"listTasks": {
+			body: `{"tasks":[{"id":"t1","name":"Tidy","enabled":true,"last_run":{"id":"r1","status":"failed"}},{"id":"t2","name":"Docs"}],"total":2,"attention":1,"running":0,"paused":0}`,
+			want: []itemRef{{Kind: "agent", ID: "t1"}, {Kind: "agent", ID: "t2"}},
+		},
+		"listTaskResults": {
+			body: `{"runs":[{"id":"r1","task_id":"t1","task_name":"Tidy","status":"failed","created_at":"2026-12-07T02:59:00Z","finished_at":"2026-12-07T03:04:00Z"}],"total":1}`,
+			want: []itemRef{{Kind: "agent_run", ID: "r1", Status: "failed", Time: "2026-12-07T03:04:00Z"}},
+		},
+		"listTaskProposals": {
+			body: `{"proposals":[{"id":"p1","task_id":"t1","task_name":"Tidy","status":"pending","summary":"Add owner","proposed_at":"2026-12-07T08:00:00Z"}],"total":1,"counts":{"pending":1}}`,
+			want: []itemRef{{Kind: "change", ID: "p1", Status: "pending", Time: "2026-12-07T08:00:00Z"}},
+		},
 		"getAssetsStale": {
 			body: `{"assets":[{"id":"a1","name":"orders","type":"Table","mrn":"mrn://asset/postgres/table/orders","providers":["PostgreSQL"],"pipeline_name":"pg","last_refreshed_at":"2026-11-01T00:00:00Z"}],"total":1}`,
 			want: []itemRef{{Kind: "asset", ID: "a1", Status: "stale", Time: "2026-11-01T00:00:00Z"}},

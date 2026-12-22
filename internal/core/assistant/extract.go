@@ -20,6 +20,11 @@ var listOperations = map[string]func([]byte) []itemRef{
 	"getAssetsMyAssets": assetListRefs,
 	"getAssetsStale":    staleAssetRefs,
 	"listRecentItems":   recentRefs,
+	"getTaskOverview":   agentOverviewRefs,
+	"listTasks":         agentListRefs,
+	"listTaskRuns":      agentRunRefs,
+	"listTaskResults":   agentRunRefs,
+	"listTaskProposals": agentChangeRefs,
 }
 
 // extractRefs reads the things a call_api result lists, as show_items refs, or nil for an operation that lists none of them.
@@ -70,6 +75,81 @@ func attentionRefs(text string) []itemRef {
 			}
 		}
 		out = append(out, ref)
+	}
+	return out
+}
+
+func agentOverviewRefs(body []byte) []itemRef {
+	var r struct {
+		Waiting []struct {
+			ID        string `json:"id"`
+			Status    string `json:"status"`
+			CreatedAt string `json:"created_at"`
+		} `json:"waiting"`
+		Running []struct {
+			ID        string `json:"id"`
+			Status    string `json:"status"`
+			StartedAt string `json:"started_at"`
+		} `json:"running"`
+		Upcoming []struct {
+			TaskID string `json:"task_id"`
+		} `json:"upcoming"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, w := range r.Waiting {
+		out = append(out, itemRef{Kind: "change", ID: w.ID, Status: w.Status, Time: w.CreatedAt})
+	}
+	for _, run := range r.Running {
+		out = append(out, itemRef{Kind: "agent_run", ID: run.ID, Status: run.Status, Time: run.StartedAt})
+	}
+	// An upcoming run's time is in the future, so the agent's own last run gives the row its time
+	for _, u := range r.Upcoming {
+		out = append(out, itemRef{Kind: "agent", ID: u.TaskID})
+	}
+	return out
+}
+
+func agentListRefs(body []byte) []itemRef {
+	var r struct {
+		Tasks []struct {
+			ID string `json:"id"`
+		} `json:"tasks"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, t := range r.Tasks {
+		out = append(out, itemRef{Kind: "agent", ID: t.ID})
+	}
+	return out
+}
+
+func agentRunRefs(body []byte) []itemRef {
+	refs := jobRunRefs(body)
+	for i := range refs {
+		refs[i].Kind = "agent_run"
+	}
+	return refs
+}
+
+func agentChangeRefs(body []byte) []itemRef {
+	var r struct {
+		Proposals []struct {
+			ID         string `json:"id"`
+			Status     string `json:"status"`
+			ProposedAt string `json:"proposed_at"`
+		} `json:"proposals"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, p := range r.Proposals {
+		out = append(out, itemRef{Kind: "change", ID: p.ID, Status: p.Status, Time: p.ProposedAt})
 	}
 	return out
 }

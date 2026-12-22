@@ -420,6 +420,257 @@
     ]
   },
   {
+    "name": "getTaskOverview",
+    "method": "GET",
+    "path": "/api/v1/tasks/overview",
+    "tag": "tasks",
+    "summary": "What is happening with your agents",
+    "description": "The changes agents asked for that wait for the person asking, their own agents' runs in progress, those that run next, and how much of the instance's limits is used. Approve or reject a change at /api/v1/actions.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "what is happening with agents: changes waiting for my approval, what runs now and next",
+    "keywords": "agents agent task tasks overview happening running next automation",
+    "step": "Checked on agents"
+  },
+  {
+    "name": "listTasks",
+    "method": "GET",
+    "path": "/api/v1/tasks",
+    "tag": "tasks",
+    "summary": "List agents",
+    "description": "List every agent Marmot runs. Everyone who may see agents sees them all, with what each does and how its last run went. What a run found is included only for those who may read it: latest_result is then the last run that found something, with the start of its result.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "the agents there are, searched by name or mine=true for mine",
+    "keywords": "agents agent task tasks list automations scheduled mine paused",
+    "step": "Looked at agents",
+    "params": [
+      {
+        "name": "search",
+        "in": "query",
+        "type": "string",
+        "description": "Only agents with this in their name or description"
+      },
+      {
+        "name": "mine",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only agents the person asking owns or last saved, and those that run as them"
+      },
+      {
+        "name": "trigger",
+        "in": "query",
+        "type": "string",
+        "description": "once, schedule, event or manual"
+      },
+      {
+        "name": "repeating",
+        "in": "query",
+        "type": "boolean",
+        "description": "true for agents that run on their own, false for those that run once or when asked"
+      },
+      {
+        "name": "state",
+        "in": "query",
+        "type": "string",
+        "description": "active, paused, running (a run waiting or under way) or attention (the last run failed, or Marmot paused it)"
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "type": "string",
+        "description": "name, recent (latest run first) or attention (what needs someone first)"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "At most this many, up to 100"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Skip this many"
+      }
+    ]
+  },
+  {
+    "name": "getTask",
+    "method": "GET",
+    "path": "/api/v1/tasks/{id}",
+    "tag": "tasks",
+    "summary": "Get an agent",
+    "description": "Get an agent with its last run and what the person asking may do about it now. latest_result, the last run that found something with its whole result, is included only for those who may read it. takeover is there when saving it would take it over from someone else.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "one agent with its instructions, when it runs and its latest result",
+    "keywords": "agent task result instructions",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Agent ID"
+      }
+    ]
+  },
+  {
+    "name": "listTaskRuns",
+    "method": "GET",
+    "path": "/api/v1/tasks/{id}/runs",
+    "tag": "tasks",
+    "summary": "List an agent's runs",
+    "description": "List an agent's runs, newest first. Each has the start of its result for those who may read it.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "one agent's runs",
+    "keywords": "agent task runs history",
+    "step": "Looked at the agent's runs",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Agent ID"
+      },
+      {
+        "name": "kind",
+        "in": "query",
+        "type": "string",
+        "description": "problems (failed or partly done) or changes (asked for a change)"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "At most this many, up to 100"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Skip this many"
+      }
+    ]
+  },
+  {
+    "name": "getTaskRun",
+    "method": "GET",
+    "path": "/api/v1/task-runs/{id}",
+    "tag": "tasks",
+    "summary": "Get a run",
+    "description": "Get a run of an agent. Its result, the record of what it did and what started it are included only for those who may read them, which can.read_result says.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "one run of an agent in full, with its result, its steps and why it failed",
+    "keywords": "agent task run result steps failed why",
+    "step": "Looked at an agent's run",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Run ID"
+      }
+    ]
+  },
+  {
+    "name": "listTaskResults",
+    "method": "GET",
+    "path": "/api/v1/task-runs",
+    "tag": "tasks",
+    "summary": "List what agents found",
+    "description": "List the finished runs of every agent, latest first, without those that were stopped. Each has the start of its result for those who may read it.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "what agents found lately, newest first: mine=true for my agents, attention=true for failures",
+    "keywords": "agent agents task tasks results found finished latest week",
+    "step": "Checked what agents found",
+    "params": [
+      {
+        "name": "mine",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only runs of agents the person asking owns or last saved, and of those that run as them"
+      },
+      {
+        "name": "attention",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only the latest finished run of each agent, where it failed"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "At most this many, up to 100"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Skip this many"
+      }
+    ]
+  },
+  {
+    "name": "listTaskProposals",
+    "method": "GET",
+    "path": "/api/v1/task-proposals",
+    "tag": "tasks",
+    "summary": "List the changes an agent asked for",
+    "description": "List the changes one agent asked for, newest first. Those who may read what the agent found see them all, and anyone else those they asked for or may approve. Read one and decide it at /api/v1/actions.",
+    "effect": "read",
+    "group": "Agents Marmot runs, their runs and the changes they asked for",
+    "use_when": "the changes one agent asked for, by its id as task_id (getTaskOverview has those waiting for my approval)",
+    "keywords": "agent proposal proposals proposed change changes asked",
+    "step": "Checked what the agent asked to change",
+    "params": [
+      {
+        "name": "task_id",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "Agent ID"
+      },
+      {
+        "name": "status",
+        "in": "query",
+        "type": "string",
+        "description": "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone"
+      },
+      {
+        "name": "search",
+        "in": "query",
+        "type": "string",
+        "description": "Only changes with this in their summary or target"
+      },
+      {
+        "name": "counts",
+        "in": "query",
+        "type": "boolean",
+        "description": "Add how many match the other filters, by status"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "At most this many, up to 100"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Skip this many"
+      }
+    ]
+  },
+  {
     "name": "listSavedQueries",
     "method": "GET",
     "path": "/api/v1/query/saved",

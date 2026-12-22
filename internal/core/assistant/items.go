@@ -16,7 +16,7 @@ import (
 const maxItems = 20
 
 // itemKinds are the kinds of thing show_items can show, in the order its schema lists them.
-var itemKinds = []string{"pipeline", "asset", "run", "glossary_term", "data_product", "team", "knowledge"}
+var itemKinds = []string{"pipeline", "asset", "agent", "agent_run", "change", "run", "glossary_term", "data_product", "team", "knowledge"}
 
 // itemRef is one thing the model asks to show: its kind and id, and what it read about it when the thing's own record has no status or time.
 type itemRef struct {
@@ -36,7 +36,7 @@ type Item struct {
 	Name string `json:"name"`
 	// Type is an asset's type, which also says which kind of knowledge an entry is.
 	Type string `json:"type,omitempty"`
-	// Detail is a short second line, such as what the thing belongs to.
+	// Detail is a short second line, such as the agent a run or a change belongs to.
 	Detail   string     `json:"detail,omitempty"`
 	Provider string     `json:"provider,omitempty"`
 	State    string     `json:"state,omitempty"`
@@ -163,6 +163,42 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 		}
 		return it, true
 
+	case "agent":
+		var t struct {
+			ID      string          `json:"id"`
+			Name    string          `json:"name"`
+			LastRun *agentRunRecord `json:"last_run"`
+		}
+		if !getJSON(ctx, tr, "/api/v1/tasks/"+id, &t) || t.ID == "" {
+			return Item{}, false
+		}
+		it := Item{Name: t.Name, Href: "/agents/" + url.PathEscape(t.ID)}
+		if t.LastRun != nil {
+			it.State, it.At = t.LastRun.state(), t.LastRun.at()
+		}
+		return it, true
+
+	case "agent_run":
+		var r agentRunRecord
+		if !getJSON(ctx, tr, "/api/v1/task-runs/"+id, &r) || r.ID == "" {
+			return Item{}, false
+		}
+		return Item{Name: r.TaskName, State: r.state(), At: r.at(), Href: "/agents/" + url.PathEscape(r.TaskID) + "/runs/" + url.PathEscape(r.ID)}, true
+
+	case "change":
+		var c struct {
+			ID         string    `json:"id"`
+			TaskName   string    `json:"task_name"`
+			Summary    string    `json:"summary"`
+			Action     string    `json:"action"`
+			Status     string    `json:"status"`
+			ProposedAt time.Time `json:"proposed_at"`
+		}
+		if !getJSON(ctx, tr, "/api/v1/actions/"+id, &c) || c.ID == "" {
+			return Item{}, false
+		}
+		return Item{Name: firstOf(c.Summary, c.Action), Detail: c.TaskName, State: changeState(c.Status), At: firstTime(&c.ProposedAt), Href: "/actions/" + url.PathEscape(c.ID)}, true
+
 	case "glossary_term":
 		var g namedRecord
 		if !getJSON(ctx, tr, "/api/v1/glossary/"+id, &g) || g.ID == "" {
@@ -285,6 +321,44 @@ func jobState(status string) string {
 		return "running"
 	case "failed", "cancelled":
 		return status
+	}
+	return ""
+}
+
+// agentRunRecord is what a row shows of an agent's run.
+type agentRunRecord struct {
+	ID         string     `json:"id"`
+	TaskID     string     `json:"task_id"`
+	TaskName   string     `json:"task_name"`
+	Status     string     `json:"status"`
+	Outcome    string     `json:"outcome"`
+	CreatedAt  time.Time  `json:"created_at"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+}
+
+func (r *agentRunRecord) state() string {
+	if r.Status == "succeeded" && r.Outcome == "partial" {
+		return "partial"
+	}
+	return jobState(r.Status)
+}
+
+func (r *agentRunRecord) at() *time.Time { return firstTime(r.FinishedAt, r.StartedAt, &r.CreatedAt) }
+
+// changeState is a change's status as a pill: proposed while it waits for approval, and none once it was made.
+func changeState(status string) string {
+	switch status {
+	case "pending", "approving":
+		return "proposed"
+	case "executing":
+		return "running"
+	case "failed", "refused":
+		return "failed"
+	case "stale":
+		return "stale"
+	case "rejected":
+		return "denied"
 	}
 	return ""
 }

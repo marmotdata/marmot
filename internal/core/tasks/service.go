@@ -115,6 +115,8 @@ type Deps struct {
 	Reporter Reporter
 	// Mirror keeps each task's asset in the catalog; optional.
 	Mirror Mirror
+	// Ready is closed once the sources can be queried, which runs wait for; optional, nil when they can be from the start. Events are heard and runs are queued meanwhile.
+	Ready <-chan struct{}
 	// Search is told of saved and deleted tasks when search uses an index outside Postgres; optional.
 	Search SearchObserver
 }
@@ -150,6 +152,7 @@ type Service struct {
 	reporter Reporter
 	mirror   Mirror
 	search   SearchObserver
+	ready    <-chan struct{}
 	replica  string
 	now      func() time.Time
 
@@ -215,6 +218,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		reporter:   deps.Reporter,
 		mirror:     deps.Mirror,
 		search:     deps.Search,
+		ready:      deps.Ready,
 		alertWatch: deps.AlertWatch,
 		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:     ratelimit.New(draftBurst, draftPerMin),

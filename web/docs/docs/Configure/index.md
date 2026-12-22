@@ -229,6 +229,26 @@ An environment variable can't name an entry of a list. To set up one model witho
 
 See [connect language models](./models.md) for examples with Docker, Helm and each provider.
 
+## Agents
+
+Limits for the [agents Marmot runs](./agents.md):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `agents.enabled` | Let people create agents and let agents run | `true` |
+| `agents.max_concurrent_runs` | Runs under way at the same time, over all servers | `2` |
+| `agents.retention_days` | Days finished runs and their results are kept. `0` keeps them | `90` |
+| `agents.defaults.max_steps` | Calls to the model in one run | `25` |
+| `agents.defaults.max_queries` | Queries in one run | `20` |
+| `agents.defaults.max_rows` | Rows each query returns | `200` |
+| `agents.defaults.max_tokens` | Tokens in one run, sent and received | `300000` |
+| `agents.defaults.timeout_seconds` | How long one run may take | `600` |
+| `agents.ceilings.max_steps` | Highest `max_steps` an agent can be given | `50` |
+| `agents.ceilings.max_queries` | Highest `max_queries` | `50` |
+| `agents.ceilings.max_rows` | Highest `max_rows` | `1000` |
+| `agents.ceilings.max_tokens` | Highest `max_tokens` | `2000000` |
+| `agents.ceilings.timeout_seconds` | Highest `timeout_seconds` | `1800` |
+
 ## OpenLineage
 
 | Key                        | Description                                         | Default |

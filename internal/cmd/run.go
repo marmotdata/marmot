@@ -227,6 +227,7 @@ func runMarmot(_ *cobra.Command) error {
 	stopCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	context.AfterFunc(stopCtx, stopSignals)
+	server.StartAgents()
 	server.StartLocalRunner()
 
 	if cfg.Server.TLS != nil {

@@ -76,7 +76,7 @@ Marmot can also pause only an agent's tools. That happens when the same problem 
 
 ## Limits for each run
 
-Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them on the agent, up to the ceilings of the server. A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
+Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them on the agent, up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
 
 ## Limitations
 

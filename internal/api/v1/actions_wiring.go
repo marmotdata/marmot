@@ -28,8 +28,8 @@ type actionsSetup struct {
 
 // newActions joins the approval service to the runners and starts expiring what nobody decides. serveHub is the hub runners outside Marmot connect to, or nil. Every server of an instance has one of these on the same database.
 //
-// What asks for changes sets its own guard here: until it has, everything of its kind is refused. Agents add theirs for actions.OriginTaskRun.
-func newActions(db *pgxpool.Pool, runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub, tokens actions.TokenValidator, notifier actions.Notifier) *actionsSetup {
+// What asks for changes sets its own guard here: until it has, everything of its kind is refused. StartAgents sets the one for actions.OriginTaskRun.
+func newActions(db *pgxpool.Pool, runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub, tokens actions.TokenValidator, announcer actions.Announcer) *actionsSetup {
 	s := &actionsSetup{done: make(chan struct{})}
 	if runnerEnabled || serveHub != nil {
 		s.hub = runner.ToolHub(serveHub)
@@ -41,7 +41,7 @@ func newActions(db *pgxpool.Pool, runner *localrunner.Runner, runnerEnabled bool
 		Bindings:  runner,
 		Tokens:    tokens,
 		OnBehalf:  origin.IsAssistant,
-		Announcer: actions.NewAnnouncer(notifier),
+		Announcer: announcer,
 	})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
 		if err := s.service.SetGuard(kind, actions.Unguarded{}); err != nil {

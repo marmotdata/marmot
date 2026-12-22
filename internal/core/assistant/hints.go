@@ -64,7 +64,7 @@ type pageKind struct {
 }
 
 var pageKinds = map[string]pageKind{
-	"home":                  {Fits: []string{"get_my_attention", "listRecentItems"}},
+	"home":                  {Fits: []string{"get_my_attention", "listRecentItems", "getTaskOverview"}},
 	"catalog search":        {Fits: []string{"search", "fetch"}},
 	"asset":                 {ID: "the asset's type/service/name; getAssetsLookupTypeServiceName with those three gives the id a change needs, and fetch reads it by name", Fits: []string{"fetch", "get_lineage", "getAssetsLookupTypeServiceName", "postAssetsTagsID", "putAssetsFieldAnnotationsID", "getDocsEntityPages", "putAssetsID", "search_knowledge"}},
 	"glossary":              {Fits: []string{"search", "postGlossary"}},
@@ -78,6 +78,9 @@ var pageKinds = map[string]pageKind{
 	"query log":             {Fits: []string{"getQueryHistory"}},
 	"pipelines":             {Fits: []string{"getRuns", "getIngestionRuns", "getAssetsStale"}},
 	"pipeline":              {ID: "the pipeline's id, which getIngestionRuns takes as schedule_id", Fits: []string{"getIngestionRuns", "getRuns"}},
+	"agents":                {Fits: []string{"getTaskOverview", "listTasks", "listTaskResults", toolDraftAgent}},
+	"agent":                 {ID: "the agent's id", Fits: []string{"getTask", "listTaskRuns", "listTaskProposals"}},
+	"agent run":             {ID: "the run's id", Fits: []string{"getTaskRun", "getTask"}},
 	"insights":              {Fits: []string{"getMetricsAssetsTotal", "getMetricsAssetsByType", "getMetricsAssetsByOwner", "getMetricsTopAssets", "getAssetsStale"}},
 	"team":                  {ID: "the team's id", Fits: []string{"fetch", "putTeamsID", "search"}},
 	"notifications":         {Fits: []string{"get_my_attention", "postNotificationsItemIDMarkUnread"}},
@@ -429,7 +432,7 @@ func withoutCode(text string) string {
 }
 
 // listNouns are the things in Marmot a list answer is made of, and the words for what waits on someone.
-var listNouns = regexp.MustCompile(`(?i)\b(attention|waiting|pipelines|assets|tables|topics|dashboards|runs|failures|terms|products|teams|entries|policies|runbooks|decisions|knowledge)\b`)
+var listNouns = regexp.MustCompile(`(?i)\b(attention|waiting|pipelines|assets|tables|topics|dashboards|agents|approvals|runs|failures|terms|products|teams|entries|policies|runbooks|decisions|knowledge)\b`)
 
 // countQuestion is a question for a number, which is answered in words.
 var countQuestion = regexp.MustCompile(`(?i)^\W*how (many|much)\b`)

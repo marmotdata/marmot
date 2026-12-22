@@ -34,6 +34,23 @@ A small model drafts and judges less well. Before you invite others, create a fe
 
 To stop people creating agents, give them a [role](access-control.md) without `tasks:manage`.
 
+## Limits and spend
+
+Tokens are what a hosted model charges for. Each run stops at its token limit, which counts what is sent to the model and what comes back. These settings in `config.yaml` lower the most one run can use and let one agent run at a time:
+
+```yaml
+agents:
+  max_concurrent_runs: 1
+  defaults:
+    max_tokens: 100000
+  ceilings:
+    max_tokens: 200000
+```
+
+A new agent starts with the defaults, and nobody can raise its limits above the ceilings. A lower ceiling also applies to agents you already have. The [configuration reference](index.md#agents) lists every setting.
+
+Marmot has no spending limit for a day or a month, so set one with your model provider. How often agents run matters as much as how large each run is: one that runs every 5 minutes makes 288 runs a day.
+
 ## Add an alert source
 
 An alert source is an address that an alerting system or your own script sends to, with a secret that proves who sent it. One source can start any number of agents. Only administrators can add one.
@@ -75,6 +92,13 @@ To stop every change, open **Settings → Plugins**, open the **Tools** tab and 
 - no agent can use a tool, not even one that only reads;
 - an agent that has tools doesn't start on events, and the events that arrive meanwhile aren't run later;
 - other agents, and those on a schedule, still run and report without tools.
+
+To stop agents altogether, turn them off and restart Marmot. They are kept and start working again once you turn them back on:
+
+```yaml
+agents:
+  enabled: false
+```
 
 ## Check that it worked
 
