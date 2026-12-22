@@ -30,6 +30,8 @@ The server gives an assistant these tools:
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |
 | `update_entity` | Changes an asset's summary, tags, owners or glossary terms, or a term's definition, after showing a preview the user approves. Owners and terms are given by name |
 | `list_queryable_sources`, `query_data` | Runs a read-only SQL statement against a source whose pipeline is set up to answer queries; see [data queries](../data-queries.md) |
+| `find_actions`, `describe_action` | What a pipeline's plugin can read or change, such as a task's log or a workload's replicas, with each tool's risk and settings. Listed for identities with `tool:use` and `assets:view` |
+| `run_action` | Runs a plugin's read, or asks for a change, which then waits for [approval in Marmot](#changes-to-your-systems) |
 | `get_my_attention` | What needs the person: knowledge they or their teams own that's due a review or in draft, and failed pipelines they or their teams own |
 | `get_runs` | Pipeline runs, newest first, for one pipeline or one status, with why each failed run failed. Listed for identities with `ingestion:view`; hosts, addresses and connection settings in errors are shown only to identities with `ingestion:manage` |
 | `get_my_assets` | What the person and their teams own |
@@ -49,6 +51,14 @@ Older tools stay available for integrations built on them: `discover_data`, `fin
 The tools that change the catalog are only listed for identities with `assets:manage`. Each one shows a preview and changes nothing until it's called again with the preview's `preview_id`, which works only for the same change, by the same identity, within 30 minutes and while the entity is unchanged. An identity without `assets:manage` still gets every read tool. Looking people up by username or ID, or filtering by a person as owner, needs one of `users:view`, `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`, as the user and owner searches in the API do.
 
 The server also sends connected clients short instructions on which tool fits which question. They tell an assistant to check `search_knowledge` before it writes docs, copy, UI or code for your company, and to name the entries it relied on. An assistant that can save may offer once to save something worth keeping, and saves only after the user approves the preview. Entries saved this way start as drafts, and text that looks like a password or key is refused. Most clients pass these instructions to the model without any setup.
+
+## Changes to your systems
+
+When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change doesn't run: the assistant gets the plan and a link to give you.
+
+Open the link, check the change and select **Approve change**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
+
+Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin has to be updated first, an administrator updates it under **Settings → Plugins**.
 
 ## Next steps
 
