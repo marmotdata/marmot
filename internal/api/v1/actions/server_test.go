@@ -28,6 +28,9 @@ import (
 	core "github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -284,6 +287,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 		return
 	}
 
+	t.Run("a plugin too old for chat and MCP says so", func(t *testing.T) { r.t = t; testOldPlugin(t, r, alice, asAlice) })
 	t.Run("a change is approved, run and undone", func(t *testing.T) { r.t = t; testApprovedRunAndUndone(t, r, alice, asAlice) })
 	t.Run("a plan that changed is not approved", func(t *testing.T) { r.t = t; testPlanChanged(t, r, alice, asAlice) })
 	t.Run("a change that is not for someone looks missing", func(t *testing.T) { r.t = t; testNotForYou(t, r, alice, asBob) })
@@ -301,6 +305,35 @@ func TestToolsOverTheAPI(t *testing.T) {
 		assert.True(t, v.Valid, v.Problem)
 		r.refused(asAdmin, http.StatusBadRequest, "invalid", http.MethodGet, base+"log/verify?entries=3", "")
 	})
+}
+
+// The fixture is built with the released plugin SDK, whose tools take no call from chat or MCP. Whoever asks is told which plugin to update, and nothing runs.
+func testOldPlugin(t *testing.T, r *rig, alice *user.User, asAlice caller) {
+	const want = `The \"Fake Actor\" plugin of pipeline \"counter\" has to be updated first`
+	model := &llmtest.Scripted{Replies: []any{
+		&llm.Reply{Calls: []llm.ToolCall{{ID: "1", Name: "run_action", Input: json.RawMessage(`{"pipeline":"counter","tool":"put_count","params":{"count":3}}`)}}, Stop: llm.StopToolUse},
+		&llm.Reply{Text: "It has to be updated.", Stop: llm.StopEnd},
+	}}
+	require.NoError(t, r.server.ModelConnections().AddProvided(modelconn.Provided{
+		Connection: modelconn.Connection{ID: "scripted", Name: "Scripted", Model: "scripted", ContextTokens: 200_000, ReadOnly: true},
+		Build:      func(modelconn.Purpose) (llm.ChatModel, error) { return model, nil },
+	}))
+	w := r.call(asAlice, http.MethodPost, "/api/v1/assistant/messages", `{"text":"set the counter to 3"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Len(t, model.Turns, 2, w.Body.String())
+	heard, err := json.Marshal(model.Turns[1])
+	require.NoError(t, err)
+	assert.Contains(t, string(heard), want)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_action","arguments":{"pipeline":"counter","tool":"put_count","params":{"count":3}}}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("X-API-Key", r.apiKey(alice).apiKey)
+	w = httptest.NewRecorder()
+	r.mux.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), want)
+	assert.Equal(t, "5", r.counter())
 }
 
 func testApprovedRunAndUndone(t *testing.T, r *rig, alice *user.User, as caller) {

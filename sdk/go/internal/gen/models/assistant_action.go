@@ -31,7 +31,7 @@ type AssistantAction struct {
 	// destructive
 	Destructive bool `json:"destructive,omitempty"`
 
-	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.
+	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.
 	Details any `json:"details,omitempty"`
 
 	// Display is what the card says, built from the request and what the person could read when it was asked for. Absent on older changes.

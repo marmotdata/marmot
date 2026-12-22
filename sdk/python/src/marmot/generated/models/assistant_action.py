@@ -36,7 +36,7 @@ class AssistantAction(BaseModel):
     destructive: StrictBool | None = None
     details: dict[str, Any] | None = Field(
         default=None,
-        description="Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.",
+        description="Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.",
     )
     display: AssistantChangeDisplay | None = Field(
         default=None,

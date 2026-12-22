@@ -19862,7 +19862,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "details": {
-                    "description": "Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.",
+                    "description": "Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.",
                     "type": "object"
                 },
                 "display": {

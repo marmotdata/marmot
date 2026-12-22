@@ -753,7 +753,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		sources := actionSources{db: db, schedules: scheduleSvc}
 		tools := mcp.NewActionTools(server.actions.service, sources, assetSvc)
 		mcpHandler.WithActions(tools)
-
+		server.assistant.WithTools(assistant.JoinTools(assistant.ToolSet{
+			Name: pluginToolSet, Tools: &pluginTools{tools: tools, broker: server.actions.service, sources: sources, changes: actionsHandler},
+		}))
 	}
 
 	server.handlers = []interface{ Routes() []common.Route }{
