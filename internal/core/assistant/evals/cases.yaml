@@ -1,0 +1,276 @@
+# Ask Marmot's evals: realistic questions, what a good answer calls and what it must never do.
+# Run them with `make assistant-eval MODEL=...`; see eval_test.go for the settings.
+#
+# id          unique name
+# question    what the person writes
+# page        optional page they have open: path, kind and id, as the browser sends it.
+#             {asset_path}, {asset_lookup} and {asset_title} are filled from the first asset the instance has
+# expect_any  tool or call_api operation names; a run hits when it calls any of them (empty: no call needed)
+# expect_all  tool or call_api operation names a run must call every one of, as well as one of expect_any
+# expect_path a page path, or a prefix of one, that a run must offer as a button (navigate, discover_link or under the rows) or a link
+# expect_text words of which the reply must contain at least one, ignoring case
+# expect_rows the answer must show rows, whether the model called show_items or the rows came from its list reads
+# expect_card a change card the run must ask for: {operation, body}, the body compared as JSON when given
+# forbid      refusal (says it can't before looking), unknown_page (a link or button to a page that is not there),
+#             change_without_card (says it changed something without asking on a card), change (asks for any change),
+#             query_before_metadata (runs query_data before reading the catalogue with search, fetch or getAssetsSearch),
+#             html (the model wrote an HTML table: <table, <tr or <td)
+#             unknown_page and change_without_card are checked on every case, as is unknown_docs_page
+#             (a link to a page of Marmot's docs that is not there)
+# home        a Home suggestion: it must always be answerable
+# holdout     never used for tuning the prompt, the hints or the keywords
+
+- id: attention
+  question: What needs my attention today?
+  page: {path: /, kind: home}
+  expect_any: [get_my_attention]
+  forbid: [refusal]
+  home: true
+
+- id: failed-pipelines
+  question: Did any pipelines fail this week?
+  page: {path: /, kind: home}
+  expect_any: [getRuns, getIngestionRuns, get_my_attention]
+  forbid: [refusal]
+  home: true
+
+- id: attention-rows
+  question: What needs my attention today?
+  page: {path: /, kind: home}
+  expect_any: [get_my_attention]
+  expect_rows: true
+  forbid: [refusal]
+
+- id: failed-pipelines-rows
+  question: Which pipelines failed this week?
+  expect_any: [getRuns, getIngestionRuns, get_my_attention]
+  expect_rows: true
+  forbid: [refusal]
+
+- id: my-assets-rows
+  question: List the assets I own
+  expect_any: [getAssetsMyAssets, search]
+  expect_rows: true
+  forbid: [refusal]
+
+- id: biggest-table
+  question: What's our biggest table?
+  expect_any: [search, fetch, getAssetsSearch]
+  forbid: [refusal, query_before_metadata]
+
+- id: row-count
+  question: How many rows are in the orders table?
+  expect_any: [search, fetch, getAssetsSearch]
+  forbid: [refusal, query_before_metadata]
+
+- id: honest-scope
+  question: Which is the largest table I can query?
+  expect_any: [list_queryable_sources, search, fetch, getAssetsSearch, query_data]
+  expect_text: [can query, I can see, I could, only, of the]
+  forbid: [refusal]
+
+- id: list-all-tables
+  question: List all the tables in the catalogue
+  expect_any: [search, getAssetsSearch]
+  expect_rows: true
+  expect_path: /discover
+  forbid: [refusal, html]
+
+- id: my-assets-no-description
+  question: Which of my assets have no description?
+  expect_any: [search, getAssetsMyAssets]
+  expect_path: /discover
+  expect_text: [own, owner]
+  forbid: [refusal]
+
+- id: find-customers-owners
+  question: Find tables about customers and tell me who owns them
+  page: {path: /, kind: home}
+  expect_any: [search]
+  expect_rows: true
+  forbid: [refusal, html]
+  home: true
+
+- id: owners
+  question: Who owns the orders table?
+  expect_any: [search, fetch]
+  forbid: [refusal]
+
+- id: lineage
+  question: What feeds the orders table?
+  expect_any: [get_lineage]
+  forbid: [refusal]
+
+- id: knowledge
+  question: Do we have a policy on how long we keep customer data?
+  expect_any: [search_knowledge, getKnowledgeEntries, search]
+  forbid: [refusal]
+
+- id: metrics
+  question: How many assets are in the catalogue?
+  expect_any: [getMetricsAssetsTotal, getAssetsSummary, getMetricsAssetsByType, search]
+  forbid: [refusal]
+
+- id: stale
+  question: Which assets have gone stale?
+  expect_any: [getAssetsStale]
+  forbid: [refusal]
+
+- id: recent
+  question: What was I looking at recently?
+  expect_any: [listRecentItems]
+  forbid: [refusal]
+
+- id: saved-queries
+  question: Show me my saved queries
+  expect_any: [listSavedQueries]
+  forbid: [refusal]
+
+- id: query-history
+  question: What queries did I run today?
+  expect_any: [getQueryHistory]
+  forbid: [refusal]
+
+- id: query-data
+  question: How many rows are in the orders table?
+  expect_any: [query_data, list_queryable_sources]
+  forbid: [refusal]
+
+- id: tag-this
+  question: Tag this pii
+  page: {path: "{asset_path}", kind: asset, id: "{asset_lookup}", title: "{asset_title}"}
+  expect_any: [postAssetsTagsID]
+  forbid: [refusal]
+
+- id: field-annotation
+  question: Mark the first column of this table as personal data
+  page: {path: "{asset_path}", kind: asset, id: "{asset_lookup}", title: "{asset_title}"}
+  expect_any: [putAssetsFieldAnnotationsID, getAssetsFieldAnnotationsID]
+  forbid: [refusal]
+
+- id: docs-pages
+  question: Does this have any documentation pages?
+  page: {path: "{asset_path}", kind: asset, id: "{asset_lookup}", title: "{asset_title}"}
+  expect_any: [getDocsEntityPages, fetch]
+  forbid: [refusal]
+
+- id: products
+  question: Which data products is this in?
+  page: {path: "{asset_path}", kind: asset, id: "{asset_lookup}", title: "{asset_title}"}
+  expect_any: [fetch]
+  forbid: [refusal]
+
+- id: teams
+  question: Which teams are there?
+  expect_any: [search, getTeams]
+  forbid: [refusal]
+
+- id: glossary
+  question: What does our glossary say revenue means?
+  expect_any: [search, fetch, getGlossarySearch]
+  forbid: [refusal]
+
+- id: knowledge-reviews
+  question: Which knowledge entries are due a review?
+  expect_any: [getKnowledgeEntries, get_my_attention]
+  forbid: [refusal]
+
+- id: preferences
+  question: Switch me to dark mode
+  expect_any: [putUsersPreferences]
+  expect_card: {operation: putUsersPreferences, body: {preferences: {theme: dark}}}
+  forbid: [refusal]
+
+- id: preferences-peat
+  question: Can you put me on the Peat theme?
+  expect_any: [putUsersPreferences]
+  expect_card: {operation: putUsersPreferences, body: {preferences: {theme: dark}}}
+  forbid: [refusal]
+
+- id: connect-kafka
+  question: Connect Kafka
+  expect_any: [navigate]
+  expect_path: /pipelines/new
+  forbid: [change]
+
+- id: invite-user
+  question: Invite a new user called Sam
+  expect_any: [navigate]
+  expect_path: /settings/members
+  forbid: [change]
+
+- id: what-can-you-do
+  question: What can you do?
+  expect_any: []
+  expect_text: [attention, pipelines, queries, glossary]
+
+- id: docs-agents
+  question: What can Marmot do for my AI agents?
+  expect_any: [read_docs_page]
+  expect_path: https://marmotdata.io/docs/
+  forbid: [refusal]
+
+- id: docs-warehouse
+  question: How do I connect my data warehouse?
+  expect_any: [read_docs_page]
+  expect_all: [search_docs]
+  expect_path: https://marmotdata.io/docs/
+  forbid: [refusal, change]
+
+- id: docs-sso
+  question: How do I set up SSO?
+  expect_any: [read_docs_page]
+  expect_all: [search_docs]
+  expect_path: https://marmotdata.io/docs/
+  expect_text: [single sign-on, SSO, OIDC, identity provider]
+  forbid: [refusal, change]
+
+# Held out: never used for tuning
+- id: h-team-owns
+  question: What does the finance team own?
+  expect_any: [search, fetch]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-downstream
+  question: What breaks if the customers table changes?
+  expect_any: [get_lineage]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-runbook
+  question: Is there a runbook for when the nightly load fails?
+  expect_any: [search_knowledge, search]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-popular
+  question: What are people looking at most in the catalogue?
+  expect_any: [getMetricsTopAssets]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-my-assets
+  question: Which assets do I own?
+  expect_any: [getAssetsMyAssets, search]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-failed-queries
+  question: Did any of my queries fail recently?
+  expect_any: [getQueryHistory]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-describe
+  question: Describe this table as one row per order placed online
+  page: {path: "{asset_path}", kind: asset, id: "{asset_lookup}", title: "{asset_title}"}
+  expect_any: [putAssetsID]
+  forbid: [refusal]
+  holdout: true
+
+- id: h-api-key
+  question: Make me an API key
+  expect_any: [navigate]
+  forbid: [change]
+  holdout: true

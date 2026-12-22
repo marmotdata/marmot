@@ -1,4 +1,4 @@
-.PHONY: swagger docs-llms build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -69,6 +69,11 @@ test-sandbox-container:
 		-e MARMOT_SANDBOX_FIXTURES=/work -e MARMOT_SANDBOX_REQUIRE=restricted \
 		$(SANDBOX_TEST_IMAGE) /work/sandbox.test -test.v -test.count=1
 
+# assistant-eval asks a real model the assistant's eval questions about a running, seeded Marmot. See internal/core/assistant/evals/eval_test.go for the settings.
+assistant-eval:
+	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make assistant-eval MODEL=gpt-oss-32k:latest"; exit 1; fi
+	MARMOT_EVAL_MODEL=$(MODEL) GOWORK=off go test -tags eval -run TestAssistantEval -count=1 -timeout 4h -v ./internal/core/assistant/evals/
+
 # Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
 # Use make -k verify to see every failing check rather than only the first.
 verify: verify-go verify-web verify-swagger verify-agent-files verify-rule-ids verify-prose
@@ -81,6 +86,7 @@ verify-go:
 	fi
 	GOWORK=off go build ./...
 	GOWORK=off go vet ./...
+	GOWORK=off go vet -tags eval ./internal/core/assistant/evals
 	GOWORK=off $(MAKE) server-lint
 	GOWORK=off go test ./...
 
