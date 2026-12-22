@@ -209,3 +209,57 @@ func TestTheSettingsHashIsInNoAnswerAndNoLog(t *testing.T) {
 		assert.NotContains(t, text, "hunter2")
 	}
 }
+
+func TestTheVersionCoversThePipelineAndItsSettings(t *testing.T) {
+	h := newHarness(t)
+	p := h.reload(h.propose(h.request("bob", "scale")).ID)
+	for name, change := range map[string]func(*Proposal){
+		"pipeline": func(p *Proposal) { p.PipelineID = h.users["bob"].ID },
+		"settings": func(p *Proposal) {
+			p.binding = &pluginserve.Binding{PipelineID: p.PipelineID, ConfigHash: make([]byte, 32)}
+		},
+		"no settings": func(p *Proposal) { p.binding = nil },
+	} {
+		other := *p
+		was, err := versionOf(&other)
+		require.NoError(t, err)
+		change(&other)
+		now, err := versionOf(&other)
+		require.NoError(t, err)
+		assert.NotEqual(t, was, now, name)
+	}
+}
+
+func TestAnApprovalGivenBeforeThePipelineChangedIsWorthNothing(t *testing.T) {
+	h := newHarness(t)
+	req := h.request("bob", "scale")
+	req.Rule.Approvals = 2
+	p := h.propose(req)
+	seen := h.version(p.ID)
+	_, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+
+	h.exec(editPipeline)
+	_, err = h.Service.Approve(t.Context(), h.person("admin"), p.ID, seen, "")
+	require.ErrorIs(t, err, ErrPlanAgain)
+	re, err := h.Replan(t.Context(), h.person("bob"), p.ID)
+	require.NoError(t, err)
+	assert.NotEqual(t, seen, re.Version, "the plan reads the same and runs on other settings")
+	assert.Empty(t, re.Approvals)
+	_, err = h.Service.Approve(t.Context(), h.person("admin"), p.ID, seen, "")
+	require.ErrorIs(t, err, ErrPlanChanged)
+	got, err := h.approve("admin", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusApproving, got.Status, "the first approval is not counted")
+	assert.Zero(t, h.executes())
+
+	// Another pipeline takes the name.
+	seen = h.version(p.ID)
+	h.exec(`DELETE FROM ingestion_schedules`)
+	h.exec(insertOther, pipeline, h.users["carol"].ID)
+	_, err = h.Service.Approve(t.Context(), h.person("admin"), p.ID, seen, "")
+	require.ErrorIs(t, err, ErrPipelineDeleted)
+	_, err = h.Replan(t.Context(), h.person("bob"), p.ID)
+	require.Error(t, err)
+	assert.Zero(t, h.executes())
+}

@@ -189,11 +189,11 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	return receipt, accounts(pool), nil
 }
 
-// versionOf hashes everything an approver is shown of a plan and everything that runs, under the change's own id. The approver record and the number of approvals already given are left out: they move without the change moving.
+// versionOf hashes everything an approver is shown of a plan and everything that runs, with the pipeline and the settings it runs on, under the change's own id. The approver record and the number of approvals already given are left out: they move without the change moving.
 func versionOf(p *Proposal) (string, error) {
 	data, err := json.Marshal([]any{
 		p.ID, p.Source, p.Action, p.Params, p.actor, p.Origin, p.RunAs, p.Reason, p.TaskName, p.Risk, p.Reversibility, p.ManifestDigest, p.Plan,
-		p.Approvers, p.ApprovalReason, p.ApprovalRule, p.approvalsFloor, p.UndoOf,
+		p.Approvers, p.ApprovalReason, p.ApprovalRule, p.approvalsFloor, p.UndoOf, p.PipelineID, configHash(p),
 	})
 	if err != nil {
 		return "", fmt.Errorf("hashing a plan: %w", err)
