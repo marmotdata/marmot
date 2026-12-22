@@ -24,7 +24,7 @@ The server gives an assistant these tools:
 | --- | --- |
 | `search` | Searches assets, knowledge entries, glossary terms, data products and teams by words, kind, type, provider, tag or owner. Each result shows its owners, when it changed and whether it's stale, unowned or deprecated |
 | `fetch` | Reads anything by the id `search` returned, an MRN, a Marmot URL or an exact name, up to 10 at once. An asset comes with its owners, documentation pages, schema, lineage, data products and the knowledge that applies to it |
-| `get_lineage` | What feeds an asset and what depends on it, nearest first, with the edges between them |
+| `get_lineage` | What feeds an asset and what it feeds, nearest first, with containment and foreign keys listed apart |
 | `search_knowledge` | Finds policies, decisions, runbooks, incidents, guides, references, facts, brand voice, writing styles and design systems by words or kind, or every entry that applies to a repository, service or table |
 | `read_knowledge` | Reads one knowledge entry in full: status, owners, details, what it covers and its write-up |
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |

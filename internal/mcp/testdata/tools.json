@@ -391,7 +391,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what depends on it (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance and last run status, the edges between them, and how many were left out. No lineage means none has been catalogued, not that nothing depends on it.",
+        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what it feeds (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance, last run status and what links it, the edges between them, and how many were left out. Containment (a database and its tables), foreign keys and references are listed apart, as they move no data: only assets under UPSTREAM feed it and only those under DOWNSTREAM are fed by it. No lineage means none has been catalogued, not that nothing depends on it.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -400,7 +400,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {
@@ -462,6 +462,10 @@
                   "direction": {
                     "type": "string"
                   },
+                  "flow": {
+                    "description": "True when data moves between it and the root; false when they are only linked by containment, a foreign key or a reference",
+                    "type": "boolean"
+                  },
                   "hops": {
                     "type": "integer"
                   },
@@ -477,6 +481,10 @@
                   "placeholder": {
                     "type": "boolean"
                   },
+                  "relation": {
+                    "description": "What links it to the asset one hop nearer the root",
+                    "type": "string"
+                  },
                   "type": {
                     "type": "string"
                   }
@@ -486,7 +494,8 @@
                   "name",
                   "type",
                   "direction",
-                  "hops"
+                  "hops",
+                  "flow"
                 ],
                 "type": "object"
               },
@@ -917,7 +926,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {
@@ -1308,7 +1317,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what depends on it (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance and last run status, the edges between them, and how many were left out. No lineage means none has been catalogued, not that nothing depends on it.",
+        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what it feeds (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance, last run status and what links it, the edges between them, and how many were left out. Containment (a database and its tables), foreign keys and references are listed apart, as they move no data: only assets under UPSTREAM feed it and only those under DOWNSTREAM are fed by it. No lineage means none has been catalogued, not that nothing depends on it.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -1317,7 +1326,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {
@@ -1379,6 +1388,10 @@
                   "direction": {
                     "type": "string"
                   },
+                  "flow": {
+                    "description": "True when data moves between it and the root; false when they are only linked by containment, a foreign key or a reference",
+                    "type": "boolean"
+                  },
                   "hops": {
                     "type": "integer"
                   },
@@ -1394,6 +1407,10 @@
                   "placeholder": {
                     "type": "boolean"
                   },
+                  "relation": {
+                    "description": "What links it to the asset one hop nearer the root",
+                    "type": "string"
+                  },
                   "type": {
                     "type": "string"
                   }
@@ -1403,7 +1420,8 @@
                   "name",
                   "type",
                   "direction",
-                  "hops"
+                  "hops",
+                  "flow"
                 ],
                 "type": "object"
               },
@@ -1806,7 +1824,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {
@@ -2252,7 +2270,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what depends on it (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance and last run status, the edges between them, and how many were left out. No lineage means none has been catalogued, not that nothing depends on it.",
+        "description": "Trace lineage in Marmot: what feeds an asset (upstream) and what it feeds (downstream), such as every table and dashboard that breaks if a source table changes.\n\nGive id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance, last run status and what links it, the edges between them, and how many were left out. Containment (a database and its tables), foreign keys and references are listed apart, as they move no data: only assets under UPSTREAM feed it and only those under DOWNSTREAM are fed by it. No lineage means none has been catalogued, not that nothing depends on it.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -2261,7 +2279,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {
@@ -2323,6 +2341,10 @@
                   "direction": {
                     "type": "string"
                   },
+                  "flow": {
+                    "description": "True when data moves between it and the root; false when they are only linked by containment, a foreign key or a reference",
+                    "type": "boolean"
+                  },
                   "hops": {
                     "type": "integer"
                   },
@@ -2338,6 +2360,10 @@
                   "placeholder": {
                     "type": "boolean"
                   },
+                  "relation": {
+                    "description": "What links it to the asset one hop nearer the root",
+                    "type": "string"
+                  },
                   "type": {
                     "type": "string"
                   }
@@ -2347,7 +2373,8 @@
                   "name",
                   "type",
                   "direction",
-                  "hops"
+                  "hops",
+                  "flow"
                 ],
                 "type": "object"
               },
@@ -2842,7 +2869,7 @@
               "type": "integer"
             },
             "direction": {
-              "description": "upstream (what feeds it), downstream (what depends on it) or both. Default both",
+              "description": "upstream (what feeds it), downstream (what it feeds) or both. Default both",
               "type": "string"
             },
             "id": {

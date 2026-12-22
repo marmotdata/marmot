@@ -204,9 +204,9 @@ const fetchDescription = `Read anything in Marmot in full by its id: an id or MR
 
 An asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people.`
 
-const getLineageDescription = `Trace lineage in Marmot: what feeds an asset (upstream) and what depends on it (downstream), such as every table and dashboard that breaks if a source table changes.
+const getLineageDescription = `Trace lineage in Marmot: what feeds an asset (upstream) and what it feeds (downstream), such as every table and dashboard that breaks if a source table changes.
 
-Give id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance and last run status, the edges between them, and how many were left out. No lineage means none has been catalogued, not that nothing depends on it.`
+Give id (an MRN, ID or exact name), direction (upstream, downstream or both, default both) and depth (1 to 10 hops, default 3). Returns the assets nearest first, each with its id, type, hop distance, last run status and what links it, the edges between them, and how many were left out. Containment (a database and its tables), foreign keys and references are listed apart, as they move no data: only assets under UPSTREAM feed it and only those under DOWNSTREAM are fed by it. No lineage means none has been catalogued, not that nothing depends on it.`
 
 const updateEntityDescription = `Change metadata in Marmot, the company's catalog: an asset's summary, tags, owners or linked glossary terms, or a glossary term's definition. Owners and terms are given by name.
 

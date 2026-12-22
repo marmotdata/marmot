@@ -100,7 +100,7 @@ type FetchOutput struct {
 
 type GetLineageInput struct {
 	ID        string `json:"id" jsonschema:"The asset's MRN, ID or exact name"`
-	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what depends on it) or both. Default both"`
+	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what it feeds) or both. Default both"`
 	Depth     int    `json:"depth,omitempty" jsonschema:"Hops to follow, 1 to 10. Default 3"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Most assets to return, 1 to 200. Default 60, nearest first"`
 }
@@ -111,6 +111,8 @@ type LineageNodeOut struct {
 	Type          string `json:"type"`
 	Direction     string `json:"direction"`
 	Hops          int    `json:"hops"`
+	Flow          bool   `json:"flow" jsonschema:"True when data moves between it and the root; false when they are only linked by containment, a foreign key or a reference"`
+	Relation      string `json:"relation,omitempty" jsonschema:"What links it to the asset one hop nearer the root"`
 	LastRunStatus string `json:"last_run_status,omitempty"`
 	Placeholder   bool   `json:"placeholder,omitempty"`
 }
@@ -865,7 +867,7 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nid: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
-	if section := lineageSection(resp, limit, a.ID); section == "" {
+	if section := lineageSection(resp, limit, a, direction); section == "" {
 		out.Note = "No lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it."
 		b.WriteString("\n\n" + out.Note)
 	} else {
@@ -896,29 +898,18 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 // lineageOutput is lineage as data: nodes nearest first with the edges between the nodes shown.
 func lineageOutput(resp *lineage.LineageResponse, root *asset.Asset, limit int) GetLineageOutput {
 	out := GetLineageOutput{Root: idFor(root), Nodes: []LineageNodeOut{}, Edges: []LineageEdgeOut{}}
-	var nodes []lineage.LineageNode
-	for _, n := range resp.Nodes {
-		if n.Asset != nil && n.Asset.ID != root.ID && n.Depth != 0 {
-			nodes = append(nodes, n)
-		}
-	}
-	sort.SliceStable(nodes, func(i, j int) bool {
-		if abs(nodes[i].Depth) != abs(nodes[j].Depth) {
-			return abs(nodes[i].Depth) < abs(nodes[j].Depth)
-		}
-		return deref(nodes[i].Asset.Name) < deref(nodes[j].Asset.Name)
-	})
-	if len(nodes) > limit {
-		out.Omitted = len(nodes) - limit
-		nodes = nodes[:limit]
+	links := readLinks(resp, root)
+	if len(links) > limit {
+		out.Omitted = len(links) - limit
+		links = links[:limit]
 	}
 	shown := map[string]bool{idFor(root): true}
-	for _, n := range nodes {
-		dir := "downstream"
-		if n.Depth < 0 {
+	for _, l := range links {
+		n, dir := l.node, "downstream"
+		if l.upstream {
 			dir = "upstream"
 		}
-		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: abs(n.Depth), LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub})
+		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: l.hops, Flow: l.flow, Relation: l.words, LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub})
 		shown[idFor(n.Asset)] = true
 	}
 	for _, e := range resp.Edges {

@@ -116,7 +116,7 @@ type TraceLineageInput struct {
 	ID        string `json:"id,omitempty" jsonschema:"The asset's MRN, ID or exact name"`
 	AssetID   string `json:"asset_id,omitempty" jsonschema:"Same as id, kept for older callers"`
 	MRN       string `json:"mrn,omitempty" jsonschema:"Same as id, kept for older callers"`
-	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what depends on it) or both. Default both"`
+	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what it feeds) or both. Default both"`
 	Depth     int    `json:"depth,omitempty" jsonschema:"Hops to follow, 1 to 10. Default 3"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Most assets to list, 1 to 200. Default 60, nearest first"`
 }
@@ -644,7 +644,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	if tc.lineageService != nil {
 		if resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, 2, "both"); err == nil && resp != nil {
 			tc.recordLookup(ctx, lookups.CategoryLineage)
-			if s := lineageSection(resp, maxLineageInCard, a.ID); s != "" {
+			if s := lineageSection(resp, maxLineageInCard, a, "both"); s != "" {
 				b.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
 				lineageShown = true
 			}
@@ -823,67 +823,6 @@ func writeMetadata(b *strings.Builder, md map[string]interface{}) {
 		}
 		fmt.Fprintf(b, "\n- %s: %s", oneLine(k), truncate(oneLine(s), maxMetadataValue))
 	}
-}
-
-// lineageSection lists lineage nodes nearest first, upstream then downstream, each with its MRN and last run status, up to limit nodes.
-func lineageSection(resp *lineage.LineageResponse, limit int, selfID string) string {
-	var up, down []lineage.LineageNode
-	for _, n := range resp.Nodes {
-		if n.Asset == nil || n.Asset.ID == selfID {
-			continue
-		}
-		if n.Depth < 0 {
-			up = append(up, n)
-		} else if n.Depth > 0 {
-			down = append(down, n)
-		}
-	}
-	order := func(ns []lineage.LineageNode) {
-		sort.SliceStable(ns, func(i, j int) bool {
-			di, dj := abs(ns[i].Depth), abs(ns[j].Depth)
-			if di != dj {
-				return di < dj
-			}
-			return deref(ns[i].Asset.Name) < deref(ns[j].Asset.Name)
-		})
-	}
-	order(up)
-	order(down)
-	if len(up)+len(down) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	shown := 0
-	write := func(title string, ns []lineage.LineageNode) {
-		if len(ns) == 0 {
-			return
-		}
-		fmt.Fprintf(&b, "%s (%d):\n", title, len(ns))
-		for _, n := range ns {
-			if shown == limit {
-				return
-			}
-			hops := "hop"
-			if abs(n.Depth) > 1 {
-				hops = "hops"
-			}
-			fmt.Fprintf(&b, "- %d %s: %s (%s) %s", abs(n.Depth), hops, oneLine(deref(n.Asset.Name)), oneLine(n.Asset.Type), oneLine(idFor(n.Asset)))
-			if n.LastRunStatus != "" {
-				fmt.Fprintf(&b, " [last run %s]", oneLine(n.LastRunStatus))
-			}
-			if n.Asset.IsStub {
-				b.WriteString(" [placeholder]")
-			}
-			b.WriteString("\n")
-			shown++
-		}
-	}
-	write("Upstream, what feeds it", up)
-	write("Downstream, what depends on it", down)
-	if omitted := len(up) + len(down) - shown; omitted > 0 {
-		fmt.Fprintf(&b, "%d more not shown.\n", omitted)
-	}
-	return strings.TrimRight(b.String(), "\n")
 }
 
 func abs(n int) int {
@@ -1503,7 +1442,7 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nmrn: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
-	section := lineageSection(resp, limit, a.ID)
+	section := lineageSection(resp, limit, a, direction)
 	if section == "" {
 		b.WriteString("\n\nNo lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it.")
 	} else {

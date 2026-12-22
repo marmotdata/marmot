@@ -1,0 +1,208 @@
+package mcp
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/marmotdata/marmot/internal/core/agent"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/lineage"
+)
+
+// Edge types that link two assets without moving data from one to the other. Every edge is stored from source to target, so a container is the source and the table that holds a foreign key is the source.
+const (
+	edgeContains   = "CONTAINS"
+	edgeForeignKey = "FOREIGN_KEY"
+	edgeReferences = "REFERENCES"
+)
+
+func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.TrimSpace(e.Type)) }
+
+// movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
+func movesData(e lineage.LineageEdge) bool {
+	switch edgeTypeOf(e) {
+	case edgeContains, edgeForeignKey, edgeReferences:
+		return false
+	}
+	return true
+}
+
+// edgeSentence says what an edge means with its source and target named, such as "orders has a foreign key to customers".
+func edgeSentence(e lineage.LineageEdge, source, target string) string {
+	switch edgeTypeOf(e) {
+	case edgeContains:
+		return source + " contains " + target
+	case edgeForeignKey:
+		return source + " has a foreign key to " + target
+	case edgeReferences:
+		return source + " refers to " + target
+	case "PRODUCES":
+		return source + " produces " + target
+	case "CREATES":
+		return source + " creates " + target
+	case "TRIGGERS":
+		return source + " triggers " + target
+	case "DLQ":
+		return source + " sends failed messages to " + target
+	case "DEPENDS_ON":
+		return target + " depends on " + source
+	case "VIEW_OF":
+		return target + " is a view of " + source
+	case agent.EdgeTypeAgentLookup:
+		return target + " looked up " + source
+	case dataquery.EdgeTypeDataQuery:
+		return target + " queried " + source
+	}
+	return source + " feeds " + target
+}
+
+// lineageLink is an asset found by a lineage read and how it is linked to the one asked about.
+type lineageLink struct {
+	node lineage.LineageNode
+	// upstream is the side it was found on; hops is how far away.
+	upstream bool
+	hops     int
+	// flow is set when every step between the two moves data, so upstream feeds and downstream is fed.
+	flow bool
+	// words says what links it to the asset one step nearer, empty when the edge is not known.
+	words string
+}
+
+// readLinks sorts out what a lineage read returned: which assets data moves to or from, and which are only linked by containment, a key or a reference. A node whose edges are missing counts as flow, as lineage without a type does.
+func readLinks(resp *lineage.LineageResponse, root *asset.Asset) []lineageLink {
+	rootID := idFor(root)
+	names := map[string]string{rootID: oneLine(deref(root.Name))}
+	depth := map[string]int{rootID: 0}
+	for _, n := range resp.Nodes {
+		if n.Asset != nil && n.Asset.ID != root.ID {
+			names[idFor(n.Asset)] = oneLine(deref(n.Asset.Name))
+			depth[idFor(n.Asset)] = n.Depth
+		}
+	}
+	into, outOf := map[string][]lineage.LineageEdge{}, map[string][]lineage.LineageEdge{}
+	for _, e := range resp.Edges {
+		into[e.Target] = append(into[e.Target], e)
+		outOf[e.Source] = append(outOf[e.Source], e)
+	}
+	type step struct {
+		hops int
+		edge lineage.LineageEdge
+	}
+	// follow walks only the edges that move data, away from the root on one side
+	follow := func(edges map[string][]lineage.LineageEdge, far func(lineage.LineageEdge) string) map[string]step {
+		reached := map[string]step{}
+		at := []string{rootID}
+		for hops := 1; len(at) > 0; hops++ {
+			var next []string
+			for _, from := range at {
+				for _, e := range edges[from] {
+					to := far(e)
+					if _, seen := reached[to]; seen || to == rootID || !movesData(e) {
+						continue
+					}
+					reached[to] = step{hops, e}
+					next = append(next, to)
+				}
+			}
+			at = next
+		}
+		return reached
+	}
+	source := func(e lineage.LineageEdge) string { return e.Source }
+	target := func(e lineage.LineageEdge) string { return e.Target }
+	feeds, fed := follow(into, source), follow(outOf, target)
+
+	var links []lineageLink
+	for _, n := range resp.Nodes {
+		if n.Asset == nil || n.Asset.ID == root.ID || n.Depth == 0 {
+			continue
+		}
+		id := idFor(n.Asset)
+		l := lineageLink{node: n, upstream: n.Depth < 0, hops: abs(n.Depth)}
+		reached, edges, far, nearer := fed, into[id], source, n.Depth-1
+		if l.upstream {
+			reached, edges, far, nearer = feeds, outOf[id], target, n.Depth+1
+		}
+		if s, ok := reached[id]; ok {
+			l.flow, l.hops, l.words = true, s.hops, edgeSentence(s.edge, names[s.edge.Source], names[s.edge.Target])
+			links = append(links, l)
+			continue
+		}
+		l.flow = true
+		for _, e := range edges {
+			if d, ok := depth[far(e)]; ok && d == nearer {
+				l.flow, l.words = false, edgeSentence(e, names[e.Source], names[e.Target])
+				break
+			}
+		}
+		links = append(links, l)
+	}
+	sort.SliceStable(links, func(i, j int) bool {
+		if links[i].hops != links[j].hops {
+			return links[i].hops < links[j].hops
+		}
+		return deref(links[i].node.Asset.Name) < deref(links[j].node.Asset.Name)
+	})
+	return links
+}
+
+// lineageSection lists what a lineage read found, nearest first and up to limit assets: what feeds the asset, what it feeds, then what is only linked to it by containment, a key or a reference. A side that was asked for and has no data flow says so.
+func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset, direction string) string {
+	links := readLinks(resp, root)
+	if len(links) == 0 {
+		return ""
+	}
+	var up, down, other []lineageLink
+	for _, l := range links {
+		switch {
+		case !l.flow:
+			other = append(other, l)
+		case l.upstream:
+			up = append(up, l)
+		default:
+			down = append(down, l)
+		}
+	}
+	name := oneLine(deref(root.Name))
+	var b strings.Builder
+	shown := 0
+	write := func(title string, ls []lineageLink) {
+		fmt.Fprintf(&b, "%s (%d):\n", title, len(ls))
+		for _, l := range ls {
+			if shown == limit {
+				return
+			}
+			fmt.Fprintf(&b, "- %s: %s (%s) %s", plural(l.hops, "hop"), oneLine(deref(l.node.Asset.Name)), oneLine(l.node.Asset.Type), oneLine(idFor(l.node.Asset)))
+			if l.node.LastRunStatus != "" {
+				fmt.Fprintf(&b, " [last run %s]", oneLine(l.node.LastRunStatus))
+			}
+			if l.node.Asset.IsStub {
+				b.WriteString(" [placeholder]")
+			}
+			if l.words != "" {
+				b.WriteString("; " + l.words)
+			}
+			b.WriteString("\n")
+			shown++
+		}
+	}
+	if len(up) > 0 {
+		write("UPSTREAM: these feed "+name, up)
+	} else if direction != "downstream" {
+		fmt.Fprintf(&b, "UPSTREAM: nothing is recorded as feeding %s.\n", name)
+	}
+	if len(down) > 0 {
+		write("DOWNSTREAM: "+name+" feeds these", down)
+	} else if direction != "upstream" {
+		fmt.Fprintf(&b, "DOWNSTREAM: %s is not recorded as feeding anything.\n", name)
+	}
+	if len(other) > 0 {
+		write("LINKED WITHOUT DATA FLOW: these neither feed "+name+" nor are fed by it", other)
+	}
+	if omitted := len(links) - shown; omitted > 0 {
+		fmt.Fprintf(&b, "%d more not shown.\n", omitted)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
