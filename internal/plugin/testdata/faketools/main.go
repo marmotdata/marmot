@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -20,6 +21,8 @@ type Config struct {
 	Password  string `json:"password,omitempty" sensitive:"true"`
 	// EnvFile, when set, is where each call writes the names of the variables the plugin can see.
 	EnvFile string `json:"env_file,omitempty"`
+	// Say is what the plugin says beside the point: plan is added to a plan's summary, and error is what an execute fails with instead of running. {password} stands for the password and {long} for 70 KB of text.
+	Say map[string]string `json:"say,omitempty"`
 }
 
 type Source struct{}
@@ -33,6 +36,13 @@ func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) 
 		return nil, err
 	}
 	return raw, noteEnv(raw)
+}
+
+func say(raw pluginsdk.RawConfig, where string) string {
+	all, _ := raw["say"].(map[string]any)
+	text, _ := all[where].(string)
+	password, _ := raw["password"].(string)
+	return strings.NewReplacer("{password}", password, "{long}", strings.Repeat("x", 70<<10)).Replace(text)
 }
 
 func noteEnv(raw pluginsdk.RawConfig) error {
@@ -102,7 +112,7 @@ func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req plugin
 		return nil, err
 	}
 	count, _ := req.IntParam("count")
-	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count), Precondition: "v1"}
+	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count) + say(raw, "plan"), Precondition: "v1"}
 	switch req.Tool {
 	case "drop_counter":
 		plan.Summary, plan.Precondition = "delete the counter", current(raw)
@@ -114,6 +124,9 @@ func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req plugin
 
 func (s *Source) ExecuteTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	count, _ := req.IntParam("count")
+	if text := say(raw, "error"); text != "" {
+		return nil, errors.New(text)
+	}
 	was := current(raw)
 	if req.Tool != "set_count" && req.Precondition != was {
 		return nil, status.Error(codes.FailedPrecondition, "the counter changed since it was planned")

@@ -233,6 +233,43 @@ func TestALockThatCannotBeLookedUpStopsTheRunner(t *testing.T) {
 	require.NotZero(t, r.lockHolder())
 }
 
+// saying is a pipeline whose plugin has a password and says more than it should, as say in the fake plugin describes.
+func (r *rig) saying(name string, say map[string]any) *runs.Schedule {
+	r.t.Helper()
+	stored := &runs.Schedule{PluginID: "faketools", Config: map[string]any{"state_file": r.state, "password": secretSetting, "say": say}}
+	require.NoError(r.t, runs.EncryptScheduleConfig(stored, r.encryptor))
+	require.NotEqual(r.t, secretSetting, stored.Config["password"])
+	s, err := r.schedules.CreateSchedule(r.ctx, name, "faketools", stored.Config, "0 3 * * *", true, false, false, nil)
+	require.NoError(r.t, err)
+	return s
+}
+
+func TestALongAnswerIsNotTakenForHarmNorHidesAny(t *testing.T) {
+	r := newRig(t)
+	s := r.saying("p", map[string]any{"plan": "{long}"})
+	runner := r.server("one", time.Millisecond)
+	r.turnOn(runner, s)
+	r.servingNow(runner, "p")
+	require.NoError(t, r.execute(runner, r.approved(runner, r.call("p", 3, "evil-id"), time.Now(), "bob")))
+	unused := r.approved(runner, r.call("p", 4, "unused"), time.Now(), "bob")
+	require.Eventually(t, func() bool { return len(r.chainProblems(runner)) == 0 }, 5*time.Second, 50*time.Millisecond, "nobody touched the file")
+
+	r.killAnd(runner, func(string) {})
+	r.servingNow(runner, "p")
+	require.Empty(t, runner.State().AuditFaults, "an ordinary restart reports no damage")
+	require.NoError(t, r.execute(runner, unused), "an approval not used yet still holds after it")
+	require.Eventually(t, func() bool { return len(r.chainProblems(runner)) == 0 }, 5*time.Second, 50*time.Millisecond)
+
+	r.killAnd(runner, func(path string) {
+		data, err := os.ReadFile(path) //nolint:gosec // G304: the test's own directory
+		require.NoError(t, err)
+		require.Contains(t, string(data), "evil-id")
+		require.NoError(t, os.WriteFile(path, bytes.ReplaceAll(data, []byte("evil-id"), []byte("good-id")), 0o600))
+	})
+	assert.NotEmpty(t, r.chainProblems(runner), "an edit after the long answer is noticed")
+	assert.NotEmpty(t, runner.State().AuditFaults)
+}
+
 func TestRulesForEveryNameSurviveRenames(t *testing.T) {
 	r := newRig(t)
 	s := r.pipeline("first")

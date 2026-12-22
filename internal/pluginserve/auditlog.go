@@ -12,10 +12,18 @@ import (
 	"os"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // maxAuditLine bounds one line of the audit log. Entries hold hashes rather than statements, so a real one is a few hundred bytes; anything far bigger was not written by this process.
 const maxAuditLine = 64 << 10
+
+const (
+	// maxAuditText bounds a text in an entry that a plugin or someone else wrote, in bytes as JSON encodes it. The whole of it is in the receipt.
+	maxAuditText = 512
+	// maxAuditWritten bounds a line as it is written, well inside what is read back.
+	maxAuditWritten = maxAuditLine / 2
+)
 
 // Audit events.
 const (
@@ -124,17 +132,69 @@ func OpenAuditLog(path string) (*AuditLog, error) {
 	return l, nil
 }
 
+// auditLine encodes e short enough to be read back, so an entry is never refused for its size: the tool it tells of may already have run. Free text is always cut to maxAuditText, and the names and ids too when the line is still too long. A cut text says so. Hashes, signatures and the approval's digest are never cut.
+func auditLine(e AuditEntry) ([]byte, error) {
+	for _, text := range []*string{&e.Reason, &e.Error, &e.Target, &e.Summary} {
+		*text = cutText(*text, maxAuditText)
+	}
+	line, err := json.Marshal(e)
+	if err != nil || len(line) <= maxAuditWritten {
+		return line, err
+	}
+	for _, text := range []*string{&e.Event, &e.Operation, &e.Policy, &e.QueryID, &e.Origin, &e.Source, &e.Actor, &e.Nonce, &e.Tool, &e.Precondition, &e.ManifestDigest, &e.ApprovalRule, &e.Trigger, &e.Fingerprint} {
+		*text = cutText(*text, maxAuditText)
+	}
+	approvers := make([]string, 0, maxApprovalApprovers+1)
+	for i, name := range e.Approvers {
+		if i == maxApprovalApprovers {
+			approvers = append(approvers, fmt.Sprintf("and %d more", len(e.Approvers)-i))
+			break
+		}
+		approvers = append(approvers, cutText(name, maxAuditText))
+	}
+	e.Approvers = approvers
+	return json.Marshal(e)
+}
+
+// cutText shortens s to at most limit bytes as encoding/json writes them, between two characters, and says how long it was. A text that fits is returned as it is.
+func cutText(s string, limit int) string {
+	note := fmt.Sprintf(" [cut from %d bytes]", len(s))
+	size, keep := 0, 0
+	for i, r := range s {
+		_, width := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
+			size += 2
+		case r < 0x20 || r == '<' || r == '>' || r == '&' || r == '\u2028' || r == '\u2029' || r == utf8.RuneError && width == 1:
+			size += 6
+		default:
+			size += width
+		}
+		if size > limit {
+			return s[:keep] + note
+		}
+		if size <= limit-len(note) {
+			keep = i + width
+		}
+	}
+	return s
+}
+
 // Append writes e as the next line, chained to the one before.
 func (l *AuditLog) Append(e AuditEntry) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e.Prev = l.prev
-	line, err := json.Marshal(e)
+	line, err := auditLine(e)
 	if err != nil {
 		return fmt.Errorf("encoding audit entry: %w", err)
 	}
 	// One write per line, on a file opened for appending, so a line is never interleaved with another.
-	if _, err := l.f.Write(append(line, '\n')); err != nil {
+	if n, err := l.f.Write(append(line, '\n')); err != nil {
+		// Part of a line, as a full disk leaves, would spoil the next one too.
+		if info, serr := l.f.Stat(); n > 0 && serr == nil {
+			err = errors.Join(err, l.f.Truncate(info.Size()-int64(n)))
+		}
 		return fmt.Errorf("writing audit log: %w", err)
 	}
 	l.prev = lineHash(line)

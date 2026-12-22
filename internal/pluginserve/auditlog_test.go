@@ -2,9 +2,14 @@ package pluginserve
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,4 +123,75 @@ func TestOpenAuditLogReadsALastLineAcrossBlocks(t *testing.T) {
 	n, err := VerifyAuditLog(path)
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
+}
+
+// Whatever goes into the log can be read back by everything that reads it, and only free text is lost.
+func TestTheAuditLogReadsBackWhateverItWrote(t *testing.T) {
+	now := time.Now()
+	expires := now.Add(time.Minute)
+	for name, text := range map[string]string{
+		"plain":            strings.Repeat("x", 200<<10),
+		"multi-byte":       strings.Repeat("é世🙂", 20<<10),
+		"grows sixfold":    strings.Repeat("<\x01&\u2028", 20<<10),
+		"broken UTF-8":     strings.Repeat("\xff\xc3", 40<<10),
+		"quotes and lines": strings.Repeat("\"\\\n", 40<<10),
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "audit.log")
+			l, err := OpenAuditLog(path)
+			require.NoError(t, err)
+			whole := AuditEntry{Time: now, Event: AuditToolExecute, Error: text, ApprovalDigest: strings.Repeat("a", 64), ApprovalExpiresAt: &expires}
+			require.NoError(t, l.Append(whole))
+			// Everything at once, as nothing honest would send.
+			huge := AuditEntry{
+				Time: now, Event: AuditToolIntent, Operation: text, Policy: text, Reason: text, QueryID: text, Origin: text, Source: text, Actor: text, Nonce: text, Error: text,
+				Tool: text, Precondition: text, ManifestDigest: text, Target: text, Summary: text, ApprovalRule: text, Trigger: text, Fingerprint: text,
+				ApprovalDigest: strings.Repeat("b", 64), ApprovalExpiresAt: &expires, Approvers: slices.Repeat([]string{text}, 50),
+			}
+			require.NoError(t, l.Append(huge))
+			require.NoError(t, l.Append(AuditEntry{Time: now, Event: AuditToolExecute, Error: "short"}))
+
+			got, err := l.Since(now.Add(-time.Minute))
+			require.NoError(t, err)
+			require.Len(t, got, 3)
+			assert.Equal(t, "short", got[0].Error, "a text that fits is left alone")
+			assert.Equal(t, huge.ApprovalDigest, got[1].ApprovalDigest, "a spent approval stays spent")
+			assert.Equal(t, "and 42 more", got[1].Approvers[8])
+			assert.Contains(t, got[2].Error, fmt.Sprintf(" [cut from %d bytes]", len(text)))
+			cut, _, _ := strings.Cut(got[2].Error, " [cut")
+			assert.NotEmpty(t, cut)
+			assert.True(t, strings.HasPrefix(strings.ToValidUTF8(text, "\ufffd"), strings.TrimRight(cut, "\ufffd")), "it is cut between two characters")
+			require.NoError(t, l.Close())
+
+			n, err := VerifyAuditLog(path)
+			require.NoError(t, err)
+			assert.Equal(t, 3, n)
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			for line := range bytes.SplitSeq(data, []byte("\n")) {
+				assert.LessOrEqual(t, len(line), maxAuditWritten)
+			}
+			l, err = OpenAuditLog(path)
+			require.NoError(t, err, "the next start")
+			require.NoError(t, l.Close())
+		})
+	}
+}
+
+func TestCutTextCountsWhatJSONWrites(t *testing.T) {
+	for _, unit := range []string{"a", "é", "世", "🙂", "<", ">", "&", "\"", "\\", "\n", "\t", "\r", "\x00", "\x1f", "\x7f", "\u2028", "\u2029", "\xff", "\ufffd"} {
+		for n := range 40 {
+			s := strings.Repeat(unit, n)
+			data, err := json.Marshal(s)
+			require.NoError(t, err)
+			got := cutText(s, 100)
+			if unit != "\xff" {
+				// Go writes a broken byte in three bytes or six, by version, so the most is counted.
+				assert.Equal(t, len(data)-2 <= 100, got == s, "%q %d times", unit, n)
+			}
+			data, err = json.Marshal(got)
+			require.NoError(t, err)
+			assert.LessOrEqual(t, len(data)-2, 100, "%q %d times", unit, n)
+		}
+	}
 }
