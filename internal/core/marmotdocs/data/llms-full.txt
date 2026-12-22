@@ -2029,7 +2029,7 @@ On its own, a [task](index.md) only reads your catalog and data. To let it look 
 - Your role holds `task:manage`.
 - A pipeline offers the tools you want, in one of two ways:
   - **In Marmot**, for a system Marmot reaches through a connection, such as GitHub. On the pipeline's edit page, turn on **Run tools in Marmot** under **Tools**. This needs `ingestion:manage`, `task:manage` and `iam:manage`.
-  - **In a [runner](../../Configure/serving-plugins.md)**, for a system on your own network, such as a Kubernetes cluster. The runner holds the system's credentials, and its own policy decides what it does. See [Let tasks act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
+  - **In a [runner](../../Configure/serving-plugins.md)**, for a system on your own network, such as a Kubernetes cluster. The runner holds the system's credentials, and its own policy decides what it does. See [Act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
 
 The pipeline's **Tools** section also sets how many people must approve each change. It can limit the values a tool takes, such as the repositories a task may change. A task can narrow these rules but never widen them.
 
@@ -2144,7 +2144,7 @@ A pipeline can start a task when an ingestion run finishes. Choose whether that'
 
 An alert can start a task when it starts firing or when it resolves. Connect your alerting system first: see [Start tasks from your alerts](alert-sources.md).
 
-A runner can report problems in the system it serves, such as a Kubernetes workload that keeps crashing. See [Let tasks act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
+A runner can report problems in the system it serves, such as a Kubernetes workload that keeps crashing. See [Act on a Kubernetes cluster](../../Populating/kubernetes-tools.md).
 
 #### Repeats
 
@@ -4598,7 +4598,7 @@ Two roles ship with Marmot. Both are built in, so they can't be edited or delete
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
-| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions. |
+| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions, ask for changes through [plugin tools](../plugin-tools.md) and approve them on pipelines they own. |
 
 Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
 
@@ -4627,6 +4627,9 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
 | `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
+| `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
+| `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
+| `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
@@ -5203,6 +5206,8 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.max_conns`     | Maximum open connections                 | `50`        |
 | `database.idle_conns`    | Minimum idle connections                 | `25`        |
 | `database.conn_lifetime` | Connection lifetime in minutes           | `5`         |
+| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. Only [plugin tools](./plugin-tools.md#several-servers) use it | `database.host` |
+| `database.direct_port`   | The port that goes with `database.direct_host` | `database.port` |
 
 ### Logging
 
@@ -5297,9 +5302,10 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `query.serve.enabled`         | Accept plugins that serve queries from outside Marmot                                | `false` |
 | `query.serve.listen_address`  | Address the serve listener binds                                                     | `:8443` |
 | `query.serve.public_address`  | `host:port` serving plugins dial, when not the Marmot host on the listen port        | -       |
-| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries to; only needed with several    | -       |
+| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries and plugin tools to; only needed with several | -       |
 | `query.serve.ca_key_uri`      | KMS URI of the serving CA key (ECDSA P-256); stored in the database when unset        | -       |
 | `query.serve.signing_key_uri` | KMS URI of the query signing key (ECDSA P-256)                                        | -       |
+| `query.serve.approval_key_uri` | KMS URI of the key that signs approvals (ECDSA P-256). Set all 3 keys or none        | -       |
 
 See [serve queries from your network](./serving-plugins.md).
 
@@ -5391,6 +5397,7 @@ See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 | `plugins.updates.check_interval` | Seconds between plugin index checks | `43200` |
 | `plugins.updates.index` | OCI reference or `https://` URL of the plugin index | `<registry>/index:latest` |
 | `plugins.allowed_file_paths` | Files and directories on the server that a source's file settings, such as a token or certificate file, may name | - |
+| `plugins.local_runner.enabled` | Run [plugin tools](./plugin-tools.md) on this server once a pipeline has one switched on. With `false`, they run only on runners of your own | `true` |
 
 See [plugin updates](./plugin-updates.md) for how plugin versions are chosen and changed.
 
@@ -5833,7 +5840,7 @@ Add models in the console or with the CLI, or define them in the server's config
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
-- The model's API is reachable from the machine or container Marmot runs in.
+- The model's API is reachable from the machine or container Marmot runs in. With Docker in rootless mode, a container can't reach its own machine through `host.docker.internal`, so use the machine's address on your network, such as `http://192.168.1.20:11434/v1`.
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ### Connect a model
@@ -6085,6 +6092,8 @@ A model in the configuration takes its key from one of these settings. Marmot re
 
 Prefer the first two, so the configuration file holds no secret. After you change a key, restart Marmot.
 
+Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
+
 ### Set up one model with environment variables
 
 `MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.
@@ -6214,6 +6223,187 @@ The last test of a model from the configuration is kept until Marmot restarts.
 
 ---
 
+## Run plugin tools on your server
+
+Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separate process that the server starts by itself once a pipeline has a tool switched on. It connects only to the server and to the systems of those pipelines. You can also run [a runner of your own](serving-plugins.md) somewhere else.
+
+### Before you start
+
+- The server has an [encryption key](index.md#server). Without one the runner doesn't start.
+- `/var/lib/marmot` is on a volume, in Docker and Kubernetes. The policy file and the audit log are kept there.
+- If a connection pooler such as PgBouncer sits in front of PostgreSQL, you know the database's own address.
+
+**Settings → Plugins → Tools** shows whether the runner works and what it needs if it doesn't.
+
+### Which pipelines can have tools
+
+A pipeline can have tools when its plugin has them and it signs in with a stored credential, or with what the server's own environment gives it. These can't use the built-in runner:
+
+| Pipeline | What to do |
+| --- | --- |
+| It signs in through a connection, such as a GitHub App | Use an access token |
+| It signs in with Marmot's own identity | Use a stored credential |
+| It uses a community plugin | There is no way to run its tools here |
+| A runner of your own serves it | Name its tools in that runner's policy file |
+
+The runner serves up to 100 pipelines.
+
+### Limit what tools may do
+
+The policy file is `local-runner-policy.yaml` in the plugins folder, `/var/lib/marmot/plugins` in the container. Marmot writes it the first time the runner starts and never changes it afterwards. The file can only narrow what is switched on in Marmot.
+
+This one refuses every delete tool and limits scaling on one pipeline:
+
+```yaml
+approvals:
+  trust: marmot
+  max_age: 15m
+  sole_admin: true
+defaults:
+  approvals: 1
+deny:
+  - "*/delete_*"
+sources:
+  prod-cluster:
+    tools:
+      scale:
+        approvals: 2
+        params:
+          replicas: {min: 1, max: 10}
+```
+
+| Key | What it does | Default |
+| --- | --- | --- |
+| `approvals.max_age` | How long an approval lasts, at most `1h` | `15m` |
+| `approvals.sole_admin` | Let one administrator approve a change of the highest risk when nobody else may | `true` in the file Marmot writes |
+| `defaults.approvals` | People who must approve each change, `0` to `2` | `1` |
+| `deny` | Tools never to run, as `pipeline/tool`. `*` matches anything | None |
+| `sources.<pipeline>` | Rules for one pipeline. It takes the `tools`, `actors`, `origins` and `manifest` keys of the [runner reference](serving-reference.md#sources) | None |
+
+Marmot applies a change to the file within seconds. A mistake in it stops every tool until you fix it, and **Settings → Plugins → Tools** shows the message.
+
+When you rename a pipeline, the rules for its earlier names still apply. After more than 20 names its tools stop. Switch them all off and on again to fix that, which also drops the rules for the earlier names.
+
+#### Let small changes run without approval
+
+By default every change waits for a person. To let small changes run as soon as someone asks, set:
+
+```yaml
+defaults:
+  approvals: 0
+```
+
+This applies only to tools marked **Small change** that can be undone. Every other change still needs its approvals, and Marmot refuses a file that asks for fewer. To choose single tools, set `approvals: 0` on the tool under `sources` and leave the default at `1`.
+
+### Audit log
+
+Marmot keeps two records of what tools did:
+
+- **The change log**, in the database. It holds every request, approval, refusal and result. **History** on a change shows its part.
+- **The runner's audit log**, in files under `plugins/audit`. It holds one line for each call the runner received. The database notes the last line of each file.
+
+In both, each entry carries a hash of the one before, so an edited or removed entry shows.
+
+To check the runner's files, run this on the server:
+
+```bash
+docker exec marmot marmot ingest verify-audit-log \
+  /var/lib/marmot/plugins/audit --with-database
+```
+
+To check the change log, call the API with a key that holds `tool:manage`:
+
+```bash
+curl -H "X-API-Key: ${MARMOT_API_KEY}" \
+  https://marmot.example.com/api/v1/actions/log/verify
+```
+
+The answer says whether the log is `valid`, how many `entries` it has and its `head`, the last hash. Keep `entries` and `head` somewhere outside the database. Pass both as query parameters next time to check that the log still contains that entry.
+
+#### When a file is missing or changed
+
+**Settings → Plugins → Tools** then shows **Record of what ran**. Marmot keeps the finding, starts a new file and asks for unused approvals to be given again. This happens when the server's disk is replaced. If yours wasn't, find out who can reach the files.
+
+#### What the logs can't prove
+
+- Someone who can write to the database can add a believable entry at the end of the change log, or rebuild all of it. Only a `head` you kept elsewhere shows a rebuild.
+- Someone who controls the server controls both logs. To keep a record apart from Marmot, copy the audit files to another system or run [your own runner](#use-a-runner-of-your-own).
+
+### Several servers
+
+One server at a time runs the tools, and the others pass requests to it. If it stops, another takes over in about 20 seconds.
+
+- Set [`query.serve.replica_address`](index.md#serving-plugins) on each server to an address the others can reach. They use port 8443, with mutual TLS. The Helm chart sets the address.
+- Behind a connection pooler, set `database.direct_host` to the database itself, and `database.direct_port` if the port differs. The runner holds a lock on one connection, which a pooler can't keep.
+- Share the plugins folder between servers. Without that, each server has its own policy file, and approvals not yet used must be given again after a takeover.
+
+### Docker
+
+Mount a volume at `/var/lib/marmot`, as the [Docker](../Deploy/Docker.md) and [Docker Compose](../Deploy/Docker-Compose.md) pages do. To edit the policy file, copy it out, change it and put it back:
+
+```bash
+docker cp marmot:/var/lib/marmot/plugins/local-runner-policy.yaml .
+docker exec -i marmot sh -c \
+  'cat > /var/lib/marmot/plugins/local-runner-policy.yaml' \
+  < local-runner-policy.yaml
+```
+
+The distroless image has no shell, so edit the file in the volume from the host.
+
+If you create the plugins folder yourself, give it mode `755` and the user Marmot runs as. The runner refuses files that others can change.
+
+### Helm
+
+Turn on [plugin storage](../Deploy/Helm.md#plugin-storage) before you rely on the policy file or the audit log. Without it, both are lost when a pod is replaced, and a tool you denied is allowed again. The [plugin tools](../Deploy/Helm.md#plugin-tools) section has the chart's other settings.
+
+### What the runner can't protect against
+
+Marmot's own plugins run as the same user as the server. A compromised one could rewrite the policy file, so treat the file as a guard against mistakes and against what a model asks for.
+
+- On macOS and Windows, a plugin might read the environment the server was started with, including its secrets. On Linux, only a plugin running as root can.
+- The runner holds the credentials of every pipeline with a tool switched on. Give each pipeline an account that can do only what its tools need.
+
+#### What redaction covers
+
+Before anything a plugin returns is stored or shown, Marmot removes the pipeline's own credentials: the settings its plugin marks as sensitive and passwords inside URLs. It can miss:
+
+- a secret in a setting the plugin doesn't mark as sensitive;
+- a secret under an unusual key, inside a setting that is sensitive as a whole;
+- a password that is an everyday word, which can still show in a change's target or its undo;
+- secrets in what a tool reads, such as a log line, and in what someone typed.
+
+### Use a runner of your own
+
+Your own runner keeps the credentials, the policy and the audit log on another machine, where Marmot can't change them. Choose it for systems Marmot shouldn't hold credentials for. [Serve queries from your network](../Populating/serve-queries.md) sets one up. Start it with `--allow-tools` and `--audit-log`, and name each tool in its policy file.
+
+To run tools only there, turn off the built-in runner and restart Marmot:
+
+```yaml
+plugins:
+  local_runner:
+    enabled: false
+```
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `plugin tools need server.encryption_key to be set` | Set the [encryption key](index.md#server) and restart Marmot. |
+| `the database is behind a connection pooler` | Set `database.direct_host` to the database itself. |
+| `database.direct_host is not the database Marmot uses` | Point it at the same database as `database.host`. |
+| `the local runner's policy file needs fixing` | Correct what the message names. |
+| `any user of this machine can move` the folder | Run the `chmod` in the message. |
+| **On another server** | This is normal with several servers: another one runs the tools. |
+
+### Next steps
+
+- [Change your systems from Ask Marmot](../plugin-tools.md): switch on your first tool.
+- [Approving changes](../approve-changes.md): who approves and what it takes.
+- [Runners](serving-plugins.md): how a runner of your own works and what it trusts.
+- [Act on a Kubernetes cluster](../Populating/kubernetes-tools.md): the access Kubernetes tools need.
+
+---
+
 ## Plugin updates
 
 Plugins are released separately from Marmot, so a plugin can move to a newer version without a Marmot upgrade. This is how security fixes in plugins reach your install quickly.
@@ -6316,7 +6506,9 @@ Prefer a lower bound only. An incompatible change to how Marmot talks to plugins
 
 A runner is a Marmot plugin you run inside your own network, next to a database or a Kubernetes cluster, so Marmot can query it without ever holding its credentials. The runner always connects out to Marmot, and Marmot never connects into your network. It's the same `marmot plugin` command you use to ingest, started with `--serve`.
 
-To set one up, see [Serve queries from your network](../Populating/serve-queries.md) or [Let tasks act on a Kubernetes cluster](../Populating/kubernetes-tools.md). Every flag and policy key is in the [runner reference](serving-reference.md).
+A self-hosted Marmot also comes with a runner for [plugin tools](plugin-tools.md), which needs no setup. This page is about a runner you start yourself.
+
+To set one up, see [Serve queries from your network](../Populating/serve-queries.md) or [Act on a Kubernetes cluster](../Populating/kubernetes-tools.md). Every flag and policy key is in the [runner reference](serving-reference.md).
 
 ### How it works
 
@@ -6351,7 +6543,7 @@ A runner serves 1 source, named after its pipeline. Depending on the plugin and 
 
 - **Queries.** Read-only SQL against a database, for people, agents and [tasks](../Cloud/Tasks/index.md). Every plugin with `queryable: true` supports this.
 - **Reads.** Typed lookups that change nothing, such as a Kubernetes workload's status, a pod's logs or recent events, so a task can see what's wrong.
-- **Tools.** Typed changes with bounded parameters, such as restarting a deployment or suspending a CronJob. Each is previewed first and runs only once people approve it.
+- **Tools.** Typed changes with bounded parameters, such as restarting a deployment or suspending a CronJob. Each is previewed first. It then waits for approval, unless the runner's policy lets a small change that can be undone run without it.
 - **Triggers.** Watches the runner keeps on the system, such as "a workload keeps crashing", which start a task when they fire.
 
 Queries are on as soon as the runner serves. Reads, tools and triggers are off until the runner is started with `--allow-tools` and its policy file names each one.
@@ -6371,9 +6563,9 @@ Marmot can't widen any of it. The policy, the approvers and the triggers live on
 
 ### Approvals
 
-Every tool that changes something needs approval, and the runner checks the approval itself before it runs anything.
+A tool that changes something needs approval unless the runner's policy says otherwise, which it can only for a small change that can be undone. The runner checks the approval itself before it runs anything.
 
-People approve a change in Marmot. They need the `task:approve` permission and must have signed in within the last 5 minutes. A change of the highest risk needs 2 different people, and never the person the task runs as. Marmot then signs the approval with an approval key used for nothing else.
+People approve a change in Marmot. [Approving changes](../approve-changes.md) covers what someone asks for in Ask Marmot or over MCP, and [Approve changes](../Cloud/Tasks/approve-changes.md) covers tasks. A change of the highest risk needs 2 different people. Marmot then signs the approval with an approval key used for nothing else.
 
 The runner recomputes what is being approved from the request in front of it: the tool, its parameters, the state it was planned against and who approved. It accepts an approval once, within its time limit, and only with as many distinct approvers as its own policy asks for. If the system changed since the plan, the runner refuses and the change must be planned again.
 
@@ -6413,14 +6605,14 @@ Self-hosted servers can keep the signing keys in a KMS, so a copy of Marmot's da
 ### Next steps
 
 - [Serve queries from your network](../Populating/serve-queries.md): run your first runner next to a database.
-- [Let tasks act on a Kubernetes cluster](../Populating/kubernetes-tools.md): add reads, tools and triggers.
+- [Act on a Kubernetes cluster](../Populating/kubernetes-tools.md): add reads, tools and triggers.
 - [Runner reference](serving-reference.md): every flag, server setting and policy key.
 
 ---
 
 ## Runner reference
 
-Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart.
+Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart. The [runner that comes with Marmot](plugin-tools.md#limit-what-tools-may-do) has a smaller policy file of its own.
 
 ### Server configuration
 
@@ -6466,7 +6658,7 @@ The runner reads `MARMOT_HOST`, which must be HTTPS, and `MARMOT_API_KEY`.
 | --- | --- |
 | `marmot admin serve-keys` | List the serving key generations, their fingerprints and when they activate and retire |
 | `marmot admin rotate-serve-keys` | Rotate the serving keys gracefully. `--immediate` switches at once and closes every connection |
-| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines |
+| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines. Give the `audit` folder to check the [built-in runner](plugin-tools.md#audit-log), and `--with-database` to find missing files too |
 
 `rotate-serve-keys` takes `--ca-key-uri`, `--signing-key-uri` and `--approval-key-uri` to move the keys into a KMS or change them. Name all 3 or none.
 
@@ -6481,6 +6673,7 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `approvals.trust` | How the runner trusts approvals. `marmot` is the only value. Required when any write needs approval |
 | `approvals.max_age` | The longest an approval stays valid, at most `1h` |
 | `approvals.key_fingerprint` | Accept only the approval key with this fingerprint, from `marmot admin serve-keys` |
+| `approvals.sole_admin` | With `true`, 1 admin can approve a tool of the highest risk in place of 2 people when nobody else in Marmot may approve it. `false` when unset |
 | `sources.<name>` | A source the runner serves, by its pipeline name |
 
 #### Sources
@@ -6490,7 +6683,7 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `query` | Whether the source answers queries. `false` refuses them | `true` |
 | `max_rows` | A ceiling on rows. A query signed with a higher limit is cut to it | No ceiling |
 | `actors` | Patterns the signed actor must match, such as `user:alice` or `service_account:*` | Any actor |
-| `origins` | Patterns the signed origin must match, such as `task_run:*`. Tools only ever come from task runs, whatever this says | Any origin |
+| `origins` | Patterns the signed origin must match, such as `task_run:*` for tasks, `chat_turn:*` for Ask Marmot or `mcp_call:*` for MCP | Any origin |
 | `manifest` | `sha256:<hex>` pin of the plugin's tools. Any change to them refuses every tool until updated | No pin |
 | `tools.<name>` | A read or tool the runner serves. One the policy doesn't name is refused | |
 | `triggers.<name>` | A trigger the runner runs | |
@@ -6978,6 +7171,10 @@ docker run -d \
 
 Never set `MARMOT_SERVER_ALLOW_UNENCRYPTED=true` in production. Every stored credential would be readable by anyone with access to the database.
 
+### Plugin tools
+
+[Plugin tools](../plugin-tools.md) run in the same container and need the encryption key and the volume at `/var/lib/marmot`. The volume also keeps their policy file and audit log. See [Run plugin tools on your server](../Configure/plugin-tools.md#docker).
+
 ### Next steps
 
 - [Configuration reference](../Configure/index.md): every setting and its environment variable.
@@ -7202,6 +7399,24 @@ plugins:
 The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To mount a claim you created yourself, set `plugins.persistence.enabled: true` and `plugins.persistence.existingClaim`, and set `accessModes` to match the claim.
 
 The pod runs as user and group `65534`, and `podSecurityContext.fsGroup` gives that group write access to the volume. Keep `fsGroup` and `securityContext.runAsGroup` the same if you change either, because Marmot refuses plugin files that another group can write.
+
+### Plugin tools
+
+[Plugin tools](../plugin-tools.md) work without any setting. [Run plugin tools on your server](../Configure/plugin-tools.md) explains the runner behind them. In the chart:
+
+- **Storage.** Turn on [plugin storage](#plugin-storage) before you rely on the policy file or the audit log. Both live on that volume.
+- **Connection pooler.** The chart handles its own CloudNativePG pooler. With a pooler of your own, set `config.database.direct_host` to the database itself.
+- **Several replicas.** The chart gives each pod its own address. If you use network policies, let Marmot's pods reach each other on port 8443.
+- **Kubernetes tools.** Marmot's service account has no access for them until you grant it. See [Use the runner that comes with Marmot](../Populating/kubernetes-tools.md#use-the-runner-that-comes-with-marmot).
+
+To run tools only on runners of your own:
+
+```yaml
+config:
+  plugins:
+    local_runner:
+      enabled: false
+```
 
 ### Serving plugins
 
@@ -9098,6 +9313,8 @@ The server gives an assistant these tools:
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |
 | `update_entity` | Changes an asset's summary, tags, owners or glossary terms, or a term's definition, after showing a preview the user approves. Owners and terms are given by name |
 | `list_queryable_sources`, `query_data` | Runs a read-only SQL statement against a source whose pipeline is set up to answer queries; see [data queries](../data-queries.md) |
+| `find_actions`, `describe_action` | What a pipeline's plugin can read or change, such as a task's log or a workload's replicas, with each tool's risk and settings. Listed for identities with `tool:use` and `assets:view` |
+| `run_action` | Runs a plugin's read, or asks for a change, which then waits for [approval in Marmot](#changes-to-your-systems) |
 | `get_my_attention` | What needs the person: knowledge they or their teams own that's due a review or in draft, and failed pipelines they or their teams own |
 | `get_runs` | Pipeline runs, newest first, for one pipeline or one status, with why each failed run failed. Listed for identities with `ingestion:view`; hosts, addresses and connection settings in errors are shown only to identities with `ingestion:manage` |
 | `get_my_assets` | What the person and their teams own |
@@ -9117,6 +9334,14 @@ Older tools stay available for integrations built on them: `discover_data`, `fin
 The tools that change the catalog are only listed for identities with `assets:manage`. Each one shows a preview and changes nothing until it's called again with the preview's `preview_id`, which works only for the same change, by the same identity, within 30 minutes and while the entity is unchanged. An identity without `assets:manage` still gets every read tool. Looking people up by username or ID, or filtering by a person as owner, needs one of `users:view`, `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`, as the user and owner searches in the API do.
 
 The server also sends connected clients short instructions on which tool fits which question. They tell an assistant to check `search_knowledge` before it writes docs, copy, UI or code for your company, and to name the entries it relied on. An assistant that can save may offer once to save something worth keeping, and saves only after the user approves the preview. Entries saved this way start as drafts, and text that looks like a password or key is refused. Most clients pass these instructions to the model without any setup.
+
+### Changes to your systems
+
+When a pipeline has [plugin tools](../plugin-tools.md) switched on, an assistant can use them on the system behind it. A read answers straight away. A change doesn't run: the assistant gets the plan and a link to give you.
+
+Open the link, check the change and select **Approve change**. Only a person signed in to Marmot can approve, so no MCP tool does it and neither does an API key. The assistant can look up afterwards how the change went. [Approving changes](../approve-changes.md) covers who may approve and what each state means.
+
+Each person or service account can make 20 reads in a burst, then 30 a minute, and ask for 5 changes in a burst, then 5 a minute. Every read and request is logged. If the assistant says a plugin has to be updated first, an administrator updates it under **Settings → Plugins**.
 
 ### Next steps
 
@@ -11066,16 +11291,28 @@ There are two ways to fill the catalog. A pipeline points a plugin at a source a
 
 ---
 
-## Let tasks act on a Kubernetes cluster
+## Act on a Kubernetes cluster
 
-Run a runner in your cluster so [tasks](../Cloud/Tasks/index.md) can look at what's wrong, start on their own when a workload breaks and propose a fix for people to approve. The runner connects out to Marmot, holds the cluster credentials and decides what it will do. [Runners](../Configure/serving-plugins.md) explains what it trusts.
+Let people in [Ask Marmot](../plugin-tools.md), agents and [tasks](../Cloud/Tasks/index.md) read a workload's status and logs and propose fixes for people to approve. The tools run in a [runner](../Configure/serving-plugins.md), which connects out to Marmot and holds the access to your cluster.
+
+### Choose a runner
+
+| | A runner of your own | The runner that comes with Marmot |
+| --- | --- | --- |
+| Who gets the access | A service account that only the runner uses | The whole Marmot server |
+| What it can reach | The namespaces you list, and nodes if you allow it | The namespace Marmot runs in |
+| What holds it to the tools' own changes | An admission policy in the cluster | Marmot's checks alone |
+| What you set up | A chart, a policy and a Deployment | One chart value |
+
+A runner of your own is the safer choice, and the only one on Marmot Cloud. The rest of this page sets one up. For a self-hosted Marmot whose tools only need to read, the [built-in runner](#use-the-runner-that-comes-with-marmot) is quicker.
 
 ### Before you start
 
 - You can install a Helm chart in the cluster and create a namespace.
 - The cluster can reach Marmot on port 443 and on the serve port, 8443.
 - You have a Marmot service account with **Serve ingestion** (`ingestion:serve`) and its API key. See [Serve queries from your network](serve-queries.md#serve-the-source).
-- Tasks are turned on for your instance.
+- On a self-hosted Marmot, [serving is turned on](serve-queries.md#serve-the-source).
+- To use the tools from tasks, tasks are turned on for your instance.
 
 ### How it works
 
@@ -11083,7 +11320,7 @@ A chart gives the runner's service account only the access each tool needs, and 
 
 ### Set it up
 
-The chart creates the runner's service account, a Role in each namespace you list and the admission policy. List the namespaces tasks may touch:
+The chart creates the runner's service account, a Role in each namespace you list and the admission policy. List the namespaces tools may touch:
 
 ```bash
 helm install marmot-tools marmotdata/marmot-kubernetes-tools \
@@ -11107,7 +11344,7 @@ runs:
       queryable: true
 ```
 
-The source takes the pipeline's name, so tasks see it as `prod-cluster`. Run in the cluster as the chart's service account, the plugin needs no host or token.
+The source takes the pipeline's name, so people and tasks see it as `prod-cluster`. Run in the cluster as the chart's service account, the plugin needs no host or token.
 
 The policy names every read, tool and trigger the runner serves. Anything it leaves out is refused, whatever Marmot asks:
 
@@ -11138,7 +11375,7 @@ sources:
         cooldown: 30m
 ```
 
-This runner lets tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
+This runner lets people and tasks read status, logs and events, restart a workload with 1 approval and scale one in `payments` between 1 and 5 replicas with 2 approvals. It tells Marmot when a workload has been crash looping or running out of memory for 10 minutes.
 
 Run it as a Deployment in the `marmot` namespace with the chart's service account, `marmot-tools`. Keep the API key in a Secret and the pipeline and policy in a ConfigMap:
 
@@ -11195,6 +11432,10 @@ sources:
 
 ### Check that it worked
 
+In Ask Marmot, ask for the status of a workload in one of your namespaces. The answer comes from the cluster. The pipeline's **Tools** tab says **This pipeline has its own runner** and lists what your policy allows.
+
+With tasks:
+
 1. Open **Tasks** and select **New task**. **For your cluster** offers **Restart crash-looping deployments**.
 2. Select **Start from scratch**, then choose **When something happens**. Under **Where from**, `prod-cluster` shows **Set up**.
 3. Continue to **What may it do?**. It lists **Offered by the runner for prod-cluster**, with the reads and the tools your policy allows.
@@ -11205,12 +11446,34 @@ To check the runner's own record:
 marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 ```
 
+### Use the runner that comes with Marmot
+
+When Marmot runs in the cluster from its [Helm chart](../Deploy/Helm.md), it can use its own service account for the tools. The access covers only the namespace Marmot is installed in, and it's off by default. Name the tools to grant access for:
+
+```yaml
+localRunner:
+  kubernetesTools: [workload_status, pod_logs, recent_events]
+```
+
+This grants access and switches nothing on. Then [switch the tools on](../plugin-tools.md) for a pipeline that signs in as the service account of the cluster it runs in. The chart needs `serviceAccount.automount`, which is on by default.
+
+| Tools | Names |
+| --- | --- |
+| Reads | `workload_status`, `pod_logs`, `recent_events`, `flux_status`, `flux_list` |
+| Changes | `scale`, `rollout_restart`, `rollout_undo`, `suspend_cronjob`, `resume_cronjob` |
+| Flux changes | `reconcile`, `suspend`, `resume` |
+
+The chart refuses `cordon` and `uncordon`, because nodes need access to the whole cluster.
+
+Every part of the Marmot server gets this access, including every plugin it runs. Kubernetes can't limit it to one field, so whoever may change a workload can run any image in the namespace and read any Secret there, Marmot's encryption key included. For changes, use a runner of your own.
+
 ### Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
 | `--allow-tools needs --audit-log` | Add `--audit-log` with a writable path. |
 | `tool "<name>" is not in the plugin's manifest` or `has no parameter` | The policy names something the plugin doesn't offer. Check the spelling against the [plugin's tools](https://plugins.marmotdata.io). |
+| The Marmot chart fails with `cordon changes nodes` | The Marmot chart never grants access to nodes. Use a runner of your own. |
 | `no approvers configured: the policy has no approvals section` | Add `approvals: {trust: marmot}` to the policy. |
 | `the plugin's manifest is sha256:…, and the policy pins sha256:…` | The plugin's tools changed since you pinned them. Review what changed, then copy the new digest into `manifest`. |
 | A tool is listed under **Not allowed by the runner** | The policy doesn't name it. Add it and restart the runner. |
@@ -11221,8 +11484,9 @@ marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 
 ### Next steps
 
+- [Approving changes](../approve-changes.md): who approves what someone asks for in Ask Marmot.
 - [Create a task](../Cloud/Tasks/create-a-task.md): start a task when a workload keeps crashing.
-- [Approve changes](../Cloud/Tasks/approve-changes.md): review, approve and undo what tasks propose.
+- [Approve changes from tasks](../Cloud/Tasks/approve-changes.md): review, approve and undo what tasks propose.
 - [Runner reference](../Configure/serving-reference.md): every trigger, policy key and chart value.
 
 ---
@@ -11663,7 +11927,7 @@ AWS KMS, Google Cloud KMS, Azure Key Vault and HashiCorp Vault are supported; th
 
 ### Next steps
 
-- [Let tasks act on a Kubernetes cluster](kubernetes-tools.md): add reads, tools and triggers to a runner.
+- [Act on a Kubernetes cluster](kubernetes-tools.md): add reads, tools and triggers to a runner.
 - [Control who can query data](../Cloud/query-access.md): grant query access on the source.
 - [Runner reference](../Configure/serving-reference.md): every flag and policy key.
 
@@ -12570,9 +12834,96 @@ The [full API reference](/api) lists every endpoint with its request and respons
 
 ---
 
+## Approving changes
+
+When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person signed in to Marmot can give it. A model, a connected app, an API key and a service account can't.
+
+### How it works
+
+1. Someone asks for a change in Ask Marmot or through an [MCP client](MCP/index.md).
+2. The plugin plans it: what it would change, the values before and after and any warnings.
+3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone.
+4. Someone approves. If the target is still as it was when planned, the change runs.
+
+What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
+
+### Who can approve
+
+The pipeline's owner and administrators can approve. When a team owns the pipeline, so can its members. Owners also need `tool:approve`, which the built-in `user` role holds.
+
+You can approve a change you asked for yourself when you're one of those people. Otherwise it waits for someone else.
+
+Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
+
+### Risk
+
+Each tool has a risk, set by its plugin:
+
+| Risk | Example | What it takes by default |
+| --- | --- | --- |
+| **Only looks** | Read a task's log | Nothing. It runs straight away and is logged |
+| **Small change** | Pause a DAG | 1 approval |
+| **Can cost money or interrupt work** | Scale a workload | 1 approval |
+| **Can destroy data** | Terminate a workflow | 2 approvals |
+
+A change that can destroy data, or that isn't marked **Can be undone**, also needs a sign-in from the last hour. Marmot asks you to confirm it's you if yours is older.
+
+If you ask for a change that can destroy data, you count as one of the 2 people when you may approve it.
+
+When only one administrator could approve such a change, they can do it alone. Marmot then asks them to type the name of what it changes.
+
+Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server.
+
+### What each state means
+
+| State | What it means |
+| --- | --- |
+| **Waiting for you** | You can approve it. |
+| **Waiting on others**, **Partly approved** | It needs someone else, or one more person. The first approval lapses after 15 minutes by default. |
+| **On hold** | Nobody can approve it now. The page says why, such as a tool that was switched off. |
+| **Running** | It was approved and sent. This takes up to 2 minutes. |
+| **Done**, **Undone** | It ran, or it ran and was undone later. |
+| **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
+| **May have run** | Marmot sent it and didn't hear how it ended. Look at the target before you ask again. |
+| **Out of date** | The target changed after the plan, so nothing ran. Select **Plan again**. |
+| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. |
+| **Expired** | Nobody approved it within a day. |
+
+Writing another message in Ask Marmot doesn't close one of these changes. It keeps waiting under **Changes**.
+
+### What can't be undone
+
+**Undo** asks for the opposite change. It goes through approval again, and its tool must be switched on for the pipeline.
+
+A change has no undo when:
+
+- **the plugin can't reverse it**, such as a DAG run that has started or a message that was deleted;
+- **it recovers on its own**, such as a rolling restart;
+- **the pipeline's settings changed since**, because the undo could reach another system than the one that was changed;
+- **an undo is already waiting or done**.
+
+The change's page says before you approve whether it **Can be undone**.
+
+### Stop everything
+
+An administrator can stop every change at once. Open **Settings → Plugins**, open the **Tools** tab and select **Pause all changes**. Nothing can be approved until someone selects **Resume changes**. A change that has started carries on.
+
+### Limitations
+
+- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong.
+- Marmot removes the pipeline's own credentials from what a plugin returns. It doesn't remove what someone typed into the request. [What redaction covers](Configure/plugin-tools.md#what-redaction-covers) has the details.
+
+### Next steps
+
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on a tool and try it.
+- [Run plugin tools on your server](Configure/plugin-tools.md): change how many approvals a tool needs.
+- [Users, roles and access](Configure/access-control.md): choose who may ask for changes and approve them.
+
+---
+
 ## Ask Marmot
 
-Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more, and every change waits for your approval. It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
+Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more. Every change to the catalog waits for your approval, and a change to another system follows [its own approval rules](approve-changes.md). It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
 
 To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted product, see [Ask Marmot on Marmot Cloud](Cloud/ask-marmot.md) for what differs.
 
@@ -12603,6 +12954,7 @@ Ask Marmot starts with the page you're on, shown as **Using this page** above th
 | Pipelines and their runs | "Did any pipelines fail this week?" |
 | Your own work | "What needs my attention today?" |
 | The data itself | "How many orders did each country place?" |
+| Systems with [tools switched on](plugin-tools.md) | "Why did the orders_daily run fail?" |
 | Marmot | "How do I connect my data warehouse?" |
 
 Answers about Marmot come from a copy of these docs that ships with the server.
@@ -12639,6 +12991,8 @@ Ask Marmot can propose these changes:
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
+It can also ask for changes to the systems you catalog, when an administrator has switched on [plugin tools](plugin-tools.md) for the pipeline. Those cards work differently: they keep waiting under **Changes**, someone else may have to approve them and an undo needs approval too. [Approving changes](approve-changes.md) explains the rules. The rest of this section is about changes to the catalog.
+
 #### Approve or decline
 
 Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you.
@@ -12672,7 +13026,7 @@ Each message sends the model:
 - your message and the conversation so far, including any change you undid;
 - your name, username and browser language, and the date;
 - the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
-- the results of lookups, which can include rows from your data when it runs a query.
+- the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
 With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
 
@@ -12710,11 +13064,12 @@ The model decides how good the answers are. Small models that run on one machine
 - A message holds up to 8,000 characters.
 - You can send 10 messages in a burst, then about 6 a minute.
 - It works only while you're there. It can't run on a schedule.
-- It reads Marmot, the sources Marmot can query and the Marmot docs. It can't search the web.
+- It reads Marmot, the sources Marmot can query, the systems with plugin tools switched on and the Marmot docs. It can't search the web.
 
 ### Next steps
 
 - [Set up Ask Marmot](Configure/ask-marmot.md): connect a model and choose who can use it.
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on a plugin's tools.
 - [Query your data](query-data.md): let a source answer queries.
 - [MCP server](MCP/index.md): give your own agents the same catalog.
 
@@ -13350,7 +13705,7 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--ca-fingerprint` | With `--serve`, a CA fingerprint (`sha256:<hex>`) the first enrolment must include. Repeatable. See the [runner reference](Configure/serving-reference.md#runner-flags). |
 | `--policy` | With `--serve`, a YAML file limiting what this process serves. See the [policy file](Configure/serving-reference.md#policy-file). |
 | `--audit-log` | With `--serve`, append a hash-chained JSON line per query served or refused. See [audit and receipts](Configure/serving-plugins.md#audit-and-receipts). |
-| `--allow-tools` | With `--serve`, also serve the plugin tools and run the triggers the policy names. Needs `--audit-log`. See [Let tasks act on a Kubernetes cluster](Populating/kubernetes-tools.md). |
+| `--allow-tools` | With `--serve`, also serve the plugin tools and run the triggers the policy names. Needs `--audit-log`. See [Act on a Kubernetes cluster](Populating/kubernetes-tools.md). |
 
 A community plugin run by `marmot ingest` is held to the `plugins.community` settings in the CLI's config file or environment, such as `MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS`, with the server's defaults when unset. See [the settings](Configure/install-community-plugins.md#settings).
 
@@ -14281,6 +14636,65 @@ To see what one team owns, filter **Discover** by that team under **Owner**.
 - [Notifications](Notifications/index.md): what owners hear about, and team webhooks for Slack or Discord.
 - [Users, roles and access](Configure/access-control.md): teams, roles and permissions.
 - [Insights](insights.md): watch the share of owned assets over time.
+
+---
+
+## Change your systems from Ask Marmot
+
+Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
+
+This page pauses a DAG. Every plugin with tools works the same way.
+
+### Before you start
+
+- You have a pipeline whose plugin has tools. Its **Tools** tab lists them.
+- You can manage tools and pipelines (`tool:manage` and `ingestion:manage`). The `admin` role holds both.
+- Marmot has an [encryption key](Configure/index.md#server).
+- [Ask Marmot](Configure/ask-marmot.md) has a model connected.
+
+### Pause a DAG and undo it
+
+Many plugins change nothing until you list what they may act on. Edit the pipeline, find its **Tools** settings and add `orders_daily` under **DAGs**.
+
+The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
+
+Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both.
+
+Each tool shows **Starting** until it's ready, usually within half a minute.
+
+Open Ask Marmot and ask in your own words:
+
+```text
+Pause the orders_daily DAG in Airflow
+```
+
+A card shows what will change. Nothing has happened yet.
+
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+
+The change runs as soon as it has its approval, and the card says how it went.
+
+Open **Changes**, select the change and select **Undo**. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
+
+### Check that it worked
+
+Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Ask Marmot says a plugin has to be updated first | Update the plugin under **Settings → Plugins**. |
+| The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
+| A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
+| No **Undo** on a change that ran | The change says why. [What can't be undone](approve-changes.md#what-cant-be-undone) lists the reasons. |
+
+### Next steps
+
+- [Approving changes](approve-changes.md): who may approve and what each state means.
+- [Run plugin tools on your server](Configure/plugin-tools.md): limit what tools may do and keep the audit log.
+- [Ask Marmot](ask-marmot.md): what else you can ask.
 
 ---
 
