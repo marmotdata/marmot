@@ -138,7 +138,7 @@ export const BASE_FIELDS = new Set(['tags', 'external_links', 'filter']);
 // Plugin groups in the order the forms show them; any other group follows in the order the plugin uses it
 export const GROUP_ORDER = ['Authentication', 'Discovery', 'Advanced', 'AI enrichment'];
 
-// Groups that most people leave alone, so they start folded; Tools only matter on a runner that allows them
+// Groups that most people leave alone, so they start folded. A tool runs once it is switched on in Marmot, or in the policy file of a runner of your own
 export const FOLDED_GROUPS = new Set(['Advanced', 'AI enrichment', 'Tools']);
 
 // The core plugins that can use the AWS credentials of the machine Marmot runs on. Compare whole ids only: a plugin published under its author's name, such as "kelp-data/s3", is another plugin and never gets those credentials.

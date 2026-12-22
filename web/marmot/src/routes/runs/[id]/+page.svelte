@@ -10,6 +10,7 @@
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import MrnValue from '#components/shared/MrnValue.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
+	import PipelineTools from '#components/runs/PipelineTools.svelte';
 	import CommunityRunNotice from '#components/runs/CommunityRunNotice.svelte';
 	import {
 		BASE_FIELDS,
@@ -43,6 +44,7 @@
 	const canManage = auth.hasPermission('ingestion', 'manage');
 	const id = page.params.id ?? '';
 
+	let tab = $derived(page.url.searchParams.get('tab') === 'tools' ? 'tools' : 'overview');
 	let pipeline = $state<Pipeline | null>(null);
 	let plugin = $state<PluginInfo | null>(null);
 	let loadError = $state('');
@@ -447,214 +449,230 @@
 			bind:explains={communityExplains}
 		/>
 
-		{#if recent.length > 0}
-			<mm-kpi-row label={m.plugins_health_label()}>
-				<mm-kpi-tile
-					label={m.plugins_stat_success()}
-					value={successRate ?? '—'}
-					unit={successRate === null ? undefined : '%'}
-					context={m.runs_period_30d()}
-				></mm-kpi-tile>
-				<mm-kpi-tile
-					label={m.plugins_runs_heading()}
-					value={window30.length}
-					context={m.runs_period_30d()}
-				></mm-kpi-tile>
-				<mm-kpi-tile
-					label={m.plugins_stat_duration()}
-					value={avgDuration === null ? '—' : formatRunDuration(avgDuration)}
-					spark={durations.length >= 6 ? durations.map((d) => Math.round(d / 1000)) : undefined}
-					delta={durationDelta}
-					delta-unit="%"
-					trend={trendOf(durationDelta, 'bad')}
-					context={durationDelta ? m.runs_kpi_half_context() : ''}
-				></mm-kpi-tile>
-				<mm-kpi-tile
-					label={m.plugins_stat_last_success()}
-					value={lastSuccess ? formatDate(lastSuccess.created_at) : '—'}
-				></mm-kpi-tile>
-				{#if nextRun}
+		<mm-tabs label={m.plugins_pipeline_tabs({ name: pipeline.name })} value={tab}>
+			<mm-tab value="overview" href={resolve('/runs/[id]', { id })} icon="play-arrow">
+				{m.plugins_pipeline_tab_overview()}
+			</mm-tab>
+			<mm-tab value="tools" href={resolve('/runs/[id]?tab=tools', { id })} icon="construction">
+				{m.changes_tools_tab()}
+			</mm-tab>
+		</mm-tabs>
+
+		{#if tab === 'tools'}
+			<PipelineTools pipelineId={id} />
+		{:else}
+			{#if recent.length > 0}
+				<mm-kpi-row label={m.plugins_health_label()}>
+					<mm-kpi-tile
+						label={m.plugins_stat_success()}
+						value={successRate ?? '—'}
+						unit={successRate === null ? undefined : '%'}
+						context={m.runs_period_30d()}
+					></mm-kpi-tile>
+					<mm-kpi-tile
+						label={m.plugins_runs_heading()}
+						value={window30.length}
+						context={m.runs_period_30d()}
+					></mm-kpi-tile>
+					<mm-kpi-tile
+						label={m.plugins_stat_duration()}
+						value={avgDuration === null ? '—' : formatRunDuration(avgDuration)}
+						spark={durations.length >= 6 ? durations.map((d) => Math.round(d / 1000)) : undefined}
+						delta={durationDelta}
+						delta-unit="%"
+						trend={trendOf(durationDelta, 'bad')}
+						context={durationDelta ? m.runs_kpi_half_context() : ''}
+					></mm-kpi-tile>
+					<mm-kpi-tile
+						label={m.plugins_stat_last_success()}
+						value={lastSuccess ? formatDate(lastSuccess.created_at) : '—'}
+					></mm-kpi-tile>
+					{#if nextRun}
+						<mm-kpi-tile
+							label={m.plugins_stat_next_run()}
+							value={nextRun.value}
+							context={nextRun.context}
+						></mm-kpi-tile>
+					{/if}
+				</mm-kpi-row>
+			{:else if nextRun}
+				<!-- Before the first run only the next run is known; the empty runs table already says there are none -->
+				<mm-kpi-row label={m.plugins_health_label()}>
 					<mm-kpi-tile
 						label={m.plugins_stat_next_run()}
 						value={nextRun.value}
 						context={nextRun.context}
 					></mm-kpi-tile>
-				{/if}
-			</mm-kpi-row>
-		{:else if nextRun}
-			<!-- Before the first run only the next run is known; the empty runs table already says there are none -->
-			<mm-kpi-row label={m.plugins_health_label()}>
-				<mm-kpi-tile
-					label={m.plugins_stat_next_run()}
-					value={nextRun.value}
-					context={nextRun.context}
-				></mm-kpi-tile>
-			</mm-kpi-row>
-		{/if}
+				</mm-kpi-row>
+			{/if}
 
-		<mm-section heading={m.plugins_runs_heading()}>
-			<mm-select
-				slot="actions"
-				label={m.common_status()}
-				hide-label
-				value={status}
-				style="inline-size: 11rem"
-				onmm-change={(e: CustomEvent<{ value: string }>) => {
-					status = e.detail.value as StatusFilter;
-					pageNumber = 1;
-					loadRuns();
-				}}
-			>
-				<mm-option value="all">{m.plugins_all_statuses()}</mm-option>
-				<mm-option value="failed">{m.runs_status_failed()}</mm-option>
-				<mm-option value="running">{m.runs_status_running()}</mm-option>
-				<mm-option value="succeeded">{m.runs_status_succeeded()}</mm-option>
-				<mm-option value="cancelled">{m.runs_status_cancelled()}</mm-option>
-			</mm-select>
-			<div class="mm-stack" style="--mm-gap: var(--space-3)">
-				<mm-data-table
-					label={m.plugins_runs_of({ name: pipeline.name })}
-					density="compact"
-					row-key="id"
-					columns={runColumns}
-					rows={runs}
-					loading={runsLoading}
-					error={runsError}
-					selected={drawerOpen && selectedRun ? [selectedRun.id] : []}
-					empty-heading={status === 'all'
-						? m.plugins_no_runs_heading()
-						: m.runs_no_runs_filtered_hint()}
-					empty-text={status === 'all'
-						? pipeline.cron_expression && pipeline.enabled
-							? m.plugins_no_runs_scheduled()
-							: m.plugins_no_runs()
-						: m.plugins_no_runs_filtered_body()}
-					onmm-row-activate={(e: CustomEvent<{ row: object }>) =>
-						openRun((e.detail.row as JobRun).id)}
-					onmm-retry={loadRuns}
-				></mm-data-table>
-				{#if runsTotal > PAGE_SIZE}
-					<mm-pagination
-						page={pageNumber}
-						page-size={PAGE_SIZE}
-						total={runsTotal}
-						page-sizes=""
-						label={m.plugins_runs_pages()}
-						onmm-page-change={(e: CustomEvent<{ page: number }>) => {
-							pageNumber = e.detail.page;
-							loadRuns();
-						}}
-					></mm-pagination>
-				{/if}
-			</div>
-		</mm-section>
-
-		<div class="mm-split">
-			<mm-section heading={m.plugins_settings_heading()}>
-				<mm-description-list>
-					<mm-description term={m.plugins_plugin_label()}>{pluginName}</mm-description>
-					{#each settings as row (row.label)}
-						<mm-description term={row.label} mono={row.mono && !row.secret}>
-							{row.secret ? '••••••••' : row.value}
-						</mm-description>
-					{/each}
-					<mm-description term={m.plugins_col_schedule()}>
-						{schedule}
-						{#if pipeline.cron_expression}
-							<mm-text variant="mono-dense" tone="secondary">{pipeline.cron_expression}</mm-text>
-						{/if}
-					</mm-description>
-					{#if include.length > 0}
-						<mm-description term={m.pipelines_filter_include_label()} mono>
-							{include.join(', ')}
-						</mm-description>
+			<mm-section heading={m.plugins_runs_heading()}>
+				<mm-select
+					slot="actions"
+					label={m.common_status()}
+					hide-label
+					value={status}
+					style="inline-size: 11rem"
+					onmm-change={(e: CustomEvent<{ value: string }>) => {
+						status = e.detail.value as StatusFilter;
+						pageNumber = 1;
+						loadRuns();
+					}}
+				>
+					<mm-option value="all">{m.plugins_all_statuses()}</mm-option>
+					<mm-option value="failed">{m.runs_status_failed()}</mm-option>
+					<mm-option value="running">{m.runs_status_running()}</mm-option>
+					<mm-option value="succeeded">{m.runs_status_succeeded()}</mm-option>
+					<mm-option value="cancelled">{m.runs_status_cancelled()}</mm-option>
+				</mm-select>
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					<mm-data-table
+						label={m.plugins_runs_of({ name: pipeline.name })}
+						density="compact"
+						row-key="id"
+						columns={runColumns}
+						rows={runs}
+						loading={runsLoading}
+						error={runsError}
+						selected={drawerOpen && selectedRun ? [selectedRun.id] : []}
+						empty-heading={status === 'all'
+							? m.plugins_no_runs_heading()
+							: m.runs_no_runs_filtered_hint()}
+						empty-text={status === 'all'
+							? pipeline.cron_expression && pipeline.enabled
+								? m.plugins_no_runs_scheduled()
+								: m.plugins_no_runs()
+							: m.plugins_no_runs_filtered_body()}
+						onmm-row-activate={(e: CustomEvent<{ row: object }>) =>
+							openRun((e.detail.row as JobRun).id)}
+						onmm-retry={loadRuns}
+					></mm-data-table>
+					{#if runsTotal > PAGE_SIZE}
+						<mm-pagination
+							page={pageNumber}
+							page-size={PAGE_SIZE}
+							total={runsTotal}
+							page-sizes=""
+							label={m.plugins_runs_pages()}
+							onmm-page-change={(e: CustomEvent<{ page: number }>) => {
+								pageNumber = e.detail.page;
+								loadRuns();
+							}}
+						></mm-pagination>
 					{/if}
-					{#if exclude.length > 0}
-						<mm-description term={m.pipelines_filter_exclude_label()} mono>
-							{exclude.join(', ')}
-						</mm-description>
-					{/if}
-					{#if tags.length > 0}
-						<mm-description term={m.common_tags()}>{tags.join(' · ')}</mm-description>
-					{/if}
-					{#if managed}
-						<mm-description term={m.plugins_runs_on()}>
-							{m.plugins_runs_on_kubernetes()}
-						</mm-description>
-					{/if}
-					{#if pipeline.owner_name}
-						<mm-description term={m.pipelines_owner_label()}>
-							<mm-owner-chip
-								name={pipeline.owner_name}
-								kind={pipeline.owner_type === 'team' ? 'team' : 'person'}
-							></mm-owner-chip>
-						</mm-description>
-					{/if}
-					{#if pipeline.created_by_name}
-						<mm-description term={m.plugins_created_by()}>
-							{pipeline.created_by_name}
-						</mm-description>
-					{/if}
-					<mm-description term={m.plugins_created_label()}>
-						{formatDateTime(pipeline.created_at)}
-					</mm-description>
-					<mm-description term={m.mrn_label()} mono>
-						<MrnValue value={pipeline.mrn} />
-					</mm-description>
-				</mm-description-list>
+				</div>
 			</mm-section>
 
-			{#if pipeline.queryable}
-				<mm-section
-					heading={m.plugins_query_card_title()}
-					description={m.plugins_query_card_body()}
-				>
-					<div class="mm-stack" style="--mm-gap: var(--space-4)">
-						<mm-description-list>
-							{#if queryStats}
-								<mm-description term={m.plugins_queries_7d()}>
-									{formatNumber(queryStats.queries)}
-								</mm-description>
-								<mm-description term={m.plugins_refused_7d()}>
-									{formatNumber(queryStats.refused)}
-								</mm-description>
-							{/if}
-							<mm-description term={m.pipelines_ingest_on_query_label()}>
-								{pipeline.ingest_on_query ? m.common_yes() : m.common_no()}
+			<div class="mm-split">
+				<mm-section heading={m.plugins_settings_heading()}>
+					<mm-description-list>
+						<mm-description term={m.plugins_plugin_label()}>{pluginName}</mm-description>
+						{#each settings as row (row.label)}
+							<mm-description term={row.label} mono={row.mono && !row.secret}>
+								{row.secret ? '••••••••' : row.value}
 							</mm-description>
-						</mm-description-list>
+						{/each}
+						<mm-description term={m.plugins_col_schedule()}>
+							{schedule}
+							{#if pipeline.cron_expression}
+								<mm-text variant="mono-dense" tone="secondary">{pipeline.cron_expression}</mm-text>
+							{/if}
+						</mm-description>
+						{#if include.length > 0}
+							<mm-description term={m.pipelines_filter_include_label()} mono>
+								{include.join(', ')}
+							</mm-description>
+						{/if}
+						{#if exclude.length > 0}
+							<mm-description term={m.pipelines_filter_exclude_label()} mono>
+								{exclude.join(', ')}
+							</mm-description>
+						{/if}
+						{#if tags.length > 0}
+							<mm-description term={m.common_tags()}>{tags.join(' · ')}</mm-description>
+						{/if}
+						{#if managed}
+							<mm-description term={m.plugins_runs_on()}>
+								{m.plugins_runs_on_kubernetes()}
+							</mm-description>
+						{/if}
+						{#if pipeline.owner_name}
+							<mm-description term={m.pipelines_owner_label()}>
+								<mm-owner-chip
+									name={pipeline.owner_name}
+									kind={pipeline.owner_type === 'team' ? 'team' : 'person'}
+								></mm-owner-chip>
+							</mm-description>
+						{/if}
+						{#if pipeline.created_by_name}
+							<mm-description term={m.plugins_created_by()}>
+								{pipeline.created_by_name}
+							</mm-description>
+						{/if}
+						<mm-description term={m.plugins_created_label()}>
+							{formatDateTime(pipeline.created_at)}
+						</mm-description>
+						<mm-description term={m.mrn_label()} mono>
+							<MrnValue value={pipeline.mrn} />
+						</mm-description>
+					</mm-description-list>
+				</mm-section>
+
+				{#if pipeline.queryable}
+					<mm-section
+						heading={m.plugins_query_card_title()}
+						description={m.plugins_query_card_body()}
+					>
+						<div class="mm-stack" style="--mm-gap: var(--space-4)">
+							<mm-description-list>
+								{#if queryStats}
+									<mm-description term={m.plugins_queries_7d()}>
+										{formatNumber(queryStats.queries)}
+									</mm-description>
+									<mm-description term={m.plugins_refused_7d()}>
+										{formatNumber(queryStats.refused)}
+									</mm-description>
+								{/if}
+								<mm-description term={m.pipelines_ingest_on_query_label()}>
+									{pipeline.ingest_on_query ? m.common_yes() : m.common_no()}
+								</mm-description>
+							</mm-description-list>
+							<div class="mm-cluster">
+								<mm-button
+									size="sm"
+									variant="secondary"
+									icon="terminal"
+									href={resolve(
+										`/query?source=${encodeURIComponent(pipeline.name)}` as `/query?${string}`
+									)}
+								>
+									{m.plugins_open_in_query()}
+								</mm-button>
+								<mm-button size="sm" variant="ghost" icon="policy" href={resolve('/query-audit')}>
+									{m.plugins_view_query_audit()}
+								</mm-button>
+							</div>
+						</div>
+					</mm-section>
+				{:else if plugin?.supports_query && canManage && !managed}
+					<mm-section
+						heading={m.plugins_query_card_title()}
+						description={m.plugins_query_off_body()}
+					>
 						<div class="mm-cluster">
 							<mm-button
 								size="sm"
 								variant="secondary"
 								icon="terminal"
-								href={resolve(
-									`/query?source=${encodeURIComponent(pipeline.name)}` as `/query?${string}`
-								)}
+								href={resolve('/pipelines/[id]/edit?query=1', { id })}
 							>
-								{m.plugins_open_in_query()}
-							</mm-button>
-							<mm-button size="sm" variant="ghost" icon="policy" href={resolve('/query-audit')}>
-								{m.plugins_view_query_audit()}
+								{m.plugins_turn_on_querying()}
 							</mm-button>
 						</div>
-					</div>
-				</mm-section>
-			{:else if plugin?.supports_query && canManage && !managed}
-				<mm-section heading={m.plugins_query_card_title()} description={m.plugins_query_off_body()}>
-					<div class="mm-cluster">
-						<mm-button
-							size="sm"
-							variant="secondary"
-							icon="terminal"
-							href={resolve('/pipelines/[id]/edit?query=1', { id })}
-						>
-							{m.plugins_turn_on_querying()}
-						</mm-button>
-					</div>
-				</mm-section>
-			{/if}
-		</div>
+					</mm-section>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
