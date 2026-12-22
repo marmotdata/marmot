@@ -48,6 +48,27 @@ describe("resource modules", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  test("an error carries the server's code, and none when the server gave none", async () => {
+    const answers = [
+      new Response(JSON.stringify({ error: "Plugins are still loading", code: "starting" }), {
+        status: 503,
+      }),
+      new Response(JSON.stringify({ error: "It runs elsewhere", code: "not_eligible" }), {
+        status: 409,
+      }),
+      new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+      new Response("<html>", { status: 502 }),
+    ];
+    const client = makeClient(vi.fn(async () => answers.shift()) as unknown as typeof fetch);
+    const failure = () => client.pipelineTools.get("p1").catch((err: unknown) => err);
+    const starting = await failure();
+    expect(starting).toBeInstanceOf(ServerError);
+    expect(starting).toMatchObject({ code: "starting", message: "Plugins are still loading" });
+    expect(await failure()).toMatchObject({ code: "not_eligible", statusCode: 409 });
+    expect(await failure()).toMatchObject({ code: undefined, message: "Unauthorized" });
+    expect(await failure()).toMatchObject({ code: undefined, message: "HTTP 502" });
+  });
+
   test("search sends query and filters", async () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       expect(url.toString()).toContain("/api/v1/search");

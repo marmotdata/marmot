@@ -1234,6 +1234,93 @@ console.log(status.running, status.es_configured);
 
 </Tabs>
 
+## Handle errors
+
+A failed call returns an error whose type follows the HTTP status, such as not found or rate limited. Many errors also carry a `code` that names what went wrong, such as `not_eligible`. The code never changes, while the message is written for people and may. Compare the code, and show or log the message.
+
+This switches on a tool for a pipeline and acts on two of the codes it can be refused with:
+
+<Tabs items={[
+{ label: "Python", value: "py", icon: "mdi:language-python" },
+{ label: "Go", value: "go", icon: "mdi:language-go" },
+{ label: "TypeScript", value: "ts", icon: "mdi:language-typescript" }
+]} groupId="lang">
+
+<TabPanel value="py">
+
+```python
+from marmot import AuthenticatedApiClient, MarmotError, PipelineToolsApi
+from marmot.generated.models import SetPipelineToolsRequest
+
+pipeline_tools = PipelineToolsApi(AuthenticatedApiClient.connect())
+
+try:
+    pipeline_tools.set_pipeline_tools_sync(
+        pipeline="01HX...",
+        set_pipeline_tools_request=SetPipelineToolsRequest(
+            tools=["restart_connector"], triggers={}
+        ),
+    )
+except MarmotError as err:
+    if err.code == "starting":
+        print("Marmot is still loading its plugins, try again shortly")
+    elif err.code == "not_eligible":
+        print("This pipeline can't have tools")
+    else:
+        raise
+```
+
+</TabPanel>
+
+<TabPanel value="go">
+
+```go
+import (
+    "fmt"
+
+    marmot "github.com/marmotdata/marmot/sdk/go"
+)
+
+_, err := client.PipelineTools.Set(ctx, "01HX...", []string{"restart_connector"}, nil)
+switch marmot.ErrorCode(err) {
+case "starting":
+    fmt.Println("Marmot is still loading its plugins, try again shortly")
+case "not_eligible":
+    fmt.Println("This pipeline can't have tools:", err)
+default:
+    return err
+}
+```
+
+</TabPanel>
+
+<TabPanel value="ts">
+
+```ts
+import { connect, MarmotError } from "@marmotdata/sdk";
+
+const client = await connect();
+
+try {
+  await client.pipelineTools.set("01HX...", { tools: ["restart_connector"] });
+} catch (err) {
+  if (!(err instanceof MarmotError)) throw err;
+  if (err.code === "starting") {
+    console.log("Marmot is still loading its plugins, try again shortly");
+  } else if (err.code === "not_eligible") {
+    console.log("This pipeline can't have tools:", err.message);
+  } else {
+    throw err;
+  }
+}
+```
+
+</TabPanel>
+
+</Tabs>
+
+An error without a code leaves it empty: `None` in Python, `""` in Go and `undefined` in TypeScript. Handle those by their type or HTTP status.
+
 ## Next steps
 
 - [Marmot for agents](../Agents/index.md): give LLM agents the catalog as tools and record their lineage.

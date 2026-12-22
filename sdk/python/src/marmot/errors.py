@@ -4,11 +4,18 @@ from __future__ import annotations
 
 
 class MarmotError(Exception):
-    """Base class for all SDK errors."""
+    """Base class for all SDK errors.
 
-    def __init__(self, message: str, status_code: int | None = None) -> None:
+    ``code`` is the server's name for the error, such as ``not_eligible``. It never
+    changes, while the message is for people and may. None when the server gave none.
+    """
+
+    def __init__(
+        self, message: str, status_code: int | None = None, code: str | None = None
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.code = code
 
 
 class AuthError(MarmotError):
