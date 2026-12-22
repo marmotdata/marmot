@@ -749,3 +749,28 @@ func (r *rig) settled(runner *Runner) int {
 	time.Sleep(3 * time.Second)
 	return r.healthy(runner)
 }
+
+func TestTheRunnerAndItsPluginsAreNotGivenAModelsKey(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "secret")
+	t.Setenv("PLUGIN_OWN_TOKEN", "for the plugin")
+	plugin.KeepFromPlugins([]string{"OPENAI_API_KEY"})
+	t.Cleanup(func() { plugin.KeepFromPlugins(nil) })
+	r := newRig(t)
+	seen := filepath.Join(filepath.Dir(r.state), "env")
+	s, err := r.schedules.CreateSchedule(r.ctx, "p", "faketools", map[string]any{"state_file": r.state, "env_file": seen}, "0 3 * * *", true, false, false, nil)
+	require.NoError(t, err)
+	runner := r.server("one", time.Millisecond)
+	r.turnOn(runner, s)
+	pid := r.healthy(runner)
+	_, err = r.plan(runner, "p")
+	require.NoError(t, err)
+
+	child, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+	require.NoError(t, err)
+	pluginSaw, err := os.ReadFile(seen) //nolint:gosec // G304: the test's own temporary directory
+	require.NoError(t, err)
+	for name, env := range map[string]string{"the runner": string(child), "its plugin": string(pluginSaw)} {
+		assert.Contains(t, env, "PLUGIN_OWN_TOKEN", name)
+		assert.NotContains(t, env, "OPENAI_API_KEY", name)
+	}
+}

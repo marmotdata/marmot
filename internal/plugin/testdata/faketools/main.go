@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -17,6 +18,8 @@ type Config struct {
 
 	StateFile string `json:"state_file" validate:"required"`
 	Password  string `json:"password,omitempty" sensitive:"true"`
+	// EnvFile, when set, is where each call writes the names of the variables the plugin can see.
+	EnvFile string `json:"env_file,omitempty"`
 }
 
 type Source struct{}
@@ -29,7 +32,20 @@ func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
-	return raw, nil
+	return raw, noteEnv(raw)
+}
+
+func noteEnv(raw pluginsdk.RawConfig) error {
+	path, _ := raw["env_file"].(string)
+	if path == "" {
+		return nil
+	}
+	var names []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		names = append(names, name)
+	}
+	return os.WriteFile(path, []byte(strings.Join(names, "\n")), 0o600)
 }
 
 func (s *Source) Discover(context.Context, pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
@@ -82,6 +98,9 @@ func current(raw pluginsdk.RawConfig) string {
 }
 
 func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+	if err := noteEnv(raw); err != nil {
+		return nil, err
+	}
 	count, _ := req.IntParam("count")
 	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count), Precondition: "v1"}
 	switch req.Tool {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 	"sync/atomic"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -27,18 +26,7 @@ func (b Binary) tiedCommand() (*exec.Cmd, error) {
 		return nil, fmt.Errorf("plugin binary %s changed since it was loaded", b.Path)
 	}
 	cmd := exec.Command(b.Path) //nolint:gosec // G204: a binary Marmot registered, checked against its checksum above
-	cmd.Env = WithoutMarmotEnv(os.Environ())
+	cmd.Env = EnvForPlugins(os.Environ())
 	tieToParent(cmd)
 	return cmd, nil
-}
-
-// WithoutMarmotEnv drops MARMOT_ variables from env: they configure the server, such as its encryption key and database password, and nothing it starts has any business reading them. This only keeps them from being handed over: what stops a plugin looking for them in the server itself is sandbox.HideMemory, on Linux.
-func WithoutMarmotEnv(env []string) []string {
-	out := make([]string, 0, len(env))
-	for _, kv := range env {
-		if !strings.HasPrefix(strings.ToUpper(kv), "MARMOT_") {
-			out = append(out, kv)
-		}
-	}
-	return out
 }

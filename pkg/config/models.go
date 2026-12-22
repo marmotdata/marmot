@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -36,6 +37,17 @@ type ModelsConfig struct {
 		Chat   string `mapstructure:"chat"`
 		Agents string `mapstructure:"agents"`
 	} `mapstructure:"defaults"`
+}
+
+// APIKeyEnvNames are the environment variables the section names as holding an API key, whether or not the rest of an entry is valid or the variable is set.
+func (c ModelsConfig) APIKeyEnvNames() []string {
+	var names []string
+	for _, m := range append([]ModelConfig{c.ModelConfig}, c.Connections...) {
+		if m.APIKeyEnv != "" && !slices.Contains(names, m.APIKeyEnv) {
+			names = append(names, m.APIKeyEnv)
+		}
+	}
+	return names
 }
 
 // bindModelsEnv lets every field of the models section that is not part of the list come from the environment.

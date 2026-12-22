@@ -125,3 +125,10 @@ func TestAContextWindowMayBeWrittenAsAnExponent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1000000, m.Connections[0].ContextTokens)
 }
+
+func TestAPIKeyEnvNamesIncludeEntriesThatAreNotValid(t *testing.T) {
+	t.Setenv("MARMOT_MODELS_API_KEY_ENV", "FLAT_KEY")
+	m, err := loadModels(t, "models:\n  connections:\n    - api_key_env: NOTHING_ELSE_SET\n    - name: Both\n      api_key_path: /key\n      api_key_env: BESIDE_A_PATH\n    - name: Again\n      api_key_env: FLAT_KEY\n    - name: None\n")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"FLAT_KEY", "NOTHING_ELSE_SET", "BESIDE_A_PATH"}, m.APIKeyEnvNames())
+}

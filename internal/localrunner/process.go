@@ -95,7 +95,7 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 		if cmd.Env == nil {
 			cmd.Env = os.Environ()
 		}
-		cmd.Env = plugin.WithoutMarmotEnv(cmd.Env)
+		cmd.Env = plugin.EnvForPlugins(cmd.Env)
 		ownGroup(cmd)
 		if err := cmd.Start(); err != nil {
 			closeAll()

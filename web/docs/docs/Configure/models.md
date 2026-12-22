@@ -308,6 +308,8 @@ A model in the configuration takes its key from one of these settings. Marmot re
 
 Prefer the first two, so the configuration file holds no secret. After you change a key, restart Marmot.
 
+Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
+
 ## Set up one model with environment variables
 
 `MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.

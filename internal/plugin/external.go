@@ -174,7 +174,7 @@ func (b Binary) open() (*pluginsdk.PluginProcess, error) {
 		}
 		return pluginsdk.OpenWithOptions(b.Path, nil, pluginLogger(), pluginsdk.OpenOptions{Cmd: cmd})
 	}
-	return pluginsdk.Open(b.Path, b.SHA256, pluginLogger())
+	return pluginsdk.OpenWithOptions(b.Path, b.SHA256, pluginLogger(), pluginsdk.OpenOptions{Env: EnvForPlugins(os.Environ())})
 }
 
 // ExternalSource adapts an external plugin binary to the internal
