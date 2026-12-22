@@ -72,7 +72,9 @@ It can't change who has access, API keys, sign-in, pipelines, plugins, asset rul
 
 ### Approve or decline
 
-Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you, so a change your role doesn't allow fails.
+Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you.
+
+A card appears only for a change your roles allow. For any other, Ask Marmot tells you that you don't have permission.
 
 **Decline** leaves everything as it is. A change also closes when you write another message instead of deciding, or after 15 minutes. Ask again if you still want it.
 
@@ -87,13 +89,15 @@ A change that removes something needs a sign-in from the last hour. If yours is 
 - replacing text that was already there on an asset, glossary term, data product, documentation page, team or saved query;
 - changing a preference you had already set.
 
-Undo puts the old value back even if someone has edited it since. Other changes, such as creating or deleting something, editing a knowledge entry or annotating a column, have no undo, so check those cards before you approve them.
+Undo puts the old value back only while what the change wrote is still there. If someone has edited it since, the card says "This has been changed since, so it wasn't undone." and their edit stays. Ask Marmot hears about an undo with your next message.
+
+Other changes, such as creating or deleting something, editing a knowledge entry or annotating a column, have no undo, so check those cards before you approve them.
 
 ## What is sent to the model
 
 Each message sends the model:
 
-- your message and the conversation so far;
+- your message and the conversation so far, including any change you undid;
 - your name, username and browser language, and the date;
 - the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
 - the results of lookups, which can include rows from your data when it runs a query.
@@ -121,7 +125,9 @@ Marmot keeps a separate record of what the assistant did for each person: the lo
 
 Ask Marmot uses the [default model for chat](Configure/models.md#choose-the-defaults). The panel shows its name, and the caption under each answer says which model wrote it.
 
-The model is chosen for every message, so a change applies to conversations already under way. The new model is sent the earlier conversation too, which matters when you move from a local model to a hosted one. If it can't read the conversation as the last model kept it, it starts from the most recent messages instead. Marmot then says so in the conversation, and the new model looks things up again as it needs them.
+The model is chosen for every message, so a new default applies to conversations already under way. The new model is sent the earlier conversation too, including what Marmot looked up. That matters when you move from a local model to a hosted one. The conversation then shows a line that names the connection it continues on. To keep an earlier conversation from the new model, start a new one.
+
+Some models can't read a conversation as another model kept it. They start from the most recent messages you can see, and look things up again as they need them. The line in the conversation says so.
 
 The model decides how good the answers are. Small models that run on one machine make more mistakes: they pick the wrong table, miss a filter or stop before they have looked everywhere. Use the largest model you can run, and check answers against the query shown.
 

@@ -25,7 +25,9 @@ Ask Marmot works from the next message, with no restart. Small local models make
 
 ## Choose the model that answers
 
-With one model connected, Ask Marmot uses it. With several, open **Settings → Models** and choose the **Default model for chat** under **Defaults**. Choose it before you add a second model: with several models and no default, Ask Marmot stops answering and shows **No model connected**.
+The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models** and set the **Default model for chat** under **Defaults**.
+
+If you delete the model that answers, or set the default to **None chosen** with several connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
 
 A new default also applies to conversations already under way, and the new model [receives what was said in them](../ask-marmot.md#which-model-answers).
 
@@ -62,7 +64,8 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 
 | What you see | What to do |
 | --- | --- |
-| "No model connected" | Connect a model. If several are connected, choose the **Default model for chat**. |
+| "No model connected" | [Connect a model](#connect-a-model). |
+| "Choose a model for chat" | Models are connected, but none is the default. [Choose the model that answers](#choose-the-model-that-answers). |
 | "You don't have access to Ask Marmot" | Your role lacks `assistant:use`. Ask an administrator. |
 | "The connected model doesn't have room for Marmot's instructions." | Raise the context window the server runs the model with, then update **Context window** in **Settings → Models**. A lower **Maximum output tokens** also leaves more room. |
 | "Marmot couldn't finish that answer. Try again." | Select **Test connection** on the model in **Settings → Models**. The server's log has the model's error. |
