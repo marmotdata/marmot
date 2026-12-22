@@ -98,6 +98,11 @@ func TaskPath(taskID string) string {
 	return "/agents/" + taskID
 }
 
+// RunPath is the page in Marmot of one run of a task.
+func RunPath(taskID, runID string) string {
+	return TaskPath(taskID) + "/runs/" + runID
+}
+
 // providerName is the plugin's name as people know it, or empty when the plugin is not registered here.
 func providerName(id string) string {
 	if id == "" {

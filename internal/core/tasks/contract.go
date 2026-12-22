@@ -26,7 +26,7 @@ type Models interface {
 
 var _ Models = (*modelconn.Service)(nil)
 
-// Reporter tells people about a task outside its own page. The in-app notifications implement it, and so may anything that passes results on to chat. It is optional. A Reporter must return at once and handle its own failures, since a run has ended whether or not anyone could be told. It is handed everything and decides what each audience may see: a result goes only to people Access.MayRead allows or whom the task's owner chose. It keeps neither t nor r after it returns.
+// Reporter tells people about a task outside its own page. The in-app notifications implement it, and so may anything that passes results on to chat. It is optional. A Reporter must return soon and handle its own failures, since a run has ended whether or not anyone could be told. It is handed everything and decides what each audience may see: a result goes only to people Access.MayRead allows or whom the task's owner chose. It keeps neither t nor r after it returns.
 type Reporter interface {
 	// RunFinished is called once for each run that ends, however it ended, on the replica that ended it. r carries its result and no steps.
 	RunFinished(ctx context.Context, t *Task, r *Run)

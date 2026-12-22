@@ -30,6 +30,8 @@ const (
 	TypeAssetDeleted           = "asset_deleted"
 	TypeAccessExpiry           = "access_expiry"
 	TypeAccessRequest          = "access_request"
+	// TypeAgentResult says that an agent Marmot runs finished a run
+	TypeAgentResult = "agent_result"
 )
 
 const (
