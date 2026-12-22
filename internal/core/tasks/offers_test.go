@@ -1,0 +1,183 @@
+package tasks
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+// binarySource is a plugin that is a binary of its own, which none of these tests start.
+type binarySource struct{ plugin.Source }
+
+func (binarySource) Binary() plugin.Binary { return plugin.Binary{Path: "/nowhere", SHA256: []byte{1}} }
+
+// localPlugin has tools Marmot's own runner could serve, and builtinPlugin has the same ones it could not.
+const (
+	localPlugin   = "tasks-test-local"
+	builtinPlugin = "tasks-test-builtin"
+)
+
+func init() {
+	tools := testManifest()
+	triggers := []pluginsdk.TriggerSpec{{Name: "workload_unhealthy", Version: 1, Title: "Unhealthy", Description: "x", Targets: []pluginsdk.TargetKind{"kubernetes/deployment"}, Conditions: []string{"crash_looping", "oom_killed"}}}
+	for id, source := range map[string]plugin.Source{localPlugin: binarySource{}, builtinPlugin: nil} {
+		if err := plugin.GetRegistry().Register(pluginsdk.Meta{ID: id, Name: id, SupportsTools: true, Tools: tools, SupportsTriggers: true, Triggers: triggers}, source); err != nil {
+			panic(err)
+		}
+	}
+}
+
+// localPipeline adds a pipeline no runner elsewhere serves, with nothing switched on, and returns its id.
+func (a *actionHarness) localPipeline(t *testing.T, name, pluginID string) string {
+	t.Helper()
+	var id string
+	if err := a.svc.store.db.QueryRow(t.Context(), `INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, $2, '') RETURNING id::text`, name, pluginID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func onSource(source string, in Input) Input {
+	in.Name += " on " + source
+	for i := range in.Actions {
+		in.Actions[i].Source = source
+	}
+	return in
+}
+
+func listenTo(source string, in Input) Input {
+	in.Trigger = Trigger{Type: TriggerEvent, On: &EventTrigger{SourceKind: SourcePlugin, Plugin: localPlugin, Sources: []string{source}, Events: []string{"workload_unhealthy/crash_looping"}}}
+	return in
+}
+
+// A task can be written before anyone switches its tools and events on. It is offered them, saves with them and waits, and nothing about that switches or runs anything.
+func TestATaskCanNameWhatIsStillSwitchedOff(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	id := a.localPipeline(t, "home", localPlugin)
+
+	spec := func(name string) ActionSpec {
+		t.Helper()
+		has, err := a.svc.SourceActions(ctx, "home")
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(has.Report.Manifest, func(s ActionSpec) bool { return s.Name == name })
+		if i < 0 {
+			t.Fatalf("%s is not listed: %+v", name, has.Report.Manifest)
+		}
+		return has.Report.Manifest[i]
+	}
+	for name, approvals := range map[string]int{"scale": 1, "delete_deployment": 2, "workload_status": 0} {
+		if s := spec(name); s.SwitchedOn || !s.Allowed || s.Approvals != approvals {
+			t.Errorf("%s is offered, off, with what its risk needs: on=%v allowed=%v approvals=%d", name, s.SwitchedOn, s.Allowed, s.Approvals)
+		}
+	}
+	events := func() EventSource {
+		t.Helper()
+		list, err := a.svc.ListEventSources(ctx, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list.Sources, func(s EventSource) bool { return s.Plugin == localPlugin })
+		if i < 0 {
+			t.Fatalf("its events are not listed: %+v", list.Sources)
+		}
+		return list.Sources[i]
+	}
+	if es := events(); len(es.Instances) != 1 || es.Instances[0].Name != "home" || es.Instances[0].Connected || !slices.Equal(es.Instances[0].Off, []string{"workload_unhealthy"}) ||
+		len(es.Events) != 1 || es.Events[0].SwitchedOn || !es.Events[0].Allowed || len(es.Events[0].Conditions) != 2 {
+		t.Errorf("the event is offered, off: %+v", es)
+	}
+
+	who, err := a.access.Resolve(ctx, RunAs{Type: RunAsUser, ID: a.aliceU.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := a.svc.draftCatalogue(ctx, who, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(cat.Sources, func(s draftSource) bool { return s.Name == "home" })
+	if i < 0 || !cat.Sources[i].Tools[0].SwitchedOff || cat.Sources[0].Name != servedSource || cat.Sources[0].Tools[0].SwitchedOff {
+		t.Errorf("a draft may use them too, after what is ready: %+v", cat.Sources)
+	}
+
+	task, err := a.svc.Create(ctx, a.alice, listenTo("home", onSource("home", writeTask(scaleBinding()))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SwitchOn{
+		{Pipeline: "home", PipelineID: id, Kind: SwitchTool, Name: "scale", Title: "Scale"},
+		{Pipeline: "home", PipelineID: id, Kind: SwitchTrigger, Name: "workload_unhealthy", Title: "Unhealthy"},
+	}
+	if task.Enabled || task.DisabledReason != reasonSwitchedOff || !slices.Equal(task.NeedsSwitchingOn, want) || task.Actions[0].Approvals != 1 {
+		t.Fatalf("saved paused, saying what it waits for: enabled=%v %q %+v", task.Enabled, task.DisabledReason, task.NeedsSwitchingOn)
+	}
+	if on, err := a.svc.store.switches(ctx, []string{"home"}, nil); err != nil || len(on[0].tools)+len(on[0].triggers) != 0 {
+		t.Errorf("saving switched something on: %+v %v", on, err)
+	}
+	if _, err := a.svc.RunNow(ctx, a.alice, task.ID); !errors.Is(err, ErrNeedsSwitchingOn) {
+		t.Errorf("it does not run: %v", err)
+	}
+	if a.svc.actionTools(ctx, task, "") != nil {
+		t.Error("and a run of it would be given nothing")
+	}
+
+	// Switched on, before the runner's first report.
+	switchOn(t, a.harness, id, "{scale,delete_deployment}", `{"workload_unhealthy": {}}`)
+	if s := spec("scale"); !s.SwitchedOn || !s.Allowed {
+		t.Errorf("on: %+v", s)
+	}
+	if es := events(); !es.Events[0].SwitchedOn || len(es.Instances[0].Off) != 0 {
+		t.Errorf("on: %+v", es)
+	}
+	if task, err = a.svc.Resume(ctx, a.alice, task.ID); err != nil || !task.Enabled {
+		t.Errorf("it can be resumed: %v", err)
+	}
+
+	// Once the runner reports, its policy has the last word on what is on, and what is off is still offered.
+	a.hub.mu.Lock()
+	a.hub.extra = []string{"home"}
+	served := *a.hub.served
+	served.Policy.Tools = slices.DeleteFunc(slices.Clone(served.Policy.Tools), func(s pluginserve.ToolSummary) bool { return s.Name != "scale" })
+	a.hub.served = &served
+	a.hub.mu.Unlock()
+	if s := spec("delete_deployment"); !s.SwitchedOn || s.Allowed {
+		t.Errorf("the policy leaves it out: %+v", s)
+	}
+	if s := spec("workload_status"); s.SwitchedOn || !s.Allowed {
+		t.Errorf("off, so still offered: %+v", s)
+	}
+	refused := onSource("home", writeTask(ActionBinding{Action: "delete_deployment"}))
+	if _, err := a.svc.Create(ctx, a.alice, refused); err == nil || !strings.Contains(err.Error(), "does not allow delete_deployment") {
+		t.Errorf("a tool the runner's policy leaves out does not save: %v", err)
+	}
+}
+
+func TestWhatMarmotsRunnerCannotServeIsNotOffered(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	a.localPipeline(t, "inside", builtinPlugin)
+	if _, err := a.svc.SourceActions(ctx, "inside"); !errors.Is(err, ErrSourceNotServed) {
+		t.Errorf("its tools: %v", err)
+	}
+	if _, err := a.svc.Create(ctx, a.alice, onSource("inside", writeTask(scaleBinding()))); err == nil || !strings.Contains(err.Error(), "nothing runs actions for source") {
+		t.Errorf("saving with one: %v", err)
+	}
+	in := listenTo("inside", writeTask())
+	in.Trigger.On.Plugin = builtinPlugin
+	if _, err := a.svc.Create(ctx, a.alice, in); err == nil || !strings.Contains(err.Error(), "trigger.on.events") {
+		t.Errorf("listening to it: %v", err)
+	}
+	list, err := a.svc.ListEventSources(ctx, false)
+	if err != nil || slices.ContainsFunc(list.Sources, func(s EventSource) bool { return s.Plugin == builtinPlugin }) {
+		t.Errorf("its events are listed: %v", err)
+	}
+}

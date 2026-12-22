@@ -33,18 +33,27 @@ type servedAction struct {
 	policy pluginserve.ToolSummary
 }
 
-// lookupServed finds an action in what the source's runner reports. The report is informative, and the runner enforces its own policy whatever it says, but Marmot refuses early anything the report already rules out.
+// lookupServed finds an action to run in what the source's runner reports. The report is informative, and the runner enforces its own policy whatever it says, but Marmot refuses early anything the report already rules out.
 func (s *Service) lookupServed(ctx context.Context, source, action string) (*servedAction, error) {
 	if s.triggers == nil {
 		return nil, ErrActionsUnavailable
 	}
 	served, _, err := s.triggers.ServedTools(ctx, source)
 	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, fmt.Errorf("nothing runs actions for source %q: switch its tools on or connect a runner", source)
+		return nil, notServed(source)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the actions source %q serves: %w", source, err)
 	}
+	return pickServed(served, source, action)
+}
+
+func notServed(source string) error {
+	return fmt.Errorf("nothing runs actions for source %q: switch its tools on or connect a runner", source)
+}
+
+// pickServed finds an action in a report, or says why it cannot be used.
+func pickServed(served *pluginserve.ServedTools, source, action string) (*servedAction, error) {
 	if served.ManifestDigest == "" || len(served.Manifest) == 0 {
 		return nil, fmt.Errorf("the runner for source %q reported no action manifest", source)
 	}
@@ -71,7 +80,7 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 	return &servedAction{spec: spec, digest: served.ManifestDigest, policy: policy}, nil
 }
 
-// checkBindings validates a task's bindings against what the runners report now and fills in what the manifest says. Nothing is bound that the runner rules out, and no narrowing is wider than the manifest.
+// checkBindings validates a task's bindings against what their sources offer now, switched on or not, and fills in what the manifest says. Nothing is bound that the runner rules out, and no narrowing is wider than the manifest.
 func (s *Service) checkBindings(ctx context.Context, in []ActionBinding) ([]ActionBinding, error) {
 	if len(in) == 0 {
 		return []ActionBinding{}, nil
@@ -96,7 +105,7 @@ func (s *Service) checkBindings(ctx context.Context, in []ActionBinding) ([]Acti
 		if slices.ContainsFunc(out, func(o ActionBinding) bool { return o.Source == b.Source && o.Action == b.Action }) {
 			return nil, invalid(field, "binds the same action twice")
 		}
-		sa, err := s.lookupServed(ctx, b.Source, b.Action)
+		sa, err := s.lookupOffered(ctx, b.Source, b.Action)
 		if err != nil {
 			return nil, invalid(field, err.Error())
 		}
@@ -389,7 +398,7 @@ func reachOf(bindings []ActionBinding) Reach {
 	return r
 }
 
-// SourceActions is what a source's runner reports about its actions and triggers, for choosing what to bind. It is informative: the runner enforces its own policy whatever it says.
+// SourceActions is what a source has for a task to name: what its runner reports and, for a pipeline Marmot's own runner serves or could, what is switched off. It is informative: the runner enforces its own policy whatever it says.
 type SourceActions struct {
 	Source string `json:"source"`
 	// Connected is whether the runner is connected to Marmot now.
@@ -397,7 +406,7 @@ type SourceActions struct {
 	Report    *ServedActions `json:"report"`
 } // @name TaskSourceActions
 
-// ServedActions is a runner's report with, for each tool and trigger, whether it is switched on.
+// ServedActions is what a source has with, for each tool and trigger, whether it is switched on.
 type ServedActions struct {
 	Manifest       []ActionSpec              `json:"manifest,omitempty"`
 	ManifestDigest string                    `json:"manifest_digest,omitempty"`
@@ -411,6 +420,10 @@ type ActionSpec struct {
 	pluginsdk.ToolSpec
 	// SwitchedOn is false while the tool is switched off for the pipeline. A task may still name it, and waits until someone switches it on.
 	SwitchedOn bool `json:"switched_on"`
+	// Allowed is false when the runner's policy leaves the tool out, so no task may name it.
+	Allowed bool `json:"allowed"`
+	// Approvals is the fewest approvals a task may ask for, none for a tool that only reads and for a change that may run without one.
+	Approvals int `json:"approvals"`
 } // @name TaskActionSpec
 
 // TriggerSpec is one trigger of a manifest.
@@ -418,31 +431,32 @@ type TriggerSpec struct {
 	pluginsdk.TriggerSpec
 	// SwitchedOn is false while the trigger is switched off for the pipeline.
 	SwitchedOn bool `json:"switched_on"`
+	// Allowed is false when the runner's policy leaves the trigger out.
+	Allowed bool `json:"allowed"`
 } // @name TaskTriggerSpec
 
-// SourceActions returns what source's runner last reported.
+// SourceActions returns what source has for a task to name.
 func (s *Service) SourceActions(ctx context.Context, source string) (*SourceActions, error) {
 	if s.triggers == nil {
 		return nil, ErrActionsUnavailable
 	}
-	report, connected, err := s.triggers.ServedTools(ctx, source)
-	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, ErrSourceNotServed
-	}
+	o, err := s.offered(ctx, source)
 	if err != nil {
 		return nil, err
 	}
-	pipelines, err := s.store.switches(ctx, []string{source}, nil)
-	if err != nil {
-		return nil, err
+	served := &ServedActions{ManifestDigest: o.served.ManifestDigest, TriggersDigest: o.served.TriggersDigest, Policy: o.served.Policy}
+	for _, t := range o.served.Manifest {
+		spec := ActionSpec{ToolSpec: t, SwitchedOn: o.on(SwitchTool, t.Name)}
+		if sa, err := pickServed(o.served, source, t.Name); err == nil {
+			spec.Allowed = true
+			if !t.ReadOnly() {
+				spec.Approvals = minApprovals(int(t.Risk), string(t.Reversibility), sa.policy.Approvals)
+			}
+		}
+		served.Manifest = append(served.Manifest, spec)
 	}
-	on := func(kind, name string) bool { return len(pipelines) > 0 && pipelines[0].has(kind, name) }
-	served := &ServedActions{ManifestDigest: report.ManifestDigest, TriggersDigest: report.TriggersDigest, Policy: report.Policy}
-	for _, t := range report.Manifest {
-		served.Manifest = append(served.Manifest, ActionSpec{ToolSpec: t, SwitchedOn: on(SwitchTool, t.Name)})
+	for _, t := range o.served.Triggers {
+		served.Triggers = append(served.Triggers, TriggerSpec{TriggerSpec: t, SwitchedOn: o.on(SwitchTrigger, t.Name), Allowed: policyTrigger(o.served, t.Name) != nil})
 	}
-	for _, t := range report.Triggers {
-		served.Triggers = append(served.Triggers, TriggerSpec{TriggerSpec: t, SwitchedOn: on(SwitchTrigger, t.Name)})
-	}
-	return &SourceActions{Source: source, Connected: connected, Report: served}, nil
+	return &SourceActions{Source: source, Connected: o.connected, Report: served}, nil
 }

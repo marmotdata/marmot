@@ -14,7 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// Where a task's events can come from, read in one go for the picker, and the check made when a task is saved that its sources and events exist. What a runner reports is informative: the runner runs only the triggers its own policy names, so only those are offered, and the rest are listed as not allowed rather than hidden.
+// Where a task's events can come from, read in one go for the picker, and the check made when a task is saved that its sources and events exist. What a runner reports is informative: the runner runs only the triggers its own policy names, so only those are offered, and the rest are listed as not allowed rather than hidden. One that is only switched off is offered and says so.
 
 // EventSourceList is every place events can come from on this instance.
 type EventSourceList struct {
@@ -48,6 +48,8 @@ type EventSourceInstance struct {
 	Namespaces []string `json:"namespaces,omitempty"`
 	// Via is how an alerting system's alerts arrive: source, read from a connected source, or webhook, sent to an alert source.
 	Via string `json:"via,omitempty"`
+	// Off are the plugin's triggers that are switched off for this pipeline. A task may still listen for them, and waits until someone switches them on.
+	Off []string `json:"off,omitempty"`
 } // @name TaskEventSourceInstance
 
 // How an alerting system's alerts arrive.
@@ -65,7 +67,7 @@ type EventSpec struct {
 	// Conditions are a plugin trigger's conditions, each of which a task may choose alone as trigger/condition.
 	Conditions []EventCondition `json:"conditions,omitempty"`
 	Targets    []string         `json:"targets,omitempty"`
-	// Allowed is false when no runner's policy runs the trigger.
+	// Allowed is false when no runner's policy runs the trigger. One that is switched off everywhere counts as allowed, since no policy has been asked.
 	Allowed bool `json:"allowed"`
 	// SwitchedOn is false for a plugin's trigger that is switched off for every pipeline that has it. A task may still name it, and waits until someone switches it on.
 	SwitchedOn bool `json:"switched_on"`
@@ -83,10 +85,10 @@ type runnerSource struct {
 	plugin string
 }
 
-// servedSources lists the sources a runner outside Marmot serves, with their plugin.
+// servedSources lists the sources that may have triggers: those a runner outside Marmot serves, and the pipelines of plugins here that have some, which Marmot's own runner serves or could. Whether it could is for offered to say.
 func (s *store) servedSources(ctx context.Context) ([]runnerSource, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT name, plugin_id FROM ingestion_schedules WHERE served_by_id IS NOT NULL ORDER BY name LIMIT 500`)
+		SELECT name, plugin_id FROM ingestion_schedules WHERE served_by_id IS NOT NULL OR plugin_id = ANY($1) ORDER BY name LIMIT 500`, pluginsWith(SwitchTrigger))
 	if err != nil {
 		return nil, fmt.Errorf("listing served sources: %w", err)
 	}
@@ -173,34 +175,23 @@ func (s *Service) ListEventSources(ctx context.Context, withPipelines bool) (*Ev
 	return out, nil
 }
 
-// pluginSources groups the served sources whose runners report triggers by plugin, merging what each reports.
+// pluginSources groups the sources that have triggers by plugin, merging what each has.
 func (s *Service) pluginSources(ctx context.Context) ([]EventSource, error) {
 	served, err := s.store.servedSources(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(served))
-	for _, src := range served {
-		names = append(names, src.name)
-	}
-	pipelines, err := s.store.switches(ctx, names, nil)
-	if err != nil {
-		return nil, err
-	}
-	switchesOf := make(map[string]*pipelineSwitches, len(pipelines))
-	for _, p := range pipelines {
-		switchesOf[p.name] = p
-	}
 	byPlugin := map[string]*EventSource{}
 	var order []string
 	for _, src := range served {
-		report, connected, err := s.triggers.ServedTools(ctx, src.name)
-		if errors.Is(err, pluginserve.ErrNotConnected) {
+		o, err := s.offered(ctx, src.name)
+		if errors.Is(err, ErrSourceNotServed) {
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reading what %s serves: %w", src.name, err)
+			return nil, err
 		}
+		report := o.served
 		if len(report.Triggers) == 0 {
 			continue
 		}
@@ -210,7 +201,7 @@ func (s *Service) pluginSources(ctx context.Context) ([]EventSource, error) {
 			byPlugin[src.plugin] = es
 			order = append(order, src.plugin)
 		}
-		inst := EventSourceInstance{Name: src.name, Connected: connected}
+		inst := EventSourceInstance{Name: src.name, Connected: o.connected}
 		for _, spec := range report.Triggers {
 			policy := policyTrigger(report, spec.Name)
 			for _, ns := range stringsParam(policy, "namespaces") {
@@ -219,10 +210,12 @@ func (s *Service) pluginSources(ctx context.Context) ([]EventSource, error) {
 				}
 			}
 			mergeTrigger(es, spec, policy)
-			if p := switchesOf[src.name]; p != nil && p.has(SwitchTrigger, spec.Name) {
-				i := slices.IndexFunc(es.Events, func(e EventSpec) bool { return e.Name == spec.Name })
-				es.Events[i].SwitchedOn = true
+			if !o.on(SwitchTrigger, spec.Name) {
+				inst.Off = append(inst.Off, spec.Name)
+				continue
 			}
+			i := slices.IndexFunc(es.Events, func(e EventSpec) bool { return e.Name == spec.Name })
+			es.Events[i].SwitchedOn = true
 		}
 		sort.Strings(inst.Namespaces)
 		es.Instances = append(es.Instances, inst)
@@ -283,7 +276,7 @@ func mergeTrigger(es *EventSource, spec pluginsdk.TriggerSpec, policy *pluginser
 	}
 }
 
-// checkEventSources checks an event trigger against what exists now: a plugin trigger's sources are served by runners with that plugin, which report and run its events; an alert trigger's sources are alert sources of that system.
+// checkEventSources checks an event trigger against what exists now: a plugin trigger's sources have that plugin and its events, switched on or not; an alert trigger's sources are alert sources of that system.
 func (s *Service) checkEventSources(ctx context.Context, tr Trigger) error {
 	if tr.Type != TriggerEvent || tr.On == nil {
 		return nil
@@ -337,14 +330,15 @@ func (s *Service) checkEventSources(ctx context.Context, tr Trigger) error {
 	return nil
 }
 
-// someRunnerSends reports whether a runner for one of the sources reports the event's trigger and condition and its policy runs them.
+// someRunnerSends reports whether one of the sources has the event's trigger and condition, with its runner's policy running them or, for one that is switched off, nothing known against them.
 func (s *Service) someRunnerSends(ctx context.Context, sources []string, event string) bool {
 	trigger, condition, _ := strings.Cut(event, "/")
 	for _, name := range sources {
-		report, _, err := s.triggers.ServedTools(ctx, name)
+		o, err := s.offered(ctx, name)
 		if err != nil {
 			continue
 		}
+		report := o.served
 		i := slices.IndexFunc(report.Triggers, func(t pluginsdk.TriggerSpec) bool { return t.Name == trigger })
 		policy := policyTrigger(report, trigger)
 		if i < 0 || policy == nil {

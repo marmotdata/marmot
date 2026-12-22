@@ -262,6 +262,7 @@ type draftToolInfo struct {
 	Risk        int              `json:"risk"`
 	Undo        string           `json:"undo"`
 	Approvals   int              `json:"least_approvals"`
+	SwitchedOff bool             `json:"switched_off,omitempty"`
 	Params      []draftParamInfo `json:"params,omitempty"`
 }
 
@@ -333,6 +334,7 @@ type draftEventInfo struct {
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Conditions  []string `json:"conditions,omitempty"`
+	SwitchedOff bool     `json:"switched_off,omitempty"`
 }
 
 func toolKey(source, action string) string { return source + "\x00" + action }
@@ -512,13 +514,13 @@ func logReview(round int, r reviewedDraft) {
 		Msg("Drafting a task: checked a proposal")
 }
 
-// draftSources lists the pipelines whose tools something runs: served by a runner elsewhere, or switched on for the local runner.
+// draftSources lists the pipelines that may have tools: served by a runner elsewhere or with a plugin here that has some, those where something is ready to use first.
 func (s *store) draftSources(ctx context.Context) ([]runnerSource, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT s.name, s.plugin_id FROM ingestion_schedules s
-		WHERE s.served_by_id IS NOT NULL
-		   OR EXISTS (SELECT 1 FROM pipeline_tools t WHERE t.schedule_id = s.id AND cardinality(t.tools) > 0)
-		ORDER BY s.name LIMIT $1`, maxDraftSources*2)
+		LEFT JOIN pipeline_tools t ON t.schedule_id = s.id
+		WHERE s.served_by_id IS NOT NULL OR cardinality(t.tools) > 0 OR s.plugin_id = ANY($2)
+		ORDER BY (s.served_by_id IS NOT NULL OR COALESCE(cardinality(t.tools), 0) > 0) DESC, s.name LIMIT $1`, maxDraftSources*2, pluginsWith(SwitchTool))
 	if err != nil {
 		return nil, fmt.Errorf("listing tool sources: %w", err)
 	}
@@ -578,7 +580,7 @@ func (s *Service) draftCatalogue(ctx context.Context, id Identity, withPipelines
 			if !e.Allowed {
 				continue
 			}
-			info := draftEventInfo{Name: e.Name, Title: e.Title, Description: truncate(e.Description, 200)}
+			info := draftEventInfo{Name: e.Name, Title: e.Title, Description: truncate(e.Description, 200), SwitchedOff: !e.SwitchedOn}
 			for _, c := range e.Conditions {
 				if c.Allowed {
 					info.Conditions = append(info.Conditions, c.Name)
@@ -598,10 +600,11 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 	if !id.MayUseSource(ctx, src.name) {
 		return draftSource{}, false
 	}
-	served, _, err := s.triggers.ServedTools(ctx, src.name)
-	if err != nil || served == nil || !served.Policy.ToolsAllowed || len(served.Manifest) == 0 {
+	o, err := s.offered(ctx, src.name)
+	if err != nil || !o.served.Policy.ToolsAllowed || len(o.served.Manifest) == 0 {
 		return draftSource{}, false
 	}
+	served := o.served
 	if pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest {
 		return draftSource{}, false
 	}
@@ -628,7 +631,7 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 		}
 		info := draftToolInfo{
 			Action: spec.Name, Title: spec.Title, Description: truncate(spec.Description, 300),
-			Kind: kind, Risk: int(spec.Risk), Undo: string(spec.Reversibility), Approvals: least,
+			Kind: kind, Risk: int(spec.Risk), Undo: string(spec.Reversibility), Approvals: least, SwitchedOff: !o.on(SwitchTool, spec.Name),
 		}
 		for _, p := range spec.Params {
 			pi := draftParamInfo{Name: p.Name, Type: string(p.Type), Description: truncate(p.Description, 150)}
@@ -1185,14 +1188,14 @@ func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
 
 const draftSystemPrompt = `You help a person set up a Marmot task: a goal an agent completes in the background, on a schedule, when something happens or when asked, using only the tools the task is given.
 
-You are given a <catalogue> of what this person could give a task here (the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs and the values a parameter is limited to; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the description of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals wherever the description still fits them, and change only what the description now says differently. Propose the whole task by calling propose_task once. Do not answer in text.
+You are given a <catalogue> of what this person could give a task here (the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the description of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals wherever the description still fits them, and change only what the description now says differently. Propose the whole task by calling propose_task once. Do not answer in text.
 
 - instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave. Do not describe the schedule there.
 - name: a short name, at most six words.
 - summary: the whole task in one plain sentence a person grasps in five seconds, including when it runs and where results go, such as "Every morning at 08:00, checks Flux, pods and Grafana alerts, then posts a short report to #homelab."
 - steps: three to five short steps saying what it does, in plain words for the person, not the agent. Never name a tool by its id, never quote a query, parameter or code; say "Check which Flux objects are not ready", not "Call flux_status".
 - when: event whenever the description says the task starts when something happens (a run fails, a schema changes, an alert fires, a table appears): pick the matching event from the catalogue, never manual; manual only when no time or event is mentioned; schedule with a five field cron expression in the person's time zone (minute hour day-of-month month day-of-week; "morning at 08:00" every day is "0 8 * * *"); once with run_at as YYYY-MM-DDTHH:MM in their time zone; event with an event trigger built only from the catalogue's events (source_kind, plugin, events, sources, filter). summary says when it runs in a few words, in their time zone.
-- tools: only tools from the catalogue, by source and action. Give the reads the agent needs to do the job, and a write only when the person asked for that change or for results to be sent somewhere. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals.
+- tools: only tools from the catalogue, by source and action. Give the reads the agent needs to do the job, and a write only when the person asked for that change or for results to be sent somewhere. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals. A tool or event marked switched_off can be proposed, and the task then waits until someone switches it on, so prefer one that is on where either does the job.
 - approvals on a write: when the person names who should approve ("the DevEx team approves", "ask Sam"), give approvers, each a team from the catalogue's teams or a person from its people, by the name listed there; never invent one. When they say a write needs no approval ("no approval needed", "post without asking"), set no_approval; it only takes effect where least_approvals is 0. When they say how many must approve, set approvals. When they say nothing about approval, leave approvers, no_approval and approvals out.
 - Prefer a sensible default to a question: when the person did not name objects, cover all of them (every Flux object, every namespace) rather than asking which. When a tool needs a specific object the person did not name and no tool lists them, say in the instructions how the agent should find them and note it in assumptions.
 - questions: only what blocks a working task and only the person can answer, such as which channel when several fit and none was named; usually none, at most three. Each is one short sentence, with two to four short options to pick from whenever the answers can be listed.

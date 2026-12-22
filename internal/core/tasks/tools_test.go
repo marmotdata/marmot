@@ -27,6 +27,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -322,7 +323,7 @@ func (a *actionHarness) rebuild(hub runner, box SecretBox) *Service {
 	db := a.svc.store.db
 	deps := Deps{
 		DB: db, Models: a.models, Queries: a.queries, Catalog: a.catalog, Access: a.access,
-		ServiceAccounts: a.robots, Secrets: box, Reporter: a.report,
+		ServiceAccounts: a.robots, Secrets: box, Reporter: a.report, Pipelines: runs.NewScheduleService(runs.NewSchedulePostgresRepository(db)),
 	}
 	a.actions = nil
 	if hub != nil {
