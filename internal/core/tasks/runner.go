@@ -182,7 +182,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 	alerts := alertsOf(r.TriggerDetail)
 	var tools *agent.ActionsConfig
-	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail)}
+	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: outsideText(r.TriggerDetail)}
 	err = s.withBindings(bg, []*Task{t})
 	if err == nil {
 		tools, err = s.offeredTools(bg, t, g.mustWait())
@@ -505,7 +505,7 @@ func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMe
 		ok, err := id.SeesAsset(ctx, "view", mrn)
 		return err == nil && ok
 	}
-	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Webhook: fromWebhook(raw), Filtered: true}
+	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Webhook: fromWebhook(raw), OutsideText: outsideText(raw), Filtered: true}
 	for _, a := range alerts {
 		// An alert read from a connected source is what reading that source shows, so it needs the same access.
 		if a.Origin == AlertOriginWatch && !id.MayUseSource(ctx, a.Source) {
@@ -581,6 +581,15 @@ func fromWebhook(raw json.RawMessage) bool {
 		return true
 	}
 	return d.Webhook || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).fromWebhook)
+}
+
+// outsideText reports whether anything that started a run carries text others wrote and did not come to a webhook. One that cannot be read counts as fromWebhook.
+func outsideText(raw json.RawMessage) bool {
+	var d triggerDetail
+	if len(raw) == 0 || json.Unmarshal(raw, &d) != nil {
+		return false
+	}
+	return d.OutsideText || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).outsideText)
 }
 
 // filteredDetail reports whether a trigger detail holds only events the run-as principal may see.

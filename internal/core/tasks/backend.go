@@ -32,6 +32,8 @@ type governed struct {
 	alertTargets []*agent.AlertTarget
 	// webhook is set when anything that started the run came to a webhook, held and coalesced events included.
 	webhook bool
+	// outsideText is set when anything that started it carries text others wrote, however it reached Marmot.
+	outsideText bool
 	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
 	proposed []string
 	// reads are what the run read that returned data, which decide whether a write may run without approval.

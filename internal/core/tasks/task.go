@@ -557,6 +557,8 @@ type triggerDetail struct {
 	Dropped int         `json:"dropped,omitempty"`
 	// Webhook is set once any event came to a webhook, one the run keeps no more of than its count included.
 	Webhook bool `json:"webhook,omitempty"`
+	// OutsideText is Webhook for an event Marmot fetched or was told by a plugin, when it carries text others wrote.
+	OutsideText bool `json:"outside_text,omitempty"`
 	// Filtered marks events already reduced to what the run-as principal may see. Unfiltered events are never returned, only counted.
 	Filtered bool `json:"filtered,omitempty"`
 }

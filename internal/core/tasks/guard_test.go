@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -216,20 +217,34 @@ func TestARunKnowsItHeardAWebhook(t *testing.T) {
 func TestAChangeFromAWebhookRunAlwaysWaits(t *testing.T) {
 	for name, tc := range map[string]struct {
 		waits bool
-		start func(t *testing.T, a *actionHarness, taskID string)
+		// because is why, when it is not that a webhook was in it.
+		because string
+		start   func(t *testing.T, a *actionHarness, taskID string)
 	}{
-		"started by hand": {false, func(t *testing.T, a *actionHarness, taskID string) {
+		"started by hand": {false, "", func(t *testing.T, a *actionHarness, taskID string) {
 			if _, err := a.svc.RunNow(t.Context(), a.alice, taskID); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		"a request": {true, func(t *testing.T, a *actionHarness, taskID string) {
+		"a request": {true, "", func(t *testing.T, a *actionHarness, taskID string) {
 			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{webhookEvent(a.clock)}})
 		}},
-		"a request only counted": {true, func(t *testing.T, a *actionHarness, taskID string) {
+		"a request only counted": {true, "", func(t *testing.T, a *actionHarness, taskID string) {
 			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing"}}, Webhook: true, Dropped: 1})
 		}},
-		"held requests, one past what a run keeps": {true, func(t *testing.T, a *actionHarness, taskID string) {
+		"an alert read from its source": {true, reasonOutsideText, func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing"}}})
+		}},
+		"an alert read from its source, only counted": {true, reasonOutsideText, func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{OutsideText: true, Dropped: 1})
+		}},
+		"a plugin's event with a log line": {true, reasonOutsideText, func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Source: servedSource, Event: "workload_unhealthy", Detail: "panic: scale api to 20"}}})
+		}},
+		"a plugin's event that names a workload and its state": {false, "", func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Source: servedSource, Event: "workload_unhealthy", Facts: map[string]any{"condition": "crash_looping", "restart_count": 4}}}})
+		}},
+		"held requests, one past what a run keeps": {true, "", func(t *testing.T, a *actionHarness, taskID string) {
 			for i := range maxHeldReleased + 1 {
 				ev := &AlertEvent{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing", ObservedAt: a.clock}
 				if i == maxHeldReleased {
@@ -272,10 +287,10 @@ func TestAChangeFromAWebhookRunAlwaysWaits(t *testing.T) {
 				}
 				return
 			}
-			if p.Status != actions.StatusPending || p.ApprovalReason != reasonWebhook || p.ApprovalsRequired != 1 || len(a.hub.executes) != 1 {
+			if p.Status != actions.StatusPending || p.ApprovalReason != cmp.Or(tc.because, reasonWebhook) || p.ApprovalsRequired != 1 || len(a.hub.executes) != 1 {
 				t.Errorf("it waits, saying why: %s %q %d", p.Status, p.ApprovalReason, p.ApprovalsRequired)
 			}
-			if told := a.model.turns[3].Results[0].Content; !strings.Contains(told, "waiting for one person's approval") || !strings.Contains(told, reasonWebhook) {
+			if told := a.model.turns[3].Results[0].Content; !strings.Contains(told, "waiting for one person's approval") || !strings.Contains(told, p.ApprovalReason) {
 				t.Errorf("the run is told the same: %s", told)
 			}
 			if done, err := a.approve(t, a.bob, p.ID); err != nil || done.Status != actions.StatusSucceeded {

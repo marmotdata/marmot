@@ -29,6 +29,7 @@ You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that o
 - Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
 - For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
 - A change that would run without approval still waits when the agent read something that looks sensitive, such as a column of email addresses.
+- Every change waits when text from outside Marmot started the run: a request to a webhook, an alert, or an event with text in it. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
 The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day.

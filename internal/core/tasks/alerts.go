@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -80,6 +82,24 @@ type AlertEvent struct {
 // fromWebhook reports whether whoever can send to a webhook wrote the event. e may be nil.
 func (e *AlertEvent) fromWebhook() bool {
 	return e != nil && (e.Origin == AlertOriginWebhook || e.Event == EventWebhookReceived)
+}
+
+// outsideText reports whether the event carries text others wrote, though nobody could send it. An alert always does: whoever can raise one writes its labels and its summary. A plugin an administrator installed names a thing and its state, which is no such text, and some add a message, a title or a log line, which is. Names and codes have no spaces in them, so anything with one counts. e may be nil.
+func (e *AlertEvent) outsideText() bool {
+	switch {
+	case e == nil || e.fromWebhook():
+		return false
+	case e.Origin != AlertOriginRunner || e.Detail != "" || len(e.Labels) > 0:
+		return true
+	case e.Target != nil && strings.ContainsFunc(e.Target.Namespace+e.Target.Name, unicode.IsSpace):
+		return true
+	}
+	for _, v := range e.Facts {
+		if s, ok := v.(string); ok && strings.ContainsFunc(s, unicode.IsSpace) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *AlertEvent) context() *agent.AlertContext {
@@ -393,6 +413,7 @@ func pendingEventRuns(ctx context.Context, tx pgx.Tx, taskID string) ([]string, 
 // addEvent puts an event into a run's detail, or counts it once the run keeps as many as it may.
 func addEvent(d *triggerDetail, ev *incoming) {
 	d.Webhook = d.Webhook || ev.alert.fromWebhook()
+	d.OutsideText = d.OutsideText || ev.alert.outsideText()
 	if len(d.Events)+len(d.Alerts) >= maxEventsPerRun {
 		d.Dropped++
 		return
@@ -658,6 +679,7 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 		if err != nil || n > maxHeldReleased {
 			// One only counted still says what the run was started by, and an alert nobody can read may have come to a webhook.
 			d.Webhook = d.Webhook || ev.alert.fromWebhook() || (err != nil && kind == SourceAlert)
+			d.OutsideText = d.OutsideText || ev.alert.outsideText() || (err != nil && kind == SourcePlugin)
 			d.Dropped++
 			continue
 		}

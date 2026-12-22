@@ -250,10 +250,16 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 // reasonWebhook is why every change of a run a webhook started waits for a person.
 const reasonWebhook = "Its run was started by a request to a webhook"
 
-// mustWait is why every change of the run waits for approval, whatever its task's bindings say, or nothing. Whoever can send to a webhook chooses what such a run reads first.
+// reasonOutsideText is the same for a run an alert or an event with text in it started, whichever way it reached Marmot.
+const reasonOutsideText = "Its run was started by an alert or event with text written outside Marmot"
+
+// mustWait is why every change of the run waits for approval, whatever its task's bindings say, or nothing. Whoever can send to a webhook, or write what an alert says, chooses what such a run reads first.
 func (g *governed) mustWait() string {
 	if g.webhook {
 		return reasonWebhook
+	}
+	if g.outsideText {
+		return reasonOutsideText
 	}
 	return ""
 }

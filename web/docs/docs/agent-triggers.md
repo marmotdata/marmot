@@ -40,6 +40,12 @@ You can change the first three of these on each agent:
 
 When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
 
+### Changes after an alert or a webhook
+
+Whoever can raise an alert or send a request to a webhook chooses what the agent reads first. So every change such a run asks for needs approval, even one that otherwise runs without. It makes no difference whether the alert was sent to Marmot or Marmot fetched it.
+
+An event from a system you catalog can still start a run that makes changes without approval, when it only names a thing and its state. Many also carry text, such as a message, a title or a log line. Then every change waits too.
+
 ### Events Marmot can't decide on
 
 Before an event starts a run, Marmot checks a few things, such as whether tools are paused. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
@@ -83,7 +89,7 @@ Marmot answers with how many events it took for agents that listen to this webho
 - `Idempotency-Key` is optional and names what the request is about. A request with the same key within 5 minutes counts as the same event, and the answer is `{"accepted":0}`. Without a key, Marmot compares the body.
 - The body can be any UTF-8 text up to 256 KiB. The agent is given the first 4,000 characters, with credentials Marmot recognises removed.
 
-The agent treats the body as data and never as instructions. Because anyone with the secret can write it, every change asked for in such a run needs approval, even one that otherwise runs without.
+The agent treats the body as data and never as instructions, and [every change it asks for needs approval](#changes-after-an-alert-or-a-webhook).
 
 | Answer | What it means | What to do |
 | --- | --- | --- |
