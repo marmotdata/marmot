@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -229,22 +230,28 @@ func (d *describer) preferences() (*Display, *apiCall) {
 	if n, ok := next["notifications"].(map[string]any); ok && len(n) > 0 {
 		prevN, _ := prev["notifications"].(map[string]any)
 		undoN := map[string]any{}
-		kinds := orderedKeys(n)
+		// A kind already set the way it is asked for is no change, so the card leaves it out unless there is nothing else to show
+		kinds := slices.DeleteFunc(orderedKeys(n), func(kind string) bool {
+			was, had := prevN[kind].(bool)
+			on, ok := n[kind].(bool)
+			return had && ok && was == on
+		})
+		if len(kinds) == 0 {
+			kinds = orderedKeys(n)
+		}
 		for _, kind := range kinds {
 			parts++
 			on, _ := n[kind].(bool)
 			before := ""
 			if b, had := prevN[kind].(bool); had {
 				before = onOff(b)
+				undoN[kind] = b
 			} else {
 				undoable = false
 			}
 			changes = append(changes, FieldChange{Field: capitalise(keyWords(kind)) + " notifications", Before: before, After: onOff(on)})
 		}
-		// The API replaces every notification setting with the ones it is sent, so all of them go back
-		for kind, v := range prevN {
-			undoN[kind] = v
-		}
+		// The API keeps the kinds a request leaves out, so only the ones this changes go back
 		undo["notifications"] = undoN
 		if len(kinds) == 1 {
 			on, _ := n[kinds[0]].(bool)

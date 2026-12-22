@@ -20,29 +20,32 @@ func TestChangeStands(t *testing.T) {
 	describe := apiCall{Operation: "putAssetsID", PathParams: id, Body: body(map[string]string{"user_description": "Every order. "})}
 	leave := apiCall{Operation: "deleteProductsAssetsIDAssetID", PathParams: map[string]string{"id": "x1", "assetId": "a1"}}
 	dark := apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"theme": "dark"}})}
+	mute := apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"notifications": map[string]bool{"mention": false}}})}
 	for name, tc := range map[string]struct {
 		change        apiCall
 		at, now       string
 		stands, known bool
 	}{
-		"the tag and another added since":     {addTag, asset, `{"id":"x1","tags":["pii","someone else's"]}`, true, true},
-		"the tag was taken off since":         {addTag, asset, `{"id":"x1","tags":["someone else's"]}`, false, true},
-		"the removed tag is still off":        {removeTag, asset, `{"id":"x1","tags":["other"]}`, true, true},
-		"the removed tag was added again":     {removeTag, asset, `{"id":"x1","tags":["pii"]}`, false, true},
-		"the term and another linked since":   {link, terms, `[{"term_id":"g1"},{"term_id":"g2"}]`, true, true},
-		"the term was unlinked since":         {link, terms, `[{"term_id":"g2"}]`, false, true},
-		"the unlinked term is still off":      {unlink, terms, `[]`, true, true},
-		"the unlinked term was linked again":  {unlink, terms, `[{"term_id":"g1"}]`, false, true},
-		"the description, with its tags new":  {describe, asset, `{"id":"x1","user_description":"Every order.","tags":["new"]}`, true, true},
-		"the description was edited since":    {describe, asset, `{"id":"x1","user_description":"Every order, by Bob."}`, false, true},
-		"the description was cleared since":   {describe, asset, `{"id":"x1"}`, false, true},
-		"the asset is still out":              {leave, members, `{"manual_assets":["a2"],"dynamic_assets":["a3"],"total":2}`, true, true},
-		"the asset was added back":            {leave, members, `{"manual_assets":["a1"],"total":1}`, false, true},
-		"more assets than the API lists":      {leave, members, `{"manual_assets":["a2"],"total":300}`, false, false},
-		"the theme, with the language new":    {dark, me, `{"preferences":{"theme":"dark","language":"es"}}`, true, true},
-		"the theme was changed since":         {dark, me, `{"preferences":{"theme":"auto"}}`, false, true},
-		"a record the person cannot read now": {describe, "/elsewhere", `{}`, false, false},
-		"a change with nothing to compare by": {apiCall{Operation: "postGlossary", Body: body(map[string]string{"name": "ARR", "definition": "Recurring revenue."})}, asset, `{}`, false, false},
+		"the tag and another added since":      {addTag, asset, `{"id":"x1","tags":["pii","someone else's"]}`, true, true},
+		"the tag was taken off since":          {addTag, asset, `{"id":"x1","tags":["someone else's"]}`, false, true},
+		"the removed tag is still off":         {removeTag, asset, `{"id":"x1","tags":["other"]}`, true, true},
+		"the removed tag was added again":      {removeTag, asset, `{"id":"x1","tags":["pii"]}`, false, true},
+		"the term and another linked since":    {link, terms, `[{"term_id":"g1"},{"term_id":"g2"}]`, true, true},
+		"the term was unlinked since":          {link, terms, `[{"term_id":"g2"}]`, false, true},
+		"the unlinked term is still off":       {unlink, terms, `[]`, true, true},
+		"the unlinked term was linked again":   {unlink, terms, `[{"term_id":"g1"}]`, false, true},
+		"the description, with its tags new":   {describe, asset, `{"id":"x1","user_description":"Every order.","tags":["new"]}`, true, true},
+		"the description was edited since":     {describe, asset, `{"id":"x1","user_description":"Every order, by Bob."}`, false, true},
+		"the description was cleared since":    {describe, asset, `{"id":"x1"}`, false, true},
+		"the asset is still out":               {leave, members, `{"manual_assets":["a2"],"dynamic_assets":["a3"],"total":2}`, true, true},
+		"the asset was added back":             {leave, members, `{"manual_assets":["a1"],"total":1}`, false, true},
+		"more assets than the API lists":       {leave, members, `{"manual_assets":["a2"],"total":300}`, false, false},
+		"the theme, with the language new":     {dark, me, `{"preferences":{"theme":"dark","language":"es"}}`, true, true},
+		"the theme was changed since":          {dark, me, `{"preferences":{"theme":"auto"}}`, false, true},
+		"the notification, beside others":      {mute, me, `{"preferences":{"notifications":{"mention":false,"system":true}}}`, true, true},
+		"the notification was turned on since": {mute, me, `{"preferences":{"notifications":{"mention":true,"system":true}}}`, false, true},
+		"a record the person cannot read now":  {describe, "/elsewhere", `{}`, false, false},
+		"a change with nothing to compare by":  {apiCall{Operation: "postGlossary", Body: body(map[string]string{"name": "ARR", "definition": "Recurring revenue."})}, asset, `{}`, false, false},
 	} {
 		p, err := prepare(tc.change)
 		if err != nil {

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -21,6 +22,15 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 		next, _ := d.body["preferences"].(map[string]any)
 		if len(next) == 0 || !d.get("/api/v1/users/me", &me) {
 			return false, false
+		}
+		// Notification settings are kept kind by kind, so only the kinds the change named count
+		if kinds, ok := next["notifications"].(map[string]any); ok {
+			saved, _ := me.Preferences["notifications"].(map[string]any)
+			if !sameFields(kinds, saved) {
+				return false, true
+			}
+			next = maps.Clone(next)
+			delete(next, "notifications")
 		}
 		return sameFields(next, me.Preferences), true
 	case "postAssetsTagsID", "deleteAssetsTagsID":
