@@ -50,6 +50,11 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			resp = fakeResponse{status: http.StatusNoContent}
 		}
 	}
+	// Recorded from RabbitMQ 3.13.7 and 4.4.2: a purge offers no JSON, so a request that accepts nothing else is refused before it runs.
+	if r.Method == http.MethodDelete && strings.HasSuffix(key, "/contents") && !strings.Contains(r.Header.Get("Accept"), "*/*") {
+		w.WriteHeader(http.StatusNotAcceptable)
+		return
+	}
 	// Listings the client pages through come back as one page, as the API does with page_size above the count.
 	if r.URL.Query().Get("page") != "" && resp.status == http.StatusOK {
 		if items, ok := resp.body.([]any); ok {

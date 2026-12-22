@@ -5,5 +5,5 @@
 - **Expected**: one asset per virtual host, exchange, queue and stream with its configuration, CONTAINS, binding, alternate exchange, DLQ and shovel edges, and the federation edge from the absent upstream listed as unresolved.
 - **Removal**: the test deletes queue `orders.shipped` through the management API; as web/docs/docs/MRNs/index.md documents, its asset is withdrawn and deleted.
 - **Break**: `fixture/break.json` is imported through `POST /api/definitions` and adds one queue.
-- **Tools**: `plugins/rabbitmq/rabbitmq/wire_test.go` `TestLiveBroker` runs the read tool and a bind and unbind round trip against this broker when `RABBITMQ_TEST_URL`, `RABBITMQ_TEST_USER` and `RABBITMQ_TEST_PASSWORD` point at it.
+- **Tools**: `plugins/rabbitmq/rabbitmq/wire_test.go` `TestLiveBroker` runs the read tool, a bind and unbind round trip and a purge against this broker when `RABBITMQ_TEST_URL`, `RABBITMQ_TEST_USER` and `RABBITMQ_TEST_PASSWORD` point at it.
 - **Limits**: one node, so quorum queues have one member; the federation upstream never connects.
