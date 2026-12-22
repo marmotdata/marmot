@@ -30,6 +30,8 @@ type Service struct {
 	fixed Defaults
 	// managed refuses every change to the connections, which then come only from AddProvided.
 	managed bool
+
+	unsaved unsavedTests
 }
 
 // NewService keeps connections in db. encryptor may be nil, in which case connections without an API key still work and saving a key is refused.
@@ -261,7 +263,7 @@ func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Conn
 	if err != nil {
 		return nil, fmt.Errorf("creating model connection: %w", err)
 	}
-	return &c, nil
+	return s.keepTest(ctx, in, c), nil
 }
 
 // Update changes a connection. A change to where it points, or to its protocol, keeps the stored key only when the change carries no new one and does not clear it, so a key is never sent somewhere it was not set for: with a new base URL the key must be given again.
@@ -311,7 +313,7 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 		return nil, fmt.Errorf("updating model connection: %w", err)
 	}
 	c.NameConflict = s.nameProvided(c.Name)
-	return &c, nil
+	return s.keepTest(ctx, in, c), nil
 }
 
 // Delete removes a connection. A default that named it then has no model until someone chooses another.
@@ -581,7 +583,7 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	return &res, nil
 }
 
-// TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did.
+// TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did. The result is recorded on the connection if it is then saved exactly as it was tested.
 func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResult, error) {
 	if s.Managed() {
 		return nil, ErrManaged
@@ -615,6 +617,7 @@ func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResu
 		return &TestResult{Message: "The model could not be set up: " + short(err.Error())}, nil
 	}
 	res := testModel(ctx, c, m)
+	s.unsaved.remember(in, key, res)
 	return &res, nil
 }
 

@@ -423,7 +423,7 @@ A key written as `api_key` in the values ends up in a ConfigMap, which more peop
 
 ## Check that it worked
 
-In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. The test in the form, and `--test` in the CLI, run before the model is saved and aren't kept there.
+In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. If you tested the model in the form or with `--test` and then saved it without changing anything, **Last test** already shows that test. When you run several replicas and another one saves the model, it shows **Not tested** until you test it again.
 
 With the CLI, run `marmot models test` with the model's name:
 
