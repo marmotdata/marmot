@@ -200,7 +200,9 @@ config:
 
 ## Plugins
 
-Marmot downloads a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
+Marmot 0.16.3 and earlier download every core plugin when a pod starts, about 2 GB, and the pod takes no traffic until they are there. `plugins.preinstall` has no effect on them.
+
+Later releases download a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
 
 `plugins.persistence` keeps the plugins on a volume across restarts. It's off by default, so an upgrade never creates a volume. With `enabled: true` and autoscaling off and `replicaCount` 1, the default `ReadWriteOnce` volume works, and an update stops the old pod before the new one starts. With autoscaling or more than one replica, use a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`; the chart refuses to render a `ReadWriteOnce` volume for several pods:
 
@@ -213,6 +215,12 @@ plugins:
 ```
 
 ## Upgrades
+
+Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.1 moves the default from Marmot 0.11.0 to 0.16.3.
+
+Before you upgrade from Marmot 0.12 or earlier, back up the database. Those releases don't start on an upgraded database, so `helm rollback` works only after you restore the backup. To stay on the release you have, set `image.tag` to it.
+
+Marmot 0.16.3 downloads about 2 GB of plugins into each new pod before the pod takes traffic. That can take longer than the five minutes `helm upgrade --wait` allows, so add `--timeout 20m` when you use `--wait` or `--atomic`.
 
 The Deployment uses the Kubernetes default rolling update, and `strategy` sets its `spec.strategy`. Upgrading to the first release that encrypts the session signing key is the exception: replicas of the earlier and the new release reject each other's sessions, so stop every old replica at once. Set the strategy for that upgrade and remove it afterwards:
 

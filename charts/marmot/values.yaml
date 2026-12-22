@@ -72,7 +72,7 @@ resources:
   limits:
     cpu: 2000m
     memory: 2Gi
-    # Plugins install on first use into an emptyDir unless plugins.persistence
+    # Plugins are downloaded into an emptyDir unless plugins.persistence
     # puts them on a volume. Every plugin together is about 5GB, so the limit
     # leaves room for all of them; the request stays low so the pod still
     # schedules on small nodes, as eviction happens only at the limit.
@@ -403,12 +403,15 @@ monitoring:
     path: /metrics
     annotations: {}
 
-# Plugins install on demand: the first pipeline, run or Install that needs one
-# downloads it, and every pod downloads the installed set again when it starts.
+# Marmot 0.16.3 and earlier download every core plugin when a pod starts.
+# Later releases install plugins on demand: the first pipeline, run or Install
+# that needs one downloads it, and every pod downloads the installed set again
+# when it starts.
 plugins:
   # Plugins each pod downloads at startup, before it takes traffic, by id
   # (for example [postgresql, kafka]); [all] downloads every plugin this
-  # release pins. Sets MARMOT_PLUGINS_PREINSTALL.
+  # release pins. Sets MARMOT_PLUGINS_PREINSTALL, which Marmot 0.16.3 and
+  # earlier ignore.
   preinstall: []
   # A volume for the plugin cache, so a restart does not download it again.
   persistence:

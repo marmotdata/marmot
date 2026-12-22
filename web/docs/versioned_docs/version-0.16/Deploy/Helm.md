@@ -253,6 +253,12 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ## Upgrades
 
+Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.1 moves the default from Marmot 0.11.0 to 0.16.3.
+
+Before you upgrade from Marmot 0.12 or earlier, back up the database. Those releases don't start on an upgraded database, so `helm rollback` works only after you restore the backup. See [Upgrade to 0.13](upgrade-0.13.md) for what changes in the catalog. To stay on the release you have, set `image.tag` to it.
+
+Marmot 0.16.3 downloads about 2 GB of plugins into each new pod before the pod takes traffic. That can take longer than the five minutes `helm upgrade --wait` allows, so add `--timeout 20m` when you use `--wait` or `--atomic`.
+
 The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica at once, then remove the setting:
 
 ```yaml
