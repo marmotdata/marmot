@@ -81,7 +81,11 @@ func (s *Service) transcript(ctx context.Context, convID string, before int64) (
 				if a.Display != nil && a.Display.Title != "" {
 					title = a.Display.Title
 				}
-				line = fmt.Sprintf("You asked for a change: %s (%s)", oneLine(title), a.Status)
+				status := a.Status
+				if a.UndoneAt != nil {
+					status = "done, then undone by the person"
+				}
+				line = fmt.Sprintf("You asked for a change: %s (%s)", oneLine(title), status)
 			}
 		}
 		if line == "" {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStepLabels(t *testing.T) {
@@ -93,6 +94,8 @@ func TestUndoPutsAChangeBackOnce(t *testing.T) {
 		calls(call("c1", toolCallAPI, map[string]any{"operation": "putUsersPreferences",
 			"body": map[string]any{"preferences": map[string]any{"theme": "dark"}}})),
 		answer("Dark mode is on."),
+		answer("Any time."),
+		answer("Any time."),
 	)
 	h.api.get = map[string]string{"/api/v1/users/me": `{"id":"u1","preferences":{"theme":"light"}}`}
 	e := &events{}
@@ -134,5 +137,15 @@ func TestUndoPutsAChangeBackOnce(t *testing.T) {
 	}
 	if got := d.Actions[0]; got.UndoneAt == nil || got.Display == nil || got.Display.Changes[0].Before != "Light" {
 		t.Errorf("stored = %+v", got)
+	}
+	// The model hears of it with the next message, once
+	for i, want := range []bool{true, false} {
+		h.clock = h.clock.Add(time.Second)
+		if err := h.svc.Send(t.Context(), h.alice, a.ConversationID, "thanks", nil, &events{}); err != nil {
+			t.Fatal(err)
+		}
+		if said := h.model.Turns[2+i].Text; strings.Contains(said, "the person undid these changes") != want || strings.Contains(said, "Switched to dark mode") != want {
+			t.Errorf("message %d told the model:\n%s", i+1, said)
+		}
 	}
 }

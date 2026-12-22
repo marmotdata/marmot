@@ -487,6 +487,23 @@ func (s *store) markUndone(ctx context.Context, id string, now time.Time) (bool,
 	return tag.RowsAffected() == 1, nil
 }
 
+// undoneSince are the changes of a conversation the person undid since its last turn began, by what their cards say once done.
+func (s *store) undoneSince(ctx context.Context, conversationID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT COALESCE(NULLIF(display->>'done_title', ''), summary) FROM assistant_actions
+		WHERE conversation_id::text = $1
+			AND undone_at >= (SELECT max(started_at) FROM assistant_turns WHERE conversation_id::text = $1)
+		ORDER BY undone_at`, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("reading undone changes: %w", err)
+	}
+	titles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading undone changes: %w", err)
+	}
+	return titles, nil
+}
+
 // clearUndone takes back markUndone when the undo did not run.
 func (s *store) clearUndone(ctx context.Context, id string) error {
 	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undone_at = NULL WHERE id::text = $1`, id); err != nil {

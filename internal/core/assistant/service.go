@@ -356,7 +356,7 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	turn := llm.Turn{Results: results, Text: userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	turn := llm.Turn{Results: results, Text: s.undoneNote(ctx, id, state.nonce) + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
 }
 
@@ -557,6 +557,19 @@ func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
 		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record a change's undo")
 		a.Undo = nil
 	}
+}
+
+// undoneNote tells the model which of its changes the person undid since it last answered, which its history does not show: gpt-oss went on saying a tag was there after its undo.
+func (s *Service) undoneNote(ctx context.Context, convID, nonce string) string {
+	undone, err := s.store.undoneSince(ctx, convID)
+	if err != nil {
+		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undone changes")
+		return ""
+	}
+	if len(undone) == 0 {
+		return ""
+	}
+	return "(Since your last reply the person undid these changes, so they no longer hold:)\n" + llm.WrapData(nonce, strings.Join(undone, "\n")) + "\n\n"
 }
 
 // admit checks the person's rate and the instance's limits.
