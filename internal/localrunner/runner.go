@@ -149,12 +149,20 @@ func (r *Runner) Stop() {
 	<-r.stopped
 }
 
-// State is what the local runner is doing on this replica.
+// State is what the local runner is doing on this replica. Its messages name files and not where they are.
 func (r *Runner) State() State {
 	state := r.sup.current()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	state.AuditFaults = slices.Clone(r.faults)
+	// The log has the whole paths.
+	state.Message = plugin.FileNames(state.Message, r.opts.Dir)
+	for i := range state.Problems {
+		state.Problems[i].Message = plugin.FileNames(state.Problems[i].Message, r.opts.Dir)
+	}
+	for i := range state.AuditFaults {
+		state.AuditFaults[i].Message = plugin.FileNames(state.AuditFaults[i].Message, r.opts.Dir)
+	}
 	return state
 }
 
