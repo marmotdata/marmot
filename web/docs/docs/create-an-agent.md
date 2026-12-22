@@ -1,0 +1,85 @@
+---
+title: Create an agent
+description: Describe a job in one sentence, check the draft, save the agent, run it and read what it found.
+---
+
+import { Steps, Step } from '@site/src/components/Steps';
+
+# Create an agent
+
+An agent does a job for you on its own, such as telling you each morning which pipelines failed and why. You describe the job in a sentence and Marmot drafts the agent. Nothing runs until you save it.
+
+An agent can do only what you can, and a change to another system waits for a person to approve it. [What an agent may do](agent-access.md) has the rules. To connect an agent that runs outside Marmot, see [Marmot for agents](Agents/index.md).
+
+## Before you start
+
+- You can create agents (`tasks:manage`). The built-in `user` and `admin` roles hold it.
+- Marmot has a [language model](Configure/models.md) for chat, which writes the draft, and one for agents, which does the work. If only one is connected, it does both.
+- A pipeline has run in the last day, so the example has something to report.
+
+## Draft it, save it and run it
+
+<Steps>
+<Step title="Say what it should do">
+
+Open **Agents**, start a new agent and describe the job:
+
+```text
+Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
+```
+
+You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
+
+</Step>
+<Step title="Read the draft">
+
+The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save.
+
+A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
+
+Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it.
+
+</Step>
+<Step title="Save it">
+
+Select **Save agent**. It now belongs to you, runs with your access and waits for its time.
+
+</Step>
+<Step title="Run it once">
+
+Open the agent and select **Run now**, so you see an answer today and not tomorrow at 9:00.
+
+</Step>
+<Step title="Read what it found">
+
+The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
+
+Open the run to see every step the agent took. When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+
+</Step>
+</Steps>
+
+If the answer isn't what you wanted, edit the instructions and run it again. You also get a [notification](Notifications/index.md) each time a run ends.
+
+## Check that it worked
+
+The agent's page shows its latest result and when it runs next. You can also ask Ask Marmot "What did my agents find today?".
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
+| **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
+| `the agent could not be drafted` | Try again or set the agent up yourself. A larger model for chat drafts more reliably. |
+| `too many drafts in a short time` | Wait a minute. |
+| `the text looks like it holds a credential` | Remove the password or key. Agents use the credentials of their pipelines. |
+| **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
+| **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
+| The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |
+
+## Next steps
+
+- [What starts an agent](agent-triggers.md): run it on an alert, a failed pipeline or a request from another system.
+- [What an agent may do](agent-access.md): give it tools and choose who approves its changes.
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on the tools an agent can use.

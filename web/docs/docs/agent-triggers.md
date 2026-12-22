@@ -1,0 +1,107 @@
+---
+title: What starts an agent
+description: Start an agent on a schedule, an event, an alert or a signed webhook, and what happens to events that repeat, arrive in a flood or can't be decided.
+---
+
+# What starts an agent
+
+An agent starts when you run it, at a set time or when something happens. Each agent has one of these, and you can run any agent yourself as well. [Create an agent](create-an-agent.md) sets one up from a sentence.
+
+| What starts it | Example | What it needs |
+| --- | --- | --- |
+| You | "Check it when I ask" | Nothing |
+| A schedule | "Every Monday at 9:00", or once on a date | Nothing |
+| A change in the catalog | An asset is added, removed or edited, or its schema or lineage changes | Nothing |
+| A pipeline run | A run fails or succeeds | Nothing |
+| A system you catalog | A workload in [Kubernetes](Configure/serving-reference.md#kubernetes-triggers) keeps crashing | The event switched on for the pipeline |
+| An alert | An alert starts firing or resolves in Alertmanager, Grafana or Datadog | An [alert source](Configure/agents.md#add-an-alert-source) |
+| A webhook | Your own script sends a request | An [alert source](Configure/agents.md#add-an-alert-source) |
+
+You can narrow an event to what matters, such as one pipeline, asset type, namespace, severity or alert label. Catalog events say what changed about an asset. None of them says that rows in a table changed, so use a schedule and a query for that.
+
+## Schedules and time zones
+
+Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC.
+
+A schedule doesn't follow daylight saving time. An agent that runs at 9:00 in London in winter runs at 10:00 in summer, until you change its schedule.
+
+If Marmot was stopped when an agent was due, the agent runs once when Marmot is back, however many times it missed. An agent never has two runs at the same time.
+
+## Events
+
+You can change the first three of these on each agent:
+
+| What happens | What the agent does unless you change it |
+| --- | --- |
+| The same cluster problem or alert is reported again | Starts again only after 30 minutes |
+| The same thing happens again in the catalog, a pipeline or a webhook | Starts every time |
+| More events arrive while a run waits or is under way | Collects them and starts one run for all of them |
+| More than 50 events arrive within a minute | Holds the rest until you run the agent on them or discard them |
+
+When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
+
+### Events Marmot can't decide on
+
+Before an event starts a run, Marmot checks a few things, such as whether tools are paused. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
+
+After 15 minutes it stops trying, because the problem may be long over. The agent then gets one failed run for all such events, which says why, and its owner is notified. If the agent was paused in the meantime, there is no run.
+
+## Alerts
+
+Once an administrator has [added an alert source](Configure/agents.md#add-an-alert-source), any agent can start on its alerts.
+
+Grafana can work without one. If a Grafana pipeline has the tool that lists alerts switched on, Marmot reads the firing alerts about once a minute. An alert source is faster.
+
+## Webhooks
+
+Any system that can sign and send an HTTP request can start an agent. The administrator who [adds the webhook](Configure/agents.md#add-an-alert-source) gives you its address and secret.
+
+Sign the time in Unix seconds, a full stop and the exact body with HMAC-SHA256. This script reads the address and the secret from the environment:
+
+```bash
+body='{"title": "Nightly load failed", "table": "orders_daily"}'
+timestamp=$(date +%s)
+signature=$(printf '%s.%s' "$timestamp" "$body" \
+  | openssl dgst -sha256 -hmac "$MARMOT_WEBHOOK_SECRET" -hex \
+  | sed 's/.* //')
+
+curl "$MARMOT_WEBHOOK_URL" \
+  -H "Content-Type: application/json" \
+  -H "X-Marmot-Timestamp: $timestamp" \
+  -H "X-Marmot-Signature: sha256=$signature" \
+  -H "Idempotency-Key: nightly-load-2026-12-22" \
+  -d "$body"
+```
+
+Marmot answers with how many events it took for agents that listen to this webhook:
+
+```json
+{"accepted":1}
+```
+
+- The signature works once and for 5 minutes, so sign each request again.
+- `Idempotency-Key` is optional and names what the request is about. A request with the same key within 5 minutes counts as the same event, and the answer is `{"accepted":0}`. Without a key, Marmot compares the body.
+- The body can be any UTF-8 text up to 256 KiB. The agent is given the first 4,000 characters, with credentials Marmot recognises removed.
+
+The agent treats the body as data and never as instructions. Because anyone with the secret can write it, every change asked for in such a run needs approval, even one that otherwise runs without.
+
+| Answer | What it means | What to do |
+| --- | --- | --- |
+| `202` | Marmot took the request | If `accepted` is `0`, no agent that is on listens to this webhook, or it was a repeat |
+| `400` | The body isn't UTF-8 text, or the key is longer than 255 bytes | Correct the request |
+| `401` | The address, secret, signature or time is wrong | Check that you sign the time and the body, and that the sender's clock is right |
+| `409` | This signature was used before | Sign the request again with the current time |
+| `413` | The body is over 256 KiB | Send less |
+| `429` | Too many requests: after a burst of 20, about 1 a second is allowed | Wait for the seconds in `Retry-After` |
+| `503` | Marmot couldn't record it, so nothing started | Wait for the seconds in `Retry-After`, then send it again |
+
+## Limitations
+
+- An event is lost if Marmot stops before it has recorded it. Use a schedule for a check that must not be missed.
+- Marmot never starts a run again after a restart cut it short, because it may have asked for changes already. The run shows as failed.
+
+## Next steps
+
+- [What an agent may do](agent-access.md): whose access it uses and what needs approval.
+- [Run agents on your server](Configure/agents.md): add alert sources and set limits.
+- [Create an agent](create-an-agent.md): describe one and try it.
