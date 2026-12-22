@@ -352,9 +352,11 @@ func testApprovedRunAndUndone(t *testing.T, r *rig, alice *user.User, as caller)
 	assert.True(t, a.Can.Replan.Allowed, a.Can.Replan.Reason)
 	assert.Equal(t, "not_undoable", a.Can.Undo.Code)
 	assert.Equal(t, "5", r.counter(), "nothing runs before someone approves")
-	var links int
-	require.NoError(t, r.db.QueryRow(r.ctx, `SELECT count(*) FROM notifications WHERE data->>'link' = $1`, "/actions/"+p.ID).Scan(&links))
-	assert.NotZero(t, links, "those who may approve are told where")
+	// Notifications are written in the background.
+	assert.Eventually(t, func() bool {
+		var links int
+		return r.db.QueryRow(r.ctx, `SELECT count(*) FROM notifications WHERE data->>'link' = $1`, "/actions/"+p.ID).Scan(&links) == nil && links > 0
+	}, 10*time.Second, 20*time.Millisecond, "those who may approve are told where")
 
 	r.refused(as, http.StatusBadRequest, "invalid", http.MethodPost, base+p.ID+"/approve", `{}`)
 	r.refused(as, http.StatusBadRequest, "invalid", http.MethodPost, base+p.ID+"/approve", ``)
