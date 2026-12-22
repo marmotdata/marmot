@@ -353,6 +353,7 @@ func (r *run) observe(ctx context.Context, raw json.RawMessage, step *Step) (str
 	if err != nil {
 		return "", err
 	}
+	obs.Output, obs.Summary, obs.Target = clean(obs.Output), clean(obs.Summary), clean(obs.Target)
 	r.observations++
 	handle := "o" + strconv.Itoa(r.observations)
 	step.Handle = handle
@@ -398,7 +399,7 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 	if err != nil {
 		return "", err
 	}
-	reason := strings.TrimSpace(sanitizeText(in.Reason))
+	reason := strings.TrimSpace(clean(sanitizeText(in.Reason)))
 	if reason == "" {
 		return "", reject("reason is required: say why this change, for the people who approve it.")
 	}
@@ -429,12 +430,13 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 	if err != nil {
 		return "", err
 	}
+	ack.Summary, ack.Target = clean(ack.Summary), clean(ack.Target)
 	if ack.Ran {
 		step.Summary = truncateRunes(fmt.Sprintf("Ran %s on %s without approval: %s", tool.Action, tool.Source, sanitizeText(ack.Summary)), 500)
 	} else {
 		step.Summary = truncateRunes(fmt.Sprintf("Proposed %s on %s for approval: %s", tool.Action, tool.Source, sanitizeText(ack.Summary)), 500)
 	}
-	r.allowed.addTrusted(ack.Summary + " " + ack.Target + " " + string(mustJSON(params)))
+	r.allowed.addTrusted(ack.Summary + " " + ack.Target + " " + cleanJSON(mustJSON(params)))
 	var b strings.Builder
 	fmt.Fprintf(&b, "proposal: %s\ntarget: %s\nplan: %s\n", ack.ID, ack.Target, ack.Summary)
 	for _, w := range ack.Warnings {

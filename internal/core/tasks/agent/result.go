@@ -284,7 +284,7 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 	// Markup and links go first, so the checks below see the text as it
 	// will be delivered: removing a tag cannot join two halves of a number
 	// or of a placeholder afterwards.
-	template := sanitizeText(sub.Summary)
+	template := cleanTemplate(sub.Summary)
 
 	// Every placeholder must name something defined; whatever is left once
 	// placeholders are taken out is the model's own text. A refusal names
@@ -353,7 +353,7 @@ func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejecti
 	value := q.rows[f.Row-1][col]
 	return &Figure{
 		ID:      f.ID,
-		Label:   sanitizeText(label),
+		Label:   cleanProse(label),
 		Value:   value,
 		Display: displayValue(value, f.Decimals),
 		QueryID: q.id,
@@ -396,7 +396,7 @@ func resolveTable(t submittedTable, queries map[string]*ranQuery, rej *rejection
 		rej.add("table %s has more than %d columns: name the ones to show in columns", t.ID, maxTableColumns)
 		return nil, false
 	}
-	tab := &Table{ID: t.ID, Title: sanitizeText(title), QueryID: q.id, Query: q.handle, Rows: [][]any{}}
+	tab := &Table{ID: t.ID, Title: cleanProse(title), QueryID: q.id, Query: q.handle, Rows: [][]any{}}
 	for _, i := range indexes {
 		tab.Columns = append(tab.Columns, q.columns[i])
 	}

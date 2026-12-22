@@ -120,10 +120,14 @@ type run struct {
 	rec     Recorder
 	nonce   string
 	usage   Usage
-	model   string
-	queries map[string]*ranQuery
-	allowed *allowedNumbers
-	refused int
+	// sent is about how many tokens the next model call resends: the prompt, the tools and the conversation so far. It is counted for servers that do not report what a call used.
+	sent int64
+	// unreported is set once a reply came without its usage.
+	unreported bool
+	model      string
+	queries    map[string]*ranQuery
+	allowed    *allowedNumbers
+	refused    int
 	// knowledge is what read_knowledge returned, in the order it was read.
 	knowledge []KnowledgeUsed
 	// observations and proposals count the action tools' uses; handles maps
@@ -138,6 +142,8 @@ type run struct {
 // harness accepts or a limit ends the run. ctx bounds the run in time:
 // its deadline is the task's timeout and cancelling it cancels the run.
 func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cfg Config) Outcome {
+	// A task saved before credentials were refused may hold one. The model never sees it, so its digits are not the author's to repeat either.
+	cfg.TaskName, cfg.Goal = llm.RedactSecrets(cfg.TaskName), llm.RedactSecrets(cfg.Goal)
 	nonce, err := llm.NewNonce()
 	if err != nil {
 		return Outcome{Failure: &Failure{Code: CodeModelError, Message: "could not start the run"}}
@@ -160,8 +166,11 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		// are not offered at all rather than offered and refused.
 		r.cfg.Actions = nil
 	}
+	r.sent = int64(llm.EstimateTokens(system, tools))
 	res, failure := r.loop(ctx, model.Start(system, tools))
 	if failure != nil {
+		// The message is stored with the run and told to people, and may quote the model's server
+		failure.Message = clean(failure.Message)
 		r.note(ctx, StepError, failure.Message)
 	}
 	return Outcome{Result: res, Failure: failure, Usage: r.usage, Model: r.model}
@@ -213,7 +222,7 @@ func (r *run) dataMap(ctx context.Context) string {
 	if shownSources == 0 {
 		return ""
 	}
-	r.rec.Record(ctx, Step{
+	r.record(ctx, Step{
 		Kind: StepNote, Status: StepOK,
 		Summary: fmt.Sprintf("Gave the agent the sources and tables it may query: %d source(s), %d table(s)", shownSources, shownTables),
 	})
@@ -236,16 +245,17 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			return nil, &Failure{Code: CodeTokenLimit, Message: fmt.Sprintf("the run used its %d tokens without submitting a result", r.cfg.Limits.MaxTokens)}
 		}
 
+		r.sent += turnTokens(turn)
 		reply, err := conv.Send(ctx, turn)
 		if err != nil {
 			if f := r.contextFailure(ctx); f != nil {
 				return nil, f
 			}
 			if errors.Is(err, llm.ErrRateLimited) {
-				log.Warn().Err(err).Str("task", r.cfg.TaskName).Msg("task model was busy")
+				log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model was busy")
 				return nil, &Failure{Code: CodeModelBusy, Message: busyMessage(err)}
 			}
-			log.Error().Err(err).Str("task", r.cfg.TaskName).Msg("task model call failed")
+			log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model call failed")
 			return nil, &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error"}
 		}
 		r.usage.Steps++
@@ -259,15 +269,16 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			}
 			e.Str("task", r.cfg.TaskName).Int("step", r.usage.Steps).Str("stop", string(reply.Stop)).Strs("calls", names).Int("text_runes", utf8.RuneCountInString(reply.Text)).Int64("output_tokens", reply.Usage.Output).Msg("Task model reply")
 		}
-		r.usage.InputTokens += reply.Usage.Input
-		r.usage.OutputTokens += reply.Usage.Output
+		usage, reported := r.usageOf(ctx, reply)
+		r.usage.InputTokens += usage.Input
+		r.usage.OutputTokens += usage.Output
 		r.reportUsage(ctx)
 		if text := strings.TrimSpace(reply.Text); text != "" {
 			// Some models write a tool call out as text before (or instead of) making it; that is not something to show anyone
 			if leakedToolCall(text) {
-				r.rec.Record(ctx, Step{Kind: StepNote, Summary: "The model wrote a tool call as text instead of making it", Status: StepOK})
+				r.record(ctx, Step{Kind: StepNote, Summary: "The model wrote a tool call as text instead of making it", Status: StepOK})
 			} else {
-				r.rec.Record(ctx, Step{Kind: StepMessage, Summary: truncateRunes(sanitizeText(text), maxMessageRunes), Status: StepOK})
+				r.record(ctx, Step{Kind: StepMessage, Summary: truncateRunes(clean(sanitizeText(text)), maxMessageRunes), Status: StepOK})
 			}
 		}
 
@@ -278,7 +289,8 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			return nil, &Failure{Code: CodeModelError, Message: "the model stopped unexpectedly" + detail(reply.Detail)}
 		case llm.StopMaxTokens:
 			// A reply cut off almost at once means the conversation no longer fits the model's context window, not that the model wrote too much: asking again cannot help, so the run stops and says why instead of spending every step. Seen with a local model on its default window.
-			if reply.Usage.Output < contextFullOutput {
+			// Without the server's own count there is no telling how early it was, so the context window is not blamed.
+			if reported && usage.Output < contextFullOutput {
 				cutOffEarly++
 			} else {
 				cutOffEarly = 0
@@ -337,7 +349,7 @@ func detail(s string) string {
 	if s == "" {
 		return ""
 	}
-	return ": " + truncateRunes(sanitizeText(s), 300)
+	return ": " + truncateRunes(clean(sanitizeText(s)), 300)
 }
 
 // busyMessage says a run stopped because the model was busy, and when to
@@ -375,7 +387,7 @@ func (r *run) contextFailure(ctx context.Context) *Failure {
 
 func (r *run) note(ctx context.Context, status StepStatus, text string) {
 	// The record of a cancelled or timed out run is still written.
-	r.rec.Record(context.WithoutCancel(ctx), Step{Kind: StepNote, Summary: text, Status: status})
+	r.record(context.WithoutCancel(ctx), Step{Kind: StepNote, Summary: text, Status: status})
 }
 
 // submit handles submit_result. It returns the result when the submission
@@ -390,14 +402,14 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	}
 	if rej == nil {
 		res.Knowledge = r.knowledge
-		r.rec.Record(ctx, Step{
+		r.record(ctx, Step{
 			Kind: StepTool, Tool: toolSubmitResult, Status: StepOK,
 			Summary: fmt.Sprintf("Submitted the result (%s): %d figure(s) and %d table(s), each read from a query", strings.ReplaceAll(res.Outcome, "_", " "), len(res.Figures), len(res.Tables)),
 		})
 		return res, "", nil
 	}
 	r.refused++
-	r.rec.Record(ctx, Step{
+	r.record(ctx, Step{
 		Kind: StepTool, Tool: toolSubmitResult, Status: StepRejected,
 		Summary: "Result refused: " + strings.Join(rej.problems, "; "),
 	})
@@ -412,7 +424,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	}
 	feedback := "The result was not accepted and nothing was delivered. Fix these and call submit_result again:\n- " +
 		strings.Join(rej.problems, "\n- ")
-	return nil, feedback, nil
+	return nil, clean(feedback), nil
 }
 
 // call runs one tool call that is not submit_result and returns what the
@@ -422,6 +434,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	step := Step{Kind: StepTool, Tool: call.Name, Input: recordInput(call.Input), Status: StepOK}
 	defer func() {
 		step.Duration = time.Since(started)
+		step = cleanStep(step)
 		seq := r.record(context.WithoutCancel(ctx), step)
 		if step.Handle != "" && step.Status == StepOK {
 			r.handles[step.Handle] = Evidence{Handle: step.Handle, Step: seq, Tool: call.Name, QueryID: step.QueryID, Summary: truncateRunes(step.Summary, 300)}
@@ -437,20 +450,21 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	switch {
 	case errors.As(err, &rejected):
 		step.Status = StepRejected
-		step.Summary = rejected.msg
-		return rejected.msg, true
+		step.Summary = clean(rejected.msg)
+		return step.Summary, true
 	case errors.As(err, &toolErr):
 		step.Status = StepError
 		if toolErr.Denied {
 			step.Status = StepDenied
 		}
 		step.QueryID = toolErr.QueryID
-		step.Summary = truncateRunes(toolErr.Message, 500)
+		message := clean(toolErr.Message)
+		step.Summary = truncateRunes(message, 500)
 		// The message can quote the database or the catalog, so it is
 		// data like any other tool output.
-		return llm.WrapData(r.nonce, truncateRunes(toolErr.Message, 2000)), true
+		return llm.WrapData(r.nonce, truncateRunes(message, 2000)), true
 	default:
-		log.Error().Err(err).Str("task", r.cfg.TaskName).Str("tool", call.Name).Msg("task tool failed")
+		log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Str("tool", call.Name).Msg("task tool failed")
 		step.Status = StepError
 		step.Summary = "The tool failed"
 		return "The tool failed. This is a problem in Marmot, not in your call. Try once more or continue without it.", true
@@ -458,8 +472,9 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 }
 
 // record writes a step and returns its sequence number when the recorder
-// reports one, or 0.
+// reports one, or 0. Every step goes through it, so none is stored with a credential in it.
 func (r *run) record(ctx context.Context, step Step) int {
+	step = cleanStep(step)
 	if sr, ok := r.rec.(SeqRecorder); ok {
 		return sr.RecordSeq(ctx, step)
 	}
@@ -540,7 +555,7 @@ func (r *run) searchCatalog(ctx context.Context, raw json.RawMessage, step *Step
 	if err != nil {
 		return "", err
 	}
-	step.Summary = fmt.Sprintf("Searched the catalog for %q: %d of %d match(es) returned", truncateRunes(in.Query, 80), len(page.Assets), page.Total)
+	step.Summary = fmt.Sprintf("Searched the catalog for %q: %d of %d match(es) returned", truncateRunes(clean(in.Query), 80), len(page.Assets), page.Total)
 	if len(page.Assets) == 0 {
 		// Search matches names, descriptions and tags, not the data, so a question's words often find nothing
 		return "Nothing in the catalog matches. Search matches names, descriptions and tags, not the data itself. Try fewer or other words, or call list_sources and list_tables to see every table you can query.", nil
@@ -640,7 +655,7 @@ func (r *run) searchKnowledge(ctx context.Context, raw json.RawMessage, step *St
 	if in.About != "" {
 		step.Summary = fmt.Sprintf("Looked up knowledge about %s: %d entr(ies)", truncateRunes(in.About, 120), len(page.Entries))
 	} else {
-		step.Summary = fmt.Sprintf("Searched knowledge for %q: %d entr(ies)", truncateRunes(in.Query, 80), len(page.Entries))
+		step.Summary = fmt.Sprintf("Searched knowledge for %q: %d entr(ies)", truncateRunes(clean(in.Query), 80), len(page.Entries))
 	}
 	if len(page.Entries) == 0 {
 		return "No knowledge entries match. Work from the catalog and the data, and say in the result if a definition you needed was not written down.", nil
@@ -665,10 +680,10 @@ func (r *run) readKnowledge(ctx context.Context, raw json.RawMessage, step *Step
 	step.Summary = fmt.Sprintf("Read knowledge entry %s (%s)", e.Title, e.Kind)
 	// A runbook's "wait 15 minutes" is traced the way a query cell is: the answer lists the entries it used, so a number written exactly as an entry read here gives it may stand in the summary without being a figure. Only read_knowledge counts, not search results, so the model has seen the number in its context.
 	if text, err := json.Marshal(e); err == nil {
-		r.allowed.addTrusted(string(text))
+		r.allowed.addTrusted(cleanJSON(text))
 	}
 	if !slices.ContainsFunc(r.knowledge, func(k KnowledgeUsed) bool { return k.MRN == e.MRN }) {
-		r.knowledge = append(r.knowledge, KnowledgeUsed{ID: e.ID, MRN: e.MRN, Title: e.Title, Kind: e.Kind})
+		r.knowledge = append(r.knowledge, KnowledgeUsed{ID: e.ID, MRN: e.MRN, Title: clean(e.Title), Kind: e.Kind})
 	}
 	return r.wrapJSON(e), nil
 }
@@ -719,7 +734,7 @@ func (r *run) pipelineRuns(ctx context.Context, raw json.RawMessage, step *Step)
 	}
 	byStatus := map[string]int{}
 	for i := range page.Runs {
-		page.Runs[i].Error = truncateRunes(sanitizeText(page.Runs[i].Error), maxPipelineErrorRunes)
+		page.Runs[i].Error = truncateRunes(clean(sanitizeText(page.Runs[i].Error)), maxPipelineErrorRunes)
 		byStatus[page.Runs[i].Status]++
 	}
 	step.Summary = fmt.Sprintf("Read pipeline runs from the last %d hour(s): %d run(s)", in.Hours, len(page.Runs))
@@ -737,7 +752,7 @@ func (r *run) pipelineRuns(ctx context.Context, raw json.RawMessage, step *Step)
 	if err != nil {
 		return "", fmt.Errorf("writing pipeline runs: %w", err)
 	}
-	text := string(body)
+	text := cleanJSON(body)
 	if len(text) > maxToolOutputBytes {
 		text = strings.ToValidUTF8(text[:maxToolOutputBytes], "") + "\n(cut off: narrow by status or pipeline to see the rest)"
 	}
@@ -800,7 +815,8 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 	r.usage.Queries++
 	// Identifiers the model learned from the catalog reach the result
 	// through the statements it runs, so table names may be written out.
-	r.allowed.addIdentifiers(in.Statement)
+	recorded := clean(in.Statement)
+	r.allowed.addIdentifiers(recorded)
 
 	data, err := r.backend.Query(ctx, in.Source, in.Statement, r.cfg.Limits.MaxRows)
 	if err != nil {
@@ -816,10 +832,12 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 		handle:    "q" + strconv.Itoa(len(r.queries)+1),
 		id:        data.QueryID,
 		source:    in.Source,
-		statement: in.Statement,
+		statement: recorded,
 	}
-	for _, c := range data.Columns {
-		q.columns = append(q.columns, c.Name)
+	for i := range data.Columns {
+		// Some databases name a column after its expression, literals included
+		data.Columns[i].Name = clean(data.Columns[i].Name)
+		q.columns = append(q.columns, data.Columns[i].Name)
 	}
 	text, shown := r.formatRows(q, data)
 	q.rows = data.Rows[:shown]
@@ -852,7 +870,11 @@ func (r *run) formatRows(q *ranQuery, data *QueryData) (string, int) {
 	for i, row := range data.Rows {
 		cells := make([]any, len(row))
 		for j, cell := range row {
-			data.Rows[i][j] = boundCell(cell)
+			column := ""
+			if j < len(data.Columns) {
+				column = data.Columns[j].Name
+			}
+			data.Rows[i][j] = boundCell(column, cell)
 			cells[j] = data.Rows[i][j]
 		}
 		line, err := json.Marshal(cells)
@@ -876,14 +898,14 @@ func (r *run) formatRows(q *ranQuery, data *QueryData) (string, int) {
 	return b.String(), shown
 }
 
-// boundCell keeps a cell small enough to show and to store in a result.
-func boundCell(v any) any {
+// boundCell keeps a cell small enough to show and to store in a result, and takes credentials out of it. The cell it returns is the only copy the run keeps: what the model is shown, what a figure or table cites and what is stored all come from it.
+func boundCell(column string, v any) any {
 	switch x := v.(type) {
 	case string:
-		return truncateRunes(x, maxCellRunes)
+		return cleanCell(column, x)
 	case []byte:
 		if utf8.Valid(x) {
-			return truncateRunes(string(x), maxCellRunes)
+			return cleanCell(column, string(x))
 		}
 		return fmt.Sprintf("(%d bytes of binary data)", len(x))
 	case nil, bool, float64, float32, int, int32, int64, json.Number, time.Time:
@@ -892,12 +914,12 @@ func boundCell(v any) any {
 		// Maps, slices and driver types: show them as their JSON, bounded.
 		raw, err := json.Marshal(x)
 		if err != nil {
-			return truncateRunes(fmt.Sprint(x), maxCellRunes)
+			return cleanCell(column, fmt.Sprint(x))
 		}
 		if len(raw) > 0 && raw[0] != '{' && raw[0] != '[' && raw[0] != '"' {
 			return json.Number(raw)
 		}
-		return truncateRunes(strings.Trim(string(raw), `"`), maxCellRunes)
+		return cleanCell(column, strings.Trim(cleanJSON(raw), `"`))
 	}
 }
 
@@ -908,7 +930,7 @@ func (r *run) wrapJSON(v any) string {
 	if err != nil {
 		return "The result could not be shown."
 	}
-	text := string(raw)
+	text := cleanJSON(raw)
 	if len(text) > maxToolOutputBytes {
 		text = strings.ToValidUTF8(text[:maxToolOutputBytes], "") + "\n(cut off: narrow the request to see the rest)"
 	}
