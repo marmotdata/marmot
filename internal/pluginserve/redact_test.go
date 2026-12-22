@@ -1,6 +1,7 @@
 package pluginserve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -416,9 +417,10 @@ func TestTheRunnersOwnRefusalsAreLeftAlone(t *testing.T) {
 	for _, password := range []string{"again", "policy", "holds", "approval"} {
 		a, fake := h.probed(hub, map[string]any{"password": password, "consumer_config": map[string]any{"sasl.password": "s3cr3t-found"}})
 		call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
-		call.Binding = &Binding{PipelineID: uuid.NewString(), ConfigHash: []byte("other")}
+		call.Binding = &Binding{PipelineID: uuid.NewString(), ConfigHash: bytes.Repeat([]byte("o"), 32)}
 		_, _, err := hub.PlanTool(h.ctx, call)
 		require.Error(t, err)
+		assert.True(t, IsPipelineChanged(err), "%s: %v", password, err)
 		assert.NotContains(t, err.Error(), "[redacted]", password)
 		call.Binding = nil
 		call.Request.Precondition = "x"
@@ -429,6 +431,23 @@ func TestTheRunnersOwnRefusalsAreLeftAlone(t *testing.T) {
 		call.Request.Precondition = ""
 		_, _, err = hub.PlanTool(h.ctx, call)
 		require.ErrorContains(t, err, status.Convert(errPlanHoldsSecret).Message())
+	}
+}
+
+func TestAnApprovalGivenTooEarlyIsToldApartWhateverTheCredential(t *testing.T) {
+	require.NoError(t, registerProbed())
+	h := newHarness(t)
+	hub := h.startHub()
+	for _, password := range []string{"again", "approve", "it"} {
+		a := h.serveToolsWith(hub, true, scalePolicy, testToolManifest(), func(o *ServeOptions) {
+			o.Sources[0].PluginID, o.Sources[0].Config, o.ApprovedAfter = "probed", map[string]any{"password": password}, time.Now().Add(time.Hour)
+		})
+		call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
+		call.Request.Precondition = "0"
+		call.Approval = approve(t, hub, call, 5*time.Minute, alice)
+		_, _, err := hub.ExecuteTool(h.ctx, call)
+		require.Error(t, err)
+		assert.True(t, IsApprovedTooEarly(err), "%s: %v", password, err)
 	}
 }
 
