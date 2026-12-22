@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS task_runs (
 -- Which model connection answered. The run outlives the connection, whose name is kept beside its id.
 ALTER TABLE task_runs ADD COLUMN IF NOT EXISTS connection_id TEXT;
 ALTER TABLE task_runs ADD COLUMN IF NOT EXISTS connection_name TEXT NOT NULL DEFAULT '';
+-- What the run's tokens cost by its model's prices when it ended. NULL where the model had no prices.
+ALTER TABLE task_runs ADD COLUMN IF NOT EXISTS estimated_cost_usd DOUBLE PRECISION;
 
 -- The tokens of runs that were deleted, by the month in UTC they started in, so that a month's total does not shrink when an agent is deleted or its old runs are removed.
 CREATE TABLE IF NOT EXISTS task_dropped_tokens (

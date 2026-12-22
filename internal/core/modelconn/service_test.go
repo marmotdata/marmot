@@ -311,8 +311,17 @@ func TestCostAndContextCheck(t *testing.T) {
 	cost, ok := c.Cost(llm.TokenUsage{Input: 1_000_000, Output: 100_000})
 	assert.True(t, ok)
 	assert.InDelta(t, 4.5, cost, 1e-9)
-	_, ok = Connection{}.Cost(llm.TokenUsage{Input: 5})
-	assert.False(t, ok)
+	cached, ok := c.Cost(llm.TokenUsage{Input: 1_000_000, Output: 100_000, CacheRead: 600_000})
+	assert.True(t, ok)
+	assert.InDelta(t, cost, cached, 1e-9, "tokens read from the cache are part of the input and are priced once")
+	free := 0.0
+	cost, ok = Connection{InputPricePerMTok: &free, OutputPricePerMTok: &free}.Cost(llm.TokenUsage{Input: 5, Output: 5})
+	assert.True(t, ok, "a price of 0 is a price")
+	assert.Zero(t, cost)
+	for _, c := range []Connection{{}, {InputPricePerMTok: &in}, {OutputPricePerMTok: &out}} {
+		_, ok = c.Cost(llm.TokenUsage{Input: 5, Output: 5})
+		assert.False(t, ok)
+	}
 
 	// 1M input of which 400k were written to the cache and 500k read from it: 100k + 500k at 3, 400k at 3.75
 	cost, ok = c.Cost(llm.TokenUsage{Input: 1_000_000, CacheWrite: 400_000, CacheRead: 500_000})

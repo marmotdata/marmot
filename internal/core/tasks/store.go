@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -510,7 +511,7 @@ func runColumns(withResult bool) string {
 	}
 	return `r.id, r.task_id, t.name, r.status, r.triggered_by, r.trigger_detail, r.requested_by,
 	r.scheduled_for, r.run_as_type, r.run_as_id, r.run_as_name, r.model, r.error_code, r.error, r.outcome, ` + result + `,
-	r.steps_used, r.queries_used, r.input_tokens, r.output_tokens, r.cancel_requested,
+	r.steps_used, r.queries_used, r.input_tokens, r.output_tokens, r.estimated_cost_usd, r.cancel_requested,
 	r.created_at, r.started_at, r.finished_at, COALESCE(r.connection_id, ''), r.connection_name`
 }
 
@@ -523,7 +524,7 @@ func scanRun(row pgx.Row) (*Run, error) {
 	err := row.Scan(
 		&r.ID, &r.TaskID, &r.TaskName, &r.Status, &r.Trigger, &detail, &r.RequestedBy,
 		&r.ScheduledFor, &r.RunAs.Type, &r.RunAs.ID, &r.RunAs.Name, &r.Model, &r.ErrorCode, &r.Error, &r.Outcome, &result,
-		&r.Usage.Steps, &r.Usage.Queries, &r.Usage.InputTokens, &r.Usage.OutputTokens, &r.cancelRequested,
+		&r.Usage.Steps, &r.Usage.Queries, &r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.EstimatedCostUSD, &r.cancelRequested,
 		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.ModelConnectionID, &r.ModelConnectionName,
 	)
 	if err != nil {
@@ -909,6 +910,10 @@ type finish struct {
 	msg    string
 	result *agent.Result
 	usage  *agent.Usage
+	// connection is the model connection the run used, as it was when the run started; nil when it had none by then or the run's replica went away.
+	connection *modelconn.Connection
+	// costUSD is what the run is estimated to have cost, nil when there is no telling.
+	costUSD *float64
 	// staleBefore, when set, only finishes the run if its heartbeat is older: the run is being failed because its replica went away.
 	staleBefore *time.Time
 }
@@ -931,9 +936,9 @@ func (s *store) finishRun(ctx context.Context, runID string, f finish) (bool, er
 	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE task_runs SET status = $2, error_code = $3, error = $4, result = $5, outcome = $7, finished_at = NOW()
+		UPDATE task_runs SET status = $2, error_code = $3, error = $4, result = $5, outcome = $7, estimated_cost_usd = $8, finished_at = NOW()
 		WHERE id = $1 AND status = 'running' AND ($6::timestamptz IS NULL OR heartbeat_at < $6)`,
-		runID, f.status, f.code, f.msg, resultJSON, f.staleBefore, outcome)
+		runID, f.status, f.code, f.msg, resultJSON, f.staleBefore, outcome, f.costUSD)
 	if err != nil {
 		return false, fmt.Errorf("finishing run: %w", err)
 	}

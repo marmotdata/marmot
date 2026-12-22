@@ -143,6 +143,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		return
 	}
 	asked := model.Model.Name()
+	r.ModelConnectionID = model.Connection.ID
 	if err := s.store.setRunConnection(bg, r.ID, asked, model.Connection.ID, model.Connection.Name); err != nil {
 		logger.Warn().Err(err).Msg("Recording a run's model failed")
 	}
@@ -219,7 +220,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 	}
 
-	f := finish{usage: &outcome.Usage}
+	f := finish{usage: &outcome.Usage, connection: &model.Connection}
 	switch {
 	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted:
 		// An explanation of why there is no answer is not a success; the explanation is kept as the result.
@@ -344,8 +345,32 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// estimateCost is what a run that is ending cost by its model's prices now, or as they were when it started if its connection is gone. It is kept with the run, so a price changed later leaves it alone. Nil when the run used no tokens or its model has no prices.
+func (s *Service) estimateCost(ctx context.Context, r *Run, f finish) *float64 {
+	used := r.Usage
+	if f.usage != nil {
+		used = *f.usage
+	}
+	if r.ModelConnectionID == "" || used.InputTokens+used.OutputTokens == 0 {
+		return nil
+	}
+	conn := f.connection
+	if m, err := s.resolveModel(ctx, r.ModelConnectionID); err == nil {
+		conn = &m.Connection
+	}
+	if conn == nil {
+		return nil
+	}
+	cost, ok := conn.Cost(llm.TokenUsage{Input: used.InputTokens, Output: used.OutputTokens})
+	if !ok {
+		return nil
+	}
+	return &cost
+}
+
 // finish ends a run.
 func (s *Service) finish(ctx context.Context, r *Run, f finish) {
+	f.costUSD = s.estimateCost(ctx, r, f)
 	done, err := s.store.finishRun(ctx, r.ID, f)
 	if err != nil {
 		log.Error().Err(err).Str("run_id", r.ID).Msg("Finishing a task run failed")

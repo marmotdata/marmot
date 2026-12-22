@@ -93,6 +93,8 @@ type Usage struct {
 	Queries      int   `json:"queries"`
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
+	// EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate: cached tokens are priced as any others. It is absent until the run ends, and where the model has no prices.
+	EstimatedCostUSD *float64 `json:"estimated_cost_usd,omitempty"`
 } // @name TaskUsage
 
 // Failure is why a run produced no result.
