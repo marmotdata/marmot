@@ -297,10 +297,14 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	defer resp.Body.Close() //nolint:errcheck // read in full below
 	var out openAIResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxStreamLine)).Decode(&out); err != nil {
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) {
+			err = ErrNotAModelAPI
+		}
 		return nil, fmt.Errorf("chat completions api: reading the reply: %w", err)
 	}
 	if len(out.Choices) == 0 {
-		return nil, errors.New("chat completions api: the reply has no choices")
+		return nil, fmt.Errorf("chat completions api: the reply has no choices: %w", ErrNotAModelAPI)
 	}
 	choice := out.Choices[0]
 	finish := ""
@@ -539,8 +543,7 @@ func (m *openAIModel) once(ctx context.Context, payload []byte) (*http.Response,
 	if resp.StatusCode != http.StatusOK {
 		defer cancel()
 		defer resp.Body.Close() //nolint:errcheck // only the error message is read
-		detail := errorDetail(resp.Body)
-		wrapped := fmt.Errorf("chat completions api: status %d: %s", resp.StatusCode, detail)
+		wrapped := newStatusError("chat completions api", resp.StatusCode, "", errorDetail(resp.Body, m.cfg.APIKey), nil)
 		if busyStatus(resp.StatusCode) {
 			busy := &RateLimitError{StatusCode: resp.StatusCode, Err: wrapped}
 			busy.RetryAfter, _ = suggestedWait(resp.Header, time.Now())
@@ -563,8 +566,8 @@ func (c cancelOnClose) Close() error {
 	return err
 }
 
-// errorDetail is the message in an error reply, as the OpenAI API and most compatible servers write it ({"error": {"message": ...}} or {"error": "..."}), cut to maxErrorDetail with invisible characters dropped.
-func errorDetail(body io.Reader) string {
+// errorDetail is the message in an error reply, as the OpenAI API and most compatible servers write it ({"error": {"message": ...}} or {"error": "..."}), cut to maxErrorDetail with invisible characters and key, the API key, dropped.
+func errorDetail(body io.Reader, key string) string {
 	raw, _ := io.ReadAll(io.LimitReader(body, 16<<10)) //nolint:errcheck // a short read still says something
 	var parsed struct {
 		Error json.RawMessage `json:"error"`
@@ -582,7 +585,8 @@ func errorDetail(body io.Reader) string {
 			detail = s
 		}
 	}
-	detail = Scrub(strings.Join(strings.Fields(detail), " "))
+	// The key goes before the cut, which could leave the start of it
+	detail = withoutKey(Scrub(strings.Join(strings.Fields(detail), " ")), key)
 	if r := []rune(detail); len(r) > maxErrorDetail {
 		detail = string(r[:maxErrorDetail]) + "…"
 	}

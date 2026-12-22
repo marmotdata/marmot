@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -303,6 +304,10 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 		res.Message = explain(c, err)
 		return res
 	}
+	if reply.Model == "" && reply.Text == "" {
+		res.Message = explain(c, llm.ErrNotAModelAPI)
+		return res
+	}
 	res.OK = true
 	res.ReportedModel = reply.Model
 	res.Message = "The model answered."
@@ -319,8 +324,7 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 
 // explain turns a failed test into what to check.
 func explain(c Connection, err error) string {
-	msg := err.Error()
-	lower := strings.ToLower(msg)
+	lower := strings.ToLower(err.Error())
 	where := c.BaseURL
 	if where == "" {
 		where = "the API"
@@ -335,14 +339,38 @@ func explain(c Connection, err error) string {
 		return "The model did not answer within 2 minutes. Check that the server is running and the model is loaded."
 	case strings.Contains(lower, "connection refused"), strings.Contains(lower, "no such host"), strings.Contains(lower, "dial tcp"):
 		return fmt.Sprintf("Marmot could not reach %s. Check the base URL and that the server is running and reachable from Marmot.", where)
-	case strings.Contains(msg, "status 401"), strings.Contains(msg, "status 403"):
-		return "The server refused the API key. Check the key and that it may use this model."
-	case strings.Contains(msg, "status 404"):
-		return "The server does not know this model or path. Check the model name and that the base URL ends where the API starts (often /v1). Server message: " + short(msg)
 	case errors.Is(err, llm.ErrRateLimited):
 		return "The server is busy or over its rate limit. Try again later."
+	case errors.Is(err, llm.ErrNotAModelAPI):
+		return fmt.Sprintf("Something answered at %s, but not as a model's API does. Check the base URL and the protocol.", where)
 	}
-	return "The model could not be reached: " + short(msg)
+	var status *llm.StatusError
+	if !errors.As(err, &status) {
+		return "The model could not be reached: " + short(err.Error())
+	}
+	switch status.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		if !c.HasAPIKey {
+			return "The server refused the request, and no API key is set. Enter an API key for this server."
+		}
+		return "The server refused the API key. Check the key and that it may use this model."
+	case http.StatusNotFound:
+		return "The server does not know this model or path. " + checkPath(c) + " Server message: " + short(status.Message)
+	}
+	return fmt.Sprintf("The server answered with an error (status %d). Server message: %s", status.StatusCode, short(status.Message))
+}
+
+// checkPath is what to look at when the server knows no such model or path. An OpenAI-compatible base URL usually ends in /v1, and an Anthropic-compatible one never does, because the client adds it.
+func checkPath(c Connection) string {
+	switch {
+	case c.Protocol != ProtocolAnthropic:
+		return "Check the model name and that the base URL ends where the API starts (often /v1)."
+	case c.BaseURL == "":
+		return "Check the model name."
+	case strings.HasSuffix(c.BaseURL, "/v1"):
+		return "Remove /v1 from the end of the base URL, because Marmot adds it."
+	}
+	return "Check the model name and the base URL, which leaves out /v1/messages because Marmot adds it."
 }
 
 func short(s string) string {

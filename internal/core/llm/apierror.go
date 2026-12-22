@@ -1,0 +1,41 @@
+package llm
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrNotAModelAPI means something answered at the base URL, but not in the form of a model's API, such as a web page.
+var ErrNotAModelAPI = errors.New("the answer is not one from a model's API")
+
+// StatusError is an answer from the model's server that is an error.
+type StatusError struct {
+	// StatusCode is the HTTP status.
+	StatusCode int
+	// Message is what the server said, without the API key in case the server repeated it.
+	Message string
+
+	text string
+	err  error
+}
+
+// newStatusError is err, a call answered with status, told as api and detail (see errorDetail). The text of err itself is left out, because it can hold the whole answer.
+func newStatusError(api string, status int, request, detail string, err error) *StatusError {
+	text := fmt.Sprintf("%s: status %d: %s", api, status, detail)
+	if request != "" {
+		text = fmt.Sprintf("%s: status %d (request %s): %s", api, status, request, detail)
+	}
+	return &StatusError{StatusCode: status, Message: detail, text: text, err: err}
+}
+
+func (e *StatusError) Error() string { return e.text }
+func (e *StatusError) Unwrap() error { return e.err }
+
+// withoutKey is s with the API key replaced, since a server may repeat the key it was sent in its error and errors are logged and shown.
+func withoutKey(s, key string) string {
+	if key == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, key, "[redacted]")
+}

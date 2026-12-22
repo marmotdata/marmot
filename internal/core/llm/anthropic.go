@@ -66,6 +66,8 @@ type anthropicModel struct {
 	model     string
 	maxOutput int64
 	effort    anthropic.OutputConfigEffort
+	// apiKey is kept only to take it out of the server's error messages
+	apiKey string
 }
 
 // NewAnthropicModel returns a Model backed by the Claude Messages API.
@@ -129,6 +131,7 @@ func NewAnthropicModel(cfg AnthropicConfig, opts ...option.RequestOption) (ChatM
 		model:     cfg.Model,
 		maxOutput: maxOutput,
 		effort:    anthropic.OutputConfigEffort(cfg.Effort),
+		apiKey:    cfg.APIKey,
 	}, nil
 }
 
@@ -306,7 +309,7 @@ func (c *anthropicConversation) Send(ctx context.Context, turn Turn) (*Reply, er
 	}
 	resp, err := c.model.client.Messages.New(ctx, c.params(messages))
 	if err != nil {
-		return nil, apiError(err)
+		return nil, c.model.apiError(err)
 	}
 	return c.keep(messages, resp), nil
 }
@@ -334,7 +337,7 @@ func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onTex
 		}
 	}
 	if err := stream.Err(); err != nil {
-		return nil, apiError(err)
+		return nil, c.model.apiError(err)
 	}
 	// keep logs a section left open; here it only has to be dropped
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
@@ -426,10 +429,10 @@ func withoutNulls(input json.RawMessage) json.RawMessage {
 	return out
 }
 
-func apiError(err error) error {
+func (m *anthropicModel) apiError(err error) error {
 	var apiErr *anthropic.Error
 	if errors.As(err, &apiErr) {
-		wrapped := fmt.Errorf("messages api: status %d (request %s): %w", apiErr.StatusCode, apiErr.RequestID, err)
+		wrapped := newStatusError("messages api", apiErr.StatusCode, apiErr.RequestID, errorDetail(strings.NewReader(apiErr.RawJSON()), m.apiKey), err)
 		if busyStatus(apiErr.StatusCode) {
 			busy := &RateLimitError{StatusCode: apiErr.StatusCode, Err: wrapped}
 			if apiErr.Response != nil {
@@ -438,6 +441,10 @@ func apiError(err error) error {
 			return busy
 		}
 		return wrapped
+	}
+	// The client says so only in words when an answer that is no error is not JSON either
+	if strings.Contains(err.Error(), "expected destination type") {
+		return fmt.Errorf("messages api: %w", ErrNotAModelAPI)
 	}
 	return fmt.Errorf("messages api: %w", err)
 }

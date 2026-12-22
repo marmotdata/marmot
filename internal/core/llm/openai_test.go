@@ -336,7 +336,7 @@ func TestOpenAIEmptyTurnIsRefused(t *testing.T) {
 
 func TestErrorDetailIsShortAndPlain(t *testing.T) {
 	long := strings.Repeat("x", 1000)
-	assert.Equal(t, maxErrorDetail+1, len([]rune(errorDetail(strings.NewReader(`{"error":{"message":"`+long+`"}}`)))))
-	assert.Equal(t, "hidden text", errorDetail(strings.NewReader("hidden\u200b text")))
-	assert.Equal(t, "no message", errorDetail(strings.NewReader("")))
+	assert.Equal(t, maxErrorDetail+1, len([]rune(errorDetail(strings.NewReader(`{"error":{"message":"`+long+`"}}`), ""))))
+	assert.Equal(t, "hidden text", errorDetail(strings.NewReader("hidden\u200b text"), ""))
+	assert.Equal(t, "no message", errorDetail(strings.NewReader(""), ""))
 }

@@ -581,7 +581,7 @@ func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResu
 			}
 		}
 	}
-	c := Connection{Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model, ContextTokens: in.ContextTokens, Effort: in.Effort}
+	c := Connection{Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model, ContextTokens: in.ContextTokens, Effort: in.Effort, HasAPIKey: key != ""}
 	m, err := build(c, key, testOutputTokens)
 	if err != nil {
 		return &TestResult{Message: "The model could not be set up: " + short(err.Error())}, nil

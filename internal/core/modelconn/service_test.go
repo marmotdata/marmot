@@ -325,3 +325,48 @@ func TestAFailedTestSaysWhichAddressToUse(t *testing.T) {
 	assert.Contains(t, explain(c, fmt.Errorf("chat completions api: dial tcp: %w", llm.ErrRefusedAddress)), "Marmot does not connect to http://models.example.com/v1, because it leads to a link-local or cloud metadata address")
 	assert.Contains(t, explain(c, fmt.Errorf("messages api: %w", &llm.RedirectError{To: "https://other.example.com"})), "redirects to https://other.example.com, which Marmot does not follow")
 }
+
+// Each failure a person can cause while setting a model up says what to change, and an API key the server repeats is never shown or kept.
+func TestAFailedTestSaysWhatIsWrong(t *testing.T) {
+	const key = "sk-secret-0123456789"
+	for name, tc := range map[string]struct {
+		protocol Protocol
+		path     string
+		key      string
+		status   int
+		body     string
+		want     string
+	}{
+		"key refused":           {ProtocolAnthropic, "", key, 401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`, "The server refused the API key."},
+		"no key given":          {ProtocolAnthropic, "", "", 401, `{"type":"error","error":{"type":"authentication_error","message":"x-api-key header is required"}}`, "no API key is set"},
+		"anthropic model":       {ProtocolAnthropic, "", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"model: claude-none"},"request_id":"req_1"}`, "Check the model name and the base URL, which leaves out /v1/messages because Marmot adds it. Server message: model: claude-none"},
+		"anthropic with v1":     {ProtocolAnthropic, "/v1", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"Not found"}}`, "Remove /v1 from the end of the base URL"},
+		"openai model":          {ProtocolOpenAI, "/v1", key, 404, `{"error":{"message":"model not found"}}`, "ends where the API starts (often /v1). Server message: model not found"},
+		"anthropic repeats key": {ProtocolAnthropic, "", key, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"bad key ` + key + `"}}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
+		"openai repeats key":    {ProtocolOpenAI, "/v1", key, 400, `{"error":"bad key ` + key + `"}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
+		"anthropic web page":    {ProtocolAnthropic, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
+		"openai web page":       {ProtocolOpenAI, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
+		"anthropic other API":   {ProtocolAnthropic, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
+		"openai other API":      {ProtocolOpenAI, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if strings.HasPrefix(tc.body, "{") {
+					w.Header().Set("Content-Type", "application/json")
+				} else {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			c := Connection{Protocol: tc.protocol, BaseURL: srv.URL + tc.path, Model: "m", ContextTokens: 32768, HasAPIKey: tc.key != ""}
+			m, err := build(c, tc.key, testOutputTokens)
+			require.NoError(t, err)
+			res := testModel(context.Background(), c, m)
+			assert.False(t, res.OK)
+			assert.Contains(t, res.Message, tc.want)
+			assert.NotContains(t, res.Message, key)
+		})
+	}
+}
