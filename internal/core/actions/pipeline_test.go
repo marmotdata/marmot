@@ -121,7 +121,9 @@ func TestAnUndoStaysWithTheSettingsItsChangeRanOn(t *testing.T) {
 	second := run()
 	h.exec(editPipeline)
 	_, err = h.approve("alice", undo.ID)
-	require.ErrorIs(t, err, ErrPlanAgain)
+	require.ErrorIs(t, err, ErrNotUndoable, "it says so at once, not after planning again")
+	require.NotErrorIs(t, err, ErrPlanAgain)
+	require.ErrorContains(t, err, "Ask for the opposite change instead")
 	_, err = h.Replan(t.Context(), h.person("alice"), undo.ID)
 	require.ErrorIs(t, err, ErrNotUndoable, "planning it again does not move an undo to other settings")
 	_, err = h.Undo(t.Context(), h.person("alice"), second.ID)
@@ -262,4 +264,46 @@ func TestAnApprovalGivenBeforeThePipelineChangedIsWorthNothing(t *testing.T) {
 	_, err = h.Replan(t.Context(), h.person("bob"), p.ID)
 	require.Error(t, err)
 	assert.Zero(t, h.executes())
+}
+
+// The settings change after the last approval of an undo, seen by the service or by the runner alone.
+func TestAnApprovedUndoSaysAtOnceThatItCannotBe(t *testing.T) {
+	for name, viaRunner := range map[string]bool{"before it is sent": false, "seen by the runner first": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			done, err := h.approve("alice", h.propose(h.request("bob", "scale")).ID)
+			require.NoError(t, err)
+			undo, err := h.Undo(t.Context(), h.person("alice"), done.ID)
+			require.NoError(t, err)
+			if viaRunner {
+				h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+					h.exec(editPipeline)
+					return nil, nil, status.Error(codes.PermissionDenied, "refused by the serving process: this pipeline has changed since the change was approved; plan it again")
+				}
+				_, err = h.approve("alice", undo.ID)
+				require.NoError(t, err)
+			} else {
+				h.sending(undo.ID)
+				h.exec(editPipeline)
+				h.execute(t.Context(), undo.ID)
+			}
+			got := h.reload(undo.ID)
+			assert.Equal(t, StatusRefused, got.Status)
+			assert.Contains(t, got.Error, "Nothing was run")
+			assert.Contains(t, got.Error, "Ask for the opposite change instead")
+			assert.NotContains(t, got.Error, "Plan it again")
+		})
+	}
+}
+
+// A new name alone changes nothing an undo relies on, so it can still be planned again.
+func TestAnUndoOfARenamedPipelineIsPlannedAgain(t *testing.T) {
+	h := newHarness(t)
+	done, err := h.approve("alice", h.propose(h.request("bob", "scale")).ID)
+	require.NoError(t, err)
+	undo, err := h.Undo(t.Context(), h.person("alice"), done.ID)
+	require.NoError(t, err)
+	h.exec(`UPDATE ingestion_schedules SET name = 'renamed'`)
+	_, err = h.approve("alice", undo.ID)
+	require.ErrorIs(t, err, ErrPlanAgain)
 }

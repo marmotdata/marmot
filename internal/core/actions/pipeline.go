@@ -82,6 +82,9 @@ func (s *Service) bind(ctx context.Context, p *Proposal) error {
 	return nil
 }
 
+// errUndoMoved is what an undo is refused with, whether it is asked for, planned again, approved or about to be sent.
+var errUndoMoved = fmt.Errorf("%w: the pipeline's settings changed after it ran, so an undo could reach something else. Ask for the opposite change instead", ErrNotUndoable)
+
 // follow moves a change to what its pipeline is called and points at now, for planning it again. An undo stays with the settings the change it undoes ran on: its parameters came from there, and mean nothing anywhere else.
 func (s *Service) follow(ctx context.Context, p *Proposal) error {
 	name, b, err := s.pipelineNow(ctx, p.PipelineID)
@@ -92,17 +95,20 @@ func (s *Service) follow(ctx context.Context, p *Proposal) error {
 		return err
 	}
 	if p.UndoOf != "" && !b.Equal(p.binding) {
-		return fmt.Errorf("%w: the pipeline's settings changed after it ran, so an undo could reach something else. Ask for the opposite change instead", ErrNotUndoable)
+		return errUndoMoved
 	}
 	p.Source, p.binding = name, b
 	return nil
 }
 
-// unchanged refuses a change whose pipeline is not what it was planned against. The runner checks the same for itself.
+// unchanged refuses a change whose pipeline is not what it was planned against, and says at once when an undo can never be planned again. The runner checks the same for itself.
 func (s *Service) unchanged(ctx context.Context, p *Proposal) error {
 	name, b, err := s.pipelineNow(ctx, p.PipelineID)
 	if err != nil {
 		return err
+	}
+	if p.UndoOf != "" && !b.Equal(p.binding) {
+		return errUndoMoved
 	}
 	if name != p.Source || !b.Equal(p.binding) {
 		return fmt.Errorf("%w: this pipeline has changed since the change was planned", ErrPlanAgain)

@@ -71,6 +71,8 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 		return ending{status: StatusStale, code: CodeStale, message: pipelineChangedMessage}
 	case errors.Is(err, ErrPipelineDeleted):
 		return notSent(CodePipelineDeleted, err)
+	case errors.Is(err, ErrNotUndoable):
+		return notSent(CodeRefused, err)
 	case err != nil:
 		return notSent(CodeUnavailable, err)
 	}
@@ -99,6 +101,12 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, call)
 	if pluginserve.IsNotSent(err) {
 		log.Error().Err(err).Str("proposal_id", p.ID).Msg("Sending a change to its runner failed")
+	}
+	if p.UndoOf != "" && receipt == nil && pluginserve.IsPipelineChanged(err) {
+		// The runner saw the change first. Planning an undo again is no way out when it was the settings.
+		if now := s.unchanged(ctx, p); errors.Is(now, ErrNotUndoable) {
+			return notSent(CodeRefused, now)
+		}
 	}
 	return ended(resultOf(result, sa.spec.Inverse), receipt, err)
 }
