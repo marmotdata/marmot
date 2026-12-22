@@ -409,13 +409,24 @@ func attentionPath(it AttentionItem) string {
 	case it.Kind == "knowledge" && it.AssetID != "":
 		return "/knowledge/" + url.PathEscape(it.AssetID)
 	case it.Kind == "pipeline" && it.ScheduleID != "":
-		return "/plugins/" + url.PathEscape(it.ScheduleID)
+		return pipelinePath(it.ScheduleID)
 	case it.Kind == "connection" && it.ConnectionID != "":
 		return "/settings/connections/" + url.PathEscape(it.ConnectionID)
 	case it.Kind == "chat_routing":
 		return "/tasks"
 	}
 	return ""
+}
+
+// pipelinesPath is the page that lists every pipeline and its runs.
+const pipelinesPath = "/runs"
+
+// pipelinePath is a pipeline's page, which takes the id of its schedule, or the list of pipelines when the id is unknown.
+func pipelinePath(scheduleID string) string {
+	if scheduleID == "" {
+		return pipelinesPath
+	}
+	return pipelinesPath + "/" + url.PathEscape(scheduleID)
 }
 
 // attentionWords says what an item is waiting for, in the words Home uses.
@@ -619,7 +630,7 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 			fmt.Fprintf(&b, "\n  error: %s", truncate(oneLine(r.err), 300))
 		}
 	}
-	if u := tc.pageURL("/plugins"); u != "" {
+	if u := tc.pageURL(pipelinesPath); u != "" {
 		fmt.Fprintf(&b, "\n\nAll pipelines and their runs: %s", u)
 	}
 	return textResult(b.String()), nil, nil
@@ -635,7 +646,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 		row.changes = changesText(r.Summary.AssetsCreated, r.Summary.AssetsUpdated, r.Summary.AssetsDeleted, r.Summary.LineageCreated)
 	}
 	if id, ok := strings.CutPrefix(r.Owner, "schedule:"); ok && id != "" {
-		row.path = "/plugins/" + url.PathEscape(id)
+		row.path = pipelinePath(id)
 	} else {
 		row.cli = true
 	}
@@ -643,7 +654,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 }
 
 func jobRunRow(j *runs.JobRun) runRow {
-	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: "/plugins?run=" + url.QueryEscape(j.ID)}
+	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: pipelinePath(deref(j.ScheduleID))}
 	if j.FinishedAt != nil {
 		row.at = *j.FinishedAt
 	}

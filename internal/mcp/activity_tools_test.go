@@ -215,7 +215,7 @@ func TestAttentionUsesTheBuildsInboxAndLinksEachItem(t *testing.T) {
 	}}
 	out := must(t)(tc.getMyAttention(context.Background(), nil, AttentionInput{Limit: 2}))
 	assert.Contains(t, out, "6 things need you")
-	assert.Contains(t, out, "- [warehouse](https://m.example/plugins/s1): pipeline, last run failed, since 2 hours ago")
+	assert.Contains(t, out, "- [warehouse](https://m.example/runs/s1): pipeline, last run failed, since 2 hours ago")
 	assert.Contains(t, out, "[Tidy tags](https://m.example/tasks/t1/proposals/p1): proposed change by task, waiting for your approval, expires")
 	assert.NotContains(t, out, "acme", "the limit holds")
 	assert.Contains(t, out, "4 more are on Home: https://m.example/.")
@@ -237,8 +237,8 @@ func TestAttentionWithoutAnInboxReadsKnowledgeAndOwnedPipelines(t *testing.T) {
 	out := must(t)(tc.getMyAttention(context.Background(), nil, AttentionInput{}))
 	assert.Contains(t, out, "[Refund policy](https://m.example/knowledge/k1): policy, review overdue")
 	assert.Contains(t, out, "[Deploy runbook](https://m.example/knowledge/k2): runbook, draft")
-	assert.Contains(t, out, "[warehouse](https://m.example/plugins/s1)")
-	assert.Contains(t, out, "[events](https://m.example/plugins/s2)")
+	assert.Contains(t, out, "[warehouse](https://m.example/runs/s1)")
+	assert.Contains(t, out, "[events](https://m.example/runs/s2)")
 	assert.NotContains(t, out, "someone else")
 	assert.NotContains(t, out, "unowned")
 	assert.Less(t, strings.Index(out, "warehouse"), strings.Index(out, "Deploy runbook"), "failures come before drafts")
@@ -273,23 +273,23 @@ func TestRunsListNewestFirstWithErrorsAndLinks(t *testing.T) {
 		{PipelineName: "kafka", Status: plugin.StatusCompleted, StartedAt: start.Add(-time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 2, AssetsUpdated: 40, LineageCreated: 3}, Owner: "user:u1"},
 	}}
 	before := time.Now().Add(-time.Hour)
-	never := &runs.JobRun{ID: "j1", PipelineName: "lake", Status: runs.JobStatusFailed, CreatedAt: before, ErrorMessage: strPtr("secret store unreachable")}
+	never := &runs.JobRun{ID: "j1", ScheduleID: strPtr("s3"), PipelineName: "lake", Status: runs.JobStatusFailed, CreatedAt: before, ErrorMessage: strPtr("secret store unreachable")}
 	reported := &runs.JobRun{ID: "j2", PipelineName: "warehouse", PluginRunID: strPtr("r1"), CreatedAt: before}
 	tc := activityContext(stubPrincipal{permissions: map[string]bool{"ingestion:view": true}})
 	tc.activity = Activity{Runs: r, Schedules: stubSchedules{jobs: []*runs.JobRun{never, reported}}}
 
 	out := must(t)(tc.getRuns(context.Background(), nil, RunsInput{}))
 	assert.Contains(t, out, "3 pipeline runs, newest first:")
-	assert.Contains(t, out, "- [lake](https://m.example/plugins?run=j1): failed before its plugin started")
+	assert.Contains(t, out, "- [lake](https://m.example/runs/s3): failed before its plugin started")
 	assert.Contains(t, out, "error: secret store unreachable")
-	assert.Contains(t, out, "- [warehouse](https://m.example/plugins/s1): failed ")
+	assert.Contains(t, out, "- [warehouse](https://m.example/runs/s1): failed ")
 	assert.Contains(t, out, "took 1m30s")
 	assert.Contains(t, out, "error: connection refused retrying")
 	assert.Contains(t, out, "- kafka: completed ")
 	assert.Contains(t, out, "assets 2 created, 40 updated, 3 lineage edges (run from the CLI or API)")
 	assert.Less(t, strings.Index(out, "lake"), strings.Index(out, "warehouse"))
 	assert.Less(t, strings.Index(out, "warehouse"), strings.Index(out, "kafka"))
-	assert.Contains(t, out, "All pipelines and their runs: https://m.example/plugins")
+	assert.Contains(t, out, "All pipelines and their runs: https://m.example/runs")
 
 	out = must(t)(tc.getRuns(context.Background(), nil, RunsInput{Status: "succeeded"}))
 	assert.Contains(t, out, "1 completed pipeline run, newest first")
