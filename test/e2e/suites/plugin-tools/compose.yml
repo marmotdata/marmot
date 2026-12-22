@@ -1,0 +1,16 @@
+# The database of the servers the test starts itself. The container test uses a second database on it, over the project's network. Pinned by digest; the tag is a note.
+services:
+  db:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: marmot
+      POSTGRES_PASSWORD: marmot
+      POSTGRES_DB: marmot
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U marmot -d marmot -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

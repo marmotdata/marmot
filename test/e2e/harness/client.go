@@ -46,6 +46,11 @@ func NewClient(t testing.TB) *Client {
 	return c
 }
 
+// NewClientAt returns a client for a Marmot the test started itself, at url, with a session token.
+func NewClientAt(t testing.TB, url, token string) *Client {
+	return &Client{T: &Target{URL: url, Local: true}, Token: token, http: &http.Client{Timeout: 60 * time.Second}, logger: t}
+}
+
 // Login exchanges a username and password for an access token.
 func Login(base, user, password string) (string, error) {
 	body, _ := json.Marshal(map[string]string{"username": user, "password": password})
