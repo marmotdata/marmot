@@ -206,6 +206,10 @@ func TestWhoAskedCanAlwaysWithdrawIt(t *testing.T) {
 	undo, err := h.Undo(ctx, h.person("alice"), done.ID)
 	require.NoError(t, err)
 	mine := h.propose(h.request("bob", "scale"))
+	_, err = h.Reject(ctx, h.person("bob"), undo.ID, "no")
+	require.ErrorIs(t, err, ErrNotFound, "bob may approve in general and not this one, so it is not his to stop")
+	assert.False(t, h.can("bob", undo.ID, time.Minute).Reject.Allowed)
+	assert.Equal(t, StatusPending, h.reload(undo.ID).Status)
 	for _, name := range []string{"alice", "bob", "carol"} {
 		h.users[name].Roles[0].Permissions = nil
 	}

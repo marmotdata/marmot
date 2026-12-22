@@ -236,7 +236,7 @@ func (s *Service) knownTo(ctx context.Context, q Queryer, p *Proposal, voters *e
 	if m, ok := find(active(voters.all), who.userID); ok && (m.counts || m.Admin) {
 		return nil
 	}
-	if (p.RunAs.Type != ApproverUser || p.RunAs.ID != who.userID) && p.undoAskedBy != who.userID {
+	if !askedFor(p, who) {
 		return ErrNotFound
 	}
 	return stillActive(ctx, q, who)
