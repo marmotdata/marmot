@@ -41,6 +41,7 @@ var (
 	ErrActionClosed   = errors.New("this change was already decided or has expired")
 	ErrUndoClosed     = errors.New("this change can no longer be undone")
 	ErrUndoFailed     = errors.New("the change could not be undone")
+	ErrUndoChanged    = errors.New("this has been changed since, so it was not undone")
 	ErrInvalid        = errors.New("invalid request")
 	ErrUnavailable    = errors.New("the assistant is not available")
 	// ErrNoModel means no language model is connected, so nothing was sent or stored.
@@ -489,6 +490,10 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	if err := s.admit(ctx, c); err != nil {
 		return nil, err
 	}
+	change, params, err := restore(a)
+	if err != nil {
+		return nil, ErrUndoClosed
+	}
 	ok, err := s.store.markUndone(ctx, a.ID, now)
 	if err != nil {
 		return nil, err
@@ -498,7 +503,18 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	}
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
 	defer cancel()
-	res, err := s.transport(c).do(runCtx, p.method, p.target, p.body)
+	tr := s.transport(c)
+	if stands, known := changeStands(runCtx, tr, change, params); !stands || !known {
+		if cerr := s.store.clearUndone(runCtx, a.ID); cerr != nil {
+			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a refused undo")
+		}
+		s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undo_refused", map[string]any{"operation": p.op.Name, "changed_since": known})
+		if !known {
+			return nil, ErrUndoFailed
+		}
+		return nil, ErrUndoChanged
+	}
+	res, err := tr.do(runCtx, p.method, p.target, p.body)
 	code := 0
 	if res != nil {
 		code = res.Status
@@ -513,6 +529,25 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": code})
 	a.UndoneAt = &now
 	return a, nil
+}
+
+// refreshUndo works out a change's undo again just before the change runs, so undoing it puts back what was there then and not what was there when its card was shown. A change that no longer changes anything, such as a tag someone else has added since, keeps no undo.
+func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
+	if a.Undo == nil {
+		return
+	}
+	a.Undo = nil
+	if p, params, err := restore(a); err == nil {
+		if _, undo := describeChange(ctx, tr, p, params); undo != nil {
+			if _, err := prepare(*undo); err == nil {
+				a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Body: undo.Body}
+			}
+		}
+	}
+	if err := s.store.setUndo(ctx, a.ID, a.Undo); err != nil {
+		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record a change's undo")
+		a.Undo = nil
+	}
 }
 
 // admit checks the person's rate and the instance's limits.
@@ -547,7 +582,9 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 	// Once approved, the change finishes and is recorded even if the person closes the panel, within a bound of its own.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
 	defer cancel()
-	res, err := s.transport(c).do(ctx, a.Method, a.Path, body)
+	tr := s.transport(c)
+	s.refreshUndo(ctx, tr, a)
+	res, err := tr.do(ctx, a.Method, a.Path, body)
 	status, code := ActionDone, 0
 	if err != nil {
 		status = ActionFailed

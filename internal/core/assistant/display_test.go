@@ -48,7 +48,7 @@ func body(v any) json.RawMessage {
 
 func TestDisplayForCommonChanges(t *testing.T) {
 	api := readsAPI{
-		"/api/v1/users/me":                    `{"id":"u1","preferences":{"theme":"light","language":"en","notifications":{"mention":true}}}`,
+		"/api/v1/users/me":                    `{"id":"u1","preferences":{"theme":"light","language":"en","notifications":{"mention":true,"digest":false}}}`,
 		"/api/v1/assets/a1":                   `{"id":"a1","name":"orders","description":"Orders placed online.","tags":["finance"],"metadata":{"tier":"gold"}}`,
 		"/api/v1/assets/a2":                   `{"id":"a2","name":"customers"}`,
 		"/api/v1/assets/terms/a1":             `[{"term_id":"g2","term_name":"Revenue"}]`,
@@ -58,6 +58,8 @@ func TestDisplayForCommonChanges(t *testing.T) {
 		"/api/v1/assets/by-glossary-term/g1":  `{"assets":[],"total":3}`,
 		"/api/v1/products/p1":                 `{"id":"p1","name":"Checkout","description":"Everything about checkout.","owners":[{"id":"u1","name":"Alice","type":"user"}]}`,
 		"/api/v1/products/resolved-assets/p1": `{"total":12}`,
+		"/api/v1/products/p2":                 `{"id":"p2","name":"Returns"}`,
+		"/api/v1/products/resolved-assets/p2": `{"manual_assets":["a1"],"dynamic_assets":["a2"],"total":2}`,
 		"/api/v1/query/saved/q1":              `{"id":"q1","name":"Big orders","sql":"select * from orders where total > 100","source":"warehouse"}`,
 		"/api/v1/docs/pages/d1":               `{"id":"d1","title":"Runbook","content":"one two three","parent_id":"d2","position":0}`,
 		"/api/v1/docs/pages/d2":               `{"id":"d2","title":"Operations"}`,
@@ -78,7 +80,7 @@ func TestDisplayForCommonChanges(t *testing.T) {
 			&apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"language": "en"}})}},
 		{"one notification", apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"notifications": map[string]bool{"mention": false}}})},
 			Display{Title: "Turn off mention notifications", DoneTitle: "Turned off mention notifications", Verb: "Turn off", Changes: []FieldChange{{Field: "Mention notifications", Before: "On", After: "Off"}}},
-			&apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"notifications": map[string]bool{"mention": true}}})}},
+			&apiCall{Operation: "putUsersPreferences", Body: body(map[string]any{"preferences": map[string]any{"notifications": map[string]bool{"mention": true, "digest": false}}})}},
 		{"add tag", apiCall{Operation: "postAssetsTagsID", PathParams: idp("a1"), Body: body(map[string]string{"tag": "pii"})},
 			Display{Title: "Tag orders as pii", DoneTitle: "Tagged orders as pii", Verb: "Add tag", Changes: []FieldChange{{Field: "Tags", Before: "finance", After: "finance, pii"}}},
 			&apiCall{Operation: "deleteAssetsTagsID", PathParams: idp("a1"), Body: body(map[string]string{"tag": "pii"})}},
@@ -114,6 +116,11 @@ func TestDisplayForCommonChanges(t *testing.T) {
 			Display{Title: "Delete the data product Checkout", DoneTitle: "Deleted the data product Checkout", Verb: "Delete", Changes: []FieldChange{{Field: "Data product", Before: "Checkout", After: "Deleted"}, {Field: "Assets", After: "12 leave this product"}}}, nil},
 		{"add to product", apiCall{Operation: "postProductsAssetsID", PathParams: idp("p1"), Body: body(map[string][]string{"asset_ids": {"a1", "a2"}})},
 			Display{Title: "Add 2 assets to the data product Checkout", DoneTitle: "Added 2 assets to the data product Checkout", Verb: "Add", Changes: []FieldChange{{Field: "Assets", After: "orders and customers"}}}, nil},
+		{"take from product", apiCall{Operation: "deleteProductsAssetsIDAssetID", PathParams: map[string]string{"id": "p2", "assetId": "a1"}},
+			Display{Title: "Remove orders from the data product Returns", DoneTitle: "Removed orders from the data product Returns", Verb: "Remove", Changes: []FieldChange{{Field: "Assets", After: "orders leaves this product"}}},
+			&apiCall{Operation: "postProductsAssetsID", PathParams: idp("p2"), Body: body(map[string][]string{"asset_ids": {"a1"}})}},
+		{"take from product what a rule put there", apiCall{Operation: "deleteProductsAssetsIDAssetID", PathParams: map[string]string{"id": "p2", "assetId": "a2"}},
+			Display{Title: "Remove customers from the data product Returns", DoneTitle: "Removed customers from the data product Returns", Verb: "Remove", Changes: []FieldChange{{Field: "Assets", After: "customers leaves this product"}}}, nil},
 		{"save query", apiCall{Operation: "createSavedQuery", Body: body(map[string]string{"name": "Small orders", "sql": "select 1", "source": "warehouse"})},
 			Display{Title: "Save the query Small orders", DoneTitle: "Saved the query Small orders", Verb: "Save", Changes: []FieldChange{{Field: "SQL", After: "select 1"}, {Field: "Source", After: "warehouse"}}}, nil},
 		{"update query", apiCall{Operation: "updateSavedQuery", PathParams: idp("q1"), Body: body(map[string]string{"name": "Big orders", "sql": "select * from orders where total > 500", "source": "warehouse"})},
@@ -146,6 +153,14 @@ func TestDisplayForCommonChanges(t *testing.T) {
 			if undo != nil {
 				if undo.Operation != tc.undo.Operation || !reflect.DeepEqual(undo.PathParams, tc.undo.PathParams) || string(undo.Body) != string(tc.undo.Body) {
 					t.Errorf("undo = %s %v %s, want %s %v %s", undo.Operation, undo.PathParams, undo.Body, tc.undo.Operation, tc.undo.PathParams, tc.undo.Body)
+				}
+				// Every change with an undo can be compared with what is there before it is undone
+				p, err := prepare(tc.call)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, known := changeStands(t.Context(), &transport{api: api, token: "t"}, p, tc.call.PathParams); !known {
+					t.Errorf("the undo cannot be checked against what is there")
 				}
 				// Every undo is itself an allowed request
 				if _, err := prepare(*undo); err != nil {

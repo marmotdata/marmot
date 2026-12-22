@@ -110,6 +110,7 @@ func TestUndoPutsAChangeBackOnce(t *testing.T) {
 	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, &events{}); err != nil {
 		t.Fatal(err)
 	}
+	h.api.get = map[string]string{"/api/v1/users/me": `{"id":"u1","preferences":{"theme":"dark"}}`}
 	if _, err := h.svc.Undo(t.Context(), h.bob, a.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("bob's undo = %v", err)
 	}

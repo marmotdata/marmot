@@ -3483,7 +3483,7 @@ class AssistantApi:
     ) -> AssistantAction:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
 
         :param id: Action ID (required)
         :type id: str
@@ -3544,7 +3544,7 @@ class AssistantApi:
     ) -> ApiResponse[AssistantAction]:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
 
         :param id: Action ID (required)
         :type id: str
@@ -3605,7 +3605,7 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
 
         :param id: Action ID (required)
         :type id: str

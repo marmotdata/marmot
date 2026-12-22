@@ -47,6 +47,20 @@ type describer struct {
 
 // describeChange builds the card for a change and, where it can be put back by one allowed request, that request. Lookups run as the person, so a name they may not read is never shown.
 func describeChange(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) (*Display, *apiCall) {
+	d := newDescriber(ctx, tr, p, params)
+	disp, undo := d.describe()
+	if disp == nil {
+		disp = d.fallback()
+		undo = nil
+	}
+	if len(disp.Changes) > maxChangeLines {
+		more := len(disp.Changes) - (maxChangeLines - 1)
+		disp.Changes = append(disp.Changes[:maxChangeLines-1], FieldChange{After: fmt.Sprintf("%d more fields", more)})
+	}
+	return disp, undo
+}
+
+func newDescriber(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) *describer {
 	d := &describer{ctx: ctx, tr: tr, p: p, params: map[string]string{}}
 	for k, v := range params {
 		d.params[k] = strings.TrimSpace(v)
@@ -59,16 +73,7 @@ func describeChange(ctx context.Context, tr *transport, p *preparedCall, params 
 	if d.body == nil {
 		d.body = map[string]any{}
 	}
-	disp, undo := d.describe()
-	if disp == nil {
-		disp = d.fallback()
-		undo = nil
-	}
-	if len(disp.Changes) > maxChangeLines {
-		more := len(disp.Changes) - (maxChangeLines - 1)
-		disp.Changes = append(disp.Changes[:maxChangeLines-1], FieldChange{After: fmt.Sprintf("%d more fields", more)})
-	}
-	return disp, undo
+	return d
 }
 
 func (d *describer) describe() (*Display, *apiCall) {
@@ -231,11 +236,14 @@ func (d *describer) preferences() (*Display, *apiCall) {
 			before := ""
 			if b, had := prevN[kind].(bool); had {
 				before = onOff(b)
-				undoN[kind] = b
 			} else {
 				undoable = false
 			}
 			changes = append(changes, FieldChange{Field: capitalise(keyWords(kind)) + " notifications", Before: before, After: onOff(on)})
+		}
+		// The API replaces every notification setting with the ones it is sent, so all of them go back
+		for kind, v := range prevN {
+			undoN[kind] = v
 		}
 		undo["notifications"] = undoN
 		if len(kinds) == 1 {
@@ -374,19 +382,21 @@ func (d *describer) termName(id string) string {
 	return ""
 }
 
+// termIDs are the glossary terms a change links to an asset, or the one it unlinks.
+func (d *describer) termIDs() []string {
+	var ids []string
+	for _, v := range append(asSlice(d.body["term_ids"]), d.body["term_id"]) {
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			ids = append(ids, strings.TrimSpace(s))
+		}
+	}
+	return ids
+}
+
 func (d *describer) assetTerms(add bool) (*Display, *apiCall) {
 	assetID := d.params["id"]
 	a, _ := d.asset(assetID)
-	var ids []string
-	if add {
-		for _, v := range asSlice(d.body["term_ids"]) {
-			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-				ids = append(ids, strings.TrimSpace(s))
-			}
-		}
-	} else if s, ok := d.body["term_id"].(string); ok && strings.TrimSpace(s) != "" {
-		ids = []string{strings.TrimSpace(s)}
-	}
+	ids := d.termIDs()
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -636,6 +646,9 @@ func (d *describer) productAssets(add bool) (*Display, *apiCall) {
 		a, _ := d.asset(assetID)
 		disp := &Display{Title: "Remove " + a.name() + " from " + product, Verb: "Remove", DoneTitle: "Removed " + a.name() + " from " + product,
 			Changes: []FieldChange{{Field: "Assets", After: a.name() + " leaves this product"}}}
+		if in, known := d.inProduct(productID, assetID); !known || !in {
+			return disp, nil
+		}
 		return disp, &apiCall{Operation: "postProductsAssetsID", PathParams: map[string]string{"id": productID}, Body: mustJSON(map[string][]string{"asset_ids": {assetID}})}
 	}
 	var ids []string

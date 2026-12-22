@@ -9494,7 +9494,9 @@ paths:
     post:
       description: Puts back a change you approved, by the one request that reverses
         it, as you. Only a change that offers an undo, within an hour of running and
-        once. Undoing it with a removal needs a recent sign-in.
+        once. It is refused with the code undo_changed, and can be tried again, when
+        what the change wrote has been changed since. Undoing it with a removal needs
+        a recent sign-in.
       operationId: undoAssistantAction
       parameters:
       - description: Action ID
