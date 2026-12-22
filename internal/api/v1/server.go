@@ -118,6 +118,7 @@ type Server struct {
 	config         *config.Config
 	localRunner    *localrunner.Runner
 	pluginSockets  *plugin.SocketDir
+	actions        *actionsSetup
 	metricsService *metrics.Service
 	wsHub          *websocket.Hub
 	scheduler      *runService.Scheduler
@@ -710,6 +711,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		config:                     config,
 		localRunner:                localRunner.runner,
 		pluginSockets:              pluginSockets,
+		actions:                    newActions(db, localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub, authSvc, notificationSvc),
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -836,6 +838,9 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 func (s *Server) Stop() {
 	if s.assistant != nil {
 		s.assistant.Stop()
+	}
+	if s.actions != nil {
+		s.actions.stop()
 	}
 	if s.localRunner != nil {
 		s.localRunner.Stop()
