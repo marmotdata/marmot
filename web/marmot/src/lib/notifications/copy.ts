@@ -19,6 +19,21 @@ function isBatched(notification: Notification): boolean {
 	return count(notification.data, 'asset_count') !== null;
 }
 
+function agentResultTitle(notification: Notification): string {
+	const name = text(notification.data, 'task_name');
+	if (!name) return notification.title;
+	if (text(notification.data, 'status') === 'failed') return m.notif_agent_result_failed({ name });
+	switch (text(notification.data, 'outcome')) {
+		case 'partial':
+			return m.notif_agent_result_partial({ name });
+		case 'not_completed':
+		case 'declined':
+			return m.notif_agent_result_not_completed({ name });
+		default:
+			return m.notif_agent_result_done({ name });
+	}
+}
+
 export function renderNotificationTitle(notification: Notification): string {
 	const batched = isBatched(notification);
 	switch (notification.type) {
@@ -49,6 +64,8 @@ export function renderNotificationTitle(notification: Notification): string {
 			return accessExpiryCopy(notification).title;
 		case 'access_request':
 			return m.notif_access_request_title();
+		case 'agent_result':
+			return agentResultTitle(notification);
 		case 'team_invite':
 			return m.notif_team_invite_title();
 		case 'mention':

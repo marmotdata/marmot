@@ -68,6 +68,12 @@
 			label: m.notifpref_access_expiry_label(),
 			description: m.notifpref_access_expiry_description(),
 			icon: 'timer'
+		},
+		{
+			type: 'agent_result',
+			label: m.notifpref_agent_result_label(),
+			description: m.notifpref_agent_result_description(),
+			icon: 'smart-toy'
 		}
 	];
 

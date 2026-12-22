@@ -72,6 +72,11 @@ export const notificationTypeOptions = (): { type: string; label: string; icon: 
 		type: 'lineage_change',
 		label: m.webhook_type_lineage_change(),
 		icon: 'material-symbols:timeline'
+	},
+	{
+		type: 'agent_result',
+		label: m.webhook_type_agent_result(),
+		icon: 'material-symbols:smart-toy-outline'
 	}
 ];
 
@@ -88,7 +93,8 @@ export const NOTIFICATION_TYPES = [
 	'job_complete',
 	'upstream_schema_change',
 	'downstream_schema_change',
-	'lineage_change'
+	'lineage_change',
+	'agent_result'
 ];
 
 export const providerOptions = () => [

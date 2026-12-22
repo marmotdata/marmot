@@ -12,7 +12,8 @@ export type NotificationType =
 	| 'downstream_schema_change'
 	| 'lineage_change'
 	| 'asset_deleted'
-	| 'access_expiry';
+	| 'access_expiry'
+	| 'agent_result';
 
 export interface NotificationPreferences {
 	system: boolean;
@@ -25,6 +26,7 @@ export interface NotificationPreferences {
 	lineage_change: boolean;
 	asset_deleted: boolean;
 	access_expiry: boolean;
+	agent_result: boolean;
 }
 
 const defaultPreferences: NotificationPreferences = {
@@ -37,7 +39,8 @@ const defaultPreferences: NotificationPreferences = {
 	downstream_schema_change: true,
 	lineage_change: true,
 	asset_deleted: true,
-	access_expiry: true
+	access_expiry: true,
+	agent_result: true
 };
 
 function createNotificationPreferencesStore() {
