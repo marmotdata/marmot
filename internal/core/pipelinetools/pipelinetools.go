@@ -85,9 +85,26 @@ func NewStore(db *pgxpool.Pool, schedules Schedules) *Store {
 
 const columns = `SELECT schedule_id::text, tools, triggers, names, updated_by::text, updated_at FROM pipeline_tools`
 
+// Change is one save of what is switched on for a pipeline.
+type Change struct {
+	ScheduleID string
+	// Pipeline is what the pipeline is called as it is saved.
+	Pipeline string
+	Was, Now *Settings
+}
+
+// Record writes down a change inside the transaction that saves it, such as in an audit log. When it fails nothing is switched.
+type Record func(ctx context.Context, tx pgx.Tx, c Change) error
+
 // Get returns what is switched on for a pipeline, which is nothing until someone sets it.
 func (s *Store) Get(ctx context.Context, scheduleID string) (*Settings, error) {
-	settings, err := scan(s.db.QueryRow(ctx, columns+` WHERE schedule_id = $1`, scheduleID))
+	return get(ctx, s.db, scheduleID)
+}
+
+func get(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, scheduleID string) (*Settings, error) {
+	settings, err := scan(q.QueryRow(ctx, columns+` WHERE schedule_id = $1`, scheduleID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &Settings{ScheduleID: scheduleID}, nil
 	}
@@ -118,8 +135,8 @@ func scan(row pgx.Row) (*Settings, error) {
 	return &out, nil
 }
 
-// Set replaces what is switched on for a pipeline. Switching everything off is always allowed; anything else needs a pipeline the local runner can serve, and tools and triggers its plugin has.
-func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string) (*Settings, error) {
+// Set replaces what is switched on for a pipeline. Switching everything off is always allowed; anything else needs a pipeline the local runner can serve, and tools and triggers its plugin has. Saves of one pipeline happen one after the other, so each record is given what the one before it left.
+func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, records ...Record) (*Settings, error) {
 	schedule, err := s.schedules.GetSchedule(ctx, scheduleID)
 	if err != nil {
 		return nil, err
@@ -144,16 +161,42 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 	if err != nil {
 		return nil, fmt.Errorf("%w: the triggers' parameters cannot be stored", ErrInvalid)
 	}
-	if _, err := s.db.Exec(ctx, `
-		INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, names, updated_at)
-		SELECT id, $2, $3, $4, ARRAY[name::text], NOW() FROM ingestion_schedules WHERE id = $1
-		ON CONFLICT (schedule_id) DO UPDATE SET
-			names = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.names ELSE EXCLUDED.names END,
-			tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		scheduleID, tools, data, updatedBy); err != nil {
-		return nil, fmt.Errorf("saving a pipeline's tools: %w", err)
+	c := Change{ScheduleID: scheduleID}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// The pipeline's own row, since there may be nothing of its tools to lock yet. A rename waits too, so the name is right as it is saved.
+		err := tx.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1 FOR NO KEY UPDATE`, scheduleID).Scan(&c.Pipeline)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return runs.ErrScheduleNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking the pipeline: %w", err)
+		}
+		if c.Was, err = get(ctx, tx, scheduleID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, names, updated_at)
+			SELECT id, $2, $3, $4, ARRAY[name::text], clock_timestamp() FROM ingestion_schedules WHERE id = $1
+			ON CONFLICT (schedule_id) DO UPDATE SET
+				names = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.names ELSE EXCLUDED.names END,
+				tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+			scheduleID, tools, data, updatedBy); err != nil {
+			return fmt.Errorf("saving a pipeline's tools: %w", err)
+		}
+		if c.Now, err = get(ctx, tx, scheduleID); err != nil {
+			return err
+		}
+		for _, record := range records {
+			if err := record(ctx, tx, c); err != nil {
+				return fmt.Errorf("recording who switched a pipeline's tools: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return s.Get(ctx, scheduleID)
+	return c.Now, nil
 }
 
 func check(meta pluginsdk.Meta, tools []string, triggers map[string]Trigger) error {

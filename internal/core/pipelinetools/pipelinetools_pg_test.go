@@ -2,10 +2,13 @@ package pipelinetools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -166,6 +169,59 @@ func TestEveryNameSinceToolsWereSwitchedOnIsKept(t *testing.T) {
 	rename("five")
 	set("scale")
 	assert.Equal(t, []string{"five"}, names(), "switching everything off is what starts again")
+}
+
+func TestEachSaveRecordsWhatTheOneBeforeItLeft(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	s, err := schedules.CreateSchedule(ctx, "one", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+
+	// Appended to only while the pipeline is locked, so the order is the order of the saves.
+	var changes []Change
+	record := func(_ context.Context, _ pgx.Tx, c Change) error {
+		changes = append(changes, c)
+		return nil
+	}
+	sets := [][]string{{"scale"}, {"restart"}, {"restart", "scale"}, nil, {"scale"}, {"restart"}, nil, {"scale"}}
+	var wg sync.WaitGroup
+	for _, tools := range sets {
+		wg.Go(func() {
+			_, err := store.Set(ctx, s.ID, tools, nil, nil, record)
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	require.Len(t, changes, len(sets))
+	before := []string(nil)
+	for i, c := range changes {
+		assert.Equal(t, "one", c.Pipeline)
+		assert.ElementsMatch(t, before, c.Was.Tools, "save %d", i)
+		before = c.Now.Tools
+	}
+	got, err := store.Get(ctx, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, before, got.Tools)
+}
+
+func TestNothingIsSwitchedThatCannotBeRecorded(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	s, err := schedules.CreateSchedule(ctx, "one", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+	_, err = store.Set(ctx, s.ID, []string{"scale"}, nil, nil)
+	require.NoError(t, err)
+
+	full := errors.New("the log is full")
+	_, err = store.Set(ctx, s.ID, []string{"restart"}, nil, nil, func(context.Context, pgx.Tx, Change) error { return full })
+	require.ErrorIs(t, err, full)
+	got, err := store.Get(ctx, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"scale"}, got.Tools)
 }
 
 func TestTooManyNamesStopToolsRatherThanDropARule(t *testing.T) {
