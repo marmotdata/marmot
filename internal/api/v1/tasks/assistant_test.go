@@ -75,6 +75,16 @@ func ordersDraft(name string) llm.ToolCall {
 	})
 }
 
+// asking is a draft that leaves these for the person to answer.
+func asking(draft llm.ToolCall, questions ...map[string]any) llm.ToolCall {
+	var in map[string]any
+	if err := json.Unmarshal(draft.Input, &in); err != nil {
+		panic(err)
+	}
+	in["questions"] = questions
+	return toolCall(draft.Name, in)
+}
+
 func (r *rig) count(table string) string {
 	return r.id(`SELECT count(*)::text FROM ` + table)
 }
@@ -379,4 +389,78 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	refusedAs(t, err, http.StatusNotImplemented, "disabled")
 	_, err = off.Decide(r.ctx, me, a.Ref, assistant.Decision{})
 	refusedAs(t, err, http.StatusNotImplemented, "disabled")
+}
+
+// The model asks what a draft leaves open while its card waits, and an answer in the chat makes a draft that replaces it.
+func TestTheModelAsksWhatADraftLeavesOpen(t *testing.T) {
+	r := newRig(t)
+	alice, token := r.person("alice", "user")
+	me := asCaller(alice, token)
+	r.model.set(nil, nil,
+		asking(ordersDraft("Shop check"), map[string]any{"question": "Which shop?", "options": []string{"Paris", "Rome"}}, map[string]any{"question": "Who should hear of it?"}, map[string]any{"question": "In which language?"}),
+		ordersDraft("Paris shop check"))
+	answered := map[string]any{"description": wants["description"], "guidance": "Which shop? Paris"}
+	s := r.chat(asks("draft_agent", wants), says("Which shop is it, Paris or Rome? Answer here, or save it as it is."), asks("draft_agent", answered), says("**Paris shop check** is saved."))
+	turn := func(back int) llm.Turn { return r.model.Turns[len(r.model.Turns)-1-back] }
+
+	first := &sink{}
+	require.NoError(t, s.Send(r.ctx, me, "", "Make me an agent that checks the shop", nil, first))
+	assert.Equal(t, assistant.ActionPending, first.action.Status)
+	assert.Equal(t, "Shop check", cardOf(t, first.action).Draft.Name)
+	assert.Contains(t, first.text, "Which shop is it")
+	require.Len(t, turn(0).Results, 1)
+	heard := turn(0).Results[0]
+	assert.False(t, heard.IsError)
+	assert.Contains(t, heard.Content, "Which shop? Such as: Paris; Rome")
+	assert.Contains(t, heard.Content, "Who should hear of it?")
+	assert.NotContains(t, heard.Content, "language", "two at most")
+	assert.Contains(t, heard.Content, "not saved")
+
+	second := &sink{}
+	require.NoError(t, s.Send(r.ctx, me, first.action.ConversationID, "Paris", nil, second))
+	assert.Equal(t, "Paris shop check", cardOf(t, second.action).Draft.Name)
+	assert.Empty(t, turn(0).Results, "it was owed nothing for the card it went on without")
+	assert.Contains(t, turn(0).Text, "It was not made")
+	assert.Contains(t, turn(0).Text, "Paris")
+	view, err := s.View(r.ctx, me, first.action.ConversationID)
+	require.NoError(t, err)
+	require.Len(t, view.Actions, 2)
+	assert.Equal(t, assistant.ActionDismissed, view.Actions[0].Status, "the first card is closed")
+	assert.Equal(t, assistant.ActionPending, view.Actions[1].Status)
+	assert.ErrorIs(t, s.DecideOn(r.ctx, me, first.action.ID, assistant.Decision{Approve: true, Version: cardOf(t, first.action).Version}, &sink{}), assistant.ErrActionClosed)
+
+	// This draft leaves nothing open, so the model says nothing until its person decided
+	assert.NotContains(t, second.text, `"role":"assistant"`)
+	require.NoError(t, s.DecideOn(r.ctx, me, second.action.ID, assistant.Decision{Approve: true, Version: cardOf(t, second.action).Version}, &sink{}))
+	assert.Equal(t, "Paris shop check", r.id(`SELECT name FROM tasks`))
+	assert.Contains(t, turn(0).Results[0].Content, "saved the agent")
+}
+
+func TestADraftWithQuestionsIsDecidedAsItIs(t *testing.T) {
+	for name, approve := range map[string]bool{"saved": true, "turned down": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			alice, token := r.person("alice", "user")
+			me := asCaller(alice, token)
+			r.model.set(nil, nil, asking(ordersDraft("Shop check"), map[string]any{"question": "Which shop?"}))
+			s := r.chat(asks("draft_agent", wants), says("Which shop is it? Answer here, or save it as it is."), says("OK."), says("Fine."))
+			out := &sink{}
+			require.NoError(t, s.Send(r.ctx, me, "", "Make me an agent that checks the shop", nil, out))
+			done := &sink{}
+			require.NoError(t, s.DecideOn(r.ctx, me, out.action.ID, assistant.Decision{Approve: approve, Version: cardOf(t, out.action).Version}, done))
+			last := r.model.Turns[len(r.model.Turns)-1]
+			assert.Empty(t, last.Results)
+			assert.Contains(t, last.Text, `Save the agent "Shop check"`)
+			assert.Contains(t, done.text, "OK.")
+			if approve {
+				assert.Contains(t, last.Text, "saved the agent")
+				assert.Equal(t, "1", r.count("tasks"))
+			} else {
+				assert.Contains(t, last.Text, "declined")
+				assert.Equal(t, "0", r.count("tasks"))
+			}
+			require.NoError(t, s.Send(r.ctx, me, out.action.ConversationID, "Thanks", nil, &sink{}))
+			assert.NotContains(t, r.model.Turns[len(r.model.Turns)-1].Text, "Shop check", "it is told once")
+		})
+	}
 }

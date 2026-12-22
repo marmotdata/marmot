@@ -37,7 +37,7 @@ The draft shows when the agent runs, what it may use, what it may ask to change 
 
 A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
 
-Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it.
+Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
 
 </Step>
 <Step title="Save it">

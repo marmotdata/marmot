@@ -17,7 +17,7 @@ import (
 type ExtraTools interface {
 	// Defs are the tools this person may be offered. One that takes the name of a tool the assistant already has is left out.
 	Defs(ctx context.Context, c Caller) []llm.ToolDef
-	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Stays, Body, Summary, Reason, Display, Destructive and ExpiresAt are read. The result beside an action is what the model hears when the action waits for someone else. ctx is marked as the assistant's (origin.IsAssistant), so nothing Call does passes for a decision of the person's.
+	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Stays, Open, Body, Summary, Reason, Display, Destructive and ExpiresAt are read. The result beside an action is what the model hears when the action is Open or waits for someone else. ctx is marked as the assistant's (origin.IsAssistant), so nothing Call does passes for a decision of the person's.
 	Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *Action)
 	// Decide approves or rejects the action behind ref and, when that was all it waited for, returns once it has run. An error means it was not decided and leaves the card open, so a ref already decided must be refused rather than run again. A *Refusal, ErrActionClosed, ErrReauthRequired and ErrNotFound reach the person as they are.
 	Decide(ctx context.Context, c Caller, ref string, d Decision) (*ActionState, error)
@@ -71,7 +71,7 @@ func (s *Service) WithTools(t ExtraTools) *Service {
 // extraTimeout bounds one request to ExtraTools a person made. It is longer than the longest change through a plugin tool takes to run and be recorded.
 const extraTimeout = 3 * time.Minute
 
-// extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that waits for someone else holds nothing up: the model hears so and goes on.
+// extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
 func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
 	r.CallID = call.ID
@@ -90,7 +90,7 @@ func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turn
 	if err := s.holdWith(saveCtx, c, convID, call.ID, a, st, sink); err != nil {
 		return notHeld, nil, false
 	}
-	if !a.Stays || (st != nil && st.Status == ActionPending) {
+	if !asked.Open && (!a.Stays || (st != nil && st.Status == ActionPending)) {
 		return llm.ToolResult{}, a, true
 	}
 	if r.Content == "" {
@@ -273,8 +273,7 @@ func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Deci
 	if !d.Approve {
 		content, isErr = declined, true
 	}
-	heldUp := slices.ContainsFunc(state.held, func(h held) bool { return h.ActionID == a.ID && h.Pending })
-	if !heldUp {
+	if !state.waitsOn(a.ID) {
 		// The model has moved on, and hears of it with the person's next message
 		sink.Event("action", a)
 		if err := s.store.release(saveCtx, a.ConversationID, state, state.history, state.held, s.now()); err != nil {
@@ -367,14 +366,14 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 	return answers, note
 }
 
-// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there. It returns what the model hears, by action, of each that was not simply rejected: one that had gone ahead by then, and one whose outcome is not known. One that Stays is left as it is.
-func (s *Service) dismissExtras(ctx context.Context, c Caller, convID, nonce string, now time.Time) map[string]held {
+// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there. It returns what the model hears, by action, of each that was not simply rejected: one that had gone ahead by then, and one whose outcome is not known. note tells it of those it is owed no result for, since it went on while they waited. One that Stays is left as it is.
+func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, state *claimed, now time.Time) (told map[string]held, note string) {
 	actions, err := s.store.actions(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undecided changes")
-		return nil
+		return nil, ""
 	}
-	told := map[string]held{}
+	told = map[string]held{}
 	for _, a := range actions {
 		if a.Status != ActionPending || a.Ref == "" || a.Stays {
 			continue
@@ -392,10 +391,30 @@ func (s *Service) dismissExtras(ctx context.Context, c Caller, convID, nonce str
 			if ok, err := s.store.decide(ctx, a.ID, st.Status, now); err != nil || !ok {
 				log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
 			}
-			told[a.ID] = held{Content: tooLate + extraResult(st, nonce), IsError: st.Status == ActionFailed}
+			told[a.ID] = held{Content: tooLate + extraResult(st, state.nonce), IsError: st.Status == ActionFailed}
 		}
+		if state.waitsOn(a.ID) {
+			continue
+		}
+		h, ok := told[a.ID]
+		if !ok {
+			h.Content = notDecided
+		}
+		note += aboutCard(a, h.Content, state.nonce)
 	}
-	return told
+	return told, note
+}
+
+// notDecided is what the model hears of a change the person moved on from.
+const notDecided = "The person did not decide on this change and wrote a new message instead. It was not made."
+
+// aboutCard tells the model, in a turn's text, what became of a card it went on without.
+func aboutCard(a *Action, what, nonce string) string {
+	title := a.Summary
+	if a.Display != nil && a.Display.Title != "" {
+		title = a.Display.Title
+	}
+	return "(About the card you showed:)\n" + llm.WrapData(nonce, oneLine(title)) + "\n" + what + "\n\n"
 }
 
 // undoStaying puts back an action that Stays, which is ExtraTools' to allow. When that waits for approval too, it is added to the conversation as a card of its own.

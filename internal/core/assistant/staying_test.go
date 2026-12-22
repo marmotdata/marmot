@@ -23,6 +23,8 @@ type broker struct {
 	after *ActionState
 	err   error
 	undo  *Action
+	// open are the refs that wait while the model goes on.
+	open []string
 }
 
 func (b *broker) Defs(context.Context, Caller) []llm.ToolDef {
@@ -35,6 +37,9 @@ func (b *broker) Call(ctx context.Context, _ Caller, _ string, _ llm.ToolCall) (
 	}
 	ref := b.asks[0]
 	b.asks = b.asks[1:]
+	if slices.Contains(b.open, ref) {
+		return llm.ToolResult{Content: "Which one?"}, &Action{Ref: ref, Open: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
+	}
 	return llm.ToolResult{Content: "It waits for ada."}, &Action{Ref: ref, Stays: true, Summary: "Scale", Display: &Display{Title: "Scale " + ref, Verb: "Approve"}}
 }
 
@@ -278,5 +283,43 @@ func TestJoinedToolsKeepToTheirOwn(t *testing.T) {
 			}()
 			JoinTools(bad...)
 		}()
+	}
+}
+
+// The model goes on past an open card. When another card holds it up afterwards, what became of the first is kept for it and told in words.
+func TestAnOpenCardIsDecidedWhileAnotherHoldsTheModelUp(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, calls(call("c1", "scale", map[string]any{})), calls(call("c2", "scale", map[string]any{})), answer("Both done."))
+	b := &broker{t: t, asks: []string{"web", "api"}, open: []string{"web"}, state: map[string]*ActionState{"api": status(ActionPending, "")}, after: status(ActionDone, "scaled")}
+	h.svc.WithTools(b)
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "scale both", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.last("done").(map[string]string)["status"]; got != "waiting" {
+		t.Fatalf("the turn ended %q", got)
+	}
+	if r := lastTurn(h).Results; len(r) != 1 || !strings.Contains(r[0].Content, "Which one?") {
+		t.Errorf("it went on with %+v", r)
+	}
+	d, err := h.svc.View(t.Context(), h.alice, e.last("action").(*Action).ConversationID)
+	if err != nil || len(d.Actions) != 2 {
+		t.Fatalf("%v %+v", err, d)
+	}
+	turns := len(h.model.Turns)
+	slices.SortFunc(d.Actions, func(a, b *Action) int { return strings.Compare(b.Ref, a.Ref) })
+	for i, a := range d.Actions {
+		if a.Status != ActionPending {
+			t.Fatalf("%s is %s", a.Ref, a.Status)
+		}
+		if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, &events{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(h.model.Turns) - turns; got != i {
+			t.Errorf("after %d decisions the model was asked %d times", i+1, got)
+		}
+	}
+	got := lastTurn(h)
+	if len(got.Results) != 1 || got.Results[0].CallID != "c2" || !strings.Contains(got.Text, "Scale web") || !strings.Contains(got.Text, "scaled") {
+		t.Errorf("the model heard %+v", got)
 	}
 }

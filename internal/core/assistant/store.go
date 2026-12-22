@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,6 +55,8 @@ type Action struct {
 	Path           string `json:"path"`
 	// Ref is what the change is known by outside Marmot's API, when it came from a tool beside it. Its method is then TOOL.
 	Ref string `json:"ref,omitempty"`
+	// Open is set by a tool for a change that waits like any other while the model goes on with the result beside it, such as to ask the person something. Their next message closes it.
+	Open bool `json:"-"`
 	// Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.
 	Stays bool `json:"stays,omitempty"`
 	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.
@@ -89,7 +92,7 @@ type UndoRequest struct {
 	Body       json.RawMessage   `json:"body,omitempty" swaggertype:"object"`
 } // @name AssistantUndoRequest
 
-// held is a tool result waiting to go back to the model with the others from the same reply. A pending one stands for a change not yet decided.
+// held is a tool result waiting to go back to the model with the others from the same reply. A pending one stands for a change not yet decided. One with no call is what became of a change the model went on without, which it reads as words.
 type held struct {
 	CallID   string `json:"call_id"`
 	Content  string `json:"content"`
@@ -211,6 +214,11 @@ type claimed struct {
 	nonce   string
 	// token is this claim's; only it can release the conversation.
 	token string
+}
+
+// waitsOn reports whether the model is held up by an action, rather than having gone on without it.
+func (c *claimed) waitsOn(actionID string) bool {
+	return slices.ContainsFunc(c.held, func(h held) bool { return h.ActionID == actionID && h.Pending })
 }
 
 // errLostClaim means a turn ran past its claim and another took the conversation, so what it would save is dropped.

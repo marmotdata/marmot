@@ -371,7 +371,7 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	var results []llm.ToolResult
 	undone := s.undoneNote(ctx, id, state.nonce)
 	staying, stayNote := s.stayed(ctx, c, id, state)
-	dismissed := s.dismissExtras(ctx, c, id, state.nonce, now)
+	dismissed, cardNote := s.dismissExtras(ctx, c, id, state, now)
 	for _, h := range state.held {
 		content, isErr := h.Content, h.IsError
 		if told, ok := staying[h.ActionID]; ok && h.Pending {
@@ -379,14 +379,18 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 		} else if told, ok := dismissed[h.ActionID]; ok && h.Pending {
 			content, isErr = told.Content, told.IsError
 		} else if h.Pending {
-			content, isErr = "The person did not decide on this change and wrote a new message instead. It was not made.", true
+			content, isErr = notDecided, true
+		}
+		if h.CallID == "" {
+			cardNote += content
+			continue
 		}
 		results = append(results, llm.ToolResult{CallID: h.CallID, Content: content, IsError: isErr})
 	}
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	turn := llm.Turn{Results: results, Text: undone + stayNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	turn := llm.Turn{Results: results, Text: undone + stayNote + cardNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
 }
 
@@ -478,10 +482,14 @@ const declined = "The person declined this change. It was not made. Do not ask f
 func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claimed, content string, isErr, approve bool, sink Sink) error {
 	sink.Event("action", a)
 
+	if !state.waitsOn(a.ID) {
+		// The model went on while this waited, so it is owed no result and hears of it in words
+		state.held = append(state.held, held{ActionID: a.ID, Content: aboutCard(a, content, state.nonce), IsError: isErr})
+	}
 	waiting := false
 	for i := range state.held {
 		h := &state.held[i]
-		if h.ActionID == a.ID {
+		if h.ActionID == a.ID && h.Pending {
 			h.Content, h.IsError, h.Pending = content, isErr, false
 		}
 		if h.Pending {
@@ -496,7 +504,12 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		return nil
 	}
 	results := make([]llm.ToolResult, 0, len(state.held))
+	note := ""
 	for _, h := range state.held {
+		if h.CallID == "" {
+			note += h.Content
+			continue
+		}
 		results = append(results, llm.ToolResult{CallID: h.CallID, Content: h.Content, IsError: h.IsError})
 	}
 	if !approve {
@@ -527,7 +540,7 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 	}
 	defer sess.cat.close()
 	state.held = nil
-	return s.run(ctx, c, a.ConversationID, state, llm.Turn{Results: results}, nil, sess, sink)
+	return s.run(ctx, c, a.ConversationID, state, llm.Turn{Results: results, Text: note}, nil, sess, sink)
 }
 
 // undoWindow is how long after a change runs it can be undone. Past it, what the undo would put back may well have changed since.
