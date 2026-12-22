@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -23,6 +25,8 @@ type Config struct {
 	EnvFile string `json:"env_file,omitempty"`
 	// Say is what the plugin says beside the point: plan is added to a plan's summary, and error is what an execute fails with instead of running. {password} stands for the password and {long} for 70 KB of text.
 	Say map[string]string `json:"say,omitempty"`
+	// EventsDir is where the file_added trigger looks. It takes each file away and reports it, so that a file is one event whatever happens to the plugin after.
+	EventsDir string `json:"events_dir,omitempty"`
 }
 
 type Source struct{}
@@ -149,6 +153,33 @@ func (s *Source) ExecuteTool(_ context.Context, raw pluginsdk.RawConfig, req plu
 		result.Undo = &pluginsdk.ToolRequest{Tool: "put_count", Params: map[string]any{"count": n}}
 	}
 	return result, nil
+}
+
+func (s *Source) Triggers() []pluginsdk.TriggerSpec {
+	return []pluginsdk.TriggerSpec{{Name: "file_added", Version: 1, Title: "File added", Description: "A file was added to a folder", Targets: []pluginsdk.TargetKind{"test/file"}}}
+}
+
+func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger string, _ map[string]any, emit func(pluginsdk.TriggerEvent) error) error {
+	dir, _ := raw["events_dir"].(string)
+	for ctx.Err() == nil {
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if err := os.Remove(filepath.Join(dir, f.Name())); err != nil {
+				return err
+			}
+			if err := emit(pluginsdk.TriggerEvent{Trigger: trigger, Target: pluginsdk.TriggerTarget{Kind: "test/file", Name: f.Name()}, ObservedAt: time.Now(), Fingerprint: f.Name()}); err != nil {
+				return err
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	return ctx.Err()
 }
 
 func main() {

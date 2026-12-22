@@ -90,8 +90,10 @@ type Hub struct {
 	// forwards checks the signed forwards other replicas send this one.
 	forwards *forwardVerifier
 
-	// triggerSubs are the subscribers to trigger events arriving on sessions held here.
-	triggerSubs triggerSubscribers
+	// triggers has the subscribers to trigger events arriving on sessions held here, and feeds are passed the same.
+	triggers *TriggerFeed
+	feedsMu  sync.Mutex
+	feeds    map[*TriggerFeed]struct{}
 
 	mu         sync.Mutex
 	sessions   map[string]*session
@@ -129,6 +131,7 @@ func NewHub(keyring *Keyring, store *Store, owners OwnerLookup, checker Principa
 		sessions:  make(map[string]*session),
 		peers:     make(map[string]*grpc.ClientConn),
 		stop:      make(chan struct{}),
+		triggers:  NewTriggerFeed(),
 	}
 }
 
@@ -161,6 +164,7 @@ func (h *Hub) Start() error {
 func (h *Hub) Stop() {
 	h.stopOnce.Do(func() {
 		close(h.stop)
+		h.triggers.Stop()
 		if h.listener != nil {
 			_ = h.listener.Close()
 		}

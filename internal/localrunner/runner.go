@@ -92,6 +92,9 @@ type Runner struct {
 	account string
 	serving *Serving
 	enrol   *enrolServer
+	// triggers outlives the hubs in serving, and unfeed stops the present one from feeding it.
+	triggers *pluginserve.TriggerFeed
+	unfeed   func()
 
 	// auditFile is the file this replica's children write while it holds the lock, and auditLines how many lines earlier children wrote to it.
 	auditFile  string
@@ -112,6 +115,8 @@ func New(opts Options) *Runner {
 		opts:   opts,
 		tools:  pipelinetools.NewStore(opts.DB, opts.Schedules),
 		system: serviceaccount.NewSystem(opts.DB),
+
+		triggers: pluginserve.NewTriggerFeed(),
 	}
 	r.saves.save = r.saveAuditHead
 	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN, main: opts.DB}, startProcess(opts.Command))
@@ -134,8 +139,9 @@ func (r *Runner) Start() {
 	}()
 }
 
-// Stop lets a running tool finish for a few seconds, stops the child and everything it started, and gives up the lock.
+// Stop lets a running tool finish for a few seconds, stops the child and everything it started, gives up the lock and ends every subscription to triggers.
 func (r *Runner) Stop() {
+	defer r.triggers.Stop()
 	if r.cancel == nil {
 		return
 	}
@@ -173,6 +179,14 @@ func (r *Runner) ToolHub(shared *pluginserve.Hub) pluginserve.HubFunc {
 		}
 		return r.Hub()
 	}
+}
+
+// SubscribeTriggers calls fn with every trigger event that reaches this replica, from now until the server stops or unsubscribe is called, whatever becomes of the local runner meanwhile: it may start later, restart, be switched off and on again, or move to another replica, which then gets its events. shared is as for ToolHub, and the local runner's events arrive there too, so each event comes once. TriggerFeed.Subscribe says how fn is called.
+func (r *Runner) SubscribeTriggers(shared *pluginserve.Hub, fn pluginserve.TriggerSubscriber) (unsubscribe func()) {
+	if shared != nil {
+		return shared.SubscribeTriggers(fn)
+	}
+	return r.triggers.Subscribe(fn)
 }
 
 // Owner returns the account the local runner serves a pipeline as, and false when the pipeline's tools are off. It fails on a replica that can no longer be sure it holds the lock, so nothing is sent to a runner that should be gone.
@@ -347,21 +361,22 @@ func (r *Runner) open(ctx context.Context) error {
 		return err
 	}
 	r.mu.Lock()
-	r.serving, r.enrol = serving, enrol
+	r.serving, r.enrol, r.unfeed = serving, enrol, serving.Hub.FeedTriggers(r.triggers)
 	r.mu.Unlock()
 	return nil
 }
 
 func (r *Runner) close() {
 	r.mu.Lock()
-	serving, enrol := r.serving, r.enrol
-	r.serving, r.enrol = nil, nil
+	serving, enrol, unfeed := r.serving, r.enrol, r.unfeed
+	r.serving, r.enrol, r.unfeed = nil, nil, nil
 	r.mu.Unlock()
 	if enrol != nil {
 		enrol.stop()
 	}
 	if serving != nil {
 		serving.Close()
+		unfeed()
 	}
 }
 

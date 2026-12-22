@@ -11,8 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -25,8 +23,6 @@ import (
 const (
 	// maxTriggerEventBytes bounds one signed event before it is parsed: a few small facts and a 512 byte detail.
 	maxTriggerEventBytes = 16 << 10
-	// subscriberBuffer is how many events one subscriber may fall behind before the hub drops events for it.
-	subscriberBuffer = 256
 	// triggerEventSkew tolerates clocks: an event signed further than this from now is refused as stale or from the future.
 	triggerEventSkew = 5 * time.Minute
 )
@@ -58,71 +54,32 @@ type VerifiedTriggerEvent struct {
 	Certificate []byte
 }
 
-// TriggerSubscriber receives verified trigger events. It is called from one goroutine per subscriber, in order, with a context that ends when the hub stops.
-type TriggerSubscriber func(ctx context.Context, ev VerifiedTriggerEvent)
-
-// triggerSubscribers fans events out to subscribers without letting a slow one hold up the stream or the others: each has its own bounded queue, and an event that does not fit is dropped and counted.
-type triggerSubscribers struct {
-	mu   sync.Mutex
-	subs map[int]*triggerSubscriber
-	next int
-}
-
-type triggerSubscriber struct {
-	ch      chan VerifiedTriggerEvent
-	dropped atomic.Uint64
-	stop    chan struct{}
-}
-
-// SubscribeTriggers calls fn with every trigger event that arrives on a session this replica holds, and returns a function that stops it. Events from a session held by another replica reach only that replica's subscribers, so the cloud must deduplicate across replicas by Fingerprint. fn runs on a goroutine of its own and should return promptly: once it is subscriberBuffer events behind, further events are dropped for it and counted in a warning.
+// SubscribeTriggers calls fn with every trigger event that arrives on a session this replica holds, for as long as this hub runs, as TriggerFeed.Subscribe does. A hub of the local runner's comes and goes; its Runner has a subscription that outlives it.
 func (h *Hub) SubscribeTriggers(fn TriggerSubscriber) (unsubscribe func()) {
-	sub := &triggerSubscriber{ch: make(chan VerifiedTriggerEvent, subscriberBuffer), stop: make(chan struct{})}
-	h.triggerSubs.mu.Lock()
-	if h.triggerSubs.subs == nil {
-		h.triggerSubs.subs = map[int]*triggerSubscriber{}
-	}
-	id := h.triggerSubs.next
-	h.triggerSubs.next++
-	h.triggerSubs.subs[id] = sub
-	h.triggerSubs.mu.Unlock()
+	return h.triggers.Subscribe(fn)
+}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		defer cancel()
-		for {
-			select {
-			case <-sub.stop:
-				return
-			case <-h.stop:
-				return
-			case ev := <-sub.ch:
-				fn(ctx, ev)
-			}
-		}
-	}()
-	var once sync.Once
+// FeedTriggers passes every trigger event that arrives here on to feed as well, each once however often it is asked, until the hub stops or stop is called. Call it before anything connects and nothing is missed.
+func (h *Hub) FeedTriggers(feed *TriggerFeed) (stop func()) {
+	h.feedsMu.Lock()
+	defer h.feedsMu.Unlock()
+	if h.feeds == nil {
+		h.feeds = map[*TriggerFeed]struct{}{}
+	}
+	h.feeds[feed] = struct{}{}
 	return func() {
-		once.Do(func() {
-			h.triggerSubs.mu.Lock()
-			delete(h.triggerSubs.subs, id)
-			h.triggerSubs.mu.Unlock()
-			close(sub.stop)
-		})
+		h.feedsMu.Lock()
+		defer h.feedsMu.Unlock()
+		delete(h.feeds, feed)
 	}
 }
 
 func (h *Hub) publishTrigger(ev VerifiedTriggerEvent) {
-	h.triggerSubs.mu.Lock()
-	defer h.triggerSubs.mu.Unlock()
-	for _, sub := range h.triggerSubs.subs {
-		select {
-		case sub.ch <- ev:
-		default:
-			// Logged at powers of two, so a stuck subscriber is visible without a line per event.
-			if n := sub.dropped.Add(1); n&(n-1) == 0 {
-				log.Warn().Uint64("dropped", n).Msg("A trigger subscriber is falling behind; events were dropped for it")
-			}
-		}
+	h.triggers.publish(ev)
+	h.feedsMu.Lock()
+	defer h.feedsMu.Unlock()
+	for feed := range h.feeds {
+		feed.publish(ev)
 	}
 }
 

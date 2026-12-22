@@ -100,6 +100,12 @@ func (r *rig) pipeline(name string) *runs.Schedule {
 // server is one Marmot's local runner. takeover zero keeps the real wait.
 func (r *rig) server(replica string, takeover time.Duration) *Runner {
 	r.t.Helper()
+	return r.serverOpening(replica, takeover, nil)
+}
+
+// serverOpening is server with another way to open its hub.
+func (r *rig) serverOpening(replica string, takeover time.Duration, open func(context.Context) (*Serving, error)) *Runner {
+	r.t.Helper()
 	sas := serviceaccount.NewService(serviceaccount.NewPostgresRepository(r.db))
 	var runner *Runner
 	runner = New(Options{
@@ -130,6 +136,9 @@ func (r *rig) server(replica string, takeover time.Duration) *Runner {
 	})
 	if takeover > 0 {
 		runner.sup.takeover = takeover
+	}
+	if open != nil {
+		runner.opts.Open = open
 	}
 	runner.Start()
 	r.t.Cleanup(runner.Stop)
