@@ -287,6 +287,9 @@ type Config struct {
 
 	// Models are the language models set here rather than in the console, where they are read-only.
 	Models ModelsConfig `mapstructure:"models"`
+
+	// Agents are the agents Marmot runs.
+	Agents AgentsConfig `mapstructure:"agents"`
 }
 
 type BannerConfig struct {
@@ -555,6 +558,9 @@ func loadConfig(configPath string) error {
 	v.BindEnv("database.direct_port")
 
 	bindModelsEnv(v)
+	for name := range agentSettings {
+		_ = v.BindEnv(name)
+	}
 
 	// Set defaults
 	setDefaults(v)
@@ -569,7 +575,10 @@ func loadConfig(configPath string) error {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
-	return validate(config)
+	if err := validate(config); err != nil {
+		return err
+	}
+	return config.Agents.check()
 }
 
 // CommunityPluginsConfig configures community plugins.
@@ -809,6 +818,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("workload_identity.issuer", "")
 	v.SetDefault("workload_identity.pipeline_subject", "name")
 	v.SetDefault("workload_identity.allow_unencrypted_key", false)
+	for name, value := range agentSettings {
+		v.SetDefault(name, value)
+	}
+
 	v.SetDefault("query.enabled", true)
 	v.SetDefault("query.query_timeout", 60)
 	v.SetDefault("query.max_rows_default", 1000)
