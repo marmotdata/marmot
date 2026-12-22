@@ -224,7 +224,7 @@
 				help={m.models_context_help({ min: MIN_CONTEXT })}
 				required
 				min={MIN_CONTEXT}
-				step={1024}
+				no-steppers
 				value={contextTokens}
 				error={errors.context_tokens ?? ''}
 				onmm-input={text((v) => (contextTokens = v))}
@@ -234,7 +234,7 @@
 				help={m.models_max_output_help()}
 				optional
 				min={0}
-				step={1024}
+				no-steppers
 				value={maxOutputTokens}
 				error={errors.max_output_tokens ?? ''}
 				onmm-input={text((v) => (maxOutputTokens = v))}
@@ -245,7 +245,7 @@
 			help={m.models_effort_help()}
 			value={efforts.includes(effort) ? effort : ''}
 			error={errors.effort ?? ''}
-			onmm-change={(e: CustomEvent<{ value: string }>) => (effort = e.detail.value)}
+			onmm-change={text((v) => (effort = v))}
 		>
 			<mm-option value="" label={m.models_effort_default()}></mm-option>
 			{#each efforts as level (level)}
@@ -258,7 +258,7 @@
 				help={m.models_price_help()}
 				optional
 				min={0}
-				step={0.01}
+				no-steppers
 				value={inputPrice}
 				error={errors.input_price_per_mtok ?? ''}
 				onmm-input={text((v) => (inputPrice = v))}
@@ -268,7 +268,7 @@
 				help={m.models_price_help()}
 				optional
 				min={0}
-				step={0.01}
+				no-steppers
 				value={outputPrice}
 				error={errors.output_price_per_mtok ?? ''}
 				onmm-input={text((v) => (outputPrice = v))}
