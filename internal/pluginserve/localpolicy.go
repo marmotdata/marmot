@@ -53,7 +53,7 @@ const DefaultTier3Approvals = 2
 // ErrLocalPolicy is wrapped by every fault in the local runner's policy file, which only its operator can fix.
 var ErrLocalPolicy = errors.New("the local runner's policy file needs fixing")
 
-// LocalPolicy is the local runner's policy file. It is smaller than Policy because Marmot already says which tools are on: the file sets defaults, refuses tools and narrows single ones. On the server's own machine it guards against mistakes and against what a model asks for, not against a server someone else controls.
+// LocalPolicy is the local runner's policy file. It is smaller than Policy because Marmot already says which tools are on: the file sets defaults, refuses tools and narrows single ones. On the server's own machine it guards against mistakes and against what a model asks for, not against a server someone else controls, nor against a core plugin that has been taken over: those run unsandboxed as Marmot's own user, who can replace this file.
 type LocalPolicy struct {
 	Approvals *ApprovalsPolicy `yaml:"approvals"`
 	Defaults  struct {

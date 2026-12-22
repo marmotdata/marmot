@@ -16,7 +16,7 @@ var tiePluginsToProcess atomic.Bool
 // TiePluginsToProcess makes every core plugin this process starts from here on die with it, even when it is killed outright and can stop nothing itself. Only Linux can do that for a single process; elsewhere it changes nothing about when a plugin ends, and whoever supervises this process stops its process group instead.
 func TiePluginsToProcess() { tiePluginsToProcess.Store(true) }
 
-// tiedCommand is the command the SDK would build for the binary, with the tie added. The SDK checks the checksum and leaves out Marmot's own settings only for a command it builds itself, so both are done here.
+// tiedCommand is the command the SDK would build for the binary, with the tie added. A core plugin is not sandboxed: it runs as Marmot's own user, so one that has been taken over can change any file that user can, the local runner's policy file among them. Marmot's own approval rules still hold then. The SDK checks the checksum and leaves out Marmot's own settings only for a command it builds itself, so both are done here.
 func (b Binary) tiedCommand() (*exec.Cmd, error) {
 	sum, err := pluginsdk.HashBinary(b.Path)
 	if err != nil {
