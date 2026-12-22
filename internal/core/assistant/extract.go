@@ -37,6 +37,9 @@ var attentionStates = []struct{ words, status string }{
 	{"last run failed", "failed"}, {"review overdue", "overdue"}, {"due a review", "review_due"}, {"in review", "in_review"}, {"proposed", "proposed"}, {"draft", "draft"},
 }
 
+// attentionPages are the kinds of thing get_my_attention links to, by the part of a page's path before its id. A page of any other kind makes no row.
+var attentionPages = map[string]string{"knowledge": "knowledge", "plugins": "pipeline", "runs": "pipeline"}
+
 // attentionRefs reads what get_my_attention lists from the page each line links to. A line with no link, on an instance that does not know its own address, lists nothing.
 func attentionRefs(text string) []itemRef {
 	var out []itemRef
@@ -49,13 +52,8 @@ func attentionRefs(text string) []itemRef {
 		if len(segs) < 2 {
 			continue
 		}
-		ref := itemRef{ID: segs[len(segs)-1]}
-		switch segs[len(segs)-2] {
-		case "knowledge":
-			ref.Kind = "knowledge"
-		case "plugins", "runs":
-			ref.Kind = "pipeline"
-		default:
+		ref := itemRef{Kind: attentionPages[segs[len(segs)-2]], ID: segs[len(segs)-1]}
+		if ref.Kind == "" {
 			continue
 		}
 		for _, st := range attentionStates {

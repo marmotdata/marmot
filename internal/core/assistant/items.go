@@ -109,6 +109,9 @@ func showItems(ctx context.Context, tr *transport, refs []itemRef) (shown []Item
 	return shown, dropped
 }
 
+// itemResolvers read one thing of a kind that a build adds to itemKinds, as the person, from its id already escaped for a path. False means it is not there or not theirs to see.
+var itemResolvers = map[string]func(ctx context.Context, tr *transport, id string) (Item, bool){}
+
 func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 	id := url.PathEscape(ref.ID)
 	switch ref.Kind {
@@ -178,6 +181,9 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 			return Item{}, false
 		}
 		return Item{Name: t.Name, Href: "/settings/teams/" + url.PathEscape(t.ID)}, true
+	}
+	if resolve, ok := itemResolvers[ref.Kind]; ok {
+		return resolve(ctx, tr, id)
 	}
 	return Item{}, false
 }
