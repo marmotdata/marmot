@@ -171,12 +171,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		t.Actions = nil
 	}
 	g := &governed{svc: s, runAs: t.RunAs, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID}
-	contexts := make([]*agent.AlertContext, 0, len(alerts))
+	// What the run may act on is held to every alert that started it, and what it is told to those its principal may see.
 	for _, a := range alerts {
 		if a.Target != nil {
 			g.alertTargets = append(g.alertTargets, a.Target)
 		}
-		contexts = append(contexts, a.context())
+	}
+	var contexts []*agent.AlertContext
+	if visible != nil {
+		for _, a := range visible.Alerts {
+			contexts = append(contexts, a.context())
+		}
 	}
 	g.webhook = fromWebhook(r.TriggerDetail)
 	cfg := agent.Config{

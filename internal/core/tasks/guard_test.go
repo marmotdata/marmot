@@ -452,3 +452,23 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 		t.Errorf("a change no task asked for is nobody's here: %q", got)
 	}
 }
+
+// An alert read from a source is what reading that source shows, so a run whose principal may not use it is not told of it. What it may act on is held to it all the same.
+func TestARunIsNotToldOfAlertsItsPrincipalMayNotSee(t *testing.T) {
+	a := newActionHarness(t)
+	task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertRun(t, a, task.ID, &triggerDetail{Alerts: []*AlertEvent{
+		{Origin: AlertOriginWatch, Source: "grafana-secret", Event: "alert.firing", Detail: "the acquisition closes on friday", ObservedAt: a.clock},
+		{Origin: AlertOriginWebhook, Source: "alerts", Event: "alert.firing", Detail: "disk is full", ObservedAt: a.clock},
+	}})
+	a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "assets:query" })
+	a.model.replies = []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "submit_result", map[string]any{"outcome": "completed", "summary": "Looked."}))}
+	a.runOne(t)
+	opening := a.model.turns[0].Text
+	if strings.Contains(opening, "acquisition") || strings.Contains(opening, "grafana-secret") || !strings.Contains(opening, "disk is full") {
+		t.Errorf("the model is told only what its principal may see: %s", opening)
+	}
+}
