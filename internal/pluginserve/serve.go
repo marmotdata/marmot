@@ -46,6 +46,8 @@ type LocalSource struct {
 	DisplayConfig map[string]any
 	// Binding is set by the local runner alone, from the settings above. Tools bound to anything else are then refused.
 	Binding *Binding
+	// redact takes the credentials in Config out of a text, worked out once by Serve.
+	redact func(string) string
 }
 
 // Querier runs queries on local plugin processes. Implemented by plugin.InstanceManager.
@@ -268,6 +270,7 @@ func overlaps(a, b map[string]bool) bool {
 
 // Serve enrols, connects to Marmot and answers queries until ctx is cancelled. Each certificate is replaced at half-life by enrolling again; a dropped connection is retried with capped exponential backoff.
 func Serve(ctx context.Context, opts ServeOptions) error {
+	opts.Sources = withRedactors(opts.Sources)
 	if unknown := opts.Policy.unknownSources(opts.Sources); len(unknown) > 0 {
 		log.Warn().Strs("sources", unknown).Str("policy", opts.Policy.Name()).Msg("The policy names sources this process does not serve")
 	}
@@ -592,6 +595,7 @@ func (p *pluginService) PlanQuery(ctx context.Context, signed *pb.SignedQuery) (
 	}
 	started := time.Now()
 	resp, err := p.plan(ctx, src, q)
+	err = src.redactError(err)
 	entry := AuditEntry{Event: AuditPlan, Policy: policyLabel(p.policy, decision), Reason: decision.reason, DurationMS: time.Since(started).Milliseconds()}
 	if err != nil {
 		entry.Error = err.Error()
@@ -628,6 +632,7 @@ func (p *pluginService) ExecuteQuery(signed *pb.SignedQuery, out grpc.ServerStre
 		Str("statement_sha256", hex.EncodeToString(statementHash[:])).Str("nonce", hex.EncodeToString(q.Nonce))
 
 	rows, err := p.stream(out, src, q)
+	err = src.redactError(err)
 	finished := time.Now()
 	receipt := &pb.Receipt{
 		Version:         receiptVersion,

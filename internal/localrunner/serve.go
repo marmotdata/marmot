@@ -95,8 +95,9 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 	loaded := map[string]error{}
 	for _, p := range f.Pipelines {
 		problem := func(err error) {
-			log.Warn().Err(err).Str("pipeline", p.Name).Msg("A pipeline's tools are not available")
-			reports.send(report{Event: reportProblem, Pipeline: p.Name, Message: err.Error()})
+			msg := pluginserve.Redactor(pluginserve.LocalSource{PluginID: p.PluginID, Config: p.Config})(err.Error())
+			log.Warn().Str("error", msg).Str("pipeline", p.Name).Msg("A pipeline's tools are not available")
+			reports.send(report{Event: reportProblem, Pipeline: p.Name, Message: msg})
 		}
 		if _, tried := loaded[p.PluginID]; !tried {
 			loaded[p.PluginID] = plugin.LoadPinnedBinary(p.PluginID, plugin.Binary{Path: p.PluginPath, SHA256: p.PluginSHA256})

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 const (
@@ -59,6 +60,15 @@ type pipeline struct {
 	Config       map[string]any                   `json:"config"`
 	Tools        []string                         `json:"tools"`
 	Triggers     map[string]pipelinetools.Trigger `json:"triggers"`
+}
+
+// redactor takes the pipelines' credentials out of a text.
+func (f *frame) redactor() func(string) string {
+	sources := make([]pluginserve.LocalSource, 0, len(f.Pipelines))
+	for _, p := range f.Pipelines {
+		sources = append(sources, pluginserve.LocalSource{PluginID: p.PluginID, Config: p.Config})
+	}
+	return pluginserve.Redactor(sources...)
 }
 
 func writeFrame(w io.Writer, f *frame) error {

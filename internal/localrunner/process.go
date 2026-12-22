@@ -107,7 +107,7 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 		var readers sync.WaitGroup
 		readers.Add(2)
 		go func() { defer readers.Done(); readReports(outR, onReport) }()
-		go func() { defer readers.Done(); relayLogs(errR) }()
+		go func() { defer readers.Done(); relayLogs(errR, f.redactor()) }()
 		go func() {
 			if err := writeFrame(inW, f); err != nil {
 				log.Error().Err(err).Msg("Could not tell the local runner what to serve")
@@ -204,12 +204,12 @@ func readReports(r io.Reader, onReport func(report)) {
 	})
 }
 
-// relayLogs writes the child's log lines to the server's own log, keeping their level and fields.
-func relayLogs(r io.Reader) {
+// relayLogs writes the child's log lines to the server's own log, keeping their level and fields. Its plugins write there too, so credentials are taken out.
+func relayLogs(r io.Reader, redact func(string) string) {
 	eachLine(r, func(line []byte) {
 		var fields map[string]any
 		if err := json.Unmarshal(line, &fields); err != nil || fields == nil {
-			log.Info().Str("component", "local-runner").Msg(string(line))
+			log.Info().Str("component", "local-runner").Msg(redact(string(line)))
 			return
 		}
 		name, _ := fields[zerolog.LevelFieldName].(string)
@@ -221,6 +221,16 @@ func relayLogs(r io.Reader) {
 		for _, own := range []string{zerolog.LevelFieldName, zerolog.MessageFieldName, zerolog.TimestampFieldName, "component"} {
 			delete(fields, own)
 		}
-		log.WithLevel(level).Str("component", "local-runner").Fields(fields).Msg(message)
+		for k, v := range fields {
+			switch v := v.(type) {
+			case string:
+				fields[k] = redact(v)
+			case []any, map[string]any:
+				if data, err := json.Marshal(v); err == nil {
+					fields[k] = redact(string(data))
+				}
+			}
+		}
+		log.WithLevel(level).Str("component", "local-runner").Fields(fields).Msg(redact(message))
 	})
 }

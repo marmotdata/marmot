@@ -439,6 +439,8 @@ func TestALongLineDoesNotSilenceTheOnesAfterIt(t *testing.T) {
 	before := log.Logger
 	log.Logger = zerolog.New(logs)
 	t.Cleanup(func() { log.Logger = before })
-	relayLogs(strings.NewReader(long + "\n" + `{"level":"error","message":"still heard"}` + "\n"))
-	assert.Contains(t, logs.String(), "still heard")
+	redact := func(s string) string { return strings.ReplaceAll(s, "hunter2", "[redacted]") }
+	relayLogs(strings.NewReader(long+"\n"+`{"level":"error","message":"still heard hunter2","error":"hunter2","nested":{"a":["hunter2"]}}`+"\npanic: hunter2\n"), redact)
+	assert.Contains(t, logs.String(), "still heard [redacted]")
+	assert.NotContains(t, logs.String(), "hunter2")
 }

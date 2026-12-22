@@ -302,3 +302,29 @@ func TestRulesForEveryNameSurviveRenames(t *testing.T) {
 	}, 40*time.Second, 20*time.Millisecond)
 	require.ErrorContains(t, runner.MayRunTool(r.ctx, "name 24", "set_count"), "too many")
 }
+
+func TestAPluginsCredentialsAreKeptOutOfEveryRecord(t *testing.T) {
+	logs := captureLogs(t)
+	r := newRig(t)
+	s := r.saying("p", map[string]any{"error": "dial amqp://svc:{password}@rabbit:5672: connection refused"})
+	runner := r.server("one", time.Millisecond)
+	r.turnOn(runner, s)
+	r.servingNow(runner, "p")
+	svc, _, who := r.actions(runner)
+	p := r.ask(svc, "p", "set_count", map[string]any{"count": 3})
+	p, err := svc.Approve(r.ctx, who, p.ID, p.Version, "")
+	require.NoError(t, err)
+	assert.True(t, p.OutcomeUnknown)
+	assert.Contains(t, p.Error, "dial amqp://svc:[redacted]@rabbit:5672")
+	var row, events string
+	require.NoError(t, r.db.QueryRow(r.ctx, `SELECT to_jsonb(p)::text FROM task_action_proposals p WHERE id = $1`, p.ID).Scan(&row))
+	require.NoError(t, r.db.QueryRow(r.ctx, `SELECT string_agg(body, ' ') FROM task_action_events`).Scan(&events))
+	audit, err := os.ReadFile(filepath.Join(runner.auditDir(), runner.auditFile))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "Served tool") }, 5*time.Second, 20*time.Millisecond)
+	for what, text := range map[string]string{"the change": row, "the action log": events, "the audit file": string(audit), "the server's log": logs.String()} {
+		assert.Contains(t, text, "[redacted]", what)
+		assert.NotContains(t, text, secretSetting, what)
+	}
+	assert.NotContains(t, string(p.ExecuteReceipt), secretSetting)
+}

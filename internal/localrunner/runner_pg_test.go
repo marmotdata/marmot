@@ -485,11 +485,7 @@ func TestSecretsStayInThePipe(t *testing.T) {
 	const serverSecret = "server-encryption-key-value"
 	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY", serverSecret)
 	t.Setenv("MARMOT_DATABASE_PASSWORD", serverSecret)
-	logs := &lockedBuffer{}
-	before := log.Logger
-	log.Logger = zerolog.New(io.MultiWriter(logs, os.Stderr)).Level(zerolog.DebugLevel)
-	t.Cleanup(func() { log.Logger = before })
-
+	logs := captureLogs(t)
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -535,6 +531,15 @@ func TestSecretsStayInThePipe(t *testing.T) {
 	var n int
 	require.NoError(t, r.db.QueryRow(r.ctx, `SELECT count(*) FROM service_account_api_keys`).Scan(&n))
 	assert.Zero(t, n, "the credential goes with the runner")
+}
+
+// captureLogs keeps what this process logs, its runner's own lines included. Call it before newRig, so the logger is put back only once everything that writes to it has stopped.
+func captureLogs(t *testing.T) *lockedBuffer {
+	logs := &lockedBuffer{}
+	before := log.Logger
+	log.Logger = zerolog.New(io.MultiWriter(logs, os.Stderr)).Level(zerolog.DebugLevel)
+	t.Cleanup(func() { log.Logger = before })
+	return logs
 }
 
 type lockedBuffer struct {

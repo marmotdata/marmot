@@ -99,6 +99,10 @@ func (r *toolRefusal) Error() string { return r.reason }
 
 // refuse audits a refusal and returns the PermissionDenied that tells Marmot.
 func (p *pluginService) refuse(op pb.Operation, q *pb.Query, digest string, r *toolRefusal) error {
+	if q != nil {
+		// The reason can be the plugin's, when it could not be started or asked.
+		r = &toolRefusal{reason: p.sources[q.Source].clean(r.reason), policy: r.policy}
+	}
 	entry := AuditEntry{Event: AuditRefused, Operation: operationName(op), Reason: r.reason, ManifestDigest: digest}
 	if r.policy {
 		entry.Policy = "refused"
@@ -191,7 +195,7 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		}
 		return nil, p.refuse(op, q, digest, refusal)
 	}
-	return p.answerTool(op, q, digest, output, err, started, read, approval)
+	return p.answerTool(op, q, src, digest, output, err, started, read, approval)
 }
 
 func isReadTool(specs []pluginsdk.ToolSpec, tool string) bool {
@@ -250,7 +254,7 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 	}
 	for _, former := range needs[1:] {
 		if _, err := approvals.verifyApproval(q.Approval, subject, former, p.approvalKeys, now); err != nil {
-			return nil, &toolRefusal{reason: "approval refused by the rules for the pipeline's earlier name: " + err.Error(), policy: true}
+			return nil, &toolRefusal{reason: "approval refused by the rules for an earlier name of the pipeline: " + err.Error(), policy: true}
 		}
 	}
 	for _, a := range verified.approvers {
@@ -304,8 +308,11 @@ func withApproval(e AuditEntry, approval *verifiedApproval) AuditEntry {
 	return e
 }
 
-// answerTool signs the receipt for a tool that reached the plugin, whether it succeeded or not, audits the outcome and builds the response. The plugin's failure travels in the receipt and the response's code rather than as a gRPC error, so Marmot gets the signed account of a failed execute too.
-func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, digest string, output any, callErr error, started time.Time, read bool, approval *verifiedApproval) (*pb.ToolResponse, error) {
+// maxReceiptError bounds a plugin's failure in its receipt.
+const maxReceiptError = 4 << 10
+
+// answerTool redacts what the plugin said, signs the receipt for a tool that reached the plugin, whether it succeeded or not, audits the outcome and builds the response. The plugin's failure travels in the receipt and the response's code rather than as a gRPC error, so Marmot gets the signed account of a failed execute too.
+func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, src LocalSource, digest string, output any, callErr error, started time.Time, read bool, approval *verifiedApproval) (*pb.ToolResponse, error) {
 	var outputJSON []byte
 	var target, summary string
 	if callErr == nil {
@@ -313,14 +320,15 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, digest string, 
 		case *pluginsdk.ToolPlan:
 			if o == nil {
 				callErr = errors.New("the plugin returned no plan")
-			} else {
-				target, summary = o.Target, o.Summary
+			} else if o, callErr = src.redactPlan(o); callErr == nil {
+				output, target, summary = o, o.Target, o.Summary
 			}
 		case *pluginsdk.ToolResult:
 			if o == nil {
 				callErr = errors.New("the plugin returned no result")
 			} else {
-				target, summary = o.Target, o.Summary
+				o = src.redactResult(o)
+				output, target, summary = o, o.Target, o.Summary
 			}
 		}
 	}
@@ -336,6 +344,8 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, digest string, 
 			outputJSON = data
 		}
 	}
+
+	callErr = src.redactError(callErr)
 
 	finished := time.Now()
 	outputHash := sha256.Sum256(outputJSON)
@@ -364,7 +374,7 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, digest string, 
 	resp := &pb.ToolResponse{OutputJson: outputJSON}
 	if callErr != nil {
 		st := status.Convert(callErr)
-		receipt.Error = st.Message()
+		receipt.Error = cutText(st.Message(), maxReceiptError)
 		resp.Code = uint32(st.Code())
 		if resp.Code == uint32(codes.OK) {
 			resp.Code = uint32(codes.Unknown)

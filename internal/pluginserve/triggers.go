@@ -156,7 +156,8 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 }
 
 // once runs the watch until its stream ends. The gate checks the trigger and the policy's parameters against the manifest of the very process that will watch, and every event is checked against that same trigger spec.
-func (w *triggerWatch) once(ctx context.Context) error {
+func (w *triggerWatch) once(ctx context.Context) (err error) {
+	defer func() { err = w.source.redactError(err) }()
 	if w.watcher == nil {
 		return status.Error(codes.InvalidArgument, "nothing in this process can run triggers")
 	}
@@ -188,7 +189,12 @@ func (w *triggerWatch) once(ctx context.Context) error {
 			}
 			return err
 		}
-		w.dispatcher.offer(w.source.Name, spec, digest, w.policy.Cooldown, *ev)
+		redacted, err := w.source.redactEvent(*ev)
+		if err != nil {
+			w.dispatcher.dropped(w.source.Name, err.Error())
+			continue
+		}
+		w.dispatcher.offer(w.source.Name, spec, digest, w.policy.Cooldown, redacted)
 	}
 }
 
@@ -196,7 +202,7 @@ func (w *triggerWatch) refused(err error) {
 	if w.audit == nil || status.Code(err) != codes.InvalidArgument {
 		return
 	}
-	if aerr := w.audit.Append(auditEntryFor(AuditEntry{Event: AuditRefused, Operation: "watch_trigger", Policy: "allowed", Source: w.source.Name, Trigger: w.name, Reason: status.Convert(err).Message()}, nil)); aerr != nil {
+	if aerr := w.audit.Append(auditEntryFor(AuditEntry{Event: AuditRefused, Operation: "watch_trigger", Policy: "allowed", Source: w.source.Name, Trigger: w.name, Reason: w.source.clean(status.Convert(err).Message())}, nil)); aerr != nil {
 		log.Error().Err(aerr).Msg("Failed to write the audit log")
 	}
 }
