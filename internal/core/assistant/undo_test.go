@@ -3,7 +3,10 @@ package assistant
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
 // What a change left is compared with what is there now, by the fields the undo would write and nothing else.
@@ -130,5 +133,93 @@ func TestAChangeThatAddedNothingHasNoUndo(t *testing.T) {
 	}
 	if _, err := h.svc.Undo(t.Context(), h.alice, a.ID); !errors.Is(err, ErrUndoClosed) {
 		t.Fatalf("undo = %v", err)
+	}
+}
+
+// A description is taken back even when it was the asset's first, and the empty fields a model sends beside it neither show on the card nor cost the undo.
+func TestAFirstDescriptionCanBeTakenBack(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"},
+			"body": map[string]any{"user_description": "Every order.", "environments": map[string]any{}, "tags": []string{}}})),
+		answer("Done."),
+	)
+	is := func(described string) {
+		h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","description":"From the source."` + described + `}`}
+	}
+	is("")
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Describe orders as every order", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	a := pendingAction(t, e)
+	if want := []FieldChange{{Field: "Description", Before: "From the source.", After: "Every order."}}; !slices.Equal(a.Display.Changes, want) {
+		t.Errorf("changes = %+v, want %+v", a.Display.Changes, want)
+	}
+	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, &events{}); err != nil {
+		t.Fatal(err)
+	}
+	is(`,"user_description":"Every order."`)
+	if _, err := h.svc.Undo(t.Context(), h.alice, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	w := h.api.writes()
+	if len(w) != 2 || w[1].body != `{"user_description":""}` {
+		t.Errorf("writes = %+v", w)
+	}
+}
+
+// A description written where the asset's source would write over it, or under one people wrote, is asked for again in the field people write.
+func TestADescriptionIsWrittenWhereItLasts(t *testing.T) {
+	for name, c := range map[string]struct {
+		record string
+		asks   int
+	}{
+		"from a source":         {`,"sources":[{"name":"PostgreSQL"}]`, 2},
+		"described by a person": {`,"user_description":"By Bob."`, 2},
+		"added by hand":         {``, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			update := func(field string) *llm.Reply {
+				return calls(call("c-"+field, toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{field: "Every order."}}))
+			}
+			h := newHarness(t, PlanLimits{}, update("description"), update("user_description"))
+			h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","description":"Orders."` + c.record + `}`}
+			e := &events{}
+			if err := h.svc.Send(t.Context(), h.alice, "", "Describe orders as every order", nil, e); err != nil {
+				t.Fatal(err)
+			}
+			if len(h.model.Turns) != c.asks {
+				t.Fatalf("the model was asked %d times, want %d", len(h.model.Turns), c.asks)
+			}
+			want := `{"user_description":"Every order."}`
+			if c.asks == 1 {
+				want = `{"description":"Every order."}`
+			}
+			if a := pendingAction(t, e); string(a.Body) != want {
+				t.Errorf("the card asks for %s, want %s", a.Body, want)
+			}
+		})
+	}
+}
+
+// The panel offers Undo from the card the approval sends, before any reload.
+func TestAnApprovedChangeSaysWhenItWasDecided(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "putUsersPreferences", "body": map[string]any{"preferences": map[string]any{"theme": "dark"}}})),
+		answer("Dark mode is on."),
+	)
+	h.api.get = map[string]string{"/api/v1/users/me": `{"id":"u1","preferences":{"theme":"light"}}`}
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Dark mode please", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	a := pendingAction(t, e)
+	e = &events{}
+	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, e); err != nil {
+		t.Fatal(err)
+	}
+	sent, ok := e.last("action").(*Action)
+	if !ok || sent.Undo == nil || sent.DecidedAt == nil || !sent.DecidedAt.Equal(h.clock) {
+		t.Errorf("the card = %+v", sent)
 	}
 }

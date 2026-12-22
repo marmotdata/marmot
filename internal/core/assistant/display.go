@@ -758,6 +758,10 @@ func diffFields(body, before, owners map[string]any) []FieldChange {
 	known := before != nil
 	for _, key := range keys {
 		v := body[key]
+		if known && emptyValue(v) && emptyValue(before[key]) {
+			// A model fills in fields it has nothing for: writing nothing over nothing is no change to show
+			continue
+		}
 		if key == "metadata" {
 			if m, ok := v.(map[string]any); ok {
 				prev, _ := before["metadata"].(map[string]any)
@@ -881,16 +885,57 @@ func undoStrings(op string, params map[string]string, body, before map[string]an
 	}
 	back := map[string]any{}
 	for k, v := range body {
+		if emptyValue(v) && emptyValue(before[k]) {
+			continue
+		}
 		if _, ok := v.(string); !ok {
 			return nil
 		}
-		prev, ok := before[k].(string)
-		if !ok || prev == "" {
+		prev, _ := before[k].(string)
+		// An empty description people write is the same as none, so a first one can be taken back; other fields may refuse to be emptied
+		if prev == "" && (k != "user_description" || !emptyValue(before[k])) {
 			return nil
 		}
 		back[k] = prev
 	}
+	if len(back) == 0 {
+		return nil
+	}
 	return &apiCall{Operation: op, PathParams: params, Body: mustJSON(back)}
+}
+
+// lostDescription is what is wrong with an update that writes an asset's description where it would not last or show: a source writes that field again on its next run, and what people wrote in user_description is shown over it.
+func lostDescription(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) string {
+	if p.op.Name != "putAssetsID" {
+		return ""
+	}
+	var body struct {
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(p.body, &body) != nil || body.Description == "" {
+		return ""
+	}
+	d := &describer{ctx: ctx, tr: tr}
+	before := d.record("/api/v1/assets/" + url.PathEscape(params["id"]))
+	if emptyValue(before["sources"]) && emptyValue(before["user_description"]) {
+		return ""
+	}
+	return "The person was not asked and nothing changed: description is what the asset's source says about it, which the source writes again on its next run. Make the call again with the text in user_description instead."
+}
+
+// emptyValue reports whether a JSON value holds nothing: null, or an empty text, list or object.
+func emptyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
 }
 
 // --- Small words

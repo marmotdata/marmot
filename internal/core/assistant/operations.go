@@ -117,7 +117,7 @@ var allowList = []AllowedOperation{
 	{Name: "getOwnersSearch", Method: "GET", Path: "/api/v1/owners/search", Effect: EffectRead, Group: GroupEditing,
 		UseWhen: "a user's or team's id, to set them as an owner", Keywords: "owner owners user team person find id", Step: "Looked up people and teams"},
 	{Name: "putAssetsID", Method: "PUT", Path: "/api/v1/assets/{id}", Effect: EffectChange, Group: GroupEditing,
-		UseWhen: "change an asset's description, owners or other fields", Keywords: "update edit describe description owner owners asset set"},
+		UseWhen: "change an asset's description, owners or other fields; a description goes in user_description, since description is what its source says and the next run of the source puts it back", Keywords: "update edit describe description owner owners asset set"},
 	{Name: "postAssetsTagsID", Method: "POST", Path: "/api/v1/assets/tags/{id}", Effect: EffectChange, Group: GroupEditing,
 		UseWhen: "add a tag to an asset, such as pii", Keywords: "tag tags add label mark pii"},
 	{Name: "deleteAssetsTagsID", Method: "DELETE", Path: "/api/v1/assets/tags/{id}", Effect: EffectRemove, Group: GroupEditing,

@@ -768,7 +768,7 @@
     "description": "Update an existing asset's information",
     "effect": "change",
     "group": "Editing assets, docs, glossary and products",
-    "use_when": "change an asset's description, owners or other fields",
+    "use_when": "change an asset's description, owners or other fields; a description goes in user_description, since description is what its source says and the next run of the source puts it back",
     "keywords": "update edit describe description owner owners asset set",
     "params": [
       {

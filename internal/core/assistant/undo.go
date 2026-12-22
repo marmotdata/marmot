@@ -59,6 +59,9 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 // sameFields reports whether now holds every field of written. Space around text does not count, since the API trims some of it.
 func sameFields(written, now map[string]any) bool {
 	for k, v := range written {
+		if emptyValue(v) && emptyValue(now[k]) {
+			continue
+		}
 		text, isText := v.(string)
 		current, _ := now[k].(string)
 		if isText && strings.TrimSpace(text) != strings.TrimSpace(current) {

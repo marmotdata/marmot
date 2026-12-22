@@ -402,6 +402,8 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 		}
 		return ErrActionClosed
 	}
+	// The panel offers Undo from when the change was decided, so the card it is sent carries that too
+	a.DecidedAt = &now
 
 	var content string
 	isErr := false
@@ -1356,6 +1358,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			if tr.missing(ctx, p, in.PathParams) {
 				return fail("There is nothing with that id, so the person was not asked and nothing changed. Find it with search and fetch, use the id fetch gives, and make the call again.")
+			}
+			if problem := lostDescription(ctx, tr, p, in.PathParams); problem != "" {
+				return fail(problem)
 			}
 			// The card's words come from the request and what the person may read now, never from the model
 			display, undo := describeChange(ctx, tr, p, in.PathParams)
