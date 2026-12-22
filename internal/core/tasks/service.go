@@ -845,7 +845,7 @@ func (s *Service) Pause(ctx context.Context, actor Actor, id string) (*Task, err
 	if _, err := s.toChange(ctx, actor, id); err != nil {
 		return nil, err
 	}
-	if err := s.store.setEnabled(ctx, id, false, "", nil, false); err != nil {
+	if err := s.store.setEnabled(ctx, id, false, "", nil, false, nil); err != nil {
 		return nil, err
 	}
 	s.events.invalidate()
@@ -923,7 +923,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 			next, setNext = &at, true
 		}
 	}
-	if err := s.store.setEnabled(ctx, id, true, "", next, setNext); err != nil {
+	if err := s.store.setEnabled(ctx, id, true, "", next, setNext, nil); err != nil {
 		return nil, err
 	}
 	s.events.invalidate()

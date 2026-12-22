@@ -379,7 +379,7 @@ func TestAReportThatCannotBeReadIsNoRefusal(t *testing.T) {
 	if run := a.runOne(t); run.Status != StatusFailed || run.ErrorCode != CodeInternal || strings.Contains(run.Error, "db.internal") || len(a.model.turns) != 0 {
 		t.Errorf("%s %s %q", run.Status, run.ErrorCode, run.Error)
 	}
-	gov := &governed{svc: a.svc, runAs: task.RunAs, taskID: task.ID}
+	gov := &governed{svc: a.svc, runAs: task.RunAs, owner: task.Owner, taskID: task.ID}
 	check := func(when string) {
 		t.Helper()
 		_, _, _, _, err := gov.actionContext(ctx, servedSource, scaleBinding().Action, true)

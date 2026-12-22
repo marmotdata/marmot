@@ -13,6 +13,8 @@ Marmot looks up the person's access again each time the agent reads or does some
 
 An agent can also run as a service account, so it doesn't depend on one person. Administrators can choose any account, and other people the ones they created. You choose it [through the API](api-reference.md), with `run_as_service_account_id`.
 
+Marmot checks each time that the agent's owner may still choose that account. When they can't, because they are no longer an administrator or their own account was removed or switched off, the agent is paused and they can't read what it found.
+
 | To let an agent | The person it runs as needs |
 | --- | --- |
 | Read the catalog and knowledge | `assets:view` |
@@ -70,6 +72,7 @@ An agent's page says why it's paused. It stays paused until someone resumes it.
 | `It uses tools or events that are switched off.` | Someone who manages the pipeline switches them on. Then resume the agent. Saving an agent never switches anything on. |
 | `Its model was removed.` | Choose another model, then resume. Marmot never picks one for you, because it could send your data somewhere you chose to avoid. |
 | `This agent runs as <name>, who can no longer act.` | Save the agent to make it run as you, then resume. |
+| `<name> owns this agent and may no longer run agents as the service account <account>.` | Save the agent to make it run as you, then resume. To keep the account, someone who may still choose it saves the agent instead, which makes it theirs. |
 | No reason | Its owner or an administrator paused it. |
 
 Marmot can also pause only an agent's tools. That happens when the same problem comes back twice within a day, each time soon after the agent's change to fix it succeeded. The agent still runs and reports, but can't use its tools. If it starts on events, it doesn't start until someone looks at the problem and selects **Resume its tools** on the agent's page. To stop an agent's tools yourself, select **Pause its tools** there.

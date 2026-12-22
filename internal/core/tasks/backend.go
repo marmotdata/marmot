@@ -24,6 +24,10 @@ type governed struct {
 	// runID marks every query the run makes with its origin, task_run:<id>, so the query log, and a serving plugin's audit for a served source, can be traced back to the run.
 	runID  string
 	taskID string
+	// owner is who the task belonged to when the run started, whose right to a service account the run rests on.
+	owner *TaskOwner
+	// stop ends the run with why.
+	stop context.CancelCauseFunc
 	// alertTargets are the objects the cluster problems and alerts that started the run are about. A proposal must act on one of them unless its binding allows any target.
 	alertTargets []*agent.AlertTarget
 	// webhook is set when anything that started the run came to a webhook, held and coalesced events included.
@@ -36,9 +40,15 @@ type governed struct {
 }
 
 func (g *governed) identity(ctx context.Context) (Identity, context.Context, error) {
-	id, err := g.svc.access.Resolve(ctx, g.runAs)
+	id, err := g.svc.actsAs(ctx, g.owner, g.runAs)
 	if err != nil {
 		if errors.Is(err, ErrRunAsUnavailable) {
+			if g.stop != nil {
+				// It would only be refused again, so the run ends here and the task waits for someone to look at it
+				msg := cannotAct(g.runAs, err)
+				g.svc.pauseBroken(context.WithoutCancel(ctx), &Task{ID: g.taskID, RunAs: g.runAs, Owner: g.owner}, msg)
+				g.stop(&errAccessLost{msg})
+			}
 			return nil, ctx, &agent.ToolError{Denied: true, Message: "The principal this task runs as can no longer act."}
 		}
 		return nil, ctx, err

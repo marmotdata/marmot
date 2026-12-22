@@ -120,8 +120,8 @@ func ownerType(p auth.Principal) string {
 	return ""
 }
 
-// MayRead implements Access. Results are for the task's owner, the person it runs as, admins and holders of tasks:read. A service account reads what its own tasks found, and not what others found with its access.
-func (a *FlatAccess) MayRead(_ context.Context, viewer auth.Principal, t *Task) bool {
+// MayRead implements Access. Results are for the task's owner, the person it runs as, admins and holders of tasks:read. A service account reads what its own tasks found, and not what others found with its access. The owner of a task that runs as a service account reads what it found only while they may have it run so.
+func (a *FlatAccess) MayRead(ctx context.Context, viewer auth.Principal, t *Task) bool {
 	if viewer == nil || t == nil {
 		return false
 	}
@@ -129,7 +129,11 @@ func (a *FlatAccess) MayRead(_ context.Context, viewer auth.Principal, t *Task) 
 		return true
 	}
 	if t.Owner.is(ownerType(viewer), viewer.ID()) {
-		return true
+		if t.RunAs.Type != RunAsServiceAccount || t.Owner.is(RunAsServiceAccount, t.RunAs.ID) {
+			return true
+		}
+		sa, err := a.accounts.Get(ctx, t.RunAs.ID)
+		return err == nil && a.MayRunAs(ctx, viewer, sa) == nil
 	}
 	return viewer.Type() == auth.PrincipalTypeUser && viewer.ID() != "" && t.RunAs.Type == RunAsUser && viewer.ID() == t.RunAs.ID
 }

@@ -357,8 +357,10 @@ func (s *Service) deliverWatched(ctx context.Context, source string, listeners [
 		if !listens(t.Trigger.On, source) {
 			continue
 		}
-		id, err := s.access.Resolve(ctx, t.RunAs)
+		id, err := s.actsAs(ctx, t.Owner, t.RunAs)
 		if errors.Is(err, ErrRunAsUnavailable) {
+			// No run would start to find this out
+			s.pauseBroken(ctx, t, cannotAct(t.RunAs, err))
 			continue
 		}
 		if err != nil {

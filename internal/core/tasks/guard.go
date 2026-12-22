@@ -60,7 +60,11 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 	if err := withinBinding(b, p.Params); err != nil {
 		return guardRefusal("%v", err)
 	}
-	id, err := g.svc.access.Resolve(ctx, t.RunAs)
+	id, err := g.svc.actsAs(ctx, t.Owner, t.RunAs)
+	var lost *ownerLostAccount
+	if errors.As(err, &lost) {
+		return guardRefusal("the agent's owner may no longer run agents as the service account %s", t.RunAs.Name)
+	}
 	if errors.Is(err, ErrRunAsUnavailable) {
 		return guardRefusal("who the agent runs as can no longer act")
 	}

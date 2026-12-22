@@ -142,7 +142,7 @@ func TestATasksAssetShowsNeitherItsInstructionsNorWhatItFound(t *testing.T) {
 	if run := h.runOne(t); run.Result == nil || !strings.Contains(run.Result.Summary, "canary-result") {
 		t.Fatalf("the run found nothing to leak: %+v", run)
 	}
-	h.svc.pauseBroken(ctx, task.ID, "canary-reason")
+	h.svc.pauseBroken(ctx, task, "canary-reason")
 	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "renamed"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,13 @@ func TestAnOutsideSearchIndexHearsOfEveryChange(t *testing.T) {
 		{"rename", "changed", func() error { _, err := h.svc.Rename(ctx, h.alice, id, "renamed"); return err }},
 		{"pause", "changed", func() error { _, err := h.svc.Pause(ctx, h.alice, id); return err }},
 		{"resume", "changed", func() error { _, err := h.svc.Resume(ctx, h.alice, id); return err }},
-		{"paused by a run", "changed", func() error { h.svc.pauseBroken(ctx, id, msgModelRemoved); return nil }},
+		{"paused by a run", "changed", func() error {
+			task, err := h.svc.store.getTask(ctx, id)
+			if err == nil {
+				h.svc.pauseBroken(ctx, task, msgModelRemoved)
+			}
+			return err
+		}},
 		{"delete", "deleted", func() error { return h.svc.Delete(ctx, h.alice, id) }},
 	} {
 		index.told = nil

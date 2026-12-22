@@ -424,7 +424,7 @@ func (a *actionHarness) gov(t *testing.T, task *Task, alert *agent.AlertTarget) 
 		t.Fatal(err)
 	}
 	a.finishRuns(t, task.ID)
-	g := &governed{svc: a.svc, runAs: task.RunAs, sources: task.Sources, taskName: task.Name, taskID: task.ID, runID: runID}
+	g := &governed{svc: a.svc, runAs: task.RunAs, owner: task.Owner, sources: task.Sources, taskName: task.Name, taskID: task.ID, runID: runID}
 	if alert != nil {
 		g.alertTargets = []*agent.AlertTarget{alert}
 	}

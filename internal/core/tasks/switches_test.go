@@ -134,7 +134,7 @@ func TestNoRunIsGivenAnActionWithoutTheActionsService(t *testing.T) {
 	if got := svc.actionTools(t.Context(), task, ""); got != nil {
 		t.Errorf("a run was offered %+v", got)
 	}
-	g := &governed{svc: svc, runAs: task.RunAs, taskID: task.ID}
+	g := &governed{svc: svc, runAs: task.RunAs, owner: task.Owner, taskID: task.ID}
 	if _, err := g.ProposeAction(t.Context(), scaleCall("api", 4)); denial(err) != "Actions are not available to this task." {
 		t.Errorf("proposing anyway: %v", err)
 	}

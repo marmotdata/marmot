@@ -112,11 +112,11 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		return
 	}
 
-	id, err := s.access.Resolve(bg, t.RunAs)
+	id, err := s.actsAs(bg, t.Owner, t.RunAs)
 	if err != nil {
 		if errors.Is(err, ErrRunAsUnavailable) {
 			msg := cannotAct(t.RunAs, err)
-			s.pauseBroken(bg, t.ID, msg)
+			s.pauseBroken(bg, t, msg)
 			end(finish{status: StatusFailed, code: CodeRunAsUnavailable, msg: msg})
 			return
 		}
@@ -135,7 +135,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	switch {
 	case errors.Is(err, ErrModelRemoved):
 		// Never another model instead: it could send the task's data somewhere its owner chose to avoid
-		s.pauseBroken(bg, t.ID, msgModelRemoved)
+		s.pauseBroken(bg, t, msgModelRemoved)
 		end(finish{status: StatusFailed, code: CodeModelUnavailable, msg: msgModelRemoved})
 		return
 	case errors.Is(err, ErrNoDefaultModel):
@@ -176,7 +176,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 	alerts := alertsOf(r.TriggerDetail)
 	var tools *agent.ActionsConfig
-	g := &governed{svc: s, runAs: t.RunAs, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail)}
+	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail)}
 	err = s.withBindings(bg, []*Task{t})
 	if err == nil {
 		tools, err = s.offeredTools(bg, t, g.mustWait())
@@ -228,6 +228,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	}
 
 	f := finish{usage: &outcome.Usage, connection: &model.Connection}
+	var lost *errAccessLost
 	switch {
 	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted:
 		// An explanation of why there is no answer is not a success; the explanation is kept as the result.
@@ -241,6 +242,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	case errors.Is(cause, errRunLost):
 		logger.Warn().Msg("A run was taken from this replica; leaving it as it is")
 		return
+	case errors.As(cause, &lost):
+		f.status, f.code, f.msg = StatusFailed, CodeRunAsUnavailable, lost.msg
 	case errors.Is(cause, errCancelRequested):
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, "Cancelled while running."
 	case parent.Err() != nil:
@@ -255,6 +258,10 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.
 func cannotAct(runAs RunAs, err error) string {
+	var owner *ownerLostAccount
+	if errors.As(err, &owner) {
+		return owner.why + ". Save the agent to make it run as you, then resume it."
+	}
 	if runAs.Type != RunAsServiceAccount {
 		return fmt.Sprintf("This agent runs as %s, who can no longer act. Save the agent to make it run as you, then resume it.", runAs.Name)
 	}
@@ -265,14 +272,23 @@ func cannotAct(runAs RunAs, err error) string {
 // msgModelRemoved is why a task whose own model connection is gone is paused.
 const msgModelRemoved = "Its model was removed. Choose another, then resume."
 
-// pauseBroken pauses a task that cannot run until someone changes it, with why.
-func (s *Service) pauseBroken(ctx context.Context, taskID, reason string) {
-	if err := s.store.setEnabled(ctx, taskID, false, reason, nil, false); err != nil {
-		log.Error().Err(err).Str("task_id", taskID).Msg("Pausing a task that cannot run failed")
+// errAccessLost ends a run whose task was paused because whoever it acts as may no longer act.
+type errAccessLost struct{ msg string }
+
+func (e *errAccessLost) Error() string { return e.msg }
+
+// pauseBroken pauses a task that cannot run until someone changes it, with why. One saved to run as someone else since t was read is left alone, as the reason is not about it.
+func (s *Service) pauseBroken(ctx context.Context, t *Task, reason string) {
+	err := s.store.setEnabled(ctx, t.ID, false, reason, nil, false, t)
+	if errors.Is(err, errTaskTakenOver) {
+		return
+	}
+	if err != nil {
+		log.Error().Err(err).Str("task_id", t.ID).Msg("Pausing a task that cannot run failed")
 		return
 	}
 	s.events.invalidate()
-	if t, err := s.taskWithBindings(ctx, taskID); err == nil {
+	if t, err := s.taskWithBindings(ctx, t.ID); err == nil {
 		s.published(ctx, t)
 	}
 }

@@ -471,18 +471,29 @@ func (s *store) deleteTask(ctx context.Context, id, actor string, now time.Time)
 	return tx.Commit(ctx)
 }
 
-// setEnabled pauses or resumes a task. Pausing cancels the runs that had not started. nextRunAt replaces the schedule position when setNext.
-func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason string, nextRunAt *time.Time, setNext bool) error {
+// errTaskTakenOver is a task that no longer has the owner or runs as whom it did when it was read.
+var errTaskTakenOver = errors.New("the task was taken over")
+
+// setEnabled pauses or resumes a task. Pausing cancels the runs that had not started. nextRunAt replaces the schedule position when setNext. When was is given, only a task that still has its owner and runs as it does is changed, and any other is errTaskTakenOver.
+func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason string, nextRunAt *time.Time, setNext bool, was *Task) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 
+	wasRunAs, wasOwner := "", ""
+	if was != nil {
+		wasRunAs = was.RunAs.Type + ":" + was.RunAs.ID
+		if was.Owner != nil {
+			wasOwner = was.Owner.ID
+		}
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE tasks SET enabled = $2, disabled_reason = $3,
 			next_run_at = CASE WHEN $5 THEN $4 ELSE next_run_at END
-		WHERE id = $1`, id, enabled, reason, nextRunAt, setNext)
+		WHERE id = $1 AND ($6 = '' OR run_as_type || ':' || run_as_id = $6)
+			AND ($7 = '' OR COALESCE(owner_user_id, owner_service_account_id)::text = $7)`, id, enabled, reason, nextRunAt, setNext, wasRunAs, wasOwner)
 	if invalidUUID(err) {
 		return ErrNotFound
 	}
@@ -490,6 +501,9 @@ func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason 
 		return fmt.Errorf("updating task: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
+		if was != nil {
+			return errTaskTakenOver
+		}
 		return ErrNotFound
 	}
 	if !enabled {
