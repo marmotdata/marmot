@@ -316,5 +316,9 @@ sdk-ts-clean:
 chart-test:
 	docker run ${DOCKER_ARGS} --user root --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e /charts/.github/test.sh
 
+# Upgrades from an earlier chart with Helm 3 and Helm 4 on a kind cluster it makes and removes. Needs kind, kubectl and Docker.
+chart-upgrade-test:
+	./.github/chart-upgrade.sh
+
 chart-lint:
 	docker run ${DOCKER_ARGS} --env GIT_SAFE_DIR="true" --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts quay.io/helmpack/chart-testing:v3.15.0@sha256:54317f2d93730ea9ca1236e3d79cd95d74110b8d733b6ab124e5829209b5f4e4 /charts/.github/lint.sh

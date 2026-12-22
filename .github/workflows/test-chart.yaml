@@ -28,3 +28,6 @@ jobs:
 
       - name: Test chart
         run: make chart-test
+
+      - name: Test upgrades from an earlier chart
+        run: make chart-upgrade-test
