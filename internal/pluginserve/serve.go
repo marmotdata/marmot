@@ -43,6 +43,8 @@ type LocalSource struct {
 	Config   map[string]any
 	// DisplayConfig is the masked config sent to Marmot for reference.
 	DisplayConfig map[string]any
+	// Binding is set by the local runner alone, from the settings above. Tools bound to anything else are then refused.
+	Binding *Binding
 }
 
 // Querier runs queries on local plugin processes. Implemented by plugin.InstanceManager.

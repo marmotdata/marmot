@@ -113,7 +113,10 @@ type Query struct {
 	// manifest_digest is the ManifestDigest of the tool manifest Marmot believes it is asking against. The serving process computes the digest from its own plugin and refuses on any difference, so a plugin whose tools changed is never driven by a request written for the old ones.
 	ManifestDigest string `protobuf:"bytes,19,opt,name=manifest_digest,json=manifestDigest,proto3" json:"manifest_digest,omitempty"`
 	// approval is a serialised Approval, for TOOL_EXECUTE of a write only. The serving process checks every assertion in it against the approvers in its own policy and over an ApprovalDigest it computes from this Query, never one Marmot sends. A serving process that predates approvals refuses nothing for want of one, so a policy that relies on approvals needs a release that checks them.
-	Approval      []byte `protobuf:"bytes,20,opt,name=approval,proto3" json:"approval,omitempty"`
+	Approval []byte `protobuf:"bytes,20,opt,name=approval,proto3" json:"approval,omitempty"`
+	// pipeline_id and config_hash bind a tool to one of Marmot's own pipelines and a keyed hash of the settings it was planned against. Marmot sets both for its local runner, which refuses a tool bound to anything but what it was started with, and neither for a runner outside Marmot, which owns its settings. An approval's digest covers both.
+	PipelineId    string `protobuf:"bytes,21,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
+	ConfigHash    []byte `protobuf:"bytes,22,opt,name=config_hash,json=configHash,proto3" json:"config_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -288,6 +291,20 @@ func (x *Query) GetApproval() []byte {
 	return nil
 }
 
+func (x *Query) GetPipelineId() string {
+	if x != nil {
+		return x.PipelineId
+	}
+	return ""
+}
+
+func (x *Query) GetConfigHash() []byte {
+	if x != nil {
+		return x.ConfigHash
+	}
+	return nil
+}
+
 type SignedQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Query         []byte                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
@@ -362,7 +379,10 @@ type ForwardedQuery struct {
 	Precondition   string `protobuf:"bytes,16,opt,name=precondition,proto3" json:"precondition,omitempty"`
 	ManifestDigest string `protobuf:"bytes,17,opt,name=manifest_digest,json=manifestDigest,proto3" json:"manifest_digest,omitempty"`
 	// approval is a serialised Approval, as on Query, copied untouched into the Query the receiving replica signs.
-	Approval      []byte `protobuf:"bytes,18,opt,name=approval,proto3" json:"approval,omitempty"`
+	Approval []byte `protobuf:"bytes,18,opt,name=approval,proto3" json:"approval,omitempty"`
+	// pipeline_id and config_hash are as on Query, copied untouched.
+	PipelineId    string `protobuf:"bytes,19,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
+	ConfigHash    []byte `protobuf:"bytes,20,opt,name=config_hash,json=configHash,proto3" json:"config_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -519,6 +539,20 @@ func (x *ForwardedQuery) GetManifestDigest() string {
 func (x *ForwardedQuery) GetApproval() []byte {
 	if x != nil {
 		return x.Approval
+	}
+	return nil
+}
+
+func (x *ForwardedQuery) GetPipelineId() string {
+	if x != nil {
+		return x.PipelineId
+	}
+	return ""
+}
+
+func (x *ForwardedQuery) GetConfigHash() []byte {
+	if x != nil {
+		return x.ConfigHash
 	}
 	return nil
 }
@@ -1504,7 +1538,7 @@ var File_serve_proto protoreflect.FileDescriptor
 
 const file_serve_proto_rawDesc = "" +
 	"\n" +
-	"\vserve.proto\x12\x0fmarmot.serve.v1\"\xfb\x04\n" +
+	"\vserve.proto\x12\x0fmarmot.serve.v1\"\xbd\x05\n" +
 	"\x05Query\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x16\n" +
 	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\x1a\n" +
@@ -1527,10 +1561,14 @@ const file_serve_proto_rawDesc = "" +
 	"paramsJson\x12\"\n" +
 	"\fprecondition\x18\x12 \x01(\tR\fprecondition\x12'\n" +
 	"\x0fmanifest_digest\x18\x13 \x01(\tR\x0emanifestDigest\x12\x1a\n" +
-	"\bapproval\x18\x14 \x01(\fR\bapproval\"A\n" +
+	"\bapproval\x18\x14 \x01(\fR\bapproval\x12\x1f\n" +
+	"\vpipeline_id\x18\x15 \x01(\tR\n" +
+	"pipelineId\x12\x1f\n" +
+	"\vconfig_hash\x18\x16 \x01(\fR\n" +
+	"configHash\"A\n" +
 	"\vSignedQuery\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\fR\x05query\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xb4\x04\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xf6\x04\n" +
 	"\x0eForwardedQuery\x128\n" +
 	"\toperation\x18\x01 \x01(\x0e2\x1a.marmot.serve.v1.OperationR\toperation\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x1c\n" +
@@ -1551,7 +1589,11 @@ const file_serve_proto_rawDesc = "" +
 	"paramsJson\x12\"\n" +
 	"\fprecondition\x18\x10 \x01(\tR\fprecondition\x12'\n" +
 	"\x0fmanifest_digest\x18\x11 \x01(\tR\x0emanifestDigest\x12\x1a\n" +
-	"\bapproval\x18\x12 \x01(\fR\bapproval\"G\n" +
+	"\bapproval\x18\x12 \x01(\fR\bapproval\x12\x1f\n" +
+	"\vpipeline_id\x18\x13 \x01(\tR\n" +
+	"pipelineId\x12\x1f\n" +
+	"\vconfig_hash\x18\x14 \x01(\fR\n" +
+	"configHash\"G\n" +
 	"\rSignedForward\x12\x18\n" +
 	"\aforward\x18\x01 \x01(\fR\aforward\x12\x1c\n" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\"\xd5\x02\n" +

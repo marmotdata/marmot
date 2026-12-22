@@ -1,8 +1,11 @@
 package crypto
 
 import (
+	"bytes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -18,6 +21,7 @@ var (
 // Encryptor provides encryption/decryption operations using XChaCha20-Poly1305
 type Encryptor struct {
 	aead cipher.AEAD
+	key  []byte
 }
 
 // NewEncryptor creates a new encryptor with the given 32-byte key
@@ -31,7 +35,15 @@ func NewEncryptor(key []byte) (*Encryptor, error) {
 		return nil, fmt.Errorf("creating cipher: %w", err)
 	}
 
-	return &Encryptor{aead: aead}, nil
+	return &Encryptor{aead: aead, key: bytes.Clone(key)}, nil
+}
+
+// DeriveKey returns a 32-byte key for one purpose, from which neither the encryption key nor the key for another purpose can be worked out.
+func (e *Encryptor) DeriveKey(purpose string) ([]byte, error) {
+	if len(e.key) == 0 {
+		return nil, ErrInvalidKey
+	}
+	return hkdf.Key(sha256.New, e.key, nil, purpose, sha256.Size)
 }
 
 // Encrypt encrypts plaintext and returns base64-encoded ciphertext with nonce prepended

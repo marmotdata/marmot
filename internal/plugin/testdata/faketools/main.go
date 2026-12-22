@@ -8,12 +8,15 @@ import (
 	"strconv"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	StateFile string `json:"state_file" validate:"required"`
+	Password  string `json:"password,omitempty" sensitive:"true"`
 }
 
 type Source struct{}
@@ -33,7 +36,7 @@ func (s *Source) Discover(context.Context, pluginsdk.RawConfig) (*pluginsdk.Disc
 	return &pluginsdk.DiscoveryResult{}, nil
 }
 
-// Tools offers one tool whose description ends in a character no reader sees, for the test that Marmot shows a community plugin's tools cleaned.
+// Tools offers set_count, whose description ends in a character no reader sees, for the test that Marmot shows a community plugin's tools cleaned, put_count, which can be undone, and drop_counter, which cannot and is of the highest risk. The last two hold to the value they were planned against.
 func (s *Source) Tools() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{{
 		Name:          "set_count",
@@ -46,20 +49,74 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		Params: []pluginsdk.ToolParam{
 			{Name: "count", Description: "New value", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: 10},
 		},
+	}, {
+		Name:          "put_count",
+		Version:       1,
+		Title:         "Put count",
+		Description:   "Sets the counter in a way that can be undone",
+		Targets:       []pluginsdk.TargetKind{"test/counter"},
+		Reversibility: pluginsdk.ReversibilityReversible,
+		Inverse:       "put_count",
+		Risk:          pluginsdk.RiskCostly,
+		Params: []pluginsdk.ToolParam{
+			{Name: "count", Description: "New value", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: 10},
+		},
+	}, {
+		Name:          "drop_counter",
+		Version:       1,
+		Title:         "Drop counter",
+		Description:   "Deletes the counter",
+		Targets:       []pluginsdk.TargetKind{"test/counter"},
+		Reversibility: pluginsdk.ReversibilityIrreversible,
+		Risk:          pluginsdk.RiskDestructive,
 	}}
+}
+
+// current is the counter's value, which put_count and drop_counter use as the precondition.
+func current(raw pluginsdk.RawConfig) string {
+	data, err := os.ReadFile(raw["state_file"].(string))
+	if err != nil {
+		return "0"
+	}
+	return string(data)
 }
 
 func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
 	count, _ := req.IntParam("count")
-	return &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count), Precondition: "v1"}, nil
+	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count), Precondition: "v1"}
+	switch req.Tool {
+	case "drop_counter":
+		plan.Summary, plan.Precondition = "delete the counter", current(raw)
+	case "put_count":
+		plan.Precondition = current(raw)
+	}
+	return plan, nil
 }
 
 func (s *Source) ExecuteTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	count, _ := req.IntParam("count")
+	was := current(raw)
+	if req.Tool != "set_count" && req.Precondition != was {
+		return nil, status.Error(codes.FailedPrecondition, "the counter changed since it was planned")
+	}
+	if req.Tool == "drop_counter" {
+		if err := os.Remove(raw["state_file"].(string)); err != nil {
+			return nil, err
+		}
+		return &pluginsdk.ToolResult{Target: "counter", TargetKind: "test/counter", Summary: "deleted the counter"}, nil
+	}
 	if err := os.WriteFile(raw["state_file"].(string), []byte(strconv.FormatInt(count, 10)), 0o600); err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count)}, nil
+	result := &pluginsdk.ToolResult{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count)}
+	if req.Tool == "put_count" {
+		n, err := strconv.Atoi(was)
+		if err != nil {
+			return nil, err
+		}
+		result.Undo = &pluginsdk.ToolRequest{Tool: "put_count", Params: map[string]any{"count": n}}
+	}
+	return result, nil
 }
 
 func main() {

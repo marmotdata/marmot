@@ -106,6 +106,11 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 			problem(err)
 			continue
 		}
+		binding, err := pluginserve.NewBinding(f.BindingKey, p.ID, p.PluginID, p.Config)
+		if err != nil {
+			problem(err)
+			continue
+		}
 		var specs []pluginsdk.ToolSpec
 		if entry.Meta.SupportsTools {
 			if specs, err = host.ToolManifest(ctx, p.PluginID); err != nil {
@@ -119,7 +124,7 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 			}
 		}
 		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
-		sources = append(sources, pluginserve.LocalSource{Name: p.Name, PluginID: p.PluginID, Config: p.Config})
+		sources = append(sources, pluginserve.LocalSource{Name: p.Name, PluginID: p.PluginID, Config: p.Config, Binding: binding})
 	}
 	if len(sources) == 0 {
 		return errors.New("none of the pipelines with tools on can be served")

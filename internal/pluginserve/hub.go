@@ -661,6 +661,8 @@ func (h *Hub) signFor(s *session, fq *pb.ForwardedQuery) (*pb.SignedQuery, error
 		Precondition:   fq.Precondition,
 		ManifestDigest: fq.ManifestDigest,
 		Approval:       fq.Approval,
+		PipelineId:     fq.PipelineId,
+		ConfigHash:     fq.ConfigHash,
 	}, s.audience, s.binding, time.Now())
 }
 

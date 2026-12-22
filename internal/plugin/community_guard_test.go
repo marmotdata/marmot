@@ -164,7 +164,7 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	host := register(digest)
 	specs, err := host.ToolManifest(context.Background(), meta.ID)
 	require.NoError(t, err)
-	require.Len(t, specs, 1)
+	require.Len(t, specs, 3)
 	assert.Equal(t, "Sets the counter", specs[0].Description, "the text a model reads is cleaned once the digest of what the plugin sent is checked")
 
 	allow := func([]pluginsdk.ToolSpec) error { return nil }

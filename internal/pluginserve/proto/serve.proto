@@ -66,6 +66,9 @@ message Query {
   string manifest_digest = 19;
   // approval is a serialised Approval, for TOOL_EXECUTE of a write only. The serving process checks every assertion in it against the approvers in its own policy and over an ApprovalDigest it computes from this Query, never one Marmot sends. A serving process that predates approvals refuses nothing for want of one, so a policy that relies on approvals needs a release that checks them.
   bytes approval = 20;
+  // pipeline_id and config_hash bind a tool to one of Marmot's own pipelines and a keyed hash of the settings it was planned against. Marmot sets both for its local runner, which refuses a tool bound to anything but what it was started with, and neither for a runner outside Marmot, which owns its settings. An approval's digest covers both.
+  string pipeline_id = 21;
+  bytes config_hash = 22;
 }
 
 message SignedQuery {
@@ -95,6 +98,9 @@ message ForwardedQuery {
   string manifest_digest = 17;
   // approval is a serialised Approval, as on Query, copied untouched into the Query the receiving replica signs.
   bytes approval = 18;
+  // pipeline_id and config_hash are as on Query, copied untouched.
+  string pipeline_id = 19;
+  bytes config_hash = 20;
 }
 
 message SignedForward {

@@ -131,7 +131,7 @@ func TestToolHostGatesOnTheProcessManifest(t *testing.T) {
 
 	specs, err := host.ToolManifest(ctx, "faketools")
 	require.NoError(t, err)
-	require.Len(t, specs, 1)
+	require.Len(t, specs, 3)
 
 	var gated []pluginsdk.ToolSpec
 	refuse := errors.New("refused by the gate")

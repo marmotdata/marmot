@@ -284,7 +284,7 @@ func checkReceiptApproval(r *pb.ToolReceipt, fq *pb.ForwardedQuery) error {
 	want, err := ApprovalDigest(ApprovalSubject{
 		Source: fq.Source, Tool: fq.Tool, Params: fq.ParamsJson, Precondition: fq.Precondition,
 		ManifestDigest: fq.ManifestDigest, Origin: fq.Origin, Actor: fq.Actor, ToolID: fq.QueryId,
-		ExpiresAt: time.Unix(a.ExpiresAtUnix, 0),
+		ExpiresAt: time.Unix(a.ExpiresAtUnix, 0), Binding: bindingOf(fq),
 	})
 	if err != nil || subtle.ConstantTimeCompare(want, r.ApprovalDigest) != 1 {
 		return errors.New("it names another approval than the one sent")

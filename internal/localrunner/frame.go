@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	frameVersion = 1
+	frameVersion = 2
 	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
 	maxFrame = 16 << 20
 )
@@ -30,7 +30,9 @@ type frame struct {
 	Audit            auditFrame `json:"audit"`
 	AllowedFilePaths []string   `json:"allowed_file_paths"`
 	LogLevel         string     `json:"log_level"`
-	Pipelines        []pipeline `json:"pipelines"`
+	// BindingKey hashes the pipelines' configs, so the child can tell whether a tool was planned against the ones it holds.
+	BindingKey []byte     `json:"binding_key"`
+	Pipelines  []pipeline `json:"pipelines"`
 }
 
 // auditFrame is the file the child writes its audit log to and what comes before it.
@@ -44,6 +46,7 @@ type auditFrame struct {
 
 // pipeline is one pipeline the child serves.
 type pipeline struct {
+	ID           string                           `json:"id"`
 	Name         string                           `json:"name"`
 	PluginID     string                           `json:"plugin_id"`
 	PluginPath   string                           `json:"plugin_path"`

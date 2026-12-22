@@ -6,10 +6,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -22,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -170,11 +173,63 @@ func (r *rig) plan(runner *Runner, source string) (*pluginsdk.ToolPlan, error) {
 	}
 	ctx, cancel := context.WithTimeout(r.ctx, 10*time.Second)
 	defer cancel()
-	plan, _, err := hub.PlanTool(ctx, pluginserve.ToolCall{
-		Source: source, ManifestDigest: pluginsdk.ManifestDigest(entry.Meta.Tools),
+	schedule, err := r.schedules.GetScheduleByName(ctx, source)
+	require.NoError(r.t, err)
+	binding, err := runner.Binding(ctx, schedule.ID)
+	if err != nil {
+		return nil, err
+	}
+	call := pluginserve.ToolCall{
+		Source: source, ManifestDigest: pluginsdk.ManifestDigest(entry.Meta.Tools), Binding: binding,
 		Request: pluginsdk.ToolRequest{Tool: "set_count", Params: map[string]any{"count": 3}, Identity: "user:alice", Origin: "task_run:1"},
-	})
-	return plan, err
+	}
+	for {
+		plan, _, err := hub.PlanTool(ctx, call)
+		if notConnected(err) && ctx.Err() == nil {
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
+		return plan, err
+	}
+}
+
+// notConnected is what the hub answers in the moment between a child saying it is connected and the hub having its session.
+func notConnected(err error) bool {
+	return err != nil && strings.Contains(err.Error(), pluginserve.ErrNotConnected.Error())
+}
+
+// approved plans put_count on a pipeline and returns it approved for the pipeline and settings as they are now.
+func (r *rig) approved(runner *Runner, s *runs.Schedule) pluginserve.ToolCall {
+	r.t.Helper()
+	entry, err := plugin.GetRegistry().Get("faketools")
+	require.NoError(r.t, err)
+	binding, err := runner.Binding(r.ctx, s.ID)
+	require.NoError(r.t, err)
+	call := pluginserve.ToolCall{
+		Source: s.Name, ID: uuid.NewString(), ManifestDigest: pluginsdk.ManifestDigest(entry.Meta.Tools), Binding: binding,
+		Request: pluginsdk.ToolRequest{Tool: "put_count", Params: map[string]any{"count": 3}, Identity: "user:alice", Origin: "task_run:1"},
+	}
+	plan, _, err := runner.Hub().PlanTool(r.ctx, call)
+	require.NoError(r.t, err)
+	call.Request.Precondition = plan.Precondition
+	now := time.Now().Truncate(time.Second)
+	call.Approval = &pluginserve.Approval{ExpiresAt: now.Add(10 * time.Minute), Approvers: []pluginserve.Approver{{UserID: "alice", Name: "alice", ApprovedAt: now}}}
+	require.NoError(r.t, runner.Hub().SignApproval(call, call.Approval))
+	return call
+}
+
+// replaced waits for the child that has caught up with the pipelines' settings.
+func (r *rig) replaced(runner *Runner, pid int) int {
+	r.t.Helper()
+	runner.sup.poke()
+	require.Eventually(r.t, func() bool { return runner.childPID() != pid && runner.State().Healthy }, 40*time.Second, 20*time.Millisecond)
+	for _, name := range []string{"staging", "prod", "old"} {
+		if _, err := r.schedules.GetScheduleByName(r.ctx, name); err == nil {
+			_, err = r.plan(runner, name)
+			require.NoError(r.t, err)
+		}
+	}
+	return runner.childPID()
 }
 
 // isRunning reports whether pid is a process that has not ended; one waiting to be reaped has.
@@ -382,6 +437,10 @@ func TestTwoServersNeverRunTwoRunners(t *testing.T) {
 	var second *Runner
 	require.Eventually(t, func() bool {
 		a, b := one.childPID(), two.childPID()
+		if a == first {
+			// It is known to be gone, and its server has only not noticed yet.
+			a = 0
+		}
 		require.False(t, a != 0 && b != 0, "two runners at once")
 		if a != 0 {
 			second = one
@@ -597,4 +656,96 @@ func TestAPipelineThatStopsBeingServableStopsTheRunner(t *testing.T) {
 	require.Eventually(t, func() bool { return runner.State().Status == StatusIdle }, 15*time.Second, 50*time.Millisecond)
 	require.Len(t, runner.State().Problems, 1)
 	assert.Contains(t, runner.State().Problems[0].Message, "Marmot's own identity")
+}
+
+// The approval is genuine and the runner is the real child, restarted with what the pipelines became after it was given.
+func TestAnApprovalHoldsOnlyForThePipelineItWasGivenFor(t *testing.T) {
+	r := newRig(t)
+	save := func(s *runs.Schedule, name, password string, more map[string]any) *runs.Schedule {
+		config := map[string]any{"state_file": r.state, "password": password}
+		maps.Copy(config, more)
+		require.NoError(t, runs.EncryptScheduleConfig(&runs.Schedule{PluginID: "faketools", Config: config}, r.encryptor))
+		require.NotEqual(t, password, config["password"])
+		var err error
+		if s == nil {
+			s, err = r.schedules.CreateSchedule(r.ctx, name, "faketools", config, "0 3 * * *", true, false, false, nil)
+		} else {
+			s, err = r.schedules.UpdateSchedule(r.ctx, s.ID, name, "faketools", config, "0 3 * * *", true, false, false)
+		}
+		require.NoError(t, err)
+		return s
+	}
+	staging, prod := save(nil, "staging", secretSetting, nil), save(nil, "prod", secretSetting, map[string]any{"note": "prod"})
+	runner := r.server("one", time.Millisecond)
+	for _, s := range []*runs.Schedule{staging, prod} {
+		_, err := runner.Tools().Set(r.ctx, s.ID, []string{"put_count", "set_count"}, nil, nil)
+		require.NoError(t, err)
+	}
+	runner.sup.poke()
+	r.healthy(runner)
+	refused := func(call pluginserve.ToolCall) {
+		t.Helper()
+		_, receipt, err := runner.Hub().ExecuteTool(r.ctx, call)
+		require.ErrorContains(t, err, "this pipeline has changed since the change was approved; plan it again")
+		assert.Nil(t, receipt)
+		assert.NoFileExists(t, r.state)
+	}
+
+	// Saving the same settings again encrypts them anew, and says nothing new.
+	call := r.approved(runner, staging)
+	staging = save(staging, "staging", secretSetting, nil)
+	pid := r.settled(runner)
+	again, err := runner.Binding(r.ctx, staging.ID)
+	require.NoError(t, err)
+	assert.True(t, call.Binding.Equal(again))
+	_, receipt, err := runner.Hub().ExecuteTool(r.ctx, call)
+	require.NoError(t, err)
+	assert.True(t, receipt.Verified(), receipt.Problem)
+	require.NoError(t, os.Remove(r.state))
+
+	// The two swap names, so the approved name is now the other pipeline's.
+	call = r.approved(runner, staging)
+	staging = save(staging, "old", secretSetting, nil)
+	prod = save(prod, "staging", secretSetting, map[string]any{"note": "prod"})
+	pid = r.replaced(runner, pid)
+	refused(call)
+
+	// An edit in place.
+	call = r.approved(runner, prod)
+	prod = save(prod, "staging", secretSetting, map[string]any{"note": "elsewhere"})
+	pid = r.replaced(runner, pid)
+	refused(call)
+
+	// A rotated password.
+	call = r.approved(runner, prod)
+	prod = save(prod, "staging", "correct horse", map[string]any{"note": "elsewhere"})
+	r.replaced(runner, pid)
+	refused(call)
+
+	// Planned again, it runs.
+	_, receipt, err = runner.Hub().ExecuteTool(r.ctx, r.approved(runner, prod))
+	require.NoError(t, err)
+	assert.True(t, receipt.Verified(), receipt.Problem)
+
+	// Neither the settings' hash nor anything it was made from is in what the runner wrote.
+	hash := hex.EncodeToString(call.Binding.ConfigHash)
+	runner.Stop()
+	require.NoError(t, filepath.WalkDir(r.dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // G122: the test's own temporary directory
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), hash, path)
+		assert.NotContains(t, string(data), secretSetting, path)
+		return nil
+	}))
+}
+
+// settled gives the runner time to be replaced if it is going to be, and returns the child there is.
+func (r *rig) settled(runner *Runner) int {
+	r.t.Helper()
+	runner.sup.poke()
+	time.Sleep(3 * time.Second)
+	return r.healthy(runner)
 }

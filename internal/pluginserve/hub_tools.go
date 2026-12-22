@@ -35,6 +35,8 @@ type ToolCall struct {
 	Request pluginsdk.ToolRequest
 	// Approval is the people's approval of an execute of a write, signed with SignApproval for the call exactly as it is sent here. The serving process verifies Marmot's approval signature over a digest it computes from the request and counts the distinct approvers; a write without one is refused unless its policy says approvals: 0. Leave it nil for plans and reads, which refuse one.
 	Approval *Approval
+	// Binding is the pipeline and settings the tool is meant for, which a pipeline of Marmot's own needs and a runner outside Marmot refuses. It must be the one the approval was signed with.
+	Binding *Binding
 }
 
 // ErrReceiptNotVerified is returned beside the plan or result and the receipt when a tool's receipt did not verify. For an execute the tool may well have run, so the result is still returned, but the receipt says why it cannot be relied on.
@@ -119,6 +121,9 @@ func forwardedTool(op pb.Operation, call ToolCall, read bool) (*pb.ForwardedQuer
 	case op == pb.Operation_OPERATION_TOOL_EXECUTE && req.Precondition == "" && !read:
 		return nil, status.Error(codes.InvalidArgument, "an execute needs the precondition from its plan")
 	}
+	if err := call.Binding.check(); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
 	var params []byte
 	if len(req.Params) > 0 {
 		data, err := json.Marshal(req.Params)
@@ -135,7 +140,7 @@ func forwardedTool(op pb.Operation, call ToolCall, read bool) (*pb.ForwardedQuer
 	if err != nil {
 		return nil, err
 	}
-	return &pb.ForwardedQuery{
+	fq := &pb.ForwardedQuery{
 		Approval:       approval,
 		Operation:      op,
 		Source:         call.Source,
@@ -147,7 +152,11 @@ func forwardedTool(op pb.Operation, call ToolCall, read bool) (*pb.ForwardedQuer
 		ParamsJson:     params,
 		Precondition:   req.Precondition,
 		ManifestDigest: call.ManifestDigest,
-	}, nil
+	}
+	if call.Binding != nil {
+		fq.PipelineId, fq.ConfigHash = call.Binding.PipelineID, call.Binding.ConfigHash
+	}
+	return fq, nil
 }
 
 // reportedRead reports whether the source's enrolment report declares tool a read in the manifest with digest.

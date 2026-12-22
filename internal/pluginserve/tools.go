@@ -114,7 +114,7 @@ func (p *pluginService) refuse(op pb.Operation, q *pb.Query, digest string, r *t
 	return status.Errorf(codes.PermissionDenied, "refused by the serving process: %s", r.reason)
 }
 
-// serveTool is every tool's path through the process, in the order its checks are made: the envelope for this exact operation, a source this process serves, --allow-tools, a policy naming the source and the tool, then, against the manifest of the plugin process that will act, the manifest digest Marmot signed and any the policy pins, the actor, origin and parameter rules, the SDK's own request check, and a precondition for an execute. An execute's intent is written to the audit log after all of that and before the plugin is called, and a failed write refuses it.
+// serveTool is every tool's path through the process, in the order its checks are made: the envelope for this exact operation, a source this process serves, the pipeline and settings the tool was planned against, --allow-tools, a policy naming the source and the tool, then, against the manifest of the plugin process that will act, the manifest digest Marmot signed and any the policy pins, the actor, origin and parameter rules, the SDK's own request check, and a precondition for an execute. An execute's intent is written to the audit log after all of that and before the plugin is called, and a failed write refuses it.
 func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, op pb.Operation) (*pb.ToolResponse, error) {
 	q, err := p.verifier.Verify(signed, op)
 	if err != nil {
@@ -125,6 +125,9 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	src, ok := p.sources[q.Source]
 	if !ok {
 		return nil, p.refuse(op, q, "", &toolRefusal{reason: fmt.Sprintf("this process does not serve %q", q.Source)})
+	}
+	if refusal := src.checkBinding(q, op == pb.Operation_OPERATION_TOOL_EXECUTE); refusal != nil {
+		return nil, p.refuse(op, q, "", refusal)
 	}
 	allowTools := p.tools && p.runner != nil
 	sp, ap, err := p.policy.toolPolicy(allowTools, q.Source, q.Tool)
@@ -226,7 +229,7 @@ func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, specs []plugin
 	subject := ApprovalSubject{
 		Source: q.Source, Tool: q.Tool, Params: q.ParamsJson, Precondition: q.Precondition,
 		// The digest of the manifest this process computed, which checkTool has already required to equal the one Marmot signed.
-		ManifestDigest: digest, Origin: q.Origin, Actor: q.Actor, ToolID: q.QueryId,
+		ManifestDigest: digest, Origin: q.Origin, Actor: q.Actor, ToolID: q.QueryId, Binding: bindingOf(q),
 	}
 	now := time.Now()
 	verified, err := approvals.verifyApproval(q.Approval, subject, need, p.approvalKeys, now)

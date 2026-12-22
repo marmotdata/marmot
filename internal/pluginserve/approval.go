@@ -43,6 +43,8 @@ type ApprovalSubject struct {
 	// ToolID is the tool's id in Marmot's log.
 	ToolID    string
 	ExpiresAt time.Time
+	// Binding is the pipeline and the settings the tool was planned against, or nil on a runner outside Marmot.
+	Binding *Binding
 }
 
 // ApprovalSubjectFor is the subject of a ToolCall, encoding its parameters exactly as the hub does when it sends them.
@@ -65,12 +67,13 @@ func ApprovalSubjectFor(call ToolCall, expiresAt time.Time) (ApprovalSubject, er
 		Actor:          call.Request.Identity,
 		ToolID:         call.ID,
 		ExpiresAt:      expiresAt,
+		Binding:        call.Binding,
 	}, nil
 }
 
 // ApprovalDigest returns the 32 bytes an approval is about, which Marmot's approval signature covers.
 //
-// Version 1 is SHA-256 over "marmot tool approval\x00", then the version as a big-endian uint32, then source, tool, canonical params, precondition, manifest digest, origin, actor and tool id, each as a big-endian uint32 length followed by its bytes, then expires_at as big-endian int64 unix seconds. Canonical params are the JSON object with keys sorted, whole numbers in decimal, and strings and booleans as encoding/json writes them; nothing else is a valid parameter, so anything else fails. Length prefixes make the encoding unambiguous: no two subjects share a digest by moving bytes between fields.
+// Version 1 is SHA-256 over "marmot tool approval\x00", then the version as a big-endian uint32, then source, tool, canonical params, precondition, manifest digest, origin, actor and tool id, each as a big-endian uint32 length followed by its bytes, then expires_at as big-endian int64 unix seconds, then for a bound tool the pipeline's id and its settings' hash, each length-prefixed too. Canonical params are the JSON object with keys sorted, whole numbers in decimal, and strings and booleans as encoding/json writes them; nothing else is a valid parameter, so anything else fails. Length prefixes make the encoding unambiguous: no two subjects share a digest by moving bytes between fields.
 func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 	params, err := canonicalParams(s.Params)
 	if err != nil {
@@ -78,6 +81,9 @@ func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 	}
 	if s.ExpiresAt.IsZero() {
 		return nil, errors.New("an approval needs an expiry")
+	}
+	if err := s.Binding.check(); err != nil {
+		return nil, err
 	}
 	h := sha256.New()
 	h.Write(approvalDomain)
@@ -90,6 +96,7 @@ func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 		h.Write(field)
 	}
 	_ = binary.Write(h, binary.BigEndian, s.ExpiresAt.Unix())
+	s.Binding.writeTo(h)
 	return h.Sum(nil), nil
 }
 

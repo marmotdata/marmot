@@ -153,7 +153,7 @@ func (h *harness) serveTools(hub *Hub, allow bool, policy string) *toolServer {
 }
 
 // serveToolsWith is serveTools for a plugin whose manifest is specs.
-func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec) *toolServer {
+func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec, more ...func(*ServeOptions)) *toolServer {
 	h.t.Helper()
 	a := &toolServer{source: newSourceName(), principal: servePrincipal(), runner: newFakePluginTools()}
 	a.runner.specs = specs
@@ -169,6 +169,9 @@ func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pl
 	}
 	h.serveWith(h.enroller(hub), hub, a.principal, sessionCredential, a.source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
 		o.AllowTools, o.PluginTools, o.Policy, o.AuditLog = allow, a.runner, p, a.audit
+		for _, f := range more {
+			f(o)
+		}
 	})
 	return a
 }

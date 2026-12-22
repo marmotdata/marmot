@@ -261,10 +261,37 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
 	}
 	return &pipeline{
-		Name: schedule.Name, PluginID: schedule.PluginID,
+		ID: schedule.ID, Name: schedule.Name, PluginID: schedule.PluginID,
 		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
 		Config: schedule.Config, Tools: settings.Tools, Triggers: settings.Triggers,
 	}, nil
+}
+
+// bindingKeyPurpose names what the key that hashes pipelines' settings is for.
+const bindingKeyPurpose = "marmot local runner pipeline binding v1"
+
+func (r *Runner) bindingKey() ([]byte, error) {
+	if r.opts.Encryptor == nil {
+		return nil, errors.New("the local runner needs an encryption key")
+	}
+	return r.opts.Encryptor.DeriveKey(bindingKeyPurpose)
+}
+
+// Binding says what a pipeline's tools would act on now: its id and a keyed hash of its settings as its runner is given them. Every replica answers the same, whether or not it runs the runner. It fails for a pipeline a runner outside Marmot serves.
+func (r *Runner) Binding(ctx context.Context, pipelineID string) (*pluginserve.Binding, error) {
+	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
+	if err != nil {
+		return nil, err
+	}
+	key, err := r.bindingKey()
+	if err != nil {
+		return nil, err
+	}
+	return pluginserve.NewBinding(key, p.ID, p.PluginID, p.Config)
 }
 
 func (r *Runner) policyFile() string { return filepath.Join(r.opts.Dir, policyFileName) }
@@ -360,6 +387,10 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	if err != nil {
 		return nil, fmt.Errorf("making the local runner's credential: %w", err)
 	}
+	bindingKey, err := r.bindingKey()
+	if err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.account = account
@@ -374,6 +405,7 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 		AllowedFilePaths: r.opts.AllowedFilePaths,
 		LogLevel:         zerolog.GlobalLevel().String(),
 		Pipelines:        w.pipelines,
+		BindingKey:       bindingKey,
 	}
 	for _, g := range r.serving.Keyring.Generations() {
 		f.CAFingerprints = append(f.CAFingerprints, g.CAFingerprint)
