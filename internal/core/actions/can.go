@@ -282,16 +282,18 @@ func (f *facts) runs(ctx context.Context, p *Proposal) (*servedTool, error) {
 	return sa, nil
 }
 
-// mayDecide is what every decision takes: a person's own sign-in and permission to approve.
+// mayDecide is what every decision takes but withdrawing what one asked for: a person's own sign-in and permission to approve.
 func (s *Service) mayDecide(ctx context.Context, who Person) error {
 	if err := s.deciding(ctx, who); err != nil {
 		return err
 	}
 	if !who.approves {
-		return fmt.Errorf("%w: you need permission to approve changes", ErrNotAllowed)
+		return errMayNotApprove
 	}
 	return nil
 }
+
+var errMayNotApprove = fmt.Errorf("%w: you need permission to approve changes", ErrNotAllowed)
 
 // mayPlan is what a decision that plans something takes.
 func (s *Service) mayPlan(ctx context.Context, who Person) error {
@@ -399,13 +401,30 @@ func standingOf(p *Proposal, voters *electorate, sa *servedTool, who Person, now
 	return st, nil
 }
 
-// mayReject is asked with p locked.
-func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposal) error {
-	if err := f.s.mayDecide(ctx, who); err != nil {
-		return err
+// askedFor reports whether who asked for p. An undo was asked for by whoever wanted it, and not by who the change it undoes acts as.
+func askedFor(p *Proposal, who Person) bool {
+	if p.undoAskedBy != "" {
+		return p.undoAskedBy == who.userID
 	}
-	if err := f.s.known(ctx, q, p, who); err != nil {
-		return err
+	return p.RunAs.Type == ApproverUser && p.RunAs.ID == who.userID
+}
+
+// mayReject is asked with p locked. Withdrawing what one asked for takes no more than being active still, since it only ever stops something.
+func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposal) error {
+	if askedFor(p, who) {
+		if err := f.s.deciding(ctx, who); err != nil {
+			return err
+		}
+		if err := stillActive(ctx, q, who); err != nil {
+			return err
+		}
+	} else {
+		if err := f.s.mayDecide(ctx, who); err != nil {
+			return err
+		}
+		if err := f.s.known(ctx, q, p, who); err != nil {
+			return err
+		}
 	}
 	if !isOpen(p.Status) {
 		return ErrClosed

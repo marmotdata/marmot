@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,7 +55,17 @@ func TestWhatSomeoneIsToldTheyMayDoIsWhatHappens(t *testing.T) {
 		"no permission to view": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) {
 			h.users["alice"].Roles[0].Permissions = []user.Permission{{ResourceType: "tool", Action: "approve"}}
 		}, replan: "not_allowed", undo: "not_allowed"},
-		"settings changed": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) { h.exec(editPipeline) }, approve: "plan_again", undo: "not_undoable"},
+		"asked, but may do nothing any more": {who: "bob", make: waiting, then: func(h *harness, _ *Proposal) { h.users["bob"].Roles[0].Permissions = nil }, approve: "not_allowed", replan: "not_allowed", undo: "not_allowed"},
+		"asked, tools are paused": {who: "bob", make: waiting, then: func(h *harness, _ *Proposal) {
+			_, err := h.Pause(h.t.Context(), h.principal("admin"), "incident")
+			require.NoError(h.t, err)
+		}, approve: "paused", replan: "paused", undo: "not_undoable"},
+		"asked, its settings changed": {who: "bob", make: waiting, then: func(h *harness, _ *Proposal) {
+			h.users["bob"].Roles[0].Permissions = nil
+			h.exec(editPipeline)
+		}, approve: "not_allowed", replan: "not_allowed", undo: "not_allowed"},
+		"asked, but it ran": {who: "bob", make: ran, then: func(h *harness, _ *Proposal) { h.users["bob"].Roles[0].Permissions = nil }, approve: "not_allowed", reject: "closed", replan: "not_allowed", undo: "not_allowed"},
+		"settings changed":  {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) { h.exec(editPipeline) }, approve: "plan_again", undo: "not_undoable"},
 		"tool changed": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) {
 			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Description = "Other" })
 		}, approve: "plan_again", undo: "not_undoable"},
@@ -183,4 +194,50 @@ func TestAListSaysWhatChangedAndWhatIsBeingUndone(t *testing.T) {
 
 	h.exec(editPipeline)
 	assert.False(t, h.see("alice", p.ID).CanApprove, "its pipeline's settings changed")
+}
+
+// Taking back what one asked for only ever stops something, so it takes no permission.
+func TestWhoAskedCanAlwaysWithdrawIt(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	done := h.propose(h.request("bob", "scale"))
+	_, err := h.approve("alice", done.ID)
+	require.NoError(t, err)
+	undo, err := h.Undo(ctx, h.person("alice"), done.ID)
+	require.NoError(t, err)
+	mine := h.propose(h.request("bob", "scale"))
+	for _, name := range []string{"alice", "bob", "carol"} {
+		h.users[name].Roles[0].Permissions = nil
+	}
+
+	refused := func(name, id string) string {
+		t.Helper()
+		_, err := h.Reject(ctx, h.person(name), id, "no")
+		require.ErrorIs(t, err, ErrNotAllowed)
+		return err.Error()
+	}
+	refused("bob", undo.ID)
+	assert.False(t, h.can("bob", undo.ID, time.Minute).Reject.Allowed, "an undo is whoever's who asked for it, not whose change it undoes")
+	assert.Equal(t, refused("carol", uuid.NewString()), refused("carol", mine.ID), "nobody learns that there is one")
+	assert.False(t, h.can("carol", mine.ID, time.Minute).Reject.Allowed)
+
+	_, err = h.Reject(asAssistant(ctx), h.person("bob"), mine.ID, "")
+	require.ErrorIs(t, err, ErrNotSignedIn, "the assistant cannot do it for them")
+
+	for name, id := range map[string]string{"alice": undo.ID, "bob": mine.ID} {
+		assert.True(t, h.can(name, id, 48*time.Hour).Reject.Allowed, name)
+		got, err := h.Reject(ctx, h.personAgo(name, 48*time.Hour), id, "never mind")
+		require.NoError(t, err, name)
+		assert.Equal(t, StatusRejected, got.Status)
+		assert.Equal(t, "user:"+name, got.DecidedBy)
+	}
+
+	h.users["bob"].Roles[0].Permissions = []user.Permission{{ResourceType: "tool", Action: "use"}, {ResourceType: "assets", Action: "view"}}
+	last := h.propose(h.request("bob", "scale"))
+	who := h.person("bob")
+	h.exec(`UPDATE users SET active = false WHERE username = 'bob'`)
+	_, err = h.Reject(ctx, who, last.ID, "")
+	require.ErrorIs(t, err, ErrNotFound, "someone deactivated decides nothing")
+	assert.Equal(t, StatusPending, h.reload(last.ID).Status)
+	h.logVerifies()
 }

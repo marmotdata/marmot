@@ -239,6 +239,10 @@ func (s *Service) knownTo(ctx context.Context, q Queryer, p *Proposal, voters *e
 	if (p.RunAs.Type != ApproverUser || p.RunAs.ID != who.userID) && p.undoAskedBy != who.userID {
 		return ErrNotFound
 	}
+	return stillActive(ctx, q, who)
+}
+
+func stillActive(ctx context.Context, q Queryer, who Person) error {
 	var isActive bool
 	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT active FROM users WHERE id = $1), false)`, who.userID).Scan(&isActive); err != nil {
 		return fmt.Errorf("reading the person's account: %w", err)
@@ -281,11 +285,21 @@ func (f *facts) askerMayStill(ctx context.Context, p *Proposal) error {
 	return err
 }
 
-// Reject closes a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it.
+// Reject closes a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, with no permission to approve and whatever has changed since.
 func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*Proposal, error) {
 	// Asked first, so that nobody else can have a change locked.
-	if err := s.mayDecide(ctx, who); err != nil {
+	if err := s.deciding(ctx, who); err != nil {
 		return nil, err
+	}
+	if !who.approves {
+		p, err := s.load(ctx, id)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+		// The same answer whether there is no such change or it is someone else's.
+		if err != nil || !askedFor(p, who) {
+			return nil, errMayNotApprove
+		}
 	}
 	now := s.now().UTC()
 	reason = cleanLine(reason, 1000)
