@@ -520,10 +520,16 @@ func leakedToolCall(text string) bool {
 	return toolCallText.MatchString(text) || toolMarkup.MatchString(text) || toolCallFunc.MatchString(text) || foreignCall.MatchString(text)
 }
 
-// bareInput reports whether a whole reply is one JSON object, which is a tool's input written out with no tool named.
+// brokenInput is one line that opens as a JSON object with a named field and ends in a brace or quote, however mangled it is between: gpt-oss wrote {"cursor":"","kinds":["asset","..??"],"providers":[]?"}.
+var brokenInput = regexp.MustCompile(`^\s*\{\s*"[A-Za-z_]+"\s*:[^\n]*["}\]]\s*$`)
+
+// bareInput reports whether a whole reply is one JSON object, which is a tool's input written out with no tool named, or was meant as one.
 func bareInput(text string) bool {
 	var in map[string]json.RawMessage
-	return json.Unmarshal([]byte(text), &in) == nil && len(in) > 0
+	if json.Unmarshal([]byte(text), &in) == nil {
+		return len(in) > 0
+	}
+	return brokenInput.MatchString(text)
 }
 
 // leakedNavigate is the page a navigate the model wrote out as text names, when it is a page of Marmot.
