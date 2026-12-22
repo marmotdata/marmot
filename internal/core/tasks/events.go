@@ -120,16 +120,18 @@ func assetCandidate(eventType string, a *asset.Asset, at time.Time) *incoming {
 	return &incoming{kind: SourceCatalogue, event: eventType, catalog: &ev, assetType: a.Type, providers: a.Providers}
 }
 
+// The assets that stand for tasks are left out of every event: they change because a task did, so a task woken by one would wake itself.
+
 // AssetCreated is called when an asset is created.
 func (s *Service) AssetCreated(_ context.Context, a *asset.Asset) {
-	if a != nil && !a.IsStub {
+	if a != nil && !a.IsStub && asset.MarmotAgentID(a) == "" {
 		s.events.publish(assetCandidate(EventAssetCreated, a, s.now()))
 	}
 }
 
 // AssetUpdated is called when an asset changes. changeType is the asset service's: schema_change or asset_change.
 func (s *Service) AssetUpdated(_ context.Context, a *asset.Asset, changeType string, changedFields []string) {
-	if a == nil {
+	if a == nil || asset.MarmotAgentID(a) != "" {
 		return
 	}
 	eventType := EventAssetUpdated
@@ -145,13 +147,16 @@ func (s *Service) AssetUpdated(_ context.Context, a *asset.Asset, changeType str
 
 // AssetDeleted is called when an asset is deleted.
 func (s *Service) AssetDeleted(_ context.Context, a *asset.Asset) {
-	if a != nil {
+	if a != nil && asset.MarmotAgentID(a) == "" {
 		s.events.publish(assetCandidate(EventAssetDeleted, a, s.now()))
 	}
 }
 
 // LineageChanged is called when a lineage edge is created or removed.
 func (s *Service) LineageChanged(_ context.Context, sourceMRN, targetMRN string, created bool) {
+	if asset.MarmotAgentIDOf(sourceMRN) != "" || asset.MarmotAgentIDOf(targetMRN) != "" {
+		return
+	}
 	detail := "edge removed"
 	if created {
 		detail = "edge added"

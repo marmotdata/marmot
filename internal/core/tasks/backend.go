@@ -196,6 +196,7 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		MaxRows:   int64(maxRows),
 		Agent:     truncate("task:"+g.taskName, 100),
 		Origin:    g.origin(),
+		Consumer:  g.consumer(),
 	}, ClientTask)
 	if err != nil {
 		var denied *dataquery.DeniedError
@@ -216,6 +217,14 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}
 	return out, nil
+}
+
+// consumer is the asset that lineage shows reading what the run queries: the task's own, whoever it runs as.
+func (g *governed) consumer() string {
+	if g.taskID == "" {
+		return ""
+	}
+	return asset.MarmotAgentMRN(g.taskID)
 }
 
 func (g *governed) origin() string {
