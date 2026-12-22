@@ -51,6 +51,9 @@ type ToolAction struct {
 	// CanApprove says whether whoever is looking may approve it now.
 	CanApprove bool `json:"can_approve,omitempty"`
 
+	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
+	Cancelled bool `json:"cancelled,omitempty"`
+
 	// ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.
 	ConfirmName string `json:"confirm_name,omitempty"`
 

@@ -343,6 +343,7 @@ func TestAChangeWithdrawnInChatWithNoPermissionToApprove(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	a = r.conversation(bob, d.ID).Actions[0]
 	assert.Equal(t, assistant.ActionRejected, a.Status)
+	assert.True(t, r.details(a).Cancelled)
 }
 
 func TestStatesOfAChangeInChat(t *testing.T) {

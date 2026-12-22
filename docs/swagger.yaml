@@ -6098,6 +6098,11 @@ definitions:
       can_approve:
         description: CanApprove says whether whoever is looking may approve it now.
         type: boolean
+      cancelled:
+        description: Cancelled is set for a rejected change that whoever asked for
+          it took back themselves, rather than one someone else declined. For an undo
+          that is whoever asked for the undo.
+        type: boolean
       confirm_name:
         description: ConfirmName is what a sole admin must type to approve it, set
           only while that is what it waits for. It comes from the plugin's plan, never

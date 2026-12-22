@@ -125,6 +125,7 @@ class TestToolAction(unittest.TestCase):
                             ],
                         reason = '', ), ),
                 can_approve = True,
+                cancelled = True,
                 confirm_name = '',
                 decided_at = '',
                 decided_by = '',

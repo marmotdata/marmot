@@ -293,6 +293,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 	t.Run("a change that is not for someone looks missing", func(t *testing.T) { r.t = t; testNotForYou(t, r, alice, asBob) })
 	t.Run("only a person decides", func(t *testing.T) { r.t = t; testOnlyAPersonDecides(t, r, admin, asAdmin) })
 	t.Run("changes are listed by state, pipeline and who they wait for", func(t *testing.T) { r.t = t; testListing(t, r, alice, asAlice, asBob, schedule.ID) })
+	t.Run("a change taken back is told from one declined", func(t *testing.T) { r.t = t; testCancelled(t, r, alice, bob, asAlice, asAdmin) })
 	t.Run("whoever asked withdraws a change with no permission to approve", func(t *testing.T) { r.t = t; testWithdrawn(t, r, alice) })
 	t.Run("a destructive change takes two people or a typed name", func(t *testing.T) { r.t = t; testDestructive(t, r, bob, asAdmin, asAlice) })
 	t.Run("an asset has the tools made for its type", func(t *testing.T) { r.t = t; testAssetTools(t, r, asAlice, schedule.ID) })
@@ -394,6 +395,42 @@ func testPlanChanged(t *testing.T, r *rig, alice *user.User, as caller) {
 	assert.Equal(t, "6", r.counter())
 	r.ok(as, http.StatusOK, http.MethodPost, base+p.ID+"/reject", `{"reason":"not needed"}`, &again)
 	assert.Equal(t, core.StatusRejected, again.Status)
+	assert.True(t, again.Cancelled)
+}
+
+// A change its own asker takes back is told apart from one somebody else declines, in lists too.
+func testCancelled(t *testing.T, r *rig, alice, bob *user.User, asAlice, asAdmin caller) {
+	reject := func(as caller, id string) {
+		t.Helper()
+		r.ok(as, http.StatusOK, http.MethodPost, base+id+"/reject", "", nil)
+	}
+	mine, declined, bobs := r.ask(alice, "counter", "put_count", map[string]any{"count": 1}), r.ask(alice, "counter", "put_count", map[string]any{"count": 2}), r.ask(bob, "counter", "put_count", map[string]any{"count": 3})
+	reject(asAlice, mine.ID)
+	reject(asAdmin, declined.ID)
+	reject(asAlice, bobs.ID)
+
+	// An undo is its own asker's to take back, not the first change's
+	ran := r.ask(alice, "counter", "put_count", map[string]any{"count": 4})
+	r.ok(asAlice, http.StatusOK, http.MethodPost, base+ran.ID+"/approve", approval(ran.Version, ""), nil)
+	undo := func(rejects caller) string {
+		var a actionsAPI.Action
+		r.ok(asAdmin, http.StatusCreated, http.MethodPost, base+ran.ID+"/undo", "", &a)
+		reject(rejects, a.ID)
+		return a.ID
+	}
+	undoDeclined, undoTakenBack := undo(asAlice), undo(asAdmin)
+
+	var list actionsAPI.ActionList
+	r.ok(asAdmin, http.StatusOK, http.MethodGet, "/api/v1/actions?status=rejected&limit=100", "", &list)
+	got := map[string]bool{}
+	for _, a := range list.Actions {
+		got[a.ID] = a.Cancelled
+	}
+	for id, want := range map[string]bool{mine.ID: true, declined.ID: false, bobs.ID: false, undoDeclined: false, undoTakenBack: true} {
+		cancelled, listed := got[id]
+		assert.True(t, listed)
+		assert.Equal(t, want, cancelled)
+	}
 }
 
 // answer is everything a client can tell one answer from another by, but for the id each request has of its own.
@@ -429,6 +466,7 @@ func testWithdrawn(t *testing.T, r *rig, alice *user.User) {
 	var after actionsAPI.Action
 	r.ok(asCarol, http.StatusOK, http.MethodPost, base+seen.ID+"/reject", "", &after)
 	assert.Equal(t, core.StatusRejected, after.Status)
+	assert.True(t, after.Cancelled)
 	assert.Equal(t, "closed", after.Can.Reject.Code)
 
 	// Someone who may no longer use tools at all can still take back what they asked for
@@ -436,7 +474,7 @@ func testWithdrawn(t *testing.T, r *rig, alice *user.User) {
 	assert.Equal(t, http.StatusForbidden, r.call(asCarol, http.MethodGet, base+unseen.ID, "").Code)
 	notTheirs()
 	r.ok(asCarol, http.StatusOK, http.MethodPost, base+unseen.ID+"/reject", "", &after)
-	assert.Equal(t, core.StatusRejected, after.Status)
+	assert.True(t, after.Cancelled)
 	got, err := r.server.Actions().Get(r.ctx, auth.NewUserPrincipal(alice), theirs.ID)
 	require.NoError(t, err)
 	assert.Equal(t, core.StatusPending, got.Status)

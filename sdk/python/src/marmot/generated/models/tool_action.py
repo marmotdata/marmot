@@ -62,6 +62,10 @@ class ToolAction(BaseModel):
     can_approve: StrictBool | None = Field(
         default=None, description="CanApprove says whether whoever is looking may approve it now."
     )
+    cancelled: StrictBool | None = Field(
+        default=None,
+        description="Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
+    )
     confirm_name: StrictStr | None = Field(
         default=None,
         description="ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
@@ -142,6 +146,7 @@ class ToolAction(BaseModel):
         "approvers",
         "can",
         "can_approve",
+        "cancelled",
         "confirm_name",
         "decided_at",
         "decided_by",
@@ -281,6 +286,7 @@ class ToolAction(BaseModel):
                 if obj.get("can") is not None
                 else None,
                 "can_approve": obj.get("can_approve"),
+                "cancelled": obj.get("cancelled"),
                 "confirm_name": obj.get("confirm_name"),
                 "decided_at": obj.get("decided_at"),
                 "decided_by": obj.get("decided_by"),
