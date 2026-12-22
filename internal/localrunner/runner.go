@@ -155,6 +155,16 @@ func (r *Runner) Hub() *pluginserve.Hub {
 	return r.serving.Hub
 }
 
+// ToolHub is the hub tools are sent through on this replica, looked up on each use since the local runner's own comes and goes with what is switched on. shared is the hub runners outside Marmot connect to, or nil where there is none; the local runner connects to it too.
+func (r *Runner) ToolHub(shared *pluginserve.Hub) pluginserve.HubFunc {
+	return func() *pluginserve.Hub {
+		if shared != nil {
+			return shared
+		}
+		return r.Hub()
+	}
+}
+
 // Owner returns the account the local runner serves a pipeline as, and false when the pipeline's tools are off. It fails on a replica that can no longer be sure it holds the lock, so nothing is sent to a runner that should be gone.
 func (r *Runner) Owner(ctx context.Context, schedule *runs.Schedule) (pluginserve.Owner, bool, error) {
 	if !r.opts.Enabled {

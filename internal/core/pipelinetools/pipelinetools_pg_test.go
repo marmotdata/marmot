@@ -88,6 +88,37 @@ func TestSetGetAndList(t *testing.T) {
 	assert.Empty(t, enabled, "the settings go with the pipeline")
 }
 
+func TestToolOn(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	on := func(pipeline, tool string) bool {
+		t.Helper()
+		ok, err := store.ToolOn(ctx, pipeline, tool)
+		require.NoError(t, err)
+		return ok
+	}
+	one, err := schedules.CreateSchedule(ctx, "one", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+	_, err = schedules.CreateSchedule(ctx, "two", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+	assert.False(t, on("one", "scale"), "nothing is on until someone says so")
+	_, err = store.Set(ctx, one.ID, []string{"scale"}, nil, nil)
+	require.NoError(t, err)
+	assert.True(t, on("one", "scale"))
+	assert.False(t, on("one", "restart"))
+	assert.False(t, on("two", "scale"))
+	assert.False(t, on("three", "scale"))
+
+	_, err = db.Exec(ctx, `UPDATE ingestion_schedules SET config = '{"audience": "sts.amazonaws.com"}' WHERE id = $1`, one.ID)
+	require.NoError(t, err)
+	assert.False(t, on("one", "scale"), "the local runner can no longer serve it")
+	_, err = db.Exec(ctx, `UPDATE ingestion_schedules SET served_by_type = 'service_account', served_by_id = uuid_generate_v4() WHERE id = $1`, one.ID)
+	require.NoError(t, err)
+	assert.True(t, on("one", "restart"), "its own runner says what is on")
+}
+
 func TestEligible(t *testing.T) {
 	owner := "someone"
 	for name, tc := range map[string]struct {

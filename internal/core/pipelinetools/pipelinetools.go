@@ -53,6 +53,7 @@ func (s *Settings) On() bool { return s != nil && (len(s.Tools) > 0 || len(s.Tri
 // Schedules reads pipelines. Implemented by runs.ScheduleService.
 type Schedules interface {
 	GetSchedule(ctx context.Context, id string) (*runs.Schedule, error)
+	GetScheduleByName(ctx context.Context, name string) (*runs.Schedule, error)
 }
 
 // Store keeps the settings.
@@ -205,4 +206,26 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 		return refuse(fmt.Sprintf("its plugin %s cannot run outside the server", schedule.PluginID))
 	}
 	return entry.Meta, external.Binary(), nil
+}
+
+// ToolOn reports whether a tool may be asked for on the pipeline that has a name. For one a runner outside Marmot serves the answer is always yes, since that runner's own policy file says which tools are on and its report leaves out the rest. Otherwise someone must have switched the tool on, and the local runner must still be able to serve the pipeline.
+func (s *Store) ToolOn(ctx context.Context, pipeline, tool string) (bool, error) {
+	schedule, err := s.schedules.GetScheduleByName(ctx, pipeline)
+	if errors.Is(err, runs.ErrScheduleNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if schedule.Served() {
+		return true, nil
+	}
+	settings, err := s.Get(ctx, schedule.ID)
+	if err != nil || !slices.Contains(settings.Tools, tool) {
+		return false, err
+	}
+	if _, _, err := Eligible(schedule); err != nil {
+		return false, nil //nolint:nilerr // a pipeline that cannot be served has nothing on
+	}
+	return true, nil
 }
