@@ -136,6 +136,8 @@ type Service struct {
 
 	mu  sync.RWMutex
 	api http.Handler
+	// access runs the checks of the server's routes and nothing behind them
+	access http.Handler
 }
 
 // New returns the assistant, which asks models for the model of each turn and says so when there is none. The API it calls is set later with SetAPI, once the server's routes exist.
@@ -178,10 +180,17 @@ func (s *Service) SetAPI(h http.Handler) {
 	s.api = h
 }
 
+// SetAccess gives the assistant a handler with the server's routes and their checks but nothing behind them, which answers whether a person may make a call. A change they may not make is never put to them. It is a handler of its own so that asking can never make the change.
+func (s *Service) SetAccess(h http.Handler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.access = h
+}
+
 func (s *Service) transport(c Caller) *transport {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return &transport{api: s.api, token: c.Token}
+	return &transport{api: s.api, access: s.access, token: c.Token}
 }
 
 // Status is what the person's panel needs to know before they write.
@@ -606,6 +615,11 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 		return llm.WrapData(nonce, describeResult(res)) + "\n" + note, false
 	}
 	return llm.WrapData(nonce, describeResult(res)), res.Status >= 400
+}
+
+// noAccess is what the model hears when it asks for a change the person's account may not make.
+func noAccess(op *Operation) string {
+	return fmt.Sprintf("The person's account does not have access to do this (%s), so they were not asked and nothing changed. Tell them plainly that they do not have access to make this change and that an administrator can give it to them. Do not ask for it again.", op.Summary)
 }
 
 // shownInPlace are the changes the app shows the moment they run (web/marmot/src/lib/assistant/applied.ts), with what the model is told so it never asks the person to reload.
@@ -1262,6 +1276,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			return fail(err.Error())
 		}
 		if p.op.Effect != EffectRead {
+			if tr.denied(ctx, p) {
+				return fail(noAccess(p.op))
+			}
 			// The card's words come from the request and what the person may read now, never from the model
 			display, undo := describeChange(ctx, tr, p, in.PathParams)
 			a := &Action{

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -955,15 +956,34 @@ func servedRunner(hub *pluginserve.Hub) queryService.ServedRunner {
 	return hub
 }
 
-func (s *Server) RegisterRoutes(mux *http.ServeMux) {
-	// The assistant acts through these same routes, so every check on them applies to it
-	if s.assistant != nil {
-		s.assistant.SetAPI(mux)
+// accessChecks serves the same routes with the same middleware, sign-in and permission checks included, and no content in place of what each route does.
+func accessChecks(routes []common.Route) http.Handler {
+	handlers := map[string]http.HandlerFunc{}
+	for _, route := range routes {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		for _, middleware := range slices.Backward(route.Middleware) {
+			handler = middleware(handler)
+		}
+		handlers[route.Method+" "+strings.TrimSuffix(route.Path, "/")] = handler
 	}
+	mux := http.NewServeMux()
+	for pattern, handler := range handlers {
+		mux.HandleFunc(pattern, handler)
+		mux.HandleFunc(pattern+"/{$}", handler)
+	}
+	return mux
+}
 
+func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	var routes []common.Route
 	for _, handler := range s.handlers {
 		routes = append(routes, handler.Routes()...)
+	}
+
+	// The assistant acts through these same routes, so every check on them applies to it
+	if s.assistant != nil {
+		s.assistant.SetAPI(mux)
+		s.assistant.SetAccess(accessChecks(routes))
 	}
 
 	routesByPath := make(map[string][]common.Route)

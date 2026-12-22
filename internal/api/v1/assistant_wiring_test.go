@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -23,13 +25,13 @@ import (
 )
 
 // newTestServer is a whole server on a fresh database, with alice, an ordinary person, signed in.
-func newTestServer(t *testing.T) (*Server, func(method, path, body string) *httptest.ResponseRecorder) {
+func newTestServer(t *testing.T) (s *Server, token string, call caller) {
 	t.Helper()
 	db := pgtest.TempDB(t)
 	cfg := &config.Config{}
 	cfg.Server.RootURL = "https://marmot.example.com"
 	cfg.Query.Enabled = true // as it is by default
-	s := New(cfg, db, lookups.NewRecorder())
+	s = New(cfg, db, lookups.NewRecorder())
 	t.Cleanup(s.Stop)
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)
@@ -40,30 +42,35 @@ func newTestServer(t *testing.T) (*Server, func(method, path, body string) *http
 	require.NoError(t, err)
 	_, err = db.Exec(ctx, `UPDATE users SET must_change_password = false WHERE id = $1`, alice.ID)
 	require.NoError(t, err)
-	token, err := auth.NewService(auth.NewPostgresRepository(db), users).GenerateToken(ctx, alice, nil)
+	token, err = auth.NewService(auth.NewPostgresRepository(db), users).GenerateToken(ctx, alice, nil)
 	require.NoError(t, err)
-	return s, func(method, path, body string) *httptest.ResponseRecorder {
+	return s, token, signedIn(mux, token)
+}
+
+type caller = func(method, path, body string) *httptest.ResponseRecorder
+
+// signedIn calls h as the person token signs in.
+func signedIn(h http.Handler, token string) caller {
+	return func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+		h.ServeHTTP(w, r)
 		return w
 	}
 }
 
 // A process can hold one server, since its metrics are registered once, so these share it. The server starts with no model and one is connected while it runs.
 func TestTheServerAndItsAssistant(t *testing.T) {
-	s, call := newTestServer(t)
+	s, token, call := newTestServer(t)
 	t.Run("everything else works with no model connected", func(t *testing.T) { testNoModel(t, call) })
 	t.Run("every allowed operation is served", func(t *testing.T) { testOperationsServed(t, s) })
+	t.Run("asking whether a change is allowed never makes it", func(t *testing.T) { testAccessChecks(t, s, token, call) })
 	connectFakeModel(s.modelConnections)
 	t.Run("a change runs through the server once approved", func(t *testing.T) { testChangeOnceApproved(t, call) })
 }
 
-type caller = func(method, path, body string) *httptest.ResponseRecorder
-
 func testNoModel(t *testing.T, call caller) {
-
 	w := call(http.MethodGet, "/api/v1/assistant/status", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var st core.Status
@@ -106,6 +113,35 @@ func testChangeOnceApproved(t *testing.T, call caller) {
 	w = call(http.MethodPost, "/api/v1/assistant/actions/"+id[1]+"/approve", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, "dark", theme())
+}
+
+// Alice may change her own settings and may not tag assets. Asking about either answers from the route's own checks and does neither.
+func testAccessChecks(t *testing.T, s *Server, token string, call caller) {
+	var routes []common.Route
+	for _, h := range s.handlers {
+		routes = append(routes, h.Routes()...)
+	}
+	ask := signedIn(accessChecks(routes), token)
+	assert.Equal(t, http.StatusNoContent, ask(http.MethodPut, "/api/v1/users/preferences", `{"preferences":{"theme":"dark"}}`).Code)
+	assert.NotContains(t, call(http.MethodGet, "/api/v1/users/me", "").Body.String(), `"theme":"dark"`)
+	assert.Equal(t, http.StatusForbidden, ask(http.MethodPost, "/api/v1/assets/tags/a1", `{"tag":"pii"}`).Code)
+	assert.Equal(t, http.StatusUnauthorized, signedIn(accessChecks(routes), "not-a-token")(http.MethodPut, "/api/v1/users/preferences", `{}`).Code)
+
+	// The answer is the server's own for every change the assistant can ask for
+	_, ops, err := core.Operations()
+	require.NoError(t, err)
+	param := regexp.MustCompile(`\{[^}]*\}`)
+	for _, op := range ops {
+		if op.Effect == core.EffectRead {
+			continue
+		}
+		path := param.ReplaceAllString(op.Path, uuid.NewString())
+		if got := ask(op.Method, path, "{}").Code; got != http.StatusNoContent && got != http.StatusForbidden {
+			t.Errorf("%s: asking whether alice may do it answered %d", op.Name, got)
+		} else if real := call(op.Method, path, "{}").Code; (got == http.StatusForbidden) != (real == http.StatusForbidden) {
+			t.Errorf("%s: asked %d, made %d", op.Name, got, real)
+		}
+	}
 }
 
 // An operation the server does not serve would be offered to the model and always fail.

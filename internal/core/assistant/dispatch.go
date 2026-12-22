@@ -27,6 +27,17 @@ const internalBase = "http://marmot.internal"
 type transport struct {
 	api   http.Handler
 	token string
+	// access answers whether the person may make a call, without making it; see SetAccess.
+	access http.Handler
+}
+
+// denied reports whether the API would refuse the person this call for lack of access. Only the route's own checks run, never the call itself. A refusal that depends on the record rather than the person comes when the call is made, as does every refusal when there is nothing to ask.
+func (t *transport) denied(ctx context.Context, p *preparedCall) bool {
+	if t.access == nil {
+		return false
+	}
+	res, err := (&transport{api: t.access, token: t.token}).do(ctx, p.method, p.target, p.body)
+	return err == nil && res.Status == http.StatusForbidden
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {

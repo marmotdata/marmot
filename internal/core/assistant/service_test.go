@@ -718,6 +718,32 @@ func TestATurnThatEndsWithoutAnAnswerIsAskedForOne(t *testing.T) {
 	}
 }
 
+// A change the person may not make is never put to them: the model hears why and says so.
+func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
+		answer("You do not have access to tag assets."),
+	)
+	var asked []string
+	h.svc.SetAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Tag orders as pii", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "POST /api/v1/assets/tags/a1 Bearer alice-token" {
+		t.Errorf("asked %q", asked)
+	}
+	if e.last("action") != nil || len(h.api.writes()) != 0 {
+		t.Errorf("events = %v, writes = %+v", e.list, h.api.writes())
+	}
+	if r := h.model.Turns[1].Results; len(r) != 1 || !r[0].IsError || !strings.Contains(r[0].Content, "does not have access") {
+		t.Errorf("the model heard %+v", r)
+	}
+}
+
 // gpt-oss ended a turn with {"query":"postAssetsTagsID"} after its lookups, the input of a call it never made: it is asked to make the call, and the person never keeps the input as an answer.
 func TestACallsInputWrittenAsTheAnswerIsAskedForAgain(t *testing.T) {
 	h := newHarness(t, PlanLimits{},
