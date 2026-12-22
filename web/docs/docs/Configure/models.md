@@ -19,7 +19,7 @@ Add models in the console or with the CLI, or define them in the server's config
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
-- The model's API is reachable from the machine or container Marmot runs in.
+- The model's API is reachable from the machine or container Marmot runs in. With Docker in rootless mode, a container can't reach its own machine through `host.docker.internal`, so use the machine's address on your network, such as `http://192.168.1.20:11434/v1`.
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ## Connect a model
