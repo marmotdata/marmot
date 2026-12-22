@@ -5,7 +5,7 @@ description: Server settings, command flags, policy file keys, Kubernetes trigge
 
 # Runner reference
 
-Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart.
+Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart. The [runner that comes with Marmot](plugin-tools.md#limit-what-tools-may-do) has a smaller policy file of its own.
 
 ## Server configuration
 
@@ -51,7 +51,7 @@ The runner reads `MARMOT_HOST`, which must be HTTPS, and `MARMOT_API_KEY`.
 | --- | --- |
 | `marmot admin serve-keys` | List the serving key generations, their fingerprints and when they activate and retire |
 | `marmot admin rotate-serve-keys` | Rotate the serving keys gracefully. `--immediate` switches at once and closes every connection |
-| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines |
+| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines. Give the `audit` folder to check the [built-in runner](plugin-tools.md#audit-log), and `--with-database` to find missing files too |
 
 `rotate-serve-keys` takes `--ca-key-uri`, `--signing-key-uri` and `--approval-key-uri` to move the keys into a KMS or change them. Name all 3 or none.
 
@@ -76,7 +76,7 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `query` | Whether the source answers queries. `false` refuses them | `true` |
 | `max_rows` | A ceiling on rows. A query signed with a higher limit is cut to it | No ceiling |
 | `actors` | Patterns the signed actor must match, such as `user:alice` or `service_account:*` | Any actor |
-| `origins` | Patterns the signed origin must match, such as `task_run:*`. Tools only ever come from task runs, whatever this says | Any origin |
+| `origins` | Patterns the signed origin must match, such as `task_run:*` for tasks, `chat_turn:*` for Ask Marmot or `mcp_call:*` for MCP | Any origin |
 | `manifest` | `sha256:<hex>` pin of the plugin's tools. Any change to them refuses every tool until updated | No pin |
 | `tools.<name>` | A read or tool the runner serves. One the policy doesn't name is refused | |
 | `triggers.<name>` | A trigger the runner runs | |

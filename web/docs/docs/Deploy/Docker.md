@@ -129,6 +129,10 @@ docker run -d \
 Never set `MARMOT_SERVER_ALLOW_UNENCRYPTED=true` in production. Every stored credential would be readable by anyone with access to the database.
 </TipBox>
 
+## Plugin tools
+
+[Plugin tools](../plugin-tools.md) run in the same container and need the encryption key and the volume at `/var/lib/marmot`. The volume also keeps their policy file and audit log. See [Run plugin tools on your server](../Configure/plugin-tools.md#docker).
+
 ## Next steps
 
 - [Configuration reference](../Configure/index.md): every setting and its environment variable.

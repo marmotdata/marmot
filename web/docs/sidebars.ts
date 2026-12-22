@@ -149,6 +149,7 @@ const sidebars: SidebarsConfig = {
           link: {type: 'doc', id: 'Configure/serving-plugins'},
           items: [
             doc('Populating/serve-queries', 'Serve queries from your network'),
+            doc('Configure/plugin-tools', 'Run plugin tools on your server'),
             doc('Populating/kubernetes-tools', 'Act on a Kubernetes cluster'),
             doc('Configure/serving-reference', 'Runner reference'),
           ],
@@ -168,6 +169,8 @@ const sidebars: SidebarsConfig = {
       label: 'Use the catalog',
       items: [
         doc('ask-marmot', 'Ask Marmot'),
+        doc('plugin-tools', 'Change your systems'),
+        doc('approve-changes', 'Approving changes'),
         doc('assets', 'Assets'),
         doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),

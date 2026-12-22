@@ -8,7 +8,9 @@ description: How a runner serves queries, reads, tools and triggers from your ow
 
 A runner is a Marmot plugin you run inside your own network, next to a database or a Kubernetes cluster, so Marmot can query it without ever holding its credentials. The runner always connects out to Marmot, and Marmot never connects into your network. It's the same `marmot plugin` command you use to ingest, started with `--serve`.
 
-To set one up, see [Serve queries from your network](../Populating/serve-queries.md) or [Let tasks act on a Kubernetes cluster](../Populating/kubernetes-tools.md). Every flag and policy key is in the [runner reference](serving-reference.md).
+A self-hosted Marmot also comes with a runner for [plugin tools](plugin-tools.md), which needs no setup. This page is about a runner you start yourself.
+
+To set one up, see [Serve queries from your network](../Populating/serve-queries.md) or [Act on a Kubernetes cluster](../Populating/kubernetes-tools.md). Every flag and policy key is in the [runner reference](serving-reference.md).
 
 ## How it works
 
@@ -43,7 +45,7 @@ A runner serves 1 source, named after its pipeline. Depending on the plugin and 
 
 - **Queries.** Read-only SQL against a database, for people, agents and [tasks](../Cloud/Tasks/index.md). Every plugin with `queryable: true` supports this.
 - **Reads.** Typed lookups that change nothing, such as a Kubernetes workload's status, a pod's logs or recent events, so a task can see what's wrong.
-- **Tools.** Typed changes with bounded parameters, such as restarting a deployment or suspending a CronJob. Each is previewed first and runs only once people approve it.
+- **Tools.** Typed changes with bounded parameters, such as restarting a deployment or suspending a CronJob. Each is previewed first. It then waits for approval, unless the runner's policy lets a small change that can be undone run without it.
 - **Triggers.** Watches the runner keeps on the system, such as "a workload keeps crashing", which start a task when they fire.
 
 Queries are on as soon as the runner serves. Reads, tools and triggers are off until the runner is started with `--allow-tools` and its policy file names each one.
@@ -63,9 +65,9 @@ Marmot can't widen any of it. The policy, the approvers and the triggers live on
 
 ## Approvals
 
-Every tool that changes something needs approval, and the runner checks the approval itself before it runs anything.
+A tool that changes something needs approval unless the runner's policy says otherwise, which it can only for a small change that can be undone. The runner checks the approval itself before it runs anything.
 
-People approve a change in Marmot. They need the `task:approve` permission and must have signed in within the last 5 minutes. A change of the highest risk needs 2 different people, and never the person the task runs as. Marmot then signs the approval with an approval key used for nothing else.
+People approve a change in Marmot. [Approving changes](../approve-changes.md) covers what someone asks for in Ask Marmot or over MCP, and [Approve changes](../Cloud/Tasks/approve-changes.md) covers tasks. A change of the highest risk needs 2 different people. Marmot then signs the approval with an approval key used for nothing else.
 
 The runner recomputes what is being approved from the request in front of it: the tool, its parameters, the state it was planned against and who approved. It accepts an approval once, within its time limit, and only with as many distinct approvers as its own policy asks for. If the system changed since the plan, the runner refuses and the change must be planned again.
 
@@ -105,5 +107,5 @@ Self-hosted servers can keep the signing keys in a KMS, so a copy of Marmot's da
 ## Next steps
 
 - [Serve queries from your network](../Populating/serve-queries.md): run your first runner next to a database.
-- [Let tasks act on a Kubernetes cluster](../Populating/kubernetes-tools.md): add reads, tools and triggers.
+- [Act on a Kubernetes cluster](../Populating/kubernetes-tools.md): add reads, tools and triggers.
 - [Runner reference](serving-reference.md): every flag, server setting and policy key.

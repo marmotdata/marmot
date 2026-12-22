@@ -90,6 +90,8 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.max_conns`     | Maximum open connections                 | `50`        |
 | `database.idle_conns`    | Minimum idle connections                 | `25`        |
 | `database.conn_lifetime` | Connection lifetime in minutes           | `5`         |
+| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. Only [plugin tools](./plugin-tools.md#several-servers) use it | `database.host` |
+| `database.direct_port`   | The port that goes with `database.direct_host` | `database.port` |
 
 ## Logging
 
@@ -184,9 +186,10 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `query.serve.enabled`         | Accept plugins that serve queries from outside Marmot                                | `false` |
 | `query.serve.listen_address`  | Address the serve listener binds                                                     | `:8443` |
 | `query.serve.public_address`  | `host:port` serving plugins dial, when not the Marmot host on the listen port        | -       |
-| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries to; only needed with several    | -       |
+| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries and plugin tools to; only needed with several | -       |
 | `query.serve.ca_key_uri`      | KMS URI of the serving CA key (ECDSA P-256); stored in the database when unset        | -       |
 | `query.serve.signing_key_uri` | KMS URI of the query signing key (ECDSA P-256)                                        | -       |
+| `query.serve.approval_key_uri` | KMS URI of the key that signs approvals (ECDSA P-256). Set all 3 keys or none        | -       |
 
 See [serve queries from your network](./serving-plugins.md).
 
@@ -278,6 +281,7 @@ See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 | `plugins.updates.check_interval` | Seconds between plugin index checks | `43200` |
 | `plugins.updates.index` | OCI reference or `https://` URL of the plugin index | `<registry>/index:latest` |
 | `plugins.allowed_file_paths` | Files and directories on the server that a source's file settings, such as a token or certificate file, may name | - |
+| `plugins.local_runner.enabled` | Run [plugin tools](./plugin-tools.md) on this server once a pipeline has one switched on. With `false`, they run only on runners of your own | `true` |
 
 See [plugin updates](./plugin-updates.md) for how plugin versions are chosen and changed.
 

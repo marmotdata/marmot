@@ -295,6 +295,24 @@ The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To m
 
 The pod runs as user and group `65534`, and `podSecurityContext.fsGroup` gives that group write access to the volume. Keep `fsGroup` and `securityContext.runAsGroup` the same if you change either, because Marmot refuses plugin files that another group can write.
 
+## Plugin tools
+
+[Plugin tools](../plugin-tools.md) work without any setting. [Run plugin tools on your server](../Configure/plugin-tools.md) explains the runner behind them. In the chart:
+
+- **Storage.** Turn on [plugin storage](#plugin-storage) before you rely on the policy file or the audit log. Both live on that volume.
+- **Connection pooler.** The chart handles its own CloudNativePG pooler. With a pooler of your own, set `config.database.direct_host` to the database itself.
+- **Several replicas.** The chart gives each pod its own address. If you use network policies, let Marmot's pods reach each other on port 8443.
+- **Kubernetes tools.** Marmot's service account has no access for them until you grant it. See [Use the runner that comes with Marmot](../Populating/kubernetes-tools.md#use-the-runner-that-comes-with-marmot).
+
+To run tools only on runners of your own:
+
+```yaml
+config:
+  plugins:
+    local_runner:
+      enabled: false
+```
+
 ## Serving plugins
 
 To let plugins that run in your own networks answer data queries, turn on the serve listener. It needs an encryption key.
