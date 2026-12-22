@@ -30,7 +30,7 @@ type triggerSubscriber struct {
 // NewTriggerFeed returns a feed with nothing feeding it yet.
 func NewTriggerFeed() *TriggerFeed { return &TriggerFeed{subs: map[*triggerSubscriber]struct{}{}} }
 
-// Subscribe calls fn with every trigger event from now on, and returns a function that stops it: once that returns, or the feed is stopped, no further call begins, and one under way has its context ended. Events from a session held by another replica reach only that replica's subscribers, and a plugin that starts anew can report a condition again, so deduplicate by Fingerprint. fn runs on a goroutine of its own and should return promptly: once it is subscriberBuffer events behind, further events are dropped for it and counted in a warning.
+// Subscribe calls fn with every trigger event from now on, and returns a function that stops it: once that returns, or the feed is stopped, no further call begins, and one under way has its context ended. Events from a session held by another replica reach only that replica's subscribers, and a plugin that starts anew can report a condition again, so deduplicate by Fingerprint. An event that was waiting for fn when its pipeline or trigger was switched off is still handed on, so check that it is on before acting on one. fn runs on a goroutine of its own and should return promptly: once it is subscriberBuffer events behind, further events are dropped for it and counted in a warning.
 func (f *TriggerFeed) Subscribe(fn TriggerSubscriber) (unsubscribe func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sub := &triggerSubscriber{ch: make(chan VerifiedTriggerEvent, subscriberBuffer), cancel: cancel}
