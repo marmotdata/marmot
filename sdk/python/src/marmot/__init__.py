@@ -12,6 +12,7 @@ from marmot.errors import (
     ValidationError,
 )
 from marmot.generated import (
+    ActionsApi,
     AdminApi,
     AgentsApi,
     ApiClient,
@@ -28,6 +29,7 @@ from marmot.generated import (
     ModelsApi,
     OwnersApi,
     PipelinesApi,
+    PipelineToolsApi,
     PluginsApi,
     ProductsApi,
     RolesApi,
@@ -50,6 +52,7 @@ __all__ = [  # noqa: RUF022 — grouped by origin, not alphabetised
     "mcp_url",
     "SecurityScheme",
     # Generated
+    "ActionsApi",
     "AdminApi",
     "AgentsApi",
     "ApiClient",
@@ -70,6 +73,7 @@ __all__ = [  # noqa: RUF022 — grouped by origin, not alphabetised
     "NotFoundError",
     "OwnersApi",
     "PipelinesApi",
+    "PipelineToolsApi",
     "PluginsApi",
     "ProductsApi",
     "RateLimitError",

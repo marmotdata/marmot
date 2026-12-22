@@ -19,6 +19,7 @@ export {
   ServerError,
   ValidationError,
 } from "./errors.js";
+export type { ListActionsOptions } from "./resources/actions.js";
 export type { RecordAgentRunArgs, ToolCallInput } from "./resources/agent_runs.js";
 export type { CreateAPIKeyArgs } from "./resources/api_keys.js";
 export type { LookupArgs, SearchAssetsOptions } from "./resources/assets.js";
@@ -34,6 +35,7 @@ export type {
   LineageWriteArgs,
 } from "./resources/lineage.js";
 export type { TopAssetsArgs } from "./resources/metrics.js";
+export type { ListPipelineToolsOptions, SetPipelineToolsArgs } from "./resources/pipeline_tools.js";
 export type { ListEntitiesOptions, ListRunsOptions, ListRunsResponse } from "./resources/runs.js";
 export type { SearchOptions } from "./resources/search.js";
 export type { ListUsersOptions } from "./resources/users.js";

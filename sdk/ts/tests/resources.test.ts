@@ -21,6 +21,33 @@ function makeClient(fetchImpl: typeof fetch, credential?: Credential): Client {
 }
 
 describe("resource modules", () => {
+  test("actions list joins statuses and leaves out what was not asked for", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string) => {
+      const u = new URL(url.toString());
+      expect(u.pathname).toBe("/api/v1/actions");
+      expect(u.searchParams.get("status")).toBe("pending,approving");
+      expect(u.searchParams.get("waiting")).toBe("true");
+      expect(u.searchParams.has("statuses")).toBe(false);
+      expect(u.searchParams.has("pipeline")).toBe(false);
+      return new Response(JSON.stringify({ actions: [], total: 0 }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.actions.list({ statuses: ["pending", "approving"], waiting: true });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  test("pipelineTools set always sends both tools and triggers", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      expect(new URL(url.toString()).pathname).toBe("/api/v1/pipeline-tools/p1");
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(init?.body as string)).toEqual({ tools: ["restart"], triggers: {} });
+      return new Response(JSON.stringify({ pipeline_id: "p1" }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.pipelineTools.set("p1", { tools: ["restart"] });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   test("search sends query and filters", async () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       expect(url.toString()).toContain("/api/v1/search");
