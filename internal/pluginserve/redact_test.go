@@ -270,19 +270,72 @@ func TestTheRightGuessLooksLikeAnyOther(t *testing.T) {
 					hide := func(s string) string {
 						return strings.NewReplacer(guess, "GUESS", strings.ToLower(guess), "GUESS", url.QueryEscape(guess), "GUESS").Replace(s)
 					}
+					// What the plugin says of its own is no echo, so only what is shown of it has to look alike: see the test below.
+					stops := echo
+					if name == "with its own" {
+						stops = "deployment/GUESS"
+					}
 					r := src.redaction(typed, testToolManifest())
-					plan, err := r.plan(&pluginsdk.ToolPlan{Target: say(echo), Summary: say(echo), Before: mustJSON(t, map[string]any{"password": guess, "note": say(echo), guess: 1})})
+					plan, err := r.plan(&pluginsdk.ToolPlan{Target: say(stops), Summary: say(echo), Before: mustJSON(t, map[string]any{"password": guess, "note": say(echo), guess: 1})})
 					said := []any{"refused"}
 					if err == nil {
 						said = []any{plan.Target, plan.Summary, string(plan.Before)}
 					}
-					res := src.redaction(typed, testToolManifest()).result(&pluginsdk.ToolResult{Target: say(echo), Summary: say(echo), Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"namespace": guess, "note": say(echo)}}})
+					res := src.redaction(typed, testToolManifest()).result(&pluginsdk.ToolResult{Target: say(stops), Summary: say(echo), Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"namespace": guess, "note": say(stops)}}})
+					// Nothing here is a credential to anyone but the one who guessed it, so a guess never stops anything.
+					assert.NoError(t, err, "%q, %s, %s", guess, name, wrapped)
+					assert.NotNil(t, res.Undo, "%q, %s, %s: %v", guess, name, wrapped, res.Warnings)
+					assert.Empty(t, res.Warnings)
 					said = append(said, res.Target, res.Summary, res.Warnings, res.Undo != nil, src.redaction(typed, nil).err(errors.New(say(echo))).Error())
 					return hide(fmt.Sprintf("%q", said))
 				}
 				assert.Equal(t, answer(wrong), answer(secret), "%q, %s, %s", secret, name, wrapped)
 			}
 		}
+	}
+}
+
+// When the plugin itself says its credential in a target or an undo, it is refused or dropped for everyone but someone who typed exactly that, to whom it cannot be told from an echo.
+func TestAPluginsOwnCredentialStopsAPlanAndAnUndo(t *testing.T) {
+	require.NoError(t, registerProbed())
+	for _, secret := range []string{"hunter2", "payments"} {
+		src := LocalSource{PluginID: "probed", Config: map[string]any{"password": secret}}
+		for name, said := range map[string]string{"in a URL": "amqp://svc:SECRET@rabbit", "beside a key": "login password=SECRET"} {
+			said = strings.ReplaceAll(said, "SECRET", secret)
+			for typed, stops := range map[string]bool{"a password reset": true, "hunter1": true, secret: false} {
+				r := src.redaction(map[string]any{"namespace": typed}, testToolManifest())
+				_, err := r.plan(&pluginsdk.ToolPlan{Target: said})
+				assert.Equal(t, stops, err != nil, "%s, %s, %s", secret, name, typed)
+				res := src.redaction(map[string]any{"namespace": typed}, testToolManifest()).result(&pluginsdk.ToolResult{Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"note": said}}})
+				assert.Equal(t, stops, res.Undo == nil, "%s, %s, %s", secret, name, typed)
+			}
+		}
+	}
+	// A credential that is a word of the manifest is no guess for that.
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "scale"}}
+	_, err := src.redaction(map[string]any{"namespace": "x"}, testToolManifest()).plan(&pluginsdk.ToolPlan{Target: "amqp://svc:scale@rabbit"})
+	require.Error(t, err)
+}
+
+// A text that only mentions a password is ordinary, whatever of it was typed.
+func TestWordsBesideAPasswordAreNoCredential(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "s3cr3t-l0ng-enough"}}
+	for name, c := range map[string]struct{ title, was, now string }{
+		"a page on password reset": {"handbook/accounts.md", "For a password reset, ask the help desk.", "For a password reset, ask the service desk."},
+		"the phrase edited out":    {"handbook/accounts.md", "For a password reset, ask the help desk.", "To reset it, ask the service desk."},
+		"a sample of settings":     {"handbook/setup.md", "Set password: see the vault\nport: 1", "Set password: see the vault\nport: 2"},
+		"an address":               {"handbook/setup.md", "Dial amqp://user:changeme@rabbit first", "Dial amqp://user:changeme@rabbit then"},
+		"a title":                  {"Password reset", "old", "new"},
+	} {
+		typed := map[string]any{"title": c.title, "content": c.now}
+		plan, err := src.redaction(typed, testToolManifest()).plan(&pluginsdk.ToolPlan{Target: "page/" + c.title, TargetKind: "test/page", Precondition: "v1:abc"})
+		require.NoError(t, err, name)
+		assert.Equal(t, "page/"+c.title, plan.Target)
+		res := src.redaction(typed, testToolManifest()).result(&pluginsdk.ToolResult{Target: "page/" + c.title, Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"title": c.title, "content": c.was}}})
+		require.NotNil(t, res.Undo, "%s: %v", name, res.Warnings)
+		assert.Equal(t, c.was, res.Undo.Params["content"], name)
+		assert.Empty(t, res.Warnings, name)
 	}
 }
 

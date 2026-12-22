@@ -93,7 +93,7 @@ func Redactor(sources ...LocalSource) func(string) string {
 		found, _ := credentialsOf(src)
 		r.credentials = append(r.credentials, found...)
 	}
-	r.known = make([]bool, len(r.credentials))
+	r.known, r.guessed = make([]bool, len(r.credentials)), make([]bool, len(r.credentials))
 	return r.clean
 }
 
@@ -116,6 +116,8 @@ type redaction struct {
 	credentials []credential
 	// known is set, by index, for the credentials that are words of the request or the manifest.
 	known []bool
+	// guessed is set, by index, for the ones of those that someone typed, whole or in parts.
+	guessed []bool
 	// typed are the texts of the request, longest first, and scalars those of them that are a parameter of their own.
 	typed   []typedText
 	scalars []string
@@ -219,28 +221,30 @@ func (r *redaction) show(texts ...string) {
 
 // learn works out which credentials are known. Every one is looked at each time, so how long it takes says nothing about them.
 func (r *redaction) learn() {
-	r.known = make([]bool, len(r.credentials))
+	r.known, r.guessed = make([]bool, len(r.credentials)), make([]bool, len(r.credentials))
 	for i, c := range r.credentials {
-		r.known[i] = r.knows(c)
+		r.known[i], r.guessed[i] = r.knows(c)
 	}
 }
 
-// knows reports whether c is within something typed, or put together from whole parameters and words the plugin says anyway, as payments/api is for someone who typed both.
-func (r *redaction) knows(c credential) bool {
-	known := false
+// knows reports whether c is within something typed, or put together from whole parameters and words the plugin says anyway, as payments/api is for someone who typed both. guessed leaves out one that is only words the plugin says.
+func (r *redaction) knows(c credential) (known, guessed bool) {
+	typed := false
 	for _, t := range r.typed {
 		for _, f := range c.forms {
 			if strings.Contains(t.folded, strings.ToLower(f)) {
-				known = true
+				typed = true
 			}
 		}
 	}
-	rest := strings.ToLower(c.forms[len(c.forms)-1])
+	whole := strings.ToLower(c.forms[len(c.forms)-1])
+	rest := whole
 	for _, s := range r.scalars {
 		rest = plugin.WholeWordPattern(s).ReplaceAllLiteralString(rest, " ")
 	}
-	left := words(rest)
-	return known || !slices.ContainsFunc(left, func(w string) bool { return !r.said[w] }) && len(words(c.forms[len(c.forms)-1])) > 0
+	said := func(s string) bool { return !slices.ContainsFunc(words(s), func(w string) bool { return !r.said[w] }) }
+	made := len(words(whole)) > 0 && said(rest)
+	return typed || made, typed || made && !said(whole)
 }
 
 // span is a part of a text to take out.
@@ -262,7 +266,7 @@ func (r *redaction) clean(s string) string {
 	return out
 }
 
-// redact takes the credentials out of a text and reports whether there were any. sure leaves everyday words, for where taking one out would stop something.
+// redact takes the credentials out of a text and reports whether there were any. sure is for where finding one stops something: only a credential that nobody typed counts then, never a typed word for standing where one goes, and an everyday word counts only there.
 func (r *redaction) redact(s string, sure bool) (string, bool) {
 	if s == "" || len(r.credentials) == 0 {
 		return s, false
@@ -281,12 +285,12 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 		if i := strings.IndexAny(s[m[1]:], " \t\r\n"); i >= 0 {
 			end = m[1] + i
 		}
-		n := r.startsWithOne(s[m[1]:])
+		n := r.startsWithOne(s[m[1]:], sure)
 		if n > 0 && !strings.HasPrefix(s[m[1]+n:], "@") {
 			n = 0
 		}
 		for at := strings.LastIndexByte(s[m[1]:end], '@'); at > n; at = strings.LastIndexByte(s[m[1]:m[1]+at], '@') {
-			if r.belongs(s[m[1] : m[1]+at]) {
+			if r.belongs(s[m[1]:m[1]+at], sure) {
 				n = at
 				break
 			}
@@ -296,12 +300,12 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 		}
 	}
 	for _, m := range besideKey.FindAllStringIndex(s, -1) {
-		n := r.startsWithOne(s[m[1]:])
+		n := r.startsWithOne(s[m[1]:], sure)
 		end := strings.IndexAny(s[m[1]:], endOfValue)
 		if end < 0 {
 			end = len(s) - m[1]
 		}
-		if end > n && r.belongs(s[m[1]:m[1]+end]) {
+		if end > n && r.belongs(s[m[1]:m[1]+end], sure) {
 			n = end
 		}
 		if n > 0 {
@@ -327,15 +331,21 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 	return b.String(), true
 }
 
-// startsWithOne returns how much of s, which stands where a credential does, is a credential or was typed, up to the end of a word. The two are treated alike, so that which it is cannot be seen.
-func (r *redaction) startsWithOne(s string) int {
+// startsWithOne returns how much of s, which stands where a credential does, is a credential or was typed, up to the end of a word. The two are treated alike, so that which it is cannot be seen: with sure neither counts, only a credential that nobody typed.
+func (r *redaction) startsWithOne(s string, sure bool) int {
 	n := 0
-	for _, c := range r.credentials {
+	for i, c := range r.credentials {
+		if sure && r.guessed[i] {
+			continue
+		}
 		for _, f := range c.forms {
 			if len(f) > n && strings.HasPrefix(s, f) && endsWord(s, len(f)) {
 				n = len(f)
 			}
 		}
+	}
+	if sure {
+		return n
 	}
 	for _, t := range r.typed {
 		for _, f := range t.forms {
@@ -356,14 +366,17 @@ func endsWord(s string, n int) bool {
 	return n == len(s) || !inWord(last) || !inWord(next)
 }
 
-// belongs reports whether v, which stands where a credential does, holds a credential or something typed.
-func (r *redaction) belongs(v string) bool {
+// belongs reports whether v, which stands where a credential does, holds a credential or something typed, or with sure a credential that nobody typed.
+func (r *redaction) belongs(v string, sure bool) bool {
 	if v == "" {
 		return false
 	}
 	found := false
-	for _, c := range r.credentials {
-		found = c.pattern.MatchString(v) || found
+	for i, c := range r.credentials {
+		found = c.pattern.MatchString(v) && !(sure && r.guessed[i]) || found
+	}
+	if sure {
+		return found
 	}
 	folded := strings.ToLower(v)
 	for _, t := range r.typed {
@@ -414,7 +427,7 @@ func (r *redaction) value(v any, key string, changed *bool) any {
 	switch t := v.(type) {
 	case string:
 		s, found := r.redact(t, false)
-		if keyItself.MatchString(key) && r.belongs(t) {
+		if keyItself.MatchString(key) && r.belongs(t, false) {
 			s, found = plugin.RedactedText, true
 		}
 		*changed = *changed || found
@@ -467,7 +480,7 @@ func (r *redaction) holds(texts ...string) bool {
 }
 
 // errPlanHoldsSecret refuses a plan that cannot be shown as it would run.
-var errPlanHoldsSecret = status.Error(codes.FailedPrecondition, "its target or the state it was planned against holds a credential from the pipeline's settings, or other text where one goes, so it cannot be shown to whoever approves it")
+var errPlanHoldsSecret = status.Error(codes.FailedPrecondition, "its target or the state it was planned against holds a credential from the pipeline's settings, so it cannot be shown to whoever approves it")
 
 // UndoDroppedWarning is the first warning of a result whose undo was dropped here.
 const UndoDroppedWarning = "The undo the plugin returned holds a credential from the pipeline's settings, so it was dropped and this change cannot be undone here."
