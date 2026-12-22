@@ -32,6 +32,8 @@ type fakeAPI struct {
 	mcp http.Handler
 	// get answers reads of these paths with these bodies, before anything else.
 	get map[string]string
+	// gone are the paths nothing is at.
+	gone []string
 	// write, when set, is the body every change is answered with.
 	write string
 }
@@ -56,6 +58,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case slices.Contains(f.gone, r.URL.Path):
+		http.NotFound(w, r)
 	case f.write != "" && r.Method != http.MethodGet:
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, f.write)
@@ -231,9 +235,9 @@ func TestReadsRunAndChangesWaitForApproval(t *testing.T) {
 		t.Fatalf("done = %v", done)
 	}
 
-	// The model's read, then the card's own read of what the change replaces
+	// The model's read, then the check that what it wants changed exists, then the card's own read of what the change replaces
 	reads := h.api.reads()
-	if len(reads) != 2 || reads[0].path != "/api/v1/assets/a%201" && reads[0].path != "/api/v1/assets/a 1" || reads[1].path != "/api/v1/assets/a1" {
+	if len(reads) != 3 || reads[0].path != "/api/v1/assets/a%201" && reads[0].path != "/api/v1/assets/a 1" || reads[1].path != "/api/v1/assets/a1" || reads[2].path != "/api/v1/assets/a1" {
 		t.Fatalf("reads = %+v", reads)
 	}
 	for _, r := range reads {
@@ -741,6 +745,28 @@ func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
 	}
 	if r := h.model.Turns[1].Results; len(r) != 1 || !r[0].IsError || !strings.Contains(r[0].Content, "does not have access") {
 		t.Errorf("the model heard %+v", r)
+	}
+}
+
+// gpt-oss asked for a change to the asset "<MRN>": nothing has that id, so the person never sees a card that could only fail.
+func TestAChangeToNothingIsNotAskedFor(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "<MRN>"}, "body": map[string]string{"description": "Every order."}})),
+		calls(call("c2", toolCallAPI, map[string]any{"operation": "putGlossaryID", "path_params": map[string]string{"id": "made-up"}, "body": map[string]string{"definition": "Every order."}})),
+		calls(call("c3", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"description": "Every order."}})),
+	)
+	h.api.gone = []string{"/api/v1/assets/<MRN>", "/api/v1/glossary/made-up"}
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Describe orders as every order", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	for _, turn := range h.model.Turns[1:] {
+		if len(turn.Results) != 1 || !turn.Results[0].IsError || !strings.Contains(turn.Results[0].Content, "nothing with that id") {
+			t.Errorf("the model heard %+v", turn.Results)
+		}
+	}
+	if a := pendingAction(t, e); a.Path != "/api/v1/assets/a1" || len(h.model.Turns) != 3 {
+		t.Errorf("asked for %s after %d turns", a.Path, len(h.model.Turns))
 	}
 }
 

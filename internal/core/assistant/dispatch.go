@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -38,6 +39,27 @@ func (t *transport) denied(ctx context.Context, p *preparedCall) bool {
 	}
 	res, err := (&transport{api: t.access, token: t.token}).do(ctx, p.method, p.target, p.body)
 	return err == nil && res.Status == http.StatusForbidden
+}
+
+// missing reports whether what a change is about does not exist, such as an id the model made up or left as <MRN>. Only a plain not found counts: anything else is for the change itself to find out.
+func (t *transport) missing(ctx context.Context, p *preparedCall, params map[string]string) bool {
+	target := ""
+	if id := strings.TrimSpace(params["id"]); id != "" && strings.HasPrefix(p.op.Path, "/api/v1/assets/") {
+		target = "/api/v1/assets/" + url.PathEscape(id)
+	} else if strings.HasSuffix(p.op.Path, "}") && hasRead(p.op.Path) {
+		target, _, _ = strings.Cut(p.target, "?")
+	}
+	if target == "" {
+		return false
+	}
+	res, err := t.do(ctx, http.MethodGet, target, nil)
+	return err == nil && res.Status == http.StatusNotFound
+}
+
+// hasRead reports whether a path can also be read.
+func hasRead(path string) bool {
+	_, ops, err := Operations()
+	return err == nil && slices.ContainsFunc(ops, func(op *Operation) bool { return op.Path == path && op.Method == http.MethodGet })
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {

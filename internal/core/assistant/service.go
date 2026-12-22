@@ -806,12 +806,16 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			continue
 		}
 		// gpt-oss ended a turn it had looked things up in with {"query":"postAssetsTagsID"}, the input of the call it meant to make: it is asked once to make the call
-		if check != nil && !nudged && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && bareInput(reply.Text) {
+		if !nudged && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && bareInput(reply.Text) {
 			nudged = true
 			if !hold {
 				sink.Event("retract", map[string]string{})
 			}
-			turn = llm.Turn{Text: check.nudge(true)}
+			again := check
+			if again == nil {
+				again = &selfCheck{}
+			}
+			turn = llm.Turn{Text: again.nudge(true)}
 			continue
 		}
 		// Text beside a lookup was written before the model saw what it found, such as "Now I'll query the costs": it is not the answer, and the panel drops what it streamed of it
@@ -1301,6 +1305,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if p.op.Effect != EffectRead {
 			if tr.denied(ctx, p) {
 				return fail(noAccess(p.op))
+			}
+			if tr.missing(ctx, p, in.PathParams) {
+				return fail("There is nothing with that id, so the person was not asked and nothing changed. Find it with search and fetch, use the id fetch gives, and make the call again.")
 			}
 			// The card's words come from the request and what the person may read now, never from the model
 			display, undo := describeChange(ctx, tr, p, in.PathParams)
