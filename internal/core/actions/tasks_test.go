@@ -307,6 +307,13 @@ func TestWhoeverMayReadATaskSeesItsChangesAndGetsNoSay(t *testing.T) {
 	assert.True(t, h.see("alice", p.ID).CanApprove, "whoever may approve it still may")
 }
 
+func TestTheSentenceNamesTheAgentAndWhomItRunsAs(t *testing.T) {
+	p := &Proposal{TaskName: "On-call", RunAs: RunAs{Name: "bob"}, Action: "scale_up", Target: "deployment/api", Source: "k8s", ApprovalReason: "Read customers.email"}
+	assert.Equal(t, `Agent "On-call" wants to run scale up (deployment/api) on k8s as bob. It needs approval because: Read customers.email. Approve or decline it in Marmot.`, ApprovalSentence(p))
+	p.RunAs.Name, p.ApprovalReason = "", ""
+	assert.Equal(t, `Agent "On-call" wants to run scale up (deployment/api) on k8s. Approve or decline it in Marmot.`, ApprovalSentence(p))
+}
+
 func TestCountsForTask(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()

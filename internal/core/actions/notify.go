@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -103,13 +104,20 @@ func phrase(p *Proposal) string {
 	return what
 }
 
-// ApprovalSentence says in plain words what waits for approval. It uses the plan and never the model's reason.
+// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as. It uses the plan and never the model's reason.
 func ApprovalSentence(p *Proposal) string {
 	who := p.RunAs.Name
 	if who == "" {
 		who = "Someone"
 	}
-	out := who + " wants to run " + phrase(p) + " on " + p.Source + "."
+	out := who + " wants to run " + phrase(p) + " on " + p.Source
+	if p.TaskName != "" {
+		out = fmt.Sprintf("Agent %q wants to run %s on %s", p.TaskName, phrase(p), p.Source)
+		if p.RunAs.Name != "" {
+			out += " as " + p.RunAs.Name
+		}
+	}
+	out += "."
 	if p.ApprovalReason != "" {
 		out += " It needs approval because: " + strings.TrimSuffix(p.ApprovalReason, ".") + "."
 	}
