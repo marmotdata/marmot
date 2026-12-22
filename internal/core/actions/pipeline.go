@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -56,6 +57,9 @@ func (s *Service) pipelineNow(ctx context.Context, id string) (string, *pluginse
 		return "", nil, ErrUnavailable
 	}
 	b, err := s.deps.Bindings.Binding(ctx, id)
+	if errors.Is(err, pipelinetools.ErrNotEligible) {
+		return "", nil, err
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the settings of pipeline %q: %w", name, err)
 	}

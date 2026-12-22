@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -281,4 +282,21 @@ func TestEligible(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.reason)
 		})
 	}
+}
+
+func TestARefusedPluginSaysWhy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "marmot-plugin-refused")
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o700)) //nolint:gosec // G306: a binary
+	require.NoError(t, os.Chmod(path, 0o777))                  //nolint:gosec // G302: the fault under test
+	plugin.LoadBinary(path)
+	_, _, err := Eligible(&runs.Schedule{PluginID: "refused"})
+	require.ErrorIs(t, err, ErrNotEligible)
+	assert.Contains(t, err.Error(), "marmot-plugin-refused is world-writable")
+	assert.NotContains(t, err.Error(), dir)
+	assert.NotContains(t, err.Error(), "not installed")
+
+	plugin.GetRegistry().RemoveCore("refused")
+	_, _, err = Eligible(&runs.Schedule{PluginID: "refused"})
+	require.ErrorContains(t, err, "its plugin refused is not installed")
 }

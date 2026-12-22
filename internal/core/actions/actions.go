@@ -525,7 +525,7 @@ func (f *facts) mayRun(ctx context.Context, p *Proposal) error {
 		return fmt.Errorf("reading which tools are switched on: %w", err)
 	}
 	if !on {
-		return ErrToolOff
+		return f.whyOff(ctx, p)
 	}
 	g, err := f.s.guard(p)
 	if err != nil {

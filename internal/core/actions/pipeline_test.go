@@ -1,9 +1,12 @@
 package actions
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -11,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -344,4 +348,28 @@ func TestAnUndoOfARenamedPipelineIsPlannedAgain(t *testing.T) {
 	h.exec(`UPDATE ingestion_schedules SET name = 'renamed'`)
 	_, err = h.approve("alice", undo.ID)
 	require.ErrorIs(t, err, ErrPlanAgain)
+}
+
+type noBindings struct{ err error }
+
+func (b noBindings) Binding(context.Context, string) (*pluginserve.Binding, error) { return nil, b.err }
+
+func TestAPipelineThatCannotHaveToolsSaysWhy(t *testing.T) {
+	h := newHarness(t)
+	p := h.propose(h.request("bob", "scale"))
+	why := fmt.Errorf("%w: its plugin is writable by group 2000", pipelinetools.ErrNotEligible)
+	h.deps.Bindings = noBindings{why}
+	h.switches.set("scale", false)
+
+	o := h.can("alice", p.ID, time.Minute)
+	assert.Equal(t, "not_eligible", o.Approve.Code)
+	assert.Equal(t, why.Error(), o.Approve.Reason)
+	_, err := h.approve("alice", p.ID)
+	require.EqualError(t, err, why.Error())
+	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
+	require.EqualError(t, err, why.Error(), "switching it on would not help")
+
+	h.deps.Bindings = dbBindings{h.pool}
+	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
+	require.ErrorIs(t, err, ErrToolOff)
 }

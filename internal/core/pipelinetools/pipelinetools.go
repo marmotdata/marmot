@@ -259,6 +259,9 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 	}
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err != nil {
+		if why := plugin.GetRegistry().Refused(schedule.PluginID); why != nil {
+			return refuse(fmt.Sprintf("its plugin %s is installed and Marmot could not use it: %s", schedule.PluginID, plugin.FileNames(why.Error())))
+		}
 		return refuse(fmt.Sprintf("its plugin %s is not installed", schedule.PluginID))
 	}
 	if !entry.Meta.SupportsTools && !entry.Meta.SupportsTriggers {

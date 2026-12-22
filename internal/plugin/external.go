@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 
 	"github.com/hashicorp/go-hclog"
@@ -74,6 +75,8 @@ func CacheDir() string {
 func LoadBinary(path string) {
 	registered, err := registerExternalPlugin(path)
 	if err != nil {
+		// Until it runs, its file name is all that says which plugin it is.
+		GetRegistry().refuse(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "marmot-plugin-"), ".exe"), err)
 		log.Error().Err(err).Str("plugin", path).Msg("Failed to load external plugin")
 		return
 	}
@@ -85,11 +88,12 @@ func LoadBinary(path string) {
 // ReplaceBinary registers the plugin binary at path under id, replacing whatever is registered there, so a plugin can move to another version without a restart. The binary must report id as its own: a cached binary never gets to stand in for a different plugin.
 func ReplaceBinary(id, path string) error {
 	meta, source, err := openExternalPlugin(path)
-	if err != nil {
-		return err
+	if err == nil && meta.ID != id {
+		err = fmt.Errorf("plugin binary %s reports id %q, want %q", path, meta.ID, id)
 	}
-	if meta.ID != id {
-		return fmt.Errorf("plugin binary %s reports id %q, want %q", path, meta.ID, id)
+	if err != nil {
+		GetRegistry().refuse(id, err)
+		return err
 	}
 	GetRegistry().Replace(*meta, source)
 	log.Info().Str("plugin", path).Str("id", id).Msg("Replaced external plugin")

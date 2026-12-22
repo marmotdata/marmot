@@ -227,7 +227,7 @@ func (s *Service) Describe(ctx context.Context, by auth.Principal, pipeline, too
 		return nil, fmt.Errorf("reading which tools are switched on: %w", err)
 	}
 	if !on {
-		return nil, ErrToolOff
+		return nil, s.facts().whyOff(ctx, &Proposal{Source: pipeline})
 	}
 	sa, err := s.lookup(ctx, pipeline, tool)
 	if err != nil {

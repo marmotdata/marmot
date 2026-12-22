@@ -17,6 +17,8 @@ type Registry struct {
 	// unsettled holds, for each plugin replaced while Marmot runs, the sensitive fields its versions since startup added, which stored configs may still hold in plaintext until Settle is called
 	unsettled map[string][]string
 	observers []*replaceObserver
+	// refused holds why a plugin that is on disk was not registered, by ID.
+	refused map[string]error
 }
 
 type replaceObserver struct {
@@ -67,6 +69,7 @@ func (r *Registry) Register(meta pluginsdk.Meta, source Source) error {
 		Source: source,
 	}
 	r.sources[meta.ID] = source
+	delete(r.refused, meta.ID)
 
 	return nil
 }
@@ -98,6 +101,7 @@ func (r *Registry) Replace(meta pluginsdk.Meta, source Source) {
 	}
 	r.plugins[meta.ID] = entry
 	r.sources[meta.ID] = source
+	delete(r.refused, meta.ID)
 	observers := slices.Clone(r.observers)
 	r.mu.Unlock()
 
@@ -125,6 +129,7 @@ func (r *Registry) RemoveCore(id string) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	delete(r.refused, id)
 	delete(r.plugins, id)
 	delete(r.sources, id)
 	delete(r.unsettled, id)
@@ -169,6 +174,22 @@ func (r *Registry) DecryptConfig(id string, config map[string]interface{}, encry
 		return fmt.Errorf("getting plugin: plugin %s not found", id)
 	}
 	return decryptConfig(config, entry.Meta.ConfigSpec, encryptor, unsettled)
+}
+
+// Refused returns why a plugin that is on disk could not be registered, such as files others can write to, or nil when none was refused under that ID. The text holds whole paths: see FileNames.
+func (r *Registry) Refused(id string) error {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.refused[id]
+}
+
+func (r *Registry) refuse(id string, why error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.refused == nil {
+		r.refused = map[string]error{}
+	}
+	r.refused[id] = why
 }
 
 func (r *Registry) Get(id string) (*RegistryEntry, error) {

@@ -19,7 +19,7 @@ func TestFileNames(t *testing.T) {
 		"/srv/my marmot/plugins is world-writable":                          "plugins is world-writable",
 		"look at /data/marmot.":                                             "look at marmot.",
 		"see https://example.com/docs/a and ask for read/write":             "see https://example.com/docs/a and ask for read/write",
-		"nothing here":                                                      "nothing here",
+		"nothing here": "nothing here",
 	} {
 		assert.Equal(t, want, FileNames(in))
 	}

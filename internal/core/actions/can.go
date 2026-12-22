@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -71,6 +72,7 @@ var refusalCodes = []struct {
 	{ErrRunnerOffline, "runner_offline"},
 	{ErrUnavailable, "unavailable"},
 	{ErrBusy, "busy"},
+	{pipelinetools.ErrNotEligible, "not_eligible"},
 }
 
 // CodeOf returns the code of an error from the service and its words. known is false for one whose words may not be shown, and then both are empty.
@@ -221,6 +223,21 @@ func (f *facts) toolOn(ctx context.Context, pipeline, tool string) (bool, error)
 		f.switches[key] = t
 	}
 	return t.on, t.err
+}
+
+// whyOff is ErrToolOff, or why the pipeline cannot have tools at all, such as a plugin Marmot refused: switching the tool on would not help then.
+func (f *facts) whyOff(ctx context.Context, p *Proposal) error {
+	id := p.PipelineID
+	if id == "" {
+		var err error
+		if id, err = f.s.pipelineID(ctx, p.Source); err != nil {
+			return ErrToolOff
+		}
+	}
+	if _, _, err := f.pipeline(ctx, id); errors.Is(err, pipelinetools.ErrNotEligible) {
+		return err
+	}
+	return ErrToolOff
 }
 
 // electorate is read outside any transaction, for changes as they were saved.
