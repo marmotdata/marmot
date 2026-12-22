@@ -9,7 +9,7 @@ or a token stolen from it, sends something the plugin never would.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
   labels:
     {{- include "marmot-tools.labels" . | nindent 4 }}
 spec:
@@ -109,10 +109,10 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
   labels:
     {{- include "marmot-tools.labels" . | nindent 4 }}
 spec:
-  policyName: {{ $fullname }}
+  policyName: {{ $fullname | quote }}
   validationActions: ["Deny"]
 {{- end }}

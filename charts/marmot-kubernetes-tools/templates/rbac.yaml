@@ -15,8 +15,8 @@ admission policy sees the whole object; scale is therefore not granted.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $fullname }}
-  namespace: {{ $ns }}
+  name: {{ $fullname | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 rules:
@@ -74,18 +74,18 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $fullname }}
-  namespace: {{ $ns }}
+  name: {{ $fullname | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" $ }}
-    namespace: {{ $.Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" $ | quote }}
+    namespace: {{ $.Release.Namespace | quote }}
 {{- end }}
 {{- end }}
 {{- if $a.cordon }}
@@ -115,8 +115,8 @@ roleRef:
   name: {{ $fullname }}-nodes
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}
 {{- if .Values.triggers.clusterWide }}
 ---
@@ -146,6 +146,6 @@ roleRef:
   name: {{ $fullname }}-triggers
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}

@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "marmot.fullname" . }}
+  name: {{ include "marmot.fullname" . | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
 spec:
@@ -41,7 +41,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "marmot.serviceAccountName" . }}
+      serviceAccountName: {{ include "marmot.serviceAccountName" . | quote }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -79,8 +79,8 @@ spec:
               {{- if .Values.config.server.encryptionKeySecretRef }}
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.server.encryptionKeySecretRef.name }}
-                  key: {{ .Values.config.server.encryptionKeySecretRef.key }}
+                  name: {{ .Values.config.server.encryptionKeySecretRef.name | quote }}
+                  key: {{ .Values.config.server.encryptionKeySecretRef.key | quote }}
               {{- else }}
               valueFrom:
                 secretKeyRef:
@@ -125,14 +125,14 @@ spec:
             - name: MARMOT_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "marmot.postgresqlSecretName" . }}
-                  key: {{ .Values.postgresql.auth.passwordKey }}
+                  name: {{ include "marmot.postgresqlSecretName" . | quote }}
+                  key: {{ .Values.postgresql.auth.passwordKey | quote }}
             {{- else if .Values.config.database.passwordSecretRef }}
             - name: MARMOT_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.database.passwordSecretRef.name }}
-                  key: {{ .Values.config.database.passwordSecretRef.key }}
+                  name: {{ .Values.config.database.passwordSecretRef.name | quote }}
+                  key: {{ .Values.config.database.passwordSecretRef.key | quote }}
             {{- end }}
 
             # ---- Elasticsearch password (secret) ----
@@ -141,8 +141,8 @@ spec:
             - name: MARMOT_SEARCH_ELASTICSEARCH_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.search.elasticsearch.passwordSecretRef.name }}
-                  key: {{ .Values.config.search.elasticsearch.passwordSecretRef.key }}
+                  name: {{ .Values.config.search.elasticsearch.passwordSecretRef.name | quote }}
+                  key: {{ .Values.config.search.elasticsearch.passwordSecretRef.key | quote }}
             {{- end }}
             {{- end }}
 
@@ -154,8 +154,8 @@ spec:
             - name: MARMOT_AUTH_{{ $envName }}_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ $provider.clientSecretRef.name }}
-                  key: {{ $provider.clientSecretRef.key }}
+                  name: {{ $provider.clientSecretRef.name | quote }}
+                  key: {{ $provider.clientSecretRef.key | quote }}
             {{- end }}
             {{- end }}
 
@@ -183,7 +183,7 @@ spec:
 
             # ---- Additional environment variables ----
             {{- range $key, $value := .Values.env }}
-            - name: {{ $key }}
+            - name: {{ $key | quote }}
               value: {{ $value | quote }}
             {{- end }}
           volumeMounts:
@@ -221,7 +221,7 @@ spec:
         - name: plugins
           {{- if include "marmot.pluginsPersistence" . }}
           persistentVolumeClaim:
-            claimName: {{ include "marmot.pluginsClaimName" . }}
+            claimName: {{ include "marmot.pluginsClaimName" . | quote }}
           {{- else }}
           emptyDir: {}
           {{- end }}

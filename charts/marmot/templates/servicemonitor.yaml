@@ -5,7 +5,7 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "marmot.fullname" . }}
+  name: {{ include "marmot.fullname" . | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     {{- with .Values.monitoring.serviceMonitor.labels }}

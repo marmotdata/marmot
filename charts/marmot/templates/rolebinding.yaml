@@ -17,7 +17,7 @@ roleRef:
 subjects:
 - kind: ServiceAccount
   name: {{ include "marmot.fullname" . }}-encryption-key-generator
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace | quote }}
 {{- end }}
 {{- if .Values.operator.enabled }}
 ---
@@ -34,6 +34,6 @@ roleRef:
   name: {{ include "marmot.fullname" . }}-run-watcher
 subjects:
 - kind: ServiceAccount
-  name: {{ include "marmot.serviceAccountName" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "marmot.serviceAccountName" . | quote }}
+  namespace: {{ .Release.Namespace | quote }}
 {{- end }}

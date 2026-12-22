@@ -47,10 +47,10 @@ for ns in helm3 helm4-client helm4-server; do
 	# A new account under the same name would end the access of running pods.
 	[ "$(kube get serviceaccount m-marmot -o jsonpath='{.metadata.uid}')" = "$account" ] || { echo "$ns: the ServiceAccount was replaced"; exit 1; }
 
-	# A release that starts with this chart, also when an earlier one of the same name left its ServiceAccount.
-	helm install fresh /charts/marmot --skip-crds "${apply[@]}" "${values[@]}"
-	helm upgrade fresh /charts/marmot "${apply[@]}" "${values[@]}" "${persistence[@]}"
-	helm uninstall fresh
-	helm install fresh /charts/marmot --skip-crds "${apply[@]}" "${values[@]}"
+	# A release that starts with this chart, also when an earlier one of the same name left its ServiceAccount. It is named n, which is a boolean in YAML unless the chart quotes it.
+	helm install n /charts/marmot --skip-crds "${apply[@]}" "${values[@]}"
+	helm upgrade n /charts/marmot "${apply[@]}" "${values[@]}" "${persistence[@]}"
+	helm uninstall n
+	helm install n /charts/marmot --skip-crds "${apply[@]}" "${values[@]}"
 done
 echo "chart upgrades: all passed"
