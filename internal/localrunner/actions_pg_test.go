@@ -36,11 +36,11 @@ var (
 	_ actions.Hub      = pluginserve.HubFunc(nil)
 )
 
-// oneToken is a session of the only person there is, just signed in.
-type oneToken string
+// tokens are sessions just signed in, where the token is the person's id.
+type tokens struct{}
 
-func (id oneToken) ValidateToken(context.Context, string) (*auth.Claims, error) {
-	return &auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: string(id), IssuedAt: jwt.NewNumericDate(time.Now())}}, nil
+func (tokens) ValidateToken(_ context.Context, id string) (*auth.Claims, error) {
+	return &auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: id, IssuedAt: jwt.NewNumericDate(time.Now())}}, nil
 }
 
 // recordingHub keeps the calls it sends.
@@ -73,20 +73,44 @@ func (r *rig) admin() *user.User {
 
 func (r *rig) actions(runner *Runner) (*actions.Service, *recordingHub, actions.Person) {
 	r.t.Helper()
-	admin := r.admin()
 	hub := &recordingHub{Hub: runner.ToolHub(nil)}
 	s := actions.NewService(actions.Config{}, actions.Deps{
-		DB: r.db, Hub: hub, Switches: runner.Tools(), Bindings: runner, Tokens: oneToken(admin.ID), OnBehalf: func(context.Context) bool { return false },
+		DB: r.db, Hub: hub, Switches: runner.Tools(), Bindings: runner, Tokens: tokens{}, OnBehalf: func(context.Context) bool { return false },
 	})
 	require.NoError(r.t, s.SetGuard(actions.OriginTaskRun, actions.Unguarded{}))
-	who, err := s.SignedIn(r.ctx, actions.SignIn{Principal: auth.NewUserPrincipal(admin), Credential: auth.Credential{Type: auth.CredentialSession}, Token: "t"})
+	return s, hub, r.person(s, r.admin())
+}
+
+func (r *rig) person(s *actions.Service, u *user.User) actions.Person {
+	r.t.Helper()
+	who, err := s.SignedIn(r.ctx, actions.SignIn{Principal: auth.NewUserPrincipal(u), Credential: auth.Credential{Type: auth.CredentialSession}, Token: u.ID})
 	require.NoError(r.t, err)
-	return s, hub, who
+	return who
+}
+
+// secondAdmin adds another admin.
+func (r *rig) secondAdmin() *user.User {
+	r.t.Helper()
+	u := &user.User{ID: uuid.NewString(), Username: "eve", Active: true, Roles: []user.Role{{Name: auth.AdminRoleName}}}
+	_, err := r.db.Exec(r.ctx, `INSERT INTO users (id, username, name) VALUES ($1, $2, $2)`, u.ID, u.Username)
+	require.NoError(r.t, err)
+	_, err = r.db.Exec(r.ctx, `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = $2`, u.ID, auth.AdminRoleName)
+	require.NoError(r.t, err)
+	return u
+}
+
+func (r *rig) request(pipeline, tool string, params map[string]any) actions.Request {
+	return actions.Request{By: auth.NewUserPrincipal(r.admin()), Origin: actions.Origin(actions.OriginTaskRun, uuid.NewString()), Pipeline: pipeline, Tool: tool, Params: params, Reason: "a test"}
 }
 
 func (r *rig) ask(s *actions.Service, pipeline, tool string, params map[string]any) *actions.Proposal {
 	r.t.Helper()
-	out, err := s.Propose(r.ctx, actions.Request{By: auth.NewUserPrincipal(r.admin()), Origin: actions.Origin(actions.OriginTaskRun, uuid.NewString()), Pipeline: pipeline, Tool: tool, Params: params, Reason: "a test"})
+	return r.askFor(s, r.request(pipeline, tool, params))
+}
+
+func (r *rig) askFor(s *actions.Service, req actions.Request) *actions.Proposal {
+	r.t.Helper()
+	out, err := s.Propose(r.ctx, req)
 	require.NoError(r.t, err)
 	require.NotNil(r.t, out.Proposal)
 	return out.Proposal
@@ -201,6 +225,11 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 	require.Equal(t, actions.StatusSucceeded, drop.Status, drop.Error)
 	assert.Equal(t, "none", r.counter())
 	assert.Equal(t, pluginserve.ApprovalRuleSoleAdmin, receipt(drop).ApprovalRule)
+	// What Marmot recorded of who could approve is who the runner's receipt and log name.
+	require.NotNil(t, drop.ApproverRecord)
+	require.Len(t, drop.ApproverRecord.Now, 1)
+	assert.Equal(t, receipt(drop).Approvers[0].Name, drop.ApproverRecord.Now[0].Username)
+	assert.Equal(t, receipt(drop).Approvers[0].UserID, drop.ApproverRecord.Now[0].ID)
 	logged(drop, pluginserve.ApprovalRuleSoleAdmin)
 
 	v, err := svc.VerifyLog(r.ctx, actions.LogHead{})
@@ -268,5 +297,146 @@ func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	_, receipt, err := second.Hub().ExecuteTool(r.ctx, sent.executes()[0])
 	require.ErrorContains(t, err, "approve it again")
 	assert.Nil(t, receipt)
+	assert.Equal(t, "none", r.counter())
+}
+
+// withPolicy writes a runner's policy file before anything is switched on.
+func (r *rig) withPolicy(runner *Runner, policy string) {
+	r.t.Helper()
+	require.NoError(r.t, os.MkdirAll(runner.opts.Dir, 0o700))
+	require.NoError(r.t, os.WriteFile(runner.policyFile(), []byte(policy), 0o600))
+}
+
+func (r *rig) switchOn(runner *Runner, scheduleID string, tools ...string) {
+	r.t.Helper()
+	_, err := runner.Tools().Set(r.ctx, scheduleID, tools, nil, nil)
+	require.NoError(r.t, err)
+}
+
+func TestAReusedNamePassesOnNeitherApprovalsNorTools(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("prod")
+	runner := r.server("one", time.Millisecond)
+	r.withPolicy(runner, "sources: {prod: {tools: {put_count: {approvals: 2}}}}\n")
+	r.switchOn(runner, s.ID, "put_count", "set_count")
+	r.servingNow(runner, "prod")
+	svc, _, who := r.actions(runner)
+	signed := r.approved(runner, r.call("prod", 3, "before"), time.Now(), "bob", "eve")
+	waiting := r.ask(svc, "prod", "set_count", map[string]any{"count": 4})
+
+	pid := runner.childPID()
+	r.rename(s, "renamed")
+	fresh := r.pipeline("prod")
+	runner.sup.poke()
+	require.Eventually(t, func() bool { return runner.childPID() != pid && runner.State().Healthy }, 40*time.Second, 20*time.Millisecond)
+	_, err := r.plan(runner, "renamed")
+	require.NoError(t, err)
+
+	_, err = svc.Propose(r.ctx, r.request("renamed", "put_count", map[string]any{"count": 3}))
+	require.ErrorContains(t, err, "it needs 2 approvals", "the old name's two approvers are still needed, and there is one admin")
+	_, err = svc.Propose(r.ctx, r.request("prod", "set_count", map[string]any{"count": 3}))
+	require.ErrorIs(t, err, actions.ErrToolOff)
+	require.True(t, pluginserve.IsNotSent(r.execute(runner, signed)), "nothing serves the new pipeline")
+
+	// Even with its own tools on, nothing approved for the pipeline that had its name will do.
+	pid = runner.childPID()
+	r.switchOn(runner, fresh.ID, "set_count")
+	runner.sup.poke()
+	require.Eventually(t, func() bool { return runner.childPID() != pid && runner.State().Healthy }, 40*time.Second, 20*time.Millisecond)
+	_, err = r.plan(runner, "prod")
+	require.NoError(t, err)
+	require.True(t, pluginserve.IsPipelineChanged(r.execute(runner, signed)))
+	_, err = svc.Approve(r.ctx, who, waiting.ID, waiting.Version, "")
+	require.ErrorIs(t, err, actions.ErrPlanAgain)
+	assert.Equal(t, "none", r.counter())
+}
+
+func TestASoleAdminApprovesForARenamedPipelineUntilThereIsAnother(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("old")
+	runner := r.server("one", time.Millisecond)
+	r.withPolicy(runner, "approvals: {trust: marmot, sole_admin: true}\nsources: {old: {tools: {drop_counter: {approvals: 2}}}}\n")
+	require.NoError(t, os.WriteFile(r.state, []byte("5"), 0o600))
+	r.switchOn(runner, s.ID, "set_count", "drop_counter")
+	r.rename(s, "renamed")
+	r.servingNow(runner, "renamed")
+	svc, _, who := r.actions(runner)
+
+	drop := r.ask(svc, "renamed", "drop_counter", nil)
+	assert.Equal(t, actions.RuleSoleAdmin, drop.ApprovalRule)
+	drop, err := svc.Approve(r.ctx, who, drop.ID, drop.Version, "counter")
+	require.NoError(t, err)
+	require.Equal(t, actions.StatusSucceeded, drop.Status, drop.Error)
+	assert.Equal(t, "none", r.counter())
+
+	require.NoError(t, os.WriteFile(r.state, []byte("5"), 0o600))
+	drop = r.ask(svc, "renamed", "drop_counter", nil)
+	r.secondAdmin()
+	_, err = svc.Approve(r.ctx, who, drop.ID, drop.Version, "counter")
+	require.ErrorIs(t, err, actions.ErrNotAllowed)
+	assert.Equal(t, "5", r.counter(), "with a second admin, whoever asked cannot approve it alone")
+}
+
+func TestAnApprovalFromBeforeTheAuditFileWasHarmedIsGivenAgain(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("p")
+	runner := r.server("one", time.Millisecond)
+	r.switchOn(runner, s.ID, "put_count", "set_count")
+	r.servingNow(runner, "p")
+	svc, _, who := r.actions(runner)
+	eve := r.person(svc, r.secondAdmin())
+	require.NoError(t, r.execute(runner, r.approved(runner, r.call("p", 1, "first"), time.Now(), "bob")))
+	req := r.request("p", "put_count", map[string]any{"count": 3})
+	req.Rule.Approvals = 2
+	p := r.askFor(svc, req)
+	_, err := svc.Approve(r.ctx, who, p.ID, p.Version, "")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(r.chainProblems(runner)) == 0 }, 5*time.Second, 50*time.Millisecond)
+
+	r.killAnd(runner, func(path string) { require.NoError(t, os.Remove(path)) })
+	r.servingNow(runner, "p")
+	got, err := svc.Approve(r.ctx, eve, p.ID, p.Version, "")
+	require.NoError(t, err)
+	assert.Equal(t, actions.StatusStale, got.Status)
+	assert.False(t, got.OutcomeUnknown)
+	assert.Contains(t, got.Error, "Nothing was run")
+	assert.Contains(t, got.Error, "approve it again")
+	assert.Equal(t, "1", r.counter())
+
+	time.Sleep(clockSlack + time.Second)
+	again, err := svc.Replan(r.ctx, who, p.ID)
+	require.NoError(t, err)
+	_, err = svc.Approve(r.ctx, who, again.ID, again.Version, "")
+	require.NoError(t, err)
+	got, err = svc.Approve(r.ctx, eve, again.ID, again.Version, "")
+	require.NoError(t, err)
+	assert.Equal(t, actions.StatusSucceeded, got.Status, got.Error)
+	assert.Equal(t, "3", r.counter())
+}
+
+// alwaysOn is Switches read a moment before a tool was switched off.
+type alwaysOn struct{}
+
+func (alwaysOn) ToolOn(context.Context, string, string) (bool, error) { return true, nil }
+
+func TestAToolSwitchedOffAtTheLastMomentReadsAsNothingRun(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("p")
+	runner := r.server("one", time.Millisecond)
+	r.switchOn(runner, s.ID, "put_count", "set_count")
+	r.servingNow(runner, "p")
+	svc := actions.NewService(actions.Config{}, actions.Deps{
+		DB: r.db, Hub: runner.ToolHub(nil), Switches: alwaysOn{}, Bindings: runner, Tokens: tokens{}, OnBehalf: func(context.Context) bool { return false },
+	})
+	require.NoError(t, svc.SetGuard(actions.OriginTaskRun, actions.Unguarded{}))
+	p := r.ask(svc, "p", "put_count", map[string]any{"count": 3})
+	_, err := r.db.Exec(r.ctx, `UPDATE pipeline_tools SET tools = '{set_count}'`)
+	require.NoError(t, err)
+	got, err := svc.Approve(r.ctx, r.person(svc, r.admin()), p.ID, p.Version, "")
+	require.NoError(t, err)
+	assert.Equal(t, actions.StatusRefused, got.Status)
+	assert.False(t, got.OutcomeUnknown)
+	assert.Contains(t, got.Error, "Nothing was run")
+	assert.Contains(t, got.Error, "switched off")
 	assert.Equal(t, "none", r.counter())
 }

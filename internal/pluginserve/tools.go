@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -207,6 +208,14 @@ func isDestructiveTool(specs []pluginsdk.ToolSpec, tool string) bool {
 	return slices.ContainsFunc(specs, func(s pluginsdk.ToolSpec) bool { return s.Name == tool && s.Risk >= pluginsdk.RiskDestructive })
 }
 
+// approvedTooEarly is what the runner answers for an approval given before ServeOptions.ApprovedAfter.
+const approvedTooEarly = "it was given before this runner's earlier audit log was lost or damaged, so whether it was used already cannot be told; approve it again"
+
+// IsApprovedTooEarly reports whether err is a runner refusing an approval from before it could tell which ones were used. Nothing ran, and a new approval will do.
+func IsApprovedTooEarly(err error) bool {
+	return status.Code(err) == codes.PermissionDenied && strings.HasSuffix(status.Convert(err).Message(), approvedTooEarly)
+}
+
 // checkApproval is the approvals step of the gate, made once everything else about the request has passed. A read and a plan take no approval and are refused if they carry one, since nothing honest attaches one there. An execute of a write needs as many distinct approvers as its policy says, named in an approval signed by Marmot's pinned approval key over a digest computed from this very request; the approval is then claimed, so it can run once, before the intent is written. A claimed approval stays spent even when the intent cannot be written, which fails closed: a person approves again rather than an approval ever running twice.
 func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolicy, specs []pluginsdk.ToolSpec, digest string, read, execute bool) (*verifiedApproval, *toolRefusal) {
 	if read || !execute {
@@ -243,7 +252,7 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 	}
 	for _, a := range verified.approvers {
 		if time.Unix(a.ApprovedAtUnix, 0).Before(p.approvedAfter) {
-			return nil, &toolRefusal{reason: "approval refused: it was given before this runner's earlier audit log was lost or damaged, so whether it was used already cannot be told; approve it again"}
+			return nil, &toolRefusal{reason: "approval refused: " + approvedTooEarly}
 		}
 	}
 	if !p.spent.claim(verified.digest, verified.expiresAt, now) {

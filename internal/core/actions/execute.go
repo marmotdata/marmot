@@ -153,6 +153,8 @@ func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 		return set(StatusFailed, CodeReceiptUnverified, "It may have run, but the runner's receipt did not verify. Check the target.")
 	case receipt == nil && pluginserve.IsPipelineChanged(err):
 		return set(StatusStale, CodeStale, pipelineChangedMessage)
+	case receipt == nil && pluginserve.IsApprovedTooEarly(err):
+		return set(StatusStale, CodeStale, "Nothing was run: it was approved before the runner's audit log was lost, damaged or left on another server, so the runner takes none of the approvals from before. Plan it again and approve it again.")
 	case isOldPlugin(err):
 		return set(StatusRefused, CodePluginOutdated, oldPluginMessage)
 	case receipt != nil && code == codes.FailedPrecondition:
