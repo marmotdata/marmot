@@ -270,7 +270,6 @@ func TestEverySwitchStopsReadsPlansApprovalsAndExecutes(t *testing.T) {
 		want         error
 	}{
 		"paused":                 {func() { pause(true) }, func() { pause(false) }, ErrPaused},
-		"off in configuration":   {func() { h.cfg.Disabled = true }, func() { h.cfg.Disabled = false }, ErrDisabled},
 		"nothing runs tools":     {func() { h.deps.Hub = nil }, func() { h.deps.Hub = h.hub }, ErrUnavailable},
 		"no switches":            {func() { h.deps.Switches = nil }, func() { h.deps.Switches = h.switches }, ErrUnavailable},
 		"the settings row gone":  {func() { h.exec(`DELETE FROM task_action_settings`) }, func() { h.exec(`INSERT INTO task_action_settings DEFAULT VALUES`) }, errSettingsMissing},

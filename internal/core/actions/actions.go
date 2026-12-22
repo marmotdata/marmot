@@ -92,8 +92,6 @@ type TokenValidator interface {
 
 // Config is how actions run on this instance.
 type Config struct {
-	// Disabled switches every action off, whatever the setting in Marmot says.
-	Disabled bool
 	// ProposalTTL is how long a change waits for approval, a day when unset.
 	ProposalTTL time.Duration
 	// MaxPerOrigin is how many changes one chat turn, MCP call or task run may ask for, 3 when unset.
@@ -196,7 +194,6 @@ const (
 
 var (
 	ErrUnavailable = errors.New("tools need plugin serving or the local runner, and both are off on this instance")
-	ErrDisabled    = errors.New("changes through tools are switched off in this instance's configuration")
 	ErrPaused      = errors.New("changes through tools are paused on this instance")
 	ErrToolOff     = errors.New("this tool is switched off for this pipeline")
 	ErrNotFound    = errors.New("change not found")
@@ -451,8 +448,6 @@ type Settings struct {
 	Reason    string    `json:"reason"`
 	UpdatedBy string    `json:"updated_by"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// DisabledByConfig is the configuration switch, which wins.
-	DisabledByConfig bool `json:"disabled_by_config"`
 	// Available is false when nothing on this instance can run tools.
 	Available bool `json:"available"`
 }
@@ -463,7 +458,7 @@ func (s *Service) Settings(ctx context.Context) (*Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	set.DisabledByConfig, set.Available = s.cfg.Disabled, s.deps.Hub != nil
+	set.Available = s.deps.Hub != nil
 	return set, nil
 }
 
@@ -500,9 +495,6 @@ func (s *Service) Resume(ctx context.Context, who Person, reason string) (*Setti
 func (s *Service) allowed(ctx context.Context) error {
 	if s.deps.Hub == nil || s.deps.Switches == nil {
 		return ErrUnavailable
-	}
-	if s.cfg.Disabled {
-		return ErrDisabled
 	}
 	set, err := s.settings(ctx)
 	if err != nil {

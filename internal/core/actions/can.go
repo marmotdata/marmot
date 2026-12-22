@@ -67,7 +67,6 @@ var refusalCodes = []struct {
 	{ErrConfirmTarget, NeedsConfirmName},
 	{ErrNotAllowed, "not_allowed"},
 	{ErrPaused, "paused"},
-	{ErrDisabled, "disabled"},
 	{ErrToolOff, "tool_off"},
 	{ErrRunnerOffline, "runner_offline"},
 	{ErrUnavailable, "unavailable"},
