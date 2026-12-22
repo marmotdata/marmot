@@ -41,7 +41,7 @@ Two roles ship with Marmot. Both are built in, so they can't be edited or delete
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
-| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions. |
+| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions, ask for changes through [plugin tools](../plugin-tools.md) and approve them on pipelines they own. |
 
 Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
 
@@ -76,6 +76,9 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
 | `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
+| `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
+| `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
+| `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.

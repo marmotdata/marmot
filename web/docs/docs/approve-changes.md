@@ -1,0 +1,89 @@
+---
+title: Approving changes
+description: Who may approve a change to your systems, how risk decides what it takes, what each state means and which changes can't be undone.
+---
+
+# Approving changes
+
+When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person signed in to Marmot can give it. A model, a connected app, an API key and a service account can't.
+
+## How it works
+
+1. Someone asks for a change in Ask Marmot or through an [MCP client](MCP/index.md).
+2. The plugin plans it: what it would change, the values before and after and any warnings.
+3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone.
+4. Someone approves. If the target is still as it was when planned, the change runs.
+
+What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
+
+## Who can approve
+
+The pipeline's owner and administrators can approve. When a team owns the pipeline, so can its members. Owners also need `tool:approve`, which the built-in `user` role holds.
+
+You can approve a change you asked for yourself when you're one of those people. Otherwise it waits for someone else.
+
+Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
+
+## Risk
+
+Each tool has a risk, set by its plugin:
+
+| Risk | Example | What it takes by default |
+| --- | --- | --- |
+| **Only looks** | Read a task's log | Nothing. It runs straight away and is logged |
+| **Small change** | Pause a DAG | 1 approval |
+| **Can cost money or interrupt work** | Scale a workload | 1 approval |
+| **Can destroy data** | Terminate a workflow | 2 approvals |
+
+A change that can destroy data, or that isn't marked **Can be undone**, also needs a sign-in from the last hour. Marmot asks you to confirm it's you if yours is older.
+
+If you ask for a change that can destroy data, you count as one of the 2 people when you may approve it.
+
+When only one administrator could approve such a change, they can do it alone. Marmot then asks them to type the name of what it changes.
+
+Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server.
+
+## What each state means
+
+| State | What it means |
+| --- | --- |
+| **Waiting for you** | You can approve it. |
+| **Waiting on others**, **Partly approved** | It needs someone else, or one more person. The first approval lapses after 15 minutes by default. |
+| **On hold** | Nobody can approve it now. The page says why, such as a tool that was switched off. |
+| **Running** | It was approved and sent. This takes up to 2 minutes. |
+| **Done**, **Undone** | It ran, or it ran and was undone later. |
+| **Failed**, **Refused** | It ran into an error, or it was turned down before anything ran. |
+| **May have run** | Marmot sent it and didn't hear how it ended. Look at the target before you ask again. |
+| **Out of date** | The target changed after the plan, so nothing ran. Select **Plan again**. |
+| **Declined**, **Cancelled** | An approver said no, or whoever asked took it back. |
+| **Expired** | Nobody approved it within a day. |
+
+Writing another message in Ask Marmot doesn't close one of these changes. It keeps waiting under **Changes**.
+
+## What can't be undone
+
+**Undo** asks for the opposite change. It goes through approval again, and its tool must be switched on for the pipeline.
+
+A change has no undo when:
+
+- **the plugin can't reverse it**, such as a DAG run that has started or a message that was deleted;
+- **it recovers on its own**, such as a rolling restart;
+- **the pipeline's settings changed since**, because the undo could reach another system than the one that was changed;
+- **an undo is already waiting or done**.
+
+The change's page says before you approve whether it **Can be undone**.
+
+## Stop everything
+
+An administrator can stop every change at once. Open **Settings → Plugins**, open the **Tools** tab and select **Pause all changes**. Nothing can be approved until someone selects **Resume changes**. A change that has started carries on.
+
+## Limitations
+
+- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong.
+- Marmot removes the pipeline's own credentials from what a plugin returns. It doesn't remove what someone typed into the request. [What redaction covers](Configure/plugin-tools.md#what-redaction-covers) has the details.
+
+## Next steps
+
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on a tool and try it.
+- [Run plugin tools on your server](Configure/plugin-tools.md): change how many approvals a tool needs.
+- [Users, roles and access](Configure/access-control.md): choose who may ask for changes and approve them.

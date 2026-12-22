@@ -1,0 +1,81 @@
+---
+title: Change your systems from Ask Marmot
+description: Switch on a plugin's tools for a pipeline, ask for a change in Ask Marmot, approve it and undo it.
+---
+
+import { Steps, Step } from '@site/src/components/Steps';
+
+# Change your systems from Ask Marmot
+
+Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
+
+This page pauses a DAG. Every plugin with tools works the same way.
+
+## Before you start
+
+- You have a pipeline whose plugin has tools. Its **Tools** tab lists them.
+- You can manage tools and pipelines (`tool:manage` and `ingestion:manage`). The `admin` role holds both.
+- Marmot has an [encryption key](Configure/index.md#server).
+- [Ask Marmot](Configure/ask-marmot.md) has a model connected.
+
+## Pause a DAG and undo it
+
+<Steps>
+<Step title="Say what the tools may touch">
+
+Many plugins change nothing until you list what they may act on. Edit the pipeline, find its **Tools** settings and add `orders_daily` under **DAGs**.
+
+The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
+
+</Step>
+<Step title="Switch the tools on">
+
+Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both.
+
+Each tool shows **Starting** until it's ready, usually within half a minute.
+
+</Step>
+<Step title="Ask for the change">
+
+Open Ask Marmot and ask in your own words:
+
+```text
+Pause the orders_daily DAG in Airflow
+```
+
+A card shows what will change. Nothing has happened yet.
+
+</Step>
+<Step title="Approve it">
+
+Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+
+The change runs as soon as it has its approval, and the card says how it went.
+
+</Step>
+<Step title="Undo it">
+
+Open **Changes**, select the change and select **Undo**. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
+
+</Step>
+</Steps>
+
+## Check that it worked
+
+Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Ask Marmot says a plugin has to be updated first | Update the plugin under **Settings → Plugins**. |
+| The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
+| A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
+| No **Undo** on a change that ran | The change says why. [What can't be undone](approve-changes.md#what-cant-be-undone) lists the reasons. |
+
+## Next steps
+
+- [Approving changes](approve-changes.md): who may approve and what each state means.
+- [Run plugin tools on your server](Configure/plugin-tools.md): limit what tools may do and keep the audit log.
+- [Ask Marmot](ask-marmot.md): what else you can ask.

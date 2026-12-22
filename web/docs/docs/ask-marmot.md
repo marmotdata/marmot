@@ -7,7 +7,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Ask Marmot
 
-Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more, and every change waits for your approval. It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
+Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more. Every change to the catalog waits for your approval, and a change to another system follows [its own approval rules](approve-changes.md). It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
 
 To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted product, see [Ask Marmot on Marmot Cloud](Cloud/ask-marmot.md) for what differs.
 
@@ -38,6 +38,7 @@ Ask Marmot starts with the page you're on, shown as **Using this page** above th
 | Pipelines and their runs | "Did any pipelines fail this week?" |
 | Your own work | "What needs my attention today?" |
 | The data itself | "How many orders did each country place?" |
+| Systems with [tools switched on](plugin-tools.md) | "Why did the orders_daily run fail?" |
 | Marmot | "How do I connect my data warehouse?" |
 
 Answers about Marmot come from a copy of these docs that ships with the server.
@@ -81,6 +82,8 @@ Ask Marmot can propose these changes:
 
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
+It can also ask for changes to the systems you catalog, when an administrator has switched on [plugin tools](plugin-tools.md) for the pipeline. Those cards work differently: they keep waiting under **Changes**, someone else may have to approve them and an undo needs approval too. [Approving changes](approve-changes.md) explains the rules. The rest of this section is about changes to the catalog.
+
 ### Approve or decline
 
 Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you.
@@ -121,7 +124,7 @@ Each message sends the model:
 - your message and the conversation so far, including any change you undid;
 - your name, username and browser language, and the date;
 - the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
-- the results of lookups, which can include rows from your data when it runs a query.
+- the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
 With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
 
@@ -159,10 +162,11 @@ The model decides how good the answers are. Small models that run on one machine
 - A message holds up to 8,000 characters.
 - You can send 10 messages in a burst, then about 6 a minute.
 - It works only while you're there. It can't run on a schedule.
-- It reads Marmot, the sources Marmot can query and the Marmot docs. It can't search the web.
+- It reads Marmot, the sources Marmot can query, the systems with plugin tools switched on and the Marmot docs. It can't search the web.
 
 ## Next steps
 
 - [Set up Ask Marmot](Configure/ask-marmot.md): connect a model and choose who can use it.
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on a plugin's tools.
 - [Query your data](query-data.md): let a source answer queries.
 - [MCP server](MCP/index.md): give your own agents the same catalog.
