@@ -70,7 +70,7 @@ const (
 	maxConversationsLimit = 100
 	executeTimeout        = time.Minute
 	// maxDocsHits is how many pages search_docs returns.
-	maxDocsHits = 5
+	maxDocsHits = 8
 	// maxDocsPageRunes bounds one docs page in the context; the longest pages are references, read well enough from their start.
 	maxDocsPageRunes = 12000
 )
@@ -1323,7 +1323,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		step(call.Name, "ok")
 		rows.docsRead = append(rows.docsRead, page.URL)
-		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsPage(page), s.address))}, nil
+		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsPage(page, s.cfg.DocsEdition), s.address))}, nil
 
 	case call.Name == toolShowItems:
 		var in struct {
@@ -1629,8 +1629,15 @@ func docsHits(hits []marmotdocs.Hit, edition string) string {
 		return "No page of Marmot's documentation matches. Try other words, or say the documentation does not cover it."
 	}
 	var b strings.Builder
+	if edition != DocsCloud {
+		// The self-hosted pages come first, in the order they were found, since a model answers from the first it reads
+		hits = slices.Clone(hits)
+		slices.SortStableFunc(hits, func(x, y marmotdocs.Hit) int {
+			return len(cloudOnly(x.URL, edition)) - len(cloudOnly(y.URL, edition))
+		})
+	}
 	for _, h := range hits {
-		fmt.Fprintf(&b, "%s\n%s\n%s\n\n", h.Title, h.URL, h.Snippet)
+		fmt.Fprintf(&b, "%s%s\n%s\n%s\n\n", h.Title, cloudOnly(h.URL, edition), h.URL, h.Snippet)
 	}
 	// gpt-oss searched fifteen times for a Snowflake page that does not exist
 	b.WriteString(docsNoPluginPages(edition))
@@ -1650,13 +1657,21 @@ func docsPipelinesPage(edition string) string {
 	return marmotdocs.Site + "/docs/Populating/Pipelines"
 }
 
+// cloudOnly follows the title of a page about Marmot Cloud on a Marmot the company runs itself, and is empty for any other page.
+func cloudOnly(url, edition string) string {
+	if edition == DocsCloud || !strings.HasPrefix(url, marmotdocs.Site+"/docs/Cloud/") {
+		return ""
+	}
+	return " (Marmot Cloud only: this Marmot is self-hosted and has no Marmot Cloud console)"
+}
+
 // docsPage is one page as read_docs_page gives it, cut at maxDocsPageRunes.
-func docsPage(p *marmotdocs.Page) string {
+func docsPage(p *marmotdocs.Page, edition string) string {
 	text := p.Text
 	if r := []rune(text); len(r) > maxDocsPageRunes {
 		text = string(r[:maxDocsPageRunes]) + "\n\n(The page goes on; this is its first part.)"
 	}
-	return p.Title + "\n" + p.URL + "\n\n" + text
+	return p.Title + cloudOnly(p.URL, edition) + "\n" + p.URL + "\n\n" + text
 }
 
 // describeResult is a response as the model reads it: the status, and the body cut to a size it can use.

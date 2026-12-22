@@ -142,7 +142,7 @@ func TestTokensPerAnswer(t *testing.T) {
 		tool, input, result string
 	}{
 		{toolDocs, `{"query":"MCP"}`, docsHits(docs.Search("MCP", maxDocsHits), "")},
-		{toolDocsPage, `{"url":"/docs/MCP/"}`, docsPage(mcp)},
+		{toolDocsPage, `{"url":"/docs/MCP/"}`, docsPage(mcp, "")},
 		{"search", `{"query":"orders"}`, fakeRows("asset", 25, 160)},
 		{"fetch", `{"id":"orders"}`, fakeRows("column", 40, 150)},
 		{"query_data", `{"source":"warehouse","statement":"SELECT status, count(*) AS orders FROM orders GROUP BY 1"}`, fakeRows("row", 50, 60)},

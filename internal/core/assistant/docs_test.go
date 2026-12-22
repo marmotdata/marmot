@@ -177,3 +177,25 @@ func TestTheEditionSaysWhichDocumentationComesFirst(t *testing.T) {
 		t.Errorf("a self-hosted how-to note names Marmot Cloud: %s", note)
 	}
 }
+
+// A self-hosted Marmot has no Cloud console, so a page about one never comes before a page about this Marmot, and is named for what it is.
+func TestASelfHostedMarmotReadsItsOwnPagesFirst(t *testing.T) {
+	docs := bundledDocs(t)
+	hits := docs.Search("invite people", maxDocsHits)
+	const label = "(Marmot Cloud only"
+	cloud := marmotdocs.Site + "/docs/Cloud/members"
+	own := docsHits(hits, DocsSelfHosted)
+	if at := strings.Index(own, "/docs/Cloud/"); at < strings.Index(own, "/docs/Configure/access-control") || !strings.Contains(own, "Invite your team "+label) {
+		t.Errorf("self-hosted hits:\n%s", own)
+	}
+	if theirs := docsHits(hits, DocsCloud); strings.Contains(theirs, label) || !strings.HasPrefix(theirs, "Invite your team\n"+cloud) {
+		t.Errorf("Cloud hits:\n%s", theirs)
+	}
+	page, ok := docs.Page(cloud)
+	if !ok {
+		t.Fatal("no members page")
+	}
+	if !strings.Contains(docsPage(page, DocsSelfHosted), label) || strings.Contains(docsPage(page, DocsCloud), label) {
+		t.Error("the page says which Marmot it is about, on a self-hosted one only")
+	}
+}
