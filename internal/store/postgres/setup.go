@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,14 +28,68 @@ func NewSetup(db *pgxpool.Pool) *Setup {
 	return &Setup{db: db}
 }
 
+// Initialize brings the schema up to date. Any number of servers may call it at once, also next to one of an earlier release: one migrates and the others find the work done.
 func (s *Setup) Initialize(ctx context.Context) error {
+	migrations, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return fmt.Errorf("creating migrations sub filesystem: %w", err)
+	}
+	if done, err := s.migrated(ctx, migrations); done || err != nil {
+		return err
+	}
+
+	unlock, err := lockMigrations(ctx, s.db.Config().ConnConfig)
+	if err != nil {
+		return fmt.Errorf("waiting to migrate: %w", err)
+	}
+	defer unlock()
+
+	for attempt := 1; ; attempt++ {
+		if done, err := s.migrated(ctx, migrations); done || err != nil {
+			return err
+		}
+		err := s.migrate(ctx, migrations)
+		if err == nil || !isDeadlock(err) || attempt > deadlockRetries {
+			return err
+		}
+		// An earlier release waits for the lock inside Postgres, so building an index next to one that starts is a deadlock. Losing it lets that server go on.
+		log.Warn().Err(err).Msg("Migrating met another server's start, trying again")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(lockPoll):
+		}
+	}
+}
+
+func (s *Setup) migrated(ctx context.Context, migrations fs.FS) (done bool, err error) {
+	err = s.db.AcquireFunc(ctx, func(conn *pgxpool.Conn) error {
+		done, err = migrated(ctx, conn.Conn(), migrations)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("getting current version: %w", err)
+	}
+	return done, nil
+}
+
+func (s *Setup) migrate(ctx context.Context, migrations fs.FS) (err error) {
 	conn, err := s.db.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquiring connection: %w", err)
 	}
-	defer conn.Release()
+	defer func() {
+		if err != nil {
+			// It may still hold tern's lock, which must not go back to the pool.
+			_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		}
+		conn.Release()
+	}()
 
-	migrator, err := migrate.NewMigrator(ctx, conn.Conn(), versionTable)
+	if err := waitForTern(ctx, conn.Conn()); err != nil {
+		return fmt.Errorf("waiting for an earlier release to migrate: %w", err)
+	}
+	migrator, err := newMigrator(ctx, conn.Conn())
 	if err != nil {
 		return fmt.Errorf("creating migrator: %w", err)
 	}
@@ -47,12 +102,7 @@ func (s *Setup) Initialize(ctx context.Context) error {
 			Msg("Running migration")
 	}
 
-	migrationsSubFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		return fmt.Errorf("creating migrations sub filesystem: %w", err)
-	}
-
-	if err := migrator.LoadMigrations(migrationsSubFS); err != nil {
+	if err := migrator.LoadMigrations(migrations); err != nil {
 		return fmt.Errorf("loading migrations: %w", err)
 	}
 
@@ -60,29 +110,44 @@ func (s *Setup) Initialize(ctx context.Context) error {
 		return fmt.Errorf("seeding version from legacy table: %w", err)
 	}
 
-	// A schema ahead of this release's migrations means a newer release has
-	// already run against this database: this one is a rollback, or an old
-	// pod restarting mid-upgrade. Migrations only ever add to the schema, and
-	// CI runs the previous release against each one, so carry on rather than
-	// refuse to start and turn every rollback into a crash loop.
-	if current, err := migrator.GetCurrentVersion(ctx); err != nil {
-		return fmt.Errorf("getting current version: %w", err)
-	} else if known := len(migrator.Migrations); int(current) > known {
-		log.Warn().Int32("version", current).Int("known", known).Msg("Database schema is ahead of this release, not migrating")
-		return nil
-	}
-
-	if err := migrator.Migrate(ctx); err != nil {
-		return fmt.Errorf("running migrations: %w", err)
-	}
-
-	currentVersion, err := migrator.GetCurrentVersion(ctx)
+	current, err := migrator.GetCurrentVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("getting current version: %w", err)
 	}
-	log.Info().Int32("version", currentVersion).Msg("Database schema is up to date")
-
+	if known := len(migrator.Migrations); int(current) < known {
+		if err := dropHalfBuiltIndexes(ctx, conn.Conn(), migrator.Migrations[max(current, 0):]); err != nil {
+			return fmt.Errorf("dropping half-built indexes: %w", err)
+		}
+		if err := migrator.Migrate(ctx); err != nil {
+			return fmt.Errorf("running migrations: %w", err)
+		}
+		// The work is done, so a lock that a pooler left behind is only worth a moment: the next upgrade clears it otherwise.
+		tidyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		if err := waitForTern(tidyCtx, conn.Conn()); err != nil {
+			log.Debug().Err(err).Msg("The migration lock is still held")
+		}
+		cancel()
+		if current, err = migrator.GetCurrentVersion(ctx); err != nil {
+			return fmt.Errorf("getting current version: %w", err)
+		}
+	}
+	logVersion(current, len(migrator.Migrations))
 	return nil
+}
+
+// logVersion says where the schema stands against the migrations this release knows.
+//
+// A schema ahead of them means a newer release has already run against this
+// database: this one is a rollback, or an old pod restarting mid-upgrade.
+// Migrations only ever add to the schema, and CI runs the previous release
+// against each one, so carry on rather than refuse to start and turn every
+// rollback into a crash loop.
+func logVersion(current int32, known int) {
+	if int(current) > known {
+		log.Warn().Int32("version", current).Int("known", known).Msg("Database schema is ahead of this release, not migrating")
+		return
+	}
+	log.Info().Int32("version", current).Msg("Database schema is up to date")
 }
 
 // seedVersionFromLegacy checks for the old schema_migrations table, parses the highest
