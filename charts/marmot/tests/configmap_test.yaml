@@ -120,3 +120,26 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "scheduler_interval: 60"
+
+  - it: should pass language models through to config.yaml
+    set:
+      config:
+        models:
+          connections:
+            - name: Claude
+              protocol: anthropic
+              model: claude-haiku-5-5
+              context_tokens: 200000
+              api_key_path: /etc/marmot-model-keys/anthropic
+          defaults:
+            chat: Claude
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "api_key_path: /etc/marmot-model-keys/anthropic"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "context_tokens: 200000"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "chat: Claude"

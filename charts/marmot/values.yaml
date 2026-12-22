@@ -321,6 +321,19 @@ config:
       ca_key_uri: ""
       signing_key_uri: ""
 
+  # Language models for the assistant and agents, read-only in Marmot. Mount
+  # an API key from a Secret with volumes and volumeMounts and point
+  # api_key_path at the file; an api_key here would be stored in a ConfigMap.
+  # models:
+  #   connections:
+  #     - name: Local GPU
+  #       protocol: openai
+  #       base_url: http://ollama:11434/v1
+  #       model: gpt-oss:20b
+  #       context_tokens: 32768
+  #   defaults:
+  #     chat: Local GPU
+
   # Operator config (for Marmot server-side awareness of operator features)
   operator:
     enabled: false

@@ -463,6 +463,13 @@
             }
           }
         },
+        "models": {
+          "type": "object",
+          "properties": {
+            "connections": { "type": "array", "items": { "type": "object" } },
+            "defaults": { "type": "object" }
+          }
+        },
         "operator": {
           "type": "object",
           "additionalProperties": false,
