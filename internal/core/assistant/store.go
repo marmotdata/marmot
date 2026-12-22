@@ -2,6 +2,8 @@ package assistant
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -295,26 +297,40 @@ func (s *store) messages(ctx context.Context, conversationID string) ([]*Message
 	return out, rows.Err()
 }
 
+// connectionRef is what a turn keeps of the connection it runs on. A connection from the configuration has no time of its last edit, as it is only in memory, so its id carries a digest of where it points and a restart with another address shows. The digest keeps the address itself out of the database.
+func connectionRef(conn modelconn.Connection) string {
+	if !conn.ReadOnly {
+		return conn.ID
+	}
+	sum := sha256.Sum256([]byte(string(conn.Protocol) + "\n" + conn.BaseURL))
+	return conn.ID + "#" + hex.EncodeToString(sum[:8])
+}
+
+// sameConnection reports whether a turn's stored connection is conn as it is now. A turn stored without a digest is compared by its id alone.
+func sameConnection(stored string, conn modelconn.Connection) bool {
+	return stored == connectionRef(conn) || stored == conn.ID
+}
+
 func (s *store) startTurn(ctx context.Context, conversationID, userID, model string, conn modelconn.Connection, now time.Time) (string, error) {
 	var id string
 	if err := s.db.QueryRow(ctx, `
 		INSERT INTO assistant_turns (conversation_id, user_id, model, connection_id, connection_name, started_at) VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id::text`, conversationID, userID, model, conn.ID, conn.Name, now).Scan(&id); err != nil {
+		RETURNING id::text`, conversationID, userID, model, connectionRef(conn), conn.Name, now).Scan(&id); err != nil {
 		return "", fmt.Errorf("starting a turn: %w", err)
 	}
 	return id, nil
 }
 
 // movedModel reports whether the conversation's last answered turn ran on another connection or model. When it cannot tell it says no, and the history is sent as it is.
-func (s *store) movedModel(ctx context.Context, conversationID, connectionID, model string) bool {
+func (s *store) movedModel(ctx context.Context, conversationID string, conn modelconn.Connection, model string) bool {
 	var lastConn, lastModel string
 	err := s.db.QueryRow(ctx, `
 		SELECT COALESCE(connection_id, ''), model FROM assistant_turns
 		WHERE conversation_id::text = $1 AND steps > 0 ORDER BY started_at DESC LIMIT 1`, conversationID).Scan(&lastConn, &lastModel)
-	return err == nil && (lastConn != connectionID || lastModel != model)
+	return err == nil && (!sameConnection(lastConn, conn) || lastModel != model)
 }
 
-// movedConnection reports whether the conversation now runs on another connection than its last turn did, whether or not that turn was answered. A connection edited since counts too, since the edit may have pointed it at another provider.
+// movedConnection reports whether the conversation now runs on another connection than its last turn did, whether or not that turn was answered. A connection edited since counts too, since the edit may have pointed it at another provider, and so does one from the configuration that now has another address or protocol.
 func (s *store) movedConnection(ctx context.Context, conversationID string, conn modelconn.Connection) (bool, error) {
 	var last string
 	var at time.Time
@@ -327,7 +343,7 @@ func (s *store) movedConnection(ctx context.Context, conversationID string, conn
 	if err != nil {
 		return false, fmt.Errorf("reading a conversation's last turn: %w", err)
 	}
-	return last != conn.ID || conn.UpdatedAt.After(at), nil
+	return !sameConnection(last, conn) || conn.UpdatedAt.After(at), nil
 }
 
 // addUsage counts one model call, as soon as it is answered, so a turn that is cut off still counts.

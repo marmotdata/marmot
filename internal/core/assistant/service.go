@@ -718,7 +718,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		}
 	}
 	// Another model of the same protocol reads the history as it is. A server that will not take what another model wrote in it is tried once more from what the person can see
-	moved := !carried && s.store.movedModel(saveCtx, convID, conn.ID, model)
+	moved := !carried && s.store.movedModel(saveCtx, convID, conn, model)
 	turnID, err := s.store.startTurn(saveCtx, convID, c.UserID, model, conn, s.now())
 	if err != nil {
 		s.releaseQuietly(saveCtx, convID, state)

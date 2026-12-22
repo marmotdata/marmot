@@ -433,3 +433,39 @@ func TestEveryMoveToAnotherConnectionIsShown(t *testing.T) {
 		t.Errorf("%d notices are stored, want 4", stored)
 	}
 }
+
+// A model in the configuration has no time of its last edit, so a restart that points it elsewhere is known by its address.
+func TestAConfiguredModelThatMovedIsShown(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	id := ""
+	for i, step := range []struct {
+		protocol modelconn.Protocol
+		url      string
+		want     bool
+	}{
+		{modelconn.ProtocolOpenAI, "http://localhost:11434/v1", false},
+		{modelconn.ProtocolOpenAI, "http://localhost:11434/v1", false},
+		{modelconn.ProtocolOpenAI, "https://models.example.com/v1", true},
+		{modelconn.ProtocolOpenAI, "https://models.example.com/v1", false},
+		{modelconn.ProtocolAnthropic, "https://models.example.com/v1", true},
+	} {
+		h.clock = h.clock.Add(time.Minute)
+		conn := modelconn.Connection{ID: "config:local", Name: "Local", Protocol: step.protocol, BaseURL: step.url, ContextTokens: 200_000, ReadOnly: true}
+		h.models.res = &modelconn.Resolved{Model: &llmtest.Scripted{Replies: []any{answer("Hello.")}}, Connection: conn}
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, id, "thanks", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		if id == "" {
+			id = conversationID(t, e)
+		}
+		got := messagesOf(t, e, "notice")
+		if !step.want && len(got) != 0 || step.want && (len(got) != 1 || got[0]["text"] != movedNotice("Local", false)) {
+			t.Errorf("step %d at %s: notices = %v, want one: %v", i, step.url, got, step.want)
+		}
+	}
+	var stored int
+	if err := h.svc.store.db.QueryRow(t.Context(), `SELECT COUNT(*) FROM assistant_turns WHERE connection_id LIKE '%example%' OR connection_id LIKE '%localhost%'`).Scan(&stored); err != nil || stored != 0 {
+		t.Errorf("%d turns keep the address, %v", stored, err)
+	}
+}
