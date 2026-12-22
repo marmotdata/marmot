@@ -118,6 +118,11 @@ type preparedCall struct {
 	body   []byte
 }
 
+// takesID reports whether a parameter is a record's id and nothing else; the few that take an MRN as well say so in their description.
+func takesID(p Param) bool {
+	return strings.HasSuffix(strings.ToLower(p.Name), "id") && !strings.Contains(p.Description, "MRN")
+}
+
 // prepare checks a call against the allow list and the operation's parameters and builds the request it makes. It never touches the API.
 func prepare(c apiCall) (*preparedCall, error) {
 	ops, list, err := Operations()
@@ -149,6 +154,10 @@ func prepare(c apiCall) (*preparedCall, error) {
 		// Escaping keeps a value inside its segment, but a dot segment survives it and would move the path up a level.
 		if v == "." || v == ".." {
 			return nil, fmt.Errorf("path parameter %q cannot be %q", p.Name, v)
+		}
+		// A search gives an asset's MRN first and a local model sent that as its id, so the person approved a change that then found no asset
+		if strings.HasPrefix(v, "mrn:") && takesID(p) {
+			return nil, fmt.Errorf("path parameter %q is an id, not an MRN: fetch the MRN and use the id it gives", p.Name)
 		}
 		path = strings.ReplaceAll(path, "{"+p.Name+"}", url.PathEscape(v))
 	}

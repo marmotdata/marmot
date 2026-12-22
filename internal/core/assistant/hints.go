@@ -506,6 +506,12 @@ func leakedToolCall(text string) bool {
 	return toolCallText.MatchString(text) || toolMarkup.MatchString(text) || toolCallFunc.MatchString(text) || foreignCall.MatchString(text)
 }
 
+// bareInput reports whether a whole reply is one JSON object, which is a tool's input written out with no tool named.
+func bareInput(text string) bool {
+	var in map[string]json.RawMessage
+	return json.Unmarshal([]byte(text), &in) == nil && len(in) > 0
+}
+
 // leakedNavigate is the page a navigate the model wrote out as text names, when it is a page of Marmot.
 func leakedNavigate(text string) (path, label string, ok bool) {
 	at := strings.Index(text, "navigate")

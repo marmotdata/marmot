@@ -92,3 +92,24 @@ func TestATurnGivesTheInstancesAddressForTheDocsPlaceholder(t *testing.T) {
 		t.Errorf("texts = %q", texts)
 	}
 }
+
+func TestLinksToThisInstanceBecomePages(t *testing.T) {
+	const at = "https://acme.example.com"
+	for in, want := range map[string]string{
+		"It is at <https://acme.example.com/discover/table/postgresql/orders>.": "It is at [https://acme.example.com/discover/table/postgresql/orders](/discover/table/postgresql/orders).",
+		"[orders](https://acme.example.com/discover/table/postgresql/orders)":   "[orders](/discover/table/postgresql/orders)",
+		"home is <https://acme.example.com/>":                                   "home is [https://acme.example.com/](/)",
+		"[x](https://acme.example.com.evil.test/discover)":                      "x",
+		"<https://acme.example.com.evil.test/discover>":                         "",
+		"[x](https://acme.example.com//evil.test)":                              "x",
+		"<https://acme.example.com/discover?q=](https://evil.test/a)>":          "",
+		"[x](https://evil.test/?u=https://acme.example.com/discover)":           "x",
+	} {
+		if got := sanitize(ownLinks(in, at)); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+	if got := ownLinks("<https://acme.example.com/>", ""); got != "<https://acme.example.com/>" {
+		t.Errorf("with no address known, the text changed: %q", got)
+	}
+}

@@ -720,7 +720,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			worded, _ = resolveWorded(s.docs, label, dest, rows.docsRead)
 		}
 		// What the model wrote before a tool call it wrote out as text is still its answer. The docs write https://<your-marmot-server> for Marmot's address, and models copy it: the person gets their own
-		text := strings.TrimSpace(withAddress(sanitize(body), s.address))
+		text := strings.TrimSpace(withAddress(sanitize(ownLinks(body, s.address)), s.address))
 		if worded.docs != nil && !strings.Contains(text, worded.docs.URL) {
 			text = strings.TrimSpace(text + "\n\n[" + strings.Trim(worded.docs.Title, "[]") + "](" + worded.docs.URL + ")")
 		}
@@ -729,6 +729,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
 			nudged = true
 			turn = llm.Turn{Text: check.nudge(leaked)}
+			continue
+		}
+		// gpt-oss ended a turn it had looked things up in with {"query":"postAssetsTagsID"}, the input of the call it meant to make: it is asked once to make the call
+		if check != nil && !nudged && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && bareInput(reply.Text) {
+			nudged = true
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			turn = llm.Turn{Text: check.nudge(true)}
 			continue
 		}
 		// Text beside a lookup was written before the model saw what it found, such as "Now I'll query the costs": it is not the answer, and the panel drops what it streamed of it

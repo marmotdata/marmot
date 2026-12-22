@@ -24,6 +24,25 @@ var apiPath = regexp.MustCompile("(^|[\\s(\\[`'\"])(/api/v1(?:/[A-Za-z0-9_.{}/-]
 // hostBeforeAPI is any placeholder host followed by Marmot's API path, as gpt-oss wrote http://<host>/api/v1/mcp: whatever it calls the host, the API is this Marmot's.
 var hostBeforeAPI = regexp.MustCompile(`(?i)(?:https?://)?<[^<>\s]{1,40}>(/api/v1\b)`)
 
+// ownLinks is text with every link to this instance's own address written as the page's path, which is the form of link sanitize keeps. The tools give pages by their full address and models link them that way.
+func ownLinks(text, address string) string {
+	if address == "" {
+		return text
+	}
+	text = strings.ReplaceAll(text, "]("+address+"/", "](/")
+	return autoLink.ReplaceAllStringFunc(text, func(m string) string {
+		full := m[1 : len(m)-1]
+		path, ok := strings.CutPrefix(full, address)
+		if path == "" {
+			path = "/"
+		}
+		if !ok || strings.ContainsAny(full, "[]()") || !KnownPage(path) {
+			return m
+		}
+		return "[" + full + "](" + path + ")"
+	})
+}
+
 // withAddress is text with every stand-in for Marmot's own address, and every path of its API given alone, written on this instance's address; text as it was when the address is not known.
 func withAddress(text, address string) string {
 	if address == "" {

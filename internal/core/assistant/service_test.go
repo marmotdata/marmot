@@ -543,6 +543,7 @@ func TestPrepareChecksTheCall(t *testing.T) {
 		"unknown path param":   {Operation: "getAssetsID", PathParams: map[string]string{"id": "a", "x": "b"}},
 		"unknown query param":  {Operation: "getAssetsID", PathParams: map[string]string{"id": "a"}, Query: map[string]any{"admin": true}},
 		"body where none goes": {Operation: "getAssetsID", PathParams: map[string]string{"id": "a"}, Body: json.RawMessage(`{"x":1}`)},
+		"an MRN as an id":      {Operation: "postAssetsTagsID", PathParams: map[string]string{"id": "mrn://asset/table/postgresql/orders"}, Body: json.RawMessage(`{"tag":"x"}`)},
 		"body not JSON":        {Operation: "putAssetsID", PathParams: map[string]string{"id": "a"}, Body: json.RawMessage(`{`)},
 	}
 	for name, c := range cases {
@@ -558,6 +559,9 @@ func TestPrepareChecksTheCall(t *testing.T) {
 	p, err := prepare(apiCall{Operation: "getAssetsID", PathParams: map[string]string{"id": "../../users/me"}})
 	if err != nil || p.target != "/api/v1/assets/..%2F..%2Fusers%2Fme" {
 		t.Errorf("a path parameter escapes its segment: %v %+v", err, p)
+	}
+	if _, err := prepare(apiCall{Operation: "getDocsEntityPages", PathParams: map[string]string{"entityType": "asset", "entityId": "mrn://asset/table/postgresql/orders"}}); err != nil {
+		t.Errorf("an MRN was refused where the operation takes one: %v", err)
 	}
 }
 
@@ -711,6 +715,34 @@ func TestATurnThatEndsWithoutAnAnswerIsAskedForOne(t *testing.T) {
 	}
 	if len(replies) != 1 || replies[0] != "You are **Alice**." {
 		t.Errorf("replies = %q", replies)
+	}
+}
+
+// gpt-oss ended a turn with {"query":"postAssetsTagsID"} after its lookups, the input of a call it never made: it is asked to make the call, and the person never keeps the input as an answer.
+func TestACallsInputWrittenAsTheAnswerIsAskedForAgain(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", "call_api", apiCall{Operation: "getUsersMe"})),
+		answer(`{"query":"postAssetsTagsID"}`),
+		answer("You are **Alice**."),
+	)
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Who am I?", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.model.Turns) != 3 || !strings.Contains(h.model.Turns[2].Text, "Make the call with the tool itself") {
+		t.Fatalf("turns = %+v", h.model.Turns)
+	}
+	if e.last("retract") == nil {
+		t.Error("what streamed of the input was not taken back")
+	}
+	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range d.Messages {
+		if strings.Contains(string(m.Body), "postAssetsTagsID") {
+			t.Errorf("the input was kept: %s", m.Body)
+		}
 	}
 }
 
