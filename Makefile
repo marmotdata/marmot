@@ -1,4 +1,4 @@
-.PHONY: swagger build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -28,6 +28,10 @@ $(GO_SWAGGER):
 swagger: $(SWAG)
 	$(SWAG) init -d internal/api --generalInfo v1/server.go --parseDependency --output docs
 	rm -f $(SDK_OPENAPI3)
+
+# The docs bundled into the server for the assistant, rebuilt from web/docs. Run it after committing a docs change; it needs pnpm and the network, so make verify does not check it.
+docs-llms:
+	internal/core/marmotdocs/refresh.sh
 
 build:
 	go build -ldflags '-s -w' -o bin/$(BINARY_NAME) cmd/main.go
