@@ -362,6 +362,44 @@ marmot metrics <summary | by-type | by-provider | top-assets | top-queries> [fla
 
 View catalog metrics and usage statistics. `top-assets` and `top-queries` require a time range via `--start` and `--end` (RFC3339 format, defaults to the last 30 days).
 
+### marmot models
+
+```
+marmot models <list | get | add | edit | test | delete> [flags]
+marmot models defaults <show | set> [flags]
+```
+
+Manage the [language models](Configure/models.md) the assistant and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
+
+```bash
+marmot models add --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b --context-tokens 32768 --test
+
+marmot models defaults set --chat "Local GPU"
+```
+
+| Flag | On | Description |
+| --- | --- | --- |
+| `--name` | `add`, `edit` | Name people pick the model by. Required on `add`. |
+| `--protocol` | `add`, `edit` | `openai` (default) or `anthropic`. |
+| `--base-url` | `add`, `edit` | Where the API starts. Leave out for Anthropic's public API. |
+| `--model` | `add`, `edit` | The model's name as the server knows it. Required on `add`. |
+| `--context-tokens` | `add`, `edit` | The model's context window in tokens. Required on `add`. |
+| `--max-output-tokens` | `add`, `edit` | Most tokens in one reply. |
+| `--effort` | `add`, `edit` | `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic`. |
+| `--input-price`, `--output-price` | `add`, `edit` | US dollars per million tokens. |
+| `--key-prompt` | `add`, `edit` | Ask for the model's API key and hide what you type. |
+| `--key-env` | `add`, `edit` | Name of the environment variable that holds the key. |
+| `--key-stdin` | `add`, `edit` | Read the key from standard input. |
+| `--clear-key` | `edit` | Remove the stored key. |
+| `--test` | `add`, `edit` | Test the connection first and save only if it works. |
+| `--force` | `add`, `edit` | With `--test`, save even if the test fails. |
+| `--chat`, `--agents` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
+| `--yes`, `-y` | `delete` | Skip the confirmation prompt. |
+
+The global `--api-key` flag is your key for Marmot, not the model's. `test` exits with code 1 when the model doesn't answer.
+
 ### marmot admin
 
 ```

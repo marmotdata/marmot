@@ -1,0 +1,111 @@
+package config
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/spf13/viper"
+)
+
+// ModelConfig is one language model connection set in the configuration, with the same fields as the API's.
+type ModelConfig struct {
+	Name     string `mapstructure:"name"`
+	Protocol string `mapstructure:"protocol"`
+	BaseURL  string `mapstructure:"base_url"`
+	Model    string `mapstructure:"model"`
+	// APIKey is the key itself; at most one of APIKey, APIKeyPath and APIKeyEnv may be set.
+	APIKey string `mapstructure:"api_key"`
+	// APIKeyPath is a file that holds the key, such as a mounted secret, read once at startup.
+	APIKeyPath string `mapstructure:"api_key_path"`
+	// APIKeyEnv is the name of an environment variable that holds the key.
+	APIKeyEnv          string   `mapstructure:"api_key_env"`
+	ContextTokens      int      `mapstructure:"context_tokens"`
+	MaxOutputTokens    int      `mapstructure:"max_output_tokens"`
+	Effort             string   `mapstructure:"effort"`
+	InputPricePerMTok  *float64 `mapstructure:"input_price_per_mtok"`
+	OutputPricePerMTok *float64 `mapstructure:"output_price_per_mtok"`
+}
+
+// ModelsConfig is the language models set in the configuration rather than in the console. The fields of one connection may sit directly in the section, because an environment variable cannot name an entry of a list: MARMOT_MODELS_BASE_URL, MARMOT_MODELS_MODEL and so on set up one model with no file. The internal/core/modelconn package checks the values.
+type ModelsConfig struct {
+	ModelConfig `mapstructure:",squash"`
+	Connections []ModelConfig `mapstructure:"connections"`
+	// Defaults name connections of this section; one that is set wins over the choice made in the console.
+	Defaults struct {
+		Chat   string `mapstructure:"chat"`
+		Agents string `mapstructure:"agents"`
+	} `mapstructure:"defaults"`
+}
+
+// bindModelsEnv lets every field of the models section that is not part of the list come from the environment.
+func bindModelsEnv(v *viper.Viper) {
+	t := reflect.TypeFor[ModelConfig]()
+	for i := range t.NumField() {
+		_ = v.BindEnv("models." + t.Field(i).Tag.Get("mapstructure"))
+	}
+	_ = v.BindEnv("models.defaults.chat")
+	_ = v.BindEnv("models.defaults.agents")
+}
+
+// checkModelsShape refuses a list or a section where the models section wants a single value, because the decoder's own error would print what it found there, which may be an API key.
+func checkModelsShape(v *viper.Viper) error {
+	section, err := fieldsOf("models", v.Get("models"))
+	if err != nil {
+		return err
+	}
+	for key, value := range section {
+		switch strings.ToLower(key) {
+		case "connections":
+			entries, ok := value.([]any)
+			if !ok && value != nil {
+				return fmt.Errorf("models.connections: must be a list of connections")
+			}
+			for i, entry := range entries {
+				where := fmt.Sprintf("models.connections[%d]", i)
+				fields, err := fieldsOf(where, entry)
+				if err != nil {
+					return err
+				}
+				if err := singleValues(where, fields); err != nil {
+					return err
+				}
+			}
+		case "defaults":
+			fields, err := fieldsOf("models.defaults", value)
+			if err != nil {
+				return err
+			}
+			if err := singleValues("models.defaults", fields); err != nil {
+				return err
+			}
+		default:
+			if err := singleValues("models", map[string]any{key: value}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func fieldsOf(where string, value any) (map[string]any, error) {
+	if value == nil {
+		return nil, nil
+	}
+	fields, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s: must be a section of named fields", where)
+	}
+	return fields, nil
+}
+
+func singleValues(where string, fields map[string]any) error {
+	for key, value := range fields {
+		switch reflect.ValueOf(value).Kind() {
+		case reflect.Map, reflect.Slice:
+			return fmt.Errorf("%s: %s: must be a single value", where, strings.ToLower(key))
+		default:
+		}
+	}
+	return nil
+}

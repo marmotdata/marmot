@@ -33,7 +33,7 @@ type ModelConnectionInput struct {
 	Effort string `json:"effort,omitempty"`
 
 	// input price per mtok
-	InputPricePerMtok float64 `json:"input_price_per_mtok,omitempty"`
+	InputPricePerMtok *float64 `json:"input_price_per_mtok,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -45,7 +45,7 @@ type ModelConnectionInput struct {
 	Name string `json:"name,omitempty"`
 
 	// output price per mtok
-	OutputPricePerMtok float64 `json:"output_price_per_mtok,omitempty"`
+	OutputPricePerMtok *float64 `json:"output_price_per_mtok,omitempty"`
 
 	// protocol
 	Protocol ModelProtocol `json:"protocol,omitempty"`

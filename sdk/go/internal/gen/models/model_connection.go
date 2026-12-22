@@ -17,6 +17,9 @@ import (
 // swagger:model ModelConnection
 type ModelConnection struct {
 
+	// API key source
+	APIKeySource *ModelAPIKeySource `json:"api_key_source,omitempty"`
+
 	// base URL
 	BaseURL string `json:"base_url,omitempty"`
 
@@ -39,7 +42,7 @@ type ModelConnection struct {
 	ID string `json:"id,omitempty"`
 
 	// input price per mtok
-	InputPricePerMtok float64 `json:"input_price_per_mtok,omitempty"`
+	InputPricePerMtok *float64 `json:"input_price_per_mtok,omitempty"`
 
 	// last test at
 	LastTestAt string `json:"last_test_at,omitempty"`
@@ -59,8 +62,11 @@ type ModelConnection struct {
 	// name
 	Name string `json:"name,omitempty"`
 
+	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
+	NameConflict bool `json:"name_conflict,omitempty"`
+
 	// output price per mtok
-	OutputPricePerMtok float64 `json:"output_price_per_mtok,omitempty"`
+	OutputPricePerMtok *float64 `json:"output_price_per_mtok,omitempty"`
 
 	// protocol
 	Protocol ModelProtocol `json:"protocol,omitempty"`
@@ -76,6 +82,10 @@ type ModelConnection struct {
 func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateAPIKeySource(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateProtocol(formats); err != nil {
 		res = append(res, err)
 	}
@@ -83,6 +93,29 @@ func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ModelConnection) validateAPIKeySource(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.APIKeySource) { // not required
+		return nil
+	}
+
+	if m.APIKeySource != nil {
+		if err := m.APIKeySource.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("api_key_source")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("api_key_source")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -111,6 +144,10 @@ func (m *ModelConnection) validateProtocol(formats strfmt.Registry) error {
 func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateAPIKeySource(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -118,6 +155,31 @@ func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Re
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ModelConnection) contextValidateAPIKeySource(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.APIKeySource != nil {
+
+		if typeutils.IsZero(m.APIKeySource) { // not required
+			return nil
+		}
+
+		if err := m.APIKeySource.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("api_key_source")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("api_key_source")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

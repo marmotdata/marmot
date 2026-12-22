@@ -60,7 +60,7 @@ func NewGetModelDefaultsOK() *GetModelDefaultsOK {
 //
 // OK
 type GetModelDefaultsOK struct {
-	Payload *models.ModelDefaults
+	Payload *models.ModelDefaultsState
 }
 
 // IsSuccess returns true when this get model defaults OK response has a 2xx status code
@@ -103,13 +103,13 @@ func (o *GetModelDefaultsOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/models/defaults][%d] getModelDefaultsOK %s", 200, payload)
 }
 
-func (o *GetModelDefaultsOK) GetPayload() *models.ModelDefaults {
+func (o *GetModelDefaultsOK) GetPayload() *models.ModelDefaultsState {
 	return o.Payload
 }
 
 func (o *GetModelDefaultsOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ModelDefaults)
+	o.Payload = new(models.ModelDefaultsState)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

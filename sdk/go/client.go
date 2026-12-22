@@ -60,6 +60,7 @@ type Client struct {
 	Knowledge       *KnowledgeService
 	Lineage         *LineageService
 	Metrics         *MetricsService
+	Models          *ModelsService
 	Owners          *OwnersService
 	Plugins         *PluginsService
 	Runs            *RunsService
@@ -123,6 +124,7 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		Ingestion:       &IngestionService{gen: gen},
 		Lineage:         &LineageService{gen: gen},
 		Metrics:         &MetricsService{gen: gen},
+		Models:          &ModelsService{gen: gen},
 		Owners:          &OwnersService{gen: gen},
 		Plugins:         &PluginsService{gen: gen},
 		Runs:            &RunsService{gen: gen},

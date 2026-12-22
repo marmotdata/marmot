@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,8 @@ type Service struct {
 
 	mu       sync.RWMutex
 	provided []Provided
+	// fixed holds the defaults the configuration sets; an empty id leaves that default to the console.
+	fixed Defaults
 }
 
 // NewService keeps connections in db. encryptor may be nil, in which case connections without an API key still work and saving a key is refused.
@@ -71,6 +74,18 @@ func scan(row pgx.Row) (Connection, error) {
 	return c, err
 }
 
+// nameProvided reports whether a provided connection has name, ignoring case.
+func (s *Service) nameProvided(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, p := range s.provided {
+		if strings.EqualFold(p.Connection.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // List returns every connection, provided ones first, then stored ones by name.
 func (s *Service) List(ctx context.Context) ([]Connection, error) {
 	s.mu.RLock()
@@ -89,6 +104,7 @@ func (s *Service) List(ctx context.Context) ([]Connection, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading a model connection: %w", err)
 		}
+		c.NameConflict = s.nameProvided(c.Name)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -110,6 +126,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Connection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading model connection: %w", err)
 	}
+	c.NameConflict = s.nameProvided(c.Name)
 	return &c, nil
 }
 
@@ -132,22 +149,93 @@ func nameTaken(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// Create stores a new connection.
+// defaultsLock is the Postgres advisory lock held while connections or the stored defaults change, so two changes at once each see what the other did.
+const defaultsLock = 0x6d6f64656c73
+
+// changeDefaults runs change in a transaction with the stored defaults, which it saves when change alters them. It holds defaultsLock throughout.
+func (s *Service) changeDefaults(ctx context.Context, by string, change func(tx pgx.Tx, stored *Defaults) error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(defaultsLock)); err != nil {
+			return fmt.Errorf("locking the model defaults: %w", err)
+		}
+		store := settings.NewStore(tx)
+		var stored Defaults
+		if _, err := store.Get(ctx, SettingsKey, &stored); err != nil {
+			return err
+		}
+		before := stored
+		if err := change(tx, &stored); err != nil {
+			return err
+		}
+		if stored == before {
+			return nil
+		}
+		return store.Set(ctx, SettingsKey, stored, by)
+	})
+}
+
+// keepInUse saves the only model connected before added as each default that is not set, because it answered until then and would stop once there are two. With none before, added is saved. A default whose model is gone is left for someone to choose again unless added is the only model.
+func (s *Service) keepInUse(ctx context.Context, tx pgx.Tx, stored *Defaults, added string) error {
+	rows, err := tx.Query(ctx, `SELECT id::text FROM model_connections WHERE id <> $1`, added)
+	if err != nil {
+		return fmt.Errorf("listing model connections: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("listing model connections: %w", err)
+	}
+	s.mu.RLock()
+	for _, p := range s.provided {
+		ids = append(ids, p.Connection.ID)
+	}
+	s.mu.RUnlock()
+	if len(ids) > 1 {
+		return nil
+	}
+	fixed := s.fixedDefaults()
+	for _, d := range []struct {
+		fixed  string
+		stored *string
+	}{{fixed.ChatModelID, &stored.ChatModelID}, {fixed.TasksModelID, &stored.TasksModelID}} {
+		switch {
+		case d.fixed != "":
+		case len(ids) == 0:
+			*d.stored = added
+		case *d.stored == "":
+			*d.stored = ids[0]
+		}
+	}
+	return nil
+}
+
+// Create stores a new connection. A default that is not set is saved as the model in use until then, so adding a model never changes or stops what answers.
 func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Connection, error) {
 	if err := normalise(&in); err != nil {
 		return nil, err
+	}
+	if s.nameProvided(in.Name) {
+		return nil, ErrNameTaken
 	}
 	key, err := s.encryptKey(in.APIKey)
 	if err != nil {
 		return nil, err
 	}
-	c, err := scan(s.db.QueryRow(ctx, `
+	var c Connection
+	// The saved default has no author, since nobody chose it
+	err = s.changeDefaults(ctx, "", func(tx pgx.Tx, stored *Defaults) error {
+		var err error
+		c, err = scan(tx.QueryRow(ctx, `
 		INSERT INTO model_connections (name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
 			input_price_per_mtok, output_price_per_mtok, api_key_encrypted, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING `+selectColumns,
-		in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
-		in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy))
+			in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
+			in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy))
+		if err != nil {
+			return err
+		}
+		return s.keepInUse(ctx, tx, stored, c.ID)
+	})
 	if nameTaken(err) {
 		return nil, ErrNameTaken
 	}
@@ -168,6 +256,9 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 	}
 	if err := normalise(&in); err != nil {
 		return nil, err
+	}
+	if !strings.EqualFold(in.Name, current.Name) && s.nameProvided(in.Name) {
+		return nil, ErrNameTaken
 	}
 	moved := current.BaseURL != in.BaseURL || current.Protocol != in.Protocol
 	if moved && current.HasAPIKey && in.APIKey == nil && !in.ClearAPIKey {
@@ -197,10 +288,11 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 	case err != nil:
 		return nil, fmt.Errorf("updating model connection: %w", err)
 	}
+	c.NameConflict = s.nameProvided(c.Name)
 	return &c, nil
 }
 
-// Delete removes a connection and clears any default that named it.
+// Delete removes a connection. A default that named it then has no model until someone chooses another.
 func (s *Service) Delete(ctx context.Context, id string, by string) error {
 	if _, ok := s.providedByID(id); ok {
 		return ErrReadOnly
@@ -208,32 +300,20 @@ func (s *Service) Delete(ctx context.Context, id string, by string) error {
 	if _, err := uuid.Parse(id); err != nil {
 		return ErrNotFound
 	}
-	tag, err := s.db.Exec(ctx, `DELETE FROM model_connections WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("deleting model connection: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	d, err := s.Defaults(ctx)
-	if err != nil {
-		return err
-	}
-	changed := false
-	if d.ChatModelID == id {
-		d.ChatModelID, changed = "", true
-	}
-	if d.TasksModelID == id {
-		d.TasksModelID, changed = "", true
-	}
-	if changed {
-		return s.settings.Set(ctx, SettingsKey, d, by)
-	}
-	return nil
+	return s.changeDefaults(ctx, by, func(tx pgx.Tx, _ *Defaults) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM model_connections WHERE id = $1`, id)
+		if err != nil {
+			return fmt.Errorf("deleting model connection: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
-// Defaults returns the chosen defaults; an empty id means none was chosen.
-func (s *Service) Defaults(ctx context.Context) (Defaults, error) {
+// storedDefaults returns the defaults chosen in the console, whether or not they are in force.
+func (s *Service) storedDefaults(ctx context.Context) (Defaults, error) {
 	var d Defaults
 	if _, err := s.settings.Get(ctx, SettingsKey, &d); err != nil {
 		return Defaults{}, err
@@ -241,62 +321,151 @@ func (s *Service) Defaults(ctx context.Context) (Defaults, error) {
 	return d, nil
 }
 
-// SetDefaults chooses the defaults. Each id must name a connection or be empty.
+func (s *Service) fixedDefaults() Defaults {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fixed
+}
+
+// Defaults returns the defaults in force; an empty id means there is none.
+func (s *Service) Defaults(ctx context.Context) (Defaults, error) {
+	st, err := s.DefaultsState(ctx)
+	return st.Defaults, err
+}
+
+// DefaultsState returns the defaults in force and where they come from: the configuration's when it sets one, otherwise the one chosen in the console, unless that model is no longer connected. Resolve answers with the models it reports in use, so what people are shown is what is used.
+func (s *Service) DefaultsState(ctx context.Context) (DefaultsState, error) {
+	stored, err := s.storedDefaults(ctx)
+	if err != nil {
+		return DefaultsState{}, err
+	}
+	fixed := s.fixedDefaults()
+	var st DefaultsState
+	for _, d := range []struct {
+		fixed, stored string
+		id            *string
+		fromConfig    *bool
+		removed       *bool
+	}{
+		{fixed.ChatModelID, stored.ChatModelID, &st.ChatModelID, &st.ChatFromConfig, &st.ChatRemoved},
+		{fixed.TasksModelID, stored.TasksModelID, &st.TasksModelID, &st.TasksFromConfig, &st.TasksRemoved},
+	} {
+		if d.fixed != "" {
+			*d.id, *d.fromConfig = d.fixed, true
+			continue
+		}
+		if d.stored == "" {
+			continue
+		}
+		switch _, err := s.Get(ctx, d.stored); {
+		case errors.Is(err, ErrNotFound):
+			*d.removed = true
+		case err != nil:
+			return DefaultsState{}, err
+		default:
+			*d.id = d.stored
+		}
+	}
+	st.ChatInUseID, st.TasksInUseID = st.ChatModelID, st.TasksModelID
+	// A default whose model is gone is not replaced by the only model left, because nobody chose that one
+	useOnlyChat, useOnlyTasks := st.ChatInUseID == "" && !st.ChatRemoved, st.TasksInUseID == "" && !st.TasksRemoved
+	if useOnlyChat || useOnlyTasks {
+		all, err := s.List(ctx)
+		if err != nil {
+			return DefaultsState{}, err
+		}
+		if len(all) == 1 {
+			if useOnlyChat {
+				st.ChatInUseID = all[0].ID
+			}
+			if useOnlyTasks {
+				st.TasksInUseID = all[0].ID
+			}
+		}
+	}
+	return st, nil
+}
+
+// SetDefaults chooses the defaults. Each id must name a connection or be empty, and a default the configuration sets must be sent as it is. The choice stored under such a default is kept, so it applies again if the configuration stops setting it.
 func (s *Service) SetDefaults(ctx context.Context, d Defaults, by string) (Defaults, error) {
 	d.ChatModelID = strings.TrimSpace(d.ChatModelID)
 	d.TasksModelID = strings.TrimSpace(d.TasksModelID)
-	for field, id := range map[string]string{"chat_model_id": d.ChatModelID, "tasks_model_id": d.TasksModelID} {
-		if id == "" {
+	fixed := s.fixedDefaults()
+	for _, f := range []struct{ field, setting, fixed, id string }{
+		{"chat_model_id", settingDefaultChat, fixed.ChatModelID, d.ChatModelID},
+		{"tasks_model_id", settingDefaultAgents, fixed.TasksModelID, d.TasksModelID},
+	} {
+		if f.fixed != "" {
+			if f.id != f.fixed {
+				return Defaults{}, &FixedDefaultError{Setting: f.setting}
+			}
 			continue
 		}
-		if _, err := s.Get(ctx, id); errors.Is(err, ErrNotFound) {
-			return Defaults{}, invalid(field, "choose a connected model")
+		if f.id == "" {
+			continue
+		}
+		if _, err := s.Get(ctx, f.id); errors.Is(err, ErrNotFound) {
+			return Defaults{}, invalid(f.field, "choose a connected model")
 		} else if err != nil {
 			return Defaults{}, err
 		}
 	}
-	if err := s.settings.Set(ctx, SettingsKey, d, by); err != nil {
+	st, err := s.DefaultsState(ctx)
+	if err != nil {
+		return Defaults{}, err
+	}
+	err = s.changeDefaults(ctx, by, func(_ pgx.Tx, stored *Defaults) error {
+		// Choosing one default leaves the other as it was, also when that one's model is gone
+		if fixed.ChatModelID == "" && (d.ChatModelID != "" || !st.ChatRemoved) {
+			stored.ChatModelID = d.ChatModelID
+		}
+		if fixed.TasksModelID == "" && (d.TasksModelID != "" || !st.TasksRemoved) {
+			stored.TasksModelID = d.TasksModelID
+		}
+		return nil
+	})
+	if err != nil {
 		return Defaults{}, err
 	}
 	return d, nil
 }
 
-// Resolve returns the model that answers for purpose: the connection id names when it is not empty, otherwise the purpose's default, otherwise the only connection there is. With several connections and no default it returns ErrNoModel rather than pick one.
+// Resolve returns the model that answers for purpose: the connection id names when it is not empty, otherwise the purpose's default, otherwise the only connection there is. With several connections and no default it returns ErrNoDefault rather than pick one.
 func (s *Service) Resolve(ctx context.Context, purpose Purpose, id string) (*Resolved, error) {
 	if id == "" {
-		d, err := s.Defaults(ctx)
+		st, err := s.DefaultsState(ctx)
 		if err != nil {
 			return nil, err
 		}
-		id = d.ChatModelID
+		id = st.ChatInUseID
 		if purpose == PurposeTasks {
-			id = d.TasksModelID
+			id = st.TasksInUseID
 		}
-	}
-	if id == "" {
-		all, err := s.List(ctx)
-		if err != nil {
-			return nil, err
+		if id == "" {
+			all, err := s.List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if len(all) == 0 {
+				return nil, ErrNoModel
+			}
+			return nil, ErrNoDefault
 		}
-		if len(all) != 1 {
-			return nil, ErrNoModel
-		}
-		id = all[0].ID
 	}
 	return s.resolveID(ctx, purpose, id)
 }
 
 func (s *Service) resolveID(ctx context.Context, purpose Purpose, id string) (*Resolved, error) {
-	if p, ok := s.providedByID(id); ok {
-		m, err := p.Build(purpose)
-		if err != nil {
-			return nil, fmt.Errorf("building model %s: %w", p.Connection.Name, err)
-		}
-		return &Resolved{Model: m, Connection: p.Connection}, nil
-	}
 	c, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if p, ok := s.providedByID(id); ok {
+		m, err := p.Build(purpose)
+		if err != nil {
+			return nil, fmt.Errorf("building model %s: %w", c.Name, err)
+		}
+		return &Resolved{Model: m, Connection: *c}, nil
 	}
 	key, err := s.key(ctx, id)
 	if err != nil {
@@ -334,15 +503,37 @@ func (s *Service) key(ctx context.Context, id string) (string, error) {
 // testOutputTokens leaves room for a reasoning model to think before it says OK.
 const testOutputTokens = 512
 
-// Test checks a stored connection and records the result on it.
+// recorded is the text kept as a connection's last test.
+func recorded(res TestResult) string {
+	if res.Warning == "" {
+		return res.Message
+	}
+	return res.Message + " " + res.Warning
+}
+
+// recordProvidedTest keeps the result of a provided connection's test in memory, since it has no row to store it on.
+func (s *Service) recordProvidedTest(id string, res TestResult) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.provided {
+		if c := &s.provided[i].Connection; c.ID == id {
+			c.LastTestAt, c.LastTestOK, c.LastTestMessage = &now, &res.OK, recorded(res)
+		}
+	}
+}
+
+// Test checks a connection and records the result on it.
 func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	var res TestResult
 	if p, ok := s.providedByID(id); ok {
 		m, err := p.Build(PurposeChat)
 		if err != nil {
-			return &TestResult{Message: "The model could not be set up: " + short(err.Error())}, nil
+			res = TestResult{Message: "The model could not be set up: " + short(err.Error())}
+		} else {
+			res = testModel(ctx, p.Connection, m)
 		}
-		res = testModel(ctx, p.Connection, m)
+		s.recordProvidedTest(id, res)
 		return &res, nil
 	}
 	c, err := s.Get(ctx, id)
@@ -359,11 +550,7 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	} else {
 		res = testModel(ctx, *c, m)
 	}
-	message := res.Message
-	if res.Warning != "" {
-		message += " " + res.Warning
-	}
-	if _, err := s.db.Exec(ctx, `UPDATE model_connections SET last_test_at = NOW(), last_test_ok = $2, last_test_message = $3 WHERE id = $1`, id, res.OK, message); err != nil {
+	if _, err := s.db.Exec(ctx, `UPDATE model_connections SET last_test_at = NOW(), last_test_ok = $2, last_test_message = $3 WHERE id = $1`, id, res.OK, recorded(res)); err != nil {
 		return nil, fmt.Errorf("recording the test: %w", err)
 	}
 	return &res, nil

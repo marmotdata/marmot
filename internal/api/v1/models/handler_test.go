@@ -146,7 +146,7 @@ func TestAdminManagesModelsAndTheKeyNeverComesBack(t *testing.T) {
 
 	rec = f.call(t, f.admin, http.MethodGet, "/api/v1/models/defaults", "/api/v1/models/defaults", "")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"chat_model_id":"`+created.ID+`","tasks_model_id":""}`, rec.Body.String())
+	assert.JSONEq(t, `{"chat_model_id":"`+created.ID+`","tasks_model_id":"","chat_in_use_id":"`+created.ID+`","tasks_in_use_id":"`+created.ID+`"}`, rec.Body.String())
 
 	rec = f.call(t, f.admin, http.MethodDelete, "/api/v1/models/{id}", "/api/v1/models/"+created.ID, "")
 	assert.Equal(t, http.StatusNoContent, rec.Code)
@@ -222,4 +222,50 @@ func TestKeyWithoutEncryptionIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "server.encryption_key")
 	assert.NotContains(t, rec.Body.String(), secretKey)
+}
+
+// A connection and a default from the configuration can be seen and tested, and every change to them is refused with the reason.
+func TestConfiguredModelsAndDefaultsAreReadOnly(t *testing.T) {
+	f := newFixture(t)
+	base := fakeModel(t)
+	t.Setenv("GATEWAY_MODEL_KEY", secretKey)
+	cfg := config.ModelsConfig{ModelConfig: config.ModelConfig{Name: "Gateway", Protocol: "openai", BaseURL: base, Model: "gpt-oss:20b", ContextTokens: 32768, APIKeyEnv: "GATEWAY_MODEL_KEY"}}
+	cfg.Defaults.Chat = "Gateway"
+	fromConfig, err := modelconn.FromConfig(cfg)
+	require.NoError(t, err)
+	require.NoError(t, f.h.service.UseConfig(context.Background(), fromConfig))
+	const id = "config:gateway"
+
+	call := func(method, pattern, path, body string, want int) string {
+		rec := f.call(t, f.admin, method, "/api/v1/models"+pattern, "/api/v1/models"+path, body)
+		assert.Equal(t, want, rec.Code, "%s %s: %s", method, path, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), secretKey)
+		return rec.Body.String()
+	}
+	var list ListModelsResponse
+	require.NoError(t, json.Unmarshal([]byte(call(http.MethodGet, "", "", "", http.StatusOK)), &list))
+	require.Len(t, list.Models, 1)
+	assert.True(t, list.Models[0].ReadOnly)
+	assert.True(t, list.Models[0].HasAPIKey)
+	assert.Equal(t, &modelconn.APIKeySource{Type: "env", Name: "GATEWAY_MODEL_KEY"}, list.Models[0].APIKeySource)
+	assert.Contains(t, call(http.MethodGet, "/{id}", "/"+id, "", http.StatusOK), "GATEWAY_MODEL_KEY")
+	for pattern, path := range map[string]string{"": "", "/{id}": "/" + id} {
+		rec := f.call(t, f.user, http.MethodGet, "/api/v1/models"+pattern, "/api/v1/models"+path, "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"has_api_key":true`)
+		assert.NotContains(t, rec.Body.String(), "api_key_source", "where the key comes from is only for those who manage models")
+		assert.NotContains(t, rec.Body.String(), "GATEWAY_MODEL_KEY")
+	}
+	assert.Contains(t, call(http.MethodPost, "/{id}/test", "/"+id+"/test", "", http.StatusOK), `"ok":true`)
+
+	const reason = "comes from Marmot's configuration"
+	assert.Contains(t, call(http.MethodPut, "/{id}", "/"+id, inputJSON(t, base, nil), http.StatusConflict), reason)
+	assert.Contains(t, call(http.MethodDelete, "/{id}", "/"+id, "", http.StatusConflict), reason)
+	assert.Contains(t, call(http.MethodPost, "/test", "/test", inputJSON(t, base, map[string]any{"id": id, "api_key": nil}), http.StatusConflict), reason)
+	call(http.MethodPost, "", "", inputJSON(t, base, map[string]any{"name": "gateway"}), http.StatusConflict)
+
+	assert.JSONEq(t, `{"chat_model_id":"config:gateway","tasks_model_id":"","chat_from_config":true,"chat_in_use_id":"config:gateway","tasks_in_use_id":"config:gateway"}`, call(http.MethodGet, "/defaults", "/defaults", "", http.StatusOK))
+	assert.Contains(t, call(http.MethodPut, "/defaults", "/defaults", `{"chat_model_id":"","tasks_model_id":""}`, http.StatusConflict), "models.defaults.chat")
+	assert.JSONEq(t, `{"chat_model_id":"config:gateway","tasks_model_id":"config:gateway","chat_from_config":true,"chat_in_use_id":"config:gateway","tasks_in_use_id":"config:gateway"}`,
+		call(http.MethodPut, "/defaults", "/defaults", `{"chat_model_id":"config:gateway","tasks_model_id":"config:gateway"}`, http.StatusOK))
 }

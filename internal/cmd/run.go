@@ -17,6 +17,7 @@ import (
 	v1 "github.com/marmotdata/marmot/internal/api/v1"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/staticfiles"
@@ -63,6 +64,11 @@ func runMarmot(_ *cobra.Command) error {
 		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stdout})
 	}
 
+	configModels, err := modelconn.FromConfig(cfg.Models)
+	if err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
+
 	println("Starting Marmot...")
 	ctx := context.Background()
 
@@ -100,6 +106,9 @@ func runMarmot(_ *cobra.Command) error {
 	plugin.SetHostVersion(Version)
 	mcp.Version = Version
 	server := v1.New(cfg, db, lookupsRecorder)
+	if err := server.ModelConnections().UseConfig(ctx, configModels); err != nil {
+		return err
+	}
 	server.RegisterRoutes(mux)
 
 	communityPlugins := server.CommunityPlugins()

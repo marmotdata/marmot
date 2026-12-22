@@ -190,6 +190,36 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 
 See [serve queries from your network](./serving-plugins.md).
 
+## Language models
+
+Define the models Marmot's assistant and agents use. Each entry of `models.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `name` | Name people pick the model by. Required | - |
+| `protocol` | `openai` for an OpenAI-compatible API or `anthropic`. Required | - |
+| `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
+| `model` | The model's name as the server knows it. Required | - |
+| `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
+| `max_output_tokens` | Most tokens in one reply | `8000` |
+| `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate cost | - |
+| `output_price_per_mtok` | US dollars per million output tokens, to estimate cost | - |
+| `api_key_env` | Name of the environment variable that holds the API key | - |
+| `api_key_path` | Path to a file that holds the API key | - |
+| `api_key` | The API key itself. Set only one of the three key settings | - |
+
+These settings choose the default models:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
+| `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
+
+An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
+
+See [connect language models](./models.md) for examples with Docker, Helm and each provider.
+
 ## OpenLineage
 
 | Key                        | Description                                         | Default |

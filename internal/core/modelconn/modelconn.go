@@ -47,8 +47,10 @@ const (
 var (
 	// ErrNotFound is returned for a connection that does not exist.
 	ErrNotFound = errors.New("model connection not found")
-	// ErrNoModel is returned when nothing is connected, or a purpose has no default and more than one connection could serve it.
+	// ErrNoModel is returned when nothing is connected.
 	ErrNoModel = errors.New("no language model is connected")
+	// ErrNoDefault is returned when several models are connected and none is chosen for the purpose.
+	ErrNoDefault = errors.New("no default language model is chosen")
 	// ErrNameTaken is returned when another connection has the same name.
 	ErrNameTaken = errors.New("another model connection has that name")
 	// ErrReadOnly is returned for a change to a connection Marmot's configuration provides.
@@ -56,6 +58,16 @@ var (
 	// ErrNoEncryption is returned when an API key is given but the server has no encryption key to store it with.
 	ErrNoEncryption = errors.New("an API key can only be stored once server.encryption_key is set")
 )
+
+// FixedDefaultError is returned for a change to a default that Marmot's configuration sets.
+type FixedDefaultError struct {
+	// Setting is the configuration key to change instead.
+	Setting string
+}
+
+func (e *FixedDefaultError) Error() string {
+	return "this default is set by " + e.Setting + " in Marmot's configuration, so change it there"
+}
 
 // ValidationError says which field is wrong and why.
 type ValidationError struct {
@@ -69,25 +81,36 @@ func invalid(field, message string) error { return &ValidationError{Field: field
 
 // Connection is a model as the API shows it: everything but its key.
 type Connection struct {
-	ID                 string     `json:"id"`
-	Name               string     `json:"name"`
-	Protocol           Protocol   `json:"protocol"`
-	BaseURL            string     `json:"base_url"`
-	Model              string     `json:"model"`
-	ContextTokens      int        `json:"context_tokens"`
-	MaxOutputTokens    int        `json:"max_output_tokens"`
-	Effort             string     `json:"effort"`
-	InputPricePerMTok  *float64   `json:"input_price_per_mtok,omitempty"`
-	OutputPricePerMTok *float64   `json:"output_price_per_mtok,omitempty"`
-	HasAPIKey          bool       `json:"has_api_key"`
-	ReadOnly           bool       `json:"read_only"`
-	LastTestAt         *time.Time `json:"last_test_at,omitempty"`
-	LastTestOK         *bool      `json:"last_test_ok,omitempty"`
-	LastTestMessage    string     `json:"last_test_message,omitempty"`
-	CreatedBy          string     `json:"created_by,omitempty"`
-	CreatedAt          time.Time  `json:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at"`
+	ID                 string        `json:"id"`
+	Name               string        `json:"name"`
+	Protocol           Protocol      `json:"protocol"`
+	BaseURL            string        `json:"base_url"`
+	Model              string        `json:"model"`
+	ContextTokens      int           `json:"context_tokens"`
+	MaxOutputTokens    int           `json:"max_output_tokens"`
+	Effort             string        `json:"effort"`
+	InputPricePerMTok  *float64      `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	OutputPricePerMTok *float64      `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
+	HasAPIKey          bool          `json:"has_api_key"`
+	APIKeySource       *APIKeySource `json:"api_key_source,omitempty"`
+	ReadOnly           bool          `json:"read_only"`
+	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
+	NameConflict    bool       `json:"name_conflict,omitempty"`
+	LastTestAt      *time.Time `json:"last_test_at,omitempty"`
+	LastTestOK      *bool      `json:"last_test_ok,omitempty"`
+	LastTestMessage string     `json:"last_test_message,omitempty"`
+	CreatedBy       string     `json:"created_by,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 } // @name ModelConnection
+
+// APIKeySource is where a connection from the configuration takes its key from, never the key itself. The API shows it only to people who may manage models.
+type APIKeySource struct {
+	// Type is value for the configuration file itself, file or env.
+	Type string `json:"type" enums:"value,file,env"`
+	// Name is the file's path or the environment variable's name.
+	Name string `json:"name,omitempty"`
+} // @name ModelAPIKeySource
 
 // Cost is what usage cost on this connection in US dollars, and false when the connection has no prices.
 func (c Connection) Cost(u llm.TokenUsage) (float64, bool) {
@@ -113,8 +136,8 @@ type Input struct {
 	ContextTokens      int      `json:"context_tokens"`
 	MaxOutputTokens    int      `json:"max_output_tokens"`
 	Effort             string   `json:"effort"`
-	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty"`
-	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty"`
+	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
 	APIKey             *string  `json:"api_key,omitempty"`
 	ClearAPIKey        bool     `json:"clear_api_key,omitempty"`
 } // @name ModelConnectionInput
@@ -124,6 +147,20 @@ type Defaults struct {
 	ChatModelID  string `json:"chat_model_id"`
 	TasksModelID string `json:"tasks_model_id"`
 } // @name ModelDefaults
+
+// DefaultsState is the defaults in force and where each comes from.
+type DefaultsState struct {
+	Defaults
+	// ChatFromConfig and TasksFromConfig are set when Marmot's configuration fixes the default, so it cannot be changed here.
+	ChatFromConfig  bool `json:"chat_from_config,omitempty"`
+	TasksFromConfig bool `json:"tasks_from_config,omitempty"`
+	// ChatRemoved and TasksRemoved are set when the chosen model is no longer connected, such as one taken out of the configuration; its id is then empty and nothing answers until another is chosen.
+	ChatRemoved  bool `json:"chat_removed,omitempty"`
+	TasksRemoved bool `json:"tasks_removed,omitempty"`
+	// ChatInUseID and TasksInUseID are the models that answer when a request names none: the default, or without one the only model connected. Empty means nothing answers until a default is chosen.
+	ChatInUseID  string `json:"chat_in_use_id,omitempty"`
+	TasksInUseID string `json:"tasks_in_use_id,omitempty"`
+} // @name ModelDefaultsState
 
 // Provided is a connection Marmot's configuration or a distribution supplies rather than a person: it is listed and can be chosen, but not changed or removed here. Build makes its model for a purpose, so a provider can treat agents' runs differently from chat.
 type Provided struct {

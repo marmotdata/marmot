@@ -18,6 +18,7 @@
 		type ModelTestResult
 	} from '#lib/models/api.ts';
 	import ModelDialog from '#components/settings/models/ModelDialog.svelte';
+	import ConfiguredModelDialog from '#components/settings/models/ConfiguredModelDialog.svelte';
 	import ModelTestOutcome from '#components/settings/models/ModelTestOutcome.svelte';
 
 	let canManage = $derived(holdsAtRoot($myAccess, 'models:manage'));
@@ -28,6 +29,7 @@
 	let error = $state('');
 	let savingDefaults = $state(false);
 	let dialog = $state<ModelDialog>();
+	let configDialog = $state<ConfiguredModelDialog>();
 	// The latest row test, shown under the table so its message and any warning can be read in full
 	let rowTest = $state<{ name: string; result: ModelTestResult } | null>(null);
 	let testingID = $state('');
@@ -49,6 +51,43 @@
 
 	onMount(load);
 
+	// A change to one model can change which one answers and whether a name is shared, which the server decides
+	async function refresh() {
+		try {
+			[models, defaults] = await Promise.all([
+				listModels(m.models_list_error()),
+				getModelDefaults(m.models_list_error())
+			]);
+		} catch {
+			// The change was made, and the page is right again on the next load
+		}
+	}
+
+	const nameOf = (id: string | undefined) => models.find((c) => c.id === id)?.name ?? '';
+
+	// The line under a default: where it is set, or which model answers while none is chosen
+	function defaultHelp(
+		fromConfig: boolean | undefined,
+		setting: string,
+		chosen: string,
+		inUse: string | undefined,
+		help: string
+	): string {
+		if (fromConfig) return m.models_default_from_config({ setting });
+		if (!chosen && inUse) return m.models_default_only_model({ name: nameOf(inUse) });
+		return help;
+	}
+
+	function defaultError(removed: boolean | undefined, inUse: string | undefined): string {
+		if (removed) return m.models_default_removed();
+		return inUse ? '' : m.models_default_needed();
+	}
+
+	const optionLabel = (c: ModelConnection) =>
+		c.name_conflict ? m.models_name_added_here({ name: c.name }) : c.name;
+
+	let conflicts = $derived(models.filter((c) => c.name_conflict));
+
 	function saved(conn: ModelConnection) {
 		const exists = models.some((c) => c.id === conn.id);
 		models = exists
@@ -57,6 +96,7 @@
 		toasts.success(
 			exists ? m.models_updated({ name: conn.name }) : m.models_created({ name: conn.name })
 		);
+		refresh();
 	}
 
 	async function runTest(conn: ModelConnection) {
@@ -89,12 +129,13 @@
 			if (defaults.chat_model_id === conn.id) defaults = { ...defaults, chat_model_id: '' };
 			if (defaults.tasks_model_id === conn.id) defaults = { ...defaults, tasks_model_id: '' };
 			toasts.success(m.models_deleted({ name: conn.name }));
+			refresh();
 		} catch (err) {
 			toasts.error(err instanceof Error ? err.message : m.models_delete_error());
 		}
 	}
 
-	async function chooseDefault(key: keyof ModelDefaults, id: string) {
+	async function chooseDefault(key: 'chat_model_id' | 'tasks_model_id', id: string) {
 		const previous = defaults;
 		defaults = { ...defaults, [key]: id };
 		savingDefaults = true;
@@ -110,34 +151,52 @@
 	}
 
 	function onRowMenu(conn: ModelConnection, value: string) {
-		if (value === 'edit') dialog?.open(conn);
+		if (value === 'view') configDialog?.open(conn);
+		else if (value === 'edit') dialog?.open(conn);
 		else if (value === 'delete') remove(conn);
 	}
 
 	let columns = $derived<DataTableColumn<ModelConnection>[]>([
-		{ key: 'name', header: m.common_name(), minWidth: 160 },
+		{
+			key: 'name',
+			header: m.common_name(),
+			minWidth: 180,
+			render: (c) =>
+				c.read_only || c.name_conflict
+					? html`<span
+							style="display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)"
+							><span>${c.name}</span>${
+								c.read_only
+									? html`<mm-tag>${m.models_from_config()}</mm-tag>`
+									: html`<mm-status-pill status="warning" icon="warning"
+											>${m.models_name_conflict()}</mm-status-pill
+										>`
+							}</span
+						>`
+					: c.name
+		},
 		{
 			key: 'protocol',
 			header: m.models_col_protocol(),
-			width: 170,
-			minWidth: 150,
+			width: 130,
+			minWidth: 120,
 			value: (c) =>
 				c.protocol === 'anthropic' ? m.models_protocol_anthropic() : m.models_protocol_openai()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 160 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 120 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
-			width: 120,
-			minWidth: 110,
+			width: 90,
+			minWidth: 90,
 			align: 'end',
 			value: (c) => c.context_tokens.toLocaleString()
 		},
 		{
 			key: 'last_test_at',
 			header: m.models_col_last_test(),
-			width: 150,
-			minWidth: 130,
+			width: 110,
+			minWidth: 100,
 			value: (c) =>
 				c.last_test_ok == null
 					? ''
@@ -156,40 +215,41 @@
 		{
 			key: 'actions',
 			header: m.common_actions(),
-			width: 230,
-			minWidth: 200,
+			width: 216,
+			minWidth: 216,
 			align: 'end',
 			render: (c) =>
-				canManage
+				canManage || c.read_only
 					? html`<span
-							class="mm-cluster"
-							style="--mm-gap:var(--space-1);justify-content:flex-end;flex-wrap:nowrap"
+							style="display:flex;align-items:center;gap:var(--space-1);justify-content:flex-end"
 						>
-							<mm-button
-								size="sm"
-								icon="play-arrow"
-								?loading=${testingID === c.id}
-								label=${m.models_test_named({ name: c.name })}
-								@click=${() => runTest(c)}
-								>${m.models_test_button()}</mm-button
-							>
 							${
-								c.read_only
-									? nothing
-									: rowMenu(
-											m.models_actions_for({ name: c.name }),
-											[
-												{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
-												{
-													value: 'delete',
-													label: m.models_delete_button(),
-													icon: 'delete',
-													danger: true
-												}
-											],
-											(value) => onRowMenu(c, value)
-										)
+								canManage
+									? html`<mm-button
+											size="sm"
+											icon="play-arrow"
+											?loading=${testingID === c.id}
+											label=${m.models_test_named({ name: c.name })}
+											@click=${() => runTest(c)}
+											>${m.models_test_button()}</mm-button
+										>`
+									: nothing
 							}
+							${rowMenu(
+								m.models_actions_for({ name: c.name }),
+								c.read_only
+									? [{ value: 'view', label: m.models_view_button(), icon: 'visibility' }]
+									: [
+											{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
+											{
+												value: 'delete',
+												label: m.models_delete_button(),
+												icon: 'delete',
+												danger: true
+											}
+										],
+								(value) => onRowMenu(c, value)
+							)}
 						</span>`
 					: nothing
 		}
@@ -218,11 +278,18 @@
 		<mm-callout tone="info" compact>{m.models_read_only()}</mm-callout>
 	{/if}
 
+	{#each conflicts as c (c.id)}
+		<mm-callout tone="warning" compact>
+			{m.models_name_conflict_detail({ name: c.name })}
+		</mm-callout>
+	{/each}
+
 	{#if !loading && !error && models.length === 0}
 		<mm-empty-state heading={m.models_none_yet()} description={m.models_empty_hint()} seed={4}
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
+			style:--mm-row={models.some((c) => c.read_only || c.name_conflict) ? '60px' : null}
 			label={m.settings_models()}
 			{columns}
 			rows={models}
@@ -243,28 +310,42 @@
 				<div class="defaults">
 					<mm-select
 						label={m.models_default_chat_label()}
-						help={m.models_default_chat_help()}
+						help={defaultHelp(
+							defaults.chat_from_config,
+							'models.defaults.chat',
+							defaults.chat_model_id,
+							defaults.chat_in_use_id,
+							m.models_default_chat_help()
+						)}
 						value={defaults.chat_model_id}
-						disabled={!canManage || savingDefaults}
+						error={defaultError(defaults.chat_removed, defaults.chat_in_use_id)}
+						disabled={!canManage || savingDefaults || defaults.chat_from_config}
 						onmm-change={(e: CustomEvent<{ value: string }>) =>
 							chooseDefault('chat_model_id', e.detail.value)}
 					>
 						<mm-option value="" label={m.models_default_none()}></mm-option>
 						{#each models as c (c.id)}
-							<mm-option value={c.id} label={c.name}></mm-option>
+							<mm-option value={c.id} label={optionLabel(c)}></mm-option>
 						{/each}
 					</mm-select>
 					<mm-select
 						label={m.models_default_tasks_label()}
-						help={m.models_default_tasks_help()}
+						help={defaultHelp(
+							defaults.tasks_from_config,
+							'models.defaults.agents',
+							defaults.tasks_model_id,
+							defaults.tasks_in_use_id,
+							m.models_default_tasks_help()
+						)}
 						value={defaults.tasks_model_id}
-						disabled={!canManage || savingDefaults}
+						error={defaultError(defaults.tasks_removed, defaults.tasks_in_use_id)}
+						disabled={!canManage || savingDefaults || defaults.tasks_from_config}
 						onmm-change={(e: CustomEvent<{ value: string }>) =>
 							chooseDefault('tasks_model_id', e.detail.value)}
 					>
 						<mm-option value="" label={m.models_default_none()}></mm-option>
 						{#each models as c (c.id)}
-							<mm-option value={c.id} label={c.name}></mm-option>
+							<mm-option value={c.id} label={optionLabel(c)}></mm-option>
 						{/each}
 					</mm-select>
 				</div>
@@ -273,6 +354,7 @@
 	{/if}
 </div>
 
+<ConfiguredModelDialog bind:this={configDialog} {canManage} onTested={refresh} />
 {#if canManage}
 	<ModelDialog bind:this={dialog} onSaved={saved} />
 {/if}

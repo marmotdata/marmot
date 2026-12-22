@@ -16,7 +16,12 @@ export interface ModelConnection {
 	input_price_per_mtok?: number;
 	output_price_per_mtok?: number;
 	has_api_key: boolean;
+	/** Where a connection from the configuration takes its key from, sent only to people who may manage models. */
+	api_key_source?: { type: 'value' | 'file' | 'env'; name?: string };
+	/** The connection comes from the server's configuration and cannot be changed or deleted here. */
 	read_only: boolean;
+	/** The configuration also uses this connection's name, which then means the configuration's one. */
+	name_conflict?: boolean;
 	last_test_at?: string;
 	last_test_ok?: boolean;
 	last_test_message?: string;
@@ -42,6 +47,15 @@ export interface ModelConnectionInput {
 export interface ModelDefaults {
 	chat_model_id: string;
 	tasks_model_id: string;
+	/** Set when the server's configuration fixes the default, so it cannot be changed here. */
+	chat_from_config?: boolean;
+	tasks_from_config?: boolean;
+	/** Set when the chosen model is no longer connected; its id is then empty. */
+	chat_removed?: boolean;
+	tasks_removed?: boolean;
+	/** The models that answer when none is named: the default, or without one the only model connected. */
+	chat_in_use_id?: string;
+	tasks_in_use_id?: string;
 }
 
 export interface ModelTestResult {

@@ -8262,7 +8262,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored.",
+                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.",
                 "produces": [
                     "application/json"
                 ],
@@ -8380,7 +8380,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get the models used for chat and for agents when a request names none. An empty id means no default is chosen.",
+                "description": "Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.",
                 "produces": [
                     "application/json"
                 ],
@@ -8393,7 +8393,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/ModelDefaults"
+                            "$ref": "#/definitions/ModelDefaultsState"
                         }
                     },
                     "401": {
@@ -8425,7 +8425,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty.",
+                "description": "Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8452,7 +8452,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/ModelDefaults"
+                            "$ref": "#/definitions/ModelDefaultsState"
                         }
                     },
                     "400": {
@@ -8469,6 +8469,12 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -8721,7 +8727,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Remove a model connection and clear any default that named it.",
+                "description": "Remove a model connection. A default that named it then has no model until another is chosen.",
                 "tags": [
                     "models"
                 ],
@@ -8783,7 +8789,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.",
+                "description": "Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.",
                 "produces": [
                     "application/json"
                 ],
@@ -22826,9 +22832,30 @@ const docTemplate = `{
                 }
             }
         },
+        "ModelAPIKeySource": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name is the file's path or the environment variable's name.",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "Type is value for the configuration file itself, file or env.",
+                    "type": "string",
+                    "enum": [
+                        "value",
+                        "file",
+                        "env"
+                    ]
+                }
+            }
+        },
         "ModelConnection": {
             "type": "object",
             "properties": {
+                "api_key_source": {
+                    "$ref": "#/definitions/ModelAPIKeySource"
+                },
                 "base_url": {
                     "type": "string"
                 },
@@ -22851,7 +22878,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "input_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "last_test_at": {
                     "type": "string"
@@ -22871,8 +22899,13 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "name_conflict": {
+                    "description": "NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.",
+                    "type": "boolean"
+                },
                 "output_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "protocol": {
                     "$ref": "#/definitions/ModelProtocol"
@@ -22904,7 +22937,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "input_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "max_output_tokens": {
                     "type": "integer"
@@ -22916,7 +22950,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "output_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "protocol": {
                     "$ref": "#/definitions/ModelProtocol"
@@ -22931,6 +22966,38 @@ const docTemplate = `{
                 },
                 "tasks_model_id": {
                     "type": "string"
+                }
+            }
+        },
+        "ModelDefaultsState": {
+            "type": "object",
+            "properties": {
+                "chat_from_config": {
+                    "description": "ChatFromConfig and TasksFromConfig are set when Marmot's configuration fixes the default, so it cannot be changed here.",
+                    "type": "boolean"
+                },
+                "chat_in_use_id": {
+                    "description": "ChatInUseID and TasksInUseID are the models that answer when a request names none: the default, or without one the only model connected. Empty means nothing answers until a default is chosen.",
+                    "type": "string"
+                },
+                "chat_model_id": {
+                    "type": "string"
+                },
+                "chat_removed": {
+                    "description": "ChatRemoved and TasksRemoved are set when the chosen model is no longer connected, such as one taken out of the configuration; its id is then empty and nothing answers until another is chosen.",
+                    "type": "boolean"
+                },
+                "tasks_from_config": {
+                    "type": "boolean"
+                },
+                "tasks_in_use_id": {
+                    "type": "string"
+                },
+                "tasks_model_id": {
+                    "type": "string"
+                },
+                "tasks_removed": {
+                    "type": "boolean"
                 }
             }
         },
@@ -26017,7 +26084,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "input_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "max_output_tokens": {
                     "type": "integer"
@@ -26029,7 +26097,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "output_price_per_mtok": {
-                    "type": "number"
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "protocol": {
                     "$ref": "#/definitions/ModelProtocol"

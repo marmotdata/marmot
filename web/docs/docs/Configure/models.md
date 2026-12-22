@@ -3,20 +3,30 @@ sidebar_position: 12
 title: Language models
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Connect language models
 
 Marmot's assistant and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
-You can connect several models and choose one default for chat and one for agents. With only one model connected, Marmot uses it for both.
+You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
+
+Add models in the console or with the CLI, or define them in the server's configuration. A model from the configuration is read-only in Marmot.
 
 ## Before you start
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
-- `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it.
+- `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
 - The model's API is reachable from the machine or container Marmot runs in.
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ## Connect a model
+
+Give the model a name, its address and its context window. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
+
+<Tabs groupId="method" queryString>
+  <TabItem value="ui" label="UI" default>
 
 1. Open **Settings → Models** and select **Add model**.
 2. Enter a **Name** people will recognise, such as `Local GPU`.
@@ -26,11 +36,66 @@ You can connect several models and choose one default for chat and one for agent
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
 7. Select **Add model**.
 
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+Add the model with `marmot models add`. With `--test`, Marmot sends the model one short message first and saves the model only if it answers:
+
+```shell
+marmot models add \
+  --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b \
+  --context-tokens 32768 \
+  --test
+```
+
+To save the model even if the test fails, add `--force`. See [`marmot models`](../cli.md#marmot-models) for every flag.
+
+The model's API key is never a flag value, so it stays out of your shell history. Use one of these flags:
+
+| Flag | Where the key comes from |
+| --- | --- |
+| `--key-prompt` | Marmot asks for it and hides what you type |
+| `--key-env <name>` | The environment variable with that name |
+| `--key-stdin` | Standard input, for a key from a secret manager |
+
+  </TabItem>
+  <TabItem value="config" label="Configuration">
+
+List the models under `models.connections` in `config.yaml`, then restart Marmot:
+
+```yaml
+models:
+  connections:
+    - name: Local GPU
+      protocol: openai
+      base_url: http://localhost:11434/v1
+      model: gpt-oss:20b
+      context_tokens: 32768
+```
+
+Marmot checks each entry when it starts. If one is wrong, Marmot stops with an error naming the entry and the setting. The [configuration reference](./index.md#language-models) lists every setting.
+
+To set up one model without a file, see [environment variables](#set-up-one-model-with-environment-variables).
+
+  </TabItem>
+</Tabs>
+
 The API key is write-only. Marmot never shows it again, and editing the model offers to keep, replace or remove it. When you change a model's base URL or protocol, enter the key again, so a key is never sent to a server it was not set for.
+
+A model from the configuration is marked **From configuration** in **Settings → Models**. Select **View settings** in the menu on its row to see everything the configuration sets for it. People who can manage models also see where its key comes from, and nobody sees the key. You can test it there, and you change or remove it in the configuration.
+
+Marmot reads these models from its configuration every time it starts and never copies them to the database. When you run several replicas, give every one the same configuration, because each uses its own. During a rolling restart with a changed configuration, replicas can briefly answer with different models.
+
+If a model added in Marmot has the same name as one in the configuration, the name means the one in the configuration. The other stays connected, and whatever already uses it keeps using it. **Settings → Models** asks you to rename or delete it.
 
 ### Ollama
 
 Ollama serves models on your own machine. Use these settings:
+
+<Tabs groupId="method" queryString>
+  <TabItem value="ui" label="UI" default>
 
 | Field | Value |
 | --- | --- |
@@ -39,6 +104,33 @@ Ollama serves models on your own machine. Use these settings:
 | **Model** | The name `ollama list` shows, such as `gpt-oss:20b` |
 | **Context window** | The context length Ollama runs the model with, at least `32768` |
 | **API key** | Leave empty |
+
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+```shell
+marmot models add \
+  --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b \
+  --context-tokens 32768
+```
+
+  </TabItem>
+  <TabItem value="config" label="Configuration">
+
+```yaml
+models:
+  connections:
+    - name: Local GPU
+      protocol: openai
+      base_url: http://localhost:11434/v1
+      model: gpt-oss:20b
+      context_tokens: 32768
+```
+
+  </TabItem>
+</Tabs>
 
 Ollama runs models with a small context window unless told otherwise, so raise it before you connect. Set `OLLAMA_CONTEXT_LENGTH` for the Ollama server, then restart it:
 
@@ -59,6 +151,9 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API. Use these settings:
 
+<Tabs groupId="method" queryString>
+  <TabItem value="ui" label="UI" default>
+
 | Field | Value |
 | --- | --- |
 | **Protocol** | **OpenAI-compatible** |
@@ -67,9 +162,41 @@ Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat
 | **Context window** | The model's context window from the provider's documentation |
 | **API key** | A key from the provider |
 
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+```shell
+marmot models add \
+  --name "Hosted" \
+  --base-url https://api.openai.com/v1 \
+  --model <model-name> \
+  --context-tokens <context-window> \
+  --key-env OPENAI_API_KEY
+```
+
+  </TabItem>
+  <TabItem value="config" label="Configuration">
+
+```yaml
+models:
+  connections:
+    - name: Hosted
+      protocol: openai
+      base_url: https://api.openai.com/v1
+      model: <model-name>
+      context_tokens: <context-window>
+      api_key_env: OPENAI_API_KEY
+```
+
+  </TabItem>
+</Tabs>
+
 ### Anthropic
 
 Use these settings for Claude models through Anthropic's API, or through a gateway that offers the Anthropic Messages API:
+
+<Tabs groupId="method" queryString>
+  <TabItem value="ui" label="UI" default>
 
 | Field | Value |
 | --- | --- |
@@ -79,20 +206,186 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 | **Context window** | The model's context window from Anthropic's documentation |
 | **API key** | A key from the Claude Console |
 
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+```shell
+marmot models add \
+  --name "Claude" \
+  --protocol anthropic \
+  --model <model-id> \
+  --context-tokens <context-window> \
+  --key-env ANTHROPIC_API_KEY
+```
+
+  </TabItem>
+  <TabItem value="config" label="Configuration">
+
+```yaml
+models:
+  connections:
+    - name: Claude
+      protocol: anthropic
+      model: <model-id>
+      context_tokens: <context-window>
+      api_key_env: ANTHROPIC_API_KEY
+```
+
+  </TabItem>
+</Tabs>
+
 Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
 
 ## Choose the defaults
+
+One default answers people in the assistant, and the other runs agents that work on their own.
+
+<Tabs groupId="method" queryString>
+  <TabItem value="ui" label="UI" default>
 
 Under **Defaults** in **Settings → Models**, choose:
 
 - **Default model for chat**, which answers people in the assistant.
 - **Default model for agents**, which runs agents that work on their own.
 
-Each takes effect as soon as you choose it. When you delete a model, any default that named it is cleared.
+A default that the configuration sets is shown there and can't be changed.
+
+  </TabItem>
+  <TabItem value="cli" label="CLI">
+
+Name a model for chat, for agents or for both:
+
+```shell
+marmot models defaults set --chat "Claude" --agents "Local GPU"
+```
+
+To see the defaults and where each is set:
+
+```shell
+marmot models defaults show
+```
+
+  </TabItem>
+  <TabItem value="config" label="Configuration">
+
+Name models that the configuration defines:
+
+```yaml
+models:
+  defaults:
+    chat: Claude
+    agents: Local GPU
+```
+
+A default set here takes precedence, and Marmot refuses to change it in the console or with the CLI. Leave one out to choose it there. If you later remove it, the default chosen in Marmot before applies again, and **Settings → Models** shows it.
+
+  </TabItem>
+</Tabs>
+
+A default chosen in the console or with the CLI takes effect at once, and one in the configuration when Marmot restarts. When you delete a default model, or take one out of the configuration, **Settings → Models** says so. Marmot doesn't pick another by itself, so nothing answers for that default until you choose one.
+
+## Give a configured model its API key
+
+A model in the configuration takes its key from one of these settings. Marmot reads the key when it starts and stops with an error if more than one is set.
+
+| Setting | Where the key comes from |
+| --- | --- |
+| `api_key_env` | The environment variable with that name |
+| `api_key_path` | A file, such as a mounted secret |
+| `api_key` | The configuration file itself |
+
+Prefer the first two, so the configuration file holds no secret. After you change a key, restart Marmot.
+
+## Set up one model with environment variables
+
+`MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.
+
+This runs Marmot in Docker with a model that Ollama serves on the same machine:
+
+```shell
+docker run -d \
+  --name marmot \
+  -p 8080:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  -e MARMOT_SERVER_ENCRYPTION_KEY="${MARMOT_ENCRYPTION_KEY}" \
+  -e MARMOT_DATABASE_HOST=<database-host> \
+  -e MARMOT_DATABASE_PASSWORD="${PG_PASSWORD}" \
+  -e MARMOT_MODELS_NAME="Local GPU" \
+  -e MARMOT_MODELS_PROTOCOL=openai \
+  -e MARMOT_MODELS_BASE_URL=http://host.docker.internal:11434/v1 \
+  -e MARMOT_MODELS_MODEL=gpt-oss:20b \
+  -e MARMOT_MODELS_CONTEXT_TOKENS=32768 \
+  ghcr.io/marmotdata/marmot:latest
+```
+
+In Docker Compose, add the variables to the Marmot service. This connects a Claude model and passes its key from the shell or the `.env` file:
+
+```yaml
+services:
+  marmot:
+    environment:
+      MARMOT_MODELS_NAME: Claude
+      MARMOT_MODELS_PROTOCOL: anthropic
+      MARMOT_MODELS_MODEL: <model-id>
+      MARMOT_MODELS_CONTEXT_TOKENS: "<context-window>"
+      MARMOT_MODELS_API_KEY: ${ANTHROPIC_API_KEY}
+```
+
+For more than one model, use `models.connections` in a configuration file. The model from the environment is connected beside those in the file. `MARMOT_MODELS_DEFAULTS_CHAT` and `MARMOT_MODELS_DEFAULTS_AGENTS` set the defaults.
+
+## Define models with Helm
+
+The chart passes everything under `config.models` to Marmot. Keep the API key in a Kubernetes Secret and mount it as a file.
+
+1. Create the Secret:
+
+   ```shell
+   kubectl create secret generic marmot-model-keys \
+     --from-literal=anthropic="${ANTHROPIC_API_KEY}"
+   ```
+
+2. Mount it and name the file in your values:
+
+   ```yaml
+   config:
+     models:
+       connections:
+         - name: Claude
+           protocol: anthropic
+           model: <model-id>
+           context_tokens: <context-window>
+           api_key_path: /etc/marmot-model-keys/anthropic
+       defaults:
+         chat: Claude
+
+   volumes:
+     - name: model-keys
+       secret:
+         secretName: marmot-model-keys
+
+   volumeMounts:
+     - name: model-keys
+       mountPath: /etc/marmot-model-keys
+       readOnly: true
+   ```
+
+3. Upgrade the release:
+
+   ```shell
+   helm upgrade marmot marmotdata/marmot -f values.yaml
+   ```
+
+A key written as `api_key` in the values ends up in a ConfigMap, which more people can usually read than a Secret. After you change the Secret, restart the pods so Marmot reads the new key.
 
 ## Check that it worked
 
-The model's row in **Settings → Models** shows **Passed** under **Last test**. To test it again later, select **Test connection** on its row.
+The model's row in **Settings → Models** shows **Passed** under **Last test**. To test it again later, select **Test connection** on its row, or run `marmot models test` with the model's name:
+
+```shell
+marmot models test "Local GPU"
+```
+
+The last test of a model from the configuration is kept until Marmot restarts.
 
 ## Troubleshooting
 
@@ -104,9 +397,14 @@ The model's row in **Settings → Models** shows **Passed** under **Last test**.
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
 | `The server does not know this model or path` | Check the model name, and that the base URL ends where the API starts, often `/v1` |
 | `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |
+| Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
+| **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
+| `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
+| `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
+| **Rename or delete** beside a model | The configuration uses the same name. Rename or delete the model added in Marmot |
 | A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
 
 ## Next steps
 
-- [Configuration reference](./index.md) for `server.encryption_key`
+- [Configuration reference](./index.md) for `server.encryption_key` and every model setting
 - [Access control](./access-control.md) to choose who can manage models

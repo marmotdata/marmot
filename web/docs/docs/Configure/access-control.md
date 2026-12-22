@@ -72,6 +72,8 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `service_accounts:view` / `service_accounts:manage` | Read service accounts; create them and issue their API keys. |
 | `sso:manage` | Manage single sign-on group mappings. |
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
+| `models:view` | See which [language models](models.md) are connected and which are the defaults. |
+| `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.

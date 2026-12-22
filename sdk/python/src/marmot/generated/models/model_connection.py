@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.model_api_key_source import ModelAPIKeySource
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -28,6 +29,7 @@ class ModelConnection(BaseModel):
     ModelConnection
     """
 
+    api_key_source: ModelAPIKeySource | None = None
     base_url: StrictStr | None = None
     context_tokens: StrictInt | None = None
     created_at: StrictStr | None = None
@@ -42,11 +44,16 @@ class ModelConnection(BaseModel):
     max_output_tokens: StrictInt | None = None
     model: StrictStr | None = None
     name: StrictStr | None = None
+    name_conflict: StrictBool | None = Field(
+        default=None,
+        description="NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.",
+    )
     output_price_per_mtok: StrictFloat | StrictInt | None = None
     protocol: ModelProtocol | None = None
     read_only: StrictBool | None = None
     updated_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "api_key_source",
         "base_url",
         "context_tokens",
         "created_at",
@@ -61,6 +68,7 @@ class ModelConnection(BaseModel):
         "max_output_tokens",
         "model",
         "name",
+        "name_conflict",
         "output_price_per_mtok",
         "protocol",
         "read_only",
@@ -99,11 +107,25 @@ class ModelConnection(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of api_key_source
+        if self.api_key_source:
+            _dict["api_key_source"] = self.api_key_source.to_dict()
+        # set to None if input_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if self.input_price_per_mtok is None and "input_price_per_mtok" in self.model_fields_set:
+            _dict["input_price_per_mtok"] = None
+
+        # set to None if output_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if self.output_price_per_mtok is None and "output_price_per_mtok" in self.model_fields_set:
+            _dict["output_price_per_mtok"] = None
+
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -116,6 +138,9 @@ class ModelConnection(BaseModel):
 
         return cls.model_validate(
             {
+                "api_key_source": ModelAPIKeySource.from_dict(obj["api_key_source"])
+                if obj.get("api_key_source") is not None
+                else None,
                 "base_url": obj.get("base_url"),
                 "context_tokens": obj.get("context_tokens"),
                 "created_at": obj.get("created_at"),
@@ -130,6 +155,7 @@ class ModelConnection(BaseModel):
                 "max_output_tokens": obj.get("max_output_tokens"),
                 "model": obj.get("model"),
                 "name": obj.get("name"),
+                "name_conflict": obj.get("name_conflict"),
                 "output_price_per_mtok": obj.get("output_price_per_mtok"),
                 "protocol": obj.get("protocol"),
                 "read_only": obj.get("read_only"),

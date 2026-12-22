@@ -182,7 +182,7 @@ func (a *Client) CreateModelContext(ctx context.Context, params *CreateModelPara
 
 // DeleteModel deletes a model connection.
 //
-// Remove a model connection and clear any default that named it..
+// Remove a model connection. A default that named it then has no model until another is chosen..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -201,7 +201,7 @@ func (a *Client) DeleteModel(params *DeleteModelParams, authInfo runtime.ClientA
 
 // DeleteModelContext deletes a model connection.
 //
-// Remove a model connection and clear any default that named it..
+// Remove a model connection. A default that named it then has no model until another is chosen..
 //
 // Do not use the deprecated [DeleteModelParams.Context] with this method: it would be ignored.
 func (a *Client) DeleteModelContext(ctx context.Context, params *DeleteModelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteModelNoContent, error) {
@@ -316,7 +316,7 @@ func (a *Client) GetModelContext(ctx context.Context, params *GetModelParams, au
 
 // GetModelDefaults gets the default models.
 //
-// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen..
+// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -335,7 +335,7 @@ func (a *Client) GetModelDefaults(params *GetModelDefaultsParams, authInfo runti
 
 // GetModelDefaultsContext gets the default models.
 //
-// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen..
+// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected..
 //
 // Do not use the deprecated [GetModelDefaultsParams.Context] with this method: it would be ignored.
 func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelDefaultsOK, error) {
@@ -383,7 +383,7 @@ func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDe
 
 // ListModels lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -402,7 +402,7 @@ func (a *Client) ListModels(params *ListModelsParams, authInfo runtime.ClientAut
 
 // ListModelsContext lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses..
 //
 // Do not use the deprecated [ListModelsParams.Context] with this method: it would be ignored.
 func (a *Client) ListModelsContext(ctx context.Context, params *ListModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListModelsOK, error) {
@@ -517,7 +517,7 @@ func (a *Client) RunModelSettingsTestContext(ctx context.Context, params *RunMod
 
 // RunModelTest tests a model connection.
 //
-// Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check..
+// Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -536,7 +536,7 @@ func (a *Client) RunModelTest(params *RunModelTestParams, authInfo runtime.Clien
 
 // RunModelTestContext tests a model connection.
 //
-// Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check..
+// Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check..
 //
 // Do not use the deprecated [RunModelTestParams.Context] with this method: it would be ignored.
 func (a *Client) RunModelTestContext(ctx context.Context, params *RunModelTestParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunModelTestOK, error) {
@@ -584,7 +584,7 @@ func (a *Client) RunModelTestContext(ctx context.Context, params *RunModelTestPa
 
 // SetModelDefaults sets the default models.
 //
-// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty..
+// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -603,7 +603,7 @@ func (a *Client) SetModelDefaults(params *SetModelDefaultsParams, authInfo runti
 
 // SetModelDefaultsContext sets the default models.
 //
-// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty..
+// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged..
 //
 // Do not use the deprecated [SetModelDefaultsParams.Context] with this method: it would be ignored.
 func (a *Client) SetModelDefaultsContext(ctx context.Context, params *SetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelDefaultsOK, error) {

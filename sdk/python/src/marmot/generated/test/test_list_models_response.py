@@ -35,6 +35,9 @@ class TestListModelsResponse(unittest.TestCase):
             return ListModelsResponse(
                 models = [
                     marmot.generated.models.model_connection.ModelConnection(
+                        api_key_source = marmot.generated.models.model_api_key_source.ModelAPIKeySource(
+                            name = '',
+                            type = 'value', ),
                         base_url = '',
                         context_tokens = 56,
                         created_at = '',
@@ -49,6 +52,7 @@ class TestListModelsResponse(unittest.TestCase):
                         max_output_tokens = 56,
                         model = '',
                         name = '',
+                        name_conflict = True,
                         output_price_per_mtok = 1.337,
                         protocol = 'openai',
                         read_only = True,

@@ -1,0 +1,127 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const fakeModelKey = "sk-not-a-real-key-7d1e"
+
+func loadModels(t *testing.T, yaml string) (ModelsConfig, error) {
+	t.Helper()
+	previous := config
+	t.Cleanup(func() { config = previous })
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(yaml), 0o600))
+	if err := loadConfig(path); err != nil {
+		return ModelsConfig{}, err
+	}
+	return config.Models, nil
+}
+
+func TestModelsFromFile(t *testing.T) {
+	m, err := loadModels(t, `
+models:
+  connections:
+    - name: Local
+      protocol: openai
+      base_url: http://localhost:11434/v1
+      model: gpt-oss:20b
+      context_tokens: 32768
+    - name: Claude
+      protocol: anthropic
+      model: claude-haiku-5-5
+      context_tokens: 200000
+      max_output_tokens: 4000
+      effort: high
+      input_price_per_mtok: 0
+      output_price_per_mtok: 5.5
+      api_key_env: ANTHROPIC_API_KEY
+  defaults:
+    chat: Claude
+    agents: Local
+`)
+	require.NoError(t, err)
+	zero, out := 0.0, 5.5
+	assert.Equal(t, []ModelConfig{
+		{Name: "Local", Protocol: "openai", BaseURL: "http://localhost:11434/v1", Model: "gpt-oss:20b", ContextTokens: 32768},
+		{Name: "Claude", Protocol: "anthropic", Model: "claude-haiku-5-5", ContextTokens: 200000, MaxOutputTokens: 4000, Effort: "high", InputPricePerMTok: &zero, OutputPricePerMTok: &out, APIKeyEnv: "ANTHROPIC_API_KEY"},
+	}, m.Connections)
+	assert.Equal(t, ModelConfig{}, m.ModelConfig)
+	assert.Equal(t, "Claude", m.Defaults.Chat)
+	assert.Equal(t, "Local", m.Defaults.Agents)
+}
+
+// Someone running the container sets variables and has no file, so one model must need nothing else.
+func TestOneModelFromTheEnvironmentAlone(t *testing.T) {
+	for name, value := range map[string]string{
+		"NAME": "Hosted", "PROTOCOL": "openai", "BASE_URL": "https://models.example.com/v1", "MODEL": "gpt-oss:120b",
+		"CONTEXT_TOKENS": "131072", "MAX_OUTPUT_TOKENS": "4000", "EFFORT": "low", "INPUT_PRICE_PER_MTOK": "0.25", "OUTPUT_PRICE_PER_MTOK": "1",
+		"API_KEY": fakeModelKey, "DEFAULTS_CHAT": "Hosted", "DEFAULTS_AGENTS": "hosted",
+	} {
+		t.Setenv("MARMOT_MODELS_"+name, value)
+	}
+	m, err := loadModels(t, "logging:\n  level: info\n")
+	require.NoError(t, err)
+	in, out := 0.25, 1.0
+	assert.Equal(t, ModelConfig{
+		Name: "Hosted", Protocol: "openai", BaseURL: "https://models.example.com/v1", Model: "gpt-oss:120b", APIKey: fakeModelKey,
+		ContextTokens: 131072, MaxOutputTokens: 4000, Effort: "low", InputPricePerMTok: &in, OutputPricePerMTok: &out,
+	}, m.ModelConfig)
+	assert.Empty(t, m.Connections)
+	assert.Equal(t, "Hosted", m.Defaults.Chat)
+	assert.Equal(t, "hosted", m.Defaults.Agents)
+}
+
+func TestTheEnvironmentAddsAModelToThoseInTheFile(t *testing.T) {
+	t.Setenv("MARMOT_MODELS_NAME", "Hosted")
+	t.Setenv("MARMOT_MODELS_API_KEY_PATH", "/run/secrets/model-key")
+	t.Setenv("MARMOT_MODELS_API_KEY_ENV", "")
+	m, err := loadModels(t, "models:\n  connections:\n    - name: Local\n")
+	require.NoError(t, err)
+	assert.Equal(t, ModelConfig{Name: "Hosted", APIKeyPath: "/run/secrets/model-key"}, m.ModelConfig)
+	require.Len(t, m.Connections, 1)
+	assert.Equal(t, "Local", m.Connections[0].Name)
+}
+
+// The decoder prints a value it cannot use, so a key nested by mistake must be caught before it.
+func TestAMisplacedModelKeyIsNotPrinted(t *testing.T) {
+	for yaml, want := range map[string]string{
+		"models:\n  connections:\n    - name: Local\n    - name: Hosted\n      api_key:\n        value: " + fakeModelKey: "models.connections[1]: api_key",
+		"models:\n  connections:\n    - name: Hosted\n      api_key: [" + fakeModelKey + "]\n":                           "models.connections[0]: api_key",
+		"models:\n  connections:\n    - " + fakeModelKey + "\n":                                                          "models.connections[0]",
+		"models:\n  connections: " + fakeModelKey + "\n":                                                                 "models.connections",
+		"models:\n  connections:\n    api_key: " + fakeModelKey + "\n":                                                   "models.connections",
+		"models:\n  api_key:\n    value: " + fakeModelKey + "\n":                                                         "models: api_key",
+		"models:\n  defaults:\n    chat: [" + fakeModelKey + "]\n":                                                       "models.defaults: chat",
+		"models: [" + fakeModelKey + "]\n":                                                                               "models",
+	} {
+		_, err := loadModels(t, yaml)
+		require.Error(t, err, yaml)
+		assert.Contains(t, err.Error(), want)
+		assert.NotContains(t, err.Error(), fakeModelKey)
+	}
+	for _, empty := range []string{"models:\n", "models:\n  connections:\n  defaults:\n", "models:\n  connections: []\n"} {
+		m, err := loadModels(t, empty)
+		require.NoError(t, err, empty)
+		assert.Equal(t, ModelsConfig{Connections: m.Connections}, m)
+		assert.Empty(t, m.Connections)
+	}
+}
+
+func TestABadNumberNamesTheEntryAndField(t *testing.T) {
+	_, err := loadModels(t, "models:\n  connections:\n    - name: Local\n      context_tokens: lots\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "models.connections[0].context_tokens")
+}
+
+// Helm renders a large number in the chart's values in exponent form.
+func TestAContextWindowMayBeWrittenAsAnExponent(t *testing.T) {
+	m, err := loadModels(t, "models:\n  connections:\n    - name: Claude\n      context_tokens: 1e+06\n")
+	require.NoError(t, err)
+	assert.Equal(t, 1000000, m.Connections[0].ContextTokens)
+}

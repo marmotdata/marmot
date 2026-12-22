@@ -276,6 +276,9 @@ type Config struct {
 			ApprovalKeyURI string `mapstructure:"approval_key_uri"`
 		} `mapstructure:"serve"`
 	} `mapstructure:"query"`
+
+	// Models are the language models set here rather than in the console, where they are read-only.
+	Models ModelsConfig `mapstructure:"models"`
 }
 
 type BannerConfig struct {
@@ -540,8 +543,14 @@ func loadConfig(configPath string) error {
 	v.BindEnv("plugins.allowed_file_paths")
 	v.BindEnv("plugins.preinstall")
 
+	bindModelsEnv(v)
+
 	// Set defaults
 	setDefaults(v)
+
+	if err := checkModelsShape(v); err != nil {
+		return err
+	}
 
 	// Initialize config struct
 	config = &Config{}

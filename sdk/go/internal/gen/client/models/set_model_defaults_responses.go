@@ -46,6 +46,12 @@ func (o *SetModelDefaultsReader) ReadResponse(response runtime.ClientResponse, c
 			return nil, err
 		}
 		return nil, result
+	case 409:
+		result := NewSetModelDefaultsConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewSetModelDefaultsInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -66,7 +72,7 @@ func NewSetModelDefaultsOK() *SetModelDefaultsOK {
 //
 // OK
 type SetModelDefaultsOK struct {
-	Payload *models.ModelDefaults
+	Payload *models.ModelDefaultsState
 }
 
 // IsSuccess returns true when this set model defaults OK response has a 2xx status code
@@ -109,13 +115,13 @@ func (o *SetModelDefaultsOK) String() string {
 	return fmt.Sprintf("[PUT /api/v1/models/defaults][%d] setModelDefaultsOK %s", 200, payload)
 }
 
-func (o *SetModelDefaultsOK) GetPayload() *models.ModelDefaults {
+func (o *SetModelDefaultsOK) GetPayload() *models.ModelDefaultsState {
 	return o.Payload
 }
 
 func (o *SetModelDefaultsOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ModelDefaults)
+	o.Payload = new(models.ModelDefaultsState)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -318,6 +324,74 @@ func (o *SetModelDefaultsForbidden) GetPayload() *models.ErrorResponse {
 }
 
 func (o *SetModelDefaultsForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewSetModelDefaultsConflict creates a SetModelDefaultsConflict with default headers values
+func NewSetModelDefaultsConflict() *SetModelDefaultsConflict {
+	return &SetModelDefaultsConflict{}
+}
+
+// SetModelDefaultsConflict describes a response with status code 409, with default header values.
+//
+// Conflict
+type SetModelDefaultsConflict struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this set model defaults conflict response has a 2xx status code
+func (o *SetModelDefaultsConflict) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this set model defaults conflict response has a 3xx status code
+func (o *SetModelDefaultsConflict) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this set model defaults conflict response has a 4xx status code
+func (o *SetModelDefaultsConflict) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this set model defaults conflict response has a 5xx status code
+func (o *SetModelDefaultsConflict) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this set model defaults conflict response a status code equal to that given
+func (o *SetModelDefaultsConflict) IsCode(code int) bool {
+	return code == 409
+}
+
+// Code gets the status code for the set model defaults conflict response
+func (o *SetModelDefaultsConflict) Code() int {
+	return 409
+}
+
+func (o *SetModelDefaultsConflict) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/models/defaults][%d] setModelDefaultsConflict %s", 409, payload)
+}
+
+func (o *SetModelDefaultsConflict) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/models/defaults][%d] setModelDefaultsConflict %s", 409, payload)
+}
+
+func (o *SetModelDefaultsConflict) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *SetModelDefaultsConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

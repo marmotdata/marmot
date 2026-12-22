@@ -242,9 +242,11 @@ __all__ = [
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "ModelAPIKeySource",
     "ModelConnection",
     "ModelConnectionInput",
     "ModelDefaults",
+    "ModelDefaultsState",
     "ModelProtocol",
     "ModelTestResult",
     "OAuthErrorResponse",
@@ -698,9 +700,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion
     from marmot.generated.models.mfa_setup_result import MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus
+    from marmot.generated.models.model_api_key_source import ModelAPIKeySource
     from marmot.generated.models.model_connection import ModelConnection
     from marmot.generated.models.model_connection_input import ModelConnectionInput
     from marmot.generated.models.model_defaults import ModelDefaults
+    from marmot.generated.models.model_defaults_state import ModelDefaultsState
     from marmot.generated.models.model_protocol import ModelProtocol
     from marmot.generated.models.model_test_result import ModelTestResult
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
@@ -1143,9 +1147,11 @@ else:
         "MetadataValueSuggestion": ".metadata_value_suggestion",
         "MfaSetupResult": ".mfa_setup_result",
         "MfaStatus": ".mfa_status",
+        "ModelAPIKeySource": ".model_api_key_source",
         "ModelConnection": ".model_connection",
         "ModelConnectionInput": ".model_connection_input",
         "ModelDefaults": ".model_defaults",
+        "ModelDefaultsState": ".model_defaults_state",
         "ModelProtocol": ".model_protocol",
         "ModelTestResult": ".model_test_result",
         "OAuthErrorResponse": ".o_auth_error_response",

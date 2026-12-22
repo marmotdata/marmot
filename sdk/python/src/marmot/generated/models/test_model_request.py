@@ -87,11 +87,22 @@ class TestModelRequest(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if input_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if self.input_price_per_mtok is None and "input_price_per_mtok" in self.model_fields_set:
+            _dict["input_price_per_mtok"] = None
+
+        # set to None if output_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if self.output_price_per_mtok is None and "output_price_per_mtok" in self.model_fields_set:
+            _dict["output_price_per_mtok"] = None
+
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:

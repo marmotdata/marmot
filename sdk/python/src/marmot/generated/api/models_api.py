@@ -19,6 +19,7 @@ from marmot.generated.models.list_models_response import ListModelsResponse
 from marmot.generated.models.model_connection import ModelConnection
 from marmot.generated.models.model_connection_input import ModelConnectionInput
 from marmot.generated.models.model_defaults import ModelDefaults
+from marmot.generated.models.model_defaults_state import ModelDefaultsState
 from marmot.generated.models.model_test_result import ModelTestResult
 from marmot.generated.models.test_model_request import TestModelRequest
 from marmot.generated.rest import RESTResponseType
@@ -390,7 +391,7 @@ class ModelsApi:
     ) -> None:
         """Delete a model connection
 
-        Remove a model connection and clear any default that named it.
+        Remove a model connection. A default that named it then has no model until another is chosen.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -453,7 +454,7 @@ class ModelsApi:
     ) -> ApiResponse[None]:
         """Delete a model connection
 
-        Remove a model connection and clear any default that named it.
+        Remove a model connection. A default that named it then has no model until another is chosen.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -516,7 +517,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Delete a model connection
 
-        Remove a model connection and clear any default that named it.
+        Remove a model connection. A default that named it then has no model until another is chosen.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -1021,10 +1022,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ModelDefaults:
+    ) -> ModelDefaultsState:
         """Get the default models
 
-        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen.
+        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1056,7 +1057,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -1078,10 +1079,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ModelDefaults]:
+    ) -> ApiResponse[ModelDefaultsState]:
         """Get the default models
 
-        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen.
+        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1113,7 +1114,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -1138,7 +1139,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Get the default models
 
-        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen.
+        Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1170,7 +1171,7 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -1188,7 +1189,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ModelDefaults:
+    ) -> ModelDefaultsState:
         """Get the default models (synchronous)
 
         Synchronous variant of :meth:`get_model_defaults`. It calls the asynchronous
@@ -1214,7 +1215,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ModelDefaults]:
+    ) -> ApiResponse[ModelDefaultsState]:
         """Get the default models (synchronous)
 
         Synchronous variant of :meth:`get_model_defaults_with_http_info`. It calls the
@@ -1316,7 +1317,7 @@ class ModelsApi:
     ) -> ListModelsResponse:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1373,7 +1374,7 @@ class ModelsApi:
     ) -> ApiResponse[ListModelsResponse]:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1430,7 +1431,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1942,7 +1943,7 @@ class ModelsApi:
     ) -> ModelTestResult:
         """Test a model connection
 
-        Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
+        Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -2006,7 +2007,7 @@ class ModelsApi:
     ) -> ApiResponse[ModelTestResult]:
         """Test a model connection
 
-        Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
+        Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -2070,7 +2071,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Test a model connection
 
-        Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
+        Send one short message to a connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -2261,10 +2262,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ModelDefaults:
+    ) -> ModelDefaultsState:
         """Set the default models
 
-        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty.
+        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.
 
         :param model_defaults: Default models (required)
         :type model_defaults: ModelDefaults
@@ -2299,10 +2300,11 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "400": "ValidationErrorResponse",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2323,10 +2325,10 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ModelDefaults]:
+    ) -> ApiResponse[ModelDefaultsState]:
         """Set the default models
 
-        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty.
+        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.
 
         :param model_defaults: Default models (required)
         :type model_defaults: ModelDefaults
@@ -2361,10 +2363,11 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "400": "ValidationErrorResponse",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2388,7 +2391,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Set the default models
 
-        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty.
+        Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged.
 
         :param model_defaults: Default models (required)
         :type model_defaults: ModelDefaults
@@ -2423,10 +2426,11 @@ class ModelsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "ModelDefaults",
+            "200": "ModelDefaultsState",
             "400": "ValidationErrorResponse",
             "401": "ErrorResponse",
             "403": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2443,7 +2447,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ModelDefaults:
+    ) -> ModelDefaultsState:
         """Set the default models (synchronous)
 
         Synchronous variant of :meth:`set_model_defaults`. It calls the asynchronous
@@ -2471,7 +2475,7 @@ class ModelsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[ModelDefaults]:
+    ) -> ApiResponse[ModelDefaultsState]:
         """Set the default models (synchronous)
 
         Synchronous variant of :meth:`set_model_defaults_with_http_info`. It calls the

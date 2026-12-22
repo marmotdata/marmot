@@ -181,8 +181,13 @@ func TestDefaultsAndResolve(t *testing.T) {
 
 	claude, err := s.Create(ctx, Input{Name: "Claude", Protocol: ProtocolAnthropic, Model: "claude-haiku-5-5", ContextTokens: 200000, APIKey: str("sk-ant")}, "admin")
 	require.NoError(t, err)
+	r, err = s.Resolve(ctx, PurposeChat, "")
+	require.NoError(t, err)
+	assert.Equal(t, local.ID, r.Connection.ID, "adding a model does not change or stop the one that answers")
+	_, err = s.SetDefaults(ctx, Defaults{}, "")
+	require.NoError(t, err)
 	_, err = s.Resolve(ctx, PurposeChat, "")
-	assert.ErrorIs(t, err, ErrNoModel, "with several connections and no default nothing is guessed")
+	assert.ErrorIs(t, err, ErrNoDefault, "with several connections and no default nothing is guessed")
 
 	_, err = s.SetDefaults(ctx, Defaults{ChatModelID: claude.ID, TasksModelID: "00000000-0000-0000-0000-000000000000"}, "")
 	assert.Error(t, err)
