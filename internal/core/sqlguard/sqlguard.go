@@ -1,0 +1,272 @@
+// Package sqlguard decides whether a statement an agent wrote is a single read that changes nothing and reaches nothing outside the data it reads. It is a check before the query service's own controls, never instead of them: a source's read-only credential and planner stay the real limit.
+package sqlguard
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// MaxStatementBytes bounds a statement an agent may send.
+const MaxStatementBytes = 20000
+
+// readLeaders are the keywords a read statement can start with.
+var readLeaders = map[string]bool{
+	"SELECT": true, "WITH": true, "SHOW": true, "DESCRIBE": true,
+	"DESC": true, "EXPLAIN": true, "VALUES": true, "TABLE": true,
+}
+
+// writeWords are keywords that only appear in statements that change
+// something, lock something or run stored code. One of them anywhere
+// outside a string, a comment or a quoted identifier refuses the
+// statement, so a column that is really called "update" has to be quoted.
+var writeWords = map[string]bool{
+	"INSERT": true, "UPDATE": true, "DELETE": true, "MERGE": true, "UPSERT": true,
+	"DROP": true, "CREATE": true, "ALTER": true, "TRUNCATE": true, "RENAME": true,
+	"GRANT": true, "REVOKE": true, "CALL": true, "EXEC": true, "EXECUTE": true,
+	"COPY": true, "INTO": true, "VACUUM": true, "REFRESH": true, "ATTACH": true,
+	"DETACH": true, "INSTALL": true, "EXPORT": true, "UNLOAD": true, "LOCK": true,
+	"ANALYZE": true, "ANALYSE": true, "COMMIT": true, "ROLLBACK": true,
+}
+
+// sideEffectCalls are functions that change something, wait, or read
+// beyond the caller's own data even inside a read-only transaction:
+// signalling or reading other sessions, advisory locks that outlive the
+// transaction, notifications, configuration, large objects, server files,
+// remote connections and deliberate delays. They are refused when called.
+var sideEffectCalls = map[string]bool{
+	"PG_TERMINATE_BACKEND": true, "PG_CANCEL_BACKEND": true, "PG_RELOAD_CONF": true,
+	"PG_ROTATE_LOGFILE": true, "SET_CONFIG": true, "PG_NOTIFY": true,
+	"TXID_CURRENT": true, "PG_CURRENT_XACT_ID": true, "PG_SLEEP": true,
+	"PG_SLEEP_FOR": true, "PG_SLEEP_UNTIL": true, "DBLINK": true, "DBLINK_EXEC": true,
+	"DBLINK_CONNECT": true, "SLEEP": true, "BENCHMARK": true, "GET_LOCK": true,
+	"RELEASE_LOCK": true, "LOAD_FILE": true, "NEXTVAL": true, "SETVAL": true,
+	// Reaching other hosts or the server's files: the Postgres http
+	// extension, ClickHouse's table functions and DuckDB's readers, which
+	// take a URL. A statement that can fetch a URL can carry what it read
+	// in that URL, so a read that reaches out is not a read.
+	"HTTP": true, "HTTP_GET": true, "HTTP_POST": true, "HTTP_PUT": true, "HTTP_PATCH": true,
+	"HTTP_DELETE": true, "HTTP_HEAD": true, "URL": true, "URLCLUSTER": true, "S3": true,
+	"S3CLUSTER": true, "GCS": true, "HDFS": true, "AZUREBLOBSTORAGE": true, "REMOTE": true,
+	"REMOTESECURE": true, "CLUSTER": true, "CLUSTERALLREPLICAS": true, "MYSQL": true,
+	"POSTGRESQL": true, "MONGODB": true, "REDIS": true, "JDBC": true, "ODBC": true,
+	"FILE": true, "EXECUTABLE": true, "READ_CSV": true, "READ_CSV_AUTO": true,
+	"READ_PARQUET": true, "READ_JSON": true, "READ_JSON_AUTO": true, "READ_TEXT": true,
+	"READ_BLOB": true, "GLOB": true,
+}
+
+// sideEffectPrefixes are families of such functions.
+var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_READ_", "PG_LS_", "PG_STAT_FILE"}
+
+// sideEffectRelations are views that show other sessions' statements.
+var sideEffectRelations = map[string]bool{"PG_STAT_ACTIVITY": true, "PG_LOCKS": true}
+
+// isCall reports whether the word ending at i is followed by '(' after
+// optional whitespace.
+func isCall(s string, i int) bool {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+		i++
+	}
+	return i < len(s) && s[i] == '('
+}
+
+func refusedCall(word string) bool {
+	if sideEffectCalls[word] {
+		return true
+	}
+	for _, p := range sideEffectPrefixes {
+		if strings.HasPrefix(word, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckReadOnly reports why statement is not a single read-only statement,
+// or nil when it looks like one.
+//
+// It is a lexical check, not a parser, and it is deliberately one-sided:
+// wherever SQL dialects disagree about where a string or a comment ends,
+// it refuses the statement instead of picking a reading. It cannot see
+// side effects hidden behind a function call, so it is a second line of
+// defence: the credentials a source queries with should be read-only too.
+func CheckReadOnly(statement string) error {
+	s := strings.TrimSpace(statement)
+	if s == "" {
+		return errors.New("the statement is empty")
+	}
+	if len(s) > MaxStatementBytes {
+		return fmt.Errorf("the statement is longer than %d bytes", MaxStatementBytes)
+	}
+
+	// REPLACE is a write statement in some dialects and a string function
+	// in all of them. Only the call form, REPLACE(, is a read.
+	errReplace := errors.New("only read statements are allowed, and this one contains REPLACE")
+	var (
+		first          string
+		ended          bool // a semicolon has been seen
+		pendingReplace bool // the last token was the word REPLACE
+	)
+	// live is called for every token that is not whitespace or a comment.
+	live := func(c byte) error {
+		if ended {
+			return errors.New("only one statement is allowed")
+		}
+		if pendingReplace && c != '(' {
+			return errReplace
+		}
+		pendingReplace = false
+		return nil
+	}
+
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			i++
+		case c == '-' && i+1 < len(s) && s[i+1] == '-':
+			// MySQL only starts a comment at "-- " with whitespace after it,
+			// so anything else is refused rather than read two ways. The
+			// comment ends at a newline or a carriage return, as in
+			// PostgreSQL; ending it later would hide what comes after.
+			if i+2 < len(s) && s[i+2] != ' ' && s[i+2] != '\t' && s[i+2] != '\n' && s[i+2] != '\r' {
+				return errors.New("write comments as '-- ' with a space after the dashes")
+			}
+			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
+				i++
+			}
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			end, err := skipBlockComment(s, i)
+			if err != nil {
+				return err
+			}
+			i = end
+		case c == '\'' || c == '"' || c == '`':
+			if err := live(c); err != nil {
+				return err
+			}
+			end, err := skipQuoted(s, i)
+			if err != nil {
+				return err
+			}
+			i = end
+		case c == '#':
+			// A comment in MySQL and BigQuery, an operator in PostgreSQL.
+			// Only the JSON path operators are let through.
+			if i+1 >= len(s) || (s[i+1] != '>' && s[i+1] != '-') {
+				return errors.New("'#' is not allowed: write comments with '--'")
+			}
+			if err := live(c); err != nil {
+				return err
+			}
+			i += 2
+		case c == '$':
+			if err := live(c); err != nil {
+				return err
+			}
+			if isDollarQuote(s, i) {
+				return errors.New("dollar-quoted strings are not allowed: use single quotes")
+			}
+			i++
+		case c == ';':
+			ended = true
+			i++
+		case isWordStart(c):
+			if err := live(c); err != nil {
+				return err
+			}
+			start := i
+			for i < len(s) && isWordPart(s[i]) {
+				i++
+			}
+			word := strings.ToUpper(s[start:i])
+			if first == "" {
+				first = word
+				if !readLeaders[first] {
+					return fmt.Errorf("only read statements are allowed, and this one starts with %s", first)
+				}
+			}
+			if writeWords[word] {
+				return fmt.Errorf("only read statements are allowed, and this one contains %s (quote it if it is a column or table name)", word)
+			}
+			if sideEffectRelations[word] || (refusedCall(word) && isCall(s, i)) {
+				return fmt.Errorf("%s is not allowed: it acts beyond reading the source's data", strings.ToLower(word))
+			}
+			pendingReplace = word == "REPLACE"
+		default:
+			if err := live(c); err != nil {
+				return err
+			}
+			i++
+		}
+	}
+	if pendingReplace {
+		return errReplace
+	}
+	if first == "" {
+		return errors.New("the statement is empty")
+	}
+	return nil
+}
+
+// skipBlockComment returns the index after the block comment that starts
+// at i.
+func skipBlockComment(s string, i int) (int, error) {
+	if i+2 < len(s) && s[i+2] == '!' {
+		return 0, errors.New("executable comments are not allowed")
+	}
+	end := strings.Index(s[i+2:], "*/")
+	if end < 0 {
+		return 0, errors.New("the statement has an unterminated comment")
+	}
+	body := s[i+2 : i+2+end]
+	if strings.Contains(body, "/*") {
+		// PostgreSQL nests block comments and other engines do not.
+		return 0, errors.New("nested comments are not allowed")
+	}
+	return i + 2 + end + 2, nil
+}
+
+// skipQuoted returns the index after the string or quoted identifier that
+// starts at i. A doubled quote is the only escape it accepts.
+func skipQuoted(s string, i int) (int, error) {
+	quote := s[i]
+	for j := i + 1; j < len(s); j++ {
+		switch s[j] {
+		case '\\':
+			if j+1 < len(s) && s[j+1] == quote {
+				// An escaped quote in MySQL and BigQuery, a backslash
+				// followed by the end of the string everywhere else.
+				return 0, fmt.Errorf("a backslash before %c is not allowed: double the quote instead", quote)
+			}
+		case quote:
+			if j+1 < len(s) && s[j+1] == quote {
+				j++
+				continue
+			}
+			return j + 1, nil
+		}
+	}
+	return 0, errors.New("the statement has an unterminated quote")
+}
+
+// isDollarQuote reports whether the '$' at i opens a PostgreSQL
+// dollar-quoted string ($$ or $tag$), as opposed to a parameter like $1.
+func isDollarQuote(s string, i int) bool {
+	j := i + 1
+	if j < len(s) && s[j] >= '0' && s[j] <= '9' {
+		return false
+	}
+	for j < len(s) && isWordPart(s[j]) && s[j] != '$' {
+		j++
+	}
+	return j < len(s) && s[j] == '$'
+}
+
+func isWordStart(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80
+}
+
+func isWordPart(c byte) bool {
+	return isWordStart(c) || (c >= '0' && c <= '9') || c == '$'
+}
