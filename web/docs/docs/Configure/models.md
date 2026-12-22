@@ -33,7 +33,7 @@ Give the model a name, its address and its context window. The sections for [Oll
 2. Enter a **Name** people will recognise, such as `Local GPU`.
 3. Choose the **Protocol**: **OpenAI-compatible** or **Anthropic-compatible**.
 4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
-5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. Marmot uses the prices to estimate what a run cost.
+5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. Marmot uses the prices to [estimate what a run cost](#how-marmot-estimates-cost).
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
 7. Select **Add model**.
 
@@ -92,6 +92,15 @@ Marmot reads these models from its configuration every time it starts and never 
 If a model added in Marmot has the same name as one in the configuration, the name means the one in the configuration. The other stays connected, and whatever already uses it keeps using it. **Settings → Models** asks you to rename or delete it.
 
 The base URL can point at the machine Marmot runs on, your own network or the internet. Marmot refuses link-local and cloud metadata addresses, such as `169.254.0.0/16`, and doesn't follow a redirect to another server.
+
+### How Marmot estimates cost
+
+Marmot multiplies the tokens the model's API reports by the **Input price** and **Output price** you entered. Providers keep part of a conversation in a prompt cache and charge for it differently:
+
+- Tokens written to the cache cost 1.25 times the input price, which is what Anthropic and OpenAI charge.
+- Tokens read from the cache cost the full input price. Providers give a discount that differs between models, so the estimate can be higher than your bill.
+
+Without prices, Marmot shows no cost.
 
 ### Ollama
 

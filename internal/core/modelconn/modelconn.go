@@ -115,14 +115,18 @@ type APIKeySource struct {
 	Name string `json:"name,omitempty"`
 } // @name ModelAPIKeySource
 
-// Cost is what usage cost on this connection in US dollars, and false when the connection has no prices.
+// cacheWriteRate is what an input token written to the prompt cache costs, as a multiple of the input price. Anthropic charges it for the 5-minute cache Marmot asks for, and OpenAI for the writes it reports (GPT-5.6 and later); Marmot never asks either for a longer-lived cache, which costs more.
+const cacheWriteRate = 1.25
+
+// Cost is what usage cost on this connection in US dollars, and false when the connection has no prices. Input tokens written to the prompt cache cost cacheWriteRate times the input price. Those read from it cost the plain input price, because the discount differs between models and a connection has no price for it, so the cost may be shown too high but not too low.
 func (c Connection) Cost(u llm.TokenUsage) (float64, bool) {
 	if c.InputPricePerMTok == nil && c.OutputPricePerMTok == nil {
 		return 0, false
 	}
 	var cost float64
 	if c.InputPricePerMTok != nil {
-		cost += float64(u.Input) / 1e6 * *c.InputPricePerMTok
+		// Input already counts the tokens written once, so only what they cost on top is added
+		cost += (float64(u.Input) + float64(u.CacheWrite)*(cacheWriteRate-1)) / 1e6 * *c.InputPricePerMTok
 	}
 	if c.OutputPricePerMTok != nil {
 		cost += float64(u.Output) / 1e6 * *c.OutputPricePerMTok

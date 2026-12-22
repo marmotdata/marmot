@@ -314,6 +314,11 @@ func TestCostAndContextCheck(t *testing.T) {
 	_, ok = Connection{}.Cost(llm.TokenUsage{Input: 5})
 	assert.False(t, ok)
 
+	// 1M input of which 400k were written to the cache and 500k read from it: 100k + 500k at 3, 400k at 3.75
+	cost, ok = c.Cost(llm.TokenUsage{Input: 1_000_000, CacheWrite: 400_000, CacheRead: 500_000})
+	assert.True(t, ok)
+	assert.InDelta(t, 3.3, cost, 1e-9)
+
 	assert.NoError(t, CheckContext(c, 20000))
 	err := CheckContext(c, 30000)
 	require.Error(t, err)
@@ -367,6 +372,49 @@ func TestAFailedTestSaysWhatIsWrong(t *testing.T) {
 			assert.False(t, res.OK)
 			assert.Contains(t, res.Message, tc.want)
 			assert.NotContains(t, res.Message, key)
+		})
+	}
+}
+
+// The cost of a call follows the usage each API documents, with every input token counted once and those written to the cache at the higher price.
+func TestCostOfDocumentedUsage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		protocol Protocol
+		body     string
+		want     llm.TokenUsage
+		cost     float64
+	}{
+		// The usage in Anthropic's prompt caching guide, with all of its writes in the 5-minute cache, the only one Marmot asks for. Its input_tokens leaves out what the cache read and wrote. 2048 + 1800 at 4, 248 at 5, 503 at 20.
+		"anthropic": {
+			protocol: ProtocolAnthropic,
+			body:     `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":2048,"cache_read_input_tokens":1800,"cache_creation_input_tokens":248,"output_tokens":503,"cache_creation":{"ephemeral_5m_input_tokens":248,"ephemeral_1h_input_tokens":0}}}`,
+			want:     llm.TokenUsage{Input: 4096, Output: 503, CacheRead: 1800, CacheWrite: 248},
+			cost:     (3848*4 + 248*5 + 503*20) / 1e6,
+		},
+		// The counts in OpenAI's prompt caching guide under the names chat completions gives them. Its prompt_tokens already includes both. 1000 + 4000 at 4, 7000 at 5, 100 at 20.
+		"openai": {
+			protocol: ProtocolOpenAI,
+			body:     `{"id":"chatcmpl-1","object":"chat.completion","model":"gpt-5.6","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12000,"completion_tokens":100,"total_tokens":12100,"prompt_tokens_details":{"cached_tokens":4000,"cache_write_tokens":7000,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":64,"audio_tokens":0}}}`,
+			want:     llm.TokenUsage{Input: 12000, Output: 100, CacheRead: 4000, CacheWrite: 7000},
+			cost:     (5000*4 + 7000*5 + 100*20) / 1e6,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			in, out := 4.0, 20.0
+			c := Connection{Protocol: tc.protocol, BaseURL: srv.URL, Model: "m", InputPricePerMTok: &in, OutputPricePerMTok: &out}
+			m, err := build(c, "sk-test", 0)
+			require.NoError(t, err)
+			reply, err := m.Start("s", nil).Send(context.Background(), llm.Turn{Text: "hi"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, reply.Usage)
+			cost, ok := c.Cost(reply.Usage)
+			assert.True(t, ok)
+			assert.InDelta(t, tc.cost, cost, 1e-12)
 		})
 	}
 }

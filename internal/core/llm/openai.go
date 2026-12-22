@@ -176,6 +176,8 @@ type openAIUsage struct {
 	CompletionTokens    int64 `json:"completion_tokens"`
 	PromptTokensDetails *struct {
 		CachedTokens int64 `json:"cached_tokens"`
+		// CacheWriteTokens is what the provider charges as written to its cache; servers that charge nothing extra for a write leave it out.
+		CacheWriteTokens int64 `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details"`
 }
 
@@ -436,7 +438,9 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 	if usage != nil {
 		reply.Usage = TokenUsage{Input: usage.PromptTokens, Output: usage.CompletionTokens}
 		if usage.PromptTokensDetails != nil {
+			// Both are already part of prompt_tokens
 			reply.Usage.CacheRead = usage.PromptTokensDetails.CachedTokens
+			reply.Usage.CacheWrite = usage.PromptTokensDetails.CacheWriteTokens
 		}
 	}
 	switch finish {
