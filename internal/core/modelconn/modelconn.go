@@ -222,6 +222,9 @@ func normalise(in *Input) error {
 		if u.RawQuery != "" || u.Fragment != "" {
 			return invalid("base_url", "leave out the query string and fragment")
 		}
+		if llm.RefusedHost(u.Hostname()) {
+			return invalid("base_url", "this is a link-local or cloud metadata address, which Marmot does not connect to; use the address of the server the model runs on, such as localhost or one on your network")
+		}
 	}
 	switch {
 	case in.Model == "":
@@ -318,14 +321,19 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 func explain(c Connection, err error) string {
 	msg := err.Error()
 	lower := strings.ToLower(msg)
+	where := c.BaseURL
+	if where == "" {
+		where = "the API"
+	}
+	var redirect *llm.RedirectError
 	switch {
+	case errors.Is(err, llm.ErrRefusedAddress):
+		return fmt.Sprintf("Marmot does not connect to %s, because it leads to a link-local or cloud metadata address. Use the address of the server the model runs on, such as localhost or one on your network.", where)
+	case errors.As(err, &redirect):
+		return fmt.Sprintf("The server at %s redirects to %s, which Marmot does not follow so that the API key stays with the server it was given for. If the model is served there, use that address as the base URL.", where, short(redirect.To))
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The model did not answer within 2 minutes. Check that the server is running and the model is loaded."
 	case strings.Contains(lower, "connection refused"), strings.Contains(lower, "no such host"), strings.Contains(lower, "dial tcp"):
-		where := c.BaseURL
-		if where == "" {
-			where = "the API"
-		}
 		return fmt.Sprintf("Marmot could not reach %s. Check the base URL and that the server is running and reachable from Marmot.", where)
 	case strings.Contains(msg, "status 401"), strings.Contains(msg, "status 403"):
 		return "The server refused the API key. Check the key and that it may use this model."

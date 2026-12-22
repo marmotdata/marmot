@@ -91,6 +91,8 @@ Marmot reads these models from its configuration every time it starts and never 
 
 If a model added in Marmot has the same name as one in the configuration, the name means the one in the configuration. The other stays connected, and whatever already uses it keeps using it. **Settings → Models** asks you to rename or delete it.
 
+The base URL can point at the machine Marmot runs on, your own network or the internet. Marmot refuses link-local and cloud metadata addresses, such as `169.254.0.0/16`, and doesn't follow a redirect to another server.
+
 ### Ollama
 
 Ollama serves models on your own machine. Use these settings:
@@ -404,6 +406,8 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `an API key can only be stored once server.encryption_key is set` | Set `server.encryption_key` and restart Marmot, or leave the key empty for a server that needs none |
 | `Marmot needs a context window of at least 32768 tokens` | Raise the context window the server runs the model with, then enter the new number |
 | `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost` |
+| `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
+| `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it as the base URL with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
 | `The server does not know this model or path` | Check the model name, and that the base URL ends where the API starts, often `/v1` |
 | `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |

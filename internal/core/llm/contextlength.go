@@ -39,7 +39,7 @@ func DiscoverContextLength(ctx context.Context, baseURL, model string) (*Context
 		return nil, fmt.Errorf("building the request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := modelHTTPClient().Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("asking for the model's details: %w", err)
 	}

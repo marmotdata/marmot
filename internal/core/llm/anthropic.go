@@ -77,6 +77,7 @@ func NewAnthropicModel(cfg AnthropicConfig, opts ...option.RequestOption) (ChatM
 	}
 	base := []option.RequestOption{
 		option.WithoutEnvironmentDefaults(),
+		option.WithHTTPClient(modelHTTPClient()),
 		option.WithRequestTimeout(modelRequestTimeout),
 		option.WithMaxRetries(modelMaxRetries),
 		option.WithMiddleware(capRetryWait),

@@ -3,6 +3,7 @@ package modelconn
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +50,8 @@ func TestInputIsChecked(t *testing.T) {
 		"not http":            func(in *Input) { in.BaseURL = "ftp://models.example.com" },
 		"credentials in url":  func(in *Input) { in.BaseURL = "https://user:secret@models.example.com/v1" },
 		"query in url":        func(in *Input) { in.BaseURL = "https://models.example.com/v1?key=secret" },
+		"metadata address":    func(in *Input) { in.BaseURL = "http://169.254.169.254/v1" },
+		"link-local address":  func(in *Input) { in.BaseURL = "http://[fe80::1]:11434/v1" },
 		"no model":            func(in *Input) { in.Model = "" },
 		"no context":          func(in *Input) { in.ContextTokens = 0 },
 		"context below 32k":   func(in *Input) { in.ContextTokens = 16384 },
@@ -68,6 +71,12 @@ func TestInputIsChecked(t *testing.T) {
 	in := ok
 	require.NoError(t, normalise(&in))
 	assert.Equal(t, "http://localhost:11434/v1", in.BaseURL, "a trailing slash is trimmed")
+
+	for _, u := range []string{"http://127.0.0.1:11434/v1", "http://[::1]:11434/v1", "http://192.168.1.20:11434/v1", "http://10.0.0.5/v1", "http://host.docker.internal:11434/v1"} {
+		in := ok
+		in.BaseURL = u
+		assert.NoError(t, normalise(&in), "a model on this machine or its network: %s", u)
+	}
 
 	anthropic := Input{Name: "Claude", Protocol: ProtocolAnthropic, Model: "claude-haiku-5-5", ContextTokens: 200000, Effort: "max"}
 	assert.NoError(t, normalise(&anthropic), "an Anthropic connection may use the public API and max effort")
@@ -309,4 +318,10 @@ func TestCostAndContextCheck(t *testing.T) {
 	err := CheckContext(c, 30000)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "32768-token context window")
+}
+
+func TestAFailedTestSaysWhichAddressToUse(t *testing.T) {
+	c := Connection{BaseURL: "http://models.example.com/v1"}
+	assert.Contains(t, explain(c, fmt.Errorf("chat completions api: dial tcp: %w", llm.ErrRefusedAddress)), "Marmot does not connect to http://models.example.com/v1, because it leads to a link-local or cloud metadata address")
+	assert.Contains(t, explain(c, fmt.Errorf("messages api: %w", &llm.RedirectError{To: "https://other.example.com"})), "redirects to https://other.example.com, which Marmot does not follow")
 }

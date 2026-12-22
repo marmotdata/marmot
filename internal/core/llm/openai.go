@@ -40,7 +40,7 @@ type OpenAIConfig struct {
 	MaxOutputTokens int64
 	// Effort is low, medium or high, sent as reasoning_effort to models that reason. Empty sends none.
 	Effort string
-	// HTTPClient makes the requests. Nil means a client with no timeout of its own, since every call carries modelRequestTimeout.
+	// HTTPClient makes the requests. Nil means the shared one, which has no timeout of its own since every call carries modelRequestTimeout, and which refuses link-local and metadata addresses and redirects to another server.
 	HTTPClient *http.Client
 }
 
@@ -71,7 +71,7 @@ func NewOpenAIModel(cfg OpenAIConfig) (ChatModel, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{}
+		client = modelHTTPClient()
 	}
 	return &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", maxOutput: maxOutput, client: client}, nil
 }
@@ -500,7 +500,8 @@ func (m *openAIModel) post(ctx context.Context, body openAIRequest) (*http.Respo
 		if errors.As(err, &status) && !retryable(status.code) {
 			return nil, err
 		}
-		if ctx.Err() != nil {
+		var redirect *RedirectError
+		if ctx.Err() != nil || errors.Is(err, ErrRefusedAddress) || errors.As(err, &redirect) {
 			return nil, err
 		}
 	}

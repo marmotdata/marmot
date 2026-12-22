@@ -113,6 +113,7 @@ func TestABadConfigEntryIsNamedWithoutItsKey(t *testing.T) {
 		"key with a newline": {func(m *config.ModelConfig) { m.APIKey = fakeKey + "\nx" }, "api_key: that does not look like an API key"},
 		"key in the url":     {func(m *config.ModelConfig) { m.BaseURL = "https://user:" + fakeKey + "@models.example.com/v1" }, "base_url: put credentials"},
 		"no url":             {func(m *config.ModelConfig) { m.APIKey, m.BaseURL = fakeKey, "" }, "base_url: give the API's base URL"},
+		"metadata address":   {func(m *config.ModelConfig) { m.APIKey, m.BaseURL = fakeKey, "http://169.254.169.254/v1" }, "base_url: this is a link-local or cloud metadata address"},
 		"small context":      {func(m *config.ModelConfig) { m.APIKey, m.ContextTokens = fakeKey, 8192 }, "context_tokens: Marmot needs"},
 		"unknown protocol":   {func(m *config.ModelConfig) { m.APIKey, m.Protocol = fakeKey, "gemini" }, "protocol: choose openai or anthropic"},
 		"no model":           {func(m *config.ModelConfig) { m.APIKey, m.Model = fakeKey, "" }, "model: give the model's name"},
