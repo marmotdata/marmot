@@ -542,13 +542,11 @@ func TestUnnamedTasksAreNamedAfterTheirPrompt(t *testing.T) {
 func TestRenameKeepsTheOwner(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
-	bob := &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000002", Username: "bob", Active: true}
-	h.addUser(t, bob)
 	task, err := h.svc.Create(ctx, h.alice, ordersTask())
 	if err != nil {
 		t.Fatal(err)
 	}
-	renamed, err := h.svc.Rename(ctx, task.ID, "  Weekly orders  ")
+	renamed, err := h.svc.Rename(ctx, h.alice, task.ID, "  Weekly orders  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,19 +558,19 @@ func TestRenameKeepsTheOwner(t *testing.T) {
 	if _, err := h.svc.Create(ctx, h.alice, other); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Rename(ctx, task.ID, "STOCK"); !errors.Is(err, ErrAlreadyExists) {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "STOCK"); !errors.Is(err, ErrAlreadyExists) {
 		t.Errorf("renaming onto a taken name: %v", err)
 	}
 	var verr *ValidationError
-	if _, err := h.svc.Rename(ctx, task.ID, " "); !errors.As(err, &verr) {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, " "); !errors.As(err, &verr) {
 		t.Errorf("an empty name: %v", err)
 	}
-	if _, err := h.svc.Rename(ctx, "00000000-0000-4000-8000-000000000000", "x"); !errors.Is(err, ErrNotFound) {
+	if _, err := h.svc.Rename(ctx, h.alice, "00000000-0000-4000-8000-000000000000", "x"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("renaming a missing task: %v", err)
 	}
 	in := ordersTask()
 	in.Name = ""
-	updated, err := h.svc.Update(ctx, Actor{Principal: auth.NewUserPrincipal(bob)}, task.ID, in)
+	updated, err := h.svc.Update(ctx, h.alice, task.ID, in)
 	if err != nil || updated.Name != "Weekly orders" {
 		t.Errorf("an update without a name: %v %+v", err, updated)
 	}
@@ -791,14 +789,14 @@ func TestPauseCancelsPendingRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Pause(ctx, task.ID); err != nil {
+	if _, err := h.svc.Pause(ctx, h.alice, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := h.svc.GetRun(ctx, run.ID, stranger)
 	if got.Status != StatusCancelled {
 		t.Errorf("pending run after pause: %s", got.Status)
 	}
-	if _, err := h.svc.CancelRun(ctx, run.ID); !errors.Is(err, ErrRunFinished) {
+	if _, err := h.svc.CancelRun(ctx, h.alice, run.ID); !errors.Is(err, ErrRunFinished) {
 		t.Errorf("cancelling a finished run: %v", err)
 	}
 }
@@ -971,11 +969,12 @@ func TestOnlyTheRunAsPrincipalRunsOrResumes(t *testing.T) {
 	}
 	bob := &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000002", Username: "bob", Active: true}
 	h.addUser(t, bob)
-	asBob := Actor{Principal: auth.NewUserPrincipal(bob)}
+	// An administrator may change the task, and still not run it with alice's access
+	asBob := Actor{Principal: asUser(admin(bob.ID))}
 	if _, err := h.svc.RunNow(ctx, asBob, task.ID); !errors.Is(err, ErrNotRunAs) {
 		t.Errorf("bob runs alice's task: %v", err)
 	}
-	if _, err := h.svc.Pause(ctx, task.ID); err != nil {
+	if _, err := h.svc.Pause(ctx, h.alice, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.svc.Resume(ctx, asBob, task.ID); !errors.Is(err, ErrNotRunAs) {
@@ -1137,7 +1136,7 @@ func TestListFiltersAndTheResultsFeed(t *testing.T) {
 	orders := create(h.alice, "orders")
 	paused := create(h.alice, "paused")
 	stock := create(bobActor, "stock")
-	if _, err := h.svc.Pause(ctx, paused.ID); err != nil {
+	if _, err := h.svc.Pause(ctx, h.alice, paused.ID); err != nil {
 		t.Fatal(err)
 	}
 	partly := create(bobActor, "partly")

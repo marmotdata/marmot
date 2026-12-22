@@ -527,7 +527,7 @@ func (s *store) sourcePlugin(ctx context.Context, source string) (string, error)
 
 // RunHeldEvents runs a task once on every event a flood held, and releases them. Only the principal the task runs as may: the run reads with its access.
 func (s *Service) RunHeldEvents(ctx context.Context, actor Actor, taskID string) (*Run, error) {
-	t, err := s.store.getTask(ctx, taskID)
+	t, err := s.toChange(ctx, actor, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -608,8 +608,8 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 }
 
 // DiscardHeldEvents drops the events a flood held, without running them.
-func (s *Service) DiscardHeldEvents(ctx context.Context, taskID string) (*Task, error) {
-	if _, err := s.store.getTask(ctx, taskID); err != nil {
+func (s *Service) DiscardHeldEvents(ctx context.Context, actor Actor, taskID string) (*Task, error) {
+	if _, err := s.toChange(ctx, actor, taskID); err != nil {
 		return nil, err
 	}
 	tag, err := s.store.db.Exec(ctx, `UPDATE task_trigger_matches SET outcome = 'discarded' WHERE task_id = $1 AND outcome = 'held'`, taskID)

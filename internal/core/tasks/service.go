@@ -633,7 +633,10 @@ func (s *Service) checkActions(ctx context.Context, t *Task, in Input) error {
 const maxAutoNameTries = 50
 
 // Rename changes only a task's name. Unlike Update it leaves who the task runs as and who last saved it alone, so renaming someone's task does not make it yours.
-func (s *Service) Rename(ctx context.Context, id, name string) (*Task, error) {
+func (s *Service) Rename(ctx context.Context, actor Actor, id, name string) (*Task, error) {
+	if _, err := s.toChange(ctx, actor, id); err != nil {
+		return nil, err
+	}
 	name = strings.TrimSpace(name)
 	if err := checkText("name", name, 1, maxNameRunes, false); err != nil {
 		return nil, err
@@ -649,7 +652,7 @@ func (s *Service) Rename(ctx context.Context, id, name string) (*Task, error) {
 
 // Update replaces a task's definition. The task then runs as the caller, or as the service account the caller names: nobody can edit a task and have it keep someone else's access.
 func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) (*Task, error) {
-	existing, err := s.store.getTask(ctx, id)
+	existing, err := s.toChange(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -732,7 +735,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 }
 
 // Delete removes a task and its runs.
-func (s *Service) Delete(ctx context.Context, id string) error {
+func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
+	if _, err := s.toChange(ctx, actor, id); err != nil {
+		return err
+	}
 	if err := s.store.deleteTask(ctx, id); err != nil {
 		return err
 	}
@@ -742,7 +748,10 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 }
 
 // Pause stops a task from running and cancels its runs that have not started.
-func (s *Service) Pause(ctx context.Context, id string) (*Task, error) {
+func (s *Service) Pause(ctx context.Context, actor Actor, id string) (*Task, error) {
+	if _, err := s.toChange(ctx, actor, id); err != nil {
+		return nil, err
+	}
 	if err := s.store.setEnabled(ctx, id, false, "", nil, false); err != nil {
 		return nil, err
 	}
@@ -750,7 +759,19 @@ func (s *Service) Pause(ctx context.Context, id string) (*Task, error) {
 	return s.getMirrored(ctx, id)
 }
 
-// mayStart returns nil when actor may have t run now: they are who it runs as, or may have tasks run as its service account. Anyone else who may manage tasks may edit it, which makes it run as them instead.
+// toChange returns the task with this id for actor to change, and ErrNotOwner when it is not theirs to change. Every method that changes a task at someone's request starts here; what the service does by itself does not.
+func (s *Service) toChange(ctx context.Context, actor Actor, id string) (*Task, error) {
+	t, err := s.store.getTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.access.MayChange(ctx, actor.Principal, t) {
+		return nil, ErrNotOwner
+	}
+	return t, nil
+}
+
+// mayStart returns nil when actor, who may change t, may have it run now: they are who it runs as, or may have tasks run as its service account. An admin who is neither can save it, which makes it theirs and run as them.
 func (s *Service) mayStart(ctx context.Context, actor Actor, t *Task) error {
 	p := actor.Principal
 	if p == nil {
@@ -778,7 +799,7 @@ func (s *Service) mayStart(ctx context.Context, actor Actor, t *Task) error {
 
 // Resume lets a paused task run again. A schedule continues from now; a once task that has not run yet keeps its slot. Only the principal the task runs as may resume it: otherwise anyone who may manage tasks could set a paused task running with someone else's access.
 func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, error) {
-	t, err := s.store.getTask(ctx, id)
+	t, err := s.toChange(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -809,7 +830,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 
 // RunNow queues a run of the task, or returns the manual run already waiting. Only the principal the task runs as may ask: a run reads with that principal's access. The instance's run caps are checked now, so the caller hears about them.
 func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, error) {
-	t, err := s.store.getTask(ctx, id)
+	t, err := s.toChange(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -891,7 +912,14 @@ func (s *Service) GetRun(ctx context.Context, id string, viewer auth.Principal) 
 }
 
 // CancelRun cancels a run that has not started or asks a running one to stop.
-func (s *Service) CancelRun(ctx context.Context, id string) (*Run, error) {
+func (s *Service) CancelRun(ctx context.Context, actor Actor, id string) (*Run, error) {
+	r, err := s.store.getRun(ctx, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.toChange(ctx, actor, r.TaskID); err != nil {
+		return nil, err
+	}
 	if err := s.store.requestCancel(ctx, id); err != nil {
 		return nil, err
 	}

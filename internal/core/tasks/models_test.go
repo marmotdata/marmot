@@ -148,7 +148,7 @@ func TestTextThatHoldsACredentialIsRefusedAndNotStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Rename(ctx, task.ID, "rotate "+key); !errors.Is(err, ErrSecretRefused) {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "rotate "+key); !errors.Is(err, ErrSecretRefused) {
 		t.Errorf("rename: %v", err)
 	}
 	in := ordersTask()

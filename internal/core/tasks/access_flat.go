@@ -124,6 +124,14 @@ func (a *FlatAccess) MayRead(_ context.Context, viewer auth.Principal, t *Task) 
 	return viewer.ID() == t.OwnerUserID || (t.RunAs.Type == RunAsUser && viewer.ID() == t.RunAs.ID)
 }
 
+// MayChange implements Access. A task is changed by its owner and admins, and by admins alone once its owner is gone or when a service account saved it.
+func (a *FlatAccess) MayChange(_ context.Context, p auth.Principal, t *Task) bool {
+	if p == nil || t == nil {
+		return false
+	}
+	return p.IsAdmin() || (p.Type() == auth.PrincipalTypeUser && p.ID() != "" && p.ID() == t.OwnerUserID)
+}
+
 // flatIdentity is a principal whose roles, loaded with it, are all it may do.
 type flatIdentity struct{ principal auth.Principal }
 

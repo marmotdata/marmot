@@ -73,6 +73,8 @@ var (
 	ErrRunAsNotAllowed = errors.New("tasks run as a user or a service account: sign in as one, or name a service account")
 	// ErrNotRunAs is returned when someone other than the principal a task runs as asks to run or resume it. Saving the task makes it theirs.
 	ErrNotRunAs = errors.New("only the principal this task runs as can run or resume it: save the task to make it run as you")
+	// ErrNotOwner is returned to someone who may manage tasks but not change this one.
+	ErrNotOwner = errors.New("only this task's owner or an administrator can change it")
 	// ErrServiceAccountForbidden is returned when the caller may not have a task run as the service account it names. Access.MayRunAs decides, and wraps it with why.
 	ErrServiceAccountForbidden = errors.New("you may not run a task as this service account")
 	// ErrRunAsUnavailable means the principal a task runs as can no longer act: removed, deactivated or barred. Access.Resolve returns it only when that is certain, since a run that meets it pauses its task.

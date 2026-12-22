@@ -311,6 +311,9 @@ func (s *Service) SetActionsPaused(ctx context.Context, actor Actor, paused bool
 
 // PauseTaskActions pauses one task's actions. The task keeps running and answering; it only stops proposing and observing.
 func (s *Service) PauseTaskActions(ctx context.Context, actor Actor, id, reason string) (*Task, error) {
+	if _, err := s.toChange(ctx, actor, id); err != nil {
+		return nil, err
+	}
 	reason = truncate(sanitizeLine(reason), 500)
 	if reason == "" {
 		reason = "Paused by " + actor.name() + "."
@@ -323,6 +326,9 @@ func (s *Service) PauseTaskActions(ctx context.Context, actor Actor, id, reason 
 
 // ResumeTaskActions lets a task act again, including after the circuit breaker paused it.
 func (s *Service) ResumeTaskActions(ctx context.Context, actor Actor, id string) (*Task, error) {
+	if _, err := s.toChange(ctx, actor, id); err != nil {
+		return nil, err
+	}
 	if err := s.store.setTaskActionsPaused(ctx, id, false, "", actor.name(), "actions_resumed", s.now()); err != nil {
 		return nil, err
 	}

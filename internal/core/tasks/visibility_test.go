@@ -54,7 +54,8 @@ func TestSavingSomeonesTaskDoesNotOpenItsOldResults(t *testing.T) {
 		t.Error("a result is for its owner and holders of tasks:read")
 	}
 
-	if _, err := h.svc.Update(ctx, Actor{Principal: asBob}, task.ID, ordersTask()); err != nil {
+	// Bob takes it over as an administrator, and is an ordinary member again afterwards
+	if _, err := h.svc.Update(ctx, Actor{Principal: asUser(admin(bobID))}, task.ID, ordersTask()); err != nil {
 		t.Fatal(err)
 	}
 	if reads(asBob, old.ID) || !reads(asAlice, old.ID) {
@@ -148,13 +149,16 @@ func TestWhoMayRunATaskAsAServiceAccount(t *testing.T) {
 		t.Errorf("an account names another: %v", err)
 	}
 
-	if _, err := h.svc.RunNow(ctx, asBob, task.ID); !errors.Is(err, ErrNotRunAs) {
+	if _, err := h.svc.RunNow(ctx, asBob, task.ID); !errors.Is(err, ErrNotOwner) {
 		t.Errorf("bob runs it: %v", err)
 	}
-	for name, a := range map[string]Actor{"its maker": h.alice, "an administrator": asBoss, "itself": asRobot} {
+	for name, a := range map[string]Actor{"its maker": h.alice, "an administrator": asBoss} {
 		if _, err := h.svc.RunNow(ctx, a, task.ID); err != nil {
 			t.Errorf("%s runs it: %v", name, err)
 		}
+	}
+	if _, err := h.svc.RunNow(ctx, asRobot, task.ID); !errors.Is(err, ErrNotOwner) {
+		t.Errorf("the account runs a task that is alice's: %v", err)
 	}
 	h.robots.byID[robotID].Active = false
 	_, err = create(h.alice, robotID)

@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
 func alertSourceTask(name, provider string, sources []string, events ...string) Input {
@@ -453,7 +451,7 @@ func TestFloodIsHeldUntilRunOrDiscarded(t *testing.T) {
 	if !strings.Contains(strings.Join(a.report.titles, "|"), "events held") {
 		t.Error("the owner is told once")
 	}
-	bob := Actor{Principal: auth.NewUserPrincipal(a.bob)}
+	bob := Actor{Principal: asUser(admin(a.bob.ID))}
 	if _, err := a.svc.RunHeldEvents(ctx, bob, task.ID); !errors.Is(err, ErrNotRunAs) {
 		t.Errorf("only the principal the task runs as may run them: %v", err)
 	}
@@ -484,7 +482,7 @@ func TestFloodIsHeldUntilRunOrDiscarded(t *testing.T) {
 	if _, err := a.svc.store.db.Exec(ctx, `UPDATE task_trigger_matches SET outcome = 'held' WHERE task_id = $1 AND outcome = 'released'`, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := a.svc.DiscardHeldEvents(ctx, task.ID); err != nil || got.HeldEvents != 0 {
+	if got, err := a.svc.DiscardHeldEvents(ctx, a.alice, task.ID); err != nil || got.HeldEvents != 0 {
 		t.Errorf("discarded: %v %+v", err, got)
 	}
 }

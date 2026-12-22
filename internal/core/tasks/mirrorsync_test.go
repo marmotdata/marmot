@@ -61,13 +61,13 @@ func TestATasksAssetFollowsItAndIsMadeAgainWhenLost(t *testing.T) {
 	if err != nil || task.AssetID != "asset-"+task.ID {
 		t.Fatalf("created: %+v %v", task, err)
 	}
-	if _, err := h.svc.Rename(ctx, task.ID, "renamed"); err != nil || m.names[task.ID] != "renamed" {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "renamed"); err != nil || m.names[task.ID] != "renamed" {
 		t.Errorf("renamed: %v %v", m.names, err)
 	}
 
 	// The catalogue failing never fails the task, and the next comparison puts it right
 	m.err = errors.New("the catalogue is down")
-	if _, err := h.svc.Rename(ctx, task.ID, "again"); err != nil {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "again"); err != nil {
 		t.Errorf("a save fails with the mirror: %v", err)
 	}
 	if got, _ := h.svc.Get(ctx, task.ID); got.AssetID != "" {
@@ -97,7 +97,7 @@ func TestATasksAssetFollowsItAndIsMadeAgainWhenLost(t *testing.T) {
 	if m.names[task.ID] != "again" || !slices.Contains(m.removed, orphan) {
 		t.Errorf("after comparing: %v, removed %v", m.names, m.removed)
 	}
-	if err := h.svc.Delete(ctx, task.ID); err != nil || len(m.names) != 0 {
+	if err := h.svc.Delete(ctx, h.alice, task.ID); err != nil || len(m.names) != 0 {
 		t.Errorf("deleted: %v %v", m.names, err)
 	}
 }
@@ -143,7 +143,7 @@ func TestATasksAssetShowsNeitherItsInstructionsNorWhatItFound(t *testing.T) {
 		t.Fatalf("the run found nothing to leak: %+v", run)
 	}
 	h.svc.pauseBroken(ctx, task.ID, "canary-reason")
-	if _, err := h.svc.Rename(ctx, task.ID, "renamed"); err != nil {
+	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "renamed"); err != nil {
 		t.Fatal(err)
 	}
 	want := `{"task_id":"` + task.ID + `","name":"renamed","trigger":"schedule","enabled":false,"runs_as":"alice"}`
@@ -184,11 +184,11 @@ func TestAnOutsideSearchIndexHearsOfEveryChange(t *testing.T) {
 			return err
 		}},
 		{"update", "changed", func() error { _, err := h.svc.Update(ctx, h.alice, id, ordersTask()); return err }},
-		{"rename", "changed", func() error { _, err := h.svc.Rename(ctx, id, "renamed"); return err }},
-		{"pause", "changed", func() error { _, err := h.svc.Pause(ctx, id); return err }},
+		{"rename", "changed", func() error { _, err := h.svc.Rename(ctx, h.alice, id, "renamed"); return err }},
+		{"pause", "changed", func() error { _, err := h.svc.Pause(ctx, h.alice, id); return err }},
 		{"resume", "changed", func() error { _, err := h.svc.Resume(ctx, h.alice, id); return err }},
 		{"paused by a run", "changed", func() error { h.svc.pauseBroken(ctx, id, msgModelRemoved); return nil }},
-		{"delete", "deleted", func() error { return h.svc.Delete(ctx, id) }},
+		{"delete", "deleted", func() error { return h.svc.Delete(ctx, h.alice, id) }},
 	} {
 		index.told = nil
 		if err := step.do(); err != nil {
@@ -198,7 +198,7 @@ func TestAnOutsideSearchIndexHearsOfEveryChange(t *testing.T) {
 			t.Errorf("%s: told %v, want %v", step.name, index.told, want)
 		}
 	}
-	if _, err := h.svc.Rename(ctx, id, "x"); err == nil {
+	if _, err := h.svc.Rename(ctx, h.alice, id, "x"); err == nil {
 		t.Fatal("renamed a deleted task")
 	}
 	if len(index.told) != 1 {

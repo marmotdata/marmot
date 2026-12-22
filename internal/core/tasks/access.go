@@ -16,6 +16,8 @@ type Access interface {
 	MayRunAs(ctx context.Context, saver auth.Principal, sa *serviceaccount.ServiceAccount) error
 	// MayRead reports whether viewer may read what t's runs produced: results, excerpts, steps and what the events that started them name. Whether a run failed and why is for anyone who may see the task. It reads only t's OwnerUserID and RunAs, so a list may ask it for each row, and implementations should answer from what is already loaded. A failure is false.
 	MayRead(ctx context.Context, viewer auth.Principal, t *Task) bool
+	// MayChange reports whether p may change t: edit, rename, pause, resume, run or delete it, stop its runs or decide about its events and actions. It is asked on top of the permission to manage tasks, which lets people make tasks and says nothing about anyone else's. It reads only t's OwnerUserID, never who the task runs as or reports to. A failure is false.
+	MayChange(ctx context.Context, p auth.Principal, t *Task) bool
 }
 
 // Identity is a principal with what it may do as Access.Resolve found it. It answers for one step of a run and is not kept for the next. Every method must fail closed.
