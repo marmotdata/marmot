@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -85,11 +84,11 @@ var (
 
 // registerFakeQuerier builds the fake querier once per test binary and
 // registers it. The registry is process-global, so the binary must outlive
-// any single test and lives in its own temp dir rather than t.TempDir.
+// any single test and lives in a fixtureDir rather than t.TempDir.
 func registerFakeQuerier(t *testing.T) {
 	t.Helper()
 	fakeQuerierOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "marmot-fakequerier")
+		dir, err := fixtureDir("marmot-fakequerier")
 		if err != nil {
 			fakeQuerierErr = err
 			return

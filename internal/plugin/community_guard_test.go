@@ -99,7 +99,7 @@ var (
 func faketoolsBinary(t *testing.T) Binary {
 	t.Helper()
 	confinedToolsOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "marmot-faketools-confined")
+		dir, err := fixtureDir("marmot-faketools-confined")
 		if err != nil {
 			confinedToolsErr = err
 			return

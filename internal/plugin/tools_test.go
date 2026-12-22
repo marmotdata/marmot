@@ -98,7 +98,7 @@ var (
 func registerFakeActor(t *testing.T) {
 	t.Helper()
 	fakeActorOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "marmot-faketools")
+		dir, err := fixtureDir("marmot-faketools")
 		if err != nil {
 			fakeToolsErr = err
 			return
