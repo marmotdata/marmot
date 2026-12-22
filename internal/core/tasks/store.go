@@ -297,12 +297,12 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 const taskLatest = `
 	LEFT JOIN LATERAL (SELECT r.created_at FROM task_runs r
 		WHERE r.task_id = t.id ORDER BY r.created_at DESC LIMIT 1) lr_any ON true
-	LEFT JOIN LATERAL (SELECT r.status, r.outcome FROM task_runs r
+	LEFT JOIN LATERAL (SELECT r.status, r.outcome, r.error_code FROM task_runs r
 		WHERE r.task_id = t.id AND r.status IN ('succeeded', 'failed', 'cancelled')
 		ORDER BY r.created_at DESC LIMIT 1) lr_done ON true`
 
-// attentionCond is true for a task someone should look at: its last finished run failed (which includes declined and not completed) or only partly ran, or Marmot paused it. A task a person paused has no reason and does not count.
-const attentionCond = `(lr_done.status = 'failed' OR lr_done.outcome = 'partial' OR (NOT t.enabled AND t.disabled_reason <> ''))`
+// attentionCond is true for a task someone should look at: its last finished run failed (which includes declined and not completed) or only partly ran, or Marmot paused it. A task a person paused has no reason and does not count, nor does one a limit on all agents stopped, since nothing about it needs changing.
+const attentionCond = `((lr_done.status = 'failed' AND lr_done.error_code <> '` + CodeLimitExceeded + `') OR lr_done.outcome = 'partial' OR (NOT t.enabled AND t.disabled_reason <> ''))`
 
 // runningCond is true for a task with a run waiting to start or under way.
 const runningCond = `EXISTS (SELECT 1 FROM task_runs rr WHERE rr.task_id = t.id AND rr.status IN ('pending', 'running'))`
@@ -410,7 +410,7 @@ func (s *store) listResults(ctx context.Context, f ResultFilter, withResult bool
 	}
 	if f.Attention {
 		// Only a failure nobody has run past: the task's latest finished run.
-		conds = append(conds, `r.status = 'failed'`, `r.id = (SELECT r2.id FROM task_runs r2
+		conds = append(conds, `r.status = 'failed'`, `r.error_code <> '`+CodeLimitExceeded+`'`, `r.id = (SELECT r2.id FROM task_runs r2
 			WHERE r2.task_id = r.task_id AND r2.status IN ('succeeded', 'failed', 'cancelled')
 			ORDER BY r2.created_at DESC LIMIT 1)`)
 	}
@@ -460,6 +460,9 @@ func (s *store) deleteTask(ctx context.Context, id, actor string, now time.Time)
 	}
 	if err := actions.CloseOpen(ctx, tx, id, "The agent was deleted.", actor, now); err != nil {
 		return err
+	}
+	if _, err := tx.Exec(ctx, dropRuns(`task_id = $1`), id); err != nil {
+		return fmt.Errorf("deleting task runs: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM tasks WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("deleting task: %w", err)
@@ -1007,13 +1010,39 @@ func (s *store) listSteps(ctx context.Context, runID string) ([]Step, error) {
 
 // deleteRunsBefore removes finished runs older than the cutoff, with their steps.
 func (s *store) deleteRunsBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	tag, err := s.db.Exec(ctx, `
-		DELETE FROM task_runs
-		WHERE created_at < $1 AND status IN ('succeeded', 'failed', 'cancelled')`, cutoff)
-	if err != nil {
+	var n int64
+	if err := s.db.QueryRow(ctx, dropRuns(`created_at < $1 AND status IN ('succeeded', 'failed', 'cancelled')`), cutoff).Scan(&n); err != nil {
 		return 0, fmt.Errorf("deleting old runs: %w", err)
 	}
-	return tag.RowsAffected(), nil
+	return n, nil
+}
+
+// dropRuns deletes the runs where cond holds and returns how many. What they used still counts towards their month, or deleting an agent would give its tokens back.
+func dropRuns(cond string) string {
+	return `
+		WITH gone AS (
+			DELETE FROM task_runs WHERE ` + cond + `
+			RETURNING started_at, input_tokens + output_tokens AS tokens
+		), kept AS (
+			INSERT INTO task_dropped_tokens (month, tokens)
+			SELECT date_trunc('month', started_at AT TIME ZONE 'UTC')::date, SUM(tokens) FROM gone
+			WHERE started_at IS NOT NULL AND tokens > 0 GROUP BY 1
+			ON CONFLICT (month) DO UPDATE SET tokens = task_dropped_tokens.tokens + EXCLUDED.tokens
+		)
+		SELECT COUNT(*) FROM gone`
+}
+
+// stoppedByLimitBefore reports whether the run of r's task that finished before it was stopped by a limit on all agents too, since a time.
+func (s *store) stoppedByLimitBefore(ctx context.Context, r *Run, since time.Time) (bool, error) {
+	var stopped bool
+	err := s.db.QueryRow(ctx, `
+		SELECT error_code = $4 AND finished_at >= $3 FROM task_runs
+		WHERE task_id = $1 AND id <> $2 AND finished_at IS NOT NULL
+		ORDER BY finished_at DESC, created_at DESC LIMIT 1`, r.TaskID, r.ID, since, CodeLimitExceeded).Scan(&stopped)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return stopped, err
 }
 
 // runsStartedSince counts the runs that reached the model since a time, and the runs waiting to, when withPending.
@@ -1021,7 +1050,7 @@ func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPendi
 	var n int64
 	err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM task_runs
-		WHERE (started_at >= $1 AND error_code <> ALL($2)) OR ($3 AND status = 'pending')`,
+		WHERE (started_at >= $1 AND (steps_used > 0 OR error_code <> ALL($2))) OR ($3 AND status = 'pending')`,
 		since, []string{CodeLimitExceeded, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("counting runs: %w", err)
@@ -1029,12 +1058,12 @@ func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPendi
 	return n, nil
 }
 
-// tokensSince sums the tokens runs used since a time.
+// tokensSince sums the tokens runs used since the start of a month, those of deleted runs included.
 func (s *store) tokensSince(ctx context.Context, since time.Time) (int64, error) {
 	var n int64
 	err := s.db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM task_runs
-		WHERE started_at >= $1`, since).Scan(&n)
+		SELECT (SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM task_runs WHERE started_at >= $1::timestamptz)
+		     + (SELECT COALESCE(SUM(tokens), 0) FROM task_dropped_tokens WHERE month >= ($1::timestamptz AT TIME ZONE 'UTC')::date)`, since).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("summing tokens: %w", err)
 	}

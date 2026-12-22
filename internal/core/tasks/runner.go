@@ -86,23 +86,24 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		MaxRows:    t.Limits.MaxRows,
 		MaxTokens:  t.Limits.MaxTokens,
 	}
-	if err := s.checkPlanForRun(bg, &limits); err != nil {
-		var le *limitspkg.ErrLimitExceeded
-		if errors.As(err, &le) {
-			end(finish{status: StatusFailed, code: CodeLimitExceeded, msg: le.Message + "."})
-			return
-		}
-		logger.Error().Err(err).Msg("Checking plan limits failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "This instance's limits could not be checked."})
-		return
-	}
-
 	// Limits are bounded by today's ceilings, so lowering a ceiling takes effect on existing tasks without anyone saving them.
 	limits.MaxSteps = min(limits.MaxSteps, s.cfg.Ceilings.MaxSteps)
 	limits.MaxQueries = min(limits.MaxQueries, s.cfg.Ceilings.MaxQueries)
 	limits.MaxRows = min(limits.MaxRows, s.cfg.Ceilings.MaxRows)
 	limits.MaxTokens = min(limits.MaxTokens, s.cfg.Ceilings.MaxTokens)
 	timeout := min(t.Limits.TimeoutSeconds, s.cfg.Ceilings.TimeoutSeconds)
+
+	capped, err := s.checkPlanForRun(bg, &limits)
+	if err != nil {
+		var le *limitspkg.ErrLimitExceeded
+		if errors.As(err, &le) {
+			end(finish{status: StatusFailed, code: CodeLimitExceeded, msg: le.Message})
+			return
+		}
+		logger.Error().Err(err).Msg("Checking the limits on all agents failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The limits on all agents could not be checked."})
+		return
+	}
 
 	id, err := s.access.Resolve(bg, t.RunAs)
 	if err != nil {
@@ -236,6 +237,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, "Cancelled while running."
 	case parent.Err() != nil:
 		f.status, f.code, f.msg = StatusFailed, CodeInterrupted, "Marmot restarted while this run was in progress."
+	case capped && outcome.Failure.Code == agent.CodeTokenLimit:
+		f.status, f.code, f.msg = StatusFailed, CodeLimitExceeded, "This run stopped before it finished. "+monthUsedUp(s.now())
 	default:
 		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
 	}
@@ -290,36 +293,48 @@ func (s *Service) heartbeat(ctx context.Context, runID string, cancel context.Ca
 	}
 }
 
-// checkPlanForRun checks the instance's caps for a run that has been claimed, and so is already counted, and bounds its tokens by what the month has left.
-func (s *Service) checkPlanForRun(ctx context.Context, limits *agent.Limits) error {
+// checkPlanForRun checks the instance's caps for a run that has been claimed, and so is already counted, and bounds its tokens by what the month has left. capped is true when that is less than the run could use otherwise. Runs under way at the same time are each given all of what was left when they started, less what the others had reported by then.
+func (s *Service) checkPlanForRun(ctx context.Context, limits *agent.Limits) (capped bool, err error) {
 	now := s.now()
 	if limit := s.cfg.Plan.RunsPerDay; limit > 0 {
 		n, err := s.store.runsStartedSince(ctx, now.Add(-24*time.Hour), false)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if n > limit {
-			return &limitspkg.ErrLimitExceeded{
+			return false, &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_runs_per_day"), Current: n - 1, Limit: limit,
-				Message: fmt.Sprintf("This instance allows %d agent runs a day", limit),
+				Message: fmt.Sprintf("This run did not start, because agents here may start %d runs a day.", limit),
 			}
 		}
 	}
 	if limit := s.cfg.Plan.TokensPerMonth; limit > 0 {
 		used, err := s.store.tokensSince(ctx, monthStart(now))
 		if err != nil {
-			return err
+			return false, err
 		}
 		left := limit - used
 		if left <= 0 {
-			return &limitspkg.ErrLimitExceeded{
-				Resource: limitspkg.Resource("task_tokens_per_month"), Current: used, Limit: limit,
-				Message: fmt.Sprintf("This instance allows %d agent tokens a month", limit),
-			}
+			return false, monthError(now, used, limit)
 		}
-		limits.MaxTokens = min(limits.MaxTokens, left)
+		if left < limits.MaxTokens {
+			limits.MaxTokens, capped = left, true
+		}
 	}
-	return nil
+	return capped, nil
+}
+
+// monthUsedUp says that the month's tokens are used up, when agents run again and which setting changes it.
+func monthUsedUp(now time.Time) string {
+	return fmt.Sprintf("Agents here have used all the tokens they may use this month. They can run again from %s (UTC). Whoever runs Marmot can change the limit with the agents.tokens_per_month setting.",
+		monthStart(now).AddDate(0, 1, 0).Format("2 January 2006"))
+}
+
+func monthError(now time.Time, used, limit int64) error {
+	return &limitspkg.ErrLimitExceeded{
+		Resource: limitspkg.Resource("task_tokens_per_month"), Current: used, Limit: limit,
+		Message: "This run did not start. " + monthUsedUp(now),
+	}
 }
 
 func capitalize(s string) string {
@@ -351,6 +366,15 @@ func (s *Service) reportRun(ctx context.Context, runID string) {
 	if err != nil {
 		log.Warn().Err(err).Str("run_id", runID).Msg("Reading a finished run to report it failed")
 		return
+	}
+	if ended.ErrorCode == CodeLimitExceeded {
+		// An agent that runs often would tell of every run until the month ends
+		told, err := s.store.stoppedByLimitBefore(ctx, ended, monthStart(s.now()))
+		if err != nil {
+			log.Warn().Err(err).Str("run_id", runID).Msg("Reading the run before one a limit stopped failed; it is reported")
+		} else if told {
+			return
+		}
 	}
 	t, err := s.taskWithBindings(ctx, ended.TaskID)
 	if err != nil {

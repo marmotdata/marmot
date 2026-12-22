@@ -34,6 +34,8 @@ type scripted struct {
 	turns   []llm.Turn
 	// err, when set, is what every call returns instead of a reply
 	err error
+	// before, when set, is called with the number of each call before it is answered
+	before func(n int)
 }
 
 func (m *scripted) Name() string                                 { return "scripted" }
@@ -43,15 +45,21 @@ func (m *scripted) Chat(string, string, []llm.ToolDef, json.RawMessage) (llm.Cha
 }
 func (m *scripted) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.turns = append(m.turns, turn)
+	n, before := len(m.turns), m.before
+	m.mu.Unlock()
+	if before != nil {
+		before(n)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.err != nil {
 		return nil, m.err
 	}
-	if len(m.turns) > len(m.replies) {
+	if n > len(m.replies) {
 		return nil, errors.New("script exhausted")
 	}
-	return m.replies[len(m.turns)-1](turn), nil
+	return m.replies[n-1](turn), nil
 }
 
 func toolCall(id, name string, input any) llm.ToolCall {
@@ -182,10 +190,13 @@ type fakeModels struct {
 	contextTokens int
 	byID          map[string]*modelconn.Resolved
 	err           error
+	mu            sync.Mutex
 	purposes      []modelconn.Purpose
 }
 
 func (f *fakeModels) Resolve(_ context.Context, p modelconn.Purpose, id string) (*modelconn.Resolved, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.purposes = append(f.purposes, p)
 	if id != "" {
 		if m, ok := f.byID[id]; ok {

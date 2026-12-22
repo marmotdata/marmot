@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS task_runs (
 ALTER TABLE task_runs ADD COLUMN IF NOT EXISTS connection_id TEXT;
 ALTER TABLE task_runs ADD COLUMN IF NOT EXISTS connection_name TEXT NOT NULL DEFAULT '';
 
+-- The tokens of runs that were deleted, by the month in UTC they started in, so that a month's total does not shrink when an agent is deleted or its old runs are removed.
+CREATE TABLE IF NOT EXISTS task_dropped_tokens (
+    month  DATE PRIMARY KEY,
+    tokens BIGINT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS task_runs_task_idx ON task_runs (task_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS task_runs_pending_idx ON task_runs (scheduled_for) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS task_runs_running_idx ON task_runs (heartbeat_at) WHERE status = 'running';
@@ -436,6 +442,7 @@ DROP TABLE IF EXISTS task_trigger_matches;
 DROP TABLE IF EXISTS task_trigger_events;
 DROP TABLE IF EXISTS task_action_bindings;
 DROP TABLE IF EXISTS task_run_steps;
+DROP TABLE IF EXISTS task_dropped_tokens;
 DROP TABLE IF EXISTS task_runs;
 DROP TABLE IF EXISTS tasks;
 DROP FUNCTION IF EXISTS search_index_task_trigger();

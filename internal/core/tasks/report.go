@@ -120,6 +120,8 @@ func (n *NotificationReporter) send(ctx context.Context, to ReportsTo, kind, tit
 func runTitle(t *Task, r *Run) string {
 	name := truncate(t.Name, maxTitleName)
 	switch {
+	case r.ErrorCode == CodeLimitExceeded:
+		return name + " was stopped by a limit on all agents"
 	case r.Status == StatusFailed:
 		return name + " failed"
 	case r.Outcome == agent.OutcomePartial:

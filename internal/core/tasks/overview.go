@@ -63,7 +63,7 @@ type PlanUsage struct {
 	TokensThisMonth int64     `json:"tokens_this_month"`
 	TokensPerMonth  int64     `json:"tokens_per_month"`
 	MonthResetsAt   time.Time `json:"month_resets_at"`
-} // @name TaskPlanUsage
+} // @name TaskLimitUsage
 
 // How much an overview lists: it is a glance, and the full lists are a click away.
 const (

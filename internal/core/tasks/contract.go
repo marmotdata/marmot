@@ -28,7 +28,7 @@ var _ Models = (*modelconn.Service)(nil)
 
 // Reporter tells people about a task outside its own page. The in-app notifications implement it, and so may anything that passes results on to chat. It is optional. A Reporter must return soon and handle its own failures, since a run has ended whether or not anyone could be told. It is handed everything and decides what each audience may see: a result goes only to people Access.MayRead allows or whom the task's owner chose. It keeps neither t nor r after it returns.
 type Reporter interface {
-	// RunFinished is called once for each run that ends, however it ended, on the replica that ended it. r carries its result and no steps.
+	// RunFinished is called once for each run that ends, however it ended, on the replica that ended it. Of the runs in a row that a limit on all agents stopped in one month, only the first is told of. r carries its result and no steps.
 	RunFinished(ctx context.Context, t *Task, r *Run)
 	// NeedsYou tells the task's owner that the task waits for a decision that is not an approval, such as events held in a flood or actions paused by the circuit breaker. message holds no data the task read. data goes with the notification and holds at least task_id and link.
 	NeedsYou(ctx context.Context, t *Task, title, message string, data map[string]any)

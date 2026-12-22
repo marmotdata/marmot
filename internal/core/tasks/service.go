@@ -1029,7 +1029,7 @@ func (s *Service) checkPlan(ctx context.Context) error {
 		if n >= limit {
 			return &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_runs_per_day"), Current: n, Limit: limit,
-				Message: fmt.Sprintf("this instance allows %d agent runs a day", limit),
+				Message: fmt.Sprintf("This run did not start, because agents here may start %d runs a day.", limit),
 			}
 		}
 	}
@@ -1039,10 +1039,7 @@ func (s *Service) checkPlan(ctx context.Context) error {
 			return err
 		}
 		if n >= limit {
-			return &limitspkg.ErrLimitExceeded{
-				Resource: limitspkg.Resource("task_tokens_per_month"), Current: n, Limit: limit,
-				Message: fmt.Sprintf("this instance allows %d agent tokens a month", limit),
-			}
+			return monthError(now, n, limit)
 		}
 	}
 	return nil

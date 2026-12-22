@@ -172,3 +172,13 @@ func TestAReportWithoutKnowingWhoReadsItSaysNothingOfTheResult(t *testing.T) {
 		t.Errorf("sent %+v", sent.sent)
 	}
 }
+
+func TestARunALimitOnAllAgentsStoppedIsNotReportedAsTheAgentsFailure(t *testing.T) {
+	n, sent, _ := newReport()
+	task, run := reportedRun(StatusFailed)
+	run.ErrorCode, run.Error = CodeLimitExceeded, "This run did not start. "+monthUsedUp(run.CreatedAt)
+	n.RunFinished(t.Context(), task, run)
+	if len(sent.sent) != 1 || sent.sent[0].Title != "Orders was stopped by a limit on all agents" || !strings.Contains(sent.sent[0].Message, "agents.tokens_per_month") {
+		t.Errorf("sent %+v", sent.sent)
+	}
+}
