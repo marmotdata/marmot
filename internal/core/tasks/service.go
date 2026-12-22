@@ -100,6 +100,8 @@ type Deps struct {
 	PipelineRuns PipelineRuns
 	// Actions runs every read and asks for every change a task makes; nil when nothing on this instance runs tools, and then no task acts. Whoever builds it hands it Service.Guard for the changes of task runs, without which it refuses them all.
 	Actions Actions
+	// People says who may approve for a pipeline without being named, and is the one Actions was given. Optional: unset, it is actions.RolePeople, as it is there.
+	People actions.People
 	// Triggers says what the runners serve and delivers their events; nil when plugin serving is off.
 	Triggers Triggers
 	// Pipelines reads the pipelines Marmot's own runner could serve, so that a task can name a tool or an event that is still switched off. Optional: without it only what a runner reports can be named.
@@ -140,6 +142,8 @@ type Service struct {
 	docs     Docs
 	runs     PipelineRuns
 	actions  Actions
+	// people is never nil.
+	people   actions.People
 	triggers Triggers
 	secrets  SecretBox
 	reporter Reporter
@@ -203,6 +207,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		docs:       deps.Docs,
 		runs:       deps.PipelineRuns,
 		actions:    deps.Actions,
+		people:     deps.People,
 		triggers:   deps.Triggers,
 		pipelines:  deps.Pipelines,
 		secrets:    deps.Secrets,
@@ -214,6 +219,9 @@ func NewService(cfg Config, deps Deps) *Service {
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
+	}
+	if s.people == nil {
+		s.people = actions.RolePeople{}
 	}
 	s.events = newEventRouter(s)
 	return s
@@ -640,7 +648,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, nil); err != nil {
 		return nil, err
 	}
-	if err := s.checkApprovers(ctx, t.Actions, t.RunAs); err != nil {
+	if err := s.checkApprovers(ctx, t); err != nil {
 		return nil, err
 	}
 	return t, s.waitForSwitches(ctx, t)
@@ -719,7 +727,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, existing.ReportsTo); err != nil {
 		return nil, err
 	}
-	if err := s.checkApprovers(ctx, t.Actions, t.RunAs); err != nil {
+	if err := s.checkApprovers(ctx, t); err != nil {
 		return nil, err
 	}
 	if err := s.waitForSwitches(ctx, t); err != nil {

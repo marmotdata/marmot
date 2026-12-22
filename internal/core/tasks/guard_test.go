@@ -49,7 +49,7 @@ func TestAnApprovalIsHeldToTheTaskAsItIsNow(t *testing.T) {
 			a.exec(t, `UPDATE tasks SET run_as_id = $2 WHERE id = $1`, task.ID, a.carol.ID)
 		}, "run as someone else"},
 		"who it runs as lost the source": {func(_ *testing.T, a *actionHarness, _ *Task) {
-			a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "assets:query" })
+			a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "tool:use" })
 		}, "can no longer use k8s"},
 		"who it runs as was deactivated": {func(t *testing.T, a *actionHarness, _ *Task) {
 			a.exec(t, `UPDATE users SET active = false WHERE id = $1`, a.aliceU.ID)
@@ -71,13 +71,17 @@ func TestAnApprovalIsHeldToTheTaskAsItIsNow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newActionHarness(t)
-			task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+			// An administrator needs nobody to name them, so only the guard can stop this.
+			a.addUser(t, a.adminU)
+			b := scaleBinding()
+			b.Approvers = []ApproverRef{}
+			task, err := a.svc.Create(t.Context(), a.alice, writeTask(b))
 			if err != nil {
 				t.Fatal(err)
 			}
 			p := a.propose(t, task, scaleCall("api", 4))
 			tc.change(t, a, task)
-			done, err := a.approve(t, a.bob, p.ID)
+			done, err := a.approve(t, a.adminU, p.ID)
 			if tc.want == "" {
 				if err != nil || done.Status != actions.StatusSucceeded || len(a.hub.executes) != 1 {
 					t.Fatalf("approved: %v %+v", err, done)

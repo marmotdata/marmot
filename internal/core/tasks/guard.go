@@ -14,7 +14,7 @@ import (
 // Guard is what tasks add to the actions service's own checks on what a task run asks for. It has to be set for actions.OriginTaskRun, or everything task runs ask for is refused.
 func (s *Service) Guard() actions.Guard { return taskGuard{s} }
 
-// taskGuard holds a change to the task as it is now: a task that was deleted, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. It never says who may approve.
+// taskGuard holds a change to the task as it is now: a task that was deleted, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. Who a change that names people waits on is its Approvers.
 type taskGuard struct{ svc *Service }
 
 func guardRefusal(format string, args ...any) error {
@@ -67,9 +67,27 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 	return nil
 }
 
-// Approvers implements actions.Guard. Whoever a change was saved with counts.
-func (taskGuard) Approvers(_ context.Context, _ actions.Queryer, p *actions.Proposal) ([]actions.ApproverRef, error) {
-	return p.Approvers, nil
+// Approvers implements actions.Guard: those the agent names count while its owner, or they themselves, may approve for the pipeline. With nobody left to vouch for them, because the agent is gone, none does.
+func (g taskGuard) Approvers(ctx context.Context, q actions.Queryer, p *actions.Proposal) ([]actions.ApproverRef, error) {
+	if p.TaskID == "" {
+		return nil, nil
+	}
+	t, err := scanTask(q.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, p.TaskID))
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the agent that asked for it: %w", err)
+	}
+	refs := make([]ApproverRef, 0, len(p.Approvers))
+	for _, a := range p.Approvers {
+		refs = append(refs, ApproverRef{Type: a.Type, ID: a.ID})
+	}
+	n, err := g.svc.checkNamed(ctx, q, t.Owner, p.PipelineID, refs)
+	if err != nil {
+		return nil, err
+	}
+	return approverRefs(n.kept), nil
 }
 
 // CheckPlan implements actions.Guard: a plan for a change held to what started its run may act on nothing else. When several objects did, the change is held to the one it was planned for from then on.

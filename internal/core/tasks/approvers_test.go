@@ -65,6 +65,7 @@ func TestEveryWriteNamesWhoApprovesAndEnoughOfThemCan(t *testing.T) {
 	nobody := scaleBinding()
 	nobody.Approvers = []ApproverRef{}
 	db := a.svc.store.db
+	a.ownedBy(t, servedSource, nil)
 	if _, err := db.Exec(ctx, `UPDATE users SET active = false WHERE username = 'admin'`); err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +80,7 @@ func TestEveryWriteNamesWhoApprovesAndEnoughOfThemCan(t *testing.T) {
 	if _, err := a.svc.Create(ctx, a.alice, open); err != nil {
 		t.Errorf("naming nobody leaves it to the pipeline's owner and the administrators: %v", err)
 	}
+	a.ownedBy(t, servedSource, a.aliceU)
 	stranger := scaleBinding()
 	stranger.Approvers = only("6f1c1c1e-0000-4000-8000-0000000000ff")
 	if _, err := a.svc.Create(ctx, a.alice, writeTask(stranger)); err == nil || !strings.Contains(err.Error(), "no person here") {

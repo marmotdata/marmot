@@ -61,6 +61,7 @@ func TestATaskCanNameWhatIsStillSwitchedOff(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()
 	id := a.localPipeline(t, "home", localPlugin)
+	a.ownedBy(t, "home", a.aliceU)
 
 	spec := func(name string) ActionSpec {
 		t.Helper()

@@ -88,6 +88,9 @@ func (c *draftCatalogue) personSaid(value string) bool {
 // review checks a proposal as a save would and against the person's words.
 func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p proposedTask, description string) reviewedDraft {
 	d := c.check(p, description)
+	if err := s.dropStrangers(ctx, actor, d); err != nil {
+		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")
+	}
 	issues := slices.Clone(d.issues)
 	issues = append(issues, s.saveIssues(ctx, actor, d)...)
 	issues = append(issues, c.consistency(p, d, issues)...)

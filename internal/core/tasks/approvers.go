@@ -17,7 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// Who approves. A binding may name the people and teams who may approve its changes; with none named it is the pipeline's owner and the administrators. The actions service decides who that is each time it matters. Owning the task gives nobody a say.
+// Who approves. A binding may name the people and teams who may approve its changes; with none named it is the pipeline's owner and the administrators. The actions service decides who that is each time it matters. Owning the task gives nobody a say, and approverpool.go says whom its owner may name.
 
 // maxApprovers bounds the people and teams one binding may name.
 const maxApprovers = 20
@@ -131,8 +131,9 @@ func (s *store) fillApproverNames(ctx context.Context, lists ...[]ApproverRef) e
 	return nil
 }
 
-// checkApprovers checks that everyone a write binding names to approve exists, fills in their names and asks the actions service whether enough people could approve what the task would ask for. It runs once who the task runs as is known. When that cannot be told, because no runner has reported the tool yet, the task is saved: it is worked out again for every change.
-func (s *Service) checkApprovers(ctx context.Context, bs []ActionBinding, runAs RunAs) error {
+// checkApprovers checks that everyone a write binding names to approve exists and may be named by whoever saves the task, fills in their names and asks the actions service whether enough people could approve what the task would ask for. It runs once who the task runs as is known. When that cannot be told, because no runner has reported the tool yet, the task is saved: it is worked out again for every change.
+func (s *Service) checkApprovers(ctx context.Context, t *Task) error {
+	bs, runAs := t.Actions, t.RunAs
 	var by auth.Principal
 	for i := range bs {
 		b := &bs[i]
@@ -155,6 +156,20 @@ func (s *Service) checkApprovers(ctx context.Context, bs []ActionBinding, runAs 
 				return invalid(fmt.Sprintf("%s.approvers[%d]", field, j), fmt.Sprintf("no %s here has id %s", what, a.ID))
 			}
 			b.Approvers[j] = n
+		}
+		if len(b.Approvers) > 0 {
+			id, err := s.store.pipelineID(ctx, b.Source)
+			if err != nil {
+				return err
+			}
+			n, err := s.checkNamed(ctx, s.store.db, t.Owner, id, b.Approvers)
+			if err != nil {
+				return err
+			}
+			if len(n.strangers) > 0 {
+				ref := n.strangers[0]
+				return invalid(fmt.Sprintf("%s.approvers[%d]", field, slices.Index(b.Approvers, ref)), n.strangerMessage(ref, b.Source))
+			}
 		}
 		if s.actions == nil {
 			continue
@@ -182,11 +197,16 @@ func (s *Service) checkApprovers(ctx context.Context, bs []ActionBinding, runAs 
 
 // rule is what the binding asks of an approval, with why a change that could have run without one waits.
 func (b *ActionBinding) rule(because string) actions.Rule {
-	r := actions.Rule{Approvals: b.Approvals, Because: because}
-	for _, a := range b.Approvers {
-		r.Approvers = append(r.Approvers, actions.ApproverRef{Type: a.Type, ID: a.ID})
+	return actions.Rule{Approvals: b.Approvals, Because: because, Approvers: approverRefs(b.Approvers)}
+}
+
+// approverRefs is refs as the actions service names people and teams.
+func approverRefs(refs []ApproverRef) []actions.ApproverRef {
+	var out []actions.ApproverRef
+	for _, a := range refs {
+		out = append(out, actions.ApproverRef{Type: a.Type, ID: a.ID})
 	}
-	return r
+	return out
 }
 
 func bindingTitle(b *ActionBinding) string { return cmp.Or(b.Title, b.Action) }

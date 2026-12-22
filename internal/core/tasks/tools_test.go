@@ -308,8 +308,22 @@ func newActionHarness(t *testing.T) *actionHarness {
 	// Approvers are named, so the people are in the database too.
 	h.addUser(t, a.bob)
 	h.addUser(t, a.carol)
+	// Alice owns the pipeline, so she may say who else approves for it.
+	a.ownedBy(t, servedSource, a.aliceU)
 	a.rebuild(a.hub, fakeBox{})
 	return a
+}
+
+// ownedBy makes u, or nobody, the owner of a pipeline.
+func (a *actionHarness) ownedBy(t *testing.T, pipeline string, u *user.User) {
+	t.Helper()
+	var id *string
+	if u != nil {
+		id = &u.ID
+	}
+	if _, err := a.svc.store.db.Exec(t.Context(), `UPDATE ingestion_schedules SET owner_user_id = $2, owner_team_id = NULL WHERE name = $1`, pipeline, id); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // runner is what a hub does for the tasks and for the actions service.
