@@ -68,7 +68,7 @@ func (h *Hub) ExecuteTool(ctx context.Context, call ToolCall) (*pluginsdk.ToolRe
 	return &result, receipt, err
 }
 
-// runTool routes a tool like a query and verifies the receipt that comes back. It returns the output only when the plugin succeeded, and the receipt whenever one arrived, including for a plugin's failure, which comes back as its gRPC code.
+// runTool routes a tool like a query and verifies the receipt that comes back. A failure before it is sent is one IsNotSent knows or a refusal. It returns the output only when the plugin succeeded, and the receipt whenever one arrived, including for a plugin's failure, which comes back as its gRPC code.
 func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]byte, *ToolReceipt, error) {
 	read := false
 	if op == pb.Operation_OPERATION_TOOL_EXECUTE && call.Request.Precondition == "" {
@@ -81,11 +81,11 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 	}
 	owner, err := h.owners(ctx, call.Source)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, notSent(err)
 	}
 	if h.cfg.MayRunTool != nil {
 		if err := h.cfg.MayRunTool(ctx, call.Source, call.Request.Tool); err != nil {
-			return nil, nil, err
+			return nil, nil, notSent(err)
 		}
 	}
 	resp, s, err := h.tool(ctx, fq, owner, true)
@@ -178,7 +178,7 @@ func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 	if s := h.localSession(fq.Source, owner); s != nil {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, notSent(err)
 		}
 		var resp *pb.ToolResponse
 		if fq.Operation == pb.Operation_OPERATION_TOOL_EXECUTE {
@@ -192,8 +192,11 @@ func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 		return nil, nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
 	}
 	peer, signed, err := h.forwardTo(ctx, fq, owner)
+	if err == nil {
+		err = reachPeer(ctx, peer)
+	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, notSent(err)
 	}
 	client := pb.NewReplicaClient(peer)
 	var resp *pb.ToolResponse
@@ -217,7 +220,7 @@ func (r *replicaService) ExecuteTool(ctx context.Context, signed *pb.SignedForwa
 func (r *replicaService) relayTool(ctx context.Context, signed *pb.SignedForward, op pb.Operation) (*pb.ToolResponse, error) {
 	fq, owner, err := r.accept(ctx, signed, op)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	resp, _, err := r.hub.tool(ctx, fq, owner, false)
 	return resp, err

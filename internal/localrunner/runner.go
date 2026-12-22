@@ -22,6 +22,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
@@ -448,8 +450,11 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 // MayRunTool refuses a tool that is not switched on now, whatever the running child was told when it started. A pipeline served from outside Marmot is that runner's to decide.
 func (r *Runner) MayRunTool(ctx context.Context, source, tool string) error {
 	schedule, err := r.opts.Schedules.GetScheduleByName(ctx, source)
+	if errors.Is(err, runs.ErrScheduleNotFound) {
+		return status.Errorf(codes.PermissionDenied, "refused: pipeline %q was not found", source)
+	}
 	if err != nil {
-		return fmt.Errorf("pipeline %q was not found", source)
+		return err
 	}
 	if schedule.Served() {
 		return nil
@@ -459,7 +464,7 @@ func (r *Runner) MayRunTool(ctx context.Context, source, tool string) error {
 		return err
 	}
 	if !slices.Contains(settings.Tools, tool) {
-		return fmt.Errorf("tool %q is switched off for pipeline %q", tool, source)
+		return status.Errorf(codes.PermissionDenied, "refused: tool %q is switched off for pipeline %q", tool, source)
 	}
 	return nil
 }

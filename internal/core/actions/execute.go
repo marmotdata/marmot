@@ -97,6 +97,9 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 		call.Approval = approval
 	}
 	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, call)
+	if pluginserve.IsNotSent(err) {
+		log.Error().Err(err).Str("proposal_id", p.ID).Msg("Sending a change to its runner failed")
+	}
 	return ended(resultOf(result, sa.spec.Inverse), receipt, err)
 }
 
@@ -165,6 +168,8 @@ func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 		return set(StatusFailed, CodeOutcomeUnknown, "The plugin answered, but its answer could not be read. Check the target.")
 	case receipt != nil:
 		return set(StatusFailed, CodeFailed, msg)
+	case receipt == nil && pluginserve.IsNotSent(err):
+		return set(StatusFailed, CodeUnavailable, "Nothing was run: Marmot could not send it to the runner. Its log says why.")
 	case notConnected(err):
 		return set(StatusFailed, CodeUnavailable, "The runner for this pipeline is not connected, so nothing was run.")
 	case code == codes.PermissionDenied, code == codes.InvalidArgument, code == codes.NotFound:

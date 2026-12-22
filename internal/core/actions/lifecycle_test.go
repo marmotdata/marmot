@@ -463,6 +463,8 @@ func TestHowAnAnswerIsRead(t *testing.T) {
 		"refused before the plugin":       {nil, status.Error(codes.PermissionDenied, "refused by the policy"), StatusRefused, CodeRefused},
 		"no runner":                       {nil, status.Error(codes.Unavailable, pluginserve.ErrNotConnected.Error()), StatusFailed, CodeUnavailable},
 		"no runner on any server":         {nil, pluginserve.ErrNotConnected, StatusFailed, CodeUnavailable},
+		"never left Marmot":               {nil, status.Error(codes.Unavailable, "not sent to the runner: the database is away"), StatusFailed, CodeUnavailable},
+		"the plugin says it was not sent": {verified("x"), status.Error(codes.Unavailable, "not sent to the runner: x"), StatusFailed, CodeOutcomeUnknown},
 		"connection lost on the way":      {nil, status.Error(codes.Unavailable, "transport is closing"), StatusFailed, CodeOutcomeUnknown},
 		"no answer in time":               {nil, status.Error(codes.DeadlineExceeded, "x"), StatusFailed, CodeOutcomeUnknown},
 		"receipt could not be signed":     {nil, status.Error(codes.Internal, "x"), StatusFailed, CodeOutcomeUnknown},
