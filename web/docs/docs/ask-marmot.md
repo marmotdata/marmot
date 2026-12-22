@@ -80,6 +80,8 @@ Ask Marmot can propose these changes:
 - Create a team without members, or edit a team's name and description.
 - Change your own preferences, such as the theme and language.
 
+It can also draft an [agent](create-an-agent.md) that works on its own, for you to save, and answer questions about your agents and what they found.
+
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
 It can also ask for changes to the systems you catalog, when an administrator has switched on [plugin tools](plugin-tools.md) for the pipeline. Those cards work differently: they keep waiting under **Changes**, someone else may have to approve them and an undo needs approval too. [Approving changes](approve-changes.md) explains the rules. The rest of this section is about changes to the catalog.
@@ -161,7 +163,7 @@ The model decides how good the answers are. Small models that run on one machine
 - One answer makes at most 20 lookups and changes, and takes at most 5 minutes. For a large request, ask about one asset or pipeline at a time.
 - A message holds up to 8,000 characters.
 - You can send 10 messages in a burst, then about 6 a minute.
-- It works only while you're there. It can't run on a schedule.
+- It works only while you're there. For something that runs on a schedule or when something happens, ask it to draft an [agent](create-an-agent.md).
 - It reads Marmot, the sources Marmot can query, the systems with plugin tools switched on and the Marmot docs. It can't search the web.
 
 ## Next steps

@@ -79,6 +79,9 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
 | `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
 | `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
+| `tasks:view` | See the [agents](../agent-access.md) Marmot runs, their instructions and their runs, without what they found. |
+| `tasks:manage` | Create agents, and change, run and delete your own. |
+| `tasks:read` | Read what every agent found. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.

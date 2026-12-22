@@ -112,6 +112,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/github-app', 'GitHub App'),
             doc('Configure/models', 'Language models'),
             doc('Configure/ask-marmot', 'Set up Ask Marmot'),
+            doc('Configure/agents', 'Run agents'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],
@@ -171,6 +172,15 @@ const sidebars: SidebarsConfig = {
         doc('ask-marmot', 'Ask Marmot'),
         doc('plugin-tools', 'Change your systems'),
         doc('approve-changes', 'Approving changes'),
+        {
+          type: 'category',
+          label: 'Agents',
+          link: {type: 'doc', id: 'create-an-agent'},
+          items: [
+            doc('agent-triggers', 'What starts an agent'),
+            doc('agent-access', 'What an agent may do'),
+          ],
+        },
         doc('assets', 'Assets'),
         doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),

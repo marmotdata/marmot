@@ -38,6 +38,7 @@ The server gives an assistant these tools:
 | `get_stale_assets` | Assets whose pipeline has stopped refreshing them, with when each was last refreshed |
 | `get_recent_items` | What the person opened most recently in Marmot |
 | `get_catalog_metrics` | How many assets there are by type and provider, how many have an owner and which are viewed most. Listed for identities with `metrics:view` |
+| `get_task_overview`, `list_tasks`, `list_task_runs`, `list_task_proposals` | What the [agents Marmot runs](../create-an-agent.md) are doing: which there are, how their runs went, and the changes they asked for with a link to approve each. Listed for identities with `tasks:view`, and what a run found is shown only to [those who may read it](../agent-access.md#who-can-see-it-and-change-it) |
 | `discover_link` | A link to Discover with filters or a query, and how many things it lists |
 
 Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.

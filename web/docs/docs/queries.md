@@ -31,7 +31,7 @@ Filter assets using field prefixes:
 | `@type` | Asset type | `@type: "table"` |
 | `@provider` | Provider or platform | `@provider: "kafka"` |
 | `@name` | Asset name | `@name: "users"` |
-| `@kind` | Resource kind in Marmot | `@kind: "asset"` |
+| `@kind` | Kind of thing in Marmot, such as `asset` or `agent` | `@kind: "asset"` |
 | `@tag` | A tag on the asset | `@tag: "pii"` |
 | `@term` | A glossary term linked to the asset | `@term: "GMV"` |
 | `@metadata.*` | Custom metadata fields | `@metadata.team: "platform"` |
