@@ -343,6 +343,47 @@ func TestAKilledRunnerLeavesNoPluginAndComesBack(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestPluginSocketsGoWithTheRunner(t *testing.T) {
+	temp, err := os.MkdirTemp("", "t")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(temp) })
+	t.Setenv("TMPDIR", temp)
+	t.Setenv(withoutParentDeath, "1")
+	// sockets are what is in the runner's folder, and folders every runner's.
+	sockets := func() (sockets, folders []string) {
+		folders, err := filepath.Glob(filepath.Join(temp, "marmot-s*"))
+		require.NoError(t, err)
+		for _, f := range folders {
+			in, err := filepath.Glob(filepath.Join(f, "plugin*"))
+			require.NoError(t, err)
+			sockets = append(sockets, in...)
+		}
+		return sockets, folders
+	}
+	r := newRig(t)
+	s := r.pipeline("p")
+	runner := r.server("one", time.Millisecond)
+	r.turnOn(runner, s)
+	pid := r.healthy(runner)
+	_, err = r.plan(runner, s.Name)
+	require.NoError(t, err)
+	open, was := sockets()
+	require.NotEmpty(t, open)
+	require.Len(t, was, 1)
+
+	require.NoError(t, syscall.Kill(pid, syscall.SIGKILL))
+	require.Eventually(t, func() bool { return runner.childPID() != pid && runner.State().Healthy }, 20*time.Second, 20*time.Millisecond)
+	_, now := sockets()
+	require.Len(t, now, 1)
+	assert.NotEqual(t, was, now)
+	runner.Stop()
+	_, now = sockets()
+	assert.Empty(t, now)
+	loose, err := filepath.Glob(filepath.Join(temp, "plugin*"))
+	require.NoError(t, err)
+	assert.Empty(t, loose)
+}
+
 // frameFor prepares a real frame without a supervisor running it, for tests that kill whoever holds the runner.
 func (r *rig) frameFor(runner *Runner) *frame {
 	r.t.Helper()

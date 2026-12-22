@@ -117,6 +117,7 @@ import (
 type Server struct {
 	config         *config.Config
 	localRunner    *localrunner.Runner
+	pluginSockets  *plugin.SocketDir
 	metricsService *metrics.Service
 	wsHub          *websocket.Hub
 	scheduler      *runService.Scheduler
@@ -382,6 +383,12 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.
 		pluginVersions.OnCommunityBlocks(communityPlugins.ApplyBlocks)
 	}
+	// The core plugins this server starts and has to kill leave nothing behind either.
+	pluginSockets, err := plugin.NewSocketDir()
+	if err != nil {
+		log.Warn().Err(err).Msg("Plugins make their sockets in the temp folder itself")
+	}
+	plugin.UseSocketDir(pluginSockets)
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
 		defer pluginLoadState.MarkReady()
@@ -702,6 +709,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	server := &Server{
 		config:                     config,
 		localRunner:                localRunner.runner,
+		pluginSockets:              pluginSockets,
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -883,6 +891,7 @@ func (s *Server) Stop() {
 	if s.serveHub != nil {
 		s.serveHub.Stop()
 	}
+	s.pluginSockets.Remove()
 }
 
 // newPluginVersions sets up moving core plugins to other versions without a Marmot upgrade.

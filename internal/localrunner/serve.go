@@ -58,6 +58,7 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 		var b [1]byte
 		_, _ = in.Read(b[:])
 		log.Warn().Msg("Marmot has gone away; stopping")
+		plugin.RemoveInheritedSockets()
 		killOwnGroup()
 		os.Exit(1)
 	}()

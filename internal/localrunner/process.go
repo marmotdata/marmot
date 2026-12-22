@@ -56,6 +56,8 @@ type process struct {
 	// pipe is the write end of the child's standard input. It is held open, unused, for as long as this process lives: the child exits when it closes, which is how it ends with the server on every system.
 	pipe *os.File
 	done chan struct{}
+	// sockets is where its plugins make theirs, removed once they are gone.
+	sockets *plugin.SocketDir
 
 	mu     sync.Mutex
 	reaped bool
@@ -96,14 +98,23 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 			cmd.Env = os.Environ()
 		}
 		cmd.Env = plugin.EnvForPlugins(cmd.Env)
+		sockets, err := plugin.NewSocketDir()
+		if err != nil {
+			closeAll()
+			return nil, shownError{err}
+		}
+		if sockets != nil {
+			cmd.Env = append(cmd.Env, plugin.SocketDirEnv+"="+sockets.Path)
+		}
 		ownGroup(cmd)
 		if err := cmd.Start(); err != nil {
 			closeAll()
+			sockets.Remove()
 			return nil, fmt.Errorf("starting the local runner: %w", err)
 		}
 		_, _, _ = inR.Close(), outW.Close(), errW.Close()
 
-		p := &process{cmd: cmd, pipe: inW, done: make(chan struct{})}
+		p := &process{cmd: cmd, pipe: inW, sockets: sockets, done: make(chan struct{})}
 		var readers sync.WaitGroup
 		readers.Add(2)
 		go func() { defer readers.Done(); readReports(outR, onReport) }()
@@ -127,6 +138,7 @@ func (p *process) wait(readers *sync.WaitGroup, outputs ...*os.File) {
 	killGroup(p.cmd.Process.Pid)
 	p.reaped = true
 	p.mu.Unlock()
+	p.sockets.Remove()
 	_ = p.pipe.Close()
 
 	read := make(chan struct{})

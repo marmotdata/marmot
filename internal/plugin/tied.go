@@ -3,7 +3,6 @@ package plugin
 import (
 	"crypto/subtle"
 	"fmt"
-	"os"
 	"os/exec"
 	"sync/atomic"
 
@@ -26,7 +25,7 @@ func (b Binary) tiedCommand() (*exec.Cmd, error) {
 		return nil, fmt.Errorf("plugin binary %s changed since it was loaded", b.Path)
 	}
 	cmd := exec.Command(b.Path) //nolint:gosec // G204: a binary Marmot registered, checked against its checksum above
-	cmd.Env = EnvForPlugins(os.Environ())
+	cmd.Env = environment()
 	tieToParent(cmd)
 	return cmd, nil
 }
