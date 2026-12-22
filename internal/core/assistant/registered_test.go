@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -117,5 +118,20 @@ func TestAnAddedChangeHasItsOwnCardAndUndo(t *testing.T) {
 	// A card that could not be built falls back to the summary, and an undo beside it is not offered
 	if d, undo := describeChange(t.Context(), &transport{token: "t", api: readsAPI{}}, change, params); d.Title != "Start a job" || undo != nil {
 		t.Errorf("unreadable: %+v, undo %+v", d, undo)
+	}
+}
+
+func TestAddedGuidanceIsInTheInstructionsBeforeTheLastReminder(t *testing.T) {
+	before := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
+	guidance = []string{"## Jobs\nA job runs once a night.", "## Orders\nAn order is read only."}
+	t.Cleanup(func() { guidance = nil })
+	got := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
+	added := "\n## Jobs\nA job runs once a night.\n\n## Orders\nAn order is read only.\n"
+	at := strings.Index(got, added)
+	if at < 0 || !strings.HasPrefix(got[at+len(added):], "\n## Before you finish") {
+		t.Fatalf("the sections are missing or not before the last reminder: %d", at)
+	}
+	if strings.Replace(got, added, "", 1) != before {
+		t.Error("the rest of the instructions changed")
 	}
 }

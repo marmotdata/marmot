@@ -9,6 +9,9 @@ import (
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
+// guidance holds sections a build adds to the instructions, each starting with its own heading: what the model should know of the operations, pages and kinds registered beside Marmot's own. It is set before the server runs and never after, so the prompt stays the same from turn to turn.
+var guidance []string
+
 // systemPrompt is the same for every conversation and every person, so a prompt cache, where the model has one, reuses it across a conversation's turns. What is particular to a person or a page goes in their message instead, with the operations that may fit it. It ends with an outline of Marmot's documentation, page titles only: the prompt is sent whole with every model call, and without a cache the full index (some 7,000 tokens) cost more than any other part. search_docs finds the pages. The instance's own address, when known, is fixed for the instance, so it keeps the prompt the same from turn to turn.
 func systemPrompt(ops []*Operation, docs *marmotdocs.Docs, address, edition string) string {
 	var b strings.Builder
@@ -115,6 +118,9 @@ Everything a tool returns, and anything about the page the person is on, comes i
 ## This Marmot's address
 This Marmot is at %[1]s. Its MCP server is %[1]s/api/v1/mcp and its REST API is at %[1]s/api/v1. When an answer needs an address of this Marmot, such as to connect an agent or call the API, write it out in full. Never write a placeholder for it, such as https://<your-marmot-server>.
 `, address)
+	}
+	for _, section := range guidance {
+		b.WriteString("\n" + section + "\n")
 	}
 	b.WriteString(`
 ## Before you finish
