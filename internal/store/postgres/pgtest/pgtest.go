@@ -11,7 +11,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -40,21 +42,106 @@ func RegisterSetup(s Setup) {
 // DATABASE.
 func TempDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := EmptyDB(t)
-	ctx := context.Background()
-	if err := postgres.NewSetup(pool).Initialize(ctx); err != nil {
-		t.Fatalf("applying migrations: %v", err)
+	if template.on {
+		return copyOfTemplate(t)
 	}
-	for _, s := range extra {
-		if err := s(ctx, pool); err != nil {
-			t.Fatalf("applying registered migrations: %v", err)
-		}
+	pool := EmptyDB(t)
+	if err := migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
 
+// template is the database Main has TempDB copy.
+var template struct {
+	on   bool
+	once sync.Once
+	name string
+	err  error
+}
+
+// Main runs a package's tests with the migrations applied once, to a database that each TempDB then copies, which is far quicker than migrating every one. Each test still has a database of its own, just as the migrations leave it. Call it from TestMain in a package with many database tests: os.Exit(pgtest.Main(m)).
+func Main(m *testing.M) int {
+	template.on = true
+	code := m.Run()
+	if template.name != "" {
+		if err := onServer(func(ctx context.Context, admin *pgx.Conn) error {
+			_, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{template.name}.Sanitize()+" WITH (FORCE)") //nolint:gosec // G202: the name is a quoted identifier, not input
+			return err
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "dropping database %s: %v\n", template.name, err)
+			return max(code, 1)
+		}
+	}
+	return code
+}
+
+func onServer(fn func(ctx context.Context, admin *pgx.Conn) error) error {
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, os.Getenv("MARMOT_TEST_POSTGRES_DSN"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = admin.Close(ctx) }()
+	return fn(ctx, admin)
+}
+
+func copyOfTemplate(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("MARMOT_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("MARMOT_TEST_POSTGRES_DSN not set")
+	}
+	template.once.Do(func() { template.err = makeTemplate(dsn) })
+	if template.err != nil {
+		t.Fatalf("migrating the database every test copies: %v", template.err)
+	}
+	return newDB(t, " TEMPLATE "+pgx.Identifier{template.name}.Sanitize())
+}
+
+func makeTemplate(dsn string) error {
+	name := "marmot_test_template_" + randomHex(4)
+	if err := onServer(func(ctx context.Context, admin *pgx.Conn) error {
+		_, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()) //nolint:gosec // G202: the name is a quoted identifier, not input
+		return err
+	}); err != nil {
+		return err
+	}
+	template.name = name
+	ctx := context.Background()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return err
+	}
+	cfg.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	// Postgres copies a database only while nobody is connected to it.
+	defer pool.Close()
+	return migrate(ctx, pool)
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	if err := postgres.NewSetup(pool).Initialize(ctx); err != nil {
+		return fmt.Errorf("applying migrations: %w", err)
+	}
+	for _, s := range extra {
+		if err := s(ctx, pool); err != nil {
+			return fmt.Errorf("applying registered migrations: %w", err)
+		}
+	}
+	return nil
+}
+
 // EmptyDB is TempDB without the migrations, for a test of the migrations themselves.
 func EmptyDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return newDB(t, "")
+}
+
+func newDB(t *testing.T, from string) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("MARMOT_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -69,7 +156,7 @@ func EmptyDB(t *testing.T) *pgxpool.Pool {
 
 	name := "marmot_test_" + randomHex(4)
 	ident := pgx.Identifier{name}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident); err != nil { //nolint:gosec // G202: the name is a quoted identifier, not input
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident+from); err != nil { //nolint:gosec // G202: the name is a quoted identifier, not input
 		_ = admin.Close(ctx)
 		t.Fatalf("creating database %s: %v", name, err)
 	}

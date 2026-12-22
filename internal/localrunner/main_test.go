@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 // pluginDir is where the tests built their plugin, if they did.
@@ -37,7 +38,7 @@ func TestMain(m *testing.M) {
 	case len(os.Args) == 2 && os.Args[1] == holdRunner:
 		holdARunner()
 	}
-	code := m.Run()
+	code := pgtest.Main(m)
 	if pluginDir != "" {
 		_ = os.RemoveAll(pluginDir)
 	}
