@@ -69,3 +69,11 @@ func TestWrapDataRedactsCredentials(t *testing.T) {
 	assert.NotContains(t, out, "AKIAIOSFODNN7EXAMPL3")
 	assert.Contains(t, out, "[redacted credential]")
 }
+
+func TestRedactSecretsRemovesTheWholeCredential(t *testing.T) {
+	key := "-----BEGIN RSA PRIVATE KEY-----\n" + strings.Repeat("MIIEpAIBAAKCAQEA\n", 3) + "-----END RSA PRIVATE KEY-----"
+	assert.Equal(t, "key: [redacted credential]\nowner: sales", RedactSecrets("key: "+key+"\nowner: sales"))
+	assert.NotContains(t, RedactSecrets(strings.ReplaceAll(key, "\n", `\n`)), "MIIEp", "with its line breaks escaped")
+	assert.Equal(t, "[redacted credential]", RedactSecrets(key[:60]), "cut before its end")
+	assert.Equal(t, "postgres://admin77:[redacted]@db/x", RedactSecrets("postgres://admin77:admin77@db/x"), "a password that is also the user name")
+}

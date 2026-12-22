@@ -31,7 +31,8 @@ type secretPattern struct {
 
 // secretPatterns recognise credentials by their published formats, plus a password inside a URL and a value assigned to a credential's name. They are tuned to miss rather than refuse ordinary text: a value that is a placeholder, such as <password> or ${TOKEN}, is never matched.
 var secretPatterns = []secretPattern{
-	{kind: "a private key", re: regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)},
+	// The whole key, or what follows the header when the text was cut before the key's end
+	{kind: "a private key", re: regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s|\\[nr]|[A-Za-z0-9+/=]{16,})*(?:[A-Za-z0-9+/=]+$)?)`)},
 	{kind: "an AWS access key", re: regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
 	{kind: "a GitHub token", re: regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b`)},
 	{kind: "a GitLab token", re: regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`)},
@@ -88,14 +89,16 @@ func RedactSecrets(text string) string {
 			continue
 		}
 		text = p.re.ReplaceAllStringFunc(text, func(s string) string {
-			m := p.re.FindStringSubmatch(s)
-			if !credentialValue(p, m) {
+			m := p.re.FindStringSubmatchIndex(s)
+			groups := p.re.FindStringSubmatch(s)
+			if !credentialValue(p, groups) {
 				return s
 			}
 			if p.value == 0 {
 				return "[redacted credential]"
 			}
-			return strings.Replace(s, m[p.value], "[redacted]", 1)
+			// By position: the same characters may stand earlier in the match, as in a URL whose user name is also its password
+			return s[:m[2*p.value]] + "[redacted]" + s[m[2*p.value+1]:]
 		})
 	}
 	return text
