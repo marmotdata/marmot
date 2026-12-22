@@ -64,6 +64,13 @@ func startProcess(ctx context.Context, opts ServeOptions) (*processState, error)
 		if err != nil {
 			return nil, fmt.Errorf("reading spent approvals back from the audit log: %w", err)
 		}
+		for _, path := range opts.SpentIn {
+			earlier, err := auditEntriesSince(path, now.Add(-maxApprovalAge-2*envelopeSkew))
+			if err != nil {
+				return nil, fmt.Errorf("reading spent approvals back from %s: %w", path, err)
+			}
+			entries = append(entries, earlier...)
+		}
 		if n := state.spent.load(entries, now); n > 0 {
 			log.Info().Int("approvals", n).Msg("Approvals spent before the restart stay spent")
 		}
@@ -91,6 +98,10 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 				defer wg.Done()
 				select {
 				case err := <-early:
+					if opts.OnTriggerRefused != nil {
+						opts.OnTriggerRefused(src.Name, name, err)
+						return
+					}
 					mu.Lock()
 					failed = append(failed, fmt.Errorf("trigger %q on %q: %w", name, src.Name, err))
 					mu.Unlock()
@@ -209,6 +220,8 @@ type triggerDispatcher struct {
 	drops    map[string]*dropCount
 	// stream is the newest WatchTriggers stream's wake channel; events go only there, so the same event is never sent on two connections.
 	stream chan struct{}
+	// ended is set once the process is stopping, after which a stream ends as soon as it opens.
+	ended bool
 }
 
 type dropCount struct {
@@ -323,12 +336,28 @@ func (d *triggerDispatcher) attach() chan struct{} {
 	wake := make(chan struct{}, 1)
 	if d.stream != nil {
 		close(d.stream)
+		d.stream = nil
+	}
+	if d.ended {
+		close(wake)
+		return wake
 	}
 	d.stream = wake
 	if len(d.pending) > 0 {
 		wake <- struct{}{}
 	}
 	return wake
+}
+
+// end closes the open stream and every later one, for a process that is stopping.
+func (d *triggerDispatcher) end() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ended = true
+	if d.stream != nil {
+		close(d.stream)
+		d.stream = nil
+	}
 }
 
 func (d *triggerDispatcher) detach(wake chan struct{}) {

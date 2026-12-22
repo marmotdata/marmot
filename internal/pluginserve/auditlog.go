@@ -31,6 +31,8 @@ const (
 	// AuditTrigger records a trigger event signed and sent to Marmot, and AuditTriggerDropped events the process would not send: over the rate limit, refused by the checks, or with nowhere to go. Drops are summed per source and written at most once a minute, so a plugin that floods cannot flood the log.
 	AuditTrigger        = "trigger"
 	AuditTriggerDropped = "trigger_dropped"
+	// AuditChainStart is the first line of each file the local runner writes. It names the file before it and that file's last known hash, which carries the chain from one file to the next.
+	AuditChainStart = "chain_start"
 )
 
 // AuditEntry is one line of a serving process's audit log: a plan or execute it served, with the receipt fields for an execute, a tool planned, about to run or run, or a query or tool it refused.
@@ -69,6 +71,9 @@ type AuditEntry struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Sequence    uint64 `json:"sequence,omitempty"`
 	Count       int64  `json:"count,omitempty"`
+	// PrevFile and PrevHead are set on a chain_start only, both empty on the first file of all.
+	PrevFile string `json:"prev_file,omitempty"`
+	PrevHead string `json:"prev_head,omitempty"`
 	// Prev is the hex SHA-256 of the previous line as written, or empty on the first line, which chains every line to all before it.
 	Prev string `json:"prev"`
 }
@@ -78,6 +83,15 @@ type AuditLog struct {
 	mu   sync.Mutex
 	f    *os.File
 	prev string
+	// onAppend, when set, is told the hash of every line written.
+	onAppend func(head string)
+}
+
+// OnAppend has f called with the hash of each line as it is written, which is the log's new head. It is called with the log locked, so f must not block or write to the log.
+func (l *AuditLog) OnAppend(f func(head string)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.onAppend = f
 }
 
 // OpenAuditLog opens or creates the log at path, readable by its owner only, and continues the chain from its last line.
@@ -122,6 +136,9 @@ func (l *AuditLog) Append(e AuditEntry) error {
 		return fmt.Errorf("writing audit log: %w", err)
 	}
 	l.prev = lineHash(line)
+	if l.onAppend != nil {
+		l.onAppend(l.prev)
+	}
 	return nil
 }
 
@@ -171,6 +188,16 @@ func (l *AuditLog) Since(since time.Time) ([]AuditEntry, error) {
 	return out, nil
 }
 
+// auditEntriesSince is Since for a log this process does not write, which it only reads.
+func auditEntriesSince(path string, since time.Time) ([]AuditEntry, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: an earlier audit log of the same runner
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return (&AuditLog{f: f}).Since(since)
+}
+
 // Close closes the file.
 func (l *AuditLog) Close() error {
 	return l.f.Close()
@@ -218,6 +245,11 @@ var ErrAuditChainBroken = errors.New("audit log chain broken")
 
 // VerifyAuditLog checks that every line of the log at path follows from the one before it, and returns how many lines it checked. The error names the first line that does not, which is the first line after a change or a removal.
 func VerifyAuditLog(path string) (int, error) {
+	return walkAuditLog(path, nil)
+}
+
+// walkAuditLog is VerifyAuditLog with visit, when set, called for each verified line with its number and hash.
+func walkAuditLog(path string, visit func(n int, e AuditEntry, hash string)) (int, error) {
 	f, err := os.Open(path) //nolint:gosec // G304: the path is the operator's own argument
 	if err != nil {
 		return 0, fmt.Errorf("opening audit log: %w", err)
@@ -238,6 +270,9 @@ func VerifyAuditLog(path string) (int, error) {
 			return n - 1, fmt.Errorf("%w at line %d: it does not follow from the line before it, which was changed or removed", ErrAuditChainBroken, n)
 		}
 		prev = lineHash(line)
+		if visit != nil {
+			visit(n, e, prev)
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return n, fmt.Errorf("%w after line %d: %v", ErrAuditChainBroken, n, err)

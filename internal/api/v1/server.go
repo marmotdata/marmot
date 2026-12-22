@@ -82,6 +82,7 @@ import (
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
 	webhookService "github.com/marmotdata/marmot/internal/core/webhook"
+	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/metrics"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
@@ -115,6 +116,7 @@ import (
 
 type Server struct {
 	config         *config.Config
+	localRunner    *localrunner.Runner
 	metricsService *metrics.Service
 	wsHub          *websocket.Hub
 	scheduler      *runService.Scheduler
@@ -666,8 +668,11 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	var serveHub *pluginserve.Hub
 	var serveEnroller *pluginserve.Enroller
 	var serveKeyring *pluginserve.Keyring
+	servePrincipals := pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc}
+	localRunner := newLocalRunner(config, db, scheduleSvc, scheduleEncryptor, servePrincipals)
 	if config.Query.Enabled && config.Query.Serve.Enabled {
-		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc})
+		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, localRunner.owners)
+		localRunner.hub, localRunner.keyring = serveHub, serveKeyring
 	}
 	if config.Query.Enabled {
 		pluginInstances = plugin.NewInstanceManager(time.Duration(config.Query.InstanceIdleTTL) * time.Second)
@@ -696,6 +701,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	server := &Server{
 		config:                     config,
+		localRunner:                localRunner.runner,
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -823,6 +829,9 @@ func (s *Server) Stop() {
 	if s.assistant != nil {
 		s.assistant.Stop()
 	}
+	if s.localRunner != nil {
+		s.localRunner.Stop()
+	}
 	if s.operatorSyncer != nil {
 		s.operatorSyncer.Stop()
 	}
@@ -893,9 +902,9 @@ func newPluginVersions(cfg *config.Config, db *pgxpool.Pool, opts install.Option
 }
 
 // startServeHub starts accepting plugins that serve queries from outside Marmot. Serving was explicitly enabled, so a missing encryption key or an unusable listener stops startup rather than silently leaving served sources unreachable.
-func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
+func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, owners pluginserve.OwnerLookup) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
 	store := pluginserve.NewStore(db)
-	keyCfg := pluginserve.KeyConfig{CAKeyURI: cfg.Query.Serve.CAKeyURI, SigningKeyURI: cfg.Query.Serve.SigningKeyURI, ApprovalKeyURI: cfg.Query.Serve.ApprovalKeyURI}
+	keyCfg := serveKeyConfig(cfg)
 	keyring, err := pluginserve.LoadKeyring(context.Background(), store, encryptor, keyCfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to load plugin serving keys")
@@ -904,31 +913,14 @@ func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.S
 		log.Warn().Msg("query.serve KMS keys are configured but the serving keys in use are stored in the database; rotate the serving keys to move them to the KMS")
 	}
 
-	owners := func(ctx context.Context, source string) (pluginserve.Owner, error) {
-		schedule, err := schedules.GetScheduleByName(ctx, source)
-		if err != nil {
-			return pluginserve.Owner{}, err
-		}
-		if !schedule.Served() {
-			return pluginserve.Owner{}, fmt.Errorf("source %q is not served from outside Marmot", source)
-		}
-		return pluginserve.Owner{Type: *schedule.ServedByType, ID: *schedule.ServedByID}, nil
-	}
-
 	_, port, err := net.SplitHostPort(cfg.Query.Serve.ListenAddress)
 	if err != nil {
 		log.Fatal().Err(err).Str("listen_address", cfg.Query.Serve.ListenAddress).Msg("Invalid query.serve.listen_address")
 	}
 
-	// A replica address without a port, such as a pod IP, uses the listen port; JoinHostPort brackets IPv6 addresses.
-	replicaAddress := cfg.Query.Serve.ReplicaAddress
-	if _, _, err := net.SplitHostPort(replicaAddress); err != nil && replicaAddress != "" {
-		replicaAddress = net.JoinHostPort(replicaAddress, port)
-	}
-
 	hub := pluginserve.NewHub(keyring, store, owners, principals, pluginserve.HubConfig{
 		ListenAddress:  cfg.Query.Serve.ListenAddress,
-		ReplicaAddress: replicaAddress,
+		ReplicaAddress: serveReplicaAddress(cfg, port),
 	})
 	if err := hub.Start(); err != nil {
 		log.Fatal().Err(err).Msg("Failed to start plugin serving")

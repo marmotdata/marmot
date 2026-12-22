@@ -1,0 +1,206 @@
+package localrunner
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+// maxReportLine bounds one line of what the child writes.
+const maxReportLine = 256 << 10
+
+// child is a running local runner.
+type child interface {
+	// Kill ends it and everything it started at once.
+	Kill()
+	// Stop asks it to finish what it is doing, and kills it after grace.
+	Stop(grace time.Duration)
+	// Done is closed once it and everything it started are gone.
+	Done() <-chan struct{}
+}
+
+// starter starts a child on f and passes on what it reports, in order, until Done is closed.
+type starter func(f *frame, onReport func(report)) (child, error)
+
+// Command is how the server starts itself as the local runner.
+func Command() (*exec.Cmd, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("finding Marmot's own binary: %w", err)
+	}
+	if runtime.GOOS == "linux" {
+		// The very binary that is running, even once an upgrade has replaced it on disk.
+		self = "/proc/self/exe"
+	}
+	return exec.Command(self, "ingest", CommandName), nil //nolint:gosec // G204: this very binary, with fixed arguments
+}
+
+// CommandName is the hidden command, under ingest, that the child runs as.
+const CommandName = "local-runner"
+
+type process struct {
+	cmd *exec.Cmd
+	// pipe is the write end of the child's standard input. It is held open, unused, for as long as this process lives: the child exits when it closes, which is how it ends with the server on every system.
+	pipe *os.File
+	done chan struct{}
+
+	mu     sync.Mutex
+	reaped bool
+}
+
+// startProcess starts the child in a process group of its own, so killing the group also ends every plugin it started, and gives it f over its standard input.
+func startProcess(command func() (*exec.Cmd, error)) starter {
+	return func(f *frame, onReport func(report)) (child, error) {
+		cmd, err := command()
+		if err != nil {
+			return nil, err
+		}
+		var files []*os.File
+		closeAll := func() {
+			for _, file := range files {
+				_ = file.Close()
+			}
+		}
+		pipe := func() (r, w *os.File) {
+			if err != nil {
+				return nil, nil
+			}
+			if r, w, err = os.Pipe(); err == nil {
+				files = append(files, r, w)
+			}
+			return r, w
+		}
+		inR, inW := pipe()
+		outR, outW := pipe()
+		errR, errW := pipe()
+		if err != nil {
+			closeAll()
+			return nil, fmt.Errorf("opening pipes to the local runner: %w", err)
+		}
+		// Files rather than writers, so waiting for the child does not wait for whoever else holds its output.
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = plugin.WithoutMarmotEnv(cmd.Env)
+		ownGroup(cmd)
+		if err := cmd.Start(); err != nil {
+			closeAll()
+			return nil, fmt.Errorf("starting the local runner: %w", err)
+		}
+		_, _, _ = inR.Close(), outW.Close(), errW.Close()
+
+		p := &process{cmd: cmd, pipe: inW, done: make(chan struct{})}
+		var readers sync.WaitGroup
+		readers.Add(2)
+		go func() { defer readers.Done(); readReports(outR, onReport) }()
+		go func() { defer readers.Done(); relayLogs(errR) }()
+		go func() {
+			if err := writeFrame(inW, f); err != nil {
+				log.Error().Err(err).Msg("Could not tell the local runner what to serve")
+				p.Kill()
+			}
+		}()
+		go p.wait(&readers, outR, errR)
+		return p, nil
+	}
+}
+
+// wait reaps the child, ends whatever it left behind and closes Done once its output is read.
+func (p *process) wait(readers *sync.WaitGroup, outputs ...*os.File) {
+	_ = p.cmd.Wait()
+	p.mu.Lock()
+	// A child that was killed could not stop its plugins, and they are still in its group.
+	killGroup(p.cmd.Process.Pid)
+	p.reaped = true
+	p.mu.Unlock()
+	_ = p.pipe.Close()
+
+	read := make(chan struct{})
+	go func() { readers.Wait(); close(read) }()
+	select {
+	case <-read:
+	case <-time.After(2 * time.Second):
+	}
+	for _, f := range outputs {
+		_ = f.Close()
+	}
+	<-read
+	close(p.done)
+}
+
+func (p *process) Kill() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// Once it is reaped its pid may belong to something else.
+	if !p.reaped {
+		killGroup(p.cmd.Process.Pid)
+		_ = p.cmd.Process.Kill()
+	}
+}
+
+func (p *process) Stop(grace time.Duration) {
+	if err := askToStop(p.cmd.Process); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		p.Kill()
+	}
+	select {
+	case <-p.done:
+	case <-time.After(grace):
+		p.Kill()
+		<-p.done
+	}
+}
+
+func (p *process) Done() <-chan struct{} { return p.done }
+
+func readReports(r io.Reader, onReport func(report)) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 4096), maxReportLine)
+	for scanner.Scan() {
+		var rep report
+		if err := json.Unmarshal(scanner.Bytes(), &rep); err != nil {
+			log.Warn().Str("component", "local-runner").Msg("The local runner wrote something that is not a report")
+			continue
+		}
+		onReport(rep)
+	}
+	_, _ = io.Copy(io.Discard, r)
+}
+
+// relayLogs writes the child's log lines to the server's own log, keeping their level and fields.
+func relayLogs(r io.Reader) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 4096), maxReportLine)
+	for scanner.Scan() {
+		var fields map[string]any
+		if err := json.Unmarshal(scanner.Bytes(), &fields); err != nil || fields == nil {
+			if text := scanner.Text(); text != "" {
+				log.Info().Str("component", "local-runner").Msg(text)
+			}
+			continue
+		}
+		name, _ := fields[zerolog.LevelFieldName].(string)
+		level, err := zerolog.ParseLevel(name)
+		if err != nil || level == zerolog.NoLevel || level >= zerolog.FatalLevel {
+			level = zerolog.ErrorLevel
+		}
+		message, _ := fields[zerolog.MessageFieldName].(string)
+		for _, own := range []string{zerolog.LevelFieldName, zerolog.MessageFieldName, zerolog.TimestampFieldName, "component"} {
+			delete(fields, own)
+		}
+		log.WithLevel(level).Str("component", "local-runner").Fields(fields).Msg(message)
+	}
+	_, _ = io.Copy(io.Discard, r)
+}

@@ -6,14 +6,20 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
+	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 const (
@@ -30,6 +36,7 @@ var (
 	servePolicyFile     string
 	serveAuditLogFile   string
 	serveAllowTools     bool
+	verifyWithDatabase  bool
 )
 
 // serveFlagsHelp documents the serving flags and the policy file, in the help of the command that takes them.
@@ -126,11 +133,19 @@ func serveOnlyFlagsSet() bool {
 }
 
 var verifyAuditLogCmd = &cobra.Command{
-	Use:   "verify-audit-log <path>",
+	Use:   "verify-audit-log <file or directory>",
 	Short: "Check that a serving process's audit log has not been changed",
-	Long:  `Checks that every line of an audit log written with --audit-log follows from the one before it. A changed or removed line breaks the chain at the line after it, which is reported. Lines removed from the end leave no break; compare the log with the receipts Marmot records for each query to catch those.`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Checks that every line of an audit log written with --audit-log follows from the one before it. A changed or removed line breaks the chain at the line after it, which is reported. Lines removed from the end leave no break; compare the log with the receipts Marmot records for each query to catch those.
+
+Given the local runner's audit directory it checks every file there and that each follows from the one before it. With --with-database it also reports files that are missing or cut short, by the last line of each that Marmot's database recorded.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if info, err := os.Stat(args[0]); err == nil && info.IsDir() {
+			return verifyAuditDir(cmd.Context(), args[0])
+		}
+		if verifyWithDatabase {
+			return errors.New("--with-database checks the local runner's audit directory, not a single file")
+		}
 		n, err := pluginserve.VerifyAuditLog(args[0])
 		if err != nil {
 			return err
@@ -140,13 +155,69 @@ var verifyAuditLogCmd = &cobra.Command{
 	},
 }
 
+// verifyAuditDir checks the local runner's audit files as one chain.
+func verifyAuditDir(ctx context.Context, dir string) error {
+	var known []pluginserve.AuditFile
+	if verifyWithDatabase {
+		cfg, err := config.Load(cfgFile)
+		if err != nil {
+			return fmt.Errorf("loading the server's configuration: %w", err)
+		}
+		conn, err := pgx.Connect(ctx, cfg.BuildDSN())
+		if err != nil {
+			return fmt.Errorf("connecting to Marmot's database: %w", err)
+		}
+		defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+		if known, err = localrunner.AuditFiles(ctx, conn); err != nil {
+			return err
+		}
+	}
+	chain, err := pluginserve.VerifyAuditChain(dir, known)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d lines in %d files checked\n", chain.Lines, chain.Files)
+	if len(chain.Problems) > 0 {
+		return fmt.Errorf("%w:\n  %s", pluginserve.ErrAuditChainBroken, strings.Join(chain.Problems, "\n  "))
+	}
+	return nil
+}
+
 func init() {
 	ingestCmd.Flags().StringArrayVar(&serveCAFingerprints, "ca-fingerprint", nil, "With --serve, a SHA-256 fingerprint (sha256:<hex>) of a CA Marmot's first enrolment must include; repeatable")
 	ingestCmd.Flags().StringVar(&servePolicyFile, "policy", "", "With --serve, a YAML policy limiting what this process serves")
 	ingestCmd.Flags().StringVar(&serveAuditLogFile, "audit-log", "", "With --serve, append a hash-chained JSON line per query to this file")
 	ingestCmd.Flags().BoolVar(&serveAllowTools, "allow-tools", false, "With --serve, also serve the plugin tools the policy names; needs --audit-log")
 	ingestCmd.Long = serveFlagsHelp
-	ingestCmd.AddCommand(verifyAuditLogCmd)
+	verifyAuditLogCmd.Flags().BoolVar(&verifyWithDatabase, "with-database", false, "With a directory, also compare it with what Marmot's database recorded, using the server's configuration")
+	ingestCmd.AddCommand(verifyAuditLogCmd, localRunnerCmd)
+}
+
+// localRunnerCmd is the process the server starts to run plugin tools. Execute hands over before any command runs, so it reads none of the CLI's configuration; the command is registered so the name is taken and says what it is when someone runs it by hand.
+var localRunnerCmd = &cobra.Command{
+	Use:    localrunner.CommandName,
+	Short:  "Run plugin tools for the Marmot that started it (used by Marmot itself)",
+	Hidden: true,
+	RunE: func(*cobra.Command, []string) error {
+		return errors.New("this command is how Marmot starts its local runner and is not meant to be run directly")
+	},
+}
+
+// isLocalRunner reports whether this process was started as the server's local runner.
+func isLocalRunner(args []string) bool {
+	return len(args) == 3 && args[1] == "ingest" && args[2] == localrunner.CommandName
+}
+
+// runLocalRunner serves the pipelines the server names until it stops or goes away. It ingests nothing and downloads nothing.
+func runLocalRunner() error {
+	if term.IsTerminal(int(os.Stdin.Fd())) { //nolint:gosec // G115: a file descriptor
+		return localRunnerCmd.RunE(localRunnerCmd, nil)
+	}
+	plugin.SetHostVersion(Version)
+	return localrunner.Serve(func() (localrunner.ToolHost, pluginserve.Querier, func()) {
+		instances := plugin.NewInstanceManager(serveInstanceIdleTTL)
+		return plugin.NewToolHost(instances), instances, instances.Stop
+	})
 }
 
 // takeQueryableRuns removes the queryable flag from every run and returns the plugin IDs and configs of the runs that set it.

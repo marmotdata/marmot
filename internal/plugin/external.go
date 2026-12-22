@@ -116,8 +116,26 @@ func openExternalPlugin(path string) (*pluginsdk.Meta, Source, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return openPinnedPlugin(Binary{Path: path, SHA256: sum})
+}
 
-	binary := Binary{Path: path, SHA256: sum}
+// LoadPinnedBinary registers the plugin binary under id only if it still has the checksum it was chosen with and reports that id. The local runner uses it to run exactly the plugins the server registered.
+func LoadPinnedBinary(id string, binary Binary) error {
+	if err := checkBinaryTrust(binary.Path); err != nil {
+		return err
+	}
+	meta, source, err := openPinnedPlugin(binary)
+	if err != nil {
+		return err
+	}
+	if meta.ID != id {
+		return fmt.Errorf("plugin binary %s reports id %q, want %q", binary.Path, meta.ID, id)
+	}
+	GetRegistry().Replace(*meta, source)
+	return nil
+}
+
+func openPinnedPlugin(binary Binary) (*pluginsdk.Meta, Source, error) {
 	process, err := binary.open()
 	if err != nil {
 		return nil, nil, err
@@ -149,6 +167,13 @@ type Binary struct {
 }
 
 func (b Binary) open() (*pluginsdk.PluginProcess, error) {
+	if tiePluginsToProcess.Load() {
+		cmd, err := b.tiedCommand()
+		if err != nil {
+			return nil, err
+		}
+		return pluginsdk.OpenWithOptions(b.Path, nil, pluginLogger(), pluginsdk.OpenOptions{Cmd: cmd})
+	}
 	return pluginsdk.Open(b.Path, b.SHA256, pluginLogger())
 }
 

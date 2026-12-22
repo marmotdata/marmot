@@ -122,6 +122,9 @@ type Config struct {
 		MaxConns     int    `mapstructure:"max_conns"`
 		IdleConns    int    `mapstructure:"idle_conns"`
 		ConnLifetime int    `mapstructure:"conn_lifetime"`
+		// DirectHost and DirectPort reach the database itself when host is a connection pooler, for the one connection that holds a lock for as long as it is open: a pooler that hands each transaction any connection cannot hold one. Empty uses host and port (MARMOT_DATABASE_DIRECT_HOST, MARMOT_DATABASE_DIRECT_PORT).
+		DirectHost string `mapstructure:"direct_host"`
+		DirectPort int    `mapstructure:"direct_port"`
 	} `mapstructure:"database"`
 
 	Logging struct {
@@ -224,6 +227,11 @@ type Config struct {
 		AllowedFilePaths []string `mapstructure:"allowed_file_paths"`
 		// Community configures plugins published by anyone, which Marmot runs sandboxed and only once an administrator approves them.
 		Community CommunityPluginsConfig `mapstructure:"community"`
+		// LocalRunner is the child process Marmot starts to run plugin tools once a pipeline has any switched on. The server never runs a tool itself.
+		LocalRunner struct {
+			// Enabled allows Marmot to start it. Turn it off to run tools only on runners of your own (`marmot ingest --serve --allow-tools`). Defaults to true (MARMOT_PLUGINS_LOCAL_RUNNER_ENABLED).
+			Enabled bool `mapstructure:"enabled"`
+		} `mapstructure:"local_runner"`
 	} `mapstructure:"plugins"`
 
 	// WorkloadIdentity makes Marmot an OIDC issuer for its own workloads, so
@@ -542,6 +550,9 @@ func loadConfig(configPath string) error {
 
 	v.BindEnv("plugins.allowed_file_paths")
 	v.BindEnv("plugins.preinstall")
+	v.BindEnv("plugins.local_runner.enabled")
+	v.BindEnv("database.direct_host")
+	v.BindEnv("database.direct_port")
 
 	bindModelsEnv(v)
 
@@ -791,6 +802,9 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("pipelines.lease_expiry", 300)
 	v.SetDefault("pipelines.claim_expiry", 30)
 
+	// Local runner defaults
+	v.SetDefault("plugins.local_runner.enabled", true)
+
 	// Data query defaults
 	v.SetDefault("workload_identity.issuer", "")
 	v.SetDefault("workload_identity.pipeline_subject", "name")
@@ -824,10 +838,26 @@ func setDefaults(v *viper.Viper) {
 
 // BuildDSN builds a PostgreSQL connection string from config, escaping the user, password and database name so characters such as @, /, :, ? and # survive
 func (c *Config) BuildDSN() string {
+	return c.dsn(c.Database.Host, c.Database.Port)
+}
+
+// BuildDirectDSN is BuildDSN for a connection that must reach the database itself rather than a pooler: it uses database.direct_host and database.direct_port where they are set.
+func (c *Config) BuildDirectDSN() string {
+	host, port := c.Database.Host, c.Database.Port
+	if c.Database.DirectHost != "" {
+		host = c.Database.DirectHost
+	}
+	if c.Database.DirectPort != 0 {
+		port = c.Database.DirectPort
+	}
+	return c.dsn(host, port)
+}
+
+func (c *Config) dsn(host string, port int) string {
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(c.Database.User, c.Database.Password),
-		Host:     net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Host:     net.JoinHostPort(host, strconv.Itoa(port)),
 		Path:     "/" + c.Database.Name,
 		RawQuery: url.Values{"sslmode": {c.Database.SSLMode}}.Encode(),
 	}
@@ -860,6 +890,10 @@ func validate(cfg *Config) error {
 
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
 		return fmt.Errorf("invalid database port: %d", cfg.Database.Port)
+	}
+
+	if cfg.Database.DirectPort < 0 || cfg.Database.DirectPort > 65535 {
+		return fmt.Errorf("invalid database.direct_port: %d", cfg.Database.DirectPort)
 	}
 
 	validLevels := map[string]bool{

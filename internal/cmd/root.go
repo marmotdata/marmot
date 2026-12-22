@@ -175,6 +175,9 @@ func corePluginsAmong(sources []string) []string {
 // Execute runs the CLI; pass its error to ExitCode for the process exit code.
 func Execute() error {
 	runSandboxLauncher()
+	if isLocalRunner(os.Args) {
+		return runLocalRunner()
+	}
 	markUsageErrors(rootCmd)
 	err := rootCmd.Execute()
 	if err != nil && strings.HasPrefix(err.Error(), "unknown command") {

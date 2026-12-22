@@ -1,0 +1,129 @@
+package pluginserve
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var localSpecs = []pluginsdk.ToolSpec{
+	{Name: "status", Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead},
+	{Name: "scale", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded, Params: []pluginsdk.ToolParam{{Name: "replicas", Type: pluginsdk.ParamInt, Min: 0, Max: 50}}},
+	{Name: "restart", Reversibility: pluginsdk.ReversibilitySelfHealing, Risk: pluginsdk.RiskBounded},
+	{Name: "drain", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskCostly},
+	{Name: "purge", Reversibility: pluginsdk.ReversibilityIrreversible, Risk: pluginsdk.RiskCostly},
+	{Name: "drop", Reversibility: pluginsdk.ReversibilityIrreversible, Risk: pluginsdk.RiskDestructive},
+	{Name: "failover", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskDestructive},
+}
+
+func effective(t *testing.T, tier3 int, file string) (*Policy, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "policy.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(file), 0o600))
+	lp, err := LoadLocalPolicy(path)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(localSpecs))
+	for _, s := range localSpecs {
+		names = append(names, s.Name)
+	}
+	return lp.Effective(tier3, []LocalPolicySource{{Name: "prod cluster", Tools: names, Specs: localSpecs, Triggers: map[string]TriggerPolicy{"unhealthy": {}}}})
+}
+
+func approvalsOf(t *testing.T, p *Policy) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	for name, tp := range p.Sources["prod cluster"].Tools {
+		if name == "status" {
+			require.Nil(t, tp.Approvals, "a read takes no approval")
+			continue
+		}
+		require.NotNil(t, tp.Approvals)
+		out[name] = *tp.Approvals
+	}
+	return out
+}
+
+func TestTheDefaultLocalPolicyAsksForEveryChange(t *testing.T) {
+	p, err := effective(t, 2, DefaultLocalPolicy)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"scale": 1, "restart": 1, "drain": 1, "purge": 1, "drop": 2, "failover": 2}, approvalsOf(t, p))
+	assert.False(t, *p.Sources["prod cluster"].Query, "queries are never the local runner's")
+	assert.Equal(t, 15*time.Minute, p.Approvals.MaxAge)
+	assert.Equal(t, defaultTriggerCooldown, p.Sources["prod cluster"].Triggers["unhealthy"].Cooldown)
+
+	// An empty file means the same, and how many people the highest risk needs is the caller's.
+	p, err = effective(t, 1, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, approvalsOf(t, p)["drop"])
+	for _, n := range []int{0, 3} {
+		_, err = effective(t, n, "")
+		require.Error(t, err)
+	}
+}
+
+func TestTheLocalPolicyFileCannotTakeApprovalAway(t *testing.T) {
+	// The default of none reaches only what is both the lowest risk and undoable.
+	p, err := effective(t, 2, "defaults: {approvals: 0}")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"scale": 0, "restart": 1, "drain": 1, "purge": 1, "drop": 2, "failover": 2}, approvalsOf(t, p))
+
+	for tool, approvals := range map[string]string{"restart": "0", "drain": "0", "purge": "0", "drop": "0", "failover": "1"} {
+		_, err := effective(t, 2, "sources: {prod cluster: {tools: {"+tool+": {approvals: "+approvals+"}}}}")
+		require.ErrorIs(t, err, ErrLocalPolicy, tool)
+		assert.Contains(t, err.Error(), tool)
+	}
+	// Nor by removing the approvals section, or trusting something else.
+	p, err = effective(t, 2, "deny: []")
+	require.NoError(t, err)
+	require.NotNil(t, p.Approvals)
+	assert.Equal(t, ApprovalTrustMarmot, p.Approvals.Trust)
+	_, err = effective(t, 2, "approvals: {trust: nobody}")
+	require.ErrorIs(t, err, ErrLocalPolicy)
+}
+
+func TestTheLocalPolicyFileNarrows(t *testing.T) {
+	p, err := effective(t, 2, `
+deny: ["*/dr*", "prod cluster/unhealthy"]
+sources:
+  prod cluster:
+    actors: ["user:*"]
+    tools:
+      scale: {approvals: 2, params: {replicas: {max: 5}}}
+  another: {tools: {anything: {}}}
+`)
+	require.NoError(t, err)
+	got := approvalsOf(t, p)
+	assert.Equal(t, map[string]int{"scale": 2, "restart": 1, "purge": 1, "failover": 2}, got)
+	assert.Empty(t, p.Sources["prod cluster"].Triggers)
+	assert.EqualValues(t, 5, *p.Sources["prod cluster"].Tools["scale"].Params["replicas"].Max)
+	assert.Equal(t, []string{"user:*"}, p.Sources["prod cluster"].Actors)
+	assert.NotContains(t, p.Sources, "another")
+
+	for name, bad := range map[string]string{
+		"unknown key":          "denied: []",
+		"deny without a slash": "deny: [scale]",
+		"tool not there":       "sources: {prod cluster: {tools: {explode: {}}}}",
+		"parameter not there":  "sources: {prod cluster: {tools: {scale: {params: {pods: {max: 1}}}}}}",
+		"queries":              "sources: {prod cluster: {query: true}}",
+		"too many":             "defaults: {approvals: 3}",
+	} {
+		_, err := effective(t, 2, bad)
+		require.ErrorIs(t, err, ErrLocalPolicy, name)
+	}
+
+	// Naming a tool in the file does not switch it on.
+	path := filepath.Join(t.TempDir(), "p.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("sources: {s: {tools: {scale: {}}}}"), 0o600))
+	lp, err := LoadLocalPolicy(path)
+	require.NoError(t, err)
+	p, err = lp.Effective(2, []LocalPolicySource{{Name: "s", Tools: []string{"restart"}, Specs: localSpecs}})
+	require.NoError(t, err)
+	assert.Len(t, p.Sources["s"].Tools, 1)
+}

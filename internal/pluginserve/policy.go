@@ -105,30 +105,47 @@ func LoadPolicy(path string) (*Policy, error) {
 	if err := dec.Decode(p); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parsing policy %s: %w", path, err)
 	}
+	if err := p.load(); err != nil {
+		return nil, fmt.Errorf("policy %s: %w", path, err)
+	}
+	return p, nil
+}
+
+// NewPolicy checks a policy built in memory exactly as LoadPolicy checks one from a file. name is what refusals call it.
+func NewPolicy(name string, p Policy) (*Policy, error) {
+	p.name = name
+	if err := p.load(); err != nil {
+		return nil, fmt.Errorf("policy %s: %w", name, err)
+	}
+	return &p, nil
+}
+
+// load checks everything that can be checked without the plugins' manifests and fills in defaults.
+func (p *Policy) load() error {
 	if p.Sources == nil {
 		p.Sources = map[string]SourcePolicy{}
 	}
 	if p.Approvals != nil {
 		if err := p.Approvals.load(); err != nil {
-			return nil, fmt.Errorf("policy %s: %w", path, err)
+			return err
 		}
 	}
 	for name, sp := range p.Sources {
 		if sp.MaxRows < 0 {
-			return nil, fmt.Errorf("policy %s: source %q: max_rows must be positive", path, name)
+			return fmt.Errorf("source %q: max_rows must be positive", name)
 		}
 		if err := checkPatterns(sp.Actors, sp.Origins); err != nil {
-			return nil, fmt.Errorf("policy %s: source %q: %w", path, name, err)
+			return fmt.Errorf("source %q: %w", name, err)
 		}
 		if sp.Manifest != "" && !manifestDigestPattern.MatchString(sp.Manifest) {
-			return nil, fmt.Errorf("policy %s: source %q: manifest must be sha256: followed by 64 lower case hex digits", path, name)
+			return fmt.Errorf("source %q: manifest must be sha256: followed by 64 lower case hex digits", name)
 		}
 		for tool, ap := range sp.Tools {
 			if err := ap.check(); err != nil {
-				return nil, fmt.Errorf("policy %s: source %q: tool %q: %w", path, name, tool, err)
+				return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
 			}
 			if err := ap.checkApprovers(p.Approvals); err != nil {
-				return nil, fmt.Errorf("policy %s: source %q: tool %q: %w", path, name, tool, err)
+				return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
 			}
 		}
 		for trigger, tp := range sp.Triggers {
@@ -136,12 +153,12 @@ func LoadPolicy(path string) (*Policy, error) {
 				tp.Cooldown = defaultTriggerCooldown
 			}
 			if tp.Cooldown < minTriggerCooldown || tp.Cooldown > maxTriggerCooldown {
-				return nil, fmt.Errorf("policy %s: source %q: trigger %q: cooldown must be from %s to %s", path, name, trigger, minTriggerCooldown, maxTriggerCooldown)
+				return fmt.Errorf("source %q: trigger %q: cooldown must be from %s to %s", name, trigger, minTriggerCooldown, maxTriggerCooldown)
 			}
 			sp.Triggers[trigger] = tp
 		}
 	}
-	return p, nil
+	return nil
 }
 
 // manifestDigestPattern is the shape of pluginsdk.ManifestDigest.

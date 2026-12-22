@@ -42,6 +42,8 @@ type ServiceAccount struct {
 	CallsLast7Days int64 `json:"calls_last_7_days"`
 	// UsedBy lists the agents that have reported runs with one of this account's keys.
 	UsedBy []AgentRef `json:"used_by"`
+	// IsSystem marks one of Marmot's own accounts (see System), which the API never shows or changes.
+	IsSystem bool `json:"-"`
 } // @name ServiceAccount
 
 // AgentRef names an agent asset that authenticates as a service account.
@@ -151,7 +153,7 @@ const usageColumns = `
 
 func (r *PostgresRepository) Get(ctx context.Context, id string) (*ServiceAccount, error) {
 	query := `
-		SELECT sa.id, sa.name, sa.description, sa.active, sa.created_by, sa.created_at, sa.updated_at,
+		SELECT sa.id, sa.name, sa.description, sa.active, sa.is_system, sa.created_by, sa.created_at, sa.updated_at,
 		       ` + usageColumns + `,
 		       COALESCE(json_agg(json_build_object(
 		           'id', ro.id, 'name', ro.name, 'description', ro.description,
@@ -178,7 +180,7 @@ func (r *PostgresRepository) Get(ctx context.Context, id string) (*ServiceAccoun
 
 func (r *PostgresRepository) List(ctx context.Context) ([]*ServiceAccount, error) {
 	query := `
-		SELECT sa.id, sa.name, sa.description, sa.active, sa.created_by, sa.created_at, sa.updated_at,
+		SELECT sa.id, sa.name, sa.description, sa.active, sa.is_system, sa.created_by, sa.created_at, sa.updated_at,
 		       ` + usageColumns + `,
 		       COALESCE(json_agg(json_build_object(
 		           'id', ro.id, 'name', ro.name, 'description', ro.description,
@@ -197,7 +199,7 @@ func (r *PostgresRepository) List(ctx context.Context) ([]*ServiceAccount, error
 		      JOIN permissions p ON p.id = rpm.permission_id
 		     WHERE rpm.role_id = ro.id
 		) rp ON TRUE
-		WHERE sa.deleted_at IS NULL
+		WHERE sa.deleted_at IS NULL AND NOT sa.is_system
 		GROUP BY sa.id
 		ORDER BY sa.created_at DESC`
 
@@ -247,7 +249,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, input Update
 	args = append(args, id)
 
 	tag, err := tx.Exec(ctx,
-		fmt.Sprintf("UPDATE service_accounts SET %s WHERE id = $%d AND deleted_at IS NULL", strings.Join(sets, ", "), n),
+		fmt.Sprintf("UPDATE service_accounts SET %s WHERE id = $%d AND deleted_at IS NULL AND NOT is_system", strings.Join(sets, ", "), n),
 		args...)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -283,7 +285,7 @@ func (r *PostgresRepository) Update(ctx context.Context, id string, input Update
 
 func (r *PostgresRepository) SoftDelete(ctx context.Context, id string) error {
 	tag, err := r.db.Exec(ctx,
-		`UPDATE service_accounts SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id)
+		`UPDATE service_accounts SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL AND NOT is_system`, id)
 	if err != nil {
 		return fmt.Errorf("soft-deleting: %w", err)
 	}
@@ -316,17 +318,26 @@ func (r *PostgresRepository) AssignRoles(ctx context.Context, saID string, roleI
 	return tx.Commit(ctx)
 }
 
+// CreateAPIKey stores a key for an account. A system account is reported as not found: only System gives those keys.
 func (r *PostgresRepository) CreateAPIKey(ctx context.Context, saID string, apiKey *APIKey, keyHash string) error {
+	return r.createAPIKey(ctx, saID, apiKey, keyHash, false)
+}
+
+func (r *PostgresRepository) createAPIKey(ctx context.Context, saID string, apiKey *APIKey, keyHash string, system bool) error {
 	query := `
 		INSERT INTO service_account_api_keys
 			(service_account_id, name, key_hash, key_lookup, key_prefix, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7)
+		SELECT id, $2, $3, $4, NULLIF($5, ''), $6::timestamptz, $7::timestamptz
+		  FROM service_accounts WHERE id = $1 AND is_system = $8
 		RETURNING id`
 
 	err := r.db.QueryRow(ctx, query,
-		saID, apiKey.Name, keyHash, APIKeyLookup(apiKey.Key), apiKey.Prefix, apiKey.ExpiresAt, apiKey.CreatedAt,
+		saID, apiKey.Name, keyHash, APIKeyLookup(apiKey.Key), apiKey.Prefix, apiKey.ExpiresAt, apiKey.CreatedAt, system,
 	).Scan(&apiKey.ID)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrAlreadyExists
@@ -499,7 +510,7 @@ func scanServiceAccount(row pgx.Row) (*ServiceAccount, error) {
 
 	var createdByName *string
 	var usedByJSON []byte
-	err := row.Scan(&sa.ID, &sa.Name, &description, &sa.Active, &sa.CreatedBy, &sa.CreatedAt, &sa.UpdatedAt,
+	err := row.Scan(&sa.ID, &sa.Name, &description, &sa.Active, &sa.IsSystem, &sa.CreatedBy, &sa.CreatedAt, &sa.UpdatedAt,
 		&createdByName, &sa.LastUsedAt, &sa.APIKeyCount, &sa.CallsLast7Days, &usedByJSON, &rolesJSON)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -535,7 +546,7 @@ func scanServiceAccountRow(rows pgx.Rows) (*ServiceAccount, error) {
 
 	var createdByName *string
 	var usedByJSON []byte
-	err := rows.Scan(&sa.ID, &sa.Name, &description, &sa.Active, &sa.CreatedBy, &sa.CreatedAt, &sa.UpdatedAt,
+	err := rows.Scan(&sa.ID, &sa.Name, &description, &sa.Active, &sa.IsSystem, &sa.CreatedBy, &sa.CreatedAt, &sa.UpdatedAt,
 		&createdByName, &sa.LastUsedAt, &sa.APIKeyCount, &sa.CallsLast7Days, &usedByJSON, &rolesJSON)
 	if err != nil {
 		return nil, fmt.Errorf("scanning service account: %w", err)

@@ -80,6 +80,23 @@ func NewEnroller(keyring *Keyring, store *Store, sources SourceClaimer, address,
 
 // Enrol claims the requested sources for the principal and issues a short-lived client certificate for the CSR's key, bound to the credential the request authenticated with. The principal must hold ingestion:serve; every source name must be free or already served by this same principal, so a serve credential can never take over a source someone else configured.
 func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput) (*EnrolResult, error) {
+	return e.enrol(ctx, principal, credential, in, sourceName, e.claim)
+}
+
+// EnrolLocal enrols the local runner, for pipelines Marmot itself already holds. It claims nothing, so a pipeline's config, schedule and owner stay as they are; allowed decides whether this source may be served, and every source must pass. Pipeline names are taken as they are, since they were not chosen by the process enrolling.
+func (e *Enroller) EnrolLocal(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput, allowed func(ctx context.Context, name, pluginID string) error) (*EnrolResult, error) {
+	return e.enrol(ctx, principal, credential, in, nil, func(ctx context.Context, _ auth.Principal, sources []EnrolSource) error {
+		for _, src := range sources {
+			if err := allowed(ctx, src.Name, src.PluginID); err != nil {
+				return fmt.Errorf("%w: %v", ErrForbidden, err)
+			}
+		}
+		return nil
+	})
+}
+
+// enrol checks the request, has take decide who serves the sources and issues the certificate.
+func (e *Enroller) enrol(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput, names *regexp.Regexp, take func(context.Context, auth.Principal, []EnrolSource) error) (*EnrolResult, error) {
 	if principal == nil || !principal.HasPermission("ingestion", "serve") {
 		return nil, ErrForbidden
 	}
@@ -90,7 +107,7 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidEnrolment, err)
 	}
-	if err := validateSources(in.Sources); err != nil {
+	if err := validateSources(in.Sources, names); err != nil {
 		return nil, err
 	}
 
@@ -104,32 +121,19 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 		}
 	}
 
-	principalType, principalID := string(principal.Type()), principal.ID()
-	names := make([]string, 0, len(in.Sources))
-	claims := make([]*runs.Schedule, 0, len(in.Sources))
-	for _, src := range in.Sources {
-		claims = append(claims, &runs.Schedule{
-			Name:         src.Name,
-			PluginID:     src.PluginID,
-			Config:       maskForDisplay(src.PluginID, src.Config),
-			Queryable:    answersQueries(src),
-			ServedByType: &principalType,
-			ServedByID:   &principalID,
-		})
-		names = append(names, src.Name)
-	}
-	if err := e.sources.ClaimServedSources(ctx, claims); err != nil {
-		if errors.Is(err, runs.ErrSourceOwned) {
-			return nil, fmt.Errorf("%w: %v", ErrForbidden, err)
-		}
+	if err := take(ctx, principal, in.Sources); err != nil {
 		return nil, err
+	}
+	sourceNames := make([]string, 0, len(in.Sources))
+	for _, src := range in.Sources {
+		sourceNames = append(sourceNames, src.Name)
 	}
 
 	enrolment := &Enrolment{
-		PrincipalType:   principalType,
-		PrincipalID:     principalID,
+		PrincipalType:   string(principal.Type()),
+		PrincipalID:     principal.ID(),
 		AuditSubject:    principal.AuditSubject(),
-		Sources:         names,
+		Sources:         sourceNames,
 		PublicKeySHA256: publicKeySHA256(csr.RawSubjectPublicKeyInfo),
 		Credential:      credential,
 		ExpiresAt:       e.now().Add(e.lifetime),
@@ -158,6 +162,29 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 	}, nil
 }
 
+// claim records principal as the one serving the sources, creating those that are new.
+func (e *Enroller) claim(ctx context.Context, principal auth.Principal, sources []EnrolSource) error {
+	principalType, principalID := string(principal.Type()), principal.ID()
+	claims := make([]*runs.Schedule, 0, len(sources))
+	for _, src := range sources {
+		claims = append(claims, &runs.Schedule{
+			Name:         src.Name,
+			PluginID:     src.PluginID,
+			Config:       maskForDisplay(src.PluginID, src.Config),
+			Queryable:    answersQueries(src),
+			ServedByType: &principalType,
+			ServedByID:   &principalID,
+		})
+	}
+	if err := e.sources.ClaimServedSources(ctx, claims); err != nil {
+		if errors.Is(err, runs.ErrSourceOwned) {
+			return fmt.Errorf("%w: %v", ErrForbidden, err)
+		}
+		return err
+	}
+	return nil
+}
+
 // checkCredential refuses a credential whose revocation Marmot could not see. Every enrolment records what it authenticated with so revoking it closes the connection; an API key issued before keys had lookups cannot be tracked that way, so it has to be replaced before it can serve.
 func (e *Enroller) checkCredential(ctx context.Context, c auth.Credential) error {
 	if c.Type == "" {
@@ -176,13 +203,17 @@ func (e *Enroller) checkCredential(ctx context.Context, c auth.Credential) error
 	return nil
 }
 
-func validateSources(sources []EnrolSource) error {
+// validateSources checks the sources' names against names, when it is set, and that each is listed once with its plugin.
+func validateSources(sources []EnrolSource, names *regexp.Regexp) error {
 	if len(sources) == 0 || len(sources) > maxSourcesPerEnrolment {
 		return fmt.Errorf("%w: between 1 and %d sources are required", ErrInvalidEnrolment, maxSourcesPerEnrolment)
 	}
 	seen := make(map[string]bool, len(sources))
 	for _, src := range sources {
-		if !sourceName.MatchString(src.Name) {
+		if src.Name == "" {
+			return fmt.Errorf("%w: a source has no name", ErrInvalidEnrolment)
+		}
+		if names != nil && !names.MatchString(src.Name) {
 			return fmt.Errorf("%w: source name %q must be 1-128 letters, digits, dots, dashes or underscores", ErrInvalidEnrolment, src.Name)
 		}
 		if seen[src.Name] {

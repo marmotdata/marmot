@@ -1,0 +1,274 @@
+package localrunner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"slices"
+	"sync"
+	"syscall"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/pluginfiles"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+// drainTimeout is how long a tool already running may take to finish when the child is asked to stop. The supervisor waits a little longer before it kills.
+const drainTimeout = 10 * time.Second
+
+// ToolHost runs tools and triggers on plugin processes. The command that runs the child builds it, since only the serving process may.
+type ToolHost interface {
+	pluginserve.PluginTools
+	pluginserve.TriggerWatcher
+}
+
+// Serve is the child: it reads what to serve from its standard input, serves it until it is asked to stop, and reports to the server on its standard output. It ends at once, with every plugin it started, when its standard input closes, which is how it learns that the server is gone.
+func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func())) error {
+	in, out := os.Stdin, os.Stdout
+	// Plugins inherit these variables, and neither pipe is theirs: one ends this process when it closes and the other is read as reports.
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		return err
+	}
+	os.Stdin, os.Stdout = null, os.Stderr
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	// Once the server is gone, writing a report or a log line would otherwise end this process before it can end its plugins.
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
+
+	f, err := readFrame(in)
+	if err != nil {
+		return err
+	}
+	go func() {
+		// Marmot writes nothing after the frame, so whatever this returns means it is gone or is not Marmot.
+		var b [1]byte
+		_, _ = in.Read(b[:])
+		log.Warn().Msg("Marmot has gone away; stopping")
+		killOwnGroup()
+		os.Exit(1)
+	}()
+	if level, err := zerolog.ParseLevel(f.LogLevel); err == nil && f.LogLevel != "" {
+		zerolog.SetGlobalLevel(level)
+	}
+
+	reports := newReporter(out)
+	defer reports.close()
+	err = serveFrame(ctx, f, reports, newHost)
+	switch {
+	case errors.Is(err, pluginserve.ErrLocalPolicy):
+		reports.send(report{Event: reportPolicyInvalid, Message: err.Error()})
+	case err != nil:
+		reports.send(report{Event: reportFailed, Message: err.Error()})
+	}
+	return err
+}
+
+func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func() (ToolHost, pluginserve.Querier, func())) error {
+	plugin.TiePluginsToProcess()
+	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths}.CheckConfig)
+	policyFile, err := pluginserve.LoadLocalPolicy(f.PolicyFile)
+	if err != nil {
+		return err
+	}
+	host, querier, stopHost := newHost()
+	defer stopHost()
+
+	var sources []pluginserve.LocalSource
+	var enabled []pluginserve.LocalPolicySource
+	loaded := map[string]error{}
+	for _, p := range f.Pipelines {
+		problem := func(err error) {
+			log.Warn().Err(err).Str("pipeline", p.Name).Msg("A pipeline's tools are not available")
+			reports.send(report{Event: reportProblem, Pipeline: p.Name, Message: err.Error()})
+		}
+		if _, tried := loaded[p.PluginID]; !tried {
+			loaded[p.PluginID] = plugin.LoadPinnedBinary(p.PluginID, plugin.Binary{Path: p.PluginPath, SHA256: p.PluginSHA256})
+		}
+		if err := loaded[p.PluginID]; err != nil {
+			problem(fmt.Errorf("its plugin %s did not start: %w", p.PluginID, err))
+			continue
+		}
+		entry, err := plugin.GetRegistry().Get(p.PluginID)
+		if err != nil {
+			problem(err)
+			continue
+		}
+		var specs []pluginsdk.ToolSpec
+		if entry.Meta.SupportsTools {
+			if specs, err = host.ToolManifest(ctx, p.PluginID); err != nil {
+				problem(err)
+				continue
+			}
+		}
+		for _, tool := range p.Tools {
+			if !slices.ContainsFunc(specs, func(s pluginsdk.ToolSpec) bool { return s.Name == tool }) {
+				problem(fmt.Errorf("its plugin no longer has a tool called %q", tool))
+			}
+		}
+		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
+		sources = append(sources, pluginserve.LocalSource{Name: p.Name, PluginID: p.PluginID, Config: p.Config})
+	}
+	if len(sources) == 0 {
+		return errors.New("none of the pipelines with tools on can be served")
+	}
+	policy, err := policyFile.Effective(f.Tier3Approvals, enabled)
+	if err != nil {
+		return err
+	}
+
+	auditLog, err := openAudit(f.Audit, reports)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = auditLog.Close() }()
+
+	return pluginserve.Serve(ctx, pluginserve.ServeOptions{
+		Host:           "127.0.0.1",
+		Sources:        sources,
+		Enrol:          enrolWith(f.EnrolURL, f.EnrolCertSHA256, f.APIKey),
+		Querier:        querier,
+		CAFingerprints: f.CAFingerprints,
+		Policy:         policy,
+		AuditLog:       auditLog,
+		AllowTools:     true,
+		PluginTools:    host,
+		Watcher:        host,
+		SpentIn:        f.Audit.SpentIn,
+		Drain:          drainTimeout,
+		OnConnection: func(connected bool) {
+			event := reportDisconnected
+			if connected {
+				event = reportConnected
+			}
+			reports.send(report{Event: event})
+		},
+		OnTriggerRefused: func(source, trigger string, err error) {
+			reports.send(report{Event: reportProblem, Pipeline: source, Message: fmt.Sprintf("trigger %q cannot run: %v", trigger, err)})
+		},
+	})
+}
+
+// triggersFor turns the triggers switched on into the policy's, leaving out any the plugin no longer has or whose parameters it no longer takes, so one of them never stops the rest.
+func triggersFor(p pipeline, specs []pluginsdk.TriggerSpec, problem func(error)) map[string]pluginserve.TriggerPolicy {
+	out := map[string]pluginserve.TriggerPolicy{}
+	for name, t := range p.Triggers {
+		i := slices.IndexFunc(specs, func(s pluginsdk.TriggerSpec) bool { return s.Name == name })
+		if i < 0 {
+			problem(fmt.Errorf("its plugin no longer has a trigger called %q", name))
+			continue
+		}
+		if err := pluginsdk.ValidateTriggerParams(specs[i], t.Params); err != nil {
+			problem(fmt.Errorf("trigger %q: %w", name, err))
+			continue
+		}
+		cooldown, err := t.CooldownDuration()
+		if err != nil {
+			problem(fmt.Errorf("trigger %q: %w", name, err))
+			continue
+		}
+		out[name] = pluginserve.TriggerPolicy{Params: t.Params, Cooldown: cooldown}
+	}
+	return out
+}
+
+// openAudit opens the audit file, starting a new one with a line that says which file it follows from, and reports its head as it grows.
+func openAudit(a auditFrame, reports *reporter) (*pluginserve.AuditLog, error) {
+	info, err := os.Stat(a.Path)
+	fresh := err != nil || info.Size() == 0
+	auditLog, err := pluginserve.OpenAuditLog(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	auditLog.OnAppend(reports.auditHead)
+	if fresh {
+		if err := auditLog.Append(pluginserve.AuditEntry{Time: time.Now().UTC(), Event: pluginserve.AuditChainStart, Policy: "not applied", PrevFile: a.PrevFile, PrevHead: a.PrevHead}); err != nil {
+			_ = auditLog.Close()
+			return nil, err
+		}
+	}
+	return auditLog, nil
+}
+
+// reporter writes reports to the server. Audit heads are written by a goroutine that keeps only the latest, so a server slow to read never holds up a tool.
+type reporter struct {
+	mu  sync.Mutex
+	out io.Writer
+
+	headMu sync.Mutex
+	head   string
+	n      int64
+	sent   int64
+	closed bool
+	wake   chan struct{}
+	done   chan struct{}
+}
+
+func newReporter(out io.Writer) *reporter {
+	r := &reporter{out: out, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		for range r.wake {
+			r.flushHead()
+		}
+	}()
+	return r
+}
+
+func (r *reporter) send(rep report) {
+	data, err := json.Marshal(rep)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, _ = r.out.Write(append(data, '\n'))
+}
+
+// auditHead notes a new line in the audit log.
+func (r *reporter) auditHead(head string) {
+	r.headMu.Lock()
+	defer r.headMu.Unlock()
+	if r.closed {
+		return
+	}
+	r.head = head
+	r.n++
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (r *reporter) flushHead() {
+	r.headMu.Lock()
+	head, n := r.head, r.n
+	changed := n > r.sent
+	r.sent = n
+	r.headMu.Unlock()
+	if changed {
+		r.send(report{Event: reportAudit, Head: head, Lines: n})
+	}
+}
+
+// close sends the last head.
+func (r *reporter) close() {
+	r.headMu.Lock()
+	r.closed = true
+	close(r.wake)
+	r.headMu.Unlock()
+	<-r.done
+	r.flushHead()
+}

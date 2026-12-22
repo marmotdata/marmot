@@ -381,3 +381,25 @@ func TestLoad_PluginsPreinstallFromEnv(t *testing.T) {
 		t.Fatalf("unexpected preinstall from env: %v", got)
 	}
 }
+
+func TestBuildDirectDSN(t *testing.T) {
+	cfg := &Config{}
+	cfg.Database.Host = "pooler"
+	cfg.Database.Port = 6432
+	cfg.Database.Name = "marmot"
+	if got, want := cfg.BuildDirectDSN(), cfg.BuildDSN(); got != want {
+		t.Fatalf("without a direct host BuildDirectDSN() = %q, want %q", got, want)
+	}
+	cfg.Database.DirectHost = "db"
+	cfg.Database.DirectPort = 5432
+	parsed, err := pgx.ParseConfig(cfg.BuildDirectDSN())
+	if err != nil {
+		t.Fatalf("parse dsn: %v", err)
+	}
+	if parsed.Host != "db" || parsed.Port != 5432 {
+		t.Fatalf("direct dsn reaches %s:%d", parsed.Host, parsed.Port)
+	}
+	if parsed, err = pgx.ParseConfig(cfg.BuildDSN()); err != nil || parsed.Host != "pooler" {
+		t.Fatalf("the ordinary dsn reaches %q (%v)", parsed.Host, err)
+	}
+}

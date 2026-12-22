@@ -1,0 +1,118 @@
+package pipelinetools
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+// binarySource is a plugin that is a binary of its own, which none of these tests start.
+type binarySource struct{ plugin.Source }
+
+func (binarySource) Binary() plugin.Binary { return plugin.Binary{Path: "/nowhere", SHA256: []byte{1}} }
+
+func TestMain(m *testing.M) {
+	tools := []pluginsdk.ToolSpec{{Name: "scale"}, {Name: "restart"}}
+	triggers := []pluginsdk.TriggerSpec{{Name: "unhealthy", Params: []pluginsdk.ToolParam{{Name: "minutes", Type: pluginsdk.ParamInt, Min: 1, Max: 60}}}}
+	for _, p := range []struct {
+		meta   pluginsdk.Meta
+		source plugin.Source
+	}{
+		{pluginsdk.Meta{ID: "toolful", Name: "Toolful", SupportsTools: true, Tools: tools, SupportsTriggers: true, Triggers: triggers}, binarySource{}},
+		{pluginsdk.Meta{ID: "github", Name: "GitHub", SupportsTools: true, Tools: tools}, binarySource{}},
+		{pluginsdk.Meta{ID: "toolless", Name: "Toolless"}, binarySource{}},
+		{pluginsdk.Meta{ID: "builtin", Name: "Built in", SupportsTools: true, Tools: tools}, nil},
+	} {
+		if err := plugin.GetRegistry().Register(p.meta, p.source); err != nil {
+			panic(err)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+func TestSetGetAndList(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	one, err := schedules.CreateSchedule(ctx, "one", "toolful", map[string]any{"host": "x"}, "", true, false, false, nil)
+	require.NoError(t, err)
+	_, err = schedules.CreateSchedule(ctx, "two", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+
+	got, err := store.Get(ctx, one.ID)
+	require.NoError(t, err)
+	assert.False(t, got.On(), "nothing is on until someone says so")
+
+	_, err = store.Set(ctx, one.ID, []string{"scale", "restart", "scale"}, map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 5}, Cooldown: "10m"}}, nil)
+	require.NoError(t, err)
+	enabled, err := store.ListEnabled(ctx)
+	require.NoError(t, err)
+	require.Len(t, enabled, 1)
+	assert.Equal(t, []string{"restart", "scale"}, enabled[0].Tools)
+	assert.Equal(t, "10m", enabled[0].Triggers["unhealthy"].Cooldown)
+
+	for name, bad := range map[string]struct {
+		tools    []string
+		triggers map[string]Trigger
+	}{
+		"unknown tool":      {tools: []string{"destroy"}},
+		"unknown trigger":   {triggers: map[string]Trigger{"nope": {}}},
+		"bad parameter":     {triggers: map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 500}}}},
+		"unknown parameter": {triggers: map[string]Trigger{"unhealthy": {Params: map[string]any{"expr": "x"}}}},
+		"short cooldown":    {triggers: map[string]Trigger{"unhealthy": {Cooldown: "1s"}}},
+	} {
+		_, err := store.Set(ctx, one.ID, bad.tools, bad.triggers, nil)
+		require.ErrorIs(t, err, ErrInvalid, name)
+	}
+
+	_, err = store.Set(ctx, one.ID, nil, nil, nil)
+	require.NoError(t, err)
+	enabled, err = store.ListEnabled(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, enabled)
+
+	_, err = store.Set(ctx, one.ID, []string{"scale"}, nil, nil)
+	require.NoError(t, err)
+	require.NoError(t, schedules.DeleteSchedule(ctx, one.ID))
+	enabled, err = store.ListEnabled(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, enabled, "the settings go with the pipeline")
+}
+
+func TestEligible(t *testing.T) {
+	owner := "someone"
+	for name, tc := range map[string]struct {
+		schedule runs.Schedule
+		reason   string
+	}{
+		"stored credentials":           {runs.Schedule{PluginID: "toolful", Config: map[string]any{"password": "x"}}, ""},
+		"served elsewhere":             {runs.Schedule{PluginID: "toolful", ServedByType: &owner, ServedByID: &owner}, "a runner of your own"},
+		"a connection":                 {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}}, "through a connection"},
+		"a connection by another case": {runs.Schedule{PluginID: "github", Config: map[string]any{"Connection": "grant", "token": ""}}, "through a connection"},
+		"a token beside a connection":  {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant", "token": "t"}}, ""},
+		"Marmot's identity":            {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "sts.amazonaws.com"}}, "Marmot's own identity"},
+		"a community plugin":           {runs.Schedule{PluginID: "alice/thing"}, "community plugins"},
+		"no tools":                     {runs.Schedule{PluginID: "toolless"}, "has no tools"},
+		"not installed":                {runs.Schedule{PluginID: "absent"}, "not installed"},
+		"built in":                     {runs.Schedule{PluginID: "builtin"}, "cannot run outside the server"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Eligible(&tc.schedule)
+			if tc.reason == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, ErrNotEligible)
+			assert.Contains(t, err.Error(), tc.reason)
+		})
+	}
+}

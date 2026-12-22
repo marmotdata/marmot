@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,6 +50,51 @@ var runCmd = &cobra.Command{
 	},
 }
 
+const (
+	// drainRequests is how long requests under way may take to finish when the server stops.
+	drainRequests = 5 * time.Second
+	// stopServices bounds stopping everything else. The local runner comes first and gives a running tool ten seconds.
+	stopServices = 18 * time.Second
+	// closeDatabaseTimeout bounds waiting for the last connections in use.
+	closeDatabaseTimeout = 2 * time.Second
+)
+
+// serveUntil runs srv with listen until ctx ends, then lets requests finish, runs stop and returns. A server that fails to listen returns its error after stop, so nothing it started is left behind.
+func serveUntil(ctx context.Context, srv *http.Server, listen func() error, stop func()) error {
+	failed := make(chan error, 1)
+	go func() { failed <- listen() }()
+	var err error
+	select {
+	case err = <-failed:
+	case <-ctx.Done():
+		log.Info().Msg("Stopping Marmot")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), drainRequests)
+		defer cancel()
+		if serr := srv.Shutdown(shutdownCtx); serr != nil {
+			// Streams such as the console's live updates never finish by themselves.
+			_ = srv.Close()
+		}
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); stop() }()
+	select {
+	case <-done:
+	case <-time.After(stopServices):
+		log.Warn().Msg("Something was still stopping when the time ran out; leaving it")
+	}
+	return err
+}
+
+// closeDatabase closes the pool, without waiting for ever for a connection something left in use.
+func closeDatabase(db *pgxpool.Pool) {
+	done := make(chan struct{})
+	go func() { defer close(done); db.Close() }()
+	select {
+	case <-done:
+	case <-time.After(closeDatabaseTimeout):
+	}
+}
+
 func runMarmot(_ *cobra.Command) error {
 	cfg, err := config.Load(cfgFile)
 	if err != nil {
@@ -76,7 +123,7 @@ func runMarmot(_ *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("Failed to initialize database: %v", err)
 	}
-	defer db.Close()
+	defer closeDatabase(db)
 
 	// Telemetry
 	if cfg.Telemetry.Enabled {
@@ -160,10 +207,16 @@ func runMarmot(_ *cobra.Command) error {
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
+	// Until here a signal ends the process as it always does. From here the first stops the server cleanly; the handler is then removed, so a second one ends the process at once.
+	stopCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	context.AfterFunc(stopCtx, stopSignals)
+	server.StartLocalRunner()
 
 	if cfg.Server.TLS != nil {
 		tlsCfg, err := cfg.Server.TLS.ToServerTLSConfig()
 		if err != nil {
+			server.LocalRunner().Stop()
 			return fmt.Errorf("configuring server TLS: %w", err)
 		}
 
@@ -178,7 +231,7 @@ func runMarmot(_ *cobra.Command) error {
 			TLSConfig:         tlsCfg,
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		return srv.ListenAndServeTLS("", "")
+		return serveUntil(stopCtx, srv, func() error { return srv.ListenAndServeTLS("", "") }, server.Stop)
 	}
 
 	log.Info().
@@ -191,7 +244,7 @@ func runMarmot(_ *cobra.Command) error {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	return srv.ListenAndServe()
+	return serveUntil(stopCtx, srv, srv.ListenAndServe, server.Stop)
 }
 
 // newMainHandler adds the console to a mux that already holds the API routes and wraps it in the server's middleware; it never mounts pprof, which is only served on the metrics port.

@@ -73,6 +73,14 @@ type ServeOptions struct {
 	PluginTools PluginTools
 	// Watcher runs the triggers the policy names on local plugin processes. Triggers run only with AllowTools, like tools; implemented by plugin.ToolHost.
 	Watcher TriggerWatcher
+	// SpentIn are earlier audit logs whose unexpired approvals stay spent, besides AuditLog's own, for a process that starts a new log now and then.
+	SpentIn []string
+	// Drain, when set, is how long tools and queries already running may take to finish once ctx ends. Zero cuts them off.
+	Drain time.Duration
+	// OnConnection, when set, is told when the process connects to Marmot and when it loses the connection.
+	OnConnection func(connected bool)
+	// OnTriggerRefused, when set, is told of a trigger whose parameters the plugin cannot use, which is then left out. Without it such a trigger stops Serve.
+	OnTriggerRefused func(source, trigger string, err error)
 }
 
 // PluginTools runs tools on local plugin processes. Implemented by plugin.ToolHost. gate is run against the manifest of the process that will act, after it is started and before the plugin is called; when gate fails the plugin is not called and its error is returned as it was.
@@ -270,6 +278,10 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		return err
 	}
 
+	connected := func(bool) {}
+	if opts.OnConnection != nil {
+		connected = opts.OnConnection
+	}
 	var pinned *pins
 	backoff := time.Second
 	for {
@@ -291,9 +303,12 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		backoff = time.Second
 		log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
 
+		connected(true)
+
 		if !serveUntilDropped(ctx, opts, state, &pinned, conn) {
 			return nil
 		}
+		connected(false)
 	}
 }
 
@@ -303,7 +318,7 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
 		select {
 		case <-ctx.Done():
-			conn.close()
+			conn.finish(opts.Drain, state.triggers)
 			return false
 		case <-conn.mux.CloseChan():
 			log.Warn().Msg("Connection to Marmot closed, reconnecting")
@@ -332,6 +347,26 @@ type servingConn struct {
 func (c *servingConn) close() {
 	c.server.Stop()
 	_ = c.mux.Close()
+}
+
+// finish closes the connection once what is running on it is done, or after drain. No new request is taken meanwhile. The trigger stream is ended first, since it would otherwise stay open for ever.
+func (c *servingConn) finish(drain time.Duration, triggers *triggerDispatcher) {
+	if drain <= 0 {
+		c.close()
+		return
+	}
+	triggers.end()
+	done := make(chan struct{})
+	go func() {
+		c.server.GracefulStop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(drain):
+		log.Warn().Dur("after", drain).Msg("Something was still running when the time to stop ran out; cutting it off")
+	}
+	c.close()
 }
 
 // drainAndClose lets in-flight queries finish before closing, bounded by the certificate's expiry when Marmot closes the connection anyway.

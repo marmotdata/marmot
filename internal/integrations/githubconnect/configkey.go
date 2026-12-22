@@ -41,3 +41,19 @@ func SetConfigKey(config map[string]any, name string, value any) {
 	DeleteConfigKey(config, name)
 	config[name] = value
 }
+
+// UsesConnection reports whether a run of the plugin on this config would be given a token for its connection. A token of the config's own wins over a connection, as it does in Inject.
+func UsesConnection(pluginID string, config map[string]any) bool {
+	if pluginID != PluginID {
+		return false
+	}
+	if token, _ := config[TokenKey].(string); token != "" {
+		return false
+	}
+	for _, k := range configKeys(config, ConnectionKey) {
+		if v := config[k]; v != nil && v != "" {
+			return true
+		}
+	}
+	return false
+}

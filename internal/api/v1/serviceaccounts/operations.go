@@ -120,6 +120,10 @@ func (h *Handler) getServiceAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sa, err := h.svcService.Get(r.Context(), id)
+	// Marmot's own accounts are not anyone's to look at or change.
+	if err == nil && sa.IsSystem {
+		err = serviceaccount.ErrNotFound
+	}
 	if err != nil {
 		if errors.Is(err, serviceaccount.ErrNotFound) {
 			common.RespondError(w, http.StatusNotFound, "Service account not found")
@@ -231,6 +235,10 @@ func (h *Handler) listAPIKeys(w http.ResponseWriter, r *http.Request) {
 
 	keys, err := h.svcService.ListAPIKeys(r.Context(), saID)
 	if err != nil {
+		if errors.Is(err, serviceaccount.ErrNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Service account not found")
+			return
+		}
 		log.Error().Err(err).Str("sa_id", saID).Msg("Failed to list API keys")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to list API keys")
 		return
@@ -283,6 +291,10 @@ func (h *Handler) createAPIKey(w http.ResponseWriter, r *http.Request) {
 
 	key, err := h.svcService.CreateAPIKey(r.Context(), saID, req.Name, expiresIn)
 	if err != nil {
+		if errors.Is(err, serviceaccount.ErrNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Service account not found")
+			return
+		}
 		if errors.Is(err, serviceaccount.ErrAPIKeyLimitReached) {
 			common.RespondError(w, http.StatusUnprocessableEntity, err.Error())
 			return
@@ -319,7 +331,7 @@ func (h *Handler) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 	saID, keyID := parts[0], parts[1]
 
 	if err := h.svcService.DeleteAPIKey(r.Context(), saID, keyID); err != nil {
-		if errors.Is(err, serviceaccount.ErrKeyNotFound) {
+		if errors.Is(err, serviceaccount.ErrKeyNotFound) || errors.Is(err, serviceaccount.ErrNotFound) {
 			common.RespondError(w, http.StatusNotFound, "API key not found")
 			return
 		}
@@ -348,7 +360,7 @@ func (h *Handler) rotateAPIKey(w http.ResponseWriter, r *http.Request) {
 
 	key, err := h.svcService.RotateAPIKey(r.Context(), saID, keyID)
 	if err != nil {
-		if errors.Is(err, serviceaccount.ErrKeyNotFound) {
+		if errors.Is(err, serviceaccount.ErrKeyNotFound) || errors.Is(err, serviceaccount.ErrNotFound) {
 			common.RespondError(w, http.StatusNotFound, "API key not found")
 			return
 		}

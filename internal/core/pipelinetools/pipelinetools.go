@@ -1,0 +1,208 @@
+// Package pipelinetools records which of its plugin's tools and triggers are switched on for each pipeline, for the local runner to serve. Switching one on says only that it may be offered: the local runner's policy decides what it may do and who must approve it.
+package pipelinetools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+var (
+	// ErrNotEligible is wrapped by every reason a pipeline cannot have tools here, which is written for whoever asked.
+	ErrNotEligible = errors.New("tools cannot be switched on for this pipeline")
+	// ErrInvalid is wrapped by a tool or trigger the plugin does not have, or parameters it does not take.
+	ErrInvalid = errors.New("invalid tools")
+)
+
+const (
+	minCooldown = time.Minute
+	maxCooldown = 24 * time.Hour
+)
+
+// Trigger is one trigger switched on, with the parameters its plugin takes.
+type Trigger struct {
+	Params map[string]any `json:"params,omitempty"`
+	// Cooldown is how long an event that repeats is held back, such as 30m, from one minute to a day. Empty is 30 minutes.
+	Cooldown string `json:"cooldown,omitempty"`
+}
+
+// Settings is what is switched on for one pipeline.
+type Settings struct {
+	ScheduleID string
+	Tools      []string
+	Triggers   map[string]Trigger
+	UpdatedBy  *string
+	UpdatedAt  time.Time
+}
+
+// On reports whether anything is switched on.
+func (s *Settings) On() bool { return s != nil && (len(s.Tools) > 0 || len(s.Triggers) > 0) }
+
+// Schedules reads pipelines. Implemented by runs.ScheduleService.
+type Schedules interface {
+	GetSchedule(ctx context.Context, id string) (*runs.Schedule, error)
+}
+
+// Store keeps the settings.
+type Store struct {
+	db        *pgxpool.Pool
+	schedules Schedules
+}
+
+func NewStore(db *pgxpool.Pool, schedules Schedules) *Store {
+	return &Store{db: db, schedules: schedules}
+}
+
+const columns = `SELECT schedule_id::text, tools, triggers, updated_by::text, updated_at FROM pipeline_tools`
+
+// Get returns what is switched on for a pipeline, which is nothing until someone sets it.
+func (s *Store) Get(ctx context.Context, scheduleID string) (*Settings, error) {
+	settings, err := scan(s.db.QueryRow(ctx, columns+` WHERE schedule_id = $1`, scheduleID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &Settings{ScheduleID: scheduleID}, nil
+	}
+	return settings, err
+}
+
+// ListEnabled returns every pipeline with a tool or trigger switched on.
+func (s *Store) ListEnabled(ctx context.Context) ([]*Settings, error) {
+	rows, err := s.db.Query(ctx, columns+` WHERE cardinality(tools) > 0 OR triggers <> '{}'::jsonb ORDER BY schedule_id`)
+	if err != nil {
+		return nil, fmt.Errorf("listing pipelines with tools: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Settings, error) { return scan(row) })
+}
+
+func scan(row pgx.Row) (*Settings, error) {
+	var out Settings
+	var triggers []byte
+	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.UpdatedBy, &out.UpdatedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("reading a pipeline's tools: %w", err)
+	}
+	if err := json.Unmarshal(triggers, &out.Triggers); err != nil {
+		return nil, fmt.Errorf("reading a pipeline's triggers: %w", err)
+	}
+	return &out, nil
+}
+
+// Set replaces what is switched on for a pipeline. Switching everything off is always allowed; anything else needs a pipeline the local runner can serve, and tools and triggers its plugin has.
+func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string) (*Settings, error) {
+	schedule, err := s.schedules.GetSchedule(ctx, scheduleID)
+	if err != nil {
+		return nil, err
+	}
+	tools = slices.Compact(slices.Sorted(slices.Values(tools)))
+	if tools == nil {
+		tools = []string{}
+	}
+	if triggers == nil {
+		triggers = map[string]Trigger{}
+	}
+	if len(tools) > 0 || len(triggers) > 0 {
+		meta, _, err := Eligible(schedule)
+		if err != nil {
+			return nil, err
+		}
+		if err := check(meta, tools, triggers); err != nil {
+			return nil, err
+		}
+	}
+	data, err := json.Marshal(triggers)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the triggers' parameters cannot be stored", ErrInvalid)
+	}
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO pipeline_tools (schedule_id, tools, triggers, updated_by, updated_at) VALUES ($1, $2, $3, $4, NOW())
+		ON CONFLICT (schedule_id) DO UPDATE SET tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+		scheduleID, tools, data, updatedBy); err != nil {
+		return nil, fmt.Errorf("saving a pipeline's tools: %w", err)
+	}
+	return s.Get(ctx, scheduleID)
+}
+
+func check(meta pluginsdk.Meta, tools []string, triggers map[string]Trigger) error {
+	for _, name := range tools {
+		if !slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == name }) {
+			return fmt.Errorf("%w: %s has no tool called %q", ErrInvalid, meta.Name, name)
+		}
+	}
+	for name, trigger := range triggers {
+		i := slices.IndexFunc(meta.Triggers, func(t pluginsdk.TriggerSpec) bool { return t.Name == name })
+		if i < 0 {
+			return fmt.Errorf("%w: %s has no trigger called %q", ErrInvalid, meta.Name, name)
+		}
+		if err := pluginsdk.ValidateTriggerParams(meta.Triggers[i], trigger.Params); err != nil {
+			return fmt.Errorf("%w: trigger %q: %v", ErrInvalid, name, err)
+		}
+		if _, err := trigger.CooldownDuration(); err != nil {
+			return fmt.Errorf("%w: trigger %q: %v", ErrInvalid, name, err)
+		}
+	}
+	return nil
+}
+
+// CooldownDuration is Cooldown parsed, zero when it is unset.
+func (t Trigger) CooldownDuration() (time.Duration, error) {
+	if t.Cooldown == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(t.Cooldown)
+	if err != nil || d < minCooldown || d > maxCooldown {
+		return 0, fmt.Errorf("cooldown must be a time such as 30m, from %s to %s", "1m", "24h")
+	}
+	return d, nil
+}
+
+// usesMarmotIdentity reports whether a run would be given a token of Marmot's own identity. It works on a copy, since finding out writes to the config. A config that asks for one and cannot have it counts too.
+func usesMarmotIdentity(schedule *runs.Schedule) bool {
+	config := maps.Clone(schedule.Config)
+	if config == nil {
+		return false
+	}
+	audience, err := plugin.BindIdentityAudience(schedule.PluginID, config)
+	return err != nil || audience != ""
+}
+
+// Eligible returns the plugin a pipeline's tools would run on, or why the local runner cannot serve the pipeline. It is checked when tools are switched on and again before each start, since a pipeline or its plugin can change in between.
+func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
+	refuse := func(reason string) (pluginsdk.Meta, plugin.Binary, error) {
+		return pluginsdk.Meta{}, plugin.Binary{}, fmt.Errorf("%w: %s", ErrNotEligible, reason)
+	}
+	switch {
+	case schedule.Served():
+		return refuse("a runner of your own serves it, and that runner's policy file says which tools are on")
+	case plugin.IsCommunityID(schedule.PluginID):
+		return refuse("the tools of community plugins do not run on the local runner")
+	case githubconnect.UsesConnection(schedule.PluginID, schedule.Config):
+		return refuse("it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one; use an access token instead")
+	case usesMarmotIdentity(schedule):
+		return refuse("it signs in with Marmot's own identity, which gives a new credential to each run, and the local runner cannot get one; use a stored credential instead")
+	}
+	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
+	if err != nil {
+		return refuse(fmt.Sprintf("its plugin %s is not installed", schedule.PluginID))
+	}
+	if !entry.Meta.SupportsTools && !entry.Meta.SupportsTriggers {
+		return refuse(fmt.Sprintf("its plugin %s has no tools", schedule.PluginID))
+	}
+	external, ok := entry.Source.(interface{ Binary() plugin.Binary })
+	if !ok {
+		return refuse(fmt.Sprintf("its plugin %s cannot run outside the server", schedule.PluginID))
+	}
+	return entry.Meta, external.Binary(), nil
+}

@@ -1,0 +1,544 @@
+// Package localrunner runs plugin tools for a Marmot that has no runner of its own. The server starts one child process, which is the same program serving over the same signed, mutually authenticated connection as any runner, and keeps it going while a pipeline has a tool or trigger switched on. The server itself never runs a tool.
+//
+// At most one local runner exists for a database. Its replica holds a Postgres advisory lock on a connection of its own, checks it every two seconds and kills the runner the moment it may be lost; a replica that takes the lock waits fifteen seconds before it starts one.
+package localrunner
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+const (
+	policyFileName = "local-runner-policy.yaml"
+	auditDirName   = "audit"
+	// maxPipelines is how many sources one runner can enrol.
+	maxPipelines = 100
+	// spentWindow is how far back an audit file may have been written and still hold an approval that has not expired.
+	spentWindow = 2 * time.Hour
+)
+
+// Serving is what the child connects to on this replica.
+type Serving struct {
+	Hub      *pluginserve.Hub
+	Keyring  *pluginserve.Keyring
+	Enroller *pluginserve.Enroller
+	// Close stops the hub, unless it is shared with runners outside Marmot.
+	Close func()
+}
+
+// Options configures the local runner of one server.
+type Options struct {
+	// Enabled is plugins.local_runner.enabled.
+	Enabled bool
+	// Replica names this server in audit files, such as its host name.
+	Replica string
+	DB      *pgxpool.Pool
+	// LockDSN reaches the database itself rather than a pooler.
+	LockDSN   string
+	Schedules *runs.ScheduleService
+	// Encryptor is nil without an encryption key, and then nothing starts.
+	Encryptor *crypto.Encryptor
+	// Open starts the hub the child connects to, or returns the one already running. It is called only once something is switched on.
+	Open func(ctx context.Context) (*Serving, error)
+	// OpenOnEveryReplica has replicas without the lock open theirs too, so they can pass tools on to the one with it.
+	OpenOnEveryReplica bool
+	// Dir holds the policy file and the audit files.
+	Dir              string
+	AllowedFilePaths []string
+	// Tier3Approvals is how many people must approve a tool of the highest risk, 2 when unset.
+	Tier3Approvals int
+	// Command starts the child; Command when unset.
+	Command func() (*exec.Cmd, error)
+}
+
+// Runner is the server's side of the local runner.
+type Runner struct {
+	opts    Options
+	tools   *pipelinetools.Store
+	system  *serviceaccount.System
+	sup     *supervisor
+	cancel  context.CancelFunc
+	stopped chan struct{}
+	saves   auditSaver
+
+	mu      sync.Mutex
+	account string
+	serving *Serving
+	enrol   *enrolServer
+
+	// auditFile is the file this replica's children write while it holds the lock, and auditLines how many lines earlier children wrote to it.
+	auditFile  string
+	auditLines int64
+}
+
+// New returns a runner that does nothing until Start.
+func New(opts Options) *Runner {
+	if opts.Command == nil {
+		opts.Command = Command
+	}
+	if opts.Tier3Approvals == 0 {
+		opts.Tier3Approvals = pluginserve.DefaultTier3Approvals
+	}
+	r := &Runner{
+		opts:   opts,
+		tools:  pipelinetools.NewStore(opts.DB, opts.Schedules),
+		system: serviceaccount.NewSystem(opts.DB),
+	}
+	r.saves.save = r.saveAuditHead
+	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN}, startProcess(opts.Command))
+	if !opts.Enabled {
+		r.sup.state.Status = StatusDisabled
+	}
+	return r
+}
+
+// Start begins supervising. It does nothing when the local runner is switched off.
+func (r *Runner) Start() {
+	if !r.opts.Enabled || r.cancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.cancel, r.stopped = cancel, make(chan struct{})
+	go func() {
+		defer close(r.stopped)
+		r.sup.run(ctx)
+	}()
+}
+
+// Stop lets a running tool finish for a few seconds, stops the child and everything it started, and gives up the lock.
+func (r *Runner) Stop() {
+	if r.cancel == nil {
+		return
+	}
+	r.cancel()
+	<-r.stopped
+}
+
+// State is what the local runner is doing on this replica.
+func (r *Runner) State() State { return r.sup.current() }
+
+// Tools is where what is switched on for each pipeline is kept.
+func (r *Runner) Tools() *pipelinetools.Store { return r.tools }
+
+// Hub routes tools to the local runner, or is nil while nothing is switched on or another replica runs it out of this one's reach.
+func (r *Runner) Hub() *pluginserve.Hub {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.serving == nil {
+		return nil
+	}
+	return r.serving.Hub
+}
+
+// Owner returns the account the local runner serves a pipeline as, and false when the pipeline's tools are off. It fails on a replica that can no longer be sure it holds the lock, so nothing is sent to a runner that should be gone.
+func (r *Runner) Owner(ctx context.Context, schedule *runs.Schedule) (pluginserve.Owner, bool, error) {
+	if !r.opts.Enabled {
+		return pluginserve.Owner{}, false, nil
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil || !settings.On() {
+		return pluginserve.Owner{}, false, err
+	}
+	if err := r.sup.mayRoute(); err != nil {
+		return pluginserve.Owner{}, false, err
+	}
+	id, err := r.accountID(ctx)
+	if err != nil {
+		return pluginserve.Owner{}, false, err
+	}
+	return pluginserve.Owner{Type: string(auth.PrincipalTypeServiceAccount), ID: id}, true, nil
+}
+
+// accountID is the system account the child enrols as, made the first time something is switched on.
+func (r *Runner) accountID(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.account != "" {
+		return r.account, nil
+	}
+	id, err := r.system.EnsureLocalRunner(ctx)
+	if err != nil {
+		return "", err
+	}
+	r.account = id
+	return id, nil
+}
+
+// want reads what is switched on, leaving out the pipelines that cannot be served with the reason for each.
+func (r *Runner) want(ctx context.Context) (*wanted, error) {
+	enabled, err := r.tools.ListEnabled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := &wanted{noKey: r.opts.Encryptor == nil}
+	if len(enabled) == 0 {
+		return w, nil
+	}
+	// Until the plugins are loaded every pipeline would look as if its plugin were missing.
+	if !plugin.GetLoadState().Ready() {
+		return w, nil
+	}
+	for _, settings := range enabled {
+		schedule, err := r.opts.Schedules.GetSchedule(ctx, settings.ScheduleID)
+		if errors.Is(err, runs.ErrScheduleNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		p, err := r.pipelineFor(schedule, settings)
+		if err == nil && len(w.pipelines) == maxPipelines {
+			err = fmt.Errorf("the local runner serves at most %d pipelines", maxPipelines)
+		}
+		if err != nil {
+			w.problems = append(w.problems, Problem{Pipeline: schedule.Name, Message: err.Error()})
+			continue
+		}
+		w.pipelines = append(w.pipelines, *p)
+	}
+	if len(w.pipelines) == 0 || w.noKey {
+		return w, nil
+	}
+
+	policy, err := os.ReadFile(r.policyFile())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// The child reads it too and says what is wrong.
+		policy = []byte(err.Error())
+	} else if err != nil {
+		policy = []byte(pluginserve.DefaultLocalPolicy)
+	}
+	data, err := json.Marshal(struct {
+		Pipelines []pipeline
+		Policy    []byte
+	}{w.pipelines, policy})
+	if err != nil {
+		return nil, errors.New("the settings of a pipeline with tools on do not encode")
+	}
+	sum := sha256.Sum256(data)
+	w.fingerprint = hex.EncodeToString(sum[:])
+	return w, nil
+}
+
+func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Settings) (*pipeline, error) {
+	_, binary, err := pipelinetools.Eligible(schedule)
+	if err != nil {
+		return nil, err
+	}
+	if err := runs.DecryptScheduleConfig(schedule, r.opts.Encryptor); err != nil {
+		log.Debug().Err(err).Str("pipeline", schedule.Name).Msg("Could not decrypt a pipeline's settings for the local runner")
+		return nil, errors.New("its stored credentials could not be decrypted")
+	}
+	if err := plugin.CheckConfigFiles(schedule.PluginID, schedule.Config); err != nil {
+		return nil, err
+	}
+	if schedule.PluginID == githubconnect.PluginID {
+		// Eligible leaves a connection here only beside an access token, which wins.
+		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
+	}
+	return &pipeline{
+		Name: schedule.Name, PluginID: schedule.PluginID,
+		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
+		Config: schedule.Config, Tools: settings.Tools, Triggers: settings.Triggers,
+	}, nil
+}
+
+func (r *Runner) policyFile() string { return filepath.Join(r.opts.Dir, policyFileName) }
+
+func (r *Runner) auditDir() string { return filepath.Join(r.opts.Dir, auditDirName) }
+
+func (r *Runner) openOnEveryReplica() bool { return r.opts.OpenOnEveryReplica }
+
+// open starts the hub and the enrolment endpoint.
+func (r *Runner) open(ctx context.Context) error {
+	serving, err := r.opts.Open(ctx)
+	if err != nil {
+		return err
+	}
+	enrol, err := startEnrolServer(r.validateKey, func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error) {
+		return serving.Enroller.EnrolLocal(ctx, principal, credential, in, r.mayServe)
+	})
+	if err != nil {
+		serving.Close()
+		return err
+	}
+	r.mu.Lock()
+	r.serving, r.enrol = serving, enrol
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *Runner) close() {
+	r.mu.Lock()
+	serving, enrol := r.serving, r.enrol
+	r.serving, r.enrol = nil, nil
+	r.mu.Unlock()
+	if enrol != nil {
+		enrol.stop()
+	}
+	if serving != nil {
+		serving.Close()
+	}
+}
+
+// validateKey accepts the local runner's own credential and no other, whatever it may do elsewhere.
+func (r *Runner) validateKey(ctx context.Context, key string) (*serviceaccount.ServiceAccount, error) {
+	id, err := r.accountID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sa, err := r.system.ValidateKey(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if sa.ID != id {
+		return nil, serviceaccount.ErrKeyNotFound
+	}
+	return sa, nil
+}
+
+// mayServe refuses the child any pipeline but one that has tools on now and that it can serve.
+func (r *Runner) mayServe(ctx context.Context, name, pluginID string) error {
+	schedule, err := r.opts.Schedules.GetScheduleByName(ctx, name)
+	if err != nil {
+		return fmt.Errorf("pipeline %q was not found", name)
+	}
+	if schedule.PluginID != pluginID {
+		return fmt.Errorf("pipeline %q does not use plugin %s", name, pluginID)
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil {
+		return err
+	}
+	if !settings.On() {
+		return fmt.Errorf("pipeline %q has no tools switched on", name)
+	}
+	_, _, err = pipelinetools.Eligible(schedule)
+	return err
+}
+
+func (r *Runner) tookLock() { r.auditFile, r.auditLines = "", 0 }
+
+// prepare readies the policy file, the audit file and a new credential, the only one that works from here on.
+func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
+	if err := r.ensurePolicyFile(); err != nil {
+		return nil, err
+	}
+	audit, err := r.nextAudit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	account, err := r.system.EnsureLocalRunner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, err := r.system.RotateKey(ctx, account)
+	if err != nil {
+		return nil, fmt.Errorf("making the local runner's credential: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.account = account
+	f := &frame{
+		Version:          frameVersion,
+		APIKey:           key,
+		EnrolURL:         r.enrol.url(),
+		EnrolCertSHA256:  r.enrol.certSum,
+		PolicyFile:       r.policyFile(),
+		Tier3Approvals:   r.opts.Tier3Approvals,
+		Audit:            *audit,
+		AllowedFilePaths: r.opts.AllowedFilePaths,
+		LogLevel:         zerolog.GlobalLevel().String(),
+		Pipelines:        w.pipelines,
+	}
+	for _, g := range r.serving.Keyring.Generations() {
+		f.CAFingerprints = append(f.CAFingerprints, g.CAFingerprint)
+	}
+	return f, nil
+}
+
+// ensurePolicyFile writes the default policy when there is none, and never touches one that is there.
+func (r *Runner) ensurePolicyFile() error {
+	if err := os.MkdirAll(r.auditDir(), 0o700); err != nil {
+		return shownError{fmt.Errorf("the local runner needs to write to %s: %w", r.opts.Dir, err)}
+	}
+	f, err := os.OpenFile(r.policyFile(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return shownError{fmt.Errorf("writing the local runner's policy file: %w", err)}
+	}
+	_, err = f.WriteString(pluginserve.DefaultLocalPolicy)
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(r.policyFile())
+		return shownError{fmt.Errorf("writing the local runner's policy file: %w", err)}
+	}
+	log.Info().Str("file", r.policyFile()).Msg("Wrote the local runner's policy file; edit it to narrow what plugin tools may do")
+	return nil
+}
+
+// fileSafe is what may appear in an audit file's name.
+var fileSafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// nextAudit is the file the next child writes. It is the one the last child wrote while this replica has had the lock, as long as its chain still holds, and otherwise a new file that names the last one.
+func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
+	_ = r.saves.flush(ctx)
+	if r.auditFile != "" {
+		n, err := pluginserve.VerifyAuditLog(filepath.Join(r.auditDir(), r.auditFile))
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && r.auditLines == 0:
+			// The last child ended before it wrote anything.
+		case err != nil:
+			log.Error().Err(err).Str("file", r.auditFile).Msg("The local runner's audit log no longer verifies; keeping it and starting a new file")
+			r.auditFile = ""
+		default:
+			r.auditLines = int64(n)
+		}
+	}
+	a := &auditFrame{}
+	if r.auditFile == "" {
+		name := fmt.Sprintf("local-runner-%s-%s.jsonl", fileSafe.ReplaceAllString(r.opts.Replica, "_"), time.Now().UTC().Format("20060102T150405.000"))
+		if err := r.newAuditFile(ctx, name); err != nil {
+			return nil, err
+		}
+		r.auditFile, r.auditLines = name, 0
+	}
+	if err := r.opts.DB.QueryRow(ctx, `SELECT prev_file, prev_head FROM local_runner_audit WHERE file = $1`, r.auditFile).Scan(&a.PrevFile, &a.PrevHead); err != nil {
+		return nil, fmt.Errorf("reading the audit file's record: %w", err)
+	}
+	a.Path = filepath.Join(r.auditDir(), r.auditFile)
+
+	entries, err := os.ReadDir(r.auditDir())
+	if err != nil {
+		return nil, fmt.Errorf("listing audit files: %w", err)
+	}
+	for _, e := range entries {
+		if ok, _ := filepath.Match(pluginserve.LocalAuditPattern, e.Name()); !ok || e.Name() == r.auditFile {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) < spentWindow {
+			a.SpentIn = append(a.SpentIn, filepath.Join(r.auditDir(), e.Name()))
+		}
+	}
+	slices.Sort(a.SpentIn)
+	return a, nil
+}
+
+func (r *Runner) auditHead(path, head string, lines int64) {
+	r.saves.note(filepath.Base(path), head, lines+r.auditLines)
+}
+
+// ended revokes the credential of a child that is gone and saves what its audit log came to.
+func (r *Runner) ended() {
+	ctx, cancel := context.WithTimeout(context.Background(), prepareTimeout)
+	defer cancel()
+	_ = r.saves.flush(ctx)
+	r.mu.Lock()
+	account := r.account
+	r.mu.Unlock()
+	if account == "" {
+		return
+	}
+	if err := r.system.RevokeKeys(ctx, account); err != nil {
+		log.Warn().Err(err).Msg("Could not revoke the local runner's credential; its next start will")
+	}
+}
+
+// auditSaver writes audit heads to the database without holding up whoever reports them, keeping only the latest of each file.
+type auditSaver struct {
+	save func(ctx context.Context, file, head string, lines int64) error
+
+	mu      sync.Mutex
+	pending map[string]auditMark
+	saving  bool
+	// writing is held while a batch is written, so flush also waits for one under way.
+	writing sync.Mutex
+}
+
+type auditMark struct {
+	head  string
+	lines int64
+}
+
+func (a *auditSaver) note(file, head string, lines int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pending == nil {
+		a.pending = map[string]auditMark{}
+	}
+	a.pending[file] = auditMark{head, lines}
+	if a.saving {
+		return
+	}
+	a.saving = true
+	go func() {
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := a.flush(ctx)
+			cancel()
+			if err != nil {
+				time.Sleep(5 * time.Second)
+			}
+			a.mu.Lock()
+			if len(a.pending) == 0 {
+				a.saving = false
+				a.mu.Unlock()
+				return
+			}
+			a.mu.Unlock()
+		}
+	}()
+}
+
+// flush writes everything noted so far. What fails is kept for the next time unless something newer came in.
+func (a *auditSaver) flush(ctx context.Context) error {
+	a.writing.Lock()
+	defer a.writing.Unlock()
+	a.mu.Lock()
+	batch := a.pending
+	a.pending = nil
+	a.mu.Unlock()
+	var failed error
+	for file, m := range batch {
+		if err := a.save(ctx, file, m.head, m.lines); err != nil {
+			failed = err
+			a.mu.Lock()
+			if _, newer := a.pending[file]; !newer {
+				if a.pending == nil {
+					a.pending = map[string]auditMark{}
+				}
+				a.pending[file] = m
+			}
+			a.mu.Unlock()
+		}
+	}
+	if failed != nil {
+		log.Warn().Err(failed).Msg("Could not record the local runner's audit log in the database; trying again")
+	}
+	return failed
+}

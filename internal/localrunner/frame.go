@@ -1,0 +1,112 @@
+package localrunner
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+)
+
+const (
+	frameVersion = 1
+	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
+	maxFrame = 16 << 20
+)
+
+// frame is everything the child is told, once, over the pipe that is its standard input. It holds the child's credential and the pipelines' decrypted configs, so it goes nowhere else: not to arguments, the environment, a log or disk.
+type frame struct {
+	Version int    `json:"version"`
+	APIKey  string `json:"api_key"`
+	// EnrolURL is the server's loopback endpoint and EnrolCertSHA256 the hash of the only certificate the child accepts from it.
+	EnrolURL        string `json:"enrol_url"`
+	EnrolCertSHA256 []byte `json:"enrol_cert_sha256"`
+	// CAFingerprints are the serving CAs the child's first enrolment must include one of.
+	CAFingerprints   []string   `json:"ca_fingerprints"`
+	PolicyFile       string     `json:"policy_file"`
+	Tier3Approvals   int        `json:"tier3_approvals"`
+	Audit            auditFrame `json:"audit"`
+	AllowedFilePaths []string   `json:"allowed_file_paths"`
+	LogLevel         string     `json:"log_level"`
+	Pipelines        []pipeline `json:"pipelines"`
+}
+
+// auditFrame is the file the child writes its audit log to and what comes before it.
+type auditFrame struct {
+	Path     string `json:"path"`
+	PrevFile string `json:"prev_file"`
+	PrevHead string `json:"prev_head"`
+	// SpentIn are earlier files on this disk that may hold approvals not yet expired.
+	SpentIn []string `json:"spent_in"`
+}
+
+// pipeline is one pipeline the child serves.
+type pipeline struct {
+	Name         string                           `json:"name"`
+	PluginID     string                           `json:"plugin_id"`
+	PluginPath   string                           `json:"plugin_path"`
+	PluginSHA256 []byte                           `json:"plugin_sha256"`
+	Config       map[string]any                   `json:"config"`
+	Tools        []string                         `json:"tools"`
+	Triggers     map[string]pipelinetools.Trigger `json:"triggers"`
+}
+
+func writeFrame(w io.Writer, f *frame) error {
+	data, err := json.Marshal(f) //nolint:gosec // G117: the key is meant to be in the frame, which goes down a pipe only the child reads
+	if err != nil {
+		return errors.New("encoding what the local runner is told")
+	}
+	if len(data) > maxFrame {
+		return fmt.Errorf("the pipelines with tools on have %d MB of settings between them, more than the local runner takes", len(data)>>20)
+	}
+	if err := binary.Write(w, binary.BigEndian, uint32(len(data))); err != nil { //nolint:gosec // G115: bounded by maxFrame
+		return err
+	}
+	_, err = w.Write(data)
+	return err
+}
+
+func readFrame(r io.Reader) (*frame, error) {
+	var size uint32
+	if err := binary.Read(r, binary.BigEndian, &size); err != nil {
+		return nil, fmt.Errorf("reading from Marmot: %w", err)
+	}
+	if size > maxFrame {
+		return nil, errors.New("Marmot sent too much")
+	}
+	data := make([]byte, size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, fmt.Errorf("reading from Marmot: %w", err)
+	}
+	var f frame
+	// The decoder's error is not wrapped, since it can quote what it read.
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, errors.New("Marmot sent something that does not decode")
+	}
+	if f.Version != frameVersion {
+		return nil, fmt.Errorf("Marmot speaks version %d and this runner version %d", f.Version, frameVersion)
+	}
+	return &f, nil
+}
+
+// report is one line the child writes to its standard output for the server.
+type report struct {
+	Event string `json:"event"`
+	// Head and Lines are the audit file's, on an audit event. Lines counts those written since the child started.
+	Head  string `json:"head,omitempty"`
+	Lines int64  `json:"lines,omitempty"`
+	// Pipeline and Message are set on a problem, and Message on a faulty policy or a failure.
+	Pipeline string `json:"pipeline,omitempty"`
+	Message  string `json:"message,omitempty"`
+}
+
+const (
+	reportConnected     = "connected"
+	reportDisconnected  = "disconnected"
+	reportAudit         = "audit"
+	reportProblem       = "problem"
+	reportPolicyInvalid = "policy_invalid"
+	reportFailed        = "failed"
+)
