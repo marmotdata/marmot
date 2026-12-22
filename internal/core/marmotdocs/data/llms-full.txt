@@ -2257,75 +2257,35 @@ To explain one member's access, use [Check access](grant-access.md#check-who-has
 
 ---
 
-## Ask Marmot
+## Ask Marmot on Marmot Cloud
 
-Ask Marmot is an assistant on every page of a Marmot Cloud instance. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It acts as you: every lookup and change goes through Marmot's API with your sign-in, so it sees and does exactly what you can. Every change waits for your approval.
+[Ask Marmot](../ask-marmot.md) answers questions about your catalog and data, and makes changes once you approve them. On Marmot Cloud it also works with Tasks and suggests questions, and each instance has a usage allowance. [Ask Marmot](../ask-marmot.md) covers everything else: what it can answer, how changes and undo work, and who sees a conversation.
 
-Ask Marmot runs only while you're there. For work without you, such as a nightly check, use [Tasks](Tasks/index.md).
+### Tasks
 
-### Ask a question
+Ask Marmot can read your [Tasks](Tasks/index.md) and their results. It can also run, pause and resume a task, and each of these waits for your approval like any other change.
 
-Open Ask Marmot in any of these ways:
+Ask Marmot runs only while you're there. For work without you, such as a nightly check, create a task.
 
-- Select **Ask Marmot** in the top bar.
-- Press Ctrl+J, or ⌘J on a Mac.
-- Type a question into the box on **Home**.
-- Type a question into the search palette (Ctrl+K) and choose to ask it.
+### Suggestions and conversation settings
 
-Ask Marmot starts with the page you're on, shown as **Using this page** under the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to ask without it.
+**Settings → Ask Marmot** holds the settings for the whole instance, and changing them needs `assistant:manage`:
 
-While it works, Ask Marmot lists what it looked up, such as "Searched the catalog 3 times" or "Traced lineage". Expand the list to see each step, and follow the answer's links to check it on the asset's page.
+**Suggest questions and tasks** turns suggestions on or off. Suggestions are questions on **Home** and ready-made tasks picked for your instance's catalog. **Refresh suggestions** picks them again after the catalog changes.
 
-### What it can look at
+### Usage allowance
 
-Ask Marmot reads what you can read: assets and their schemas, lineage, owners, tags, the glossary, knowledge entries, data products, pipeline runs, Tasks and their results, and the Marmot docs. When you can query data (`assets:query`) and a source answers queries, it can also run read-only SQL. A query result shows its rows and the SQL that ran, with **Copy SQL** and **Open in Query** to carry on in [Query](../query-data.md). Every query it runs appears in [query audit](../query-audit.md) under your name.
-
-### Approve a change
-
-When you ask for a change, Ask Marmot proposes it and waits:
-
-1. Read the proposed change. **Details** shows the exact request it sends.
-2. Select **Apply** to make it, or **Decline**.
-3. Optional: select **Undo** on a change you applied, for changes that can be reversed.
-
-It can change what you can change, such as descriptions, tags, glossary terms, column annotations, documentation pages, knowledge entries, data products, lineage edges and saved queries. It can also run, pause and resume tasks. A proposed change you don't decide expires after 15 minutes. A change that removes something asks you to confirm it's you first.
-
-### Conversations
-
-**Past conversations** lists your earlier conversations, and **New conversation** starts a fresh one. You can delete a conversation, or all of them with **Clear all**. Nobody else sees your conversations.
-
-Conversations are kept for 30 days after their last message. Someone with `assistant:manage` can change this between 1 and 365 days under **Settings → Ask Marmot**:
-
-The same page turns **Suggest questions and tasks** on or off. Suggestions are questions on **Home** and ready-made tasks picked for your instance's catalog. **Refresh suggestions** picks them again after the catalog changes.
+Each instance has a daily and monthly allowance for Ask Marmot. When it runs out, Ask Marmot shows "Marmot has reached this instance's limit for now." until the allowance renews.
 
 ### Who can use it
 
-Using Ask Marmot needs `assistant:use`, which the `admin` and `user` roles hold. To turn it off for some people, give them a custom role without it; see [access control](access-control.md).
-
-Ask Marmot answers only when you're signed in to Marmot in your browser. API keys, service accounts and connected apps can't use it. Agents use the [MCP server](../MCP/index.md) instead.
-
-### Limitations
-
-- Answers can be wrong. Check anything that matters against the asset, run or query it links to.
-- Each instance has a daily and monthly allowance for Ask Marmot. When it runs out, Ask Marmot says so until the allowance renews.
-- A request that needs too many steps stops part way. Ask a narrower question, such as one asset or one pipeline at a time.
-
-### Troubleshooting
-
-| What you see | What to do |
-| --- | --- |
-| No **Ask Marmot** in the top bar | Your role lacks `assistant:use`. Ask an admin. |
-| "Marmot only works from your own sign-in." | You're using an API key or a connected app. Sign in to Marmot in your browser. |
-| "Marmot has reached this instance's limit for now." | The instance's allowance has run out. Try again later. |
-| "That took too many steps, so Marmot stopped." | Ask about fewer things at once. |
-| "That change was already decided or has expired." | The proposal timed out after 15 minutes. Ask again. |
-| Ask Marmot can't find something you know exists | You may not have access to it. Check with the asset's owner or an admin. |
+Using Ask Marmot needs `assistant:use`, which the `admin` and `user` roles hold. To turn it off for some people, give them a custom role without it. On Marmot Cloud, roles can also cover one data product, asset or source, and Ask Marmot follows the same limits. See [access control](access-control.md).
 
 ### Next steps
 
+- [Ask Marmot](../ask-marmot.md): what it can answer, how approval works and its limitations.
 - [Tasks](Tasks/index.md): run work like this on a schedule or when an alert fires.
-- [Query your data](../query-data.md): what a source needs before anyone can query it.
-- [Access control](access-control.md): roles and the permissions Ask Marmot uses.
+- [Query access](query-access.md): choose who can query which sources.
 
 ---
 
@@ -4638,7 +4598,7 @@ Two roles ship with Marmot. Both are built in, so they can't be edited or delete
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
-| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. |
+| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions. |
 
 Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
 
@@ -4663,6 +4623,10 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `service_accounts:view` / `service_accounts:manage` | Read service accounts; create them and issue their API keys. |
 | `sso:manage` | Manage single sign-on group mappings. |
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
+| `models:view` | See which [language models](models.md) are connected and which are the defaults. |
+| `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
+| `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
+| `assistant:manage` | Change how long Ask Marmot conversations are kept. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
@@ -4834,6 +4798,89 @@ The `user` role reads assets, the glossary, ingestion runs, teams and metrics. T
 ### Next steps
 
 - [Users, roles and access](access-control.md): what each permission allows.
+
+---
+
+## Set up Ask Marmot
+
+Turn on [Ask Marmot](../ask-marmot.md), the assistant built into Marmot, by connecting a language model. Marmot connects out to the model's API, and the model never connects to Marmot.
+
+### Before you start
+
+- You can manage models (`models:manage`). The `admin` role holds it.
+- You have a model to connect: one on your own network, such as with Ollama, or a hosted API. It runs with a context window of at least 32,768 tokens.
+- `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](index.md).
+- You know whether your data may go to that model. [What is sent to the model](../ask-marmot.md#what-is-sent-to-the-model) lists what it receives.
+
+### Connect a model
+
+Until a model is connected, Ask Marmot offers the way to add one:
+
+1. Open **Settings → Models** and select **Add model**.
+2. Fill in the form. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
+3. Select **Test connection**, then **Add model**.
+
+Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
+
+### Choose the model that answers
+
+The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models** and set the **Default model for chat** under **Defaults**.
+
+If you delete the model that answers, or set the default to **None chosen** with several connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
+
+A new default also applies to conversations already under way, and the new model [receives what was said in them](../ask-marmot.md#which-model-answers).
+
+### Choose how long conversations are kept
+
+Changing this needs `assistant:manage`, which the `admin` role holds.
+
+1. Open **Settings → Ask Marmot**.
+2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30.
+3. Select **Save**.
+
+The page with the default of 30 days:
+
+The days count from the last message in each conversation. Marmot deletes old conversations about once an hour, so a shorter time soon removes existing ones. They can't be restored.
+
+### Choose who can use it
+
+Using Ask Marmot needs `assistant:use`, which the built-in `admin` and `user` roles hold. Built-in roles can't be edited, so give people a copy of `user` without it. This needs `roles:manage`, `users:manage` and, for the default role, `sso:manage`.
+
+1. Open **Settings → Roles** and select `user`.
+2. Open the menu at the top of the page and select **Duplicate role**.
+3. Enter a name, such as `user-no-assistant`.
+4. On the **JSON** tab, remove `assistant:use` from `permission_keys`, then select **Create role**.
+5. In **Settings → Members**, give people the new role in place of `user`. Someone who holds both roles can still use Ask Marmot.
+6. Optional: under **Settings → Authentication → New members**, make the new role the **Default role**.
+
+People without the permission still see **Ask Marmot** in the top bar. It tells them they don't have access.
+
+What Ask Marmot can do for someone follows from their other roles. To let people ask questions of the data, give them a role with `assets:query`. See [users, roles and access](access-control.md).
+
+### Check that it worked
+
+Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the model's name under it.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| "No model connected" | [Connect a model](#connect-a-model). |
+| "Choose a model for chat" | Models are connected, but none is the default. [Choose the model that answers](#choose-the-model-that-answers). |
+| "You don't have access to Ask Marmot" | Your role lacks `assistant:use`. Ask an administrator. |
+| "The connected model doesn't have room for Marmot's instructions." | Raise the context window the server runs the model with, then update **Context window** in **Settings → Models**. A lower **Maximum output tokens** also leaves more room. |
+| "Marmot couldn't finish that answer. Try again." | Select **Test connection** on the model in **Settings → Models**. The server's log has the model's error. |
+| "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
+| "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
+| "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |
+| Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
+| Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
+
+### Next steps
+
+- [Ask Marmot](../ask-marmot.md): what it can answer and change, and what the model receives.
+- [Language models](models.md): connect more models and fix connection errors.
+- [Users, roles and access](access-control.md): roles and the permissions they grant.
 
 ---
 
@@ -5255,6 +5302,36 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `query.serve.signing_key_uri` | KMS URI of the query signing key (ECDSA P-256)                                        | -       |
 
 See [serve queries from your network](./serving-plugins.md).
+
+### Language models
+
+Define the models Marmot's assistant and agents use. Each entry of `models.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `name` | Name people pick the model by. Required | - |
+| `protocol` | `openai` for an OpenAI-compatible API or `anthropic`. Required | - |
+| `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
+| `model` | The model's name as the server knows it. Required | - |
+| `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
+| `max_output_tokens` | Most tokens in one reply | `8000` |
+| `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate cost | - |
+| `output_price_per_mtok` | US dollars per million output tokens, to estimate cost | - |
+| `api_key_env` | Name of the environment variable that holds the API key | - |
+| `api_key_path` | Path to a file that holds the API key | - |
+| `api_key` | The API key itself. Set only one of the three key settings | - |
+
+These settings choose the default models:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
+| `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
+
+An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
+
+See [connect language models](./models.md) for examples with Docker, Helm and each provider.
 
 ### OpenLineage
 
@@ -5748,16 +5825,22 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 
 Marmot's assistant and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
-You can connect several models and choose one default for chat and one for agents. With only one model connected, Marmot uses it for both.
+You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
+
+Add models in the console or with the CLI, or define them in the server's configuration. A model from the configuration is read-only in Marmot.
 
 ### Before you start
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
-- `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it.
+- `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
 - The model's API is reachable from the machine or container Marmot runs in.
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ### Connect a model
+
+Give the model a name, its address and its context window. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
+
+**UI**
 
 1. Open **Settings → Models** and select **Add model**.
 2. Enter a **Name** people will recognise, such as `Local GPU`.
@@ -5767,11 +5850,60 @@ You can connect several models and choose one default for chat and one for agent
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
 7. Select **Add model**.
 
+**CLI**
+
+Add the model with `marmot models add`. With `--test`, Marmot sends the model one short message first and saves the model only if it answers:
+
+```shell
+marmot models add \
+  --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b \
+  --context-tokens 32768 \
+  --test
+```
+
+To save the model even if the test fails, add `--force`. See [`marmot models`](../cli.md#marmot-models) for every flag.
+
+The model's API key is never a flag value, so it stays out of your shell history. Use one of these flags:
+
+| Flag | Where the key comes from |
+| --- | --- |
+| `--key-prompt` | Marmot asks for it and hides what you type |
+| `--key-env <name>` | The environment variable with that name |
+| `--key-stdin` | Standard input, for a key from a secret manager |
+
+**Configuration**
+
+List the models under `models.connections` in `config.yaml`, then restart Marmot:
+
+```yaml
+models:
+  connections:
+    - name: Local GPU
+      protocol: openai
+      base_url: http://localhost:11434/v1
+      model: gpt-oss:20b
+      context_tokens: 32768
+```
+
+Marmot checks each entry when it starts. If one is wrong, Marmot stops with an error naming the entry and the setting. The [configuration reference](./index.md#language-models) lists every setting.
+
+To set up one model without a file, see [environment variables](#set-up-one-model-with-environment-variables).
+
 The API key is write-only. Marmot never shows it again, and editing the model offers to keep, replace or remove it. When you change a model's base URL or protocol, enter the key again, so a key is never sent to a server it was not set for.
+
+A model from the configuration is marked **From configuration** in **Settings → Models**. Select **View settings** in the menu on its row to see everything the configuration sets for it. People who can manage models also see where its key comes from, and nobody sees the key. You can test it there, and you change or remove it in the configuration.
+
+Marmot reads these models from its configuration every time it starts and never copies them to the database. When you run several replicas, give every one the same configuration, because each uses its own. During a rolling restart with a changed configuration, replicas can briefly answer with different models.
+
+If a model added in Marmot has the same name as one in the configuration, the name means the one in the configuration. The other stays connected, and whatever already uses it keeps using it. **Settings → Models** asks you to rename or delete it.
 
 #### Ollama
 
 Ollama serves models on your own machine. Use these settings:
+
+**UI**
 
 | Field | Value |
 | --- | --- |
@@ -5780,6 +5912,28 @@ Ollama serves models on your own machine. Use these settings:
 | **Model** | The name `ollama list` shows, such as `gpt-oss:20b` |
 | **Context window** | The context length Ollama runs the model with, at least `32768` |
 | **API key** | Leave empty |
+
+**CLI**
+
+```shell
+marmot models add \
+  --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b \
+  --context-tokens 32768
+```
+
+**Configuration**
+
+```yaml
+models:
+  connections:
+    - name: Local GPU
+      protocol: openai
+      base_url: http://localhost:11434/v1
+      model: gpt-oss:20b
+      context_tokens: 32768
+```
 
 Ollama runs models with a small context window unless told otherwise, so raise it before you connect. Set `OLLAMA_CONTEXT_LENGTH` for the Ollama server, then restart it:
 
@@ -5800,6 +5954,8 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API. Use these settings:
 
+**UI**
+
 | Field | Value |
 | --- | --- |
 | **Protocol** | **OpenAI-compatible** |
@@ -5808,9 +5964,35 @@ Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat
 | **Context window** | The model's context window from the provider's documentation |
 | **API key** | A key from the provider |
 
+**CLI**
+
+```shell
+marmot models add \
+  --name "Hosted" \
+  --base-url https://api.openai.com/v1 \
+  --model <model-name> \
+  --context-tokens <context-window> \
+  --key-env OPENAI_API_KEY
+```
+
+**Configuration**
+
+```yaml
+models:
+  connections:
+    - name: Hosted
+      protocol: openai
+      base_url: https://api.openai.com/v1
+      model: <model-name>
+      context_tokens: <context-window>
+      api_key_env: OPENAI_API_KEY
+```
+
 #### Anthropic
 
 Use these settings for Claude models through Anthropic's API, or through a gateway that offers the Anthropic Messages API:
+
+**UI**
 
 | Field | Value |
 | --- | --- |
@@ -5820,20 +6002,177 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 | **Context window** | The model's context window from Anthropic's documentation |
 | **API key** | A key from the Claude Console |
 
+**CLI**
+
+```shell
+marmot models add \
+  --name "Claude" \
+  --protocol anthropic \
+  --model <model-id> \
+  --context-tokens <context-window> \
+  --key-env ANTHROPIC_API_KEY
+```
+
+**Configuration**
+
+```yaml
+models:
+  connections:
+    - name: Claude
+      protocol: anthropic
+      model: <model-id>
+      context_tokens: <context-window>
+      api_key_env: ANTHROPIC_API_KEY
+```
+
 Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
 
 ### Choose the defaults
+
+One default answers people in the assistant, and the other runs agents that work on their own.
+
+**UI**
 
 Under **Defaults** in **Settings → Models**, choose:
 
 - **Default model for chat**, which answers people in the assistant.
 - **Default model for agents**, which runs agents that work on their own.
 
-Each takes effect as soon as you choose it. When you delete a model, any default that named it is cleared.
+A default that the configuration sets is shown there and can't be changed.
+
+Two connected models, one answering people and the other running agents:
+
+**CLI**
+
+Name a model for chat, for agents or for both:
+
+```shell
+marmot models defaults set --chat "Claude" --agents "Local GPU"
+```
+
+To see the defaults and where each is set:
+
+```shell
+marmot models defaults show
+```
+
+**Configuration**
+
+Name models that the configuration defines:
+
+```yaml
+models:
+  defaults:
+    chat: Claude
+    agents: Local GPU
+```
+
+A default set here takes precedence, and Marmot refuses to change it in the console or with the CLI. Leave one out to choose it there. If you later remove it, the default chosen in Marmot before applies again, and **Settings → Models** shows it.
+
+A default chosen in the console or with the CLI takes effect at once, and one in the configuration when Marmot restarts. When you delete a default model, or take one out of the configuration, **Settings → Models** says so. Marmot doesn't pick another by itself, so nothing answers for that default until you choose one.
+
+### Give a configured model its API key
+
+A model in the configuration takes its key from one of these settings. Marmot reads the key when it starts and stops with an error if more than one is set.
+
+| Setting | Where the key comes from |
+| --- | --- |
+| `api_key_env` | The environment variable with that name |
+| `api_key_path` | A file, such as a mounted secret |
+| `api_key` | The configuration file itself |
+
+Prefer the first two, so the configuration file holds no secret. After you change a key, restart Marmot.
+
+### Set up one model with environment variables
+
+`MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.
+
+This runs Marmot in Docker with a model that Ollama serves on the same machine:
+
+```shell
+docker run -d \
+  --name marmot \
+  -p 8080:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  -e MARMOT_SERVER_ENCRYPTION_KEY="${MARMOT_ENCRYPTION_KEY}" \
+  -e MARMOT_DATABASE_HOST=<database-host> \
+  -e MARMOT_DATABASE_PASSWORD="${PG_PASSWORD}" \
+  -e MARMOT_MODELS_NAME="Local GPU" \
+  -e MARMOT_MODELS_PROTOCOL=openai \
+  -e MARMOT_MODELS_BASE_URL=http://host.docker.internal:11434/v1 \
+  -e MARMOT_MODELS_MODEL=gpt-oss:20b \
+  -e MARMOT_MODELS_CONTEXT_TOKENS=32768 \
+  ghcr.io/marmotdata/marmot:latest
+```
+
+In Docker Compose, add the variables to the Marmot service. This connects a Claude model and passes its key from the shell or the `.env` file:
+
+```yaml
+services:
+  marmot:
+    environment:
+      MARMOT_MODELS_NAME: Claude
+      MARMOT_MODELS_PROTOCOL: anthropic
+      MARMOT_MODELS_MODEL: <model-id>
+      MARMOT_MODELS_CONTEXT_TOKENS: "<context-window>"
+      MARMOT_MODELS_API_KEY: ${ANTHROPIC_API_KEY}
+```
+
+For more than one model, use `models.connections` in a configuration file. The model from the environment is connected beside those in the file. `MARMOT_MODELS_DEFAULTS_CHAT` and `MARMOT_MODELS_DEFAULTS_AGENTS` set the defaults.
+
+### Define models with Helm
+
+The chart passes everything under `config.models` to Marmot. Keep the API key in a Kubernetes Secret and mount it as a file.
+
+1. Create the Secret:
+
+   ```shell
+   kubectl create secret generic marmot-model-keys \
+     --from-literal=anthropic="${ANTHROPIC_API_KEY}"
+   ```
+
+2. Mount it and name the file in your values:
+
+   ```yaml
+   config:
+     models:
+       connections:
+         - name: Claude
+           protocol: anthropic
+           model: <model-id>
+           context_tokens: <context-window>
+           api_key_path: /etc/marmot-model-keys/anthropic
+       defaults:
+         chat: Claude
+
+   volumes:
+     - name: model-keys
+       secret:
+         secretName: marmot-model-keys
+
+   volumeMounts:
+     - name: model-keys
+       mountPath: /etc/marmot-model-keys
+       readOnly: true
+   ```
+
+3. Upgrade the release:
+
+   ```shell
+   helm upgrade marmot marmotdata/marmot -f values.yaml
+   ```
+
+A key written as `api_key` in the values ends up in a ConfigMap, which more people can usually read than a Secret. After you change the Secret, restart the pods so Marmot reads the new key.
 
 ### Check that it worked
 
-The model's row in **Settings → Models** shows **Passed** under **Last test**. To test it again later, select **Test connection** on its row.
+The model's row in **Settings → Models** shows **Passed** under **Last test**. To test it again later, select **Test connection** on its row, or run `marmot models test` with the model's name:
+
+```shell
+marmot models test "Local GPU"
+```
+
+The last test of a model from the configuration is kept until Marmot restarts.
 
 ### Troubleshooting
 
@@ -5845,11 +6184,16 @@ The model's row in **Settings → Models** shows **Passed** under **Last test**.
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
 | `The server does not know this model or path` | Check the model name, and that the base URL ends where the API starts, often `/v1` |
 | `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |
+| Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
+| **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
+| `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
+| `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
+| **Rename or delete** beside a model | The configuration uses the same name. Rename or delete the model added in Marmot |
 | A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
 
 ### Next steps
 
-- [Configuration reference](./index.md) for `server.encryption_key`
+- [Configuration reference](./index.md) for `server.encryption_key` and every model setting
 - [Access control](./access-control.md) to choose who can manage models
 
 ---
@@ -7759,6 +8103,8 @@ type Source interface {
 **Discover**: Performs the actual asset discovery and returns assets, lineage and documentation
 
 Marmot spawns a fresh plugin process for every call, so `Validate` and `Discover` never share an instance across calls. The SDK runs `Validate` before `Discover` in each process, which means state your `Validate` sets on the `Source` (the parsed config, computed limits) is always there when `Discover` runs.
+
+Pass `ctx` to everything `Discover` and the other calls wait on. It is cancelled when Marmot stops waiting for the call and when Marmot itself is killed. In that second case the plugin has five seconds to return from its calls, then the SDK ends the process. This works on Linux, macOS and Windows, in plugins built with a plugin SDK newer than v0.1.4.
 
 For a community plugin, Marmot treats `Validate` as a yes or no answer. It runs the plugin with the config the pipeline holds. From the config `Validate` returns, Marmot keeps only defaults for settings the pipeline leaves out, and never `audience` or a setting a network, file or sign-in rule reads.
 
@@ -12208,6 +12554,156 @@ The [full API reference](/api) lists every endpoint with its request and respons
 
 ---
 
+## Ask Marmot
+
+Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more, and every change waits for your approval. It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
+
+To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted product, see [Ask Marmot on Marmot Cloud](Cloud/ask-marmot.md) for what differs.
+
+### How it works
+
+1. You write a message. Marmot checks it for credentials, then sends it to the model with instructions and a list of the lookups the model may ask for.
+2. The model asks for lookups. Marmot runs each one through its own API as you, and sends the result back.
+3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
+4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
+
+Each answer runs only for your own request, using your browser's sign-in. API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
+
+### Where to ask
+
+- Select **Ask Marmot** in the top bar, or press Ctrl+J (⌘J on a Mac).
+- Type a question into the box on **Home**, or pick a suggested question.
+- Type a question into the search palette (Ctrl+K) and choose **Ask Marmot**.
+
+Ask Marmot starts with the page you're on, shown as **Using this page** above the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to leave it out.
+
+### What it can answer
+
+| Ask about | Example |
+| --- | --- |
+| Assets, owners, tags, glossary terms, data products and teams | "Find tables about customers and tell me who owns them" |
+| Lineage | "Which dashboards use orders?" |
+| Knowledge entries | "What is our policy on customer exports?" |
+| Pipelines and their runs | "Did any pipelines fail this week?" |
+| Your own work | "What needs my attention today?" |
+| The data itself | "How many orders did each country place?" |
+| Marmot | "How do I connect my data warehouse?" |
+
+Answers about Marmot come from a copy of these docs that ships with the server.
+
+Questions about the data need `assets:query` and a source that [answers queries](data-queries.md).
+
+While it works, Ask Marmot lists each lookup, such as "Searched the catalog". Afterwards they fold into one line you can expand. **Stop** ends an answer and keeps what was written so far. Reloading the page stops it too.
+
+### Query cards
+
+When Ask Marmot runs a query, a card under the answer shows the result as a single figure, a chart or the first five rows. The card also holds what you need to check the answer:
+
+- **SQL** shows the statement that ran.
+- **Show table** shows the first rows behind a chart.
+- **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
+
+The card for "How many orders did each country place?", with its SQL open:
+
+A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
+
+Check the SQL before you rely on a figure. A query can run without error and still answer a different question, for example by counting cancelled orders.
+
+### Changes
+
+Ask Marmot can propose these changes:
+
+- Edit an asset's description, owners, tags, glossary terms and column annotations.
+- Write, edit, move and delete documentation pages.
+- Create, edit and delete glossary terms, data products and saved queries.
+- Edit a knowledge entry, mark it reviewed or change its status.
+- Add lineage between two assets, and remove lineage that was added manually.
+- Create a team without members, or edit a team's name and description.
+- Change your own preferences, such as the theme and language.
+
+It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
+
+#### Approve or decline
+
+Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you.
+
+A new tag on the refunds table, waiting for a decision with **Details** open:
+
+A card appears only for a change your roles allow. For any other, Ask Marmot tells you that you don't have permission.
+
+**Decline** leaves everything as it is. A change also closes when you write another message instead of deciding, or after 15 minutes. Ask again if you still want it.
+
+A change that removes something needs a sign-in from the last hour. If yours is older, Marmot asks you to confirm it's you first.
+
+#### Undo
+
+**Undo** appears on a change that one request can reverse, and works once, for an hour after the change. It covers:
+
+- adding or removing a tag, or one glossary term on an asset;
+- removing an asset from a data product;
+- writing an asset's description, even where it had none;
+- replacing text that was already there on an asset, glossary term, data product, documentation page, team or saved query;
+- changing a preference you had already set.
+
+Undo puts the old value back only while what the change wrote is still there. If someone has edited it since, the card says "This has been changed since, so it wasn't undone." and their edit stays. Ask Marmot hears about an undo with your next message.
+
+Other changes, such as creating or deleting something, editing a knowledge entry or annotating a column, have no undo, so check those cards before you approve them.
+
+### What is sent to the model
+
+Each message sends the model:
+
+- your message and the conversation so far, including any change you undid;
+- your name, username and browser language, and the date;
+- the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
+- the results of lookups, which can include rows from your data when it runs a query.
+
+With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
+
+Your sign-in is never sent. Marmot also looks for credentials, such as private keys, access tokens and passwords in URLs:
+
+| Where it finds one | What happens |
+| --- | --- |
+| In your message | The message is refused. It's neither sent nor saved, and it stays in the box for you to edit. |
+| In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
+
+This check recognises common formats and can miss a credential in another form. It doesn't remove personal data. To keep rows away from the model, leave `assets:query` out of people's roles.
+
+### Conversations and privacy
+
+Marmot shows a conversation only to the person who had it. Administrators have no page or API that shows other people's conversations. Conversations are stored in Marmot's database, so anyone with direct access to the database can read them.
+
+A conversation keeps your messages, the answers, the results on query cards and the start of each lookup's result. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
+
+Marmot keeps a separate record of what the assistant did for each person: the lookups it made and the changes that were asked for, approved or declined. This record holds no messages or answers, and it stays in the database after the conversation is deleted.
+
+### Which model answers
+
+Ask Marmot uses the [default model for chat](Configure/models.md#choose-the-defaults). The panel shows its name, and the caption under each answer says which model wrote it.
+
+The model is chosen for every message, so a new default applies to conversations already under way. The new model is sent the earlier conversation too, including what Marmot looked up. That matters when you move from a local model to a hosted one. The conversation then shows a line that names the connection it continues on. To keep an earlier conversation from the new model, start a new one.
+
+Some models can't read a conversation as another model kept it. They start from the most recent messages you can see, and look things up again as they need them. The line in the conversation says so.
+
+The model decides how good the answers are. Small models that run on one machine make more mistakes: they pick the wrong table, miss a filter or stop before they have looked everywhere. Use the largest model you can run, and check answers against the query shown.
+
+### Limitations
+
+- Answers can be wrong. Check anything that matters against the asset, run or query it came from.
+- One answer makes at most 20 lookups and changes, and takes at most 5 minutes. For a large request, ask about one asset or pipeline at a time.
+- A message holds up to 8,000 characters.
+- You can send 10 messages in a burst, then about 6 a minute.
+- It works only while you're there. It can't run on a schedule.
+- It reads Marmot, the sources Marmot can query and the Marmot docs. It can't search the web.
+
+### Next steps
+
+- [Set up Ask Marmot](Configure/ask-marmot.md): connect a model and choose who can use it.
+- [Query your data](query-data.md): let a source answer queries.
+- [MCP server](MCP/index.md): give your own agents the same catalog.
+
+---
+
 ## Asset rules
 
 An asset rule adds glossary terms and links to every asset that matches a search, and keeps doing it as the catalog changes. Assets that stop matching lose them again, so "every finance table links to the payments runbook" stays true without anyone maintaining it.
@@ -12678,6 +13174,44 @@ marmot metrics <summary | by-type | by-provider | top-assets | top-queries> [fla
 
 View catalog metrics and usage statistics. `top-assets` and `top-queries` require a time range via `--start` and `--end` (RFC3339 format, defaults to the last 30 days).
 
+#### marmot models
+
+```
+marmot models <list | get | add | edit | test | delete> [flags]
+marmot models defaults <show | set> [flags]
+```
+
+Manage the [language models](Configure/models.md) the assistant and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
+
+```bash
+marmot models add --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b --context-tokens 32768 --test
+
+marmot models defaults set --chat "Local GPU"
+```
+
+| Flag | On | Description |
+| --- | --- | --- |
+| `--name` | `add`, `edit` | Name people pick the model by. Required on `add`. |
+| `--protocol` | `add`, `edit` | `openai` (default) or `anthropic`. |
+| `--base-url` | `add`, `edit` | Where the API starts. Leave out for Anthropic's public API. |
+| `--model` | `add`, `edit` | The model's name as the server knows it. Required on `add`. |
+| `--context-tokens` | `add`, `edit` | The model's context window in tokens. Required on `add`. |
+| `--max-output-tokens` | `add`, `edit` | Most tokens in one reply. |
+| `--effort` | `add`, `edit` | `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic`. |
+| `--input-price`, `--output-price` | `add`, `edit` | US dollars per million tokens. |
+| `--key-prompt` | `add`, `edit` | Ask for the model's API key and hide what you type. |
+| `--key-env` | `add`, `edit` | Name of the environment variable that holds the key. |
+| `--key-stdin` | `add`, `edit` | Read the key from standard input. |
+| `--clear-key` | `edit` | Remove the stored key. |
+| `--test` | `add`, `edit` | Test the connection first and save only if it works. |
+| `--force` | `add`, `edit` | With `--test`, save even if the test fails. |
+| `--chat`, `--agents` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
+| `--yes`, `-y` | `delete` | Skip the confirmation prompt. |
+
+The global `--api-key` flag is your key for Marmot, not the model's. `test` exits with code 1 when the model doesn't answer.
+
 #### marmot admin
 
 ```
@@ -12897,7 +13431,7 @@ For example, `@tag: "kpi"` includes everything tagged `kpi`, and `@type: "topic"
 
 ## Data queries
 
-Data queries let people and agents run read-only SQL against a catalogued source through Marmot. Marmot checks who is asking before anything runs, returns the rows without storing them and records every query in the [query audit](query-audit.md).
+Data queries let people and agents run read-only SQL against a catalogued source through Marmot. Marmot checks who is asking before anything runs and records every query in the [query audit](query-audit.md).
 
 ### How a query runs
 
@@ -12907,7 +13441,7 @@ Data queries let people and agents run read-only SQL against a catalogued source
 4. The plugin runs the statement with the source's own credentials and returns the rows, up to the row limit.
 5. Marmot returns the rows alongside what the catalog knows about each table read: its owners, description and which columns hold personal data.
 
-Marmot doesn't keep the rows. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
+Marmot doesn't keep the rows, except those [Ask Marmot](ask-marmot.md#conversations-and-privacy) shows in a conversation. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
 
 The source's own permissions are still the hard boundary. Give the pipeline a database user that can only read what people may query.
 
@@ -14004,6 +14538,7 @@ When the run finishes, open **Discover**. Your source's tables, topics or files 
 ### Next steps
 
 - [Catalog your first data source](first-source.md): a sample database to describe, trace and ask an agent about.
+- [Set up Ask Marmot](Configure/ask-marmot.md): connect a language model and ask about your catalog in plain words.
 - [Self-host](Deploy/index.md): run Marmot for your team, with an encryption key for stored credentials.
 - [Plugins](Plugins/index.md): every system Marmot can catalog.
 - [Search and the query language](queries.md): find assets precisely.
