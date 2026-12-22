@@ -727,6 +727,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		narration string
 		// regrounded is set once a docs answer that named a place its pages do not was asked for again
 		regrounded bool
+		// disputed is set once an answer that claimed a change nobody was asked for was sent back
+		disputed bool
 		// read is every number the conversation has read, its history and the person's question first, then what each tool returned; refigured is set once an answer that gave a figure none of them is was asked for again
 		read      = numbersIn(string(state.history) + before)
 		refigured bool
@@ -825,6 +827,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				sink.Event("retract", map[string]string{})
 			}
 			text = ""
+		}
+		// gpt-oss looked an asset up and said its description had been updated, with no change asked for: it is asked once to make the call or take it back
+		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !disputed && claimsChange.MatchString(text) && mayChange(matches, byName) {
+			disputed = true
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			turn = llm.Turn{Text: notChanged}
+			continue
 		}
 		// A docs answer that names a place the pages it read do not, such as a menu path, is asked for again once, and what streamed of it goes
 		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !regrounded {

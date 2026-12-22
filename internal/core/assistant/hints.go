@@ -377,6 +377,20 @@ func asksForData(text string, matches []*candidate) bool {
 	return slices.ContainsFunc(matches, func(c *candidate) bool { return c.Name == "query_data" })
 }
 
+// claimsChange matches a reply that says a change was made.
+var claimsChange = regexp.MustCompile(`(?i)\b(i('ve|’ve| have)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked)|(has|have) been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked)|(is|are) now (tagged|marked|set|named|linked))\b`)
+
+// notChanged is what the model hears when it says it made a change it never asked for.
+const notChanged = "You wrote that a change was made, but you did not ask for one in this turn, so nothing changed and the person has not seen your reply. If they asked for a change, make the call with call_api now: they approve it on a card. If you mean one made earlier in this conversation, say that it was made then. Otherwise answer again without saying anything was changed."
+
+// mayChange reports whether what fits a message includes a change.
+func mayChange(matches []*candidate, ops map[string]*Operation) bool {
+	return slices.ContainsFunc(matches, func(c *candidate) bool {
+		op := ops[c.Name]
+		return op != nil && op.Effect != EffectRead
+	})
+}
+
 // queryFirst is what the model hears when it ends a turn that asks for a figure from the data after searches that all found nothing and no other read. Its reply is already shown, so it is asked to add to it, not repeat it.
 const queryFirst = "Your reply is shown to the person. Your searches found nothing and nothing else was read, but this may ask for a figure from the company's own data. Search again with one or two words for the thing being counted, read the table you find with fetch, and answer with query_data. If you still find no table that holds it, say so in one short sentence and don't repeat your reply."
 

@@ -748,6 +748,47 @@ func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
 	}
 }
 
+// gpt-oss read a table and said its description had been updated, having asked for nothing: the person must never be told of a change that was not made.
+func TestAChangeThatWasNeverAskedForIsNotClaimed(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "getAssetsID", "path_params": map[string]string{"id": "a1"}})),
+		answer("The table’s description has been updated."),
+		calls(call("c2", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"description": "Every order."}})),
+	)
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", `Set the description of the orders table to "Every order."`, nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.model.Turns) != 3 || h.model.Turns[2].Text != notChanged || e.last("retract") == nil {
+		t.Fatalf("turns = %+v, events = %v", h.model.Turns, e.list)
+	}
+	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range d.Messages {
+		if m.Role == "assistant" {
+			t.Errorf("the claim was kept: %s", m.Body)
+		}
+	}
+	pendingAction(t, e)
+}
+
+func TestClaimsChange(t *testing.T) {
+	for text, want := range map[string]bool{
+		"The table’s description has been updated.":  true,
+		"The description is now set to **X**.":       true,
+		"I've tagged orders as pii.":                 true,
+		"Orders is updated every hour.":              false,
+		"I can tag it as pii once you approve.":      false,
+		"The description is set by the source, dbt.": false,
+	} {
+		if claimsChange.MatchString(text) != want {
+			t.Errorf("claimsChange(%q) = %v", text, !want)
+		}
+	}
+}
+
 // gpt-oss asked for a change to the asset "<MRN>": nothing has that id, so the person never sees a card that could only fail.
 func TestAChangeToNothingIsNotAskedFor(t *testing.T) {
 	h := newHarness(t, PlanLimits{},
