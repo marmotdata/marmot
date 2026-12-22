@@ -24,7 +24,7 @@ export interface Starter {
 }
 
 /** How many ready-made agents the page shows before the list. */
-export const TOP_COUNT = 5;
+export const TOP_COUNT = 3;
 /** How many of those may start from the same plugin, so one never fills the page. */
 export const TOP_PER_PLUGIN = 2;
 /** How many of a group the list shows before "Show all". */

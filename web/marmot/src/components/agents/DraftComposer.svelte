@@ -15,8 +15,8 @@
 		error?: string;
 		drafting?: boolean;
 		onsubmit: () => void;
-		/** Opens the same review page without a model. */
-		onmanual: () => void;
+		/** Opens the same review page without a model. Left out where that is what submitting does. */
+		onmanual?: () => void;
 	} = $props();
 </script>
 
@@ -24,7 +24,7 @@
 	<mm-composer
 		label={m.agents_composer_label()}
 		placeholder={m.agents_composer_placeholder()}
-		submit-label={m.agents_draft_submit()}
+		submit-label={onmanual ? m.agents_draft_submit() : m.common_continue()}
 		rows={4}
 		{value}
 		{error}
@@ -32,9 +32,11 @@
 		onmm-input={(e: CustomEvent<MmValueDetail>) => (value = e.detail.value)}
 		onmm-submit={onsubmit}
 	>
-		<mm-button slot="footer" variant="text" disabled={drafting} onclick={onmanual}>
-			{m.agents_start_scratch()}
-		</mm-button>
+		{#if onmanual}
+			<mm-button slot="footer" variant="text" disabled={drafting} onclick={onmanual}>
+				{m.agents_start_scratch()}
+			</mm-button>
+		{/if}
 	</mm-composer>
 </div>
 

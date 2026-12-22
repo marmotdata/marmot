@@ -1,7 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { providerNames } from '#lib/assetNames.ts';
 import { providerLabel } from '#lib/assetrules/plain.ts';
-import { GENERIC_WEBHOOK, WEBHOOK_EVENT, type EventSource, type SourceKind } from './api';
+import { GENERIC_WEBHOOK, WEBHOOK_EVENT, type EventSource, type SourceKind } from './api.ts';
 
 // Words for where an agent's events come from and what they are. Each event is a sentence a person would say ("A workload keeps crashing"), with the identifier the runner or Marmot uses beside it for those who know it. A trigger or condition this file does not know is shown by the title its plugin gives it.
 
@@ -248,60 +248,4 @@ export function sameProblemWords(kind: SourceKind | '', plugin: string): string 
 		default:
 			return '';
 	}
-}
-
-/** An example of what a run is given for one of these events, as JSON. */
-export function sampleEvent(kind: SourceKind | '', plugin: string, event: string): string {
-	const at = '2026-11-24T09:12:00Z';
-	let sample: Record<string, unknown>;
-	switch (kind) {
-		case 'catalogue':
-			sample = {
-				type: event || 'asset.schema_changed',
-				mrn: 'mrn://postgresql/table/shop.public.orders',
-				name: 'orders',
-				detail: 'changed: schema',
-				at
-			};
-			break;
-		case 'pipelines':
-			sample = { type: 'ingestion.finished', pipeline: 'shop-postgres', result: 'failed', at };
-			break;
-		case 'alert':
-			if (plugin === GENERIC_WEBHOOK) {
-				sample = {
-					origin: 'webhook',
-					source: 'orders-app',
-					event: WEBHOOK_EVENT,
-					body: { title: 'Nightly load failed' },
-					observed_at: at
-				};
-				break;
-			}
-			sample = {
-				origin: 'webhook',
-				plugin,
-				source: 'production',
-				event: event || 'alert.firing',
-				target: { kind: 'kubernetes/deployment', namespace: 'payments', name: 'payments-api' },
-				labels: { alertname: 'HighErrorRate', severity: 'critical', namespace: 'payments' },
-				observed_at: at
-			};
-			break;
-		default: {
-			const [trigger = 'workload_unhealthy', condition = 'crash_looping'] = (
-				event || 'workload_unhealthy/crash_looping'
-			).split('/');
-			sample = {
-				origin: 'runner',
-				plugin,
-				source: 'prod-eu',
-				trigger,
-				target: { kind: 'kubernetes/deployment', namespace: 'payments', name: 'payments-api' },
-				facts: { condition, restarts: 14 },
-				observed_at: at
-			};
-		}
-	}
-	return JSON.stringify(sample, null, 2);
 }

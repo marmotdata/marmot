@@ -8,7 +8,9 @@
 	import RunResult from './RunResult.svelte';
 
 	// What the agent last came up with, so nobody has to open its history to find out. Readers get the whole result; everyone else gets how the last run ended.
-	let { agent, canRead }: { agent: Agent; canRead: boolean } = $props();
+	let { agent }: { agent: Agent } = $props();
+
+	let canRead = $derived(agent.can.read_results.allowed);
 
 	let latest = $derived(canRead ? agent.latest_result : undefined);
 	let lastRun = $derived(agent.last_run);
@@ -48,7 +50,7 @@
 		{#if canRead}
 			<mm-text variant="dense" tone="secondary" block>{m.agents_latest_none()}</mm-text>
 		{:else}
-			<NoAccess compact thing={m.agents_no_read_thing()} />
+			<NoAccess compact thing={m.agents_no_read_thing()} reason={agent.can.read_results.reason} />
 		{/if}
 	{:else}
 		<mm-text variant="dense" tone="secondary" block>{m.agents_runs_empty()}</mm-text>

@@ -1,30 +1,18 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { inputFromDraft, type DraftBinding, type AgentDraft } from './draft';
-import {
-	anyInstanceLabel,
-	eventSentence,
-	isGenericWebhook,
-	pluginName,
-	sourceName
-} from './events';
-import { durationWords, eventsWords, fromWords, onlyWords, whenPhrase } from './summary';
+import { DEFAULT_COOLDOWN, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
+import { anyInstanceLabel, isGenericWebhook, sourceName } from './events.ts';
+import { durationWords, eventsWords, fromWords, onlyWords, whenPhrase } from './summary.ts';
 
-// An agent said back in the order it happens: what starts it, what it looks at, what it may change and how it tells people. Everything here is built from the draft's own parts, never by a model.
+// An agent said back in the order it happens: what starts it, what it looks at and what it may change. Everything here is built from the draft's own parts, never by a model.
 
 /** The one place a delivery names where it goes, as the backend reads it. */
 const DELIVERY_PARAM = 'channel';
 
-/** A run of the summary sentence: plain text, or a key noun set in bold. */
-export interface StoryPart {
-	text: string;
-	strong?: boolean;
-}
-
 /** The steps an agent's review shows, in the order they happen. */
-export type StepPart = 'when' | 'reads' | 'changes' | 'results' | 'model';
+export type StepPart = 'when' | 'reads' | 'changes';
 
-const STEP_PARTS: StepPart[] = ['when', 'reads', 'changes', 'results', 'model'];
+const STEP_PARTS: StepPart[] = ['when', 'reads', 'changes'];
 
 /** "a, b and c" without the serial comma, as British English writes it. */
 function andList(items: string[]): string {
@@ -86,17 +74,11 @@ export function pluginOf(binding: DraftBinding, plugins: Record<string, string>)
 	return binding.plugin || plugins[binding.source] || '';
 }
 
-/** "#ops on Discord". */
-export function deliveryWords(binding: DraftBinding, plugins: Record<string, string>): string {
-	const plugin = pluginOf(binding, plugins);
-	const channel = deliveryChannel(binding);
-	return plugin ? m.agents_steps_post_where({ channel, provider: pluginName(plugin) }) : channel;
-}
-
-/** The limits a change is held to, in a line: "Only what the alert is about · Limited to payments". */
+/** The limits a change is held to, in a line: "Only what the event is about · Limited to payments". */
 export function scopeWords(binding: DraftBinding, alertStarted: boolean): string {
 	const parts: string[] = [];
-	if (alertStarted && !binding.anyTarget) parts.push(m.agents_steps_alert_only());
+	if (alertStarted && !binding.anyTarget && !isDelivery(binding))
+		parts.push(m.agents_steps_alert_only());
 	const values = Object.values(binding.params).flatMap((n) => n.values);
 	if (values.length) parts.push(m.agents_steps_limited({ values: andList(values) }));
 	return parts.join(' · ');
@@ -108,7 +90,7 @@ export function startsLead(draft: AgentDraft): string {
 		case 'manual':
 			return m.agents_when_manual();
 		case 'schedule':
-			return draft.whenWords || whenPhrase(draft);
+			return whenPhrase(draft);
 		default: {
 			const on = draft.on;
 			if (!on.kind || !on.events.length) return m.agents_when_event();
@@ -122,13 +104,7 @@ export function startsLead(draft: AgentDraft): string {
 	}
 }
 
-/** Who is told about each run: a team or person the agent names, or whoever saves it. */
-export function reportsLead(draft: AgentDraft): string {
-	const to = draft.reportsTo;
-	return to ? m.agents_steps_tells_name({ name: to.name || to.id }) : m.agents_steps_tells_you();
-}
-
-/** The trigger's details under its lead: where events come from, how soon it runs again and what happens when several arrive. */
+/** The trigger's details under its lead: where events come from, and how it runs again or takes several at once where someone chose that. */
 export function startsDetails(draft: AgentDraft): { term: string; value: string }[] {
 	if (draft.when !== 'event' || !draft.on.kind) return [];
 	const on = draft.on;
@@ -141,108 +117,21 @@ export function startsDetails(draft: AgentDraft): { term: string; value: string 
 	else rows.push({ term: m.agents_sum_term_from(), value: fromWords(on) });
 	const only = onlyWords(on);
 	if (only) rows.push({ term: m.agents_sum_term_only(), value: only });
-	rows.push({
-		term: m.agents_steps_term_again(),
-		value:
-			draft.repeat === 'after_cooldown'
-				? m.agents_steps_again_after({
-						duration: durationWords(Number(draft.cooldown) || 0)
-					})
-				: m.agents_steps_again_every()
-	});
-	rows.push({
-		term: m.agents_steps_term_several(),
-		value:
-			draft.concurrency === 'queue'
-				? m.agents_steps_several_queue()
-				: draft.concurrency === 'ignore'
-					? m.agents_steps_several_ignore()
-					: m.agents_steps_several_coalesce()
-	});
+	// What a new agent would do anyway is left to the step's editor
+	if (draft.repeat === 'after_cooldown' && draft.cooldown !== DEFAULT_COOLDOWN)
+		rows.push({
+			term: m.agents_steps_term_again(),
+			value: m.agents_steps_again_after({ duration: durationWords(Number(draft.cooldown) || 0) })
+		});
+	if (draft.concurrency !== 'coalesce')
+		rows.push({
+			term: m.agents_steps_term_several(),
+			value:
+				draft.concurrency === 'queue'
+					? m.agents_steps_several_queue()
+					: m.agents_steps_several_ignore()
+		});
 	return rows;
-}
-
-// Message values go in as markers, so the bold nouns can be found again in whatever order a sentence puts them
-const OPEN = '\u0001';
-const CLOSE = '\u0002';
-
-function marked(values: string[]): string[] {
-	return values.map((_, i) => `${OPEN}${i}${CLOSE}`);
-}
-
-function unmark(text: string, values: string[]): StoryPart[] {
-	const out: StoryPart[] = [];
-	const pattern = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g');
-	let last = 0;
-	for (const match of text.matchAll(pattern)) {
-		if (match.index > last) out.push({ text: text.slice(last, match.index) });
-		out.push({ text: values[Number(match[1])], strong: true });
-		last = match.index + match[0].length;
-	}
-	if (last < text.length) out.push({ text: text.slice(last) });
-	return out;
-}
-
-/** The whole agent in one sentence, with its key nouns bold: "When a Grafana alert fires, it looks at Grafana and Kubernetes, may roll back a deployment once Admin User approves and posts the result to #ops." */
-export function storyOf(draft: AgentDraft, plugins: Record<string, string>): StoryPart[] {
-	const values: string[] = [];
-	const bold = (value: string) => {
-		values.push(value);
-		return marked(values)[values.length - 1];
-	};
-
-	let start: string;
-	if (draft.when === 'manual') start = m.agents_story_start_manual();
-	else if (draft.when === 'schedule') start = bold(draft.whenWords || whenPhrase(draft));
-	else if (draft.on.kind === 'alert' && !isGenericWebhook(draft.on))
-		start = m.agents_story_start_alert({
-			alert: bold(m.agents_story_alert({ source: sourceName('alert', draft.on.plugin) }))
-		});
-	else if (draft.on.kind && draft.on.events.length)
-		start = m.agents_story_start_event({
-			what: bold(lowerFirst(orList(draft.on.events.map((e) => eventSentence(e)))))
-		});
-	else start = m.agents_story_start_manual();
-
-	const reads = draft.actions.filter((b) => b.risk === 0);
-	const looked = [
-		...new Set(
-			reads.map((b) => pluginOf(b, plugins)).map((p, i) => (p ? pluginName(p) : reads[i].source))
-		)
-	];
-	const clauses = [
-		m.agents_story_looks({
-			what: bold(looked.length ? andList(looked) : m.agents_story_catalogue())
-		})
-	];
-
-	const writes = draft.actions.filter((b) => b.risk > 0);
-	const changes = writes.filter((b) => !isDelivery(b));
-	const deliveries = writes.filter(isDelivery);
-	if (changes.length) {
-		const change = bold(andList(changes.map((b) => lowerFirst(b.title || b.action))));
-		const who = asksFirst(changes);
-		clauses.push(
-			who
-				? m.agents_story_may_asks({ change, who })
-				: needsApproval(changes)
-					? m.agents_story_may_approved({ change })
-					: m.agents_story_may({ change })
-		);
-	}
-	if (deliveries.length) {
-		const where = bold(andList([...new Set(deliveries.map(deliveryChannel))]));
-		const who = asksFirst(deliveries);
-		clauses.push(
-			who
-				? m.agents_story_posts_asks({ where, who })
-				: needsApproval(deliveries)
-					? m.agents_story_posts_approved({ where })
-					: m.agents_story_posts({ where })
-		);
-	} else clauses.push(m.agents_story_keeps());
-
-	return unmark(m.agents_story({ start, rest: andList(clauses) }), values);
 }
 
 /** What each step holds, as text that changes only when what the step says could. */
@@ -257,9 +146,7 @@ function stepKeys(draft: AgentDraft): Record<StepPart, string> {
 	return {
 		when: JSON.stringify(input.trigger),
 		reads: pick((b) => b.risk === 0),
-		changes: pick((b) => b.risk > 0 && !isDelivery(b)),
-		results: JSON.stringify(input.reports_to ?? null) + pick(isDelivery),
-		model: input.model_connection_id ?? ''
+		changes: pick((b) => b.risk > 0)
 	};
 }
 

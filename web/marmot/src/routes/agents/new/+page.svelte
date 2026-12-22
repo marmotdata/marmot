@@ -7,20 +7,19 @@
 	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
 	import { getAgentCapabilities } from '#lib/agents/api.ts';
 	import type { AgentCapabilities } from '#lib/agents/api.ts';
-	import { loadModels, modelGap, noModels } from '#lib/agents/models.ts';
+	import { isSwitchedOff, modelGap } from '#lib/agents/models.ts';
 	import AgentCreateFlow from '#components/agents/AgentCreateFlow.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import NoModel from '#components/agents/NoModel.svelte';
 
-	let canManage = $derived(holdsAtRoot($myAccess, 'tasks:manage'));
-
-	// A link can carry the words to start from, and a starter on the Agents page names a ready-made agent, which fills every step it can
+	// A link can carry the words to start from, a ready-made agent, or a draft made in a chat
 	const asked = page.url.searchParams.get('prompt') ?? '';
 	const blueprint = page.url.searchParams.get('blueprint') ?? '';
+	const draftId = page.url.searchParams.get('draft') ?? '';
 
 	let capabilities = $state<AgentCapabilities | null>(null);
-	let models = $state(noModels);
-	let gap = $derived(modelGap(models, capabilities?.reason));
+	let gap = $derived(modelGap(capabilities));
+	let canView = $derived(holdsAtRoot($myAccess, 'tasks:view'));
 	let loadError = $state('');
 
 	setCrumbs([
@@ -31,9 +30,7 @@
 	async function load() {
 		loadError = '';
 		try {
-			const [caps, found] = await Promise.all([getAgentCapabilities(), loadModels()]);
-			models = found;
-			capabilities = caps;
+			capabilities = await getAgentCapabilities();
 		} catch (err) {
 			loadError = err instanceof Error ? err.message : m.agents_error_load();
 		}
@@ -52,8 +49,8 @@
 		back-href={resolve('/agents')}
 		back-label={m.agents_heading()}
 	></mm-page-header>
-	{#if $myAccess.checked && !canManage}
-		<AgentsUnavailable reason="no-manage" />
+	{#if $myAccess.checked && !canView}
+		<AgentsUnavailable reason="no-access" />
 	{:else if loadError}
 		<mm-callout tone="danger" heading={m.agents_error_load()}>
 			{loadError}
@@ -61,20 +58,17 @@
 		</mm-callout>
 	{:else if !capabilities}
 		<mm-skeleton loading count={6}></mm-skeleton>
-	{:else if gap === 'none'}
-		<NoModel {gap} />
-	{:else if !capabilities.enabled && !gap}
+	{:else if isSwitchedOff(capabilities)}
 		<AgentsUnavailable reason="not-enabled" />
+	{:else if !capabilities.can?.create.allowed}
+		<AgentsUnavailable reason="no-change" why={capabilities.can?.create.reason} />
 	{:else}
-		{#if gap}
-			<!-- An agent can still name one of the connected models itself -->
-			<NoModel {gap} callout />
-		{/if}
+		{#if gap}<NoModel {gap} />{/if}
 		<AgentCreateFlow
 			{capabilities}
 			preset={asked ? { prompt: asked } : {}}
 			blueprintId={blueprint}
-			cancelHref={resolve('/agents')}
+			{draftId}
 		/>
 	{/if}
 </div>

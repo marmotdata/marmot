@@ -1,4 +1,4 @@
-import type { DraftBinding } from './draft';
+import type { DraftBinding } from './draft.ts';
 
 // How a drafted agent's tools read on its review: what each one reads in a word or two, and where a change lands.
 

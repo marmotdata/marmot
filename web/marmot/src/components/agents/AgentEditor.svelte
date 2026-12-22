@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
 	import { ApiError, isLimitExceeded, toasts } from '#lib/stores/toast.ts';
-	import { userProfile } from '#lib/stores/user.ts';
 	import { useUnsavedChangesGuard } from '#lib/utils/unsavedChanges.svelte.ts';
 	import {
 		listEventSources,
@@ -19,22 +17,21 @@
 		draftFromAgent,
 		errorsIn,
 		inputFromDraft,
-		partOf,
+		openForErrors,
 		validateDraft,
 		type DraftErrors,
 		type AgentDraft
 	} from '#lib/agents/draft.ts';
-	import { runAsName } from '#lib/agents/format.ts';
+	import { accessWords, takeoverWords } from '#lib/agents/ownership.ts';
 	import {
 		forgetReports,
 		runnerSources,
 		servedNames,
 		type RunnerSource
 	} from '#lib/agents/served.ts';
-	import { isGenericWebhook } from '#lib/agents/events.ts';
 	import { loadModels, noModels } from '#lib/agents/models.ts';
 	import { needsSwitchingOn } from '#lib/agents/switching.ts';
-	import { redraft, type DraftAnswer } from '#lib/agents/redraft.ts';
+	import { redraft, draftRefusal, type DraftAnswer } from '#lib/agents/redraft.ts';
 	import type { StepPart } from '#lib/agents/steps.ts';
 	import type {
 		EventSource,
@@ -45,32 +42,25 @@
 	import DraftNotes from './DraftNotes.svelte';
 	import JobFields from './JobFields.svelte';
 	import AgentHeadline from './AgentHeadline.svelte';
-	import AgentSteps from './AgentSteps.svelte';
-	import AgentPermissions from './AgentPermissions.svelte';
-	import ModelField from './ModelField.svelte';
-	import ReportsToField from './ReportsToField.svelte';
+	import AgentPlan from './AgentPlan.svelte';
+	import SaveProblem from './SaveProblem.svelte';
 	import SwitchOnNote from './SwitchOnNote.svelte';
-	import WhenFields from './WhenFields.svelte';
 
-	// Editing an agent reads as making one does: its name, its words, the agent in a sentence and its steps in the order they happen, each changed in place. Changed words draft the steps again from the agent as it stands, so what is saved always says what its steps show.
+	// Editing an agent reads as making one does: its name, its instructions and what matters about it, each changed in place. Changed words draft the steps again from the agent as it stands, so what is saved always says what its steps show.
 	let {
 		agent,
 		capabilities,
-		cancelHref,
-		preset = {}
+		cancelHref
 	}: {
 		agent: Agent;
 		capabilities: AgentCapabilities | null;
 		cancelHref: string;
-		/** Starting values, such as a schedule offered from a one-off agent's page. */
-		preset?: Partial<AgentDraft>;
 	} = $props();
 
-	let canPickServiceAccount = $derived(holdsAtRoot($myAccess, 'service_accounts:manage'));
-	let draft = $state<AgentDraft>(untrack(() => ({ ...draftFromAgent(agent), ...preset })));
+	let draft = $state<AgentDraft>(untrack(() => draftFromAgent(agent)));
 	const initial = JSON.stringify(inputFromDraft(untrack(() => draftFromAgent(agent))));
-	// A preset opens the part it changes
-	const openSteps = new SvelteSet<StepPart>(untrack(() => (preset.when ? ['when'] : [])));
+	let openSteps = $state<StepPart[]>([]);
+	let more = $state(false);
 	/** The words the steps were built from. */
 	let applied = $state(untrack(() => draft.prompt));
 	/** The steps the last Update changed, marked until the next edit. */
@@ -82,6 +72,8 @@
 	let errors = $state<DraftErrors>({});
 	let saving = $state(false);
 	let error = $state('');
+	/** What the server refused that no field here shows. */
+	let refused = $state<string[]>([]);
 	let done = false;
 	let eventSources = $state<EventSource[] | null>(null);
 	let runners = $state<RunnerSource[]>([]);
@@ -93,37 +85,17 @@
 	let canAct = $derived(!!capabilities?.actions);
 	let canChangeUses = $derived(canAct || draft.actions.length > 0);
 	// Changed words are drafted again where there is a model to draft with; otherwise they are saved as written
-	let canDraft = $derived(!!capabilities?.model);
+	let canDraft = $derived(!!capabilities?.can?.draft.allowed);
 	let pending = $derived(canDraft && draft.prompt.trim() !== applied.trim());
-	let canSetUpAlerts = $derived(holdsAtRoot($myAccess, 'tasks:manage') && $myAccess.admin);
-	let alertStarted = $derived(
-		draft.when === 'event' &&
-			(draft.on.kind === 'plugin' || draft.on.kind === 'alert') &&
-			!isGenericWebhook(draft.on)
-	);
+	let canSetUpAlerts = $derived(!!capabilities?.can?.manage_alert_sources.allowed);
 	let isDirty = $derived(JSON.stringify(inputFromDraft(draft)) !== initial);
-	let runsAsServiceAccount = $derived(canPickServiceAccount && draft.runAs === 'service_account');
-	let owner = $derived(runAsName(agent.run_as));
-	// Saving hands the agent to whoever saves it, which is worth a line only when that changes who it runs as
-	let reown = $derived.by(() => {
-		const runAs = agent.run_as;
-		if (runsAsServiceAccount) {
-			if (runAs?.type === 'service_account' && runAs.id === draft.serviceAccountId) return '';
-			const name = m.agents_reown_chosen_account();
-			return owner
-				? m.agents_reown_account_instead({ name, owner })
-				: m.agents_reown_account({ name });
-		}
-		const me = $userProfile?.id;
-		if (!me || (runAs?.type === 'user' && runAs.id === me)) return '';
-		return owner ? m.agents_reown_you_instead({ owner }) : m.agents_reown_you();
-	});
+	// Said before the save, since afterwards the agent is no longer its present owner's to change
+	let takeover = $derived(agent.takeover ? takeoverWords(agent) : '');
 
 	const unsavedGuard = useUnsavedChangesGuard(() => !done && !saving && isDirty);
 
 	onMount(() => {
 		forgetReports();
-		userProfile.load();
 		loadModels().then((found) => (models = found));
 		const sources = listEventSources().catch(() => [] as EventSource[]);
 		sources.then((found) => (eventSources = found));
@@ -136,12 +108,6 @@
 				.then((found) => (runners = found))
 				.catch(() => {});
 	});
-
-	function toggleStep(part: StepPart) {
-		updated = [];
-		if (openSteps.has(part)) openSteps.delete(part);
-		else openSteps.add(part);
-	}
 
 	/** Drafts the agent again from its changed words, starting from the agent as it stands, and marks the steps that changed. */
 	async function update() {
@@ -159,14 +125,12 @@
 			applied = result.draft.prompt;
 			proposed = result.proposal;
 			updated = result.updated;
-			openSteps.clear();
+			openSteps = [];
 			errors = {};
+			refused = [];
 			error = '';
 		} catch (err) {
-			draftError =
-				err instanceof ApiError && (err.status === 400 || err.status === 429)
-					? err.message
-					: m.agents_update_failed();
+			draftError = draftRefusal(err) || m.agents_update_failed();
 		} finally {
 			drafting = false;
 		}
@@ -185,14 +149,9 @@
 
 	/** Opens every part with a problem, so none is hidden. */
 	function openErrors() {
-		for (const key of Object.keys(errors)) {
-			const part = partOf(key);
-			if (part === 'when' || part === 'model' || part === 'results') openSteps.add(part);
-			else if (part === 'may')
-				openSteps.add(
-					(draft.actions[Number(key.split('.')[1])]?.risk ?? 1) > 0 ? 'changes' : 'reads'
-				);
-		}
+		const at = openForErrors(errors, draft.actions);
+		openSteps = [...new Set([...openSteps, ...at.steps])];
+		more ||= at.more;
 	}
 
 	async function save(e: Event) {
@@ -203,32 +162,34 @@
 			return;
 		}
 		error = '';
+		refused = [];
 		errors = validateDraft(draft, capabilities, eventSources);
 		if (Object.keys(errors).length) {
 			openErrors();
 			return;
 		}
+		if (takeover) {
+			const ok = await MmConfirmDialog.confirm({
+				heading: m.agents_takeover_heading({ name: agent.name }),
+				body: takeover,
+				confirmLabel: m.agents_takeover_confirm(),
+				tone: 'default'
+			});
+			if (!ok) return;
+		}
 		saving = true;
 		try {
-			const input = inputFromDraft(draft);
-			if (!canPickServiceAccount) delete input.run_as_service_account_id;
-			const saved = await updateAgent(agent.id, input);
+			const saved = await updateAgent(agent.id, inputFromDraft(draft));
 			done = true;
 			toasts.success(m.agents_saved_toast({ name: saved.name }));
 			goto(resolve('/agents/[id]', { id: saved.id }));
 		} catch (err) {
-			const refused = err instanceof AgentFieldsError ? draftErrorsFrom(err.fields) : {};
-			if (Object.keys(refused).length) {
-				errors = refused;
+			if (err instanceof AgentFieldsError && err.fields.length) {
+				({ errors, rest: refused } = draftErrorsFrom(err.fields));
 				openErrors();
 				return;
 			}
-			error =
-				err instanceof AgentFieldsError
-					? err.fields[0].message
-					: err instanceof Error
-						? err.message
-						: m.agents_error_save();
+			error = err instanceof Error ? err.message : m.agents_error_save();
 			if (err instanceof ApiError && isLimitExceeded(err)) toasts.warning(error);
 		} finally {
 			saving = false;
@@ -238,8 +199,12 @@
 
 <form class="editor" novalidate onsubmit={save}>
 	<header class="overview">
-		<AgentHeadline bind:draft {plugins} error={errors.name} story={false} />
+		<AgentHeadline bind:draft error={errors.name} />
 	</header>
+
+	{#if takeover}
+		<mm-callout tone="warning" compact heading={takeover}></mm-callout>
+	{/if}
 
 	<JobFields
 		bind:draft
@@ -251,55 +216,31 @@
 		onedit={edited}
 	/>
 
-	<div class="plan">
-		<AgentHeadline {draft} {plugins} title={false} />
-		<AgentSteps
-			{draft}
-			{plugins}
-			{alertStarted}
-			{canChangeUses}
-			open={[...openSteps]}
-			ontoggle={toggleStep}
-			{models}
-			modelWarning={proposed?.model_warning}
-			{updated}
-		>
-			{#snippet editor(part: StepPart)}
-				{#if part === 'when'}
-					<WhenFields
-						bind:draft
-						sources={eventSources}
-						{canSetUpAlerts}
-						errors={errorsIn(errors, 'when')}
-						onsourceschange={async () => {
-							eventSources = await listEventSources().catch(() => eventSources);
-						}}
-					/>
-				{:else if part === 'model'}
-					<ModelField bind:value={draft.modelConnectionId} {models} error={errors.model} />
-				{:else}
-					{#if part === 'results'}
-						<ReportsToField bind:value={draft.reportsTo} error={errors.reportsTo} />
-					{/if}
-					{#if part !== 'results' || canChangeUses}
-						<AgentPermissions
-							bind:bindings={draft.actions}
-							{runners}
-							{plugins}
-							{alertStarted}
-							errors={errorsIn(errors, 'may')}
-							show={part === 'reads' ? 'reads' : 'changes'}
-						/>
-					{/if}
-				{/if}
-			{/snippet}
-		</AgentSteps>
-	</div>
+	<AgentPlan
+		bind:draft
+		bind:open={openSteps}
+		bind:more
+		bind:updated
+		{errors}
+		{runners}
+		{plugins}
+		{models}
+		sources={eventSources}
+		{canChangeUses}
+		{canSetUpAlerts}
+		access={accessWords(agent)}
+		onsourceschange={async () => {
+			eventSources = await listEventSources().catch(() => eventSources);
+		}}
+	/>
 
 	<DraftNotes
 		questions={proposed?.questions ?? []}
 		assumptions={proposed?.assumptions ?? []}
-		dropped={proposed?.dropped ?? []}
+		dropped={[
+			...(proposed?.dropped ?? []),
+			...(proposed?.model_warning ? [proposed.model_warning] : [])
+		]}
 		{drafting}
 		onanswer={answer}
 	/>
@@ -309,15 +250,7 @@
 
 	<SwitchOnNote {needs} />
 
-	{#if reown}
-		<mm-callout tone="warning" compact heading={reown}></mm-callout>
-	{/if}
-
-	{#if error}
-		<mm-callout tone="danger" compact heading={m.agents_error_save()}>{error}</mm-callout>
-	{:else if Object.keys(errors).length}
-		<mm-callout tone="danger" compact>{m.agents_error_fix_fields()}</mm-callout>
-	{/if}
+	<SaveProblem heading={m.agents_error_save()} {error} {refused} {errors} />
 
 	<footer>
 		<mm-button variant="ghost" href={cancelHref}>{m.common_cancel()}</mm-button>
@@ -354,11 +287,6 @@
 	.overview {
 		display: grid;
 		gap: var(--space-3);
-	}
-	/* The agent in one sentence, then its steps */
-	.plan {
-		display: grid;
-		gap: var(--space-4);
 	}
 	footer {
 		display: flex;

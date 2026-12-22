@@ -1,29 +1,25 @@
 <script lang="ts">
 	import '@marmotdata/elements/panel.js';
 	import '@marmotdata/elements/description-list.js';
-	import '@marmotdata/elements/logo.js';
 	import '@marmotdata/elements/status-pill.js';
 	import '@marmotdata/elements/tag.js';
 	import '@marmotdata/elements/text.js';
 	import { tick, type Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DraftBinding, AgentDraft } from '#lib/agents/draft.ts';
-	import { modelLabel, type AgentModels } from '#lib/agents/models.ts';
 	import { isGenericWebhook } from '#lib/agents/events.ts';
 	import { bySource } from '#lib/agents/review.ts';
 	import {
 		asksWords,
-		deliveryWords,
 		isDelivery,
 		pluginOf,
 		scopeWords,
 		startsDetails,
-		reportsLead,
 		startsLead,
 		type StepPart
 	} from '#lib/agents/steps.ts';
 
-	// The agent in the order it happens, down one rail: what starts it, what it looks at, what it may change and how it tells people. Each step's Change opens the same editor in place, and each pill says what the approval policy really does.
+	// What matters about an agent before it is saved, down one rail: what wakes it, what it may use, and what it may change with who approves that. Each step's Change opens its editor in place, and each pill says what the approval policy really does. Whose access it uses is said under the steps and never folded away.
 	let {
 		draft,
 		plugins,
@@ -31,10 +27,8 @@
 		canChangeUses,
 		open,
 		ontoggle,
-		savedAs = '',
-		models,
-		modelWarning = '',
 		updated = [],
+		access,
 		editor
 	}: {
 		draft: AgentDraft;
@@ -46,14 +40,10 @@
 		/** The steps whose editors are open. */
 		open: StepPart[];
 		ontoggle: (part: StepPart) => void;
-		/** Where a schedule saved in UTC lands, when that differs from the person's time. */
-		savedAs?: string;
-		/** The model connections to choose from and the default, which the last step names. */
-		models: AgentModels;
-		/** Why the chosen model may struggle with this agent. */
-		modelWarning?: string;
 		/** The steps the last Update changed. */
 		updated?: StepPart[];
+		/** Whose access the agent uses, in a sentence. */
+		access: string;
 		/** A step's editor, shown in its panel while it is open. */
 		editor: Snippet<[StepPart]>;
 	} = $props();
@@ -61,17 +51,13 @@
 	const STEPS: { part: StepPart; icon: string }[] = [
 		{ part: 'when', icon: 'bolt' },
 		{ part: 'reads', icon: 'visibility' },
-		{ part: 'changes', icon: 'restart-alt' },
-		{ part: 'results', icon: 'forum' },
-		{ part: 'model', icon: 'psychology' }
+		{ part: 'changes', icon: 'restart-alt' }
 	];
 
 	let buttons = $state<Partial<Record<StepPart, HTMLElement>>>({});
 
 	let reads = $derived(bySource(draft.actions.filter((b) => b.risk === 0)));
 	let writes = $derived(draft.actions.filter((b) => b.risk > 0));
-	let changes = $derived(writes.filter((b) => !isDelivery(b)));
-	let deliveries = $derived(writes.filter(isDelivery));
 	let details = $derived(startsDetails(draft));
 	let startPlugin = $derived(
 		draft.when === 'event' &&
@@ -80,31 +66,19 @@
 			? draft.on.plugin
 			: ''
 	);
-	let queries = $derived(
-		draft.sources.length
-			? draft.sources.map((source) => m.agents_steps_marmot_query({ source }))
-			: [m.agents_steps_marmot_queries()]
-	);
-	// One pill when every change waits the same way; otherwise each change says it
-	let changePills = $derived([...new Set(changes.map((b) => asksWords([b])))]);
-
 	function heading(part: StepPart): string {
 		switch (part) {
 			case 'when':
 				return m.agents_steps_starts();
 			case 'reads':
 				return m.agents_steps_looks();
-			case 'changes':
-				return m.agents_steps_may();
-			case 'model':
-				return m.agents_steps_model();
 			default:
-				return m.agents_steps_tells();
+				return m.agents_steps_may();
 		}
 	}
 
 	function changeable(part: StepPart): boolean {
-		return part === 'when' || part === 'results' || part === 'model' || canChangeUses;
+		return part === 'when' || canChangeUses;
 	}
 
 	async function close(part: StepPart) {
@@ -140,7 +114,7 @@
 			<mm-panel
 				heading={heading(part)}
 				padding="default"
-				tone={part === 'changes' && changes.length ? 'attention' : 'default'}
+				tone={part === 'changes' && writes.length ? 'attention' : 'default'}
 			>
 				{#if updated.includes(part)}
 					<mm-tag slot="actions">{m.agents_steps_updated()}</mm-tag>
@@ -165,9 +139,6 @@
 							{/if}
 							{startsLead(draft)}
 						</p>
-						{#if savedAs}
-							<mm-text variant="dense" tone="secondary" block>{savedAs}</mm-text>
-						{/if}
 						{#if draft.when === 'manual'}
 							<mm-text variant="dense" tone="secondary" block>
 								{m.agents_when_manual_hint()}
@@ -197,21 +168,13 @@
 								</div>
 							</div>
 						{/each}
-						<div class="source">
-							<p class="lead">
-								<mm-logo variant="monogram" size={20} label=""></mm-logo>{m.agents_steps_marmot()}
-							</p>
-							<div class="chips">
-								<mm-tag>{m.agents_steps_marmot_catalogue()}</mm-tag>
-								<mm-tag>{m.agents_steps_marmot_knowledge()}</mm-tag>
-								<mm-tag>{m.agents_steps_marmot_pipelines()}</mm-tag>
-								{#each queries as query (query)}
-									<mm-tag>{query}</mm-tag>
-								{/each}
-							</div>
-						</div>
-					{:else if part === 'changes'}
-						{#each changes as binding (`${binding.source}/${binding.action}`)}
+						<mm-text variant="dense" tone="secondary" block>
+							{draft.sources.length
+								? m.agents_tools_marmot_sources({ sources: draft.sources.join(', ') })
+								: m.agents_tools_marmot()}
+						</mm-text>
+					{:else}
+						{#each writes as binding (`${binding.source}/${binding.action}`)}
 							{@const plugin = pluginOf(binding, plugins)}
 							{@const scope = scopeWords(binding, alertStarted)}
 							<div class="change">
@@ -221,47 +184,16 @@
 									{/if}
 									{title(binding)}
 								</p>
-								{#if scope}
-									<mm-text variant="dense" tone="secondary" block>{scope}</mm-text>
-								{/if}
-								{#if changePills.length > 1}
-									{@render pill(asksWords([binding]), 'warning')}
-								{/if}
+								<mm-text variant="dense" tone="secondary" block>
+									{[binding.source, scope].filter(Boolean).join(' · ')}
+								</mm-text>
+								{@render approval(binding)}
 							</div>
 						{:else}
 							<mm-text variant="dense" tone="secondary" block>
 								{m.agents_steps_nothing()}
 							</mm-text>
 						{/each}
-					{:else if part === 'model'}
-						<p class="lead">{modelLabel(models, draft.modelConnectionId)}</p>
-						{#if modelWarning}
-							<mm-text variant="dense" tone="secondary" block>{modelWarning}</mm-text>
-						{/if}
-					{:else}
-						<p class="lead">{reportsLead(draft)}</p>
-						{#each deliveries as binding (`${binding.source}/${binding.action}`)}
-							{@const plugin = pluginOf(binding, plugins)}
-							<div class="delivery">
-								<p class="lead">
-									{#if plugin}
-										<mm-provider-logo provider={plugin} size="20" decorative></mm-provider-logo>
-									{/if}
-									{deliveryWords(binding, plugins)}
-								</p>
-								<div class="post" aria-hidden="true">
-									<i></i>
-									<div>
-										<b>{draft.name || m.agents_untitled()}</b>
-										<span class="ph long"></span>
-										<span class="ph"></span>
-									</div>
-								</div>
-							</div>
-						{/each}
-						<mm-text variant="dense" tone="secondary" block>
-							{deliveries.length ? m.agents_steps_agent_page_also() : m.agents_steps_agent_page()}
-						</mm-text>
 					{/if}
 				</div>
 				{#if isOpen}
@@ -269,26 +201,25 @@
 						{@render editor(part)}
 					</div>
 				{/if}
-				{#if part === 'changes' && changePills.length === 1}
-					<div slot="footer">{@render pill(changePills[0], 'warning')}</div>
-				{:else if part === 'results' && deliveries.length}
-					<div slot="footer">{@render pill(asksWords(deliveries), 'success')}</div>
-				{/if}
 			</mm-panel>
 		</li>
 	{/each}
 </ol>
 
-{#snippet pill(asks: string, free: 'warning' | 'success')}
-	{#if asks}
-		<mm-status-pill status="warning" icon="lock">{asks}</mm-status-pill>
-	{:else if free === 'success'}
-		<mm-status-pill status="success" icon="check">
-			{m.agents_steps_posts_freely()}
-		</mm-status-pill>
-	{:else}
-		<mm-status-pill status="neutral">{m.agents_approvals_none()}</mm-status-pill>
-	{/if}
+<p class="access">
+	<mm-icon name="key" aria-hidden="true"></mm-icon>
+	<span>{access}</span>
+</p>
+
+<!-- A line and not a pill, which would cut off who approves on a narrow screen -->
+{#snippet approval(binding: DraftBinding)}
+	{@const asks = asksWords([binding])}
+	<p class="approval" class:asks={!!asks}>
+		<mm-icon name={asks ? 'lock' : 'check'} aria-hidden="true"></mm-icon>
+		<span>
+			{asks || (isDelivery(binding) ? m.agents_steps_posts_freely() : m.agents_approvals_none())}
+		</span>
+	</p>
 {/snippet}
 
 <style>
@@ -332,12 +263,6 @@
 	.dot.changes {
 		color: var(--mm-warning-text);
 	}
-	.dot.results {
-		color: var(--mm-success);
-	}
-	.dot.model {
-		color: var(--mm-text-2);
-	}
 	.line {
 		flex: 1;
 		inline-size: 2px;
@@ -356,9 +281,9 @@
 	}
 	.body,
 	.source,
-	.change,
-	.delivery {
+	.change {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 	}
 	.body {
@@ -377,41 +302,38 @@
 		font: var(--text-body-strong);
 		overflow-wrap: anywhere;
 	}
+	.approval {
+		display: flex;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--mm-text-2);
+		font: var(--text-dense);
+	}
+	.approval.asks {
+		color: var(--mm-warning-text);
+		font-weight: 600;
+	}
+	.approval mm-icon {
+		--mm-icon-size: 18px;
+		flex: none;
+	}
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	/* A sketch of the post: the app's colour bar, the title line and two lines of text */
-	.post {
-		display: grid;
-		grid-template-columns: 4px minmax(0, 1fr);
-		max-inline-size: 460px;
-		overflow: hidden;
-		border: 1px solid var(--mm-rule);
-		border-radius: var(--radius-sm);
-		background: var(--mm-surface);
+	.access {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--mm-text);
+		font: var(--text-dense);
 	}
-	.post i {
-		background: var(--mm-rule);
-	}
-	.post div {
-		display: grid;
-		gap: var(--space-1);
-		padding: var(--space-2) var(--space-3);
-	}
-	.post b {
-		font: var(--text-label);
-		overflow-wrap: anywhere;
-	}
-	.post .ph {
-		inline-size: 70%;
-		block-size: 8px;
-		border-radius: var(--radius-sm);
-		background: var(--mm-rule);
-	}
-	.post .ph.long {
-		inline-size: 92%;
+	.access mm-icon {
+		--mm-icon-size: 18px;
+		flex: none;
+		color: var(--mm-text-2);
 	}
 	.editor {
 		display: grid;

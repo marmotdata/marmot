@@ -1,30 +1,20 @@
 <script module lang="ts">
-	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatAhead, isRefusal, outcomeBadge } from '#lib/agents/format.ts';
-	import {
-		dayAt,
-		expiresLine,
-		foundLine,
-		formatStamp,
-		runAt,
-		agentProviders,
-		waitingSub
-	} from '#lib/agents/rows.ts';
+	import { formatAhead } from '#lib/agents/format.ts';
+	import { dayAt, expiresLine, waitingSub } from '#lib/agents/rows.ts';
 	import { approverNames } from '#lib/agents/tools.ts';
-	import type { Agent, AgentProposal, WaitingProposal } from '#lib/agents/api.ts';
-	import { CATALOGUE } from '#lib/agents/blueprints.ts';
+	import type { AgentProposal, WaitingProposal } from '#lib/agents/api.ts';
 	import { changeHref } from '#lib/agents/links.ts';
+	import { visible } from '#lib/changes/view.ts';
 
-	/** One thing waiting on the viewer: a change to approve or an agent whose last run needs a look. */
+	/** A change waiting for approval. */
 	export interface NeedsItem {
 		key: string;
 		href: string;
-		providers: string[];
 		what: string;
 		sub: string;
 		end: string;
-		/** Sooner sorts first: when a change expires, or for an agent far in the future so changes lead. */
+		/** Sooner sorts first: when a change expires. */
 		urgency: number;
 	}
 
@@ -40,8 +30,7 @@
 		return {
 			key: `p-${p.id}`,
 			href: changeHref(p.id),
-			providers: [p.provider || CATALOGUE],
-			what: p.summary,
+			what: visible(p.summary),
 			sub: waitingSub(p),
 			end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
 			urgency: expiry(p)
@@ -59,40 +48,14 @@
 		return {
 			key: `p-${p.id}`,
 			href: changeHref(p.id),
-			providers: [p.provider || CATALOGUE],
-			what: p.summary,
+			what: visible(p.summary),
 			sub: parts.join('. '),
 			end: expiresLine(p),
 			urgency: expiry(p)
 		};
 	}
 
-	/** An agent whose last run failed or partly ran, or that Marmot paused. */
-	export function agentItem(agent: Agent): NeedsItem {
-		const last = agent.last_run;
-		const what = !agent.enabled
-			? m.agents_needs_paused({ name: agent.name })
-			: last && outcomeBadge(last).state === 'partial'
-				? m.agents_needs_partly({ name: agent.name })
-				: isRefusal(last)
-					? m.agents_needs_refused({ name: agent.name })
-					: m.agents_needs_failed({ name: agent.name });
-		return {
-			key: `t-${agent.id}`,
-			// A paused agent's own page says why and what to do about it; a run's page says what went wrong
-			href:
-				last && agent.enabled
-					? resolve('/agents/[id]/runs/[runId]', { id: agent.id, runId: last.id })
-					: resolve('/agents/[id]', { id: agent.id }),
-			providers: agentProviders(agent),
-			what,
-			sub: foundLine(agent),
-			end: last ? formatStamp(runAt(last)) : '',
-			urgency: LATER
-		};
-	}
-
-	/** Most urgent first: changes by when they expire, then agents in the order given. */
+	/** Most urgent first, by when they expire. */
 	export function byUrgency(items: NeedsItem[]): NeedsItem[] {
 		return items
 			.map((item, index) => ({ item, index }))
@@ -103,23 +66,12 @@
 
 <script lang="ts">
 	import { opensRow } from '#lib/agents/rowClick.ts';
-	import AgentLogos from './AgentLogos.svelte';
 	import ShowMore from './ShowMore.svelte';
 
-	// What waits on the viewer, boxed above everything else on an Agents page: changes to approve and agents whose last run needs a look, most urgent first. Three at a time; See all either opens the rest here or, where a filter shows them better, hands over to it.
+	// The changes waiting for approval, above everything else on an Agents page, most urgent first. Three at a time; See all opens the rest here. Each opens the change's own page, where it is decided.
 	const SHOWN = 3;
 
-	let {
-		items,
-		total = items.length,
-		onseeall
-	}: {
-		items: NeedsItem[];
-		/** Everything waiting, when there are more than the items given. */
-		total?: number;
-		/** Shows the rest elsewhere; without it, See all opens them here. */
-		onseeall?: () => void;
-	} = $props();
+	let { items }: { items: NeedsItem[] } = $props();
 
 	let open = $state(false);
 	let shown = $derived(open ? items : items.slice(0, SHOWN));
@@ -127,11 +79,11 @@
 
 {#if items.length}
 	<div class="needs">
-		<mm-panel heading={m.agents_needs_you_heading()} count={total} padding="none">
+		<mm-panel heading={m.agents_needs_you_heading()} count={items.length} padding="none">
 			<mm-list aria-label={m.agents_needs_you_label()}>
 				{#each shown as item (item.key)}
 					<mm-list-item href={item.href} secondary={item.sub}>
-						<span slot="start"><AgentLogos providers={item.providers} align={false} /></span>
+						<mm-icon slot="start" name="rule" size={20} aria-hidden="true"></mm-icon>
 						{item.what}
 						{#if item.end}
 							<mm-text slot="end" variant="dense" tone="secondary" numeric use:opensRow>
@@ -142,11 +94,11 @@
 				{/each}
 			</mm-list>
 		</mm-panel>
-		{#if total > SHOWN}
+		{#if items.length > SHOWN}
 			<ShowMore
-				label={open ? m.agents_show_less() : m.agents_see_all({ formatted: String(total) })}
+				label={open ? m.agents_show_less() : m.agents_see_all({ formatted: String(items.length) })}
 				expanded={open}
-				onclick={() => (onseeall ? onseeall() : (open = !open))}
+				onclick={() => (open = !open)}
 			/>
 		{/if}
 	</div>

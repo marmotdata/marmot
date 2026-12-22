@@ -1,10 +1,10 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { eventSentence, sourceName } from './events';
-import { unescapeBreaks } from './template';
+import { eventSentence, sourceName } from './events.ts';
+import { unescapeBreaks } from './template.ts';
 import { describeCron as describeScheduleEn } from '@marmotdata/elements/classes/cron-field.js';
 import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
-import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api';
+import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
 // Words for the values the Agents API returns. Anything the server adds later that this file does not know is shown as the server sent it.
 
@@ -102,7 +102,10 @@ export function errorCodeLabel(code: string | undefined): string {
 		case 'model_unavailable':
 			return m.agents_error_model_unavailable();
 		case 'no_model':
+		case 'no_default':
 			return m.agents_error_no_model();
+		case 'event_undecided':
+			return m.agents_error_event_undecided();
 		case 'context_too_small':
 			return m.agents_error_context_too_small();
 		case 'model_error':
@@ -171,11 +174,6 @@ export function outcomeBadge(
 		label: m.agents_outcome_failed(),
 		detail: errorCodeLabel(run?.error_code)
 	};
-}
-
-/** True when the agent answered, even if it said it could not do the agent or would not. */
-export function isRefusal(run: Pick<AgentRun, 'outcome'> | undefined): boolean {
-	return run?.outcome === 'not_completed' || run?.outcome === 'declined';
 }
 
 /** An excerpt as one line of plain text: markdown markers the model wrote are dropped, never interpreted. */

@@ -81,6 +81,7 @@
 		display: grid;
 		gap: var(--space-1);
 		margin: 0;
-		padding-inline-start: var(--space-5);
+		padding-inline-start: 0;
+		list-style: none;
 	}
 </style>

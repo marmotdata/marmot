@@ -6,39 +6,34 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
 	import { toasts } from '#lib/stores/toast.ts';
-	import { formatNumber } from '#lib/utils/format.ts';
 	import {
 		cancelAgentRun,
-		getAgent,
 		getAgentRun,
 		isAgentsNotEnabled,
 		listProposals
 	} from '#lib/agents/api.ts';
 	import { isActive, runDuration } from '#lib/agents/format.ts';
 	import { dayAt, runPill } from '#lib/agents/rows.ts';
-	import type { Agent, RunStep, AgentProposal, AgentRun } from '#lib/agents/api.ts';
+	import type { RunStep, AgentProposal, AgentRun } from '#lib/agents/api.ts';
 	import OutcomeBadge from '#components/agents/OutcomeBadge.svelte';
 	import RunResult from '#components/agents/RunResult.svelte';
 	import RunSteps from '#components/agents/RunSteps.svelte';
+	import RunStart from '#components/agents/RunStart.svelte';
 	import AgentNeedsYou, { byUrgency, proposalItem } from '#components/agents/AgentNeedsYou.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
-	import { mayReadResults } from '#lib/agents/access.ts';
-	import { userProfile } from '#lib/stores/user.ts';
+	import AskMarmot from '#components/agents/AskMarmot.svelte';
+	import { actorName } from '#lib/changes/view.ts';
 
 	const POLL_MS = 2000;
 
 	let canView = $derived(holdsAtRoot($myAccess, 'tasks:view'));
-	// Results and the step record can contain data, so the server only sends them to readers
-	let agent = $state<Agent | null>(null);
-	let agentLoaded = $state(false);
-	let canRead = $derived(mayReadResults($myAccess, agent, $userProfile?.id));
-	let canManage = $derived(holdsAtRoot($myAccess, 'tasks:manage'));
-
 	let agentId = $derived(page.params.id ?? '');
 	let runId = $derived(page.params.runId ?? '');
 	let run = $state<AgentRun | null>(null);
 	let steps = $state<RunStep[]>([]);
+	// Results and the step record can contain data, so the server only sends them to readers
+	let canRead = $derived(run?.can?.read_result.allowed ?? !!run?.result);
 	let notEnabled = $state(false);
 	let loadError = $state('');
 	let cancelling = $state(false);
@@ -51,6 +46,7 @@
 	let active = $derived(isActive(run?.status));
 	// Long runs show their first and last steps until someone asks for the rest; a run still going shows them all
 	let stepsOpen = $state(false);
+	let stepsShown = $state(false);
 	let waiting = $state<AgentProposal[]>([]);
 	let needs = $derived(byUrgency(waiting.map((p) => proposalItem(p, 'run'))));
 	let agentName = $derived(run?.task_name || m.agents_fallback_name());
@@ -66,8 +62,8 @@
 			parts.push(active ? m.agents_running_for({ duration }) : m.agents_took({ duration }));
 		else if (run.status === 'pending') parts.push(m.agents_not_started());
 		parts.push(startedBy(run));
-		const model = [run.model, run.model_connection_name].filter(Boolean);
-		if (model.length) parts.push(m.agents_run_on_model({ model: model.join(', ') }));
+		const model = run.model_connection_name || run.model;
+		if (model) parts.push(m.agents_run_on_model({ model }));
 		return parts.join(' · ');
 	});
 
@@ -77,7 +73,7 @@
 				return m.agents_started_by_schedule();
 			case 'manual':
 				return r.requested_by
-					? m.agents_started_by_person({ name: r.requested_by })
+					? m.agents_started_by_person({ name: actorName(r.requested_by) })
 					: m.agents_started_by_hand();
 			case 'alert':
 				return m.agents_started_by_alert();
@@ -143,6 +139,7 @@
 		steps = [];
 		waiting = [];
 		stepsOpen = false;
+		stepsShown = false;
 		loadError = '';
 		notEnabled = false;
 		untrack(() => load(id));
@@ -158,12 +155,6 @@
 
 	let observer: IntersectionObserver | undefined;
 	onMount(() => {
-		userProfile.load();
-		// Who answers for the agent decides whether its results are the viewer's to read
-		getAgent(agentId)
-			.then((found) => (agent = found))
-			.catch(() => {})
-			.finally(() => (agentLoaded = true));
 		observer = new IntersectionObserver((entries) => {
 			atEnd = entries.some((entry) => entry.isIntersecting);
 		});
@@ -218,25 +209,30 @@
 				<OutcomeBadge pill={runPill(run)} />
 				<span>{facts}</span>
 			</span>
-			{#if canManage && active}
+			{#if active}
 				<mm-button
 					slot="actions"
 					icon="stop"
 					loading={cancelling}
-					disabled={cancelling}
+					disabled={cancelling || !run.can?.cancel.allowed}
 					onclick={cancel}
 				>
 					{m.agents_cancel_run()}
 				</mm-button>
 			{:else}
-				<span slot="actions"></span>
+				<span slot="actions" style="display: contents">
+					<AskMarmot label={m.agents_ask_result()} />
+				</span>
 			{/if}
 		</mm-page-header>
+		{#if active && run.can && !run.can.cancel.allowed && run.can.cancel.reason}
+			<mm-text variant="dense" tone="secondary" block>{run.can.cancel.reason}</mm-text>
+		{/if}
 
 		<AgentNeedsYou items={needs} />
 
-		{#if $myAccess.checked && agentLoaded && !canRead && !run.result && !steps.length}
-			<NoAccess compact thing={m.agents_no_read_thing()} />
+		{#if !canRead}
+			<NoAccess compact thing={m.agents_no_read_thing()} reason={run.can?.read_result.reason} />
 		{:else}
 			<mm-panel heading={m.agents_result_heading()} icon="article" padding="default">
 				<div class="answer" aria-live="polite">
@@ -257,37 +253,35 @@
 				</div>
 			</mm-panel>
 
-			<mm-section level={2}>
-				<span slot="heading" class="mm-cluster">
-					{m.agents_what_it_did()}<mm-text variant="dense" tone="secondary" numeric>
-						{m.agents_usage_steps({
-							count: steps.length,
-							formatted: formatNumber(steps.length)
-						})}
-					</mm-text>
-				</span>
-				<div class="stream">
-					{#if steps.length === 0 && !active}
-						<p class="quiet">{m.agents_steps_empty()}</p>
-					{/if}
-					<RunSteps {steps} folded={!stepsOpen && !active} onunfold={() => (stepsOpen = true)} />
-					{#if stepsOpen && !active}
-						<div>
-							<mm-button
-								variant="text"
-								size="sm"
-								expanded="true"
-								onclick={() => (stepsOpen = false)}
-							>
-								{m.agents_show_fewer()}
-							</mm-button>
-						</div>
-					{/if}
-					{#if run.status === 'running'}
-						<p class="quiet working">{m.agents_working()}</p>
-					{/if}
-				</div>
-			</mm-section>
+			<RunStart detail={run.trigger_detail} />
+
+			<!-- How it got there matters while it works; afterwards the result comes first and the steps are one press away -->
+			{#if active || steps.length}
+				<mm-disclosure
+					summary={m.agents_what_it_did()}
+					open={active || stepsShown}
+					onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (stepsShown = e.detail.open)}
+				>
+					<div class="stream">
+						<RunSteps {steps} folded={!stepsOpen && !active} onunfold={() => (stepsOpen = true)} />
+						{#if stepsOpen && !active}
+							<div>
+								<mm-button
+									variant="text"
+									size="sm"
+									expanded="true"
+									onclick={() => (stepsOpen = false)}
+								>
+									{m.agents_show_fewer()}
+								</mm-button>
+							</div>
+						{/if}
+						{#if run.status === 'running'}
+							<p class="quiet working">{m.agents_working()}</p>
+						{/if}
+					</div>
+				</mm-disclosure>
+			{/if}
 		{/if}
 		<div bind:this={end} class="end"></div>
 	</div>
@@ -296,7 +290,7 @@
 <style>
 	.run {
 		display: grid;
-		gap: var(--space-8);
+		gap: var(--space-6);
 		max-width: 64rem;
 	}
 	.answer {

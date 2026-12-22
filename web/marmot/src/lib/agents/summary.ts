@@ -1,18 +1,11 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatList } from '#lib/utils/format.ts';
-import { cronFor, type DraftEvent, type AgentDraft } from './draft';
-import { anyInstanceLabel, eventSentence, sourceName } from './events';
-import { formatUtc, fromUtcInput, scheduleInWords } from './format';
-import type { Concurrency } from './api';
+import { cronFor, type DraftEvent, type AgentDraft } from './draft.ts';
+import { anyInstanceLabel, eventSentence, sourceName } from './events.ts';
+import { formatUtc, fromUtcInput, scheduleInWords } from './format.ts';
 
 // An agent's choices said back, for the foot of the When step and the steps of an agent's review. Each is a label and a short value rather than one long sentence: a value is a fixed message with at most the person's own choice put in, so every part translates on its own and no sentence has to be built from parts.
-
-/** One line of a summary. */
-export interface SummaryRow {
-	term: string;
-	value: string;
-}
 
 /** "A or B", in the locale's words. */
 export function formatAlternatives(items: string[]): string {
@@ -35,17 +28,6 @@ export function durationWords(seconds: number): string {
 	}
 	const count = Math.max(1, Math.round(seconds / 60));
 	return m.agents_duration_minutes({ count, formatted: String(count) });
-}
-
-export function concurrencyWords(concurrency: Concurrency): string {
-	switch (concurrency) {
-		case 'queue':
-			return m.agents_concurrency_queue();
-		case 'ignore':
-			return m.agents_concurrency_ignore();
-		default:
-			return m.agents_concurrency_coalesce();
-	}
 }
 
 /** The events a trigger waits for, as sentences. */
@@ -88,12 +70,6 @@ export function onlyWords(on: DraftEvent): string {
 	return parts.join(' · ');
 }
 
-export function repeatWords(draft: AgentDraft): string {
-	return draft.repeat === 'after_cooldown'
-		? m.agents_repeat_after({ duration: durationWords(Number(draft.cooldown) || 0) })
-		: m.agents_repeat_every_time();
-}
-
 /** When the agent runs, as one short value. */
 export function whenPhrase(draft: AgentDraft): string {
 	switch (draft.when) {
@@ -114,21 +90,4 @@ export function whenPhrase(draft: AgentDraft): string {
 			if (!draft.on.kind) return m.agents_when_event();
 			return m.agents_sum_event({ what: eventsWords(draft.on), from: fromWords(draft.on) });
 	}
-}
-
-/** The trigger as label and value rows, for the foot of the When step and the Check step. */
-export function whenRows(draft: AgentDraft): SummaryRow[] {
-	if (draft.when !== 'event' || !draft.on.kind)
-		return [{ term: m.agents_sum_term_starts(), value: whenPhrase(draft) }];
-	const rows: SummaryRow[] = [
-		{ term: m.agents_sum_term_starts_when(), value: eventsWords(draft.on) },
-		{ term: m.agents_sum_term_from(), value: fromWords(draft.on) }
-	];
-	const only = onlyWords(draft.on);
-	if (only) rows.push({ term: m.agents_sum_term_only(), value: only });
-	rows.push(
-		{ term: m.agents_sum_term_again(), value: repeatWords(draft) },
-		{ term: m.agents_sum_term_running(), value: concurrencyWords(draft.concurrency) }
-	);
-	return rows;
 }

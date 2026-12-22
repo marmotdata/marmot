@@ -32,17 +32,16 @@
 		instancesLabel,
 		isGenericWebhook,
 		sameProblemWords,
-		sampleEvent,
 		sourceIcon,
 		sourceName,
 		targetKinds
 	} from '#lib/agents/events.ts';
 	import { formatUtcDay } from '#lib/agents/format.ts';
-	import { durationWords, whenRows } from '#lib/agents/summary.ts';
+	import { durationWords } from '#lib/agents/summary.ts';
 	import type { AlertLabelMatcher, Concurrency, EventSource, Repeat } from '#lib/agents/api.ts';
 	import AlertSetup from './AlertSetup.svelte';
 
-	// When an agent runs, as three tiles: only when someone runs it, on a schedule, or when something happens. A schedule is said in words, with cron behind More options. Something happening is chosen one level at a time: where from, what happens, only when, then two plain questions about repeats and runs already going, with what they decide said back at the foot. Identifiers are shown small beside the words for those who know them, never instead of them.
+	// When an agent runs, as three tiles: only when someone runs it, on a schedule, or when something happens. A schedule is said in words, with cron behind More options. Something happening is chosen one level at a time: where from, what happens, only when, with what happens on repeats and while it already runs behind More options.
 	let {
 		draft = $bindable(),
 		sources,
@@ -151,7 +150,6 @@
 			return '';
 		}
 	});
-	let summary = $derived(whenRows(draft));
 
 	function pickWhen(value: string) {
 		setWhen(draft, value as WhenMode);
@@ -525,7 +523,6 @@
 										onmm-change={(e: CustomEvent<MmCheckedDetail>) =>
 											toggleEvent(choice.name, e.detail.checked)}
 									></mm-checkbox>
-									<code class="raw">{choice.raw}</code>
 									{#if choice.off}<mm-tag>{m.agents_switched_off()}</mm-tag>{/if}
 								</li>
 							{/each}
@@ -548,7 +545,7 @@
 								<p class="quiet">{m.agents_not_allowed_note()}</p>
 								<ul class="refused">
 									{#each refused as choice (choice.name)}
-										<li>{choice.sentence} <code class="raw">{choice.raw}</code></li>
+										<li>{choice.sentence}</li>
 									{/each}
 								</ul>
 							</div>
@@ -740,93 +737,68 @@
 					{/if}
 				</div>
 
-				<div class="part">
-					<mm-radio-group
-						label={m.agents_repeat_label()}
-						value={draft.repeat}
-						onmm-change={(e: CustomEvent<MmValueDetail>) =>
-							(draft.repeat = e.detail.value as Repeat)}
-					>
-						<!-- The duration belongs to "Start again only after", so that option comes last and its choice opens directly under it -->
-						<mm-radio value="every_time">{m.agents_repeat_every_time()}</mm-radio>
-						<mm-radio value="after_cooldown">{m.agents_repeat_after_label()}</mm-radio>
-					</mm-radio-group>
-					{#if draft.repeat === 'after_cooldown'}
-						<mm-select
-							class="indent"
-							label={m.agents_cooldown_label()}
-							hide-label
-							value={draft.cooldown}
-							error={errors.cooldown ?? ''}
-							style="inline-size: 12rem"
-							onmm-change={(e: CustomEvent<MmValueDetail>) => (draft.cooldown = e.detail.value)}
-						>
-							{#each cooldownOptions as seconds (seconds)}
-								<mm-option value={seconds} label={durationWords(Number(seconds))}></mm-option>
-							{/each}
-						</mm-select>
-					{/if}
-					<p class="quiet">{sameProblemWords(draft.on.kind, draft.on.plugin)}</p>
-				</div>
+				<mm-disclosure
+					summary={m.agents_more_options()}
+					open={!!errors.queueLimit || !!errors.cooldown}
+				>
+					<div class="mm-stack" style="--mm-gap: var(--space-5)">
+						<div class="part">
+							<mm-radio-group
+								label={m.agents_repeat_label()}
+								value={draft.repeat}
+								onmm-change={(e: CustomEvent<MmValueDetail>) =>
+									(draft.repeat = e.detail.value as Repeat)}
+							>
+								<!-- The duration belongs to "Start again only after", so that option comes last and its choice opens directly under it -->
+								<mm-radio value="every_time">{m.agents_repeat_every_time()}</mm-radio>
+								<mm-radio value="after_cooldown">{m.agents_repeat_after_label()}</mm-radio>
+							</mm-radio-group>
+							{#if draft.repeat === 'after_cooldown'}
+								<mm-select
+									class="indent"
+									label={m.agents_cooldown_label()}
+									hide-label
+									value={draft.cooldown}
+									error={errors.cooldown ?? ''}
+									style="inline-size: 12rem"
+									onmm-change={(e: CustomEvent<MmValueDetail>) => (draft.cooldown = e.detail.value)}
+								>
+									{#each cooldownOptions as seconds (seconds)}
+										<mm-option value={seconds} label={durationWords(Number(seconds))}></mm-option>
+									{/each}
+								</mm-select>
+							{/if}
+							<p class="quiet">{sameProblemWords(draft.on.kind, draft.on.plugin)}</p>
+						</div>
 
-				<div class="part">
-					<mm-radio-group
-						label={m.agents_running_label()}
-						value={draft.concurrency}
-						onmm-change={(e: CustomEvent<MmValueDetail>) =>
-							(draft.concurrency = e.detail.value as Concurrency)}
-					>
-						<mm-radio value="coalesce">{m.agents_concurrency_coalesce()}</mm-radio>
-						<mm-radio value="queue">{m.agents_concurrency_queue()}</mm-radio>
-						<mm-radio value="ignore">{m.agents_concurrency_ignore()}</mm-radio>
-					</mm-radio-group>
-				</div>
-
-				<mm-disclosure summary={m.agents_more_options()} open={!!errors.queueLimit}>
-					<mm-description-list layout="stacked">
-						<mm-description term={m.agents_more_same_problem()}>
-							{sameProblemWords(draft.on.kind, draft.on.plugin)}
-						</mm-description>
-						<mm-description term={m.agents_more_queue()}>
+						<div class="part">
+							<mm-radio-group
+								label={m.agents_running_label()}
+								value={draft.concurrency}
+								onmm-change={(e: CustomEvent<MmValueDetail>) =>
+									(draft.concurrency = e.detail.value as Concurrency)}
+							>
+								<mm-radio value="coalesce">{m.agents_concurrency_coalesce()}</mm-radio>
+								<mm-radio value="queue">{m.agents_concurrency_queue()}</mm-radio>
+								<mm-radio value="ignore">{m.agents_concurrency_ignore()}</mm-radio>
+							</mm-radio-group>
+						</div>
+						{#if draft.concurrency === 'queue'}
 							<mm-number-field
 								label={m.agents_more_queue()}
-								hide-label
 								min={1}
 								max={QUEUE_MAX}
 								value={draft.queueLimit}
 								error={errors.queueLimit ?? ''}
 								help={m.agents_more_queue_help()}
-								style="inline-size: 8rem"
+								style="inline-size: min(20rem, 100%)"
 								onmm-input={(e: CustomEvent<MmValueDetail>) => (draft.queueLimit = e.detail.value)}
 							></mm-number-field>
-						</mm-description>
-						<mm-description term={m.agents_more_hold()}>
-							{m.agents_more_hold_value({ count: FLOOD_THRESHOLD })}
-						</mm-description>
-						<mm-description term={m.agents_more_raw()}>
-							<span class="raws">
-								{#each draft.on.events as event (event)}<code class="raw">{event}</code>{/each}
-							</span>
-						</mm-description>
-						<mm-description term={m.agents_more_sample()}>
-							<pre class="sample"><code
-									>{sampleEvent(draft.on.kind, draft.on.plugin, draft.on.events[0] ?? '')}</code
-								></pre>
-						</mm-description>
-					</mm-description-list>
+						{/if}
+						<p class="quiet">{m.agents_more_hold_value({ count: FLOOD_THRESHOLD })}</p>
+					</div>
 				</mm-disclosure>
 			{/if}
-		</section>
-	{/if}
-
-	{#if draft.when !== 'manual' && (draft.when !== 'event' || (draft.on.kind && !changing))}
-		<section class="summary" aria-labelledby="when-summary">
-			<h3 id="when-summary" class="sub">{m.agents_when_summary()}</h3>
-			<mm-description-list>
-				{#each summary as row (row.term)}
-					<mm-description term={row.term}>{row.value}</mm-description>
-				{/each}
-			</mm-description-list>
 		</section>
 	{/if}
 </div>
@@ -905,18 +877,6 @@
 		color: var(--mm-text-2);
 		font: var(--text-dense);
 	}
-	/* The identifier is a quiet aside to the sentence, not a code chip */
-	.raw {
-		padding: 0;
-		background: none;
-		color: var(--mm-text-3);
-		font: var(--text-mono-dense);
-	}
-	.raws {
-		display: inline-flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-	}
 	.event-line {
 		margin: 0;
 	}
@@ -937,20 +897,6 @@
 		grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr) auto;
 		gap: var(--space-2);
 		align-items: start;
-	}
-	.sample {
-		margin: 0;
-		padding: var(--space-3);
-		overflow-x: auto;
-		border-radius: var(--radius-sm);
-		background: var(--mm-sunken);
-		font: var(--text-mono-dense);
-	}
-	.summary {
-		display: grid;
-		gap: var(--space-2);
-		padding-block-start: var(--space-4);
-		border-block-start: 1px solid var(--mm-rule);
 	}
 	@media (max-width: 40rem) {
 		.matcher {

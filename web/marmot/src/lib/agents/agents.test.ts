@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+import type { Agent, TriggerDetail } from './api.ts';
+
+// These modules reach the API client, which needs the app's router and leaves file extensions to the bundler; node has neither, and no test here sends a request
+const stub = (code: string) => ({ url: `data:text/javascript,${code}`, shortCircuit: true });
+registerHooks({
+	resolve(specifier, context, next) {
+		if (specifier.startsWith('$app/'))
+			return stub(
+				'export const resolve=(p)=>p;export const goto=()=>{};export const browser=false;'
+			);
+		if (specifier.endsWith('/models/api.ts'))
+			return stub('export const listModels=()=>[];export const getModelDefaults=()=>({});');
+		try {
+			return next(specifier, context);
+		} catch (err) {
+			if (/^[.#]/.test(specifier) && !specifier.endsWith('.ts'))
+				return next(`${specifier}.ts`, context);
+			throw err;
+		}
+	}
+});
+
+const { ApiError } = await import('../stores/toast.ts');
+const { AgentFieldsError, signedRequestExample } = await import('./api.ts');
+const { draftErrorsFrom, emptyDraft, inputFromDraft, openForErrors } = await import('./draft.ts');
+const { isSwitchedOff, modelGap } = await import('./models.ts');
+const { accessWords, takeoverWords } = await import('./ownership.ts');
+const { draftRefusal } = await import('./redraft.ts');
+const { proposalPill } = await import('./tools.ts');
+const { startEvents } = await import('./trigger.ts');
+
+const ada = { type: 'user', id: 'b', name: 'Ada' } as const;
+const alice = { type: 'user', id: 'a', name: 'Alice' } as const;
+
+test('what the API refuses lands at its field as a sentence, and the rest is kept', () => {
+	const { errors, rest } = draftErrorsFrom([
+		{ field: 'trigger.cron', message: 'is not a cron expression' },
+		{ field: 'actions[1].approvers[0].id', message: 'cannot approve this' },
+		{ field: 'actions[0].approvals', message: 'needs one approval' },
+		{ field: 'reports_to.id', message: 'is not there' },
+		{ field: 'limits.max_steps', message: 'is too high' }
+	]);
+	assert.equal(errors['cron'], 'Is not a cron expression');
+	assert.equal(errors['actions.1.approvers'], 'Cannot approve this');
+	assert.equal(errors['actions.0'], 'Needs one approval');
+	assert.equal(errors['reportsTo'], 'Is not there');
+	assert.equal(rest.length, 1);
+	assert.match(rest[0], /is too high/i);
+});
+
+test('every part with a problem opens', () => {
+	const actions = [{ risk: 0 }, { risk: 2 }];
+	assert.deepEqual(openForErrors({ 'actions.0': 'x' }, actions), { steps: ['reads'], more: false });
+	assert.deepEqual(openForErrors({ 'actions.1.approvers': 'x', reportsTo: 'y' }, actions), {
+		steps: ['changes'],
+		more: true
+	});
+	assert.deepEqual(openForErrors({ cron: 'x' }, actions), { steps: ['when'], more: false });
+});
+
+test('a service account is sent back only when the agent keeps it', () => {
+	const draft = { ...emptyDraft(), prompt: 'Look' };
+	assert.ok(!('run_as_service_account_id' in inputFromDraft(draft)));
+	const kept = inputFromDraft({ ...draft, runAs: 'service_account', serviceAccountId: 's1' });
+	assert.equal(kept.run_as_service_account_id, 's1');
+});
+
+test('the signed example signs the timestamp, a full stop and the body', () => {
+	const script = signedRequestExample('https://marmot.example.com/hook')
+		.replace('the secret above', 'jW78xGws')
+		.replace('$(date +%s)', '1797974000')
+		.replace(/\ncurl[\s\S]*$/, '\nprintf %s "$sig"');
+	const sent = execFileSync('sh', ['-c', script], { encoding: 'utf8' });
+	const want = createHmac('sha256', 'jW78xGws')
+		.update('1797974000.{"title": "Nightly load failed"}')
+		.digest('hex');
+	assert.equal(sent, want);
+	assert.match(signedRequestExample('u'), /ts=\$\(date \+%s\)/);
+});
+
+test('no model is not the same as switched off', () => {
+	assert.equal(modelGap({ enabled: false, reason: 'no_model' }), 'none');
+	assert.equal(modelGap({ enabled: false, reason: 'no_default' }), 'no-default');
+	assert.equal(modelGap({ enabled: false, reason: 'model_unavailable' }), 'unavailable');
+	assert.equal(modelGap({ enabled: true }), '');
+	assert.equal(isSwitchedOff({ enabled: false, reason: 'disabled' }), true);
+	assert.equal(isSwitchedOff({ enabled: false, reason: 'no_model' }), false);
+	assert.equal(isSwitchedOff({ enabled: true }), false);
+});
+
+test('a takeover names who loses the agent and whose access it gets', () => {
+	const mine = { owner: ada, run_as: { ...ada, name: 'ada' } } as Agent;
+	assert.equal(takeoverWords(mine), '');
+	assert.equal(accessWords(mine), "Runs with Ada's access");
+	const words = takeoverWords({
+		owner: alice,
+		run_as: { ...alice, name: 'alice' },
+		takeover: { owner: ada, run_as: { ...ada, name: 'ada' } }
+	} as Agent);
+	assert.match(words, /Ada/);
+	assert.match(words, /Alice/);
+	const kept = takeoverWords({
+		owner: alice,
+		run_as: { type: 'service_account', id: 's', name: 'reporter' },
+		takeover: { owner: ada, run_as: { type: 'service_account', id: 's', name: 'reporter' } }
+	} as Agent);
+	assert.match(kept, /reporter/);
+});
+
+test('a change whose outcome nobody knows does not read as failed', () => {
+	const unknown = proposalPill({ status: 'failed', outcome_unknown: true });
+	const failed = proposalPill({ status: 'failed', outcome_unknown: false });
+	assert.notEqual(unknown.label, failed.label);
+	assert.notEqual(unknown.tone, 'success');
+});
+
+test('a draft refusal the person can act on is said, anything else is not', () => {
+	assert.equal(
+		draftRefusal(new ApiError({ message: 'Try again soon', status: 503, code: 'busy' })),
+		'Try again soon'
+	);
+	assert.equal(
+		draftRefusal(new ApiError({ message: 'broke', status: 502, code: 'draft_failed' })),
+		''
+	);
+	const secret = new AgentFieldsError({ message: 'x', status: 400, code: 'secret_refused' }, [
+		{ field: 'description', message: 'Looks like it holds a password' }
+	]);
+	assert.equal(draftRefusal(secret), 'Looks like it holds a password');
+});
+
+test('hidden characters in what started a run are shown', () => {
+	const detail = {
+		events: [
+			{
+				event: 'webhook.received',
+				title: 'Load\u202e failed',
+				payload: '{"a":"<b>x</b>"}',
+				payload_cut: true
+			}
+		]
+	} as unknown as TriggerDetail;
+	const [event] = startEvents(detail);
+	assert.ok(!JSON.stringify(event).includes('\u202e'));
+	assert.equal(event.cut, true);
+	assert.ok(event.payload.includes('<b>x</b>'));
+});

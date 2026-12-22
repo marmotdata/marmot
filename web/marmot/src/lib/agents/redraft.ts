@@ -1,12 +1,33 @@
-import { draftAgent } from './api';
-import { draftFromProposal, inputFromDraft, type DraftBinding, type AgentDraft } from './draft';
-import { changedSteps, type StepPart } from './steps';
-import type { AgentDraftProposal } from './api';
+import { ApiError } from '#lib/stores/toast.ts';
+import { AgentFieldsError, draftAgent } from './api.ts';
+import { draftFromProposal, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
+import { changedSteps, type StepPart } from './steps.ts';
+import type { AgentDraftProposal } from './api.ts';
 
 // Drafting an agent again from its changed words, starting from the agent as it stands: the model proposes the whole agent again, and what the person chose themselves (its name, who approves each change, who it runs as and its limits) carries over wherever it still applies.
 
 /** Guidance is capped by the server; answers and the person's own words share it. */
 const GUIDANCE_MAX = 1000;
+
+// What a person can put right or wait out, so it is said where they wrote; other failures leave them to set the agent up themselves
+const FOR_THE_PERSON = new Set([
+	'invalid',
+	'secret_refused',
+	'rate_limited',
+	'busy',
+	'no_model',
+	'no_default',
+	'context_too_small',
+	'model_unavailable'
+]);
+
+/** Why a draft was refused, when the person can do something about it, and otherwise nothing. */
+export function draftRefusal(err: unknown): string {
+	if (!(err instanceof ApiError)) return '';
+	const theirs = err.code ? FOR_THE_PERSON.has(err.code) : err.status === 400 || err.status === 429;
+	if (!theirs) return '';
+	return err instanceof AgentFieldsError && err.fields[0] ? err.fields[0].message : err.message;
+}
 
 /** A question the draft asked, with the person's answer. */
 export interface DraftAnswer {

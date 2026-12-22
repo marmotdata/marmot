@@ -1,7 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { formatNumber } from '#lib/utils/format.ts';
-import { alertProviderName } from './events';
-import { fromUtcInput, limitLabel, toUtcInput } from './format';
+import { alertProviderName } from './events.ts';
+import { fromUtcInput, limitLabel, toUtcInput } from './format.ts';
 import {
 	GENERIC_WEBHOOK,
 	LIMIT_KEYS,
@@ -24,7 +24,7 @@ import {
 	type AgentInput,
 	type AgentLimits,
 	type AgentTrigger
-} from './api';
+} from './api.ts';
 
 // The editor's working copy of an agent. Every field is what its control holds (text for numbers, a UTC time for run_at), and inputFromDraft turns the whole thing into the request body.
 
@@ -128,8 +128,6 @@ export interface AgentDraft {
 	tables?: { source: string; provider: string; name: string }[];
 	/** The model's draft this came from, sent on create for the action log. */
 	draftId?: string;
-	/** Not saved: when it runs in the person's words and time zone, as the model said it, until the timing is changed. */
-	whenWords?: string;
 	/** Not saved: the model's one-sentence summary of the agent. */
 	summary?: string;
 	/** Not saved: what it does in a few plain steps, as the model put it. */
@@ -308,7 +306,6 @@ export function draftFromProposal(proposal: AgentDraftProposal): AgentDraft {
 		plugin: proposed[i].plugin || binding.plugin
 	}));
 	draft.draftId = proposal.id;
-	draft.whenWords = proposal.when || undefined;
 	draft.summary = proposal.summary || undefined;
 	draft.steps = proposal.steps?.length ? [...proposal.steps] : undefined;
 	return draft;
@@ -629,8 +626,8 @@ export type AgentPart = 'when' | 'what' | 'may' | 'name' | 'model' | 'results';
  * place for. The server's message is already a sentence for the person.
  */
 export function draftErrorKey(field: string): string {
-	const action = /^actions\[(\d+)\]/.exec(field);
-	if (action) return `actions.${action[1]}`;
+	const action = /^actions\[(\d+)\](\.approvers)?/.exec(field);
+	if (action) return `actions.${action[1]}${action[2] ?? ''}`;
 	const matcher = /^trigger\.on\.filter\.matchers\[(\d+)\]/.exec(field);
 	if (matcher) return `on.matchers.${matcher[1]}`;
 	switch (field) {
@@ -656,23 +653,38 @@ export function draftErrorKey(field: string): string {
 		case 'model_connection_id':
 			return 'model';
 		case 'reports_to':
+		case 'reports_to.type':
+		case 'reports_to.id':
 			return 'reportsTo';
 		case 'trigger.concurrency':
 		case 'trigger.queue_limit':
 			return 'queueLimit';
+		case 'trigger':
+		case 'trigger.type':
+			return 'on.kind';
 		default:
 			return field.startsWith('trigger.on.') ? 'on.plugin' : '';
 	}
 }
 
-/** The fields the server refused, keyed where the form shows them; any it has no place for are left out. */
-export function draftErrorsFrom(fields: { field: string; message: string }[]): DraftErrors {
-	const out: DraftErrors = {};
+/** The server's message as a sentence: some are only the end of one, such as "is required", which the field beside it starts. */
+function sentence(message: string): string {
+	return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
+/** What the server refused: each message at the form's own field, and those it has no place for as lines that name theirs, so none is lost. */
+export function draftErrorsFrom(fields: { field: string; message: string }[]): {
+	errors: DraftErrors;
+	rest: string[];
+} {
+	const errors: DraftErrors = {};
+	const rest: string[] = [];
 	for (const f of fields) {
 		const key = draftErrorKey(f.field);
-		if (key && !out[key]) out[key] = f.message;
+		if (!key) rest.push(f.field ? `${f.field}: ${f.message}` : sentence(f.message));
+		else if (!errors[key]) errors[key] = sentence(f.message);
 	}
-	return out;
+	return { errors, rest };
 }
 
 /** Which part a validation error belongs to, so the flow can stop on it and the editor can open it. */
@@ -682,6 +694,23 @@ export function partOf(key: string): AgentPart {
 	if (key === 'reportsTo') return 'results';
 	if (key === 'name' || key === 'model') return key;
 	return 'when';
+}
+
+/** What to open so every problem is on screen: the steps that have one, and whether More settings does. */
+export function openForErrors(
+	errors: DraftErrors,
+	actions: Pick<DraftBinding, 'risk'>[]
+): { steps: ('when' | 'reads' | 'changes')[]; more: boolean } {
+	const steps = new Set<'when' | 'reads' | 'changes'>();
+	let more = false;
+	for (const key of Object.keys(errors)) {
+		const part = partOf(key);
+		if (part === 'when') steps.add('when');
+		else if (part === 'model' || part === 'results') more = true;
+		else if (part === 'may')
+			steps.add((actions[Number(key.split('.')[1])]?.risk ?? 1) > 0 ? 'changes' : 'reads');
+	}
+	return { steps: [...steps], more };
 }
 
 /** The errors that belong to one part. */

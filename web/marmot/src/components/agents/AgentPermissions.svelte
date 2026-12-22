@@ -5,13 +5,7 @@
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
-	import {
-		RISK_DESTRUCTIVE,
-		approvalChoices,
-		blockedReason,
-		lookupAction,
-		minApprovals
-	} from '#lib/agents/tools.ts';
+	import { RISK_DESTRUCTIVE, approvalChoices, lookupAction } from '#lib/agents/tools.ts';
 	import type { DraftBinding, DraftErrors } from '#lib/agents/draft.ts';
 	import { bySource, readLabel, targetWords } from '#lib/agents/review.ts';
 	import { sourceReport, type RunnerSource } from '#lib/agents/served.ts';
@@ -79,11 +73,6 @@
 		return lookupAction(reportFor(binding.source)?.report, binding.action).spec;
 	}
 
-	function leastFor(binding: DraftBinding, spec: ActionSpec): number {
-		const rule = lookupAction(reportFor(binding.source)?.report, binding.action).rule;
-		return minApprovals(spec.risk, spec.reversibility, rule?.approvals ?? 1);
-	}
-
 	/** The count shown: no approval only where it is allowed, otherwise at least the least. */
 	function shownApprovals(binding: DraftBinding, least: number): number {
 		return least === 0 ? binding.approvals : Math.max(binding.approvals, least);
@@ -110,11 +99,10 @@
 	let choices = $derived(
 		runners
 			.map((r) => {
-				const policy = r.report.report?.policy;
 				const specs = (r.report.report?.manifest ?? []).filter(
 					(spec) =>
 						spec.risk > 0 === (show === 'changes') &&
-						!blockedReason(spec, policy) &&
+						spec.allowed &&
 						!bindings.some((b) => b.source === r.source && b.action === spec.name)
 				);
 				return { source: r.source, specs };
@@ -126,16 +114,12 @@
 		for (const group of choices) {
 			const spec = group.specs.find((s) => keyOf(group.source, s.name) === value);
 			if (!spec) continue;
-			const rule = lookupAction(reportFor(group.source)?.report, spec.name).rule;
-			const write = spec.risk > 0;
 			bindings = [
 				...bindings,
 				{
 					source: group.source,
 					action: spec.name,
-					approvals: write
-						? Math.max(1, minApprovals(spec.risk, spec.reversibility, rule?.approvals ?? 1))
-						: 0,
+					approvals: spec.risk > 0 ? Math.max(1, spec.approvals) : 0,
 					approvers: [],
 					anyTarget: false,
 					params: {},
@@ -203,7 +187,7 @@
 								{/if}
 							</span>
 							{#if spec}
-								{@const least = leastFor(binding, spec)}
+								{@const least = spec.approvals}
 								<mm-select
 									class="approvals"
 									label={m.agents_bind_approvals_for({ action: title })}
@@ -239,12 +223,17 @@
 							<div class="approvers">
 								<ApproversField
 									bind:approvers={bindings[index].approvers}
-									label={shownApprovals(binding, leastFor(binding, spec)) === 0
+									label={shownApprovals(binding, spec.approvals) === 0
 										? m.agents_approvers_label_fallback()
 										: m.agents_approvers_label()}
-									error={errors[`actions.${index}`] ?? ''}
+									error={errors[`actions.${index}.approvers`] ?? ''}
 								/>
 							</div>
+						{:else if errors[`actions.${index}.approvers`]}
+							<span class="mm-help mm-help--error">{errors[`actions.${index}.approvers`]}</span>
+						{/if}
+						{#if errors[`actions.${index}`]}
+							<span class="mm-help mm-help--error">{errors[`actions.${index}`]}</span>
 						{/if}
 						{#if extra[binding.source] === 'error'}
 							<span class="mm-help mm-help--error">{m.agents_alert_report_error()}</span>
@@ -301,6 +290,11 @@
 							{:else if reportFor(source) && items.some(({ binding }) => !specFor(binding))}
 								<span class="mm-help mm-help--error">{m.agents_bind_missing()}</span>
 							{/if}
+							{#each items.filter(({ index }) => errors[`actions.${index}`]) as { binding, index } (binding.action)}
+								<span class="mm-help mm-help--error">
+									{readLabel(binding)}: {errors[`actions.${index}`]}
+								</span>
+							{/each}
 							{#if withLimits.length}
 								<mm-disclosure summary={m.agents_perm_limits()}>
 									<div class="mm-stack" style="--mm-gap: var(--space-5)">

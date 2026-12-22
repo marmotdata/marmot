@@ -16,7 +16,7 @@
 	import OutcomeBadge from './OutcomeBadge.svelte';
 	import AgentLogos from './AgentLogos.svelte';
 
-	// One row per agent: the plugins it uses, its name with what its last run found under it, and at the end how that run went and when it runs next. The whole row opens the agent. An agent that runs elsewhere and reports to Marmot follows them, with the asset the catalog holds for it to open. A badge says which is which.
+	// One row per agent: the plugins it uses, its name with what its last run found under it, and at the end how that run went and when it runs next. The whole row opens the agent. An agent that runs elsewhere and reports to Marmot follows them, with the asset the catalog holds for it to open. A badge marks those.
 	let {
 		agents,
 		observed = [],
@@ -41,7 +41,7 @@
 			secondary={foundLine(agent, steps[agent.id])}
 		>
 			<span slot="start"><AgentLogos providers={agentProviders(agent)} /></span>
-			<span class="name">{agent.name}<mm-tag>{m.agents_badge_marmot()}</mm-tag></span>
+			{agent.name}
 			<span slot="end" class="meta" use:opensRow>
 				<span class="last">
 					{#if pill}

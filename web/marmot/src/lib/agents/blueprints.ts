@@ -8,12 +8,11 @@ import {
 	type DraftBinding,
 	type TableJob,
 	type AgentDraft
-} from './draft';
-import { blockedReason, lookupAction, minApprovals } from './tools';
-import type { RunnerSource } from './served';
-import { tableNames, type AgentTable } from './tables';
-import { type Starter } from './starters';
-import type { ActionSpec, EventSource } from './api';
+} from './draft.ts';
+import type { RunnerSource } from './served.ts';
+import { tableNames, type AgentTable } from './tables.ts';
+import { type Starter } from './starters.ts';
+import type { ActionSpec, EventSource } from './api.ts';
 
 // Ready-made agents the New agent flow offers before its first step. Each fills every step, so choosing one lands on Check with nothing left to decide but the name, or on the one step that still needs a choice only the person can make. Each is offered only when everything it needs is there: a runner that reports cluster problems or offers Flux, GitHub, Grafana or chat tools, tables the person may query, pipelines, catalogue events they may see. Each says what it does in a trigger-first sentence for the page and an action-only line for the list, and which plugins it uses. Each job asks only for what the agent's tools can do: read the catalogue (names, descriptions, tags and columns, but no lineage), run read-only queries, read recent pipeline runs and, on a cluster, observe and propose through its bindings.
 
@@ -105,8 +104,7 @@ export function tableJobPrompt(
 
 /** A runner's actions the agent may be bound to: in its manifest and allowed by its own policy. */
 function usable(runner: RunnerSource): ActionSpec[] {
-	const policy = runner.report.report?.policy;
-	return (runner.report.report?.manifest ?? []).filter((spec) => !blockedReason(spec, policy));
+	return (runner.report.report?.manifest ?? []).filter((spec) => spec.allowed);
 }
 
 /** The first connected runner offering every one of these actions. */
@@ -118,15 +116,11 @@ function runnerOffering(runners: RunnerSource[], needed: string[]): RunnerSource
 }
 
 function bind(runner: RunnerSource, spec: ActionSpec, anyTarget = false): DraftBinding {
-	const rule = lookupAction(runner.report.report, spec.name).rule;
 	return {
 		source: runner.source,
 		action: spec.name,
 		// A ready-made change always waits for approval; the person can choose otherwise
-		approvals:
-			spec.risk > 0
-				? Math.max(1, minApprovals(spec.risk, spec.reversibility, rule?.approvals ?? 1))
-				: 0,
+		approvals: spec.risk > 0 ? Math.max(1, spec.approvals) : 0,
 		// The pipeline's owner or an administrator, until the person names someone
 		approvers: [],
 		anyTarget,

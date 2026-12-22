@@ -1,9 +1,9 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { CATALOGUE } from './blueprints';
-import { eventSentence, pluginName } from './events';
-import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format';
-import type { Agent, AgentProposal, AgentRun, WaitingProposal } from './api';
+import { CATALOGUE } from './blueprints.ts';
+import { eventSentence } from './events.ts';
+import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format.ts';
+import type { Agent, AgentProposal, AgentRun, WaitingProposal } from './api.ts';
 
 // What the Agents pages say about an agent, a run or a change in one row: the plugins it uses as logos, how it went as a pill, what it found as a line and when it runs next. Times are UTC, as agent schedules are.
 
@@ -156,42 +156,6 @@ export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at
 	return '';
 }
 
-function capitalise(text: string): string {
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function listWords(items: string[]): string {
-	try {
-		return new Intl.ListFormat(getLocale(), { style: 'long', type: 'conjunction' }).format(items);
-	} catch {
-		return items.join(', ');
-	}
-}
-
-/** What an agent reads and where it writes, from its tools: "Reads Kubernetes, posts to #ops". */
-export function reachLine(agent: Pick<Agent, 'actions' | 'sources'>): string {
-	const bindings = agent.actions ?? [];
-	const name = (b: { provider?: string; source: string }) =>
-		b.provider ? pluginName(b.provider) : b.source;
-	const reads = [...new Set(bindings.filter((b) => !b.risk).map(name))];
-	const parts: string[] = [];
-	if (reads.length) parts.push(m.agents_reach_reads({ what: listWords(reads) }));
-	else if (!bindings.length) parts.push(m.agents_reach_catalogue());
-	// A write narrowed to chat channels says where it posts; any other says what it changes
-	const channels = new Set<string>();
-	const changes = new Set<string>();
-	for (const b of bindings.filter((b) => b.risk)) {
-		const named = Object.values(b.params ?? {})
-			.flatMap((p) => p.values ?? [])
-			.filter((v) => v.startsWith('#'));
-		if (named.length) named.forEach((c) => channels.add(c));
-		else changes.add(name(b));
-	}
-	if (channels.size) parts.push(m.agents_reach_posts({ where: listWords([...channels]) }));
-	if (changes.size) parts.push(m.agents_reach_changes({ what: listWords([...changes]) }));
-	return capitalise(parts.join(', '));
-}
-
 /** A change waiting for approval, as a "Needs you" row on the Agents page. */
 export function waitingSub(
 	p: Pick<WaitingProposal, 'task_name' | 'approvals' | 'approvals_required'>
@@ -206,13 +170,4 @@ export function waitingSub(
 export function expiresLine(p: Pick<AgentProposal, 'expires_at' | 'approval_expires_at'>): string {
 	const at = p.approval_expires_at || p.expires_at;
 	return at ? m.agents_expires_when({ when: formatAhead(at) }) : '';
-}
-
-/** Whether an agent needs a look: its last run failed or only partly did the agent, or Marmot paused it. */
-export function needsAttention(
-	agent: Pick<Agent, 'enabled' | 'disabled_reason' | 'last_run'>
-): boolean {
-	if (!agent.enabled) return !!agent.disabled_reason;
-	const last = agent.last_run;
-	return !!last && (last.status === 'failed' || last.outcome === 'partial');
 }

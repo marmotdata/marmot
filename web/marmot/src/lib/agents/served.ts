@@ -1,5 +1,5 @@
-import { getSourceActions } from './api';
-import type { EventSource, SourceActions } from './api';
+import { getSourceActions } from './api.ts';
+import type { EventSource, SourceActions } from './api.ts';
 
 // What each source's runner reports, read once per form: the trigger picker and the actions picker both need it, and a runner's report only changes when it enrols again.
 

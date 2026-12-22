@@ -15,6 +15,7 @@ export type SettingsHref =
 	| '/settings/integrations'
 	| '/settings/models'
 	| '/settings/assistant'
+	| '/settings/alert-sources'
 	| '/settings/system';
 
 export interface SettingsItem {
@@ -143,6 +144,16 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.assistant_settings_keywords,
 				icon: 'material-symbols:forum-outline',
 				anyOf: ['assistant:manage']
+			},
+			{
+				id: 'alert-sources',
+				href: '/settings/alert-sources',
+				label: m.settings_alert_sources_label,
+				description: m.settings_alert_sources_description,
+				summary: m.settings_alert_sources_summary,
+				keywords: m.settings_alert_sources_keywords,
+				icon: 'material-symbols:notifications-outline',
+				anyOf: []
 			},
 			{
 				id: 'system',

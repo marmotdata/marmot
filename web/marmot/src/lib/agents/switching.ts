@@ -1,7 +1,7 @@
-import type { EventSource, SwitchOn } from './api';
-import type { AgentDraft } from './draft';
-import type { RunnerSource } from './served';
-import { lookupAction } from './tools';
+import type { EventSource, SwitchOn } from './api.ts';
+import type { AgentDraft } from './draft.ts';
+import type { RunnerSource } from './served.ts';
+import { lookupAction } from './tools.ts';
 
 // What has to be switched on before an agent can run. Saving an agent never switches anything on, so every place that saves or shows one says what it waits for.
 
@@ -20,13 +20,16 @@ export function needsSwitchingOn(
 	const on = draft.when === 'event' && draft.on.kind === 'plugin' ? draft.on : null;
 	const triggers = new Set((on?.events ?? []).map((e) => e.split('/')[0]));
 
+	const source = on && sources?.find((s) => s.kind === 'plugin' && s.plugin === on.plugin);
+	const known = new Set((source?.instances ?? []).map((i) => i.name));
+
 	for (const need of draft.needs) {
 		if (need.kind === 'tool') {
 			const used = draft.actions.some((b) => b.source === need.pipeline && b.action === need.name);
 			const report = runners.find((r) => r.source === need.pipeline)?.report;
 			const spec = lookupAction(report?.report, need.name).spec;
 			if (used && spec?.switched_on !== true) add(need);
-		} else if (triggers.has(need.name)) add(need);
+		} else if (triggers.has(need.name) && !known.has(need.pipeline)) add(need);
 	}
 	for (const b of draft.actions) {
 		const report = runners.find((r) => r.source === b.source)?.report;
@@ -35,12 +38,17 @@ export function needsSwitchingOn(
 			add({ pipeline: b.source, kind: 'tool', name: b.action, title: b.title || spec.title });
 	}
 	if (on) {
-		const source = sources?.find((s) => s.kind === 'plugin' && s.plugin === on.plugin);
-		const pipelines = on.sources.length ? on.sources : (source?.instances ?? []).map((i) => i.name);
-		for (const spec of source?.events ?? [])
-			if (triggers.has(spec.name) && spec.switched_on === false)
-				for (const pipeline of pipelines)
-					add({ pipeline, kind: 'trigger', name: spec.name, title: spec.title });
+		for (const instance of source?.instances ?? []) {
+			if (on.sources.length && !on.sources.includes(instance.name)) continue;
+			for (const name of instance.off ?? [])
+				if (triggers.has(name))
+					add({
+						pipeline: instance.name,
+						kind: 'trigger',
+						name,
+						title: source?.events.find((e) => e.name === name)?.title
+					});
+		}
 	}
 	return [...out.values()];
 }

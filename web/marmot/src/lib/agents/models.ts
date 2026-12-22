@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import type { AgentCapabilities } from './api.ts';
 import { getModelDefaults, listModels, type ModelConnection } from '#lib/models/api.ts';
 
 // The model connections an agent can run on. An agent names one or runs on the default for agents, and one whose own model was removed never moves to another without someone choosing it.
@@ -27,14 +28,27 @@ export async function loadModels(): Promise<AgentModels> {
 	}
 }
 
-/** What stands between agents and a model: none connected, or several with none chosen as the default. Empty when an agent that names no model can run. */
-export type ModelGap = '' | 'none' | 'no-default';
+/** What stands between agents and a model: none connected, several with none chosen as the default, or a default that cannot be used. Empty when an agent that names no model can run. */
+export type ModelGap = '' | 'none' | 'no-default' | 'unavailable';
 
-/** Read from the list itself where the viewer may see it, and otherwise from what the server says of agents. */
-export function modelGap(models: AgentModels, reason?: string): ModelGap {
-	if (!models.known) return reason === 'no_model' ? 'none' : '';
-	if (!models.connections.length) return 'none';
-	return models.defaultId ? '' : 'no-default';
+/** What the server says agents lack. An agent can be written and saved with any of these. */
+export function modelGap(caps: Pick<AgentCapabilities, 'enabled' | 'reason'> | null): ModelGap {
+	if (!caps || caps.enabled) return '';
+	switch (caps.reason) {
+		case 'no_model':
+			return 'none';
+		case 'no_default':
+			return 'no-default';
+		case 'model_unavailable':
+			return 'unavailable';
+		default:
+			return '';
+	}
+}
+
+/** Agents are switched off on this instance. Without a model they can still be written, so that is not the same. */
+export function isSwitchedOff(caps: Pick<AgentCapabilities, 'enabled' | 'reason'>): boolean {
+	return !caps.enabled && !modelGap(caps);
 }
 
 /** The connection an agent named has been removed. */
@@ -48,5 +62,6 @@ export function modelLabel(models: AgentModels, id: string | undefined, name = '
 	const chosen = models.connections.find((c) => c.id === (id || models.defaultId))?.name || name;
 	if (id) return chosen || id;
 	if (chosen) return m.agents_model_default_named({ name: chosen });
-	return modelGap(models) === 'no-default' ? m.agents_model_no_default() : m.agents_model_default();
+	const several = models.known && models.connections.length > 1 && !models.defaultId;
+	return several ? m.agents_model_no_default() : m.agents_model_default();
 }

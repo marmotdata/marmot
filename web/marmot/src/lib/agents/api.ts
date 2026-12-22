@@ -1,5 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 import type { Asset } from '#lib/assets/types.ts';
+import { listPipelineTools, type Option } from '#lib/changes/api.ts';
 import { ApiError, parseApiError, throwApiError } from '#lib/stores/toast.ts';
 
 // Every shape and call of the Agents pages, in one place. The console and the docs say agents; the API keeps its first name, so routes are /api/v1/tasks, /task-runs, /task-proposals, /task-event-sources and /task-alert-sources and its fields say task_id and task_name. Fields the server only returns are optional because Go leaves out empty ones.
@@ -9,7 +10,6 @@ export type TriggerType = 'once' | 'schedule' | 'event' | 'manual';
 /** Where an event trigger's events come from. */
 export type SourceKind = 'catalogue' | 'pipelines' | 'plugin' | 'alert';
 
-/** An alerting system an alert source can be. */
 /** The alerting systems an alert source can be; generic is any system that can sign and send a request. */
 export type AlertProvider = 'alertmanager' | 'grafana' | 'datadog' | typeof GENERIC_WEBHOOK;
 
@@ -93,6 +93,60 @@ export interface RunAs {
 	type: 'user' | 'service_account' | '';
 	id: string;
 	name: string;
+}
+
+/** Who an agent belongs to. */
+export interface AgentOwner {
+	type: 'user' | 'service_account';
+	id: string;
+	name?: string;
+}
+
+/** What the person looking may do about an agent, as the server worked it out. */
+export interface AgentOptions {
+	/** Save, rename, pause and delete it, stop its runs, discard held events, and pause or resume its changes. */
+	change: Option;
+	/** Run it now, on its held events too. */
+	run: Option;
+	/** Whether it may be switched on, not whether it is. */
+	resume: Option;
+	read_results: Option;
+}
+
+/** Who an agent would belong to and run as once the person looking saves it. */
+export interface Takeover {
+	owner: AgentOwner;
+	run_as: RunAs;
+}
+
+/** What started a run, for those who may read its result. Everything in it came from outside Marmot. */
+export interface TriggerDetail {
+	events?: TriggerEvent[];
+	alerts?: TriggerEvent[];
+	alert?: TriggerEvent;
+	/** How many more events there were than are kept. */
+	dropped?: number;
+}
+
+export interface TriggerEvent {
+	/** A Marmot event's own name, such as asset.created. */
+	type?: string;
+	name?: string;
+	mrn?: string;
+	pipeline?: string;
+	/** How a pipeline run ended. */
+	result?: string;
+	source?: string;
+	trigger?: string;
+	event?: string;
+	target?: { kind?: string; namespace?: string; name?: string };
+	facts?: Record<string, unknown>;
+	labels?: Record<string, string>;
+	detail?: string;
+	/** The body a webhook was sent. */
+	payload?: string;
+	/** Only the start of the body was kept. */
+	payload_cut?: boolean;
 }
 
 /** What the agent made of its instructions. Empty when it handed in nothing (timeouts, model errors, limits, cancellations) and on runs from before outcomes existed. */
@@ -180,7 +234,7 @@ export interface AgentRun {
 	status: RunStatus;
 	outcome?: RunOutcome;
 	trigger: RunTrigger;
-	trigger_detail?: Record<string, unknown>;
+	trigger_detail?: TriggerDetail;
 	requested_by?: string;
 	run_as?: RunAs;
 	/** The model the provider ran, and the connection it was reached through. */
@@ -202,6 +256,8 @@ export interface AgentRun {
 	excerpt?: string;
 	/** The knowledge the result rests on, beside the excerpt on lists. */
 	knowledge?: KnowledgeUsed[];
+	/** Left out of a run inside an agent. */
+	can?: { cancel: Option; read_result: Option };
 }
 
 /** What an agent can touch beyond the catalog, summarised from its bindings for lists. */
@@ -283,10 +339,11 @@ export interface Agent {
 	disabled_reason?: string;
 	trigger: AgentTrigger;
 	run_as?: RunAs;
-	/** The person who last saved it, who hears about it and may read its results. Empty when a service account saved it or the person's account is gone. */
-	owner_user_id?: string;
-	/** That person's name, to show people. */
-	owner_name?: string;
+	/** Who last saved it, who hears about it and may read its results. Left out once their account is gone. */
+	owner?: AgentOwner;
+	can: AgentOptions;
+	/** There only when saving would take the agent from someone else, so the person is told first. */
+	takeover?: Takeover;
 	/** The model connection it runs on; empty is the default for agents. */
 	model_connection_id?: string;
 	/** The name of the connection a run would use now; empty when there is none. */
@@ -407,8 +464,9 @@ export interface AgentDraftProposal {
 
 export interface AgentCapabilities {
 	enabled: boolean;
-	/** Why agents cannot run when enabled is false: no_model while no language model is connected, otherwise the configuration switches them off. */
-	reason?: 'no_model' | string;
+	/** Why agents cannot run when enabled is false. With every reason but disabled they can still be written and saved. */
+	reason?: 'no_model' | 'no_default' | 'model_unavailable' | 'disabled';
+	can?: { create: Option; draft: Option; manage_alert_sources: Option };
 	/** Agents can act here: plugin serving is on and the configuration does not switch actions off. */
 	actions?: boolean;
 	alert_providers?: AlertProvider[];
@@ -511,7 +569,11 @@ export interface ActionSpec {
 	targets?: string[];
 	version?: number;
 	/** False while the tool is switched off for the pipeline: an agent may name it, and waits until someone switches it on. */
-	switched_on?: boolean;
+	switched_on: boolean;
+	/** False when the runner's policy leaves the tool out, so no agent may name it. */
+	allowed: boolean;
+	/** The fewest approvals an agent may ask for: none for a read, and for a change that may run without one. */
+	approvals: number;
 }
 
 export interface TriggerSpec {
@@ -579,15 +641,19 @@ export interface ProposalApproval {
 	approved_at: string;
 }
 
-/** One change an agent proposed, as these pages list it. The change's own page shows the rest. */
+/** One change an agent proposed, as these pages list it. The change's own page shows the rest and takes the decisions. */
 export interface AgentProposal {
 	id: string;
-	task_id: string;
+	task_id?: string;
 	run_id?: string;
-	/** The plugin behind the source, for its logo. */
-	provider?: string;
+	source: string;
+	action: string;
 	summary: string;
 	status: ProposalStatus;
+	/** It may have run and nobody can say. */
+	outcome_unknown: boolean;
+	/** Whether the person looking may approve it now. */
+	can_approve: boolean;
 	approvals_required: number;
 	/** Who it waits on; empty is the pipeline's owner or an administrator. */
 	approvers?: AgentApprover[];
@@ -608,8 +674,6 @@ export interface WaitingProposal {
 	task_name: string;
 	source: string;
 	action: string;
-	/** The plugin behind the source, for its logo, when known. */
-	provider?: string;
 	summary: string;
 	target: string;
 	risk: number;
@@ -646,6 +710,8 @@ export interface EventSourceInstance {
 	namespaces?: string[];
 	/** How an alerting system's alerts arrive: read from a connected source, or sent to an alert source. */
 	via?: 'source' | 'webhook';
+	/** The plugin's events that are switched off for this pipeline. */
+	off?: string[];
 }
 
 /** One place events come from: the catalog, pipelines, a plugin across its runners, or an alerting system across its alert sources. */
@@ -742,7 +808,7 @@ export function isAgentsNotEnabled(err: unknown): boolean {
  */
 export async function getAgentCapabilities(): Promise<AgentCapabilities> {
 	const res = await fetchApi('/tasks/capabilities');
-	if (res.status === 501 || res.status === 404) return { enabled: false };
+	if (res.status === 501 || res.status === 404) return { enabled: false, reason: 'disabled' };
 	return ok<AgentCapabilities>(res);
 }
 
@@ -785,9 +851,9 @@ export async function getAgentOverview(): Promise<AgentOverview> {
 export async function listServedSources(): Promise<{ name: string; plugin: string }[] | null> {
 	const [schedules, tools] = await Promise.all([
 		fetchApi('/ingestion/schedules?limit=200'),
-		fetchApi('/pipeline-tools')
+		listPipelineTools().catch(() => null)
 	]);
-	if (!schedules.ok && !tools.ok) return null;
+	if (!schedules.ok && !tools) return null;
 	const out = new Map<string, string>();
 	if (schedules.ok) {
 		const body = (await schedules.json()) as {
@@ -795,10 +861,8 @@ export async function listServedSources(): Promise<{ name: string; plugin: strin
 		};
 		for (const s of body.schedules ?? []) if (s.served_by_id) out.set(s.name, s.plugin_id ?? '');
 	}
-	if (tools.ok) {
-		const body = (await tools.json()) as { pipelines?: { name: string; plugin_id?: string }[] };
-		for (const p of body.pipelines ?? []) if (!out.has(p.name)) out.set(p.name, p.plugin_id ?? '');
-	}
+	for (const p of tools?.pipelines ?? [])
+		if (!out.has(p.pipeline)) out.set(p.pipeline, p.plugin_id);
 	return [...out].map(([name, plugin]) => ({ name, plugin }));
 }
 
@@ -839,9 +903,19 @@ export async function createAgent(input: AgentInput): Promise<Agent> {
 
 /** Asks the model to propose a whole agent from a description. Nothing is saved. */
 export async function draftAgent(input: AgentDraftInput): Promise<AgentDraftProposal> {
-	const body = await ok<Partial<AgentDraftProposal>>(
-		await fetchApi('/tasks/draft', { method: 'POST', body: JSON.stringify(input) })
+	return wholeDraft(
+		await okDefinition<Partial<AgentDraftProposal>>(
+			await fetchApi('/tasks/draft', { method: 'POST', body: JSON.stringify(input) })
+		)
 	);
+}
+
+/** A draft made earlier, such as the one a link from chat names. Kept for a day, for whoever asked for it. */
+export async function getAgentDraft(id: string): Promise<AgentDraftProposal> {
+	return wholeDraft(await ok(await fetchApi(`/task-drafts/${encodeURIComponent(id)}`)));
+}
+
+function wholeDraft(body: Partial<AgentDraftProposal>): AgentDraftProposal {
 	return {
 		id: body.id ?? '',
 		model: body.model ?? '',
@@ -863,7 +937,7 @@ export async function draftAgent(input: AgentDraftInput): Promise<AgentDraftProp
 	};
 }
 
-/** Replaces the whole agent. The server makes the caller its owner from then on. */
+/** Replaces the whole agent. Whoever saves it owns it from then on, which takeover says beforehand. */
 export async function updateAgent(id: string, input: AgentInput): Promise<Agent> {
 	return okDefinition(
 		await fetchApi(`/tasks/${encodeURIComponent(id)}`, {
@@ -944,17 +1018,33 @@ export async function resumeAgentActions(id: string): Promise<Agent> {
 	return ok(await fetchApi(`/tasks/${path(id)}/actions/resume`, { method: 'POST' }));
 }
 
-/** A request to a generic webhook as a shell script: the body is signed with the secret, and a repeated key is the same event sent twice. */
+/** A request to a generic webhook as a shell script. The signature covers the time as well as the body, so each request makes its own. */
 export function signedRequestExample(url: string): string {
 	return `SECRET='the secret above'
 body='{"title": "Nightly load failed"}'
-signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')
+
+ts=$(date +%s)
+sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/.* //')
 
 curl -X POST '${url}' \\
-  -H 'Content-Type: application/json' \\
-  -H "X-Marmot-Signature: sha256=$signature" \\
-  -H 'Idempotency-Key: nightly-load-2026-12-22' \\
+  -H "X-Marmot-Timestamp: $ts" \\
+  -H "X-Marmot-Signature: sha256=$sig" \\
   -d "$body"`;
+}
+
+export async function listAlertSources(): Promise<AlertSource[]> {
+	const body = await ok<{ alert_sources?: AlertSource[] }>(await fetchApi('/task-alert-sources'));
+	return body.alert_sources ?? [];
+}
+
+/** Gives an alert source a new address and secret. The old ones stop working at once. */
+export async function rotateAlertSource(id: string): Promise<AlertSourceSecret> {
+	return ok(await fetchApi(`/task-alert-sources/${path(id)}/rotate`, { method: 'POST' }));
+}
+
+export async function deleteAlertSource(id: string): Promise<void> {
+	const res = await fetchApi(`/task-alert-sources/${path(id)}`, { method: 'DELETE' });
+	if (!res.ok) await throwApiError(res);
 }
 
 /** Sets up an alert source. The secret is in this answer only. */
@@ -984,7 +1074,6 @@ export async function listProposals(
 	params: {
 		agentId?: string;
 		status?: ProposalStatus[];
-		waiting?: boolean;
 		/** Words to find in the summary or target. */
 		search?: string;
 		/** Adds how many match the other filters, by status. */
@@ -998,7 +1087,6 @@ export async function listProposals(
 	if (params.search) query.set('search', params.search);
 	if (params.counts) query.set('counts', 'true');
 	if (params.status?.length) query.set('status', params.status.join(','));
-	if (params.waiting) query.set('waiting', 'true');
 	if (params.limit !== undefined) query.set('limit', String(params.limit));
 	if (params.offset !== undefined) query.set('offset', String(params.offset));
 	const suffix = query.toString();

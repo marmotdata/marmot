@@ -1,4 +1,4 @@
-import type { ResultFigure, ResultTable, RunResult } from './api';
+import type { ResultFigure, ResultTable, RunResult } from './api.ts';
 
 // An agent result is text written by a model that read data nobody vetted, so it is never handed to
 // a markdown or HTML renderer. This module turns it into a small tree of plain values (paragraphs,
