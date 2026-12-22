@@ -73,13 +73,17 @@ func (s *Service) Reachable(ctx context.Context, by auth.Principal, pipeline, to
 	if sa.spec.ReadOnly() {
 		return nil
 	}
-	all, err := s.deps.People.Members(ctx, s.db, pipeline, approvers)
+	id, err := s.pipelineID(ctx, pipeline)
+	if err != nil {
+		return err
+	}
+	all, err := s.deps.People.Members(ctx, s.db, id, approvers)
 	if err != nil {
 		return err
 	}
 	pool := active(all)
 	p := &Proposal{
-		Origin: Origin(OriginTaskRun, "x"), Source: pipeline, Action: tool, Risk: int(sa.spec.Risk), Reversibility: string(sa.spec.Reversibility),
+		Origin: Origin(OriginTaskRun, "x"), PipelineID: id, Source: pipeline, Action: tool, Risk: int(sa.spec.Risk), Reversibility: string(sa.spec.Reversibility),
 		RunAs: RunAs{Type: string(by.Type()), ID: by.ID()}, Approvers: approvers, approvalsFloor: rule.floor(sa),
 	}
 	p.ApprovalRule = ruleFor(p.Risk, p.approvalsFloor, pool)

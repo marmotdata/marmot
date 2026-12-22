@@ -77,6 +77,9 @@ type approvalRefusal struct {
 func (r *approvalRefusal) Unwrap() error { return r.error }
 
 func (s *Service) beforeApproval(ctx context.Context, p *Proposal) (*servedTool, error) {
+	if err := s.unchanged(ctx, p); err != nil {
+		return nil, err
+	}
 	if err := s.mayRun(ctx, p); err != nil {
 		return nil, err
 	}
@@ -113,7 +116,7 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 			return false, err
 		}
 	}
-	all, err := s.deps.People.Members(ctx, tx, p.Source, p.Approvers)
+	all, err := s.deps.People.Members(ctx, tx, p.PipelineID, p.Approvers)
 	if err != nil {
 		return false, err
 	}
@@ -283,7 +286,7 @@ func memberIDs(ms []Member) []string {
 
 // mayActOn checks that who may approve p or asked for it, which is what turning one down, planning it again and undoing it take.
 func (s *Service) mayActOn(ctx context.Context, q Queryer, p *Proposal, who Person) error {
-	all, err := s.deps.People.Members(ctx, q, p.Source, p.Approvers)
+	all, err := s.deps.People.Members(ctx, q, p.PipelineID, p.Approvers)
 	if err != nil {
 		return err
 	}
@@ -345,6 +348,9 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 	if !plannable(p) {
 		return nil, ErrNotPlannable
 	}
+	if err := s.follow(ctx, p); err != nil {
+		return nil, err
+	}
 	if err := s.mayRun(ctx, p); err != nil {
 		return nil, err
 	}
@@ -391,10 +397,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE task_action_proposals SET status = 'pending', approval_expires_at = NULL, approval_digest = NULL, updated_at = $14, params = $2, plan = $3, target = $4, target_kind = $5, manifest_digest = $6, plan_receipt = $7,
-				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, planned_approvers = $12, expires_at = $13,
+				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, planned_approvers = $12, expires_at = $13, source = $15, config_hash = $16,
 				error_code = '', error = '', execute_receipt = NULL, result = NULL, executed_at = NULL, finished_at = NULL, decided_by = '', decided_at = NULL
 			WHERE id = $1`, id, p.Params, plan, p.Target, p.TargetKind, p.ManifestDigest, receiptJSON(receipt),
-			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, planned, now.Add(s.cfg.ProposalTTL), now)
+			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, planned, now.Add(s.cfg.ProposalTTL), now, p.Source, configHash(p))
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}
@@ -402,7 +408,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 			return fmt.Errorf("saving the new plan: %w", err)
 		}
 		return Append(ctx, tx, now, cur.entry(EventReplanned, who.subject(), map[string]any{
-			"summary": p.Plan.Summary, "target": p.Target, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule}))
+			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule}))
 	})
 	if err != nil {
 		return nil, err
@@ -443,9 +449,12 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	}
 	undo := orig.Result.Undo
 	p := &Proposal{
-		ID: uuid.NewString(), TaskID: orig.TaskID, TaskName: orig.TaskName, RunID: orig.RunID, Origin: orig.Origin, Source: orig.Source, Action: undo.Action, Params: undo.Params,
+		ID: uuid.NewString(), TaskID: orig.TaskID, TaskName: orig.TaskName, RunID: orig.RunID, Origin: orig.Origin, PipelineID: orig.PipelineID, Source: orig.Source, binding: orig.binding, Action: undo.Action, Params: undo.Params,
 		RunAs: orig.RunAs, actor: orig.actor, Approvers: orig.Approvers, TriggerTarget: orig.TriggerTarget, UndoOf: orig.ID,
 		Reason: Reason{Text: cleanLine("Undo of "+orig.Action+" on "+orig.Target+", asked for by "+who.username+".", 1000), WrittenBy: AuthorMarmot},
+	}
+	if err := s.follow(ctx, p); err != nil {
+		return nil, err
 	}
 	if err := s.mayRun(ctx, p); err != nil {
 		return nil, err
@@ -472,7 +481,7 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	}
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	if err := s.insert(ctx, p, receipt, 0, p.entry(EventUndoProposed, who.subject(), map[string]any{
-		"undo_of": orig.ID, "source": p.Source, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary,
+		"undo_of": orig.ID, "source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary,
 		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule})); err != nil {
 		return nil, err
 	}

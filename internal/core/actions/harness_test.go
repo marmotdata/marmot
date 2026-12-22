@@ -228,6 +228,20 @@ func (f *fakeSwitches) set(tool string, on bool) {
 	f.off[tool] = !on
 }
 
+// dbBindings hashes the settings a pipeline has in the database, as the local runner does.
+type dbBindings struct{ db *pgxpool.Pool }
+
+func (b dbBindings) Binding(ctx context.Context, id string) (*pluginserve.Binding, error) {
+	var (
+		plugin string
+		config map[string]any
+	)
+	if err := b.db.QueryRow(ctx, `SELECT plugin_id, config FROM ingestion_schedules WHERE id = $1`, id).Scan(&plugin, &config); err != nil {
+		return nil, err
+	}
+	return pluginserve.NewBinding(bytes.Repeat([]byte{1}, 32), id, plugin, config)
+}
+
 type fakeTokens map[string]*auth.Claims
 
 func (f fakeTokens) ValidateToken(_ context.Context, token string) (*auth.Claims, error) {
@@ -313,7 +327,7 @@ func newHarness(t *testing.T) *harness {
 // server is another replica on the same database.
 func (h *harness) server(hub Hub) *Service {
 	s := NewService(Config{}, Deps{
-		DB: h.pool, Hub: hub, Switches: h.switches, Tokens: h.tokens, Announcer: h.announcer,
+		DB: h.pool, Hub: hub, Switches: h.switches, Tokens: h.tokens, Announcer: h.announcer, Bindings: dbBindings{h.pool},
 		OnBehalf: func(ctx context.Context) bool { return ctx.Value(assistantKey{}) != nil },
 	})
 	for kind, g := range map[OriginKind]Guard{OriginChatTurn: Unguarded{}, OriginMCPCall: Unguarded{}, OriginTaskRun: h.guard} {

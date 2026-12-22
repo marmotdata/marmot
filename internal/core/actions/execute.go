@@ -55,6 +55,8 @@ func (s *Service) execute(parent context.Context, id string) {
 	}
 }
 
+const pipelineChangedMessage = "Nothing was run: this pipeline has changed since the change was approved. Plan it again."
+
 // send makes the last checks, signs the approval and asks the runner to run p.
 func (s *Service) send(ctx context.Context, p *Proposal) ending {
 	notSent := func(code string, err error) ending {
@@ -63,6 +65,14 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 	// The switches are read again at the last moment, so one thrown while people were approving stops it.
 	if err := s.mayRun(ctx, p); err != nil {
 		return notSent(CodeRefused, err)
+	}
+	switch err := s.unchanged(ctx, p); {
+	case errors.Is(err, ErrPlanAgain):
+		return ending{status: StatusStale, code: CodeStale, message: pipelineChangedMessage}
+	case errors.Is(err, ErrPipelineDeleted):
+		return notSent(CodePipelineDeleted, err)
+	case err != nil:
+		return notSent(CodeUnavailable, err)
 	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
 	if err != nil {
@@ -135,6 +145,8 @@ func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 		return set(StatusSucceeded, "", "")
 	case err == nil || errors.Is(err, pluginserve.ErrReceiptNotVerified) || (receipt != nil && !receipt.Verified()):
 		return set(StatusFailed, CodeReceiptUnverified, "It may have run, but the runner's receipt did not verify. Check the target.")
+	case receipt == nil && pluginserve.IsPipelineChanged(err):
+		return set(StatusStale, CodeStale, pipelineChangedMessage)
 	case isOldPlugin(err):
 		return set(StatusRefused, CodePluginOutdated, oldPluginMessage)
 	case receipt != nil && code == codes.FailedPrecondition:
@@ -221,7 +233,7 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// Sweep expires changes nobody decided, closes approval windows that ran out and closes a change whose server went away while sending it, as outcome unknown.
+// Sweep expires changes nobody decided, closes those whose pipeline was deleted, reopens approval windows that ran out and closes a change whose server went away while sending it, as outcome unknown.
 func (s *Service) Sweep(ctx context.Context) error {
 	now := s.now().UTC()
 	return s.inTx(ctx, func(tx pgx.Tx) error {
@@ -236,6 +248,11 @@ func (s *Service) Sweep(ctx context.Context) error {
 			{`UPDATE task_action_proposals SET status = 'expired', finished_at = $1, updated_at = $1
 				WHERE id IN (SELECT id FROM task_action_proposals WHERE status IN ('pending', 'approving') AND expires_at <= $1 FOR UPDATE SKIP LOCKED)
 				RETURNING id::text, COALESCE(task_id::text, '')`, []any{now}, EventExpired, nil},
+			{`UPDATE task_action_proposals SET status = 'refused', error_code = $2, error = $3, finished_at = $1, updated_at = $1
+				WHERE id IN (SELECT p.id FROM task_action_proposals p WHERE p.status IN ('pending', 'approving')
+					AND NOT EXISTS (SELECT 1 FROM ingestion_schedules sc WHERE sc.id = p.pipeline_id) FOR UPDATE OF p SKIP LOCKED)
+				RETURNING id::text, COALESCE(task_id::text, '')`, []any{now, CodePipelineDeleted, "Nothing was run: " + ErrPipelineDeleted.Error() + "."},
+				EventRefused, map[string]any{"error_code": CodePipelineDeleted, "reason": ErrPipelineDeleted.Error()}},
 			{`WITH closed AS (
 					UPDATE task_action_proposals SET status = 'pending', approval_expires_at = NULL, approval_digest = NULL, updated_at = $1
 					WHERE id IN (SELECT id FROM task_action_proposals WHERE status = 'approving' AND approval_expires_at <= $1 FOR UPDATE SKIP LOCKED)

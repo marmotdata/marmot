@@ -35,7 +35,7 @@ func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal
 	if err != nil {
 		return nil, p, err
 	}
-	all, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+	all, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
 	if err != nil {
 		return nil, p, err
 	}

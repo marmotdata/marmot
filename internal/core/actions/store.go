@@ -61,7 +61,8 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	p.reason, p.reason_by, p.plan, p.target, p.target_kind, p.trigger_target, p.evidence, p.status, p.approvals_required,
 	p.proposed_at, p.expires_at, p.approval_expires_at, p.approval_digest, p.plan_receipt, p.execute_receipt,
 	p.result, p.error_code, p.error, COALESCE(p.undo_of::text, ''), COALESCE(p.undone_by::text, ''),
-	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers`
+	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers,
+	COALESCE(p.pipeline_id::text, ''), p.config_hash`
 
 func scanProposal(row pgx.Row) (*Proposal, error) {
 	var (
@@ -70,15 +71,20 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		trig, evidence             []byte
 		planReceipt, execReceipt   []byte
 		approvers, whenPlannedJSON []byte
+		configHash                 []byte
 	)
 	err := row.Scan(&p.ID, &p.TaskID, &p.TaskName, &p.RunID, &p.Source, &p.Action, &params,
 		&p.Risk, &p.Reversibility, &p.ManifestDigest, &p.RunAs.Type, &p.RunAs.ID, &p.RunAs.Name, &p.actor, &p.Origin,
 		&p.Reason.Text, &p.Reason.WrittenBy, &plan, &p.Target, &p.TargetKind, &trig, &evidence, &p.Status, &p.approvalsFloor,
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
-		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON)
+		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON,
+		&p.PipelineID, &configHash)
 	if err != nil {
 		return nil, err
+	}
+	if len(configHash) > 0 {
+		p.binding = &pluginserve.Binding{PipelineID: p.PipelineID, ConfigHash: configHash}
 	}
 	if p.Params, err = decodeParams(params); err != nil {
 		return nil, err
@@ -220,13 +226,13 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 			INSERT INTO task_action_proposals (id, task_id, run_id, source, action, params, risk, reversibility,
 				manifest_digest, run_as_type, run_as_id, run_as_name, actor, origin, reason, reason_by, plan, target, target_kind,
 				trigger_target, evidence, status, approvals_required, approval_rule, approval_reason, approvers, planned_approvers,
-				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name)
+				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name, pipeline_id, config_hash)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31)`,
+				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31, $32, $33)`,
 			p.ID, nullUUID(p.TaskID), nullUUID(p.RunID), p.Source, p.Action, params, p.Risk, p.Reversibility,
 			p.ManifestDigest, p.RunAs.Type, p.RunAs.ID, cleanLine(p.RunAs.Name, 255), p.actor, p.Origin, p.Reason.Text, p.Reason.WrittenBy, plan, p.Target, p.TargetKind,
 			cleanJSON(p.TriggerTarget), evidence, p.approvalsFloor, p.ApprovalRule, p.ApprovalReason, approvers, planned,
-			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName)
+			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, nullUUID(p.PipelineID), configHash(p))
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}
@@ -235,6 +241,14 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 		}
 		return Append(ctx, tx, p.ProposedAt, event)
 	})
+}
+
+// configHash is nil, and saved as NULL, for a pipeline a runner outside Marmot serves.
+func configHash(p *Proposal) []byte {
+	if p.binding == nil {
+		return nil
+	}
+	return p.binding.ConfigHash
 }
 
 func isUndoTaken(err error) bool {

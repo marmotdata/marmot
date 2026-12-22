@@ -200,6 +200,10 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err := nameApprovers(ctx, s.db, ps); err != nil {
 		return err
 	}
+	names, err := pipelineNames(ctx, s.db, ps)
+	if err != nil {
+		return err
+	}
 	pools := map[string][]Member{}
 	tools := map[string]*servedTool{}
 	for _, p := range ps {
@@ -208,13 +212,13 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 		if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
 			continue
 		}
-		key, err := json.Marshal([]any{p.Source, p.Approvers})
+		key, err := json.Marshal([]any{p.PipelineID, p.Approvers})
 		if err != nil {
 			return err
 		}
 		pool, ok := pools[string(key)]
 		if !ok {
-			all, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+			all, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
 			if err != nil {
 				return err
 			}
@@ -228,6 +232,9 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 		p.ApprovalsRequired = needed(p.ApprovalRule, p.approvalsFloor)
 		me, ok := find(pool, v.id)
 		if !ok || !v.isPerson() || slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.UserID == v.id }) {
+			continue
+		}
+		if names[p.PipelineID] != p.Source {
 			continue
 		}
 		key2 := p.Source + "\x00" + p.Action

@@ -102,6 +102,12 @@ BEGIN
     END IF;
 END $$;
 
+-- The pipeline a change belongs to, since a name can pass to another pipeline, and a keyed hash of the settings it was planned against, NULL when a runner outside Marmot serves it. There is no foreign key: the record outlives the pipeline. A change made before this column takes the pipeline of its name only if that is older than the change.
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS pipeline_id UUID;
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS config_hash BYTEA;
+UPDATE task_action_proposals p SET pipeline_id = sc.id FROM ingestion_schedules sc
+WHERE p.pipeline_id IS NULL AND sc.name = p.source AND sc.created_at <= p.proposed_at;
+
 -- One row per person who approved, with the digest they approved and when they last signed in. The primary key makes one person count once.
 CREATE TABLE IF NOT EXISTS task_action_approvals (
     proposal_id      UUID NOT NULL REFERENCES task_action_proposals(id) ON DELETE CASCADE,

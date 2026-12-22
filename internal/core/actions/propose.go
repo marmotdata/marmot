@@ -88,6 +88,9 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.bind(ctx, p); err != nil {
+		return nil, err
+	}
 	if p.Params, err = checkParams(sa.spec, req.Params); err != nil {
 		return nil, refused("Nothing was run: %v.", err)
 	}
@@ -111,7 +114,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	now := s.now().UTC()
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{
-		"source": p.Source, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
+		"source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
 		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "run_id": p.RunID, "task_name": p.TaskName,
 	}))
 	if errors.Is(err, errOriginCap) {
@@ -158,7 +161,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	}
 	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
 	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
-	members, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+	members, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +227,8 @@ func hubRefusal(what string, err error) error {
 	}
 	msg := cleanLine(status.Convert(err).Message(), 500)
 	switch {
+	case pluginserve.IsPipelineChanged(err):
+		return refused("This pipeline's settings have just changed. Try again in a moment.")
 	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
 		return refused("%s was not used: the runner's receipt did not verify.", what)
 	case status.Code(err) == codes.PermissionDenied:

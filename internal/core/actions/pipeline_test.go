@@ -1,0 +1,211 @@
+package actions
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+const (
+	editPipeline = `UPDATE ingestion_schedules SET config = '{"host": "prod", "password": "hunter2"}'`
+	insertOther  = `INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, owner_user_id) VALUES ($1, 'kubernetes', '', $2)`
+)
+
+func (h *harness) swapNames() {
+	h.exec(`UPDATE ingestion_schedules SET name = 'was-k8s' WHERE name = $1`, pipeline)
+	h.exec(insertOther, pipeline, h.users["carol"].ID)
+}
+
+func TestAChangeIsNotApprovedForAPipelineItWasNotPlannedAgainst(t *testing.T) {
+	for name, change := range map[string]func(*harness){
+		"renamed, with its name given to another": (*harness).swapNames,
+		"edited in place":                         func(h *harness) { h.exec(editPipeline) },
+		"taken over by a runner outside Marmot": func(h *harness) {
+			h.exec(`UPDATE ingestion_schedules SET served_by_type = 'service_account', served_by_id = uuid_generate_v4()`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			req := h.request("bob", "scale")
+			req.Rule.Approvals = 2
+			p := h.propose(req)
+			_, err := h.approve("alice", p.ID)
+			require.NoError(t, err)
+			change(h)
+			_, err = h.approve("admin", p.ID)
+			require.ErrorIs(t, err, ErrPlanAgain)
+			require.ErrorContains(t, err, "this pipeline has changed")
+			assert.Zero(t, h.executes())
+			h.logVerifies()
+		})
+	}
+}
+
+// The change to the pipeline lands after the last person approved and before it is sent.
+func TestAnApprovedChangeIsNotSentToAnotherPipeline(t *testing.T) {
+	for name, change := range map[string]func(*harness){
+		"renamed": (*harness).swapNames,
+		"edited":  func(h *harness) { h.exec(editPipeline) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			p := h.propose(h.request("bob", "scale"))
+			h.exec(`UPDATE task_action_proposals SET status = 'executing', executed_at = NOW()`)
+			change(h)
+			h.execute(t.Context(), p.ID)
+			got := h.reload(p.ID)
+			assert.Equal(t, StatusStale, got.Status)
+			assert.Contains(t, got.Error, "this pipeline has changed since the change was approved")
+			assert.Zero(t, h.executes())
+		})
+	}
+	t.Run("only the runner notices", func(t *testing.T) {
+		h := newHarness(t)
+		p := h.propose(h.request("bob", "scale"))
+		h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+			return nil, nil, status.Error(codes.PermissionDenied, "refused by the serving process: this pipeline has changed since the change was approved; plan it again")
+		}
+		got, err := h.approve("alice", p.ID)
+		require.NoError(t, err)
+		assert.Equal(t, StatusStale, got.Status, "it can be planned again")
+	})
+}
+
+func TestPlanningAgainFollowsThePipelineAndNotItsName(t *testing.T) {
+	h := newHarness(t)
+	p := h.propose(h.request("bob", "scale"))
+	before := h.reload(p.ID).binding
+	h.exec(editPipeline)
+	got, err := h.Replan(t.Context(), h.person("alice"), p.ID)
+	require.NoError(t, err)
+	after := h.reload(p.ID).binding
+	assert.False(t, before.Equal(after))
+	assert.True(t, after.Equal(h.hub.plans[len(h.hub.plans)-1].Binding), "the plan is asked for the settings as they are now")
+	got, err = h.approve("alice", got.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
+	assert.True(t, after.Equal(h.hub.executes[0].Binding))
+
+	// Renamed away, it is planned under the pipeline's new name, where this runner serves nothing. The pipeline that has its old name is never asked.
+	p = h.propose(h.request("bob", "scale"))
+	plans, _ := h.hub.sent()
+	h.swapNames()
+	_, err = h.Replan(t.Context(), h.person("alice"), p.ID)
+	require.ErrorContains(t, err, "was-k8s")
+	n, _ := h.hub.sent()
+	assert.Equal(t, plans, n)
+}
+
+func TestAnUndoStaysWithTheSettingsItsChangeRanOn(t *testing.T) {
+	h := newHarness(t)
+	run := func() *Proposal {
+		p := h.propose(h.request("bob", "scale"))
+		got, err := h.approve("alice", p.ID)
+		require.NoError(t, err)
+		require.Equal(t, StatusSucceeded, got.Status)
+		return got
+	}
+	first := run()
+	undo, err := h.Undo(t.Context(), h.person("alice"), first.ID)
+	require.NoError(t, err)
+	assert.True(t, h.reload(undo.ID).binding.Equal(h.reload(first.ID).binding))
+
+	second := run()
+	h.exec(editPipeline)
+	_, err = h.approve("alice", undo.ID)
+	require.ErrorIs(t, err, ErrPlanAgain)
+	_, err = h.Replan(t.Context(), h.person("alice"), undo.ID)
+	require.ErrorIs(t, err, ErrNotUndoable, "planning it again does not move an undo to other settings")
+	_, err = h.Undo(t.Context(), h.person("alice"), second.ID)
+	require.ErrorIs(t, err, ErrNotUndoable)
+	require.ErrorContains(t, err, "settings changed")
+	assert.Equal(t, 2, h.executes())
+
+	third := run()
+	h.exec(`DELETE FROM ingestion_schedules`)
+	_, err = h.Undo(t.Context(), h.person("admin"), third.ID)
+	require.ErrorIs(t, err, ErrNotUndoable)
+}
+
+func TestAReusedPipelineNamePassesNothingOn(t *testing.T) {
+	h := newHarness(t)
+	done := h.propose(h.request("bob", "scale"))
+	_, err := h.approve("alice", done.ID)
+	require.NoError(t, err)
+	req := h.request("bob", "scale")
+	req.Rule.Approvals = 2
+	collecting := h.propose(req)
+	_, err = h.approve("alice", collecting.ID)
+	require.NoError(t, err)
+	p := h.propose(h.request("bob", "scale"))
+	h.exec(`DELETE FROM ingestion_schedules`)
+	h.exec(insertOther, pipeline, h.users["carol"].ID)
+
+	for _, id := range []string{done.ID, p.ID} {
+		_, err = h.Get(t.Context(), h.principal("carol"), id)
+		require.ErrorIs(t, err, ErrNotFound)
+	}
+	_, n, err := h.List(t.Context(), h.principal("carol"), Filter{})
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	for _, who := range []string{"carol", "admin"} {
+		_, err = h.approve(who, p.ID)
+		require.ErrorIs(t, err, ErrPipelineDeleted, who)
+	}
+	_, err = h.Reject(t.Context(), h.person("carol"), p.ID, "no")
+	require.ErrorIs(t, err, ErrNotAllowed)
+	assert.False(t, h.reload(p.ID).CanApprove)
+
+	require.NoError(t, h.Sweep(t.Context()))
+	for _, id := range []string{p.ID, collecting.ID} {
+		got := h.reload(id)
+		assert.Equal(t, StatusRefused, got.Status)
+		assert.Equal(t, CodePipelineDeleted, got.ErrorCode)
+		assert.Contains(t, got.Error, "its pipeline was deleted")
+		assert.Equal(t, CodePipelineDeleted, h.detail(id, EventRefused)["error_code"])
+	}
+	assert.Equal(t, StatusSucceeded, h.reload(done.ID).Status, "what ran stays as it ended")
+	_, err = h.Get(t.Context(), h.principal("bob"), done.ID)
+	require.NoError(t, err, "who asked still sees it")
+	assert.Equal(t, 1, h.executes())
+	h.logVerifies()
+}
+
+func TestToolsNeedToKnowWhatThePipelinePointsAt(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Bindings = nil
+	for _, tool := range []string{"scale", "workload_status"} {
+		_, err := h.Propose(t.Context(), h.request("bob", tool))
+		require.ErrorIs(t, err, ErrUnavailable, tool)
+	}
+	plans, executes := h.hub.sent()
+	assert.Zero(t, plans+executes)
+}
+
+func TestTheSettingsHashIsInNoAnswerAndNoLog(t *testing.T) {
+	h := newHarness(t)
+	h.exec(editPipeline)
+	p := h.propose(h.request("bob", "scale"))
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	hash := h.reload(p.ID).binding.ConfigHash
+	require.Len(t, hash, 32)
+	answer, err := json.Marshal([]any{got, h.events(p.ID)})
+	require.NoError(t, err)
+	var log string
+	require.NoError(t, h.pool.QueryRow(t.Context(), `SELECT string_agg(body, '') FROM task_action_events`).Scan(&log))
+	sent, err := json.Marshal(h.hub.executes[0])
+	require.NoError(t, err)
+	for _, text := range []string{string(answer), log, string(sent)} {
+		assert.NotContains(t, text, hex.EncodeToString(hash))
+		assert.NotContains(t, text, "hunter2")
+	}
+}

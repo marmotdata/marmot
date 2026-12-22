@@ -46,8 +46,8 @@ type Member struct {
 type People interface {
 	// Lock keeps everything Members reads from changing until tx ends, and first waits for changes already under way. The count that decides whether one approval is enough is taken in tx right after it, so an implementation that leaves out something Members reads lets that count be raced. ErrBusy asks the person to try again.
 	Lock(ctx context.Context, tx pgx.Tx) error
-	// Members lists everyone who may approve a change to pipeline: those who may anyway and those named, each once. It leaves out service accounts and anyone who cannot sign in, and marks deactivated accounts. It reads through q, which is the transaction Lock was called in when the answer decides something.
-	Members(ctx context.Context, q Queryer, pipeline string, named []ApproverRef) ([]Member, error)
+	// Members lists everyone who may approve a change to the pipeline with an id: those who may anyway and those named, each once. It leaves out service accounts and anyone who cannot sign in, and marks deactivated accounts. It reads through q, which is the transaction Lock was called in when the answer decides something.
+	Members(ctx context.Context, q Queryer, pipelineID string, named []ApproverRef) ([]Member, error)
 	// SeesAll reports whether by sees every change, whoever asked for it.
 	SeesAll(by auth.Principal) bool
 	// Approvable returns the SQL condition that matches the rows of task_action_proposals, as p, userID is one of the people for. arg adds a value to the query and returns its placeholder. It decides what is listed and never what may be approved.
@@ -63,16 +63,16 @@ func (rolePeople) SeesAll(by auth.Principal) bool { return by.IsAdmin() }
 func (rolePeople) Approvable(_ context.Context, userID string, arg func(any) string) (string, error) {
 	return fmt.Sprintf(`(CASE WHEN jsonb_array_length(p.approvers) > 0 THEN EXISTS (SELECT 1 FROM jsonb_array_elements(p.approvers) a
 			WHERE (a->>'type' = 'user' AND a->>'id' = %[1]s) OR (a->>'type' = 'team' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id::text = a->>'id' AND tm.user_id::text = %[1]s)))
-		ELSE EXISTS (SELECT 1 FROM ingestion_schedules sc WHERE sc.name = p.source AND (sc.owner_user_id::text = %[1]s
+		ELSE EXISTS (SELECT 1 FROM ingestion_schedules sc WHERE sc.id = p.pipeline_id AND (sc.owner_user_id::text = %[1]s
 				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = sc.owner_team_id AND tm.user_id::text = %[1]s)))
 			OR EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id::text = %[1]s AND r.deleted_at IS NULL AND r.name = %[2]s) END)`, arg(userID), arg(auth.AdminRoleName)), nil
 }
 
 // Members lists the pipeline's owner, the admins and those named, who hold tool:approve. Service accounts are not users and invited people have no way to sign in yet, so neither is ever here. Deactivated ones are, marked, for the record only.
-func (rolePeople) Members(ctx context.Context, q Queryer, pipeline string, named []ApproverRef) ([]Member, error) {
+func (rolePeople) Members(ctx context.Context, q Queryer, pipelineID string, named []ApproverRef) ([]Member, error) {
 	users, teams := splitRefs(named)
 	rows, err := q.Query(ctx, `
-		WITH src AS (SELECT owner_user_id, owner_team_id FROM ingestion_schedules WHERE name = $1)
+		WITH src AS (SELECT owner_user_id, owner_team_id FROM ingestion_schedules WHERE id::text = $1)
 		SELECT u.id::text, u.username, f.admin, f.named, u.active, u.updated_at
 		FROM users u CROSS JOIN LATERAL (SELECT
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
@@ -84,7 +84,7 @@ func (rolePeople) Members(ctx context.Context, q Queryer, pipeline string, named
 				WHERE ur.user_id = u.id AND r.deleted_at IS NULL AND p.resource_type = 'tool' AND p.action = 'approve') AS approves) f
 		WHERE (f.admin OR f.owner OR f.named) AND (f.admin OR f.approves) AND u.username <> ALL($5)
 			AND NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = u.id)
-		ORDER BY u.username`, pipeline, users, teams, auth.AdminRoleName, reservedUsernames)
+		ORDER BY u.username`, pipelineID, users, teams, auth.AdminRoleName, reservedUsernames)
 	if err != nil {
 		return nil, fmt.Errorf("reading who may approve: %w", err)
 	}

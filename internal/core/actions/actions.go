@@ -96,6 +96,8 @@ type Deps struct {
 	Tokens   TokenValidator
 	// OnBehalf reports whether the assistant made the request ctx belongs to with a person's sign-in. Nothing it does decides an action.
 	OnBehalf func(ctx context.Context) bool
+	// Bindings is needed for the pipelines Marmot runs itself, whose tools are refused without it.
+	Bindings Bindings
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer
@@ -306,7 +308,8 @@ type Proposal struct {
 	RunID    string `json:"run_id,omitempty"`
 	// Origin is what asked: chat_turn:<id>, mcp_call:<id> or task_run:<id>.
 	Origin string `json:"origin"`
-	// Source is the pipeline and Action the tool.
+	// PipelineID is the pipeline, Source its name when the change was planned and Action the tool.
+	PipelineID     string         `json:"pipeline_id,omitempty"`
 	Source         string         `json:"source"`
 	Action         string         `json:"action"`
 	Params         map[string]any `json:"params,omitempty" swaggertype:"object"`
@@ -362,6 +365,8 @@ type Proposal struct {
 	approvalDigest []byte
 	precondition   string
 	actor          string
+	// binding is what the pipeline pointed at when it was planned. Its hash goes to the runner and the database and nowhere else.
+	binding *pluginserve.Binding
 }
 
 // OriginKind is the kind of what asked for p.
@@ -373,7 +378,7 @@ func (p *Proposal) OriginKind() OriginKind {
 // call is the proposal as it is sent to the runner.
 func (p *Proposal) call() pluginserve.ToolCall {
 	return pluginserve.ToolCall{
-		Source: p.Source, ID: p.ID, ManifestDigest: p.ManifestDigest,
+		Source: p.Source, ID: p.ID, ManifestDigest: p.ManifestDigest, Binding: p.binding,
 		Request: pluginsdk.ToolRequest{Tool: p.Action, Params: p.Params, Identity: p.actor, Origin: p.Origin, Precondition: p.precondition},
 	}
 }
