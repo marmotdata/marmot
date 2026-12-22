@@ -746,14 +746,23 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)).
+		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService})
+	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
+	if server.actions.hub != nil {
+		sources := actionSources{db: db, schedules: scheduleSvc}
+		tools := mcp.NewActionTools(server.actions.service, sources, assetSvc)
+		mcpHandler.WithActions(tools)
+
+	}
+
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
-		mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)).
-			WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}),
+		mcpHandler,
 		metricsAPI.NewHandler(metricsService, userSvc, authSvc, config),
 		runs.NewHandler(runsSvc, userSvc, authSvc, scheduleSvc, config),
 		glossary.NewHandler(glossarySvc, userSvc, authSvc, config, lookupsRecorder),
@@ -780,7 +789,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
-		actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config),
+		actionsHandler,
 		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),
 	}
 	if querySvc != nil {

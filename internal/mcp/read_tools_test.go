@@ -26,12 +26,14 @@ var updateSnapshot = flag.Bool("update", false, "rewrite testdata/tools.json fro
 func TestToolListSnapshot(t *testing.T) {
 	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).
 		WithSignals(stubStale{}).
-		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}})
+		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
+		WithActions(NewActionTools(&stubBroker{}, &stubSources{}, &ownedAssets{}))
 	got := map[string]any{}
 	for name, p := range map[string]stubPrincipal{
 		"reader":   {permissions: map[string]bool{"assets:view": true}},
 		"writer":   {permissions: map[string]bool{"assets:manage": true}},
 		"operator": {permissions: map[string]bool{"assets:view": true, "ingestion:view": true, "metrics:view": true}},
+		"actor":    {permissions: map[string]bool{"assets:view": true, "tool:use": true}},
 	} {
 		session := connect(t, s, p)
 		res, err := session.ListTools(context.Background(), nil)

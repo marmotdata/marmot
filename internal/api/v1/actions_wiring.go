@@ -2,13 +2,18 @@ package v1
 
 import (
 	"context"
+	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/localrunner"
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -60,3 +65,43 @@ func (s *actionsSetup) stop() {
 
 // Actions is the approval service, for what asks for changes: chat, MCP clients and agents.
 func (s *Server) Actions() *actions.Service { return s.actions.service }
+
+// actionSources reads what the action tools need to know of pipelines.
+type actionSources struct {
+	db        *pgxpool.Pool
+	schedules *runs.ScheduleService
+}
+
+// WithTools names the pipelines someone switched tools on for, and those a runner of someone's own serves, whose policy says what it allows.
+func (s actionSources) WithTools(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT s.name FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id
+		WHERE cardinality(COALESCE(t.tools, '{}')) > 0
+			OR (s.served_by_id IS NOT NULL AND EXISTS (SELECT 1 FROM plugin_serve_enrolments e WHERE e.expires_at > NOW() AND jsonb_exists(e.served_tools, s.name)))
+		ORDER BY s.name`)
+	if err != nil {
+		return nil, fmt.Errorf("listing the pipelines with tools: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing the pipelines with tools: %w", err)
+	}
+	return names, nil
+}
+
+func (s actionSources) Plugin(ctx context.Context, pipeline string) string {
+	schedule, err := s.schedules.GetScheduleByName(ctx, pipeline)
+	if err != nil {
+		return ""
+	}
+	if entry, err := plugin.GetRegistry().Get(schedule.PluginID); err == nil && entry.Meta.Name != "" {
+		return entry.Meta.Name
+	}
+	return schedule.PluginID
+}
+
+func (s actionSources) Log(ctx context.Context, e actions.Entry) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return actions.Append(ctx, tx, time.Now(), e) })
+}
