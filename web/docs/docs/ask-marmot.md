@@ -1,0 +1,141 @@
+---
+title: Ask Marmot
+description: How Marmot's built-in assistant answers questions about your catalog and data, makes changes you approve, and what it sends to the language model.
+---
+
+# Ask Marmot
+
+Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more, and every change waits for your approval. It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
+
+To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted product, see [Ask Marmot on Marmot Cloud](Cloud/ask-marmot.md) for what differs.
+
+## How it works
+
+1. You write a message. Marmot checks it for credentials, then sends it to the model with instructions and a list of the lookups the model may ask for.
+2. The model asks for lookups. Marmot runs each one through its own API as you, and sends the result back.
+3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
+4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
+
+Each answer runs only for your own request, using your browser's sign-in. API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
+
+## Where to ask
+
+- Select **Ask Marmot** in the top bar, or press Ctrl+J (⌘J on a Mac).
+- Type a question into the box on **Home**, or pick a suggested question.
+- Type a question into the search palette (Ctrl+K) and choose **Ask Marmot**.
+
+Ask Marmot starts with the page you're on, shown as **Using this page** above the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to leave it out.
+
+## What it can answer
+
+| Ask about | Example |
+| --- | --- |
+| Assets, owners, tags, glossary terms, data products and teams | "Find tables about customers and tell me who owns them" |
+| Lineage | "Which dashboards use orders?" |
+| Knowledge entries | "What is our policy on customer exports?" |
+| Pipelines and their runs | "Did any pipelines fail this week?" |
+| Your own work | "What needs my attention today?" |
+| The data itself | "How many orders did each country place?" |
+| Marmot | "How do I connect my data warehouse?" |
+
+Answers about Marmot come from a copy of these docs that ships with the server.
+
+Questions about the data need `assets:query` and a source that [answers queries](data-queries.md).
+
+While it works, Ask Marmot lists each lookup, such as "Searched the catalog". Afterwards they fold into one line you can expand.
+
+## Query cards
+
+When Ask Marmot runs a query, a card under the answer shows the result as a single figure, a chart or the first five rows. The card also holds what you need to check the answer:
+
+- **SQL** shows the statement that ran.
+- **Show table** shows the first rows behind a chart.
+- **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
+
+A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
+
+Check the SQL before you rely on a figure. A query can run without error and still answer a different question, for example by counting cancelled orders.
+
+## Changes
+
+Ask Marmot can propose these changes:
+
+- Edit an asset's description, owners, tags, glossary terms and column annotations.
+- Write, edit, move and delete documentation pages.
+- Create, edit and delete glossary terms, data products and saved queries.
+- Edit a knowledge entry, mark it reviewed or change its status.
+- Add lineage between two assets, and remove lineage that was added manually.
+- Create a team without members, or edit a team's name and description.
+- Change your own preferences, such as the theme and language.
+
+It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
+
+### Approve or decline
+
+Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you, so a change your role doesn't allow fails.
+
+**Decline** leaves everything as it is. A change also closes when you write another message instead of deciding, or after 15 minutes. Ask again if you still want it.
+
+A change that removes something needs a sign-in from the last hour. If yours is older, Marmot asks you to confirm it's you first.
+
+### Undo
+
+**Undo** appears on a change that one request can reverse, and works once, for an hour after the change. It covers:
+
+- adding or removing a tag, or one glossary term on an asset;
+- removing an asset from a data product;
+- replacing text that was already there on an asset, glossary term, data product, documentation page, team or saved query;
+- changing a preference you had already set.
+
+Undo puts the old value back even if someone has edited it since. Other changes, such as creating or deleting something, editing a knowledge entry or annotating a column, have no undo, so check those cards before you approve them.
+
+## What is sent to the model
+
+Each message sends the model:
+
+- your message and the conversation so far;
+- your name, username and browser language, and the date;
+- the page you're on, unless you leave it out: its address and title and, in **Query**, the source and the SQL in the editor;
+- the results of lookups, which can include rows from your data when it runs a query.
+
+With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
+
+Your sign-in is never sent. Marmot also looks for credentials, such as private keys, access tokens and passwords in URLs:
+
+| Where it finds one | What happens |
+| --- | --- |
+| In your message | The message is refused. It's neither sent nor saved, and it stays in the box for you to edit. |
+| In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
+
+This check recognises common formats and can miss a credential in another form. It doesn't remove personal data. To keep rows away from the model, leave `assets:query` out of people's roles.
+
+## Conversations and privacy
+
+Marmot shows a conversation only to the person who had it. Administrators have no page or API that shows other people's conversations. Conversations are stored in Marmot's database, so anyone with direct access to the database can read them.
+
+A conversation keeps your messages, the answers, the results on query cards and the start of each lookup's result. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
+
+Marmot keeps a separate record of what the assistant did for each person: the lookups it made and the changes that were asked for, approved or declined. This record holds no messages or answers, and it stays in the database after the conversation is deleted.
+
+## Which model answers
+
+Ask Marmot uses the [default model for chat](Configure/models.md#choose-the-defaults). The panel shows its name, and the caption under each answer says which model wrote it.
+
+The model is chosen for every message, so a change applies to conversations already under way. The new model is sent the earlier conversation too, which matters when you move from a local model to a hosted one. If it can't read the conversation as the last model kept it, it starts from the most recent messages instead. Marmot then says so in the conversation, and the new model looks things up again as it needs them.
+
+The model decides how good the answers are. Small models that run on one machine make more mistakes: they pick the wrong table, miss a filter or stop before they have looked everywhere. Use the largest model you can run, and check answers against the query shown.
+
+## Limitations
+
+- Answers can be wrong. Check anything that matters against the asset, run or query it came from.
+- One answer makes at most 20 lookups and changes, and takes at most 5 minutes. For a large request, ask about one asset or pipeline at a time.
+- A message holds up to 8,000 characters.
+- You can send 10 messages in a burst, then about 6 a minute.
+- It works only while you're there. It can't run on a schedule.
+- It reads Marmot, the sources Marmot can query and the Marmot docs. It can't search the web.
+
+## Next steps
+
+- [Set up Ask Marmot](Configure/ask-marmot.md): connect a model and choose who can use it.
+- [Query your data](query-data.md): let a source answer queries.
+- [MCP server](MCP/index.md): give your own agents the same catalog.

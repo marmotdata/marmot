@@ -46,7 +46,7 @@ const sidebars: SidebarsConfig = {
         doc('Cloud/single-sign-on'),
         doc('Cloud/pipelines'),
         doc('Cloud/identity'),
-        doc('Cloud/ask-marmot', 'Ask Marmot'),
+        doc('Cloud/ask-marmot', 'Ask Marmot on Cloud'),
         {
           type: 'category',
           label: 'Tasks',
@@ -111,6 +111,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/workload-identity', 'Workload identity'),
             doc('Configure/github-app', 'GitHub App'),
             doc('Configure/models', 'Language models'),
+            doc('Configure/ask-marmot', 'Set up Ask Marmot'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],
@@ -166,6 +167,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Use the catalog',
       items: [
+        doc('ask-marmot', 'Ask Marmot'),
         doc('assets', 'Assets'),
         doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),

@@ -5,7 +5,7 @@ description: How Marmot runs read-only SQL against your sources for people and a
 
 # Data queries
 
-Data queries let people and agents run read-only SQL against a catalogued source through Marmot. Marmot checks who is asking before anything runs, returns the rows without storing them and records every query in the [query audit](query-audit.md).
+Data queries let people and agents run read-only SQL against a catalogued source through Marmot. Marmot checks who is asking before anything runs and records every query in the [query audit](query-audit.md).
 
 ## How a query runs
 
@@ -15,7 +15,7 @@ Data queries let people and agents run read-only SQL against a catalogued source
 4. The plugin runs the statement with the source's own credentials and returns the rows, up to the row limit.
 5. Marmot returns the rows alongside what the catalog knows about each table read: its owners, description and which columns hold personal data.
 
-Marmot doesn't keep the rows. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
+Marmot doesn't keep the rows, except those [Ask Marmot](ask-marmot.md#conversations-and-privacy) shows in a conversation. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
 
 The source's own permissions are still the hard boundary. Give the pipeline a database user that can only read what people may query.
 
