@@ -40,6 +40,22 @@ func RegisterSetup(s Setup) {
 // DATABASE.
 func TempDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pool := EmptyDB(t)
+	ctx := context.Background()
+	if err := postgres.NewSetup(pool).Initialize(ctx); err != nil {
+		t.Fatalf("applying migrations: %v", err)
+	}
+	for _, s := range extra {
+		if err := s(ctx, pool); err != nil {
+			t.Fatalf("applying registered migrations: %v", err)
+		}
+	}
+	return pool
+}
+
+// EmptyDB is TempDB without the migrations, for a test of the migrations themselves.
+func EmptyDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("MARMOT_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("MARMOT_TEST_POSTGRES_DSN not set")
@@ -81,14 +97,6 @@ func TempDB(t *testing.T) *pgxpool.Pool {
 	// first-out.
 	t.Cleanup(pool.Close)
 
-	if err := postgres.NewSetup(pool).Initialize(ctx); err != nil {
-		t.Fatalf("applying migrations to %s: %v", name, err)
-	}
-	for _, s := range extra {
-		if err := s(ctx, pool); err != nil {
-			t.Fatalf("applying registered migrations to %s: %v", name, err)
-		}
-	}
 	return pool
 }
 
