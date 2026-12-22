@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
@@ -39,12 +40,13 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 		return err
 	}
 	d.NeedsSwitchingOn = append([]SwitchOn{}, t.NeedsSwitchingOn...)
-	d.ModelWarning = ""
+	d.ModelWarning, d.RunsOn = "", nil
 	model, err := s.resolveModel(ctx, d.ModelConnectionID)
 	if err != nil {
 		// Having no model to run on is not about this draft: Capabilities says so
 		return nil //nolint:nilerr // see above
 	}
+	d.RunsOn = &DraftModel{ID: model.Connection.ID, Name: model.Connection.Name, Default: d.ModelConnectionID == ""}
 	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now(), Actions: s.actionTools(ctx, t, "")}
 	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
 		d.ModelWarning = capitalize(err.Error()) + "."
@@ -70,6 +72,31 @@ func (s *Service) forgetDraft(ctx context.Context, actor Actor, id string) {
 	if _, err := s.store.db.Exec(ctx, `DELETE FROM task_drafts WHERE id::text = $1 AND user_id = $2`, id, actor.userID()); err != nil {
 		log.Warn().Err(err).Msg("Forgetting a draft that was saved")
 	}
+}
+
+// SavedFromDraft returns the task that was saved from a draft, with its name and whether it is on and nothing else, or ErrNotFound when none was or it is gone. It says nothing about who may see that task, which is the caller's to check.
+func (s *Service) SavedFromDraft(ctx context.Context, draftID string) (*Task, error) {
+	if draftUUID(draftID) == nil {
+		return nil, ErrNotFound
+	}
+	var t Task
+	// Only the person who had the draft made can have saved it, and it goes when they do, so there is at most one but for two saves at the same moment
+	err := s.store.db.QueryRow(ctx, `SELECT id, name, enabled FROM tasks WHERE draft_id = $1`, draftID).Scan(&t.ID, &t.Name, &t.Enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding the task a draft became: %w", err)
+	}
+	return &t, nil
+}
+
+// draftUUID is an id as a query takes it, or nil for what is not one: a client may send anything as draft_id, and it changes nothing about the task.
+func draftUUID(id string) *string {
+	if uuid.Validate(id) != nil {
+		return nil
+	}
+	return &id
 }
 
 func (s *Service) readDraft(ctx context.Context, actor Actor, id, query string) (*Draft, error) {

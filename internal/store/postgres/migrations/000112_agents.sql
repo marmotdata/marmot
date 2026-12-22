@@ -416,6 +416,10 @@ ALTER TABLE tasks ADD CONSTRAINT tasks_reports_to_check CHECK (num_nonnulls(repo
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS asset_id VARCHAR(255) REFERENCES assets(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_asset_key ON tasks (asset_id) WHERE asset_id IS NOT NULL;
 
+-- The draft it was saved from, so that a conversation which showed the draft can show the agent. The draft itself is gone by then.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS draft_id UUID;
+CREATE INDEX IF NOT EXISTS tasks_draft_idx ON tasks (draft_id) WHERE draft_id IS NOT NULL;
+
 ---- create above / drop below ----
 
 -- Removes every agent, its runs and its results, also where the tables were there before this migration. The changes agents made stay on record. An unexpected dependant stops the migration rather than being dropped with them.

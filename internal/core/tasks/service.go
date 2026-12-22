@@ -613,7 +613,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in Input) (*Task, err
 	// Two people asking the same question get two tasks: a name taken from a prompt gets a number rather than failing. A name someone chose still has to be free.
 	base := t.Name
 	for n := 2; ; n++ {
-		created, err := s.store.createTask(ctx, t, actor.name(), s.cfg.Plan.Tasks)
+		created, err := s.store.createTask(ctx, t, actor, in.DraftID, s.cfg.Plan.Tasks)
 		if errors.Is(err, ErrAlreadyExists) && !named && n <= maxAutoNameTries {
 			t.Name = fmt.Sprintf("%s (%d)", base, n)
 			continue

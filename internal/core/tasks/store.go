@@ -164,12 +164,12 @@ func nameTaken(err error) bool {
 }
 
 // createTask inserts a task. maxTasks, when above zero, is the instance's cap on tasks, checked under a lock so concurrent creates cannot pass it.
-func (s *store) createTask(ctx context.Context, t *Task, actor string, maxTasks int64) (*Task, error) {
+func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID string, maxTasks int64) (*Task, error) {
 	args, err := taskArgs(t)
 	if err != nil {
 		return nil, err
 	}
-	args = append(args, actor)
+	args = append(args, actor.name(), draftUUID(draftID), draftUUID(actor.userID()))
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -196,8 +196,9 @@ func (s *store) createTask(ctx context.Context, t *Task, actor string, maxTasks 
 			run_as_type, run_as_id, run_as_name, sources,
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
-			reports_to_user_id, reports_to_team_id, disabled_reason, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $28)
+			reports_to_user_id, reports_to_team_id, disabled_reason, created_by, updated_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $28,
+			(SELECT id FROM task_drafts WHERE id = $29 AND user_id = $30))
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {

@@ -46,6 +46,11 @@ var toolNotes = []toolNote{
 	{"show_items", "show a list of things you looked up as rows with their name, status and a link, after one short sentence, instead of writing them out", "rows"},
 }
 
+// extraNotes are the tools of ExtraTools the hints know, for the people who are offered them. The prompt says when to use them where it speaks of what they do, since not everyone has them.
+var extraNotes = []toolNote{
+	{toolDraftAgent, "draft an agent that Marmot runs on its own, for the person to save", "agent agents automate automation automatic automatically schedule scheduled monitor watch alert every day daily morning week weekly hourly regularly whenever create make build set up new"},
+}
+
 // ownTool reports whether name is one of the assistant's own tools.
 func ownTool(name string) bool {
 	return name == toolFind || name == toolCallAPI || name == toolNavigate || name == toolShowItems || name == toolDiscover ||
@@ -116,7 +121,7 @@ func buildCandidates() {
 		candidates = append(candidates, c)
 		byName[c.Name] = c
 	}
-	for _, t := range toolNotes {
+	for _, t := range slices.Concat(toolNotes, extraNotes) {
 		c := &candidate{Name: t.Name, Tool: true, UseWhen: t.UseWhen, terms: map[string]float64{}}
 		c.addWords(t.Name, weightName)
 		c.addWords(t.Keywords, weightKeyword)
@@ -381,11 +386,14 @@ func asksForData(text string, matches []*candidate) bool {
 var claimsChange = regexp.MustCompile(`(?i)\b(i('ve|’ve| have)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked)|(has|have) been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked)|(is|are) now (tagged|marked|set|named|linked))\b`)
 
 // notChanged is what the model hears when it says it made a change it never asked for.
-const notChanged = "You wrote that a change was made, but you did not ask for one in this turn, so nothing changed and the person has not seen your reply. If they asked for a change, make the call with call_api now: they approve it on a card. If you mean one made earlier in this conversation, say that it was made then. Otherwise answer again without saying anything was changed."
+const notChanged = "You wrote that a change was made, but you did not ask for one in this turn, so nothing changed and the person has not seen your reply. If they asked for a change, make the call now, with call_api or the tool that does it: they approve it on a card. If you mean one made earlier in this conversation, say that it was made then. Otherwise answer again without saying anything was changed."
 
-// mayChange reports whether what fits a message includes a change.
+// mayChange reports whether what fits a message includes a change: an operation that makes one, or a tool of ExtraTools that asks for one.
 func mayChange(matches []*candidate, ops map[string]*Operation) bool {
 	return slices.ContainsFunc(matches, func(c *candidate) bool {
+		if c.Name == toolDraftAgent {
+			return true
+		}
 		op := ops[c.Name]
 		return op != nil && op.Effect != EffectRead
 	})
@@ -494,7 +502,7 @@ func (c *selfCheck) nudge(leaked bool) string {
 }
 
 // assistantTools are the names of every tool the assistant offers, as a regexp alternation.
-const assistantTools = `search|fetch|get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|navigate|show_items|discover_link|search_docs|read_docs_page`
+const assistantTools = `search|fetch|get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|navigate|show_items|discover_link|search_docs|read_docs_page|draft_agent`
 
 var (
 	// toolCallText matches a bare call to one of the tools followed by JSON at the start of a reply, written as text instead of made.

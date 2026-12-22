@@ -267,6 +267,7 @@ func TestAgentsMigrationRules(t *testing.T) {
 			exec(t, pool, `DELETE FROM service_accounts WHERE name = 'ci'`)
 			assert.Equal(t, []string{"2"}, lines(t, pool, `SELECT count(*)::text FROM tasks WHERE owner_service_account_id IS NULL`), "an agent outlives the account that owned it")
 
+			exec(t, pool, `UPDATE tasks SET draft_id = '99999999-0000-0000-0000-000000000001'`)
 			exec(t, pool, `INSERT INTO users (username, name) VALUES ('erin', 'Erin'); INSERT INTO teams (name) VALUES ('On call')`)
 			exec(t, pool, `UPDATE tasks SET reports_to_user_id = (SELECT id FROM users WHERE username = 'erin') WHERE id = `+first)
 			exec(t, pool, `UPDATE tasks SET reports_to_team_id = (SELECT id FROM teams WHERE name = 'On call') WHERE id = `+second)

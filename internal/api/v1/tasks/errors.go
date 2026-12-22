@@ -32,8 +32,9 @@ const (
 )
 
 var (
-	errAssistant  = errors.New("the assistant can draft an agent and stop one. Saving, starting and deleting it is for you to do yourself")
-	errMayNotEdit = errors.New("you need permission to manage agents")
+	errAssistant   = errors.New("the assistant can draft an agent and stop one. Saving, starting and deleting it is for you to do yourself")
+	errSwitchedOff = errors.New("agents are switched off on this instance")
+	errMayNotEdit  = errors.New("you need permission to manage agents")
 )
 
 // codes are the refusals a client acts on. The first that matches counts, so one that wraps another comes before it. text, when set, is said in place of the error's own words.
@@ -50,6 +51,7 @@ var codes = []struct {
 	{core.ErrAlertSourceNotFound, http.StatusNotFound, codeNotFound, "Not found"},
 	{core.ErrSourceNotServed, http.StatusNotFound, "source_not_served", ""},
 
+	{errSwitchedOff, http.StatusNotImplemented, codeDisabled, ""},
 	{errAssistant, http.StatusForbidden, "assistant_not_allowed", ""},
 	{errMayNotEdit, http.StatusForbidden, "not_allowed", ""},
 	{core.ErrNotOwner, http.StatusForbidden, "not_owner", ""},

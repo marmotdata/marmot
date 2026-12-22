@@ -195,6 +195,8 @@ type Draft struct {
 	// ModelConnectionID is the model connection the task would run on; empty is the instance's default for tasks. ModelWarning says why that model may not do, such as a context window too small for the task's tools.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 	ModelWarning      string `json:"model_warning,omitempty"`
+	// RunsOn is that connection as it is now, and absent when there is none to run on. Model is the one that wrote the draft.
+	RunsOn *DraftModel `json:"runs_on,omitempty"`
 	// ReportsTo is the team the person said the results are for. Absent is the person themselves.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.
@@ -203,6 +205,13 @@ type Draft struct {
 	// issues are what checking the proposal found, for the model to fix before the person sees the draft.
 	issues []draftIssue
 } // @name TaskDraft
+
+// DraftModel is the model connection a drafted task would run on. Default is set when it follows the instance's default for tasks.
+type DraftModel struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+} // @name TaskDraftModel
 
 // DraftQuestion is something only the person can answer, with answers to pick from when the model could offer some.
 type DraftQuestion struct {

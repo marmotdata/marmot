@@ -54,6 +54,8 @@ type SendRequest struct {
 	ConversationID string            `json:"conversation_id,omitempty"`
 	Text           string            `json:"text"`
 	Page           *core.PageContext `json:"page,omitempty"`
+	// TimeZone is the browser's IANA time zone, such as Europe/London, which a time of day in the message is read in. Left out or unknown, times are UTC.
+	TimeZone string `json:"time_zone,omitempty"`
 } // @name AssistantSendRequest
 
 // DecisionRequest is what the card showed the person who decides, for a change through a plugin's tool. It may be left out for any other change.
@@ -361,6 +363,9 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 	}
 	s := newStream(w)
 	defer s.close()
+	if _, err := time.LoadLocation(req.TimeZone); err == nil {
+		c.TimeZone = req.TimeZone
+	}
 	if err := h.service.Send(r.Context(), c, req.ConversationID, req.Text, req.Page, s); err != nil {
 		s.fail(w, r, h, err)
 	}

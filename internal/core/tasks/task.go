@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -212,6 +213,29 @@ type Trigger struct {
 	Events []string     `json:"events,omitempty"`
 	Filter *EventFilter `json:"filter,omitempty"`
 } // @name TaskTrigger
+
+// Words says what starts the task, to follow "It runs". Times are in UTC.
+func (t Trigger) Words() string {
+	switch t.Type {
+	case TriggerSchedule:
+		return fmt.Sprintf("on the schedule %s, in UTC", t.Cron)
+	case TriggerOnce:
+		if t.RunAt != nil {
+			return "once, at " + t.RunAt.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		return "once"
+	case TriggerEvent:
+		if t.On == nil {
+			return "when events arrive"
+		}
+		words := "on " + strings.Join(t.On.Events, ", ")
+		if len(t.On.Sources) > 0 {
+			words += " from " + strings.Join(t.On.Sources, ", ")
+		}
+		return words
+	}
+	return "when a person asks"
+}
 
 // EventFilter is the deprecated filter for Trigger.Events.
 type EventFilter struct {

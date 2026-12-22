@@ -109,6 +109,8 @@ type Caller struct {
 	Username string
 	Name     string
 	Locale   string
+	// TimeZone is the IANA time zone their browser gave with a message. Empty when it gave none, and on every other request.
+	TimeZone string
 	Token    string
 	// SignedInRecently is whether that sign-in is recent enough to approve a removal.
 	SignedInRecently bool
@@ -720,7 +722,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	)
 	if q != nil {
 		var lexical bool
-		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) })
+		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) || sess.extra[name] })
 		turn.Text += hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text)
 		if s.docs != nil {
 			turn.Text += howToNote(q.text, s.cfg.DocsEdition)

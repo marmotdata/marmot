@@ -24,7 +24,9 @@ func TestTheMCPToolsFollowTheRoutes(t *testing.T) {
 	rita, _ := r.person("rita", r.role("reader", "tasks:view", "tasks:read"))
 	nora, _ := r.person("nora", r.role("nothing", "assets:view"))
 	robot, _ := r.serviceAccount("deploys", "user", nil)
-	it := r.agent(owner, func(in *core.Input) { in.Actions = []core.ActionBinding{{Source: cluster, Action: "scale"}, {Source: cluster, Action: "workload_status"}} })
+	it := r.agent(owner, func(in *core.Input) {
+		in.Actions = []core.ActionBinding{{Source: cluster, Action: "scale"}, {Source: cluster, Action: "workload_status"}}
+	})
 	run := r.finished(it.Task)
 	p := r.asks(it.Task, auth.NewUserPrincipal(alice))
 	s := mcp.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil).WithTasks(r.agents, r.changes)

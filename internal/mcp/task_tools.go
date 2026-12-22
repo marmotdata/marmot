@@ -637,7 +637,7 @@ func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem,
 		}
 	}
 	line("About", oneLine(task.Description))
-	line("Runs", triggerWords(task.Trigger))
+	line("Runs", oneLine(task.Trigger.Words()))
 	if task.NextRunAt != nil && task.Enabled {
 		line("Next run", task.NextRunAt.UTC().Format(clock))
 	}
@@ -686,27 +686,4 @@ func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem,
 	}
 	item.Text = b.String()
 	return item, nil
-}
-
-// triggerWords says what starts an agent.
-func triggerWords(t tasks.Trigger) string {
-	switch t.Type {
-	case tasks.TriggerSchedule:
-		return fmt.Sprintf("on the schedule %s, in UTC", oneLine(t.Cron))
-	case tasks.TriggerOnce:
-		if t.RunAt != nil {
-			return "once, at " + t.RunAt.UTC().Format(clock)
-		}
-		return "once"
-	case tasks.TriggerEvent:
-		if t.On == nil {
-			return "when events arrive"
-		}
-		words := "on " + oneLine(strings.Join(t.On.Events, ", "))
-		if len(t.On.Sources) > 0 {
-			words += " from " + oneLine(strings.Join(t.On.Sources, ", "))
-		}
-		return words
-	}
-	return "when a person asks"
 }
