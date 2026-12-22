@@ -1,0 +1,748 @@
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Bounds on a submitted result.
+const (
+	maxSummaryRunes = 8000
+	// maxSummaryWords keeps a result readable at a glance; the prompt asks for under 80
+	maxSummaryWords = 150
+	maxLabelRunes   = 160
+	maxFigures      = 60
+	maxTables       = 6
+	maxTableRows    = 50
+	maxTableColumns = 20
+	maxValueRunes   = 300
+)
+
+// Result is what a run produced. Summary is the text with every value
+// substituted; Template is the same text before substitution, so a reader
+// can show each value next to where it came from.
+type Result struct {
+	// Outcome is how the agent says the task went: completed, partial,
+	// not_completed or declined.
+	Outcome  string        `json:"outcome"`
+	Summary  string        `json:"summary"`
+	Template string        `json:"template"`
+	Figures  []Figure      `json:"figures"`
+	Tables   []Table       `json:"tables"`
+	Queries  []QuerySource `json:"queries"`
+	// Knowledge is the knowledge entries the run read in full, so a reader
+	// can see which of the organisation's definitions the answer rests on.
+	Knowledge []KnowledgeUsed `json:"knowledge,omitempty"`
+} // @name TaskResult
+
+// KnowledgeUsed is a knowledge entry a run read.
+type KnowledgeUsed struct {
+	// ID is the entry's asset id, which the knowledge pages link by.
+	ID    string `json:"id"`
+	MRN   string `json:"mrn"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+} // @name TaskKnowledgeUsed
+
+// Figure is one value in a result and the query cell it was read from.
+type Figure struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Value   any    `json:"value"`
+	Display string `json:"display"`
+	QueryID string `json:"query_id"`
+	Query   string `json:"query"`
+	Row     int    `json:"row"`
+	Column  string `json:"column"`
+} // @name TaskResultFigure
+
+// Table is a query result shown whole in a result.
+type Table struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	QueryID   string   `json:"query_id"`
+	Query     string   `json:"query"`
+	Columns   []string `json:"columns"`
+	Rows      [][]any  `json:"rows"`
+	Truncated bool     `json:"truncated"`
+} // @name TaskResultTable
+
+// QuerySource is a query a result draws on.
+type QuerySource struct {
+	Query     string `json:"query"`
+	QueryID   string `json:"query_id"`
+	Source    string `json:"source"`
+	Statement string `json:"statement"`
+} // @name TaskResultQuery
+
+// Outcomes the agent reports with its result.
+const (
+	OutcomeCompleted    = "completed"
+	OutcomePartial      = "partial"
+	OutcomeNotCompleted = "not_completed"
+	OutcomeDeclined     = "declined"
+)
+
+// submission is the input of the submit_result tool.
+type submission struct {
+	Outcome string            `json:"outcome"`
+	Summary string            `json:"summary"`
+	Figures []submittedFigure `json:"figures"`
+	Tables  []submittedTable  `json:"tables"`
+}
+
+type submittedFigure struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Query    string `json:"query"`
+	Row      int    `json:"row"`
+	Column   string `json:"column"`
+	Decimals *int   `json:"decimals"`
+}
+
+type submittedTable struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Query   string   `json:"query"`
+	Columns []string `json:"columns"`
+}
+
+// ranQuery is a query this run made, kept so a result can cite its cells.
+type ranQuery struct {
+	handle    string
+	id        string
+	source    string
+	statement string
+	columns   []string
+	rows      [][]any
+}
+
+var (
+	idPattern          = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+	placeholderPattern = regexp.MustCompile(`\{\{\s*(table:)?\s*([A-Za-z0-9_]+)\s*\}\}`)
+	anyBracePattern    = regexp.MustCompile(`\{\{[^}]*\}\}`)
+)
+
+// rejection is a result the harness refuses, with the reasons phrased for
+// the model so it can correct the submission.
+type rejection struct {
+	problems []string
+}
+
+func (r *rejection) add(format string, args ...any) {
+	if len(r.problems) < 12 {
+		r.problems = append(r.problems, fmt.Sprintf(format, args...))
+	}
+}
+
+func (r *rejection) Error() string {
+	return "result refused: " + strings.Join(r.problems, "; ")
+}
+
+// buildResult checks a submission against the queries the run made and
+// renders it. allowed holds text whose numbers the model may repeat: the
+// task itself, the date, and the statements it ran (for identifiers).
+// definedIDs says which figure or table ids a submission did define, for a
+// refusal that names one it did not.
+func definedIDs[T any](what string, defined map[string]*T) string {
+	if len(defined) == 0 {
+		return "you defined no " + what
+	}
+	ids := make([]string, 0, len(defined))
+	for id := range defined {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return "your " + what + " are: " + strings.Join(ids, ", ")
+}
+
+// unescapeBreaks turns the two characters `\n`, which some models write in
+// place of a line break, into the break. Only a summary with no real break
+// is changed, so a literal backslash-n in laid-out text stays as written.
+func unescapeBreaks(s string) string {
+	if strings.Contains(s, "\n") {
+		return s
+	}
+	return strings.ReplaceAll(s, `\n`, "\n")
+}
+
+// inputProblem says what is wrong with a submission in the terms of the
+// tool's own fields, not the decoder's: "figures.column must be text, not a
+// number" rather than a Go struct path the model never saw.
+func inputProblem(err error) string {
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) && typeErr.Field != "" {
+		field := fieldIndex.ReplaceAllString(typeErr.Field, "[$1]")
+		hint := ""
+		switch fieldIndex.ReplaceAllString(typeErr.Field, "") {
+		case "figures.column":
+			hint = ` Use the column's name from the query result, such as "total_sold".`
+		case "figures.row":
+			hint = " Use the row's number, counting from 1."
+		}
+		return fmt.Sprintf("%s must be %s, not %s.%s", field, kindOf(typeErr.Type.Kind()), typeErr.Value, hint)
+	}
+	return fmt.Sprintf("the input is not valid JSON for submit_result: %v", err)
+}
+
+// fieldIndex is a list index in a decoder's field path, as in figures.0.column.
+var fieldIndex = regexp.MustCompile(`\.(\d+)`)
+
+func kindOf(k reflect.Kind) string {
+	switch k {
+	case reflect.String:
+		return "text"
+	case reflect.Int, reflect.Int64, reflect.Int32, reflect.Float64:
+		return "a number"
+	case reflect.Slice:
+		return "a list"
+	case reflect.Struct, reflect.Map:
+		return "an object"
+	}
+	return k.String()
+}
+
+func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *allowedNumbers) (*Result, *rejection) {
+	rej := &rejection{}
+	var sub submission
+	if err := json.Unmarshal(raw, &sub); err != nil {
+		rej.add("%s", inputProblem(err))
+		return nil, rej
+	}
+	sub.Summary = unescapeBreaks(strings.TrimSpace(sub.Summary))
+	if sub.Summary == "" {
+		rej.add("summary is empty")
+		return nil, rej
+	}
+	if utf8.RuneCountInString(sub.Summary) > maxSummaryRunes {
+		rej.add("summary is longer than %d characters", maxSummaryRunes)
+	} else if n := len(strings.Fields(sub.Summary)); n > maxSummaryWords {
+		rej.add("summary is %d words, more than %d: keep what the reader needs to act on, under 80 words", n, maxSummaryWords)
+	}
+	if len(sub.Figures) > maxFigures {
+		rej.add("more than %d figures: show rows with a table instead", maxFigures)
+		return nil, rej
+	}
+	if len(sub.Tables) > maxTables {
+		rej.add("more than %d tables", maxTables)
+		return nil, rej
+	}
+
+	switch sub.Outcome {
+	case OutcomeCompleted, OutcomePartial, OutcomeNotCompleted, OutcomeDeclined:
+	default:
+		rej.add("outcome must be completed, partial, not_completed or declined")
+	}
+
+	res := &Result{Outcome: sub.Outcome, Figures: []Figure{}, Tables: []Table{}, Queries: []QuerySource{}}
+	figures := make(map[string]*Figure, len(sub.Figures))
+	tables := make(map[string]*Table, len(sub.Tables))
+	cited := map[string]bool{}
+	// Ids of figures refused for a problem of their own: a placeholder naming one is already explained, so it is not reported again as undefined
+	refused := map[string]bool{}
+
+	for _, f := range sub.Figures {
+		fig, ok := resolveFigure(f, queries, rej)
+		if !ok {
+			refused[strings.TrimSpace(f.ID)] = true
+			continue
+		}
+		if figures[fig.ID] != nil || tables[fig.ID] != nil {
+			rej.add("id %q is used twice", fig.ID)
+			continue
+		}
+		res.Figures = append(res.Figures, *fig)
+		figures[fig.ID] = fig
+		cited[fig.Query] = true
+		checkNumbers(rej, allowed, "the label of figure "+fig.ID, fig.Label)
+	}
+	for _, t := range sub.Tables {
+		tab, ok := resolveTable(t, queries, rej)
+		if !ok {
+			continue
+		}
+		if figures[tab.ID] != nil || tables[tab.ID] != nil {
+			rej.add("id %q is used twice", tab.ID)
+			continue
+		}
+		res.Tables = append(res.Tables, *tab)
+		tables[tab.ID] = tab
+		cited[tab.Query] = true
+		checkNumbers(rej, allowed, "the title of table "+tab.ID, tab.Title)
+	}
+
+	// Markup and links go first, so the checks below see the text as it
+	// will be delivered: removing a tag cannot join two halves of a number
+	// or of a placeholder afterwards.
+	template := sanitizeText(sub.Summary)
+
+	// Every placeholder must name something defined; whatever is left once
+	// placeholders are taken out is the model's own text. A refusal names
+	// the ids that do exist, so a near miss can be fixed in one more try.
+	for _, m := range placeholderPattern.FindAllStringSubmatch(template, -1) {
+		isTable, id := m[1] != "", m[2]
+		switch {
+		case isTable && tables[id] == nil:
+			rej.add("summary uses {{table:%s}} but no table has that id; %s", id, definedIDs("tables", tables))
+		case !isTable && figures[id] == nil && !refused[id]:
+			rej.add("summary uses {{%s}} but no figure has that id; %s", id, definedIDs("figures", figures))
+		}
+	}
+	own := placeholderPattern.ReplaceAllString(template, " ")
+	if anyBracePattern.MatchString(own) {
+		rej.add("summary has a malformed placeholder: write a figure as {{its_id}} and a table as {{table:its_id}}")
+	}
+	checkNumbers(rej, allowed, "summary", own)
+
+	if len(rej.problems) > 0 {
+		return nil, rej
+	}
+
+	res.Template = template
+	res.Summary = fillTemplate(res,
+		func(f *Figure) string { return escapeValue(f.Display) },
+		func(t *Table) string { return "\n\n" + renderTable(t) + "\n\n" },
+	)
+
+	for _, q := range sortedQueries(queries) {
+		if cited[q.handle] {
+			res.Queries = append(res.Queries, QuerySource{Query: q.handle, QueryID: q.id, Source: q.source, Statement: q.statement})
+		}
+	}
+	return res, nil
+}
+
+func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejection) (*Figure, bool) {
+	if !idPattern.MatchString(f.ID) {
+		rej.add("figure id %q is not valid: use lower case letters, digits and underscores, starting with a letter", f.ID)
+		return nil, false
+	}
+	label := strings.TrimSpace(f.Label)
+	if label == "" || utf8.RuneCountInString(label) > maxLabelRunes {
+		rej.add("figure %s needs a label of at most %d characters", f.ID, maxLabelRunes)
+		return nil, false
+	}
+	q := queries[strings.TrimSpace(f.Query)]
+	if q == nil {
+		rej.add("figure %s cites query %q, which this run did not make", f.ID, f.Query)
+		return nil, false
+	}
+	if f.Row < 1 || f.Row > len(q.rows) {
+		rej.add("figure %s cites row %d of %s, which returned %d rows (rows count from 1)", f.ID, f.Row, q.handle, len(q.rows))
+		return nil, false
+	}
+	col := columnIndex(q.columns, f.Column)
+	if col < 0 {
+		rej.add("figure %s cites column %q, which %s does not have (columns: %s)", f.ID, f.Column, q.handle, strings.Join(q.columns, ", "))
+		return nil, false
+	}
+	if f.Decimals != nil && (*f.Decimals < 0 || *f.Decimals > 6) {
+		rej.add("figure %s: decimals must be between 0 and 6", f.ID)
+		return nil, false
+	}
+	value := q.rows[f.Row-1][col]
+	return &Figure{
+		ID:      f.ID,
+		Label:   sanitizeText(label),
+		Value:   value,
+		Display: displayValue(value, f.Decimals),
+		QueryID: q.id,
+		Query:   q.handle,
+		Row:     f.Row,
+		Column:  q.columns[col],
+	}, true
+}
+
+func resolveTable(t submittedTable, queries map[string]*ranQuery, rej *rejection) (*Table, bool) {
+	if !idPattern.MatchString(t.ID) {
+		rej.add("table id %q is not valid: use lower case letters, digits and underscores, starting with a letter", t.ID)
+		return nil, false
+	}
+	title := strings.TrimSpace(t.Title)
+	if utf8.RuneCountInString(title) > maxLabelRunes {
+		rej.add("table %s: the title is longer than %d characters", t.ID, maxLabelRunes)
+		return nil, false
+	}
+	q := queries[strings.TrimSpace(t.Query)]
+	if q == nil {
+		rej.add("table %s cites query %q, which this run did not make", t.ID, t.Query)
+		return nil, false
+	}
+	indexes := make([]int, 0, len(q.columns))
+	if len(t.Columns) == 0 {
+		for i := range q.columns {
+			indexes = append(indexes, i)
+		}
+	}
+	for _, name := range t.Columns {
+		i := columnIndex(q.columns, name)
+		if i < 0 {
+			rej.add("table %s names column %q, which %s does not have (columns: %s)", t.ID, name, q.handle, strings.Join(q.columns, ", "))
+			return nil, false
+		}
+		indexes = append(indexes, i)
+	}
+	if len(indexes) > maxTableColumns {
+		rej.add("table %s has more than %d columns: name the ones to show in columns", t.ID, maxTableColumns)
+		return nil, false
+	}
+	tab := &Table{ID: t.ID, Title: sanitizeText(title), QueryID: q.id, Query: q.handle, Rows: [][]any{}}
+	for _, i := range indexes {
+		tab.Columns = append(tab.Columns, q.columns[i])
+	}
+	for n, row := range q.rows {
+		if n == maxTableRows {
+			tab.Truncated = true
+			break
+		}
+		out := make([]any, 0, len(indexes))
+		for _, i := range indexes {
+			out = append(out, row[i])
+		}
+		tab.Rows = append(tab.Rows, out)
+	}
+	return tab, true
+}
+
+// columnIndex finds a column by exact name, then by a case-insensitive
+// match when exactly one column matches that way.
+func columnIndex(columns []string, name string) int {
+	name = strings.TrimSpace(name)
+	found := -1
+	for i, c := range columns {
+		if c == name {
+			return i
+		}
+		if strings.EqualFold(c, name) {
+			if found >= 0 {
+				return -1
+			}
+			found = i
+		}
+	}
+	return found
+}
+
+func sortedQueries(queries map[string]*ranQuery) []*ranQuery {
+	out := make([]*ranQuery, 0, len(queries))
+	for i := 1; i <= len(queries); i++ {
+		if q := queries["q"+strconv.Itoa(i)]; q != nil {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// displayValue formats a cell for the result text. decimals, when set,
+// rounds a numeric value; nothing else about a value is ever changed.
+func displayValue(v any, decimals *int) string {
+	var s string
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		s = x
+	case []byte:
+		s = string(x)
+	case bool:
+		return strconv.FormatBool(x)
+	case float64:
+		return formatFloat(x, decimals)
+	case float32:
+		return formatFloat(float64(x), decimals)
+	case json.Number:
+		s = x.String()
+	case time.Time:
+		return x.UTC().Format(time.RFC3339)
+	case fmt.Stringer:
+		s = x.String()
+	default:
+		s = fmt.Sprint(x)
+	}
+	if decimals != nil {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil {
+			return formatFloat(f, decimals)
+		}
+	}
+	return truncateRunes(s, maxValueRunes)
+}
+
+func formatFloat(f float64, decimals *int) string {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return strconv.FormatFloat(f, 'g', -1, 64)
+	}
+	if decimals != nil {
+		return strconv.FormatFloat(f, 'f', *decimals, 64)
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+func truncateRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n]) + "..."
+}
+
+// renderTable writes a table as GitHub-flavoured markdown.
+func renderTable(t *Table) string {
+	var b strings.Builder
+	if t.Title != "" {
+		b.WriteString("**" + escapeValue(t.Title) + "**\n\n")
+	}
+	b.WriteString("|")
+	for _, c := range t.Columns {
+		b.WriteString(" " + escapeValue(c) + " |")
+	}
+	b.WriteString("\n|")
+	for range t.Columns {
+		b.WriteString(" --- |")
+	}
+	for _, row := range t.Rows {
+		b.WriteString("\n|")
+		for _, cell := range row {
+			b.WriteString(" " + escapeValue(displayValue(cell, nil)) + " |")
+		}
+	}
+	if t.Truncated {
+		fmt.Fprintf(&b, "\n\nFirst %d rows shown.", len(t.Rows))
+	}
+	return b.String()
+}
+
+// allowedNumbers is the set of numbers and identifiers the model may write
+// itself, because they were given to it by the task's author or the
+// harness and not read from data.
+type allowedNumbers struct {
+	numbers map[string]bool
+	words   map[string]bool
+}
+
+// newAllowedNumbers collects the numeric tokens and the digit-bearing
+// words of the given trusted texts.
+func newAllowedNumbers(trusted ...string) *allowedNumbers {
+	a := &allowedNumbers{numbers: map[string]bool{}, words: map[string]bool{}}
+	for _, text := range trusted {
+		a.addIdentifiers(text)
+		for _, tok := range numericTokens(text) {
+			a.numbers[tok.digits] = true
+		}
+	}
+	return a
+}
+
+// addTrusted allows every number and identifier in text, which the run read from a source the answer cites, such as a knowledge entry.
+func (a *allowedNumbers) addTrusted(text string) {
+	a.addIdentifiers(text)
+	for _, tok := range numericTokens(text) {
+		a.numbers[tok.digits] = true
+	}
+}
+
+// addIdentifiers allows the digit-bearing words of text (table names such
+// as orders_2024) without allowing its bare numbers.
+func (a *allowedNumbers) addIdentifiers(text string) {
+	for _, tok := range numericTokens(text) {
+		if tok.word != "" {
+			a.words[strings.ToLower(tok.word)] = true
+		}
+	}
+}
+
+// numericToken is a run of digits found in text. word is the identifier
+// it is part of when it is glued to letters on its left (q1, orders_2024).
+type numericToken struct {
+	text   string
+	digits string
+	word   string
+}
+
+// numericTokens finds every run of digits in text, with the separators
+// inside it. List markers at the start of a line are skipped.
+func numericTokens(text string) []numericToken {
+	var out []numericToken
+	r := []rune(text)
+	for i := 0; i < len(r); i++ {
+		if !unicode.IsDigit(r[i]) {
+			continue
+		}
+		start := i
+		for i < len(r) && (unicode.IsDigit(r[i]) || (isNumberSeparator(r[i]) && i+1 < len(r) && unicode.IsDigit(r[i+1]))) {
+			i++
+		}
+		tok := numericToken{text: string(r[start:i])}
+		tok.digits = strings.Map(func(c rune) rune {
+			if unicode.IsDigit(c) {
+				return c
+			}
+			return -1
+		}, tok.text)
+
+		// A word reaches left over letters, digits and underscores.
+		ws := start
+		for ws > 0 && isWordRune(r[ws-1]) {
+			ws--
+		}
+		if ws < start && hasLetter(r[ws:start]) {
+			we := i
+			for we < len(r) && isWordRune(r[we]) {
+				we++
+			}
+			tok.word = string(r[ws:we])
+		}
+		if tok.word == "" && isListMarker(r, start, i) {
+			i--
+			continue
+		}
+		out = append(out, tok)
+		i--
+	}
+	return out
+}
+
+func isNumberSeparator(c rune) bool { return c == '.' || c == ',' }
+
+func isWordRune(c rune) bool { return c == '_' || unicode.IsLetter(c) || unicode.IsDigit(c) }
+
+func hasLetter(r []rune) bool {
+	for _, c := range r {
+		if unicode.IsLetter(c) || c == '_' {
+			return true
+		}
+	}
+	return false
+}
+
+// isListMarker reports whether the digits at r[start:end] are a list
+// number: first thing on the line, at most three digits, then '.' or ')'
+// and a space.
+func isListMarker(r []rune, start, end int) bool {
+	if end-start > 3 || end+1 >= len(r) {
+		return false
+	}
+	if (r[end] != '.' && r[end] != ')') || r[end+1] != ' ' {
+		return false
+	}
+	for j := start - 1; j >= 0 && r[j] != '\n'; j-- {
+		if r[j] != ' ' && r[j] != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+// checkNumbers refuses every number in text that the model wrote itself.
+//
+// A number passes when the task's author wrote the same number, or when
+// it is part of an identifier: glued to letters and at most three digits
+// long (q1, Q3, sha256, p99), or a word the task or one of the run's
+// statements contains (orders_2024). Everything else has to be a figure.
+func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
+	var bad []string
+	seen := map[string]bool{}
+	for _, tok := range numericTokens(text) {
+		if allowed.numbers[tok.digits] {
+			continue
+		}
+		show := tok.text
+		if tok.word != "" {
+			if utf8.RuneCountInString(tok.digits) <= 3 && tok.digits == tok.text {
+				continue
+			}
+			if allowed.words[strings.ToLower(tok.word)] {
+				continue
+			}
+			show = tok.word
+		}
+		if !seen[show] {
+			seen[show] = true
+			bad = append(bad, show)
+		}
+	}
+	if len(bad) == 0 {
+		return
+	}
+	if len(bad) > 8 {
+		bad = append(bad[:8], "...")
+	}
+	rej.add("%s contains numbers that are not figures (%s): cite each as a figure from a query cell, use the number exactly as a knowledge entry you read with read_knowledge gives it, or leave it out", where, strings.Join(bad, ", "))
+}
+
+var (
+	imagePattern = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
+	linkPattern  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	refPattern   = regexp.MustCompile(`(?m)^\s*\[[^\]]+\]:\s*\S+.*$`)
+	urlPattern   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s<>)\]]*`)
+	wwwPattern   = regexp.MustCompile(`(?i)\bwww\.[^\s<>)\]]+`)
+	autoPattern  = regexp.MustCompile(`<[^<>\s]*[:@][^<>\s]*>`)
+	tagPattern   = regexp.MustCompile(`<[^<>]*>`)
+	blankPattern = regexp.MustCompile(`\n{3,}`)
+)
+
+// sanitizeText takes links, images and markup out of text the model
+// wrote. The agent has no reason to produce a link, and a link is the one
+// thing in a delivered result that could carry data somewhere else when a
+// reader follows it.
+func sanitizeText(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if c == '\n' || c == '\t' {
+			return c
+		}
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
+			return -1
+		}
+		return c
+	}, s)
+	s = imagePattern.ReplaceAllString(s, "$1")
+	s = linkPattern.ReplaceAllString(s, "$1")
+	s = refPattern.ReplaceAllString(s, "")
+	s = autoPattern.ReplaceAllString(s, "[link removed]")
+	s = urlPattern.ReplaceAllString(s, "[link removed]")
+	s = wwwPattern.ReplaceAllString(s, "[link removed]")
+	// Whatever still sits between angle brackets is markup. Removing a tag
+	// can join the halves of another, so repeat until nothing is left.
+	for {
+		stripped := tagPattern.ReplaceAllString(s, "")
+		if stripped == s {
+			return s
+		}
+		s = stripped
+	}
+}
+
+var valueEscaper = strings.NewReplacer(
+	"\\", "\\\\", "`", "\\`", "*", "\\*", "_", "\\_", "[", "\\[", "]", "\\]",
+	"<", "\\<", ">", "\\>", "|", "\\|", "!", "\\!", "#", "\\#",
+	"\r", " ", "\n", " ", "\t", " ", "://", ":\\//",
+)
+
+// escapeValue makes a value read from data inert in markdown: it cannot
+// open a link, an image, markup or a table cell, and a URL in it is not
+// one a chat client will turn into a link.
+func escapeValue(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if c == '\n' || c == '\r' || c == '\t' {
+			return c
+		}
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
+			return -1
+		}
+		return c
+	}, s)
+	return valueEscaper.Replace(truncateRunes(s, maxValueRunes))
+}
+
+func collapseBlankLines(s string) string {
+	return blankPattern.ReplaceAllString(s, "\n\n")
+}
