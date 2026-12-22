@@ -4,33 +4,23 @@
 	import type { Blueprint } from '#lib/agents/blueprints.ts';
 	import AgentLogos from './AgentLogos.svelte';
 
-	// Ready-made agents as rows: the plugins each uses as small overlapping logos, the agent in one line, and a chevron that says "Review" on hover or focus. A row is one link or one button, so the whole row is the target. The page reads the whole sentence; the list reads the action alone.
+	// Ready-made agents as rows: the plugins each uses as small overlapping logos, the agent in one line, and a chevron that says "Review" on hover or focus. A row is one button, so the whole row is the target.
 	let {
 		items,
-		line,
 		label,
-		href,
 		onpick
 	}: {
 		items: Blueprint[];
-		line: 'sentence' | 'short';
 		label: string;
-		/** Where a row goes, on a page that links to New agent. */
-		href?: (blueprint: Blueprint) => string;
-		/** What a row does, where New agent is already open. */
 		onpick?: (blueprint: Blueprint) => void;
 	} = $props();
 </script>
 
 <mm-list aria-label={label}>
 	{#each items as blueprint (blueprint.id)}
-		<mm-list-item
-			href={href?.(blueprint)}
-			interactive={!href}
-			onmm-activate={() => onpick?.(blueprint)}
-		>
+		<mm-list-item interactive onmm-activate={() => onpick?.(blueprint)}>
 			<span slot="start"><AgentLogos providers={blueprint.uses} /></span>
-			{blueprint[line]}
+			{blueprint.sentence}
 			<span slot="end" class="go" aria-hidden="true" use:opensRow>
 				<span class="review">{m.agents_ready_made_review()}</span>
 				<mm-icon name="chevron-right"></mm-icon>

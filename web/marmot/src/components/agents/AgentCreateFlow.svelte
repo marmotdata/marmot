@@ -50,6 +50,7 @@
 	import ConnectSourceNote from './ConnectSourceNote.svelte';
 	import DraftComposer from './DraftComposer.svelte';
 	import DraftNotes from './DraftNotes.svelte';
+	import DraftQuestions from './DraftQuestions.svelte';
 	import SaveProblem from './SaveProblem.svelte';
 	import SwitchOnNote from './SwitchOnNote.svelte';
 	import JobFields from './JobFields.svelte';
@@ -372,6 +373,7 @@
 			onupdate={canDraft ? update : undefined}
 			onedit={edited}
 		/>
+		<DraftQuestions {questions} {drafting} onanswer={answer} />
 
 		<AgentPlan
 			bind:draft
@@ -393,18 +395,15 @@
 			<ConnectSourceNote />
 		{/if}
 
-		<SwitchOnNote {needs} />
-
 		<DraftNotes
-			{questions}
 			{assumptions}
 			dropped={[...dropped, ...(proposed?.model_warning ? [proposed.model_warning] : [])]}
-			{drafting}
-			onanswer={answer}
 		/>
 		<div class="mm-visually-hidden" role="status">
 			{drafting ? m.agents_redrafting() : ''}
 		</div>
+
+		<SwitchOnNote {needs} />
 
 		<SaveProblem heading={m.agents_error_create()} {error} {refused} {errors} />
 

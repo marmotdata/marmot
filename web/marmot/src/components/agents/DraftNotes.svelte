@@ -1,30 +1,9 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import type { AgentDraftQuestion } from '#lib/agents/api.ts';
-	import DraftQuestions from './DraftQuestions.svelte';
 
-	// What a draft left for the person under its steps: the questions that block it, the defaults it chose and what is worth checking before saving. New agent and Edit agent both show them after a draft.
-	let {
-		questions,
-		assumptions,
-		dropped,
-		drafting,
-		onanswer
-	}: {
-		questions: AgentDraftQuestion[];
-		assumptions: string[];
-		dropped: string[];
-		drafting: boolean;
-		onanswer: (question: string, answer: string) => void;
-	} = $props();
+	// What a draft leaves to read before saving: the defaults it chose and what is worth checking. New agent and Edit agent both show it by their Save button.
+	let { assumptions, dropped }: { assumptions: string[]; dropped: string[] } = $props();
 </script>
-
-{#if questions.length}
-	<section class="part" aria-labelledby="part-questions" aria-busy={drafting}>
-		<h3 id="part-questions" class="part-heading">{m.agents_part_questions()}</h3>
-		<DraftQuestions {questions} {drafting} {onanswer} />
-	</section>
-{/if}
 
 {#if assumptions.length}
 	<div class="assumed">
@@ -48,17 +27,6 @@
 {/if}
 
 <style>
-	.part {
-		display: grid;
-		gap: var(--space-3);
-		padding-block-start: var(--space-5);
-		border-block-start: 1px solid var(--mm-rule);
-	}
-	.part-heading {
-		margin: 0;
-		color: var(--mm-text);
-		font: var(--text-heading-sm);
-	}
 	/* Defaults the draft chose, quiet and on one line where they fit */
 	.assumed {
 		display: flex;

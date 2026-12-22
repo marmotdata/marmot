@@ -231,8 +231,6 @@ function clusterBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'crash_loop_pull_request',
 			title: m.agents_blueprint_crash_pr_title(),
 			sentence: m.agents_blueprint_crash_pr_sentence(),
-			short: m.agents_blueprint_crash_pr_short(),
-			group: 'pods_and_releases',
 			uses: ['kubernetes', 'github'],
 			changes: true,
 			draft: clusterDraft(
@@ -257,8 +255,6 @@ function clusterBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'flux_fix_pull_request',
 			title: m.agents_blueprint_flux_title(),
 			sentence: m.agents_blueprint_flux_sentence(),
-			short: m.agents_blueprint_flux_short(),
-			group: 'pods_and_releases',
 			uses: ['kubernetes', 'github'],
 			changes: true,
 			draft: clusterDraft(
@@ -280,8 +276,6 @@ function clusterBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'rollout_stalled',
 			title: m.agents_blueprint_rollout_title(),
 			sentence: m.agents_blueprint_rollout_sentence(),
-			short: m.agents_blueprint_rollout_short(),
-			group: 'pods_and_releases',
 			uses: ['kubernetes'],
 			changes: true,
 			draft: clusterDraft(
@@ -297,8 +291,6 @@ function clusterBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'cronjob_failing',
 			title: m.agents_blueprint_cronjob_title(),
 			sentence: m.agents_blueprint_cronjob_sentence(),
-			short: m.agents_blueprint_cronjob_short(),
-			group: 'pods_and_releases',
 			uses: uniq(['kubernetes', chat.plugin]),
 			changes: true,
 			needsWhat: true,
@@ -321,8 +313,6 @@ function clusterBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'restart_crash_looping',
 			title: m.agents_blueprint_restart_title(),
 			sentence: m.agents_blueprint_restart_sentence(),
-			short: m.agents_blueprint_restart_short(),
-			group: 'pods_and_releases',
 			uses: ['kubernetes'],
 			changes: actions.some((a) => a.risk > 0),
 			draft: clusterDraft(m.agents_blueprint_restart_prompt(), [CLUSTER_EVENT], actions)
@@ -354,8 +344,6 @@ function alertBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'alert_cause_rollback',
 			title: m.agents_blueprint_alert_rollback_title(),
 			sentence: m.agents_blueprint_alert_rollback_sentence(),
-			short: m.agents_blueprint_alert_rollback_short(),
-			group: 'alerts',
 			uses: uniq([provider, 'grafana', 'kubernetes', chat.plugin]),
 			changes: true,
 			needsWhen: !ready,
@@ -373,8 +361,6 @@ function alertBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'alert_pull_request',
 			title: m.agents_blueprint_alert_pr_title(),
 			sentence: m.agents_blueprint_alert_pr_sentence(),
-			short: m.agents_blueprint_alert_pr_short(),
-			group: 'alerts',
 			uses: uniq([provider, 'grafana', 'github']),
 			changes: true,
 			needsWhen: !ready,
@@ -389,8 +375,6 @@ function alertBlueprints(ctx: BlueprintContext): Blueprint[] {
 		id: 'alert_explain',
 		title: m.agents_blueprint_alert_title(),
 		sentence: m.agents_blueprint_alert_sentence(),
-		short: m.agents_blueprint_alert_short(),
-		group: 'alerts',
 		uses: uniq([provider, 'grafana']),
 		changes: false,
 		needsWhen: !ready,
@@ -413,8 +397,6 @@ function codeBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'pr_tables',
 			title: m.agents_blueprint_pr_tables_title(),
 			sentence: m.agents_blueprint_pr_tables_sentence(),
-			short: m.agents_blueprint_pr_tables_short(),
-			group: 'pull_requests',
 			uses: ['github', CATALOGUE],
 			changes: false,
 			draft: scheduleDraft(
@@ -428,8 +410,6 @@ function codeBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'pull_requests_weekly',
 			title: m.agents_blueprint_pulls_title(),
 			sentence: m.agents_blueprint_pulls_sentence(),
-			short: m.agents_blueprint_pulls_short(),
-			group: 'pull_requests',
 			uses: ['github'],
 			changes: false,
 			draft: scheduleDraft(
@@ -443,8 +423,6 @@ function codeBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'shipped_friday',
 			title: m.agents_blueprint_shipped_title(),
 			sentence: m.agents_blueprint_shipped_sentence(),
-			short: m.agents_blueprint_shipped_short(),
-			group: 'schedules',
 			uses: ['github'],
 			changes: false,
 			draft: scheduleDraft(
@@ -462,8 +440,6 @@ function codeBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'stale_pull_requests',
 			title: m.agents_blueprint_stale_title(),
 			sentence: m.agents_blueprint_stale_sentence(),
-			short: m.agents_blueprint_stale_short(),
-			group: 'schedules',
 			uses: ['github'],
 			changes: true,
 			draft: scheduleDraft(m.agents_blueprint_stale_prompt(), 'week', '09:00', [
@@ -486,8 +462,6 @@ function reportBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'cluster_morning',
 			title: m.agents_blueprint_cluster_title(),
 			sentence: m.agents_blueprint_cluster_sentence(),
-			short: m.agents_blueprint_cluster_short(),
-			group: 'schedules',
 			uses: uniq(['kubernetes', chat.plugin]),
 			changes: true,
 			needsWhat: true,
@@ -502,8 +476,6 @@ function reportBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'errors_morning',
 			title: m.agents_blueprint_errors_title(),
 			sentence: m.agents_blueprint_errors_sentence(),
-			short: m.agents_blueprint_errors_short(),
-			group: 'schedules',
 			uses: uniq(['grafana', chat.plugin]),
 			changes: true,
 			needsWhat: true,
@@ -527,10 +499,6 @@ function tableBlueprint(job: TableJob, chosen: AgentTable[]): Blueprint {
 		sentence: fresh
 			? m.agents_blueprint_freshness_sentence({ tables: names })
 			: m.agents_blueprint_stopped_sentence({ tables: names }),
-		short: fresh
-			? m.agents_blueprint_freshness_short({ tables: names })
-			: m.agents_blueprint_stopped_short({ tables: names }),
-		group: 'schedules',
 		uses: uniq(tables.map((t) => t.provider)).length
 			? uniq(tables.map((t) => t.provider))
 			: [CATALOGUE],
@@ -555,8 +523,6 @@ function reportBlueprint(tables: AgentTable[], ctx: BlueprintContext): Blueprint
 			id: 'channel_report',
 			title: m.agents_blueprint_report_title(),
 			sentence: m.agents_blueprint_report_sentence(),
-			short: m.agents_blueprint_report_short(),
-			group: 'schedules',
 			uses: uniq([chat.plugin, ...chosen.map((t) => t.provider)]),
 			changes: true,
 			needsWhat: true,
@@ -596,8 +562,6 @@ function catalogueBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'schema_changes',
 			title: m.agents_blueprint_schema_title(),
 			sentence: m.agents_blueprint_schema_sentence(),
-			short: m.agents_blueprint_schema_short(),
-			group: 'runs_and_tables',
 			uses: [CATALOGUE],
 			changes: false,
 			draft: {
@@ -622,8 +586,6 @@ function catalogueBlueprints(ctx: BlueprintContext): Blueprint[] {
 				id: 'run_fails_chat',
 				title: m.agents_blueprint_run_chat_title(),
 				sentence: m.agents_blueprint_run_chat_sentence(),
-				short: m.agents_blueprint_run_chat_short(),
-				group: 'runs_and_tables',
 				uses: uniq([CATALOGUE, chat.plugin]),
 				changes: true,
 				needsWhat: true,
@@ -633,8 +595,6 @@ function catalogueBlueprints(ctx: BlueprintContext): Blueprint[] {
 			id: 'run_fails_explain',
 			title: m.agents_blueprint_run_title(),
 			sentence: m.agents_blueprint_run_sentence(),
-			short: m.agents_blueprint_run_short(),
-			group: 'runs_and_tables',
 			uses: [CATALOGUE],
 			changes: false,
 			draft: failed(m.agents_blueprint_run_prompt(), [])
@@ -644,8 +604,6 @@ function catalogueBlueprints(ctx: BlueprintContext): Blueprint[] {
 		id: 'undocumented_tables',
 		title: m.agents_blueprint_undocumented_title(),
 		sentence: m.agents_blueprint_undocumented_sentence(),
-		short: m.agents_blueprint_undocumented_short(),
-		group: 'schedules',
 		uses: [CATALOGUE],
 		changes: false,
 		draft: scheduleDraft(m.agents_blueprint_undocumented_prompt(), 'week', '09:00')

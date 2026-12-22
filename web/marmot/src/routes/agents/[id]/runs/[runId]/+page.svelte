@@ -207,7 +207,7 @@
 	<mm-skeleton loading count={6}></mm-skeleton>
 {:else}
 	<div class="run">
-		<mm-page-header heading={title} back-href={agentHref} back-label={agentName}>
+		<mm-page-header heading={title}>
 			<span slot="description" class="facts">
 				<OutcomeBadge pill={runPill(run)} />
 				<span>{facts}</span>

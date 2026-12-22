@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AgentDraftQuestion } from '#lib/agents/api.ts';
 
-	// What the draft could not decide without the person, each answered where it is asked: one of the model's answers, or a few words. An answer redrafts the agent straight away.
+	// What the draft could not decide without the person, asked straight under its instructions since an answer changes the rest: one of the model's answers, or a few words. An answer redrafts the agent straight away.
 	let {
 		questions,
 		drafting,
@@ -20,37 +20,51 @@
 	}
 </script>
 
-<ul class="questions" role="list">
-	{#each questions as q, i (q.question)}
-		<li class="question">
-			{#if q.options.length}
-				<span class="ask" id="draft-question-{i}">{q.question}</span>
-				<div class="options" role="group" aria-labelledby="draft-question-{i}">
-					{#each q.options as option (option)}
-						<mm-button
-							size="sm"
-							variant="secondary"
+{#if questions.length}
+	<section class="part" aria-labelledby="part-questions" aria-busy={drafting}>
+		<h3 id="part-questions" class="part-heading">{m.agents_part_questions()}</h3>
+		<ul class="questions" role="list">
+			{#each questions as q, i (q.question)}
+				<li class="question">
+					{#if q.options.length}
+						<span class="ask" id="draft-question-{i}">{q.question}</span>
+						<div class="options" role="group" aria-labelledby="draft-question-{i}">
+							{#each q.options as option (option)}
+								<mm-button
+									size="sm"
+									variant="secondary"
+									disabled={drafting}
+									onclick={() => onanswer(q.question, option)}
+								>
+									{option}
+								</mm-button>
+							{/each}
+						</div>
+					{:else}
+						<mm-text-field
+							label={q.question}
+							placeholder={m.agents_question_placeholder()}
 							disabled={drafting}
-							onclick={() => onanswer(q.question, option)}
-						>
-							{option}
-						</mm-button>
-					{/each}
-				</div>
-			{:else}
-				<mm-text-field
-					label={q.question}
-					placeholder={m.agents_question_placeholder()}
-					disabled={drafting}
-					style="inline-size: min(32rem, 100%)"
-					onmm-change={(e: CustomEvent<MmValueDetail>) => answerTyped(q.question, e)}
-				></mm-text-field>
-			{/if}
-		</li>
-	{/each}
-</ul>
+							style="inline-size: min(32rem, 100%)"
+							onmm-change={(e: CustomEvent<MmValueDetail>) => answerTyped(q.question, e)}
+						></mm-text-field>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <style>
+	.part {
+		display: grid;
+		gap: var(--space-3);
+	}
+	.part-heading {
+		margin: 0;
+		color: var(--mm-text);
+		font: var(--text-heading-sm);
+	}
 	.questions {
 		display: grid;
 		gap: var(--space-4);

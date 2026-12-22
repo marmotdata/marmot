@@ -44,11 +44,7 @@
 </svelte:head>
 
 <div class="mm-stack">
-	<mm-page-header
-		heading={m.agents_new_heading()}
-		back-href={resolve('/agents')}
-		back-label={m.agents_heading()}
-	></mm-page-header>
+	<mm-page-header heading={m.agents_new_heading()}></mm-page-header>
 	{#if $myAccess.checked && !canView}
 		<AgentsUnavailable reason="no-access" />
 	{:else if loadError}

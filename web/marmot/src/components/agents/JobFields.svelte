@@ -1,16 +1,16 @@
 <script lang="ts">
 	import '@marmotdata/elements/composer.js';
-	import '@marmotdata/elements/filter-pill.js';
 	import '@marmotdata/elements/multiselect.js';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { listEntries, type KnowledgeSummary } from '#lib/knowledge/api.ts';
+	import { listEntries } from '#lib/knowledge/api.ts';
+	import type { KnowledgeUsed } from '#lib/agents/api.ts';
+	import KnowledgeUsedLine from './KnowledgeUsed.svelte';
 	import type { DraftErrors, AgentDraft } from '#lib/agents/draft.ts';
 	import { tableJobPrompt } from '#lib/agents/blueprints.ts';
 	import { tableKey, type AgentTable } from '#lib/agents/tables.ts';
 
-	// What the agent does, in the same box as New agent's first screen. Its steps are built from the words in it: Update drafts the agent again from changed words, and a page never saves words its steps do not show. Timing belongs to When, which the person or the draft sets, never guessed from the words here. Runbooks from knowledge that match what starts the agent are offered as chips; adding one writes a reference to it into the job, where the person can see and change it.
-	const RUNBOOK_LIMIT = 5;
+	// What the agent does, in the same box as New agent's first screen. Its steps are built from the words in it: Update drafts the agent again from changed words, and a page never saves words its steps do not show. Timing belongs to When, which the person or the draft sets, never guessed from the words here. A runbook is shown under the box only when the words name it.
 
 	let {
 		draft = $bindable(),
@@ -93,57 +93,38 @@
 		draft.tables = next;
 	}
 
-	let runbooks = $state<KnowledgeSummary[]>([]);
-
 	$effect(() => {
 		if (autofocus) composer?.focus();
 	});
 
-	// The words that say what starts the agent: the problems watched for, or the alert's labels
-	let words = $derived.by(() => {
-		if (draft.when !== 'event') return '';
-		if (draft.on.kind === 'plugin')
-			return draft.on.events
-				.map((e) => e.split('/').pop() ?? e)
-				.join(' ')
-				.replace(/_/g, ' ');
-		if (draft.on.kind === 'alert')
-			return draft.on.matchers
-				.map((mt) => mt.value)
-				.filter(Boolean)
-				.join(' ');
-		return '';
-	});
+	// A runbook the applied words name, which the agent then reads before it acts. The words are the only sign of one: what merely matches the trigger is not offered
+	const QUOTED = /[“"]([^“”"\n]{3,120})[”"]/g;
+	let quoted = $derived(
+		[...new Set([...applied.matchAll(QUOTED)].map((found) => found[1].trim()))]
+			.slice(0, 3)
+			.join('\n')
+	);
+	let named = $state<KnowledgeUsed[]>([]);
 
 	$effect(() => {
-		const q = words.trim();
-		runbooks = [];
-		if (!q) return;
+		const names = quoted.split('\n').filter(Boolean);
+		named = [];
+		if (!names.length) return;
 		const controller = new AbortController();
-		listEntries(
-			{ kinds: ['runbook'], q, sort: 'relevance', limit: RUNBOOK_LIMIT },
-			controller.signal
-		)
-			.then((page) => (runbooks = page.entries))
-			.catch(() => {});
+		Promise.all(
+			names.map((q) =>
+				listEntries({ kinds: ['runbook'], q, sort: 'relevance', limit: 5 }, controller.signal)
+					.then((page) => page.entries.find((e) => e.name.toLowerCase() === q.toLowerCase()))
+					.catch(() => undefined)
+			)
+		).then((found) => {
+			if (controller.signal.aborted) return;
+			named = found
+				.filter((e) => !!e)
+				.map((e) => ({ id: e.asset_id, mrn: e.mrn, title: e.name, kind: 'runbook' }));
+		});
 		return () => controller.abort();
 	});
-
-	function reference(entry: KnowledgeSummary): string {
-		return m.agents_runbook_reference({ name: entry.name });
-	}
-
-	function toggleRunbook(entry: KnowledgeSummary) {
-		const line = reference(entry);
-		rewrite(
-			draft.prompt.includes(line)
-				? draft.prompt
-						.replace(line, '')
-						.replace(/\n{3,}/g, '\n\n')
-						.trim()
-				: [draft.prompt.trim(), line].filter(Boolean).join('\n\n')
-		);
-	}
 
 	function update() {
 		if (changed && !updating) onupdate?.();
@@ -183,33 +164,12 @@
 			{/each}
 		</mm-multiselect>
 	{/if}
-	{#if runbooks.length}
-		<div class="mm-stack" style="--mm-gap: var(--space-2)">
-			<span class="mm-label" id="agent-runbooks-label">{m.agents_runbooks_label()}</span>
-			<div class="pills" role="group" aria-labelledby="agent-runbooks-label">
-				{#each runbooks as entry (entry.asset_id)}
-					<mm-filter-pill
-						pressed={draft.prompt.includes(reference(entry))}
-						onmm-change={() => toggleRunbook(entry)}
-					>
-						<mm-icon slot="start" name="menu-book" size={16} aria-hidden="true"
-						></mm-icon>{entry.name}
-					</mm-filter-pill>
-				{/each}
-			</div>
-			<mm-text variant="caption" tone="secondary">{m.agents_runbooks_help()}</mm-text>
-		</div>
-	{/if}
+	<KnowledgeUsedLine entries={named} />
 </div>
 
 <style>
 	/* Where nothing can draft, the words are saved as they are and the box has no action */
 	mm-composer.fixed::part(bar) {
 		display: none;
-	}
-	.pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
 	}
 </style>

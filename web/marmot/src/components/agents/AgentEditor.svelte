@@ -40,6 +40,7 @@
 		AgentDraftProposal
 	} from '#lib/agents/api.ts';
 	import DraftNotes from './DraftNotes.svelte';
+	import DraftQuestions from './DraftQuestions.svelte';
 	import JobFields from './JobFields.svelte';
 	import AgentHeadline from './AgentHeadline.svelte';
 	import AgentPlan from './AgentPlan.svelte';
@@ -215,6 +216,7 @@
 		onupdate={canDraft ? update : undefined}
 		onedit={edited}
 	/>
+	<DraftQuestions questions={proposed?.questions ?? []} {drafting} onanswer={answer} />
 
 	<AgentPlan
 		bind:draft
@@ -235,14 +237,11 @@
 	/>
 
 	<DraftNotes
-		questions={proposed?.questions ?? []}
 		assumptions={proposed?.assumptions ?? []}
 		dropped={[
 			...(proposed?.dropped ?? []),
 			...(proposed?.model_warning ? [proposed.model_warning] : [])
 		]}
-		{drafting}
-		onanswer={answer}
 	/>
 	<div class="mm-visually-hidden" role="status">
 		{drafting ? m.agents_redrafting() : ''}

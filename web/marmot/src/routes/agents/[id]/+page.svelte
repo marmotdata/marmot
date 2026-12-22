@@ -17,7 +17,6 @@
 		listAgentRuns,
 		pauseAgent,
 		pauseAgentActions,
-		renameAgent,
 		resumeAgent,
 		resumeAgentActions,
 		runHeldEvents,
@@ -60,11 +59,6 @@
 	let waiting = $state<AgentProposal[]>([]);
 
 	let busy = $state<'' | 'toggle' | 'actions' | 'run'>('');
-	// Renaming turns the heading into a field in place; the name is the only thing it changes
-	let renaming = $state(false);
-	let newName = $state('');
-	let renameError = $state('');
-	let renameSaving = $state(false);
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
 	let agentName = $derived(agent?.name ?? m.agents_fallback_name());
@@ -263,37 +257,6 @@
 		}
 	}
 
-	function startRename() {
-		if (!agent) return;
-		newName = agent.name;
-		renameError = '';
-		renaming = true;
-	}
-
-	function focusOnOpen(node: HTMLElement) {
-		void customElements.whenDefined(node.localName).then(() => node.focus());
-	}
-
-	async function saveRename(e: Event) {
-		e.preventDefault();
-		if (!agent) return;
-		const name = newName.trim();
-		if (!name || name === agent.name) {
-			renaming = false;
-			return;
-		}
-		renameSaving = true;
-		try {
-			agent = await renameAgent(agent.id, name);
-			renaming = false;
-			toasts.success(m.agents_renamed_toast({ name: agent.name }));
-		} catch (err) {
-			renameError = err instanceof Error ? err.message : m.agents_error_rename();
-		} finally {
-			renameSaving = false;
-		}
-	}
-
 	// Pause and resume only mean something for an agent that runs on its own; a paused agent can always be resumed
 	let runsOnItsOwn = $derived(
 		!!agent &&
@@ -328,7 +291,6 @@
 		const value = e.detail.value;
 		if (value === 'toggle') toggle();
 		if (value === 'actions') toggleActions();
-		if (value === 'rename') startRename();
 		if (value === 'delete') remove();
 	}
 </script>
@@ -353,34 +315,8 @@
 	<mm-skeleton loading count={6}></mm-skeleton>
 {:else}
 	<div class="mm-stack page" style="--mm-gap: var(--space-8)">
-		<mm-page-header
-			heading={agent.name}
-			back-href={resolve('/agents')}
-			back-label={m.agents_heading()}
-		>
+		<mm-page-header heading={agent.name}>
 			<span slot="leading"><AgentLogos providers={agentProviders(agent)} align={false} /></span>
-			{#if renaming}
-				<form slot="heading" class="rename" onsubmit={saveRename}>
-					<mm-text-field
-						label={m.common_name()}
-						hide-label
-						use:focusOnOpen
-						value={newName}
-						error={renameError}
-						style="inline-size: min(32rem, 100%)"
-						onmm-input={(e: CustomEvent<{ value: string }>) => (newName = e.detail.value)}
-						onkeydown={(e: KeyboardEvent) => {
-							if (e.key === 'Escape') renaming = false;
-						}}
-					></mm-text-field>
-					<mm-button type="submit" variant="primary" loading={renameSaving} disabled={renameSaving}>
-						{m.common_save()}
-					</mm-button>
-					<mm-button variant="ghost" onclick={() => (renaming = false)}>
-						{m.common_cancel()}
-					</mm-button>
-				</form>
-			{/if}
 			<span slot="description" class="facts">
 				{#if pill}
 					<OutcomeBadge {pill} />
@@ -413,9 +349,6 @@
 							{agent.actions_paused ? m.agents_resume_actions() : m.agents_pause_actions()}
 						</mm-menu-item>
 					{/if}
-					<mm-menu-item value="rename" icon="edit" disabled={!agent.can.change.allowed}>
-						{m.agents_rename_agent()}
-					</mm-menu-item>
 					<mm-menu-separator></mm-menu-separator>
 					<mm-menu-item value="delete" icon="delete" danger disabled={!agent.can.change.allowed}>
 						{m.agents_delete_button()}
@@ -558,12 +491,6 @@
 <style>
 	.page {
 		max-width: 64rem;
-	}
-	.rename {
-		display: flex;
-		align-items: flex-start;
-		flex-wrap: wrap;
-		gap: var(--space-2);
 	}
 	.facts {
 		display: inline-flex;

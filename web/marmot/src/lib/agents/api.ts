@@ -887,16 +887,6 @@ export async function listEventSources(): Promise<EventSource[]> {
 	return body.sources ?? [];
 }
 
-/** Changes only the name: the agent keeps running as it did, unlike a save. */
-export async function renameAgent(id: string, name: string): Promise<Agent> {
-	return ok(
-		await fetchApi(`/tasks/${encodeURIComponent(id)}/rename`, {
-			method: 'POST',
-			body: JSON.stringify({ name })
-		})
-	);
-}
-
 export async function getAgent(id: string): Promise<Agent> {
 	return ok(await fetchApi(`/tasks/${encodeURIComponent(id)}`));
 }
