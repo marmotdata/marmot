@@ -206,6 +206,58 @@ func TestTurningADraftedAgentDownLeavesNone(t *testing.T) {
 	r.ok(token, http.StatusOK, "GET", "/api/v1/task-drafts/"+cardOf(t, first).Draft.ID, nil, nil)
 }
 
+// The agent may have been saved from the page that edits the draft while its card was still open in chat.
+func TestLeavingADraftThatWasSavedOnItsPageSaysTheAgentIsThere(t *testing.T) {
+	for name, decline := range map[string]bool{"declined": true, "moved on": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			alice, token := r.person("alice", "user")
+			me := asCaller(alice, token)
+			r.model.set(nil, nil, ordersDraft("Shop check"))
+			s := r.chat(asks("draft_agent", wants), says("OK."))
+			out := &sink{}
+			require.NoError(t, s.Send(r.ctx, me, "", "Make me an agent that checks the shop", nil, out))
+			in := cardOf(t, out.action).Draft.Input()
+			in.Name = "Shop, edited"
+			var saved tasksAPI.TaskAnswer
+			r.ok(token, http.StatusCreated, "POST", "/api/v1/tasks", in, &saved)
+			before := r.id(`SELECT row_to_json(t)::text FROM tasks t`)
+
+			if decline {
+				require.NoError(t, s.DecideOn(r.ctx, me, out.action.ID, assistant.Decision{}, &sink{}))
+			} else {
+				require.NoError(t, s.Send(r.ctx, me, out.action.ConversationID, "What else?", nil, &sink{}))
+			}
+			heard := r.model.Turns[len(r.model.Turns)-1].Results[0]
+			assert.False(t, heard.IsError)
+			assert.Contains(t, heard.Content, "Shop, edited")
+			assert.NotContains(t, heard.Content, "not made")
+			assert.Equal(t, before, r.id(`SELECT row_to_json(t)::text FROM tasks t`), "the agent is left alone")
+			view, err := s.View(r.ctx, me, out.action.ConversationID)
+			require.NoError(t, err)
+			assert.Equal(t, assistant.ActionDone, view.Actions[0].Status)
+			assert.Equal(t, saved.ID, cardOf(t, view.Actions[0]).Agent.ID)
+		})
+	}
+}
+
+func TestLeavingADraftWhoseStateCannotBeReadIsAnError(t *testing.T) {
+	r := newRig(t)
+	alice, token := r.person("alice", "user")
+	me := asCaller(alice, token)
+	r.model.set(nil, nil, ordersDraft("Shop check"))
+	s := r.chat(asks("draft_agent", wants), says("OK."))
+	out := &sink{}
+	require.NoError(t, s.Send(r.ctx, me, "", "Make me an agent that checks the shop", nil, out))
+	r.exec(`ALTER TABLE tasks RENAME COLUMN draft_id TO draft_was`)
+	require.ErrorIs(t, s.DecideOn(r.ctx, me, out.action.ID, assistant.Decision{}, &sink{}), assistant.ErrUnavailable)
+	require.NoError(t, s.Send(r.ctx, me, out.action.ConversationID, "What else?", nil, &sink{}))
+	heard := r.model.Turns[len(r.model.Turns)-1].Results[0]
+	assert.True(t, heard.IsError)
+	assert.Contains(t, heard.Content, "not known")
+	assert.NotContains(t, heard.Content, "not made")
+}
+
 // A reply that says an agent was made when none was is taken back, once a draft was what the message asked for.
 func TestAnAgentThatWasNotSavedIsNotSpokenOfAsMade(t *testing.T) {
 	r := newRig(t)
@@ -299,6 +351,10 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	_, err = tools.Decide(r.ctx, me, a.Ref, yes(card))
 	refusedAs(t, err, http.StatusConflict, "draft_used")
 	assert.Equal(t, saved.ID, tools.State(r.ctx, me, []string{a.Ref})[a.Ref].Details.(*tasksAPI.AgentDraftCard).Agent.ID)
+	nobody, theirs := r.person("nobody", r.role("reads assets", "assets:view"))
+	left, err := tools.Decide(r.ctx, asCaller(nobody, theirs), a.Ref, assistant.Decision{})
+	require.NoError(t, err)
+	assert.Equal(t, assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft."}, *left, "whoever may not see agents is not told which")
 
 	// Another person's agent that names this draft is not taken for it
 	a, card = draft("Shop check")
@@ -320,5 +376,7 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	off := tasksAPI.NewHandler(nil, nil, r.users, r.auth, &config.Config{}).AssistantTools()
 	assert.Empty(t, off.Defs(r.ctx, me))
 	_, err = off.Decide(r.ctx, me, a.Ref, yes(card))
+	refusedAs(t, err, http.StatusNotImplemented, "disabled")
+	_, err = off.Decide(r.ctx, me, a.Ref, assistant.Decision{})
 	refusedAs(t, err, http.StatusNotImplemented, "disabled")
 }

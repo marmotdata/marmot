@@ -125,14 +125,14 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 	}
 }
 
-// Decide saves the draft a card showed, or leaves it. It runs on the person's own request only. Turning a draft down removes nothing, as the page they may have opened to edit it needs it still: it lapses by itself.
+// Decide saves the draft a card showed, or leaves it. It runs on the person's own request only.
 func (t *assistantTools) Decide(ctx context.Context, c assistant.Caller, ref string, d assistant.Decision) (*assistant.ActionState, error) {
-	if !d.Approve {
-		return &assistant.ActionState{Status: assistant.ActionRejected}, nil
-	}
 	id, ok := strings.CutPrefix(ref, draftRef)
 	if !ok {
 		return nil, assistant.ErrNotFound
+	}
+	if !d.Approve {
+		return t.leave(ctx, c, id)
 	}
 	if origin.IsAssistant(ctx) {
 		return nil, refusal(errAssistant)
@@ -155,7 +155,28 @@ func (t *assistantTools) Decide(ctx context.Context, c assistant.Caller, ref str
 	if err != nil {
 		return nil, answerable(err)
 	}
-	return &assistant.ActionState{Status: assistant.ActionDone, Result: savedWords(saved), Details: &AgentDraftCard{Kind: draftCardKind, Agent: savedAgent(saved)}}, nil
+	return savedState(saved), nil
+}
+
+// leave is how a draft stands that the person turned down or moved on from: not saved, or saved already from its own page, whose agent is left alone. The draft is not removed, as the page they may have opened to edit it needs it still: it lapses by itself.
+func (t *assistantTools) leave(ctx context.Context, c assistant.Caller, id string) (*assistant.ActionState, error) {
+	if t.service == nil {
+		return nil, refusal(errSwitchedOff)
+	}
+	saved, err := t.service.SavedFromDraft(ctx, id)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		return &assistant.ActionState{Status: assistant.ActionRejected}, nil
+	case err != nil:
+		return nil, answerable(err)
+	case c.Principal == nil || !c.Principal.HasPermission(resource, actionView):
+		return &assistant.ActionState{Status: assistant.ActionDone, Result: "An agent was saved from this draft."}, nil
+	}
+	return savedState(saved), nil
+}
+
+func savedState(saved *core.Task) *assistant.ActionState {
+	return &assistant.ActionState{Status: assistant.ActionDone, Result: savedWords(saved), Details: &AgentDraftCard{Kind: draftCardKind, Agent: savedAgent(saved)}}
 }
 
 // gone says why a draft is not there to be saved.
