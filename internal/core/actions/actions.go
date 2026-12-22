@@ -356,9 +356,11 @@ type Proposal struct {
 	// Origin is what asked: chat_turn:<id>, mcp_call:<id> or task_run:<id>.
 	Origin string `json:"origin"`
 	// PipelineID is the pipeline, Source its name when the change was planned and Action the tool.
-	PipelineID     string         `json:"pipeline_id,omitempty"`
-	Source         string         `json:"source"`
-	Action         string         `json:"action"`
+	PipelineID string `json:"pipeline_id,omitempty"`
+	Source     string `json:"source"`
+	Action     string `json:"action"`
+	// ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.
+	ToolTitle      string         `json:"tool_title,omitempty"`
 	Params         map[string]any `json:"params,omitempty" swaggertype:"object"`
 	Risk           int            `json:"risk"`
 	Reversibility  string         `json:"reversibility"`

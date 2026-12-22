@@ -63,7 +63,7 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	p.result, p.error_code, p.error, COALESCE(p.undo_of::text, ''), COALESCE(p.undone_by::text, ''),
 	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers, p.version, p.approver_record, p.undo_asked_by,
 	EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status = 'failed' AND u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')),
-	COALESCE(p.pipeline_id::text, ''), p.config_hash,
+	COALESCE(p.pipeline_id::text, ''), p.config_hash, p.tool_title,
 	COALESCE((SELECT u.id::text FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status IN ('pending', 'approving', 'executing') LIMIT 1), ''),
 	p.undo_of IS NOT NULL AND EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.undo_of AND u.id <> p.id AND (u.status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')))`
 
@@ -83,7 +83,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
 		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.undoAskedBy, &p.undoUnknown,
-		&p.PipelineID, &configHash, &p.UndoWaiting, &p.undoTaken)
+		&p.PipelineID, &configHash, &p.ToolTitle, &p.UndoWaiting, &p.undoTaken)
 	if err != nil {
 		return nil, err
 	}
@@ -230,13 +230,13 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 			INSERT INTO task_action_proposals (id, task_id, run_id, source, action, params, risk, reversibility,
 				manifest_digest, run_as_type, run_as_id, run_as_name, actor, origin, reason, reason_by, plan, target, target_kind,
 				trigger_target, evidence, status, approvals_required, approval_rule, approval_reason, approvers, planned_approvers,
-				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name, version, undo_asked_by, pipeline_id, config_hash)
+				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name, version, undo_asked_by, pipeline_id, config_hash, tool_title)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31, $32, $33, $34, $35)`,
+				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)`,
 			p.ID, nullUUID(p.TaskID), nullUUID(p.RunID), p.Source, p.Action, params, p.Risk, p.Reversibility,
 			p.ManifestDigest, p.RunAs.Type, p.RunAs.ID, cleanLine(p.RunAs.Name, 255), p.actor, p.Origin, p.Reason.Text, p.Reason.WrittenBy, plan, p.Target, p.TargetKind,
 			cleanJSON(p.TriggerTarget), evidence, p.approvalsFloor, p.ApprovalRule, p.ApprovalReason, approvers, planned,
-			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, p.Version, p.undoAskedBy, nullUUID(p.PipelineID), configHash(p))
+			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, p.Version, p.undoAskedBy, nullUUID(p.PipelineID), configHash(p), p.ToolTitle)
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}

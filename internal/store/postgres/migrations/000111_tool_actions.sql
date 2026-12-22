@@ -114,6 +114,9 @@ BEGIN
     END IF;
 END $$;
 
+-- What the plugin called the tool when the change was asked for, empty for one from before this column.
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS tool_title TEXT NOT NULL DEFAULT '';
+
 -- The pipeline a change belongs to, since a name can pass to another pipeline, and a keyed hash of the settings it was planned against, NULL when a runner outside Marmot serves it. pipeline_id has no foreign key: the record outlives the pipeline and still says which one it was. A change made before this column takes the pipeline of its name only if that is older than the change.
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS pipeline_id UUID;
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS config_hash BYTEA;

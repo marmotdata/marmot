@@ -520,6 +520,7 @@ func (f *facts) mayUndo(ctx context.Context, who Person, orig *Proposal) (*Propo
 		return no(fmt.Errorf("%w: its undo does not fit the plugin's own rules: %v", ErrNotUndoable, err))
 	}
 	p.Risk, p.Reversibility, p.ManifestDigest = max(int(sa.spec.Risk), orig.Risk), string(sa.spec.Reversibility), sa.digest
+	p.ToolTitle = cleanLine(sa.spec.Title, 200)
 	p.approvalsFloor = max(orig.approvalsFloor, minApprovals(sa.spec, sa.policy.Approvals))
 	if p.Risk >= int(pluginsdk.RiskDestructive) {
 		p.approvalsFloor = max(p.approvalsFloor, 2)

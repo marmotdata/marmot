@@ -405,6 +405,33 @@ func TestRequestsAreHeldToTheManifestAndTheCap(t *testing.T) {
 	h.propose(h.request("bob", "scale"))
 }
 
+// A change is read long after its plugin was updated or removed, so it says for itself what its tool was called.
+func TestAChangeKeepsWhatItsToolWasCalled(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	done, waiting := h.propose(h.request("bob", "scale")), h.propose(h.request("bob", "scale"))
+	assert.Equal(t, "Scale", waiting.ToolTitle)
+	_, err := h.approve("alice", done.ID)
+	require.NoError(t, err)
+
+	h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Title = "Change\nthe size" })
+	again, err := h.Replan(ctx, h.person("alice"), waiting.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Scale", again.ToolTitle, "it is still what was asked for")
+	assert.Equal(t, "Scale", h.reload(waiting.ID).ToolTitle)
+	undo, err := h.Undo(ctx, h.person("alice"), done.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Change the size", h.reload(undo.ID).ToolTitle, "an undo is asked for now")
+
+	p := h.reload(waiting.ID)
+	was, err := versionOf(p)
+	require.NoError(t, err)
+	p.ToolTitle = ""
+	now, err := versionOf(p)
+	require.NoError(t, err)
+	assert.Equal(t, was, now, "a waiting change keeps its version")
+}
+
 func TestAPlanThatCannotBeHeldOrIsRefusedIsNotSaved(t *testing.T) {
 	h := newHarness(t)
 	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Precondition = "" }

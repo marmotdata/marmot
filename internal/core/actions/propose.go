@@ -99,6 +99,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return nil, refused("Nothing was run: %s holds characters nobody can see.", name)
 	}
 	p.Risk, p.Reversibility, p.ManifestDigest = int(sa.spec.Risk), string(sa.spec.Reversibility), sa.digest
+	p.ToolTitle = cleanLine(sa.spec.Title, 200)
 	if sa.spec.ReadOnly() {
 		read, err := s.read(ctx, p, sa)
 		if err != nil {
