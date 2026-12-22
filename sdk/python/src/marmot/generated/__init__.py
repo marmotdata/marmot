@@ -29,6 +29,7 @@ __all__ = [
     "LineageApi",
     "McpApi",
     "MetricsApi",
+    "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
     "PipelinesApi",
@@ -250,6 +251,7 @@ __all__ = [
     "LineageRun",
     "ListJobRunsResponse",
     "ListMembersResponse",
+    "ListModelsResponse",
     "ListPluginsResponse",
     "ListRecentResponse",
     "ListSSOMappingsResponse",
@@ -266,6 +268,11 @@ __all__ = [
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "ModelConnection",
+    "ModelConnectionInput",
+    "ModelDefaults",
+    "ModelProtocol",
+    "ModelTestResult",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
@@ -416,6 +423,7 @@ __all__ = [
     "TeamSummary",
     "TestConnectionRequest",
     "TestConnectionResponse",
+    "TestModelRequest",
     "TokenExchangeResponse",
     "TokenResponse",
     "ToolCall",
@@ -477,6 +485,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.lineage_api import LineageApi as LineageApi
     from marmot.generated.api.mcp_api import McpApi as McpApi
     from marmot.generated.api.metrics_api import MetricsApi as MetricsApi
+    from marmot.generated.api.models_api import ModelsApi as ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi as NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi as OwnersApi
     from marmot.generated.api.pipelines_api import PipelinesApi as PipelinesApi
@@ -936,6 +945,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.list_members_response import (
         ListMembersResponse as ListMembersResponse,
     )
+    from marmot.generated.models.list_models_response import (
+        ListModelsResponse as ListModelsResponse,
+    )
     from marmot.generated.models.list_plugins_response import (
         ListPluginsResponse as ListPluginsResponse,
     )
@@ -968,6 +980,13 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
+    from marmot.generated.models.model_connection import ModelConnection as ModelConnection
+    from marmot.generated.models.model_connection_input import (
+        ModelConnectionInput as ModelConnectionInput,
+    )
+    from marmot.generated.models.model_defaults import ModelDefaults as ModelDefaults
+    from marmot.generated.models.model_protocol import ModelProtocol as ModelProtocol
+    from marmot.generated.models.model_test_result import ModelTestResult as ModelTestResult
     from marmot.generated.models.o_auth_error_response import (
         OAuthErrorResponse as OAuthErrorResponse,
     )
@@ -1260,6 +1279,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.test_connection_response import (
         TestConnectionResponse as TestConnectionResponse,
     )
+    from marmot.generated.models.test_model_request import TestModelRequest as TestModelRequest
     from marmot.generated.models.token_exchange_response import (
         TokenExchangeResponse as TokenExchangeResponse,
     )
@@ -1382,6 +1402,7 @@ else:
         "LineageApi": ".api.lineage_api",
         "McpApi": ".api.mcp_api",
         "MetricsApi": ".api.metrics_api",
+        "ModelsApi": ".api.models_api",
         "NotificationsApi": ".api.notifications_api",
         "OwnersApi": ".api.owners_api",
         "PipelinesApi": ".api.pipelines_api",
@@ -1603,6 +1624,7 @@ else:
         "LineageRun": ".models.lineage_run",
         "ListJobRunsResponse": ".models.list_job_runs_response",
         "ListMembersResponse": ".models.list_members_response",
+        "ListModelsResponse": ".models.list_models_response",
         "ListPluginsResponse": ".models.list_plugins_response",
         "ListRecentResponse": ".models.list_recent_response",
         "ListSSOMappingsResponse": ".models.list_sso_mappings_response",
@@ -1619,6 +1641,11 @@ else:
         "MetadataValueSuggestion": ".models.metadata_value_suggestion",
         "MfaSetupResult": ".models.mfa_setup_result",
         "MfaStatus": ".models.mfa_status",
+        "ModelConnection": ".models.model_connection",
+        "ModelConnectionInput": ".models.model_connection_input",
+        "ModelDefaults": ".models.model_defaults",
+        "ModelProtocol": ".models.model_protocol",
+        "ModelTestResult": ".models.model_test_result",
         "OAuthErrorResponse": ".models.o_auth_error_response",
         "OAuthLinkRequest": ".models.o_auth_link_request",
         "OAuthScopeDescription": ".models.o_auth_scope_description",
@@ -1769,6 +1796,7 @@ else:
         "TeamSummary": ".models.team_summary",
         "TestConnectionRequest": ".models.test_connection_request",
         "TestConnectionResponse": ".models.test_connection_response",
+        "TestModelRequest": ".models.test_model_request",
         "TokenExchangeResponse": ".models.token_exchange_response",
         "TokenResponse": ".models.token_response",
         "ToolCall": ".models.tool_call",

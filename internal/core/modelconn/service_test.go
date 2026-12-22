@@ -1,0 +1,307 @@
+package modelconn
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+func newService(t *testing.T, withKey bool) *Service {
+	t.Helper()
+	db := pgtest.TempDB(t)
+	var enc *crypto.Encryptor
+	if withKey {
+		key, err := crypto.GenerateKey()
+		require.NoError(t, err)
+		enc, err = crypto.NewEncryptor(key)
+		require.NoError(t, err)
+	}
+	return NewService(db, settings.NewPostgresStore(db), enc)
+}
+
+func str(s string) *string { return &s }
+
+func ollamaInput(name string) Input {
+	return Input{Name: name, Protocol: ProtocolOpenAI, BaseURL: "http://localhost:11434/v1/", Model: "gpt-oss:20b", ContextTokens: 32768}
+}
+
+func TestInputIsChecked(t *testing.T) {
+	ok := ollamaInput("Local")
+	cases := map[string]func(in *Input){
+		"no name":             func(in *Input) { in.Name = " " },
+		"long name":           func(in *Input) { in.Name = strings.Repeat("n", 101) },
+		"unknown protocol":    func(in *Input) { in.Protocol = "gemini" },
+		"openai without url":  func(in *Input) { in.BaseURL = "" },
+		"not http":            func(in *Input) { in.BaseURL = "ftp://models.example.com" },
+		"credentials in url":  func(in *Input) { in.BaseURL = "https://user:secret@models.example.com/v1" },
+		"query in url":        func(in *Input) { in.BaseURL = "https://models.example.com/v1?key=secret" },
+		"no model":            func(in *Input) { in.Model = "" },
+		"no context":          func(in *Input) { in.ContextTokens = 0 },
+		"context below 32k":   func(in *Input) { in.ContextTokens = 16384 },
+		"output over context": func(in *Input) { in.MaxOutputTokens = 40000 },
+		"max effort openai":   func(in *Input) { in.Effort = "max" },
+		"negative price":      func(in *Input) { p := -1.0; in.InputPricePerMTok = &p },
+		"key with newline":    func(in *Input) { in.APIKey = str("sk-abc\nX-Evil: 1") },
+	}
+	for name, mutate := range cases {
+		in := ok
+		mutate(&in)
+		err := normalise(&in)
+		var verr *ValidationError
+		assert.ErrorAs(t, err, &verr, name)
+	}
+
+	in := ok
+	require.NoError(t, normalise(&in))
+	assert.Equal(t, "http://localhost:11434/v1", in.BaseURL, "a trailing slash is trimmed")
+
+	anthropic := Input{Name: "Claude", Protocol: ProtocolAnthropic, Model: "claude-haiku-5-5", ContextTokens: 200000, Effort: "max"}
+	assert.NoError(t, normalise(&anthropic), "an Anthropic connection may use the public API and max effort")
+}
+
+func TestCreateListGetAndKeyStaysPrivate(t *testing.T) {
+	s := newService(t, true)
+	ctx := context.Background()
+	price := 0.25
+	in := Input{Name: "Claude", Protocol: ProtocolAnthropic, Model: "claude-haiku-5-5", ContextTokens: 200000, InputPricePerMTok: &price, APIKey: str("sk-ant-test-123")}
+	c, err := s.Create(ctx, in, "admin")
+	require.NoError(t, err)
+	assert.True(t, c.HasAPIKey)
+	assert.Equal(t, 0.25, *c.InputPricePerMTok)
+	assert.Nil(t, c.OutputPricePerMTok)
+
+	raw, err := json.Marshal(c)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "sk-ant-test-123")
+
+	var stored string
+	require.NoError(t, s.db.QueryRow(ctx, `SELECT api_key_encrypted FROM model_connections WHERE id = $1`, c.ID).Scan(&stored))
+	assert.NotContains(t, stored, "sk-ant-test-123", "the key is stored encrypted")
+	key, err := s.key(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "sk-ant-test-123", key)
+
+	_, err = s.Create(ctx, ollamaInput("claude"), "admin")
+	assert.ErrorIs(t, err, ErrNameTaken, "names are unique ignoring case")
+
+	_, err = s.Create(ctx, ollamaInput("Local"), "admin")
+	require.NoError(t, err)
+	all, err := s.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	assert.Equal(t, "Claude", all[0].Name)
+	assert.False(t, all[1].HasAPIKey)
+
+	_, err = s.Get(ctx, "not-a-uuid")
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestAKeyNeedsTheEncryptionKey(t *testing.T) {
+	s := newService(t, false)
+	ctx := context.Background()
+	in := ollamaInput("Hosted")
+	in.APIKey = str("sk-123")
+	_, err := s.Create(ctx, in, "admin")
+	assert.ErrorIs(t, err, ErrNoEncryption)
+
+	_, err = s.Create(ctx, ollamaInput("Local"), "admin")
+	assert.NoError(t, err, "a connection without a key needs no encryption key")
+}
+
+func TestUpdateKeepsReplacesOrClearsTheKey(t *testing.T) {
+	s := newService(t, true)
+	ctx := context.Background()
+	in := ollamaInput("Hosted")
+	in.BaseURL = "https://models.example.com/v1"
+	in.APIKey = str("sk-first")
+	c, err := s.Create(ctx, in, "admin")
+	require.NoError(t, err)
+
+	keep := in
+	keep.APIKey = nil
+	keep.Model = "gpt-oss:120b"
+	c, err = s.Update(ctx, c.ID, keep)
+	require.NoError(t, err)
+	assert.True(t, c.HasAPIKey)
+	assert.Equal(t, "gpt-oss:120b", c.Model)
+	key, _ := s.key(ctx, c.ID)
+	assert.Equal(t, "sk-first", key)
+
+	moved := keep
+	moved.BaseURL = "https://elsewhere.example.com/v1"
+	_, err = s.Update(ctx, c.ID, moved)
+	var verr *ValidationError
+	require.ErrorAs(t, err, &verr, "a key is never sent to a new address without being given again")
+	assert.Equal(t, "api_key", verr.Field)
+
+	moved.APIKey = str("sk-second")
+	c, err = s.Update(ctx, c.ID, moved)
+	require.NoError(t, err)
+	key, _ = s.key(ctx, c.ID)
+	assert.Equal(t, "sk-second", key)
+
+	clear := moved
+	clear.APIKey = nil
+	clear.ClearAPIKey = true
+	c, err = s.Update(ctx, c.ID, clear)
+	require.NoError(t, err)
+	assert.False(t, c.HasAPIKey)
+
+	_, err = s.Update(ctx, "00000000-0000-0000-0000-000000000000", clear)
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestDefaultsAndResolve(t *testing.T) {
+	s := newService(t, true)
+	ctx := context.Background()
+
+	_, err := s.Resolve(ctx, PurposeChat, "")
+	assert.ErrorIs(t, err, ErrNoModel)
+
+	local, err := s.Create(ctx, ollamaInput("Local"), "admin")
+	require.NoError(t, err)
+	r, err := s.Resolve(ctx, PurposeTasks, "")
+	require.NoError(t, err, "with one connection and no default, that connection answers")
+	assert.Equal(t, local.ID, r.Connection.ID)
+	assert.Equal(t, "gpt-oss:20b", r.Model.Name())
+
+	claude, err := s.Create(ctx, Input{Name: "Claude", Protocol: ProtocolAnthropic, Model: "claude-haiku-5-5", ContextTokens: 200000, APIKey: str("sk-ant")}, "admin")
+	require.NoError(t, err)
+	_, err = s.Resolve(ctx, PurposeChat, "")
+	assert.ErrorIs(t, err, ErrNoModel, "with several connections and no default nothing is guessed")
+
+	_, err = s.SetDefaults(ctx, Defaults{ChatModelID: claude.ID, TasksModelID: "00000000-0000-0000-0000-000000000000"}, "")
+	assert.Error(t, err)
+	_, err = s.SetDefaults(ctx, Defaults{ChatModelID: claude.ID, TasksModelID: local.ID}, "")
+	require.NoError(t, err)
+
+	r, err = s.Resolve(ctx, PurposeChat, "")
+	require.NoError(t, err)
+	assert.Equal(t, "Claude", r.Connection.Name)
+	r, err = s.Resolve(ctx, PurposeTasks, "")
+	require.NoError(t, err)
+	assert.Equal(t, "Local", r.Connection.Name)
+	r, err = s.Resolve(ctx, PurposeTasks, claude.ID)
+	require.NoError(t, err, "a task may override its model")
+	assert.Equal(t, "Claude", r.Connection.Name)
+
+	require.NoError(t, s.Delete(ctx, claude.ID, ""))
+	d, err := s.Defaults(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, Defaults{TasksModelID: local.ID}, d, "deleting a default clears it")
+	assert.ErrorIs(t, s.Delete(ctx, claude.ID, ""), ErrNotFound)
+}
+
+func TestProvidedConnectionsAreListedAndReadOnly(t *testing.T) {
+	s := newService(t, true)
+	ctx := context.Background()
+	assert.Error(t, s.AddProvided(Provided{Connection: Connection{ID: "00000000-0000-0000-0000-000000000000"}, Build: func(Purpose) (llm.ChatModel, error) { return nil, nil }}))
+
+	var purposes []Purpose
+	var mu sync.Mutex
+	require.NoError(t, s.AddProvided(Provided{
+		Connection: Connection{ID: "config:gateway", Name: "Gateway", Protocol: ProtocolAnthropic, Model: "claude", ContextTokens: 200000},
+		Build: func(p Purpose) (llm.ChatModel, error) {
+			mu.Lock()
+			purposes = append(purposes, p)
+			mu.Unlock()
+			return &llmtest.Scripted{}, nil
+		},
+	}))
+	all, err := s.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.True(t, all[0].ReadOnly)
+
+	r, err := s.Resolve(ctx, PurposeTasks, "")
+	require.NoError(t, err)
+	assert.Equal(t, "Gateway", r.Connection.Name)
+	assert.Equal(t, []Purpose{PurposeTasks}, purposes, "the provider learns what the model is for")
+
+	_, err = s.Update(ctx, "config:gateway", ollamaInput("x"))
+	assert.ErrorIs(t, err, ErrReadOnly)
+	assert.ErrorIs(t, s.Delete(ctx, "config:gateway", "admin"), ErrReadOnly)
+}
+
+func TestTestRecordsTheResultAndSaysWhatToFix(t *testing.T) {
+	s := newService(t, true)
+	ctx := context.Background()
+
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/chat/completions":
+			auth = r.Header.Get("Authorization")
+			_, _ = io.ReadAll(r.Body)
+			_, _ = io.WriteString(w, `{"model":"gpt-oss:20b","choices":[{"message":{"content":"OK"},"finish_reason":"stop"}]}`)
+		case "/api/show":
+			_, _ = io.WriteString(w, `{"parameters":"num_ctx 8192","model_info":{"gptoss.context_length":131072}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	in := ollamaInput("Local")
+	in.BaseURL = srv.URL + "/v1"
+	in.APIKey = str("sk-local")
+	c, err := s.Create(ctx, in, "admin")
+	require.NoError(t, err)
+
+	res, err := s.Test(ctx, c.ID)
+	require.NoError(t, err)
+	assert.True(t, res.OK)
+	assert.Equal(t, "gpt-oss:20b", res.ReportedModel)
+	assert.Equal(t, 8192, res.ServerContextTokens)
+	assert.Contains(t, res.Warning, "8192-token context window")
+	assert.Equal(t, "Bearer sk-local", auth, "the stored key is used")
+
+	got, err := s.Get(ctx, c.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.LastTestOK)
+	assert.True(t, *got.LastTestOK)
+	assert.Contains(t, got.LastTestMessage, "The model answered.")
+
+	unsaved := in
+	unsaved.APIKey = nil
+	unsaved.Model = "missing"
+	res, err = s.TestInput(ctx, unsaved, c.ID)
+	require.NoError(t, err)
+	assert.True(t, res.OK, "the fake answers any model")
+
+	srv.Close()
+	res, err = s.Test(ctx, c.ID)
+	require.NoError(t, err)
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Message, "could not reach")
+	assert.NotContains(t, res.Message, "sk-local")
+}
+
+func TestCostAndContextCheck(t *testing.T) {
+	in, out := 3.0, 15.0
+	c := Connection{Name: "Claude", ContextTokens: 32768, InputPricePerMTok: &in, OutputPricePerMTok: &out}
+	cost, ok := c.Cost(llm.TokenUsage{Input: 1_000_000, Output: 100_000})
+	assert.True(t, ok)
+	assert.InDelta(t, 4.5, cost, 1e-9)
+	_, ok = Connection{}.Cost(llm.TokenUsage{Input: 5})
+	assert.False(t, ok)
+
+	assert.NoError(t, CheckContext(c, 20000))
+	err := CheckContext(c, 30000)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "32768-token context window")
+}

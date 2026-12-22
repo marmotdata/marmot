@@ -1,0 +1,295 @@
+package models
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+)
+
+// ListModelsResponse is every connected model.
+type ListModelsResponse struct {
+	Models []modelconn.Connection `json:"models"`
+} // @name ListModelsResponse
+
+// TestModelRequest is a connection to test before it is saved. ID names a stored connection whose API key is used when the request carries none, as long as the connection still points where it did.
+type TestModelRequest struct {
+	modelconn.Input
+	ID string `json:"id,omitempty"`
+} // @name TestModelRequest
+
+// by is the id stored as the author of a change: the caller's user id, or empty for a service account or synthetic user.
+func by(r *http.Request) string {
+	if id := common.CreatedBy(r.Context()); id != nil {
+		return *id
+	}
+	return ""
+}
+
+// respondServiceError turns a service error into a response. Nothing from an unexpected error reaches the caller, and the log records the error without the request body, which may hold an API key.
+func respondServiceError(w http.ResponseWriter, err error, action string) {
+	var verr *modelconn.ValidationError
+	switch {
+	case errors.As(err, &verr):
+		common.RespondValidationError(w, verr.Message, []common.ValidationError{{Field: verr.Field, Message: verr.Message}})
+	case errors.Is(err, modelconn.ErrNotFound):
+		common.RespondError(w, http.StatusNotFound, "Model connection not found")
+	case errors.Is(err, modelconn.ErrNameTaken):
+		common.RespondError(w, http.StatusConflict, "Another model connection has that name")
+	case errors.Is(err, modelconn.ErrReadOnly):
+		common.RespondError(w, http.StatusConflict, modelconn.ErrReadOnly.Error())
+	case errors.Is(err, modelconn.ErrNoEncryption):
+		common.RespondError(w, http.StatusBadRequest, modelconn.ErrNoEncryption.Error())
+	default:
+		log.Error().Err(err).Msg("Failed to " + action)
+		common.RespondError(w, http.StatusInternalServerError, "Failed to "+action)
+	}
+}
+
+// list returns every connected model
+// @Summary List model connections
+// @Description List the language models this instance connects to. API keys are never returned; has_api_key says whether one is stored.
+// @Tags models
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} ListModelsResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID listModels
+// @Router /api/v1/models [get]
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	all, err := h.service.List(r.Context())
+	if err != nil {
+		respondServiceError(w, err, "list model connections")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, ListModelsResponse{Models: all})
+}
+
+// get returns one connection
+// @Summary Get a model connection
+// @Description Get one language model connection. Its API key is never returned.
+// @Tags models
+// @Produce json
+// @Param id path string true "Model connection ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.Connection
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getModel
+// @Router /api/v1/models/{id} [get]
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	c, err := h.service.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		respondServiceError(w, err, "get the model connection")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, c)
+}
+
+// create connects a model
+// @Summary Create a model connection
+// @Description Connect a language model over the OpenAI-compatible or the Anthropic protocol. An API key is stored encrypted and needs server.encryption_key.
+// @Tags models
+// @Accept json
+// @Produce json
+// @Param connection body modelconn.Input true "Connection to create"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 201 {object} modelconn.Connection
+// @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID createModel
+// @Router /api/v1/models [post]
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	var in modelconn.Input
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	c, err := h.service.Create(r.Context(), in, by(r))
+	if err != nil {
+		respondServiceError(w, err, "create the model connection")
+		return
+	}
+	common.RespondJSON(w, http.StatusCreated, c)
+}
+
+// update changes a connection
+// @Summary Update a model connection
+// @Description Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.
+// @Tags models
+// @Accept json
+// @Produce json
+// @Param id path string true "Model connection ID"
+// @Param connection body modelconn.Input true "New settings"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.Connection
+// @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID updateModel
+// @Router /api/v1/models/{id} [put]
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	var in modelconn.Input
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	c, err := h.service.Update(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		respondServiceError(w, err, "update the model connection")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, c)
+}
+
+// delete removes a connection
+// @Summary Delete a model connection
+// @Description Remove a model connection and clear any default that named it.
+// @Tags models
+// @Param id path string true "Model connection ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 204
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID deleteModel
+// @Router /api/v1/models/{id} [delete]
+func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
+	if err := h.service.Delete(r.Context(), r.PathValue("id"), by(r)); err != nil {
+		respondServiceError(w, err, "delete the model connection")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// test checks a stored connection
+// @Summary Test a model connection
+// @Description Send one short message to a stored connection's model and record the result on it. A failed test is a 200 with ok false and a message saying what to check.
+// @Tags models
+// @Produce json
+// @Param id path string true "Model connection ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.TestResult
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID runModelTest
+// @Router /api/v1/models/{id}/test [post]
+func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
+	res, err := h.service.Test(r.Context(), r.PathValue("id"))
+	if err != nil {
+		respondServiceError(w, err, "test the model connection")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, res)
+}
+
+// testInput checks a connection before it is saved
+// @Summary Test unsaved model settings
+// @Description Send one short message to the model the settings describe, without saving them. Give id to reuse a stored connection's API key when the request has none. A failed test is a 200 with ok false.
+// @Tags models
+// @Accept json
+// @Produce json
+// @Param connection body TestModelRequest true "Settings to test"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.TestResult
+// @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID runModelSettingsTest
+// @Router /api/v1/models/test [post]
+func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
+	var req TestModelRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	res, err := h.service.TestInput(r.Context(), req.Input, req.ID)
+	if err != nil {
+		respondServiceError(w, err, "test the model settings")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, res)
+}
+
+// getDefaults returns the chosen defaults
+// @Summary Get the default models
+// @Description Get the models used for chat and for agents when a request names none. An empty id means no default is chosen.
+// @Tags models
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.Defaults
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getModelDefaults
+// @Router /api/v1/models/defaults [get]
+func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
+	d, err := h.service.Defaults(r.Context())
+	if err != nil {
+		respondServiceError(w, err, "get the default models")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, d)
+}
+
+// setDefaults chooses the defaults
+// @Summary Set the default models
+// @Description Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty.
+// @Tags models
+// @Accept json
+// @Produce json
+// @Param choice body modelconn.Defaults true "Default models"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} modelconn.Defaults
+// @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID setModelDefaults
+// @Router /api/v1/models/defaults [put]
+func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
+	var d modelconn.Defaults
+	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	out, err := h.service.SetDefaults(r.Context(), d, by(r))
+	if err != nil {
+		respondServiceError(w, err, "set the default models")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, out)
+}

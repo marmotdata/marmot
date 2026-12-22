@@ -13,6 +13,7 @@ export type SettingsHref =
 	| '/settings/authentication'
 	| '/settings/plugins'
 	| '/settings/integrations'
+	| '/settings/models'
 	| '/settings/system';
 
 export interface SettingsItem {
@@ -121,6 +122,16 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.settings_integrations_keywords,
 				icon: 'material-symbols:link',
 				anyOf: ['ingestion:view', 'ingestion:manage']
+			},
+			{
+				id: 'models',
+				href: '/settings/models',
+				label: m.settings_models,
+				description: m.settings_models_description,
+				summary: m.settings_models_summary,
+				keywords: m.settings_models_keywords,
+				icon: 'material-symbols:psychology-outline',
+				anyOf: ['models:view', 'models:manage']
 			},
 			{
 				id: 'system',

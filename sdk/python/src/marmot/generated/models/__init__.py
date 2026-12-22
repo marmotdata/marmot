@@ -210,6 +210,7 @@ __all__ = [
     "LineageRun",
     "ListJobRunsResponse",
     "ListMembersResponse",
+    "ListModelsResponse",
     "ListPluginsResponse",
     "ListRecentResponse",
     "ListSSOMappingsResponse",
@@ -226,6 +227,11 @@ __all__ = [
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "ModelConnection",
+    "ModelConnectionInput",
+    "ModelDefaults",
+    "ModelProtocol",
+    "ModelTestResult",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
@@ -376,6 +382,7 @@ __all__ = [
     "TeamSummary",
     "TestConnectionRequest",
     "TestConnectionResponse",
+    "TestModelRequest",
     "TokenExchangeResponse",
     "TokenResponse",
     "ToolCall",
@@ -644,6 +651,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.lineage_run import LineageRun
     from marmot.generated.models.list_job_runs_response import ListJobRunsResponse
     from marmot.generated.models.list_members_response import ListMembersResponse
+    from marmot.generated.models.list_models_response import ListModelsResponse
     from marmot.generated.models.list_plugins_response import ListPluginsResponse
     from marmot.generated.models.list_recent_response import ListRecentResponse
     from marmot.generated.models.list_sso_mappings_response import ListSSOMappingsResponse
@@ -660,6 +668,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion
     from marmot.generated.models.mfa_setup_result import MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus
+    from marmot.generated.models.model_connection import ModelConnection
+    from marmot.generated.models.model_connection_input import ModelConnectionInput
+    from marmot.generated.models.model_defaults import ModelDefaults
+    from marmot.generated.models.model_protocol import ModelProtocol
+    from marmot.generated.models.model_test_result import ModelTestResult
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
     from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
     from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription
@@ -816,6 +829,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.team_summary import TeamSummary
     from marmot.generated.models.test_connection_request import TestConnectionRequest
     from marmot.generated.models.test_connection_response import TestConnectionResponse
+    from marmot.generated.models.test_model_request import TestModelRequest
     from marmot.generated.models.token_exchange_response import TokenExchangeResponse
     from marmot.generated.models.token_response import TokenResponse
     from marmot.generated.models.tool_call import ToolCall
@@ -1067,6 +1081,7 @@ else:
         "LineageRun": ".lineage_run",
         "ListJobRunsResponse": ".list_job_runs_response",
         "ListMembersResponse": ".list_members_response",
+        "ListModelsResponse": ".list_models_response",
         "ListPluginsResponse": ".list_plugins_response",
         "ListRecentResponse": ".list_recent_response",
         "ListSSOMappingsResponse": ".list_sso_mappings_response",
@@ -1083,6 +1098,11 @@ else:
         "MetadataValueSuggestion": ".metadata_value_suggestion",
         "MfaSetupResult": ".mfa_setup_result",
         "MfaStatus": ".mfa_status",
+        "ModelConnection": ".model_connection",
+        "ModelConnectionInput": ".model_connection_input",
+        "ModelDefaults": ".model_defaults",
+        "ModelProtocol": ".model_protocol",
+        "ModelTestResult": ".model_test_result",
         "OAuthErrorResponse": ".o_auth_error_response",
         "OAuthLinkRequest": ".o_auth_link_request",
         "OAuthScopeDescription": ".o_auth_scope_description",
@@ -1233,6 +1253,7 @@ else:
         "TeamSummary": ".team_summary",
         "TestConnectionRequest": ".test_connection_request",
         "TestConnectionResponse": ".test_connection_response",
+        "TestModelRequest": ".test_model_request",
         "TokenExchangeResponse": ".token_exchange_response",
         "TokenResponse": ".token_response",
         "ToolCall": ".tool_call",

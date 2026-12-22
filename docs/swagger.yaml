@@ -3082,6 +3082,13 @@ definitions:
           $ref: '#/definitions/TeamMemberWithUser'
         type: array
     type: object
+  ListModelsResponse:
+    properties:
+      models:
+        items:
+          $ref: '#/definitions/ModelConnection'
+        type: array
+    type: object
   ListPluginsResponse:
     properties:
       loading:
@@ -3228,6 +3235,107 @@ definitions:
       example:
         $ref: '#/definitions/Asset'
       value:
+        type: string
+    type: object
+  ModelConnection:
+    properties:
+      base_url:
+        type: string
+      context_tokens:
+        type: integer
+      created_at:
+        type: string
+      created_by:
+        type: string
+      effort:
+        type: string
+      has_api_key:
+        type: boolean
+      id:
+        type: string
+      input_price_per_mtok:
+        type: number
+      last_test_at:
+        type: string
+      last_test_message:
+        type: string
+      last_test_ok:
+        type: boolean
+      max_output_tokens:
+        type: integer
+      model:
+        type: string
+      name:
+        type: string
+      output_price_per_mtok:
+        type: number
+      protocol:
+        $ref: '#/definitions/ModelProtocol'
+      read_only:
+        type: boolean
+      updated_at:
+        type: string
+    type: object
+  ModelConnectionInput:
+    properties:
+      api_key:
+        type: string
+      base_url:
+        type: string
+      clear_api_key:
+        type: boolean
+      context_tokens:
+        type: integer
+      effort:
+        type: string
+      input_price_per_mtok:
+        type: number
+      max_output_tokens:
+        type: integer
+      model:
+        type: string
+      name:
+        type: string
+      output_price_per_mtok:
+        type: number
+      protocol:
+        $ref: '#/definitions/ModelProtocol'
+    type: object
+  ModelDefaults:
+    properties:
+      chat_model_id:
+        type: string
+      tasks_model_id:
+        type: string
+    type: object
+  ModelProtocol:
+    enum:
+    - openai
+    - anthropic
+    type: string
+    x-enum-varnames:
+    - ProtocolOpenAI
+    - ProtocolAnthropic
+  ModelTestResult:
+    properties:
+      latency_ms:
+        type: integer
+      message:
+        description: Message says what failed and what to do, or what was learned.
+        type: string
+      ok:
+        type: boolean
+      reported_model:
+        description: ReportedModel is the model the server says answered, which a
+          gateway may route differently from the one asked for.
+        type: string
+      server_context_tokens:
+        description: ServerContextTokens is the context window the server runs the
+          model with, when it says (Ollama does).
+        type: integer
+      warning:
+        description: Warning is set when the connection works but is set up in a way
+          that will cause trouble.
         type: string
     type: object
   OAuthErrorResponse:
@@ -5361,6 +5469,33 @@ definitions:
         $ref: '#/definitions/ConnectionTestResult'
       valid:
         type: boolean
+    type: object
+  TestModelRequest:
+    properties:
+      api_key:
+        type: string
+      base_url:
+        type: string
+      clear_api_key:
+        type: boolean
+      context_tokens:
+        type: integer
+      effort:
+        type: string
+      id:
+        type: string
+      input_price_per_mtok:
+        type: number
+      max_output_tokens:
+        type: integer
+      model:
+        type: string
+      name:
+        type: string
+      output_price_per_mtok:
+        type: number
+      protocol:
+        $ref: '#/definitions/ModelProtocol'
     type: object
   TokenExchangeResponse:
     properties:
@@ -11927,6 +12062,392 @@ paths:
       summary: Get top search queries
       tags:
       - metrics
+  /api/v1/models:
+    get:
+      description: List the language models this instance connects to. API keys are
+        never returned; has_api_key says whether one is stored.
+      operationId: listModels
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ListModelsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List model connections
+      tags:
+      - models
+    post:
+      consumes:
+      - application/json
+      description: Connect a language model over the OpenAI-compatible or the Anthropic
+        protocol. An API key is stored encrypted and needs server.encryption_key.
+      operationId: createModel
+      parameters:
+      - description: Connection to create
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/ModelConnectionInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ModelConnection'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create a model connection
+      tags:
+      - models
+  /api/v1/models/{id}:
+    delete:
+      description: Remove a model connection and clear any default that named it.
+      operationId: deleteModel
+      parameters:
+      - description: Model connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a model connection
+      tags:
+      - models
+    get:
+      description: Get one language model connection. Its API key is never returned.
+      operationId: getModel
+      parameters:
+      - description: Model connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelConnection'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a model connection
+      tags:
+      - models
+    put:
+      consumes:
+      - application/json
+      description: Change a model connection. Leave api_key out to keep the stored
+        key, or set clear_api_key to remove it. A change of base URL or protocol needs
+        the key again.
+      operationId: updateModel
+      parameters:
+      - description: Model connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New settings
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/ModelConnectionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelConnection'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Update a model connection
+      tags:
+      - models
+  /api/v1/models/{id}/test:
+    post:
+      description: Send one short message to a stored connection's model and record
+        the result on it. A failed test is a 200 with ok false and a message saying
+        what to check.
+      operationId: runModelTest
+      parameters:
+      - description: Model connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelTestResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Test a model connection
+      tags:
+      - models
+  /api/v1/models/defaults:
+    get:
+      description: Get the models used for chat and for agents when a request names
+        none. An empty id means no default is chosen.
+      operationId: getModelDefaults
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelDefaults'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the default models
+      tags:
+      - models
+    put:
+      consumes:
+      - application/json
+      description: Choose the models used for chat and for agents when a request names
+        none. Each id names a connection or is empty.
+      operationId: setModelDefaults
+      parameters:
+      - description: Default models
+        in: body
+        name: choice
+        required: true
+        schema:
+          $ref: '#/definitions/ModelDefaults'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelDefaults'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set the default models
+      tags:
+      - models
+  /api/v1/models/test:
+    post:
+      consumes:
+      - application/json
+      description: Send one short message to the model the settings describe, without
+        saving them. Give id to reuse a stored connection's API key when the request
+        has none. A failed test is a 200 with ok false.
+      operationId: runModelSettingsTest
+      parameters:
+      - description: Settings to test
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/TestModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ModelTestResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ValidationErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Test unsaved model settings
+      tags:
+      - models
   /api/v1/mrn/resolve:
     get:
       description: 'Says what an MRN of any kind names: an asset, glossary term, data

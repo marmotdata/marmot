@@ -1,0 +1,121 @@
+import { fetchApi } from '#lib/api.ts';
+
+// The language models an instance connects to, and the defaults chosen for chat and agents. The API never returns a key: has_api_key says whether one is stored.
+
+export type ModelProtocol = 'openai' | 'anthropic';
+
+export interface ModelConnection {
+	id: string;
+	name: string;
+	protocol: ModelProtocol;
+	base_url: string;
+	model: string;
+	context_tokens: number;
+	max_output_tokens: number;
+	effort: string;
+	input_price_per_mtok?: number;
+	output_price_per_mtok?: number;
+	has_api_key: boolean;
+	read_only: boolean;
+	last_test_at?: string;
+	last_test_ok?: boolean;
+	last_test_message?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+/** What a create or edit sends. On an edit, leaving api_key out keeps the stored key and clear_api_key removes it. */
+export interface ModelConnectionInput {
+	name: string;
+	protocol: ModelProtocol;
+	base_url: string;
+	model: string;
+	context_tokens: number;
+	max_output_tokens: number;
+	effort: string;
+	input_price_per_mtok?: number;
+	output_price_per_mtok?: number;
+	api_key?: string;
+	clear_api_key?: boolean;
+}
+
+export interface ModelDefaults {
+	chat_model_id: string;
+	tasks_model_id: string;
+}
+
+export interface ModelTestResult {
+	ok: boolean;
+	message: string;
+	reported_model?: string;
+	latency_ms: number;
+	server_context_tokens?: number;
+	warning?: string;
+}
+
+/** A failed request: the server's message, and the field it names when the input was refused. */
+export class ModelApiError extends Error {
+	constructor(
+		message: string,
+		readonly field?: string
+	) {
+		super(message);
+	}
+}
+
+async function errorOf(res: Response, fallback: string): Promise<ModelApiError> {
+	try {
+		const data = await res.json();
+		const field = Array.isArray(data.fields) && data.fields[0]?.field;
+		if (typeof data.error === 'string' && data.error)
+			return new ModelApiError(data.error, field || undefined);
+	} catch {
+		// Not JSON: the fallback says enough
+	}
+	return new ModelApiError(fallback);
+}
+
+async function send<T>(path: string, init: RequestInit, fallback: string): Promise<T> {
+	const res = await fetchApi(path, init);
+	if (!res.ok) throw await errorOf(res, fallback);
+	return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export async function listModels(fallback: string): Promise<ModelConnection[]> {
+	const data = await send<{ models: ModelConnection[] }>('/models', {}, fallback);
+	return data.models ?? [];
+}
+
+export const createModel = (input: ModelConnectionInput, fallback: string) =>
+	send<ModelConnection>('/models', { method: 'POST', body: JSON.stringify(input) }, fallback);
+
+export const updateModel = (id: string, input: ModelConnectionInput, fallback: string) =>
+	send<ModelConnection>(
+		`/models/${encodeURIComponent(id)}`,
+		{ method: 'PUT', body: JSON.stringify(input) },
+		fallback
+	);
+
+export const deleteModel = (id: string, fallback: string) =>
+	send<void>(`/models/${encodeURIComponent(id)}`, { method: 'DELETE' }, fallback);
+
+export const testModel = (id: string, fallback: string) =>
+	send<ModelTestResult>(`/models/${encodeURIComponent(id)}/test`, { method: 'POST' }, fallback);
+
+/** Tests settings before they are saved; id lets an edit reuse the stored key. */
+export const testModelInput = (input: ModelConnectionInput, id: string, fallback: string) =>
+	send<ModelTestResult>(
+		'/models/test',
+		{ method: 'POST', body: JSON.stringify({ ...input, id: id || undefined }) },
+		fallback
+	);
+
+export const getModelDefaults = (fallback: string) =>
+	send<ModelDefaults>('/models/defaults', {}, fallback);
+
+export const setModelDefaults = (defaults: ModelDefaults, fallback: string) =>
+	send<ModelDefaults>(
+		'/models/defaults',
+		{ method: 'PUT', body: JSON.stringify(defaults) },
+		fallback
+	);

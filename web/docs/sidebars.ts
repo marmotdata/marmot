@@ -110,6 +110,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/install-community-plugins', 'Community plugins'),
             doc('Configure/workload-identity', 'Workload identity'),
             doc('Configure/github-app', 'GitHub App'),
+            doc('Configure/models', 'Language models'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],

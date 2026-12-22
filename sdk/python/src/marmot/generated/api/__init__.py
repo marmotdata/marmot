@@ -13,6 +13,7 @@ __all__ = [
     "LineageApi",
     "McpApi",
     "MetricsApi",
+    "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
     "PipelinesApi",
@@ -46,6 +47,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.lineage_api import LineageApi
     from marmot.generated.api.mcp_api import McpApi
     from marmot.generated.api.metrics_api import MetricsApi
+    from marmot.generated.api.models_api import ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi
     from marmot.generated.api.pipelines_api import PipelinesApi
@@ -78,6 +80,7 @@ else:
         "LineageApi": ".lineage_api",
         "McpApi": ".mcp_api",
         "MetricsApi": ".metrics_api",
+        "ModelsApi": ".models_api",
         "NotificationsApi": ".notifications_api",
         "OwnersApi": ".owners_api",
         "PipelinesApi": ".pipelines_api",

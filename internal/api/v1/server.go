@@ -35,6 +35,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/lineage"
 	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
 	metricsAPI "github.com/marmotdata/marmot/internal/api/v1/metrics"
+	modelsAPI "github.com/marmotdata/marmot/internal/api/v1/models"
 	notificationsAPI "github.com/marmotdata/marmot/internal/api/v1/notifications"
 	oauthconnectAPI "github.com/marmotdata/marmot/internal/api/v1/oauthconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/plugins"
@@ -66,6 +67,7 @@ import (
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/mfa"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	notificationService "github.com/marmotdata/marmot/internal/core/notification"
 	recentService "github.com/marmotdata/marmot/internal/core/recent"
 	roleService "github.com/marmotdata/marmot/internal/core/role"
@@ -149,6 +151,9 @@ type Server struct {
 
 	// communityPlugins owns the community plugins this server runs
 	communityPlugins *communityApprovals.Manager
+
+	// modelConnections keeps the language models the assistant and agents use
+	modelConnections *modelconn.Service
 
 	handlers []interface{ Routes() []common.Route }
 }
@@ -700,6 +705,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
 		communityPlugins:           communityPlugins,
+		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
@@ -747,6 +753,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
+		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances
@@ -792,6 +799,11 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 
 	return server
+}
+
+// ModelConnections returns the language models this server connects to, for the assistant and agents to resolve a model from.
+func (s *Server) ModelConnections() *modelconn.Service {
+	return s.modelConnections
 }
 
 // CommunityPlugins returns the manager of the community plugins this server runs.
