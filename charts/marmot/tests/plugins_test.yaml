@@ -128,9 +128,14 @@ tests:
             name: plugins
             mountPath: /var/lib/marmot
         template: deployment.yaml
+      # not Recreate, which Helm 4 cannot switch an existing Deployment to
       - equal:
-          path: spec.strategy.type
-          value: Recreate
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
         template: deployment.yaml
       - equal:
           path: spec.template.spec.securityContext.fsGroup
@@ -145,16 +150,17 @@ tests:
           value: true
         template: deployment.yaml
 
-  - it: should keep a strategy set in values over the Recreate default
+  - it: should keep a strategy set in values over the one for a ReadWriteOnce volume
     set:
       autoscaling.enabled: false
       plugins.persistence.enabled: true
       strategy:
-        type: RollingUpdate
+        type: Recreate
     asserts:
       - equal:
-          path: spec.strategy.type
-          value: RollingUpdate
+          path: spec.strategy
+          value:
+            type: Recreate
         template: deployment.yaml
 
   - it: should reject a ReadWriteOnce volume with autoscaling

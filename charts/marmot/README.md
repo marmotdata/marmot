@@ -202,7 +202,7 @@ config:
 
 Marmot downloads a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
 
-`plugins.persistence` keeps the plugins on a volume across restarts. It's off by default, so an upgrade never creates a volume. With `enabled: true` and autoscaling off and `replicaCount` 1, the default `ReadWriteOnce` volume works and the Deployment switches to the `Recreate` strategy. With autoscaling or more than one replica, use a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`; the chart refuses to render a `ReadWriteOnce` volume for several pods:
+`plugins.persistence` keeps the plugins on a volume across restarts. It's off by default, so an upgrade never creates a volume. With `enabled: true` and autoscaling off and `replicaCount` 1, the default `ReadWriteOnce` volume works, and an update stops the old pod before the new one starts. With autoscaling or more than one replica, use a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`; the chart refuses to render a `ReadWriteOnce` volume for several pods:
 
 ```yaml
 plugins:
@@ -214,12 +214,17 @@ plugins:
 
 ## Upgrades
 
-The Deployment uses the Kubernetes default rolling update, and `strategy` sets its `spec.strategy`. Upgrading to the first release that encrypts the session signing key is the exception: replicas of the earlier and the new release reject each other's sessions, so stop every old replica before a new one starts. Set the strategy for that upgrade and remove it afterwards:
+The Deployment uses the Kubernetes default rolling update, and `strategy` sets its `spec.strategy`. Upgrading to the first release that encrypts the session signing key is the exception: replicas of the earlier and the new release reject each other's sessions, so stop every old replica at once. Set the strategy for that upgrade and remove it afterwards:
 
 ```yaml
 strategy:
-  type: Recreate
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 100%
 ```
+
+Don't use `type: Recreate` for this: Helm 4 cannot switch an existing install to it.
 
 ## Reference
 

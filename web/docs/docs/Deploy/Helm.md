@@ -279,7 +279,7 @@ plugins:
     enabled: true
 ```
 
-The Deployment then uses the `Recreate` strategy, so the old pod releases the volume before the new one attaches it. A `strategy` set in values takes precedence.
+An update then stops the old pod before it starts the new one, because only one of them can use the volume. A `strategy` set in values takes precedence.
 
 With autoscaling or more than one replica, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
 
@@ -330,12 +330,17 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ## Upgrades
 
-The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica before a new one starts, then remove the setting:
+The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica at once, then remove the setting:
 
 ```yaml
 strategy:
-  type: Recreate
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 100%
 ```
+
+Don't use `type: Recreate` for this: Helm 4 can't switch an existing install to it.
 
 ## Chart values
 

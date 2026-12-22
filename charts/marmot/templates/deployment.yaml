@@ -12,11 +12,13 @@ spec:
   strategy:
     {{- toYaml .Values.strategy | nindent 4 }}
   {{- else if and (include "marmot.pluginsPersistence" .) (not (include "marmot.pluginsVolumeShared" .)) }}
-  # a ReadWriteOnce plugin volume attaches to one node at a time, so a rolling update could wait forever for it; the
-  # null clears the rollingUpdate block the API server filled in, which Recreate refuses, on upgrade
+  # a ReadWriteOnce plugin volume attaches to one node at a time, so the old pod has to go before the new one can start.
+  # Recreate would do it too, but Helm 4 cannot switch an existing Deployment to it
   strategy:
-    type: Recreate
-    rollingUpdate: null
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   {{- end }}
   selector:
     matchLabels:
