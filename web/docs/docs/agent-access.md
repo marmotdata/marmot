@@ -5,7 +5,7 @@ description: Whose access an agent uses, which changes need approval, who can se
 
 # What an agent may do
 
-An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md).
+An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless whoever runs Marmot lets [small changes run without it](#changes-that-run-without-asking).
 
 ## Whose access it uses
 
@@ -28,13 +28,23 @@ You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that o
 
 - Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
 - For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
-- A change that would run without approval still waits when the agent read something that looks sensitive, such as a column of email addresses.
 - Every change waits when text from outside Marmot started the run: a request to a webhook, an alert, or an event with text in it. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
 The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day.
 
 An agent can't edit the catalog, change its own instructions or create other agents.
+
+### Changes that run without asking
+
+By default every change waits. Whoever runs Marmot can let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
+
+- **A small change that can be undone**, such as pausing a DAG, when it used no other tool in that run and read no data that looks sensitive, such as a column of email addresses.
+- **A message to the one channel you chose for it**, also after it used tools that read, such as one that reads logs. It still waits when the agent read data that looks sensitive.
+
+Neither runs on its own when text from outside Marmot started the run. Everything else waits for a person.
+
+No one checks these changes before they happen. Text in the catalog, in knowledge, in a pipeline's error or in a row of data can lead the agent to make one it shouldn't, so give it only tools whose changes you would accept that way.
 
 ## Who can see it and change it
 
@@ -89,7 +99,7 @@ Every run has limits on steps (calls to the model), queries, rows for each query
 
 - An agent can be wrong. Marmot checks that numbers come from something the run read, and doesn't check the conclusion drawn from them. Small models make more mistakes.
 - What an agent reads goes to the model it runs on. [What is sent to the model](ask-marmot.md#what-is-sent-to-the-model) explains what that means for a hosted model.
-- Text an agent reads, such as a log line, can try to give it instructions. Marmot marks such text as data, and approval is what stops a bad change. Read the target and the values before you approve.
+- Text an agent reads, such as a log line, can try to give it instructions. Marmot marks such text as data, and a model can still follow it. Approval stops a bad change only where a change needs it, so read the target and the values before you approve, and see [which changes run without asking](#changes-that-run-without-asking).
 
 ## Next steps
 
