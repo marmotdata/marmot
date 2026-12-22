@@ -141,7 +141,11 @@ var verifyAuditLogCmd = &cobra.Command{
 Given the local runner's audit directory it checks every file there and that each follows from the one before it. With --with-database it also reports files that are missing or cut short, by the last line of each that Marmot's database recorded.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if info, err := os.Stat(args[0]); err == nil && info.IsDir() {
+		info, err := os.Stat(args[0])
+		if err != nil {
+			return fmt.Errorf("reading the audit log: %w", err)
+		}
+		if info.IsDir() {
 			return verifyAuditDir(cmd.Context(), args[0])
 		}
 		if verifyWithDatabase {

@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,4 +84,13 @@ func (acceptingSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfi
 }
 func (acceptingSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
 	return nil, nil
+}
+
+func TestVerifyAuditLogNamesAMissingPath(t *testing.T) {
+	verifyWithDatabase = true
+	t.Cleanup(func() { verifyWithDatabase = false })
+	path := filepath.Join(t.TempDir(), "audit")
+	err := verifyAuditLogCmd.RunE(verifyAuditLogCmd, []string{path})
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.ErrorContains(t, err, path)
 }
