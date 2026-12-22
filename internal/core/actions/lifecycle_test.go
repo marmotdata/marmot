@@ -410,8 +410,9 @@ func TestAPlanThatCannotBeHeldOrIsRefusedIsNotSaved(t *testing.T) {
 	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Precondition = "" }
 	_, err := h.Propose(t.Context(), h.request("bob", "scale"))
 	require.ErrorContains(t, err, "no state to hold the change to")
-	h.hub.plan, h.hub.planErr = nil, status.Error(codes.InvalidArgument, `origin "chat_turn:1" is not a task run: tools are only run by tasks, as task_run:<id>`)
-	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
+	req := h.request("bob", "scale")
+	h.hub.plan, h.hub.planErr = nil, status.Error(codes.InvalidArgument, strings.Replace(oldPluginChatAnswer, "chat_turn:1", req.Origin, 1))
+	_, err = h.Propose(t.Context(), req)
 	require.EqualError(t, err, oldPluginMessage)
 	assert.NotContains(t, err.Error(), "task_run")
 	_, n, err := h.List(t.Context(), h.principal("admin"), Filter{})
@@ -439,6 +440,35 @@ func TestWhatAPluginWroteIsCleanedAndAlwaysRecorded(t *testing.T) {
 	assert.Equal(t, StatusSucceeded, got.Status, "a NUL in the answer does not lose the outcome")
 }
 
+const oldPluginChatAnswer = `origin "chat_turn:1" is not a task run: tools are only run by tasks, as task_run:<id>`
+
+// Whatever words are in a plugin's answer, a change that reached it never reads as one it was too old to be asked for.
+func TestWordsInAPluginsAnswerDoNotHideThatItRan(t *testing.T) {
+	quoted := `patched 2 of 3 objects; the webhook answered "` + oldPluginChatAnswer + `"`
+	for _, code := range []codes.Code{codes.PermissionDenied, codes.InvalidArgument, codes.Unknown, codes.Internal} {
+		assert.NotEqual(t, CodePluginOutdated, ended("chat_turn:1", nil, verified("x"), status.Error(code, quoted)).code, code)
+		assert.NotEqual(t, CodePluginOutdated, ended("task_run:1", nil, verified("x"), status.Error(code, strings.Replace(oldPluginChatAnswer, "chat_turn", "task_run", 1))).code, "%s to a task", code)
+	}
+	for _, err := range []error{status.Error(codes.InvalidArgument, oldPluginChatAnswer), status.Error(codes.PermissionDenied, "refused by the serving process: "+oldPluginChatAnswer)} {
+		assert.True(t, isOldPlugin("chat_turn:1", err))
+		assert.False(t, isOldPlugin("chat_turn:2", err), "it names another origin")
+	}
+	// The same goes for what only Marmot or the runner says.
+	for _, err := range []error{status.Error(codes.Unavailable, "not sent to the runner: x"), status.Error(codes.InvalidArgument, "this pipeline's settings have just changed; try again in a moment")} {
+		assert.ErrorContains(t, hubRefusal("The read", "chat_turn:1", verified("x"), err), "The read failed: ")
+	}
+}
+
+// The installed SDK is one that takes task runs only, so its own words are what is matched.
+func TestTheOldPluginAnswerIsWhatTheSDKSays(t *testing.T) {
+	spec := pluginsdk.ToolSpec{Name: "look", Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead}
+	_, err := pluginsdk.CheckToolRequest([]pluginsdk.ToolSpec{spec}, pluginsdk.ToolRequest{Tool: "look", Identity: "user:a", Origin: "chat_turn:1"}, true)
+	if err == nil {
+		t.Skip("this SDK takes other origins")
+	}
+	assert.EqualError(t, err, oldPluginChatAnswer)
+}
+
 func TestHowAnAnswerIsRead(t *testing.T) {
 	receipt := verified("")
 	for name, tc := range map[string]struct {
@@ -459,7 +489,7 @@ func TestHowAnAnswerIsRead(t *testing.T) {
 		"old plugin's words in a failure":   {verified("x"), status.Error(codes.Internal, `patched 2 of 3; last said "tools are only run by tasks"`), StatusFailed, CodeOutcomeUnknown},
 		"plugin ran out of time":            {verified("x"), status.Error(codes.DeadlineExceeded, "x"), StatusFailed, CodeOutcomeUnknown},
 		"answer that could not be read":     {receipt, errors.New("decoding tool result"), StatusFailed, CodeOutcomeUnknown},
-		"plugin too old":                    {verified("x"), status.Error(codes.InvalidArgument, "tools are only run by tasks, as task_run:<id>"), StatusRefused, CodePluginOutdated},
+		"plugin too old":                    {verified("x"), status.Error(codes.InvalidArgument, oldPluginChatAnswer), StatusRefused, CodePluginOutdated},
 		"approved too early for the runner": {nil, status.Error(codes.PermissionDenied, "refused by the serving process: approval refused: it was given before this runner's earlier audit log was lost or damaged, so whether it was used already cannot be told; approve it again"), StatusStale, CodeStale},
 		"refused before the plugin":         {nil, status.Error(codes.PermissionDenied, "refused by the policy"), StatusRefused, CodeRefused},
 		"no runner":                         {nil, status.Error(codes.Unavailable, pluginserve.ErrNotConnected.Error()), StatusFailed, CodeUnavailable},
@@ -474,7 +504,7 @@ func TestHowAnAnswerIsRead(t *testing.T) {
 		"cancelled":                         {nil, context.Canceled, StatusFailed, CodeOutcomeUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := ended(nil, tc.receipt, tc.err)
+			got := ended("chat_turn:1", nil, tc.receipt, tc.err)
 			assert.Equal(t, tc.status, got.status)
 			assert.Equal(t, tc.code, got.code)
 		})
@@ -517,7 +547,7 @@ func TestAnUnknownOutcomeIsNeverSentAgain(t *testing.T) {
 	assert.Equal(t, 1, h.executes())
 
 	// Its answer, should it still come, is the better record.
-	require.NoError(t, h.finish(ctx, got, ended(&Result{Summary: "done"}, verified(""), nil)))
+	require.NoError(t, h.finish(ctx, got, ended(got.Origin, &Result{Summary: "done"}, verified(""), nil)))
 	assert.Equal(t, StatusSucceeded, h.reload(lost.ID).Status)
 	h.logVerifies()
 }

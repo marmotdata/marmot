@@ -2,6 +2,7 @@ package actions
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -38,12 +39,19 @@ func parseOrigin(s string) (OriginKind, error) {
 	return "", errOrigin
 }
 
-// oldPluginSentence is what a plugin built before chat and MCP could run tools says to any origin but a task run, as an invalid argument or, when the serving process asks first, a refusal. Either way nothing ran. A newer plugin can repeat it in the text of some other failure, which says nothing about its age.
-const oldPluginSentence = "tools are only run by tasks"
+// oldPluginAnswer is all that a plugin built before chat and MCP could run tools says to any origin but a task run, as an invalid argument or, when the serving process asks first, a refusal. Either way nothing ran.
+const oldPluginAnswer = "origin %q is not a task run: tools are only run by tasks, as task_run:<id>"
+
+// refusedByProcess is what a serving process puts before a refusal of its own.
+const refusedByProcess = "refused by the serving process: "
 
 const oldPluginMessage = "This plugin's installed version only runs tools for agents. Update the plugin to use it from chat or MCP."
 
-func isOldPlugin(err error) bool {
-	code := status.Code(err)
-	return (code == codes.InvalidArgument || code == codes.PermissionDenied) && strings.Contains(err.Error(), oldPluginSentence)
+// isOldPlugin reports whether err is that answer to origin and nothing more. The same words within some other failure say nothing about the plugin's age, and may come after it changed something. No plugin refuses a task run this way.
+func isOldPlugin(origin string, err error) bool {
+	if kind, perr := parseOrigin(origin); perr != nil || kind == OriginTaskRun {
+		return false
+	}
+	st, answer := status.Convert(err), fmt.Sprintf(oldPluginAnswer, origin)
+	return st.Code() == codes.InvalidArgument && st.Message() == answer || st.Code() == codes.PermissionDenied && st.Message() == refusedByProcess+answer
 }

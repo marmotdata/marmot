@@ -108,7 +108,7 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 			return notSent(CodeRefused, now)
 		}
 	}
-	return ended(resultOf(result, sa.spec.Inverse), receipt, err)
+	return ended(p.Origin, resultOf(result, sa.spec.Inverse), receipt, err)
 }
 
 // approval builds the approval to sign from what was saved, checking that every person approved exactly what is about to be sent and that there are enough of them.
@@ -146,7 +146,7 @@ func (s *Service) approval(p *Proposal, sa *servedTool) (*pluginserve.Approval, 
 }
 
 // ended says what an answer from the hub means. Only a receipt proves the plugin answered, and only a refusal before the plugin was asked proves nothing ran. Everything else may have run.
-func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
+func ended(origin string, result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 	e := ending{result: result, receipt: receipt}
 	msg := cleanLine(status.Convert(err).Message(), 500)
 	set := func(st, code, message string) ending {
@@ -163,7 +163,7 @@ func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 		return set(StatusStale, CodeStale, pipelineChangedMessage)
 	case receipt == nil && pluginserve.IsApprovedTooEarly(err):
 		return set(StatusStale, CodeStale, "Nothing was run: it was approved before the runner's audit log was lost, damaged or left on another server, so the runner takes none of the approvals from before. Plan it again and approve it again.")
-	case isOldPlugin(err):
+	case isOldPlugin(origin, err):
 		return set(StatusRefused, CodePluginOutdated, oldPluginMessage)
 	case receipt != nil && code == codes.FailedPrecondition:
 		return set(StatusStale, CodeStale, "The target changed after it was planned: "+msg)

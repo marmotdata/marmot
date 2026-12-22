@@ -155,7 +155,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	defer cancel()
 	planned, receipt, err := s.deps.Hub.PlanTool(hctx, call)
 	if err != nil {
-		return nil, nil, hubRefusal("The plan", err)
+		return nil, nil, hubRefusal("The plan", p.Origin, receipt, err)
 	}
 	p.Plan = planOf(planned)
 	if p.Plan.Precondition == "" {
@@ -211,7 +211,7 @@ func (s *Service) read(ctx context.Context, p *Proposal, sa *servedTool) (*ReadR
 		err = errors.New("the plugin returned nothing")
 	}
 	if err != nil {
-		err = hubRefusal("The read", err)
+		err = hubRefusal("The read", p.Origin, receipt, err)
 		s.logRefusal(ctx, EventReadRefused, p, err)
 		return nil, err
 	}
@@ -240,23 +240,23 @@ func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why 
 	}
 }
 
-// hubRefusal words an error from the hub for people and the model.
-func hubRefusal(what string, err error) error {
-	if isOldPlugin(err) {
+// hubRefusal words an error from the hub for people and the model. With a receipt the words are the plugin's, so they are not taken for the runner's or Marmot's own.
+func hubRefusal(what, origin string, receipt *pluginserve.ToolReceipt, err error) error {
+	if isOldPlugin(origin, err) {
 		return denied("%s", oldPluginMessage)
 	}
 	msg := cleanLine(status.Convert(err).Message(), 500)
 	switch {
-	case pluginserve.IsPipelineChanged(err):
+	case receipt == nil && pluginserve.IsPipelineChanged(err):
 		return refused("This pipeline's settings have just changed. Try again in a moment.")
 	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
 		return refused("%s was not used: the runner's receipt did not verify.", what)
 	case status.Code(err) == codes.PermissionDenied:
 		return denied("%s was %s", what, msg)
-	case pluginserve.IsNotSent(err):
+	case receipt == nil && pluginserve.IsNotSent(err):
 		log.Error().Err(err).Msg("Asking a runner for a tool failed")
 		return refused("Marmot could not reach the runner for this pipeline. Try again in a moment.")
-	case notConnected(err):
+	case receipt == nil && notConnected(err):
 		return refused("The runner for this pipeline is not connected. Try again once it is back.")
 	}
 	return refused("%s failed: %s", what, msg)
