@@ -180,14 +180,14 @@
 		{
 			key: 'protocol',
 			header: m.models_col_protocol(),
-			width: 96,
-			minWidth: 96,
+			width: 92,
+			minWidth: 92,
 			value: (c) =>
 				c.protocol === 'anthropic'
 					? m.models_protocol_anthropic_short()
 					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 158 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 152 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
@@ -199,8 +199,8 @@
 		{
 			key: 'last_test_at',
 			header: m.models_col_last_test(),
-			width: 100,
-			minWidth: 100,
+			width: 112,
+			minWidth: 112,
 			value: (c) =>
 				c.last_test_ok == null
 					? ''
