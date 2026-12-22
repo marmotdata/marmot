@@ -37,12 +37,12 @@ type ToolsConfig struct {
 	MinStepSeconds int      `json:"min_step_seconds,omitempty" description:"Smallest step of a range query, from 1 to 3600 seconds" default:"15"`
 	MaxLogLines    int      `json:"max_log_lines,omitempty" description:"Most log lines query_logs returns, from 1 to 500" default:"100"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" description:"How long one tool call may take, from 1 to 120 seconds" default:"30"`
-	// Folders bounds the alerting tools. It is the runner's own config,
-	// and tools never run from a pipeline, so the pipeline form hides it.
-	Folders []string `json:"folders,omitempty" hidden:"true" description:"Folders, by uid or title, whose alert rules and dashboards get_alert_state, silence_alert, expire_silence, annotate_dashboard and delete_annotation may act on, General standing for dashboards at the root. Empty allows none"`
-	// ReceiptKey keys annotation receipts when the runner signs in
+	// Folders bounds the alerting tools. It is set with the pipeline, so a
+	// caller choosing a tool cannot widen it.
+	Folders []string `json:"folders,omitempty" description:"Folders, by uid or title, whose alert rules and dashboards get_alert_state, silence_alert, expire_silence, annotate_dashboard and delete_annotation may act on, General standing for dashboards at the root. Empty allows none"`
+	// ReceiptKey keys annotation receipts when the pipeline signs in
 	// without a service account token.
-	ReceiptKey string `json:"receipt_key,omitempty" hidden:"true" sensitive:"true" description:"Secret that keys the receipts annotate_dashboard returns, so delete_annotation removes only annotations the tools added. Needed only when the runner signs in without a service account token"`
+	ReceiptKey string `json:"receipt_key,omitempty" label:"Annotation receipt key" sensitive:"true" description:"Secret that keys the receipts annotate_dashboard returns, so delete_annotation removes only annotations the tools added. Needed only when the pipeline signs in without a service account token"`
 }
 
 // Ceilings are the manifest's static bounds, so its digest is too; the
