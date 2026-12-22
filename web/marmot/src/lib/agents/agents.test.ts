@@ -30,6 +30,7 @@ const { AgentFieldsError, signedRequestExample } = await import('./api.ts');
 const { draftErrorsFrom, emptyDraft, inputFromDraft, openForErrors } = await import('./draft.ts');
 const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
+const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
 const { proposalPill } = await import('./tools.ts');
 const { startEvents } = await import('./trigger.ts');
@@ -149,4 +150,12 @@ test('hidden characters in what started a run are shown', () => {
 	assert.ok(!JSON.stringify(event).includes('\u202e'));
 	assert.equal(event.cut, true);
 	assert.ok(event.payload.includes('<b>x</b>'));
+});
+
+test('a cost is an estimate, a free model costs nothing and no price says nothing', () => {
+	assert.equal(costWords(0.0099), 'About $0.01');
+	assert.equal(costWords(1.234), 'About $1.23');
+	assert.equal(costWords(0.0002), 'Under $0.01');
+	assert.equal(costWords(0), 'About $0.00');
+	assert.equal(costWords(undefined), '');
 });

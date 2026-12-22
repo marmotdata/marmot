@@ -169,6 +169,14 @@ export function outcomeBadge(
 	if (run?.status === 'succeeded') {
 		return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };
 	}
+	// A limit on every agent stopped it, so the agent itself did not fail
+	if (run?.error_code === 'limit_exceeded') {
+		return {
+			state: 'cancelled',
+			label: m.agents_outcome_limit(),
+			detail: errorCodeLabel(run.error_code)
+		};
+	}
 	return {
 		state: 'failed',
 		label: m.agents_outcome_failed(),

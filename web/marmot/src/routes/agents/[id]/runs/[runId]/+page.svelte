@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { costWords } from '#lib/agents/cost.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -64,6 +65,8 @@
 		parts.push(startedBy(run));
 		const model = run.model_connection_name || run.model;
 		if (model) parts.push(m.agents_run_on_model({ model }));
+		const cost = costWords(run.usage?.estimated_cost_usd);
+		if (cost) parts.push(cost);
 		return parts.join(' · ');
 	});
 

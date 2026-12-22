@@ -160,6 +160,8 @@ export interface RunUsage {
 	queries: number;
 	input_tokens: number;
 	output_tokens: number;
+	/** US dollars. Absent until the run ends and when the model has no prices set. */
+	estimated_cost_usd?: number;
 }
 
 export interface ResultFigure {
