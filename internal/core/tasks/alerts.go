@@ -24,8 +24,8 @@ const (
 )
 
 const (
-	// alertBucket is the dedupe window: the same fingerprint within one bucket is one event, however many replicas or runners deliver it.
-	alertBucket = 5 * time.Minute
+	// alertWindow is the dedupe window: the same fingerprint within this long of the event last recorded for it is that event again, however many replicas or runners deliver it. It is also the width of the bucket in the table's unique key.
+	alertWindow = 5 * time.Minute
 	// breakerWindow is how far back the circuit breaker counts refires.
 	breakerWindow = 24 * time.Hour
 	// eventGather is how long a run started by Marmot's own events waits for more: an ingestion changes many assets at once.
@@ -423,7 +423,7 @@ func (s *store) inTx(ctx context.Context, fn func(pgx.Tx) (string, error)) (stri
 	return out, tx.Commit(ctx)
 }
 
-// recordEvent inserts an event once per fingerprint and bucket and reports whether this call inserted it.
+// recordEvent inserts an event unless the same fingerprint was recorded within alertWindow and reports whether this call inserted it. Buckets alone would count an event twice when it is delivered on both sides of an edge, so the last one is looked up under a lock on the fingerprint and the unique key stays as the backstop.
 func (s *store) recordEvent(ctx context.Context, ev *incoming, enrolment string, now time.Time) (string, bool, error) {
 	var (
 		payload []byte
@@ -470,20 +470,41 @@ func (s *store) recordEvent(ctx context.Context, ev *incoming, enrolment string,
 	if ev.condition != "" {
 		event += "/" + ev.condition
 	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("recording an event: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
+	if ev.fingerprint != "" {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_trigger:' || $1))`, fingerprint); err != nil {
+			return "", false, fmt.Errorf("locking an event: %w", err)
+		}
+		var seen bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_events WHERE fingerprint = $1 AND received_at > $2)`,
+			fingerprint, now.Add(-alertWindow)).Scan(&seen); err != nil {
+			return "", false, fmt.Errorf("looking for the same event: %w", err)
+		}
+		if seen {
+			return "", false, nil
+		}
+	}
 	var id string
-	err = s.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO task_trigger_events (kind, plugin, event, fingerprint, bucket, source, trigger,
 			target_kind, target_namespace, target_name, facts, detail, labels, observed_at, received_at, enrolment, payload)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		ON CONFLICT (fingerprint, bucket) DO NOTHING
 		RETURNING id`,
-		ev.kind, truncate(ev.plugin, 100), truncate(event, 160), fingerprint, now.UTC().Truncate(alertBucket),
+		ev.kind, truncate(ev.plugin, 100), truncate(event, 160), fingerprint, now.UTC().Truncate(alertWindow),
 		truncate(ev.source, 255), truncate(trigger, 100), truncate(kind, 100), truncate(ns, 253), truncate(name, 253),
 		facts, truncate(detail, 2000), labels, at, now, enrolment, payload).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
 	if err != nil {
+		return "", false, fmt.Errorf("recording an event: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return "", false, fmt.Errorf("recording an event: %w", err)
 	}
 	return id, true, nil

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -484,5 +485,107 @@ func TestFloodIsHeldUntilRunOrDiscarded(t *testing.T) {
 	}
 	if got, err := a.svc.DiscardHeldEvents(ctx, a.alice, task.ID); err != nil || got.HeldEvents != 0 {
 		t.Errorf("discarded: %v %+v", err, got)
+	}
+}
+
+// edge moves the clock to a boundary between two buckets, where cutting time into buckets alone would count one event twice.
+func (a *actionHarness) edge() time.Time {
+	at := a.clock.UTC().Truncate(alertWindow).Add(2 * alertWindow)
+	a.clock = at
+	return at
+}
+
+func (a *actionHarness) recorded(t *testing.T, fingerprint string) int {
+	t.Helper()
+	var n int
+	if err := a.svc.store.db.QueryRow(t.Context(), `SELECT COUNT(*) FROM task_trigger_events WHERE fingerprint = $1`, fingerprint).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestAnEventOnBothSidesOfABucketsEdgeCountsOnce(t *testing.T) {
+	a := newActionHarness(t)
+	in := alertTask("edge")
+	in.Trigger.Repeat = RepeatEveryTime
+	task, err := a.svc.Create(t.Context(), a.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := a.edge()
+	first := edge.Add(-time.Second)
+	for _, c := range []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"just before the edge", first, 1},
+		{"again before the edge", edge.Add(-time.Millisecond), 1},
+		{"on the edge", edge, 1},
+		{"just after the edge", edge.Add(time.Second), 1},
+		{"late in the next bucket, still within five minutes", first.Add(alertWindow - time.Millisecond), 1},
+		{"five minutes after the first", first.Add(alertWindow), 2},
+		// The window runs from the event recorded last, not from the ones dropped
+		{"within five minutes of that one, over another edge", first.Add(2*alertWindow - time.Millisecond), 2},
+		{"five minutes after that one", first.Add(2 * alertWindow), 3},
+	} {
+		a.clock = c.at
+		a.finishRuns(t, task.ID)
+		ev := runnerEvent("api", "crash_looping", first)
+		if err := a.svc.HandleTriggerEvent(t.Context(), ev); err != nil {
+			t.Fatal(err)
+		}
+		if n, runs := a.recorded(t, ev.Fingerprint), a.eventRuns(t, task.ID, ""); n != c.want || runs != c.want {
+			t.Errorf("%s: %d events and %d runs, want %d", c.name, n, runs, c.want)
+		}
+	}
+	// Another problem at the same moment is another event
+	other := runnerEvent("web", "crash_looping", first)
+	if err := a.svc.HandleTriggerEvent(t.Context(), other); err != nil || a.recorded(t, other.Fingerprint) != 1 {
+		t.Errorf("another object: %v", err)
+	}
+}
+
+func TestTwoServicesOnEitherSideOfAnEdgeStartOneRun(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	in := alertTask("two services")
+	in.Trigger.Repeat, in.Trigger.Concurrency, in.Trigger.QueueLimit = RepeatEveryTime, ConcurrencyQueue, maxQueueLimit
+	task, err := a.svc.Create(ctx, a.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := a.edge()
+	before := a.svc
+	after := a.rebuild(nil, a.hub, fakeBox{})
+	if before == after {
+		t.Fatal("one service, not two")
+	}
+	before.now = func() time.Time { return edge.Add(-time.Second) }
+	after.now = func() time.Time { return edge.Add(time.Second) }
+
+	const problems = 25
+	var wg sync.WaitGroup
+	for i := range problems {
+		ev := runnerEvent(fmt.Sprintf("app-%d", i), "crash_looping", edge)
+		start := make(chan struct{})
+		for _, svc := range []*Service{before, after, before, after} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if err := svc.HandleTriggerEvent(ctx, ev); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if n := a.recorded(t, ev.Fingerprint); n != 1 {
+			t.Errorf("problem %d is recorded %d times", i, n)
+		}
+	}
+	if n := a.eventRuns(t, task.ID, ""); n != problems {
+		t.Errorf("%d runs for %d problems", n, problems)
 	}
 }

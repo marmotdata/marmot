@@ -156,7 +156,7 @@ ALTER TABLE task_action_bindings ADD CONSTRAINT task_action_bindings_approvals_c
         OR (risk > 0 AND (approvals >= 1 OR (risk < 3 AND reversibility = 'reversible'))))
     AND (risk < 3 OR approvals >= 2));
 
--- Every event that matched an agent, once. A runner that reconnects sends the same condition again, so the fingerprint and a time bucket are the key: the replica whose insert wins handles the event and every other drops it.
+-- Every event that matched an agent, once. A runner that reconnects sends the same condition again, so one with the fingerprint of an event received in the last few minutes is dropped, looked up under a lock on the fingerprint. The key on fingerprint and time bucket is the backstop: the replica whose insert wins handles the event.
 CREATE TABLE IF NOT EXISTS task_trigger_events (
     id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     kind             VARCHAR(20) NOT NULL,

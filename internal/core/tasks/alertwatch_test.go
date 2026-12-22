@@ -180,7 +180,7 @@ func TestAGrafanaSourceStartsTasksWithNoAlertSource(t *testing.T) {
 	if got := a.firedEvents(t, task.ID); got[EventAlertResolved] != 1 {
 		t.Errorf("an alert that stops firing resolves once: %v", got)
 	}
-	a.clock = a.clock.Add(alertBucket)
+	a.clock = a.clock.Add(alertWindow)
 	g.set(false, firingAlert("old", "AlreadyFiring"), firingAlert("new", "CrashLooping"))
 	a.poll(t)
 	if got := a.firedEvents(t, task.ID); got[EventAlertFiring] != 2 {
