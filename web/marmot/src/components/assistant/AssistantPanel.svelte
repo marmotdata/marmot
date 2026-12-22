@@ -59,6 +59,7 @@
 		too_long: m.assistant_error_too_long,
 		refused: m.assistant_error_refused,
 		undo_closed: m.assistant_error_undo_closed,
+		undo_changed: m.assistant_error_undo_changed,
 		undo_failed: m.assistant_error_undo_failed,
 		no_model: m.assistant_error_no_model,
 		no_default: m.assistant_error_no_default,
@@ -548,6 +549,7 @@
 						action={a}
 						busy={assistant.running}
 						undoing={!!assistant.undoing[a.id]}
+						undoError={assistant.undoErrors[a.id] ? errorText(assistant.undoErrors[a.id]) : ''}
 						onapprove={() => approve(a)}
 						ondecline={() => assistant.decide(a.id, false)}
 						onundo={() => undo(a)}

@@ -4,12 +4,14 @@
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Action, ActionStatus } from '#lib/assistant/api.ts';
+	import { changeKicker, changeTitle } from '#lib/assistant/changeCard.ts';
 
 	// A change Marmot asks to make: a sentence saying what changes, a quiet line per field with its value before and after, and the buttons. The words come from the server, built from the request itself, and the exact request that runs is one click away under Details. The model's own reason is never shown.
 	let {
 		action,
 		busy = false,
 		undoing = false,
+		undoError = '',
 		onapprove,
 		ondecline,
 		onundo
@@ -17,6 +19,8 @@
 		action: Action;
 		busy?: boolean;
 		undoing?: boolean;
+		/** Why the last undo was refused, shown here rather than under a conversation that may be long. */
+		undoError?: string;
 		onapprove: () => void;
 		ondecline: () => void;
 		onundo: () => void;
@@ -37,9 +41,6 @@
 
 	const display = $derived(action.display);
 	const done = $derived(action.status === 'done' && !action.undone_at);
-	const title = $derived(
-		(done ? display?.done_title || display?.title : display?.title) || action.summary
-	);
 	const verb = $derived(
 		display?.verb || (action.destructive ? m.assistant_change_delete() : m.assistant_change_apply())
 	);
@@ -55,7 +56,8 @@
 </script>
 
 <mm-change-request
-	heading={title}
+	kicker={changeKicker(action)}
+	heading={changeTitle(action)}
 	state={STATES[action.status] ?? 'dismissed'}
 	destructive={action.destructive}
 	{busy}
@@ -102,6 +104,9 @@
 		>
 			{m.assistant_change_undo()}
 		</mm-button>
+	{/if}
+	{#if undoError}
+		<mm-callout slot="meta" tone="warning" compact>{undoError}</mm-callout>
 	{/if}
 </mm-change-request>
 

@@ -115,6 +115,7 @@ class AssistantState {
 		this.title = '';
 		this.messages = [];
 		this.actions = {};
+		this.undoErrors = {};
 		this.streaming = '';
 		this.running = false;
 		this.clearError();
@@ -138,6 +139,7 @@ class AssistantState {
 		this.title = detail.title;
 		this.messages = detail.messages;
 		this.actions = Object.fromEntries(detail.actions.map((a) => [a.id, a]));
+		this.undoErrors = {};
 		this.streaming = '';
 		this.clearError();
 		this.changed = false;
@@ -229,11 +231,14 @@ class AssistantState {
 
 	/** Ids of changes whose undo is being sent. */
 	undoing = $state<Record<string, boolean>>({});
+	/** The code of each change's last refused undo, which its card words. */
+	undoErrors = $state<Record<string, string>>({});
 
 	/** Puts back a change Marmot made, and shows the old setting at once where the app keeps it itself. */
 	async undo(action: Action): Promise<void> {
 		if (this.undoing[action.id] || !action.undo) return;
 		this.undoing = { ...this.undoing, [action.id]: true };
+		this.undoErrors = without(this.undoErrors, action.id);
 		this.clearError();
 		try {
 			const undone = await undoAction(action.id);
@@ -241,11 +246,11 @@ class AssistantState {
 			const back = { ...undone, operation: action.undo.operation, body: action.undo.body };
 			if (!applyInPlace(back)) this.changed = true;
 		} catch (err) {
-			this.fail(err);
+			if (err instanceof AssistantError && err.code.startsWith('undo_'))
+				this.undoErrors = { ...this.undoErrors, [action.id]: err.code };
+			else this.fail(err);
 		} finally {
-			const rest = { ...this.undoing };
-			delete rest[action.id];
-			this.undoing = rest;
+			this.undoing = without(this.undoing, action.id);
 		}
 	}
 
@@ -352,6 +357,12 @@ class AssistantState {
 			// Private windows may refuse storage; the panel works without it
 		}
 	}
+}
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+	const rest = { ...record };
+	delete rest[key];
+	return rest;
 }
 
 function readSession(): { open: boolean; conversationId: string | null } | null {

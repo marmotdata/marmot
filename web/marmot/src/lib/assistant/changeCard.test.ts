@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { changeKicker, changeTitle } from './changeCard.ts';
+import type { ActionStatus } from './api.ts';
+
+const change = (status: ActionStatus, destructive = false, undone_at?: string) => ({
+	status,
+	destructive,
+	undone_at,
+	summary: 'Add a tag to an asset',
+	display: { title: 'Tag orders as pii', done_title: 'Tagged orders as pii', verb: 'Add tag' }
+});
+
+test('the line above a change says what became of it', () => {
+	const cases: [ActionStatus, string, string][] = [
+		['pending', 'Wants to make a change', 'Wants to remove something'],
+		['running', 'Making a change', 'Removing something'],
+		['done', 'Made a change', 'Removed something'],
+		['failed', 'Tried to make a change', 'Tried to remove something'],
+		['rejected', 'Wanted to make a change', 'Wanted to remove something'],
+		['expired', 'Wanted to make a change', 'Wanted to remove something'],
+		['dismissed', 'Wanted to make a change', 'Wanted to remove something']
+	];
+	for (const [status, made, removed] of cases) {
+		assert.equal(changeKicker(change(status)), made, status);
+		assert.equal(changeKicker(change(status, true)), removed, status);
+	}
+});
+
+test('an undone change says that it was put back', () => {
+	const at = '2026-01-01T00:00:00Z';
+	assert.equal(changeKicker(change('done', false, at)), 'Made a change that you undid');
+	assert.equal(changeKicker(change('done', true, at)), 'Removed something that you put back');
+});
+
+test('the title is in the past tense only once the change ran', () => {
+	assert.equal(changeTitle(change('done')), 'Tagged orders as pii');
+	assert.equal(changeTitle(change('done', false, '2026-01-01T00:00:00Z')), 'Tagged orders as pii');
+	for (const status of [
+		'pending',
+		'running',
+		'failed',
+		'rejected',
+		'expired',
+		'dismissed'
+	] as const)
+		assert.equal(changeTitle(change(status)), 'Tag orders as pii', status);
+	assert.equal(
+		changeTitle({ status: 'done', summary: 'Add a tag to an asset' }),
+		'Add a tag to an asset'
+	);
+});
