@@ -627,6 +627,8 @@ func TestATaskAsksForMoreAndIsAskedItself(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
 	task, run := "00000000-0000-0000-0000-0000000000aa", "00000000-0000-0000-0000-0000000000bb"
+	h.addTask(task)
+	h.exec(`INSERT INTO task_runs (id, task_id, triggered_by) VALUES ($1, $2, 'manual')`, run, task)
 	req := h.request("alice", "scale")
 	req.Origin, req.TaskID, req.RunID = Origin(OriginTaskRun, run), task, run
 	req.TriggerTarget, req.Evidence = []byte(`{"name":"api"}`), []byte(`[{"step":1}]`)

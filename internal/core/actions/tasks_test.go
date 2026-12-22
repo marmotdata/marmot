@@ -17,14 +17,18 @@ import (
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// withTasks adds the tables tasks are kept in, linked as they are where they exist, and one task.
+// withTasks adds one task.
 func (h *harness) withTasks() string {
 	h.t.Helper()
 	id := uuid.NewString()
-	h.exec(`CREATE TABLE tasks (id UUID PRIMARY KEY)`)
-	h.exec(`ALTER TABLE task_action_proposals ADD CONSTRAINT task_action_proposals_task_id_fkey FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL`)
-	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, id)
+	h.addTask(id)
 	return id
+}
+
+func (h *harness) addTask(id string) {
+	h.t.Helper()
+	h.exec(`INSERT INTO tasks (id, name, prompt, trigger_type, run_as_type, run_as_id, max_steps, max_queries, max_rows, max_tokens, timeout_seconds)
+		VALUES ($1, $2, 'x', 'manual', 'user', $3, 1, 1, 1, 1, 1)`, id, id, h.users["bob"].ID)
 }
 
 // taskRequest is a change a run of a task asks for as bob.
@@ -242,7 +246,7 @@ func TestListForTask(t *testing.T) {
 	ctx := t.Context()
 	task := h.withTasks()
 	other := uuid.NewString()
-	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, other)
+	h.addTask(other)
 	waiting, done := h.propose(h.taskRequest(task, "scale")), h.propose(h.taskRequest(task, "rollout_restart"))
 	_, err := h.approve("alice", done.ID)
 	require.NoError(t, err)
@@ -318,7 +322,7 @@ func TestCountsForTask(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
 	task, other := h.withTasks(), uuid.NewString()
-	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, other)
+	h.addTask(other)
 	h.propose(h.taskRequest(task, "scale"))
 	done := h.propose(h.taskRequest(task, "rollout_restart"))
 	_, err := h.approve("alice", done.ID)
@@ -338,7 +342,7 @@ func TestEventsForTask(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
 	task, other := h.withTasks(), uuid.NewString()
-	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, other)
+	h.addTask(other)
 	waiting, done := h.propose(h.taskRequest(task, "scale")), h.propose(h.taskRequest(task, "rollout_restart"))
 	_, err := h.approve("alice", done.ID)
 	require.NoError(t, err)
@@ -464,7 +468,7 @@ func TestDeletingATaskWhileItsChangeIsApproved(t *testing.T) {
 			assert.Equal(t, StatusSucceeded, got.Status, got.Error)
 			assert.Equal(t, before+1, h.executes())
 		}
-		h.exec(`INSERT INTO tasks (id) VALUES ($1)`, task)
+		h.addTask(task)
 	}
 	h.logVerifies()
 }
