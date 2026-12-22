@@ -157,14 +157,16 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 
 // once runs the watch until its stream ends. The gate checks the trigger and the policy's parameters against the manifest of the very process that will watch, and every event is checked against that same trigger spec.
 func (w *triggerWatch) once(ctx context.Context) (err error) {
-	defer func() { err = w.source.redactError(err) }()
 	if w.watcher == nil {
 		return status.Error(codes.InvalidArgument, "nothing in this process can run triggers")
 	}
 	var spec pluginsdk.TriggerSpec
 	var digest string
 	params := yamlParams(w.policy.Params)
-	gate := func(specs []pluginsdk.TriggerSpec) error {
+	// What the gate says is this process's own.
+	var refusal error
+	gate := func(specs []pluginsdk.TriggerSpec) (err error) {
+		defer func() { refusal = err }()
 		i := slices.IndexFunc(specs, func(s pluginsdk.TriggerSpec) bool { return s.Name == w.name })
 		if i < 0 {
 			return status.Errorf(codes.InvalidArgument, "trigger %q is not in the plugin's manifest", w.name)
@@ -177,6 +179,9 @@ func (w *triggerWatch) once(ctx context.Context) (err error) {
 	}
 	stream, err := w.watcher.WatchTrigger(ctx, w.source.PluginID, w.source.Config, w.name, params, gate)
 	if err != nil {
+		if refusal == nil {
+			err = w.source.redactError(err)
+		}
 		w.refused(err)
 		return err
 	}
@@ -184,6 +189,7 @@ func (w *triggerWatch) once(ctx context.Context) (err error) {
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
+			err = w.source.redactError(err)
 			if status.Code(err) == codes.InvalidArgument {
 				w.refused(err)
 			}
@@ -202,7 +208,7 @@ func (w *triggerWatch) refused(err error) {
 	if w.audit == nil || status.Code(err) != codes.InvalidArgument {
 		return
 	}
-	if aerr := w.audit.Append(auditEntryFor(AuditEntry{Event: AuditRefused, Operation: "watch_trigger", Policy: "allowed", Source: w.source.Name, Trigger: w.name, Reason: w.source.clean(status.Convert(err).Message())}, nil)); aerr != nil {
+	if aerr := w.audit.Append(auditEntryFor(AuditEntry{Event: AuditRefused, Operation: "watch_trigger", Policy: "allowed", Source: w.source.Name, Trigger: w.name, Reason: status.Convert(err).Message()}, nil)); aerr != nil {
 		log.Error().Err(aerr).Msg("Failed to write the audit log")
 	}
 }

@@ -6,68 +6,73 @@ import (
 	"errors"
 	"maps"
 	"net/url"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
-// A plugin can repeat the credentials it was given, as when a client library puts its connection string in an error. Everything it says is therefore redacted here, in the only process that knows its settings, before it is signed, sent, logged or audited. The rows of a query are left as they are: they are the data someone asked for.
+// A plugin can repeat the credentials it was given, as when a client library puts its connection string in an error. What it says is therefore redacted here, in the only process that knows its settings, before it is signed, sent, logged or audited. What this process says itself is left alone, since Marmot goes by those words. So are the rows of a query: they are the data someone asked for.
+//
+// Whoever asks must not be able to find a credential out by typing guesses and seeing which is taken out. So what they typed is never taken out for being a credential, and nor is a word from the plugin's own name or manifest, except where a credential belongs: the password of a URL, or beside a key that names one. There it is taken out whether it is the credential or not.
+//
+// One difference is left. When the plugin itself says the credential, or a word that is the same, with nothing to show what it is, someone who typed exactly that sees it where anyone else sees [redacted]: it cannot be told from an echo. It takes such a plugin and the right guess, and shows nothing that was not typed.
 
-// Redactor returns a function that takes the credentials in the sources' settings out of a text their plugins may have written: the fields a plugin marks as sensitive and the password in any URL, each also as a URL and as JSON write it.
-func Redactor(sources ...LocalSource) func(string) string {
-	var all []string
+// credential is one credential in a source's settings.
+type credential struct {
+	// forms are how it is written: as it is, and as a URL and JSON write it.
+	forms   []string
+	pattern *regexp.Regexp
+	// ordinary is set for an everyday word, which says nothing about being a password where it stands.
+	ordinary bool
+}
+
+func credentialsOf(src LocalSource) (out []credential, ordinaryKeys []string) {
+	values, ordinaryKeys := plugin.CredentialsForPlugin(src.PluginID, src.Config)
 	seen := map[string]bool{}
-	for _, src := range sources {
-		secrets := plugin.SecretValuesForPlugin(src.PluginID, src.Config)
-		for _, v := range plugin.StringLeaves(src.Config) {
-			secrets = append(secrets, urlPassword(v)...)
+	for _, v := range values {
+		if seen[v] {
+			continue
 		}
-		for _, v := range secrets {
-			for _, form := range []string{v, url.QueryEscape(v), url.PathEscape(v), strings.TrimPrefix(url.UserPassword("", v).String(), ":"), jsonForm(v, true), jsonForm(v, false)} {
-				if !seen[form] {
-					seen[form] = true
-					all = append(all, form)
-				}
+		seen[v] = true
+		c := credential{forms: formsOf(v), ordinary: plugin.IsOrdinaryWord(v)}
+		patterns := make([]string, 0, len(c.forms))
+		for _, f := range c.forms {
+			if c.ordinary || len(f) < minWithinWords {
+				patterns = append(patterns, plugin.WholeWordPattern(f).String())
+			} else {
+				patterns = append(patterns, regexp.QuoteMeta(f))
 			}
 		}
+		c.pattern = regexp.MustCompile(strings.Join(patterns, "|"))
+		out = append(out, c)
 	}
-	return plugin.SecretRedactor(all)
+	return out, ordinaryKeys
 }
 
-// urlPassword returns the password in v as it is written there and as it reads, or nothing when v is not a URL with one. It does not use url.Parse, which refuses a password that should have been escaped.
-func urlPassword(v string) []string {
-	_, rest, ok := strings.Cut(v, "://")
-	if !ok {
-		return nil
-	}
-	at := strings.LastIndexByte(rest, '@')
-	if at < 0 {
-		return nil
-	}
-	_, password, _ := strings.Cut(rest[:at], ":")
-	if password == "" {
-		return nil
-	}
-	out := []string{password}
-	if plain, err := url.PathUnescape(password); err == nil && plain != password {
-		out = append(out, plain)
-	}
-	return out
-}
+// minWithinWords is the length below which a credential is only looked for as a word of its own, as an everyday word always is: taking one out of other words, such as postgres out of postgresql, spells it out.
+const minWithinWords = 8
 
-// clean redacts a text of the source's plugin.
-func (src LocalSource) clean(s string) string {
-	if s == "" {
-		return s
-	}
-	if src.redact == nil {
-		return Redactor(src)(s)
-	}
-	return src.redact(s)
+// formsOf lists the ways v is written, longest first.
+func formsOf(v string) []string {
+	forms := []string{v, url.QueryEscape(v), url.PathEscape(v), strings.TrimPrefix(url.UserPassword("", v).String(), ":"), jsonForm(v, true), jsonForm(v, false)}
+	slices.SortFunc(forms, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	return slices.Compact(forms)
 }
 
 // jsonForm is v as it stands between the quotes of a JSON string.
@@ -81,8 +86,294 @@ func jsonForm(v string, escapeHTML bool) string {
 	return strings.TrimSuffix(strings.TrimPrefix(b.String(), `"`), "\"\n")
 }
 
-// redactError is err with its message redacted, keeping its code. An error with nothing to take out is returned as it is.
-func (src LocalSource) redactError(err error) error {
+// Redactor returns a function that takes the credentials in the sources' settings out of a text their plugins may have written.
+func Redactor(sources ...LocalSource) func(string) string {
+	r := &redaction{}
+	for _, src := range sources {
+		found, _ := credentialsOf(src)
+		r.credentials = append(r.credentials, found...)
+	}
+	r.known = make([]bool, len(r.credentials))
+	return r.clean
+}
+
+// withRedactors returns sources with what each one's credentials are worked out once.
+func withRedactors(sources []LocalSource) []LocalSource {
+	out := make([]LocalSource, len(sources))
+	for i, src := range sources {
+		found, ordinary := credentialsOf(src)
+		src.credentials = &found
+		if len(ordinary) > 0 {
+			log.Debug().Str("source", src.Name).Strs("settings", ordinary).Msg("Settings that may hold a credential and do not look like one are not taken out of what the plugin says")
+		}
+		out[i] = src
+	}
+	return out
+}
+
+// redaction takes a source's credentials out of the answer to one request.
+type redaction struct {
+	credentials []credential
+	// known is set, by index, for the credentials that are words of the request or the manifest.
+	known []bool
+	// typed are the texts of the request, longest first, and scalars those of them that are a parameter of their own.
+	typed   []typedText
+	scalars []string
+	// said are the words of the manifest, and of what the answer shows anyway.
+	said map[string]bool
+}
+
+type typedText struct {
+	exact, folded string
+	forms         []string
+}
+
+// redaction is for the answer to a request that holds typed, from a plugin whose manifest is specs.
+func (src LocalSource) redaction(typed any, specs []pluginsdk.ToolSpec) *redaction {
+	r := &redaction{said: map[string]bool{}}
+	if src.credentials != nil {
+		r.credentials = *src.credentials
+	} else {
+		r.credentials, _ = credentialsOf(src)
+	}
+	add := func(s string) {
+		if s != "" {
+			r.typed = append(r.typed, typedText{exact: s, folded: strings.ToLower(s), forms: formsOf(s)})
+		}
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			for k, e := range v {
+				add(k)
+				walk(e)
+			}
+		default:
+			add(scalarText(v))
+		}
+	}
+	if params, ok := typed.(map[string]any); ok {
+		// The names of parameters are the manifest's.
+		for _, v := range params {
+			walk(v)
+			if s := strings.ToLower(scalarText(v)); len(s) >= 3 {
+				r.scalars = append(r.scalars, s)
+			}
+		}
+	} else {
+		walk(typed)
+	}
+	slices.SortFunc(r.typed, func(a, b typedText) int { return len(b.exact) - len(a.exact) })
+	slices.SortFunc(r.scalars, func(a, b string) int { return len(b) - len(a) })
+	r.say(src.PluginID)
+	for _, s := range specs {
+		r.say(s.Name, s.Title, s.Description, s.Inverse)
+		for _, t := range s.Targets {
+			r.say(string(t))
+		}
+		for _, p := range s.Params {
+			r.say(p.Name, p.Description)
+			r.say(p.Enum...)
+		}
+	}
+	r.learn()
+	return r
+}
+
+func scalarText(v any) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(v)
+	case json.Number:
+		return v.String()
+	}
+	return ""
+}
+
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+func (r *redaction) say(texts ...string) {
+	for _, t := range texts {
+		for _, w := range words(t) {
+			r.said[w] = true
+		}
+	}
+}
+
+// show makes the words of what the answer shows as it is known, so that taking one out elsewhere does not point to it.
+func (r *redaction) show(texts ...string) {
+	r.say(texts...)
+	r.learn()
+}
+
+// learn works out which credentials are known. Every one is looked at each time, so how long it takes says nothing about them.
+func (r *redaction) learn() {
+	r.known = make([]bool, len(r.credentials))
+	for i, c := range r.credentials {
+		r.known[i] = r.knows(c)
+	}
+}
+
+// knows reports whether c is within something typed, or put together from whole parameters and words the plugin says anyway, as payments/api is for someone who typed both.
+func (r *redaction) knows(c credential) bool {
+	known := false
+	for _, t := range r.typed {
+		for _, f := range c.forms {
+			if strings.Contains(t.folded, strings.ToLower(f)) {
+				known = true
+			}
+		}
+	}
+	rest := strings.ToLower(c.forms[len(c.forms)-1])
+	for _, s := range r.scalars {
+		rest = plugin.WholeWordPattern(s).ReplaceAllLiteralString(rest, " ")
+	}
+	left := words(rest)
+	return known || !slices.ContainsFunc(left, func(w string) bool { return !r.said[w] }) && len(words(c.forms[len(c.forms)-1])) > 0
+}
+
+// span is a part of a text to take out.
+type span struct{ from, to int }
+
+const credentialKey = `(?:password|passwd|pwd|passphrase|secret|token|credentials?|(?:access|account|api|encryption|private|secret|shared|signing)[_. -]?key)`
+
+var (
+	// besideKey ends where the value beside a key that names a credential starts. A password is also named in passing.
+	besideKey  = regexp.MustCompile(`(?i)` + credentialKey + `(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?|\b(?:password|passwd|pwd|passphrase)\s+(?:is\s+|was\s+)?(?:\\*["'])?`)
+	inURL      = regexp.MustCompile(`://[^\s/:@"']*:`)
+	keyItself  = regexp.MustCompile(`(?i)` + credentialKey + `$`)
+	endOfValue = " \t\r\n,;&\"'`\\}])>"
+)
+
+// clean takes the credentials out of a text.
+func (r *redaction) clean(s string) string {
+	out, _ := r.redact(s, false)
+	return out
+}
+
+// redact takes the credentials out of a text and reports whether there were any. sure leaves everyday words, for where taking one out would stop something.
+func (r *redaction) redact(s string, sure bool) (string, bool) {
+	if s == "" || len(r.credentials) == 0 {
+		return s, false
+	}
+	var spans []span
+	for i, c := range r.credentials {
+		if r.known[i] || sure && c.ordinary {
+			continue
+		}
+		for _, m := range c.pattern.FindAllStringIndex(s, -1) {
+			spans = append(spans, span{m[0], m[1]})
+		}
+	}
+	for _, m := range inURL.FindAllStringIndex(s, -1) {
+		end := len(s)
+		if i := strings.IndexAny(s[m[1]:], " \t\r\n"); i >= 0 {
+			end = m[1] + i
+		}
+		n := r.startsWithOne(s[m[1]:])
+		if n > 0 && !strings.HasPrefix(s[m[1]+n:], "@") {
+			n = 0
+		}
+		for at := strings.LastIndexByte(s[m[1]:end], '@'); at > n; at = strings.LastIndexByte(s[m[1]:m[1]+at], '@') {
+			if r.belongs(s[m[1] : m[1]+at]) {
+				n = at
+				break
+			}
+		}
+		if n > 0 {
+			spans = append(spans, span{m[1], m[1] + n})
+		}
+	}
+	for _, m := range besideKey.FindAllStringIndex(s, -1) {
+		n := r.startsWithOne(s[m[1]:])
+		end := strings.IndexAny(s[m[1]:], endOfValue)
+		if end < 0 {
+			end = len(s) - m[1]
+		}
+		if end > n && r.belongs(s[m[1]:m[1]+end]) {
+			n = end
+		}
+		if n > 0 {
+			spans = append(spans, span{m[1], m[1] + n})
+		}
+	}
+	if len(spans) == 0 {
+		return s, false
+	}
+	slices.SortFunc(spans, func(a, b span) int { return a.from - b.from })
+	var b strings.Builder
+	at := 0
+	for i := 0; i < len(spans); {
+		from, to := spans[i].from, spans[i].to
+		for i++; i < len(spans) && spans[i].from < to; i++ {
+			to = max(to, spans[i].to)
+		}
+		b.WriteString(s[at:from])
+		b.WriteString(plugin.RedactedText)
+		at = to
+	}
+	b.WriteString(s[at:])
+	return b.String(), true
+}
+
+// startsWithOne returns how much of s, which stands where a credential does, is a credential or was typed, up to the end of a word. The two are treated alike, so that which it is cannot be seen.
+func (r *redaction) startsWithOne(s string) int {
+	n := 0
+	for _, c := range r.credentials {
+		for _, f := range c.forms {
+			if len(f) > n && strings.HasPrefix(s, f) && endsWord(s, len(f)) {
+				n = len(f)
+			}
+		}
+	}
+	for _, t := range r.typed {
+		for _, f := range t.forms {
+			// A longer start of s is only within f when every shorter one is.
+			k := sort.Search(min(len(s), len(f)), func(i int) bool { return !strings.Contains(f, s[:i+1]) })
+			for ; k > n && !endsWord(s, k); k-- {
+			}
+			n = max(n, k)
+		}
+	}
+	return n
+}
+
+func endsWord(s string, n int) bool {
+	last, _ := utf8.DecodeLastRuneInString(s[:n])
+	next, _ := utf8.DecodeRuneInString(s[n:])
+	inWord := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	return n == len(s) || !inWord(last) || !inWord(next)
+}
+
+// belongs reports whether v, which stands where a credential does, holds a credential or something typed.
+func (r *redaction) belongs(v string) bool {
+	if v == "" {
+		return false
+	}
+	found := false
+	for _, c := range r.credentials {
+		found = c.pattern.MatchString(v) || found
+	}
+	folded := strings.ToLower(v)
+	for _, t := range r.typed {
+		found = strings.Contains(t.folded, folded) || len(t.folded) >= 3 && strings.Contains(folded, t.folded) || found
+	}
+	return found
+}
+
+// err is a plugin's error with its message redacted, keeping its code. An error with nothing to take out is returned as it is.
+func (r *redaction) err(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -90,7 +381,7 @@ func (src LocalSource) redactError(err error) error {
 	if !ok {
 		st = status.FromContextError(err)
 	}
-	msg := src.clean(st.Message())
+	msg := r.clean(st.Message())
 	// Details are never read, and cannot be redacted without knowing what they are.
 	if msg == st.Message() && len(st.Details()) == 0 {
 		return err
@@ -98,8 +389,8 @@ func (src LocalSource) redactError(err error) error {
 	return status.Error(st.Code(), msg)
 }
 
-// redactJSON redacts every string in raw, names included. What is not JSON is left for its encoder to refuse.
-func (src LocalSource) redactJSON(raw json.RawMessage) json.RawMessage {
+// json redacts every string in raw, names included. What is not JSON is left for its encoder to refuse.
+func (r *redaction) json(raw json.RawMessage) json.RawMessage {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
@@ -107,7 +398,7 @@ func (src LocalSource) redactJSON(raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 	changed := false
-	v = src.redactValue(v, &changed)
+	v = r.value(v, "", &changed)
 	if !changed {
 		return raw
 	}
@@ -118,72 +409,121 @@ func (src LocalSource) redactJSON(raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-func (src LocalSource) redactValue(v any, changed *bool) any {
+// value redacts v, which stands beside key.
+func (r *redaction) value(v any, key string, changed *bool) any {
 	switch t := v.(type) {
 	case string:
-		s := src.clean(t)
-		*changed = *changed || s != t
+		s, found := r.redact(t, false)
+		if keyItself.MatchString(key) && r.belongs(t) {
+			s, found = plugin.RedactedText, true
+		}
+		*changed = *changed || found
 		return s
 	case []any:
 		out := make([]any, len(t))
 		for i := range t {
-			out[i] = src.redactValue(t[i], changed)
+			out[i] = r.value(t[i], key, changed)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(t))
-		for k, e := range t {
-			name := src.clean(k)
-			*changed = *changed || name != k
-			out[name] = src.redactValue(e, changed)
+		var renamed []string
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			if _, found := r.redact(k, false); found {
+				renamed = append(renamed, k)
+				continue
+			}
+			out[k] = r.value(t[k], k, changed)
+		}
+		// Each keeps a name of its own, or a change to one would hide another.
+		for _, k := range renamed {
+			*changed = true
+			name := r.clean(k)
+			free := name
+			for n := 2; ; n++ {
+				if _, taken := out[free]; !taken {
+					break
+				}
+				free = name + " " + strconv.Itoa(n)
+			}
+			out[free] = r.value(t[k], k, changed)
 		}
 		return out
 	}
 	return v
 }
 
-func (src LocalSource) redactAll(in []string) []string {
+func (r *redaction) all(in []string) []string {
 	var out []string
 	for _, s := range in {
-		out = append(out, src.clean(s))
+		out = append(out, r.clean(s))
 	}
 	return out
 }
 
+// holds reports whether any of texts has something in it that must not be shown.
+func (r *redaction) holds(texts ...string) bool {
+	return slices.ContainsFunc(texts, func(s string) bool { _, found := r.redact(s, true); return found })
+}
+
 // errPlanHoldsSecret refuses a plan that cannot be shown as it would run.
-var errPlanHoldsSecret = status.Error(codes.FailedPrecondition, "its target or the state it was planned against holds a credential from the pipeline's settings, so it cannot be shown to whoever approves it")
+var errPlanHoldsSecret = status.Error(codes.FailedPrecondition, "its target or the state it was planned against holds a credential from the pipeline's settings, or other text where one goes, so it cannot be shown to whoever approves it")
 
-const undoDroppedWarning = "The undo the plugin returned holds a credential from the pipeline's settings, so it was dropped and this change cannot be undone here."
+// UndoDroppedWarning is the first warning of a result whose undo was dropped here.
+const UndoDroppedWarning = "The undo the plugin returned holds a credential from the pipeline's settings, so it was dropped and this change cannot be undone here."
 
-// redactPlan redacts a plan. What an approval covers must be what runs, so a plan whose target or precondition would change is refused.
-func (src LocalSource) redactPlan(p *pluginsdk.ToolPlan) (*pluginsdk.ToolPlan, error) {
-	if src.clean(p.Target) != p.Target || src.clean(string(p.TargetKind)) != string(p.TargetKind) || src.clean(p.Precondition) != p.Precondition {
+// plan redacts a plan. What an approval covers must be what runs, so a plan whose target or precondition would change is refused.
+func (r *redaction) plan(p *pluginsdk.ToolPlan) (*pluginsdk.ToolPlan, error) {
+	if r.holds(p.Target, string(p.TargetKind), p.Precondition) {
 		return nil, errPlanHoldsSecret
 	}
+	r.show(p.Target, string(p.TargetKind), p.Precondition)
 	out := *p
-	out.Summary, out.Diff, out.Warnings = src.clean(p.Summary), src.clean(p.Diff), src.redactAll(p.Warnings)
-	out.Before, out.After = src.redactJSON(p.Before), src.redactJSON(p.After)
+	out.Summary, out.Diff, out.Warnings = r.clean(p.Summary), r.clean(p.Diff), r.all(p.Warnings)
+	out.Before, out.After = r.json(p.Before), r.json(p.After)
 	return &out, nil
 }
 
-// redactResult redacts what a tool that has run answered. An undo that would change is dropped, since it would put back something else.
-func (src LocalSource) redactResult(r *pluginsdk.ToolResult) *pluginsdk.ToolResult {
-	out := *r
-	out.Target, out.TargetKind, out.Summary = src.clean(r.Target), pluginsdk.TargetKind(src.clean(string(r.TargetKind))), src.clean(r.Summary)
-	out.Warnings = src.redactAll(r.Warnings)
-	out.Before, out.After, out.Output = src.redactJSON(r.Before), src.redactJSON(r.After), src.redactJSON(r.Output)
-	if r.Undo != nil {
-		changed := false
-		src.redactValue(jsonParams(r.Undo.Params), &changed)
-		if changed || src.clean(r.Undo.Tool) != r.Undo.Tool {
-			out.Undo = nil
-			out.Warnings = append(out.Warnings, undoDroppedWarning)
-		} else {
+// result redacts what a tool that has run answered. An undo that would change is dropped, since it would put back something else.
+func (r *redaction) result(in *pluginsdk.ToolResult) *pluginsdk.ToolResult {
+	out := *in
+	out.Undo = nil
+	dropped := false
+	if in.Undo != nil {
+		params := jsonParams(in.Undo.Params)
+		if dropped = r.undoHolds(params) || r.holds(in.Undo.Tool); !dropped {
 			// The rest of an undo is for whoever asks for it to fill in.
-			out.Undo = &pluginsdk.ToolRequest{Tool: r.Undo.Tool, Params: r.Undo.Params}
+			out.Undo = &pluginsdk.ToolRequest{Tool: in.Undo.Tool, Params: in.Undo.Params}
+			r.show(plugin.StringLeaves(params)...)
 		}
 	}
+	out.Target, _ = r.redact(in.Target, true)
+	kind, _ := r.redact(string(in.TargetKind), true)
+	out.TargetKind = pluginsdk.TargetKind(kind)
+	r.show(out.Target, kind)
+	out.Summary, out.Warnings = r.clean(in.Summary), r.all(in.Warnings)
+	out.Before, out.After, out.Output = r.json(in.Before), r.json(in.After), r.json(in.Output)
+	if dropped {
+		out.Warnings = append([]string{UndoDroppedWarning}, out.Warnings...)
+	}
 	return &out
+}
+
+// undoHolds looks through the parameters of an undo. One that is what was typed, whole, goes back as it came.
+func (r *redaction) undoHolds(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return !slices.ContainsFunc(r.typed, func(t typedText) bool { return t.exact == v }) && r.holds(v)
+	case []any:
+		return slices.ContainsFunc(v, r.undoHolds)
+	case map[string]any:
+		for k, e := range v {
+			if r.holds(k) || r.undoHolds(e) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // jsonParams is params with the types JSON has, so that a list of strings is looked through like any other.
@@ -199,29 +539,37 @@ func jsonParams(params map[string]any) any {
 	return v
 }
 
-// redactEvent redacts a trigger event. Its target and fingerprint say which thing it is about, so an event that holds a credential there is refused.
-func (src LocalSource) redactEvent(ev pluginsdk.TriggerEvent) (pluginsdk.TriggerEvent, error) {
-	for _, s := range []string{string(ev.Target.Kind), ev.Target.Namespace, ev.Target.Name, ev.Fingerprint} {
-		if src.clean(s) != s {
-			return ev, errors.New("its target or fingerprint holds a credential from the pipeline's settings")
-		}
+// event redacts a trigger event. Its target and fingerprint say which thing it is about, so an event that holds a credential there is refused.
+func (r *redaction) event(ev pluginsdk.TriggerEvent) (pluginsdk.TriggerEvent, error) {
+	about := []string{string(ev.Target.Kind), ev.Target.Namespace, ev.Target.Name, ev.Fingerprint}
+	if r.holds(about...) {
+		return ev, errors.New("its target or fingerprint holds a credential from the pipeline's settings")
 	}
-	ev.Detail = src.clean(ev.Detail)
+	r.show(about...)
+	ev.Detail = r.clean(ev.Detail)
 	ev.Facts = maps.Clone(ev.Facts)
 	for k, v := range ev.Facts {
 		if s, ok := v.(string); ok {
-			ev.Facts[k] = src.clean(s)
+			ev.Facts[k] = r.clean(s)
 		}
 	}
 	return ev, nil
 }
 
-// withRedactors returns sources with what each one's credentials are worked out once.
-func withRedactors(sources []LocalSource) []LocalSource {
-	out := make([]LocalSource, len(sources))
-	for i, src := range sources {
-		src.redact = Redactor(src)
-		out[i] = src
+// clean redacts a text of the source's plugin that answers no request.
+func (src LocalSource) clean(s string) string { return src.redaction(nil, nil).clean(s) }
+
+func (src LocalSource) redactError(err error) error {
+	if err == nil {
+		return nil
 	}
-	return out
+	return src.redaction(nil, nil).err(err)
+}
+
+func (src LocalSource) redactJSON(raw json.RawMessage) json.RawMessage {
+	return src.redaction(nil, nil).json(raw)
+}
+
+func (src LocalSource) redactEvent(ev pluginsdk.TriggerEvent) (pluginsdk.TriggerEvent, error) {
+	return src.redaction(nil, nil).event(ev)
 }

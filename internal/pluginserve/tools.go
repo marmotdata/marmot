@@ -99,10 +99,6 @@ func (r *toolRefusal) Error() string { return r.reason }
 
 // refuse audits a refusal and returns the PermissionDenied that tells Marmot.
 func (p *pluginService) refuse(op pb.Operation, q *pb.Query, digest string, r *toolRefusal) error {
-	if q != nil {
-		// The reason can be the plugin's, when it could not be started or asked.
-		r = &toolRefusal{reason: p.sources[q.Source].clean(r.reason), policy: r.policy}
-	}
 	entry := AuditEntry{Event: AuditRefused, Operation: operationName(op), Reason: r.reason, ManifestDigest: digest}
 	if r.policy {
 		entry.Policy = "refused"
@@ -156,12 +152,14 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 
 	// gate runs inside the PluginTools, between acquiring the plugin process and calling it, so every check below is made against that process's manifest. reached records that the plugin was called, which is what decides between a refusal and a receipt.
 	var digest string
+	redact := src.redaction(params, nil)
 	var refusal *toolRefusal
 	var approval *verifiedApproval
 	read := false
 	reached := false
 	gate := func(specs []pluginsdk.ToolSpec) error {
 		digest = pluginsdk.ManifestDigest(specs)
+		redact = src.redaction(params, specs)
 		if refusal = checkTool(q, sp, ap, req, specs, digest, execute); refusal != nil {
 			return refusal
 		}
@@ -191,11 +189,11 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	if !reached {
 		if refusal == nil {
 			// The plugin could not be started, does not act or has a manifest the SDK refuses: nothing ran, and Marmot is told so as a refusal.
-			refusal = &toolRefusal{reason: err.Error()}
+			refusal = &toolRefusal{reason: redact.clean(err.Error())}
 		}
 		return nil, p.refuse(op, q, digest, refusal)
 	}
-	return p.answerTool(op, q, src, digest, output, err, started, read, approval)
+	return p.answerTool(op, q, redact, digest, output, redact.err(err), started, read, approval)
 }
 
 func isReadTool(specs []pluginsdk.ToolSpec, tool string) bool {
@@ -311,8 +309,8 @@ func withApproval(e AuditEntry, approval *verifiedApproval) AuditEntry {
 // maxReceiptError bounds a plugin's failure in its receipt.
 const maxReceiptError = 4 << 10
 
-// answerTool redacts what the plugin said, signs the receipt for a tool that reached the plugin, whether it succeeded or not, audits the outcome and builds the response. The plugin's failure travels in the receipt and the response's code rather than as a gRPC error, so Marmot gets the signed account of a failed execute too.
-func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, src LocalSource, digest string, output any, callErr error, started time.Time, read bool, approval *verifiedApproval) (*pb.ToolResponse, error) {
+// answerTool redacts the plugin's output, whose error comes redacted already, signs the receipt for a tool that reached the plugin, whether it succeeded or not, audits the outcome and builds the response. The plugin's failure travels in the receipt and the response's code rather than as a gRPC error, so Marmot gets the signed account of a failed execute too.
+func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, redact *redaction, digest string, output any, callErr error, started time.Time, read bool, approval *verifiedApproval) (*pb.ToolResponse, error) {
 	var outputJSON []byte
 	var target, summary string
 	if callErr == nil {
@@ -320,14 +318,14 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, src LocalSource
 		case *pluginsdk.ToolPlan:
 			if o == nil {
 				callErr = errors.New("the plugin returned no plan")
-			} else if o, callErr = src.redactPlan(o); callErr == nil {
+			} else if o, callErr = redact.plan(o); callErr == nil {
 				output, target, summary = o, o.Target, o.Summary
 			}
 		case *pluginsdk.ToolResult:
 			if o == nil {
 				callErr = errors.New("the plugin returned no result")
 			} else {
-				o = src.redactResult(o)
+				o = redact.result(o)
 				output, target, summary = o, o.Target, o.Summary
 			}
 		}
@@ -344,8 +342,6 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, src LocalSource
 			outputJSON = data
 		}
 	}
-
-	callErr = src.redactError(callErr)
 
 	finished := time.Now()
 	outputHash := sha256.Sum256(outputJSON)

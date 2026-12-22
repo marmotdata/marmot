@@ -46,8 +46,8 @@ type LocalSource struct {
 	DisplayConfig map[string]any
 	// Binding is set by the local runner alone, from the settings above. Tools bound to anything else are then refused.
 	Binding *Binding
-	// redact takes the credentials in Config out of a text, worked out once by Serve.
-	redact func(string) string
+	// credentials are those in Config, worked out once by Serve.
+	credentials *[]credential
 }
 
 // Querier runs queries on local plugin processes. Implemented by plugin.InstanceManager.
@@ -595,7 +595,6 @@ func (p *pluginService) PlanQuery(ctx context.Context, signed *pb.SignedQuery) (
 	}
 	started := time.Now()
 	resp, err := p.plan(ctx, src, q)
-	err = src.redactError(err)
 	entry := AuditEntry{Event: AuditPlan, Policy: policyLabel(p.policy, decision), Reason: decision.reason, DurationMS: time.Since(started).Milliseconds()}
 	if err != nil {
 		entry.Error = err.Error()
@@ -607,7 +606,7 @@ func (p *pluginService) PlanQuery(ctx context.Context, signed *pb.SignedQuery) (
 func (p *pluginService) plan(ctx context.Context, src LocalSource, q *pb.Query) (*pb.PlanQueryResponse, error) {
 	plan, err := p.querier.PlanQuery(ctx, src.PluginID, src.Config, requestFor(q))
 	if err != nil {
-		return nil, err
+		return nil, src.redaction(q.Statement, nil).err(err)
 	}
 	if plan == nil {
 		return &pb.PlanQueryResponse{}, nil
@@ -632,7 +631,6 @@ func (p *pluginService) ExecuteQuery(signed *pb.SignedQuery, out grpc.ServerStre
 		Str("statement_sha256", hex.EncodeToString(statementHash[:])).Str("nonce", hex.EncodeToString(q.Nonce))
 
 	rows, err := p.stream(out, src, q)
-	err = src.redactError(err)
 	finished := time.Now()
 	receipt := &pb.Receipt{
 		Version:         receiptVersion,
@@ -670,7 +668,7 @@ func (p *pluginService) ExecuteQuery(signed *pb.SignedQuery, out grpc.ServerStre
 func (p *pluginService) stream(out grpc.ServerStreamingServer[pb.QueryChunk], src LocalSource, q *pb.Query) (int64, error) {
 	stream, err := p.querier.ExecuteQuery(out.Context(), src.PluginID, src.Config, requestFor(q))
 	if err != nil {
-		return 0, err
+		return 0, src.redaction(q.Statement, nil).err(err)
 	}
 	defer func() { _ = stream.Close() }()
 
@@ -682,7 +680,7 @@ func (p *pluginService) stream(out grpc.ServerStreamingServer[pb.QueryChunk], sr
 			return rows, nil
 		}
 		if err != nil {
-			return rows, err
+			return rows, src.redaction(q.Statement, nil).err(err)
 		}
 		if remaining := q.MaxRows - rows; int64(len(chunk.Rows)) > remaining {
 			chunk.Rows = chunk.Rows[:remaining]

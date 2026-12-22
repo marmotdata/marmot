@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +131,7 @@ func TestAPluginsCredentialsLeaveTheProcessNowhere(t *testing.T) {
 	result, _, err = run(6)
 	require.NoError(t, err)
 	assert.Nil(t, result.Undo, "an undo is never changed into another one")
-	assert.Equal(t, []string{undoDroppedWarning}, result.Warnings)
+	assert.Equal(t, []string{UndoDroppedWarning}, result.Warnings)
 
 	fake.fail = status.Error(codes.Unavailable, said)
 	_, receipt, err = run(7)
@@ -219,4 +221,182 @@ func TestRedactErrorKeepsTheCode(t *testing.T) {
 	assert.NoError(t, src.redactError(nil))
 	assert.Equal(t, codes.DeadlineExceeded, status.Code(src.redactError(status.Error(codes.DeadlineExceeded, "url-Passw0rd"))))
 	holdsNoSecret(t, "an error", src.redactError(errors.New("url-Passw0rd")).Error())
+}
+
+var registerProbed = sync.OnceValue(func() error {
+	return plugin.GetRegistry().Register(pluginsdk.Meta{ID: "probed", Name: "Probed", ConfigSpec: []pluginsdk.ConfigField{{Name: "password", Type: "string", Sensitive: true}, {Name: "consumer_config", Type: "object", Sensitive: true}}}, nil)
+})
+
+func (h *harness) probed(hub *Hub, config map[string]any) (*toolServer, *talkers) {
+	h.t.Helper()
+	require.NoError(h.t, registerProbed())
+	fake := &talkers{}
+	policy := "approvals:\n  trust: marmot\n  max_age: 15m\nsources:\n  SOURCE:\n    query: false\n    tools:\n      read_status: {}\n      rollout_restart: {}\n      scale: {}\n"
+	a := h.serveToolsWith(hub, true, policy, testToolManifest(), func(o *ServeOptions) {
+		fake.fakePluginTools = o.PluginTools.(*fakePluginTools)
+		o.PluginTools = fake
+		o.Sources[0].PluginID, o.Sources[0].Config = "probed", config
+	})
+	return a, fake
+}
+
+// echoes are ways a plugin repeats what it was asked for.
+var echoes = map[string]string{
+	"plain":            "deployment/GUESS/api",
+	"in a sentence":    "namespace GUESS not found",
+	"lower case":       "namespace guess not found",
+	"part of it":       "part of GUESS",
+	"password in URL":  "dial amqp://svc:GUESS@rabbit:5672",
+	"named":            "login failed: password=GUESS, try again",
+	"named in JSON":    `{"client_secret": "GUESS", "user": "svc"}`,
+	"named in passing": `wrong password "GUESS" for svc`,
+	"url escaped":      "GET /ns/ESCAPED?token=ESCAPED",
+	"with its own":     "dial amqp://svc:SECRET@rabbit:5672 for GUESS",
+}
+
+// Whoever may only ask must not find a credential out by guessing it: apart from the guess itself, the answer to the right one is the answer to any other.
+func TestTheRightGuessLooksLikeAnyOther(t *testing.T) {
+	require.NoError(t, registerProbed())
+	for secret, wrong := range map[string]string{"hunter2": "hunter1", "Payments": "Paymentz", "p@ss word/1": "p@st word/1", "s3cr3t-l0ng-enough-to-find": "s3cr3t-l0ng-enough-to-fine", "qx": "qz"} {
+		src := LocalSource{PluginID: "probed", Config: map[string]any{"password": secret}}
+		for name, echo := range echoes {
+			for wrapped, wrap := range map[string]string{"alone": "%", "among others": "x1 % y2", "in a longer word": "%zz"} {
+				answer := func(guess string) string {
+					say := func(text string) string {
+						text = strings.NewReplacer("ESCAPED", url.QueryEscape(guess), "GUESS", guess, "guess", strings.ToLower(guess), "SECRET", url.PathEscape(secret)).Replace(text)
+						return text
+					}
+					typed := map[string]any{"namespace": strings.ReplaceAll(wrap, "%", guess), "replicas": 5.0}
+					hide := func(s string) string {
+						return strings.NewReplacer(guess, "GUESS", strings.ToLower(guess), "GUESS", url.QueryEscape(guess), "GUESS").Replace(s)
+					}
+					r := src.redaction(typed, testToolManifest())
+					plan, err := r.plan(&pluginsdk.ToolPlan{Target: say(echo), Summary: say(echo), Before: mustJSON(t, map[string]any{"password": guess, "note": say(echo), guess: 1})})
+					said := []any{"refused"}
+					if err == nil {
+						said = []any{plan.Target, plan.Summary, string(plan.Before)}
+					}
+					res := src.redaction(typed, testToolManifest()).result(&pluginsdk.ToolResult{Target: say(echo), Summary: say(echo), Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"namespace": guess, "note": say(echo)}}})
+					said = append(said, res.Target, res.Summary, res.Warnings, res.Undo != nil, src.redaction(typed, nil).err(errors.New(say(echo))).Error())
+					return hide(fmt.Sprintf("%q", said))
+				}
+				assert.Equal(t, answer(wrong), answer(secret), "%q, %s, %s", secret, name, wrapped)
+			}
+		}
+	}
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(v)
+	require.NoError(t, err)
+	return data
+}
+
+// What was typed is still taken out where a credential belongs, and the credential everywhere else.
+func TestACredentialIsTakenOutWhereItBelongsWhateverWasTyped(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "hunter2"}}
+	for _, typed := range []string{"hunter2", "hunter1"} {
+		r := src.redaction(map[string]any{"namespace": typed}, testToolManifest())
+		for _, text := range []string{"amqp://svc:hunter2@rabbit", "password=hunter2", `"api_key": "hunter2"`, "the password is hunter2", `{\"token\":\"hunter2\"}`} {
+			assert.NotContains(t, r.clean(text), "hunter2", "%s, %s", typed, text)
+		}
+		assert.Equal(t, `{"password":"[redacted]"}`, string(r.json(json.RawMessage(`{"password":"hunter2"}`))))
+	}
+	assert.Equal(t, "login as [redacted]", src.redaction(map[string]any{"namespace": "x"}, nil).clean("login as hunter2"))
+	assert.Equal(t, "secret payments, token: expired", src.redaction(map[string]any{"namespace": "x"}, nil).clean("secret payments, token: expired"), "other words beside such a key stay")
+}
+
+func TestACredentialCannotBeGuessedThroughTheHub(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	a, _ := h.probed(hub, map[string]any{"password": "hunter2"})
+	read := func(guess string) string {
+		res, _, err := hub.ExecuteTool(h.ctx, a.call("read_status", map[string]any{"namespace": guess}))
+		if err != nil {
+			return err.Error()
+		}
+		return strings.ReplaceAll(res.Target, guess, "GUESS")
+	}
+	plan := func(guess string) string {
+		p, _, err := hub.PlanTool(h.ctx, a.call("rollout_restart", map[string]any{"namespace": guess}))
+		if err != nil {
+			return err.Error()
+		}
+		return strings.ReplaceAll(p.Target, guess, "GUESS")
+	}
+	assert.Equal(t, read("hunter1"), read("hunter2"), "a read, which nobody approves")
+	assert.Equal(t, plan("hunter1"), plan("hunter2"), "a plan")
+}
+
+func TestAnEverydayWordAsACredentialStopsNothing(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	for name, config := range map[string]map[string]any{
+		"password payments":   {"password": "payments"},
+		"password deployment": {"password": "deployment"},
+		"password api":        {"password": "api"},
+		"password earliest":   {"password": "earliest"},
+		"a setting of 0":      {"consumer_config": map[string]any{"linger.ms": "0"}},
+		"a setting of api":    {"consumer_config": map[string]any{"client.id": "api"}},
+		"an offset reset":     {"consumer_config": map[string]any{"auto.offset.reset": "earliest"}},
+	} {
+		a, fake := h.probed(hub, config)
+		fake.result = func(r *pluginsdk.ToolResult) { r.Undo.Params["namespace"] = "earliest" }
+		call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
+		plan, _, err := hub.PlanTool(h.ctx, call)
+		require.NoError(t, err, name)
+		assert.Contains(t, plan.Target, "payments", name)
+		call.Request.Precondition = plan.Precondition
+		call.Approval = approve(t, hub, call, 5*time.Minute, alice)
+		res, _, err := hub.ExecuteTool(h.ctx, call)
+		require.NoError(t, err, name)
+		assert.NotNil(t, res.Undo, "%s: %v", name, res.Warnings)
+	}
+}
+
+// Marmot goes by the words of a refusal, so a credential that is one of them changes nothing.
+func TestTheRunnersOwnRefusalsAreLeftAlone(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	for _, password := range []string{"again", "policy", "holds", "approval"} {
+		a, fake := h.probed(hub, map[string]any{"password": password, "consumer_config": map[string]any{"sasl.password": "s3cr3t-found"}})
+		call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
+		call.Binding = &Binding{PipelineID: uuid.NewString(), ConfigHash: []byte("other")}
+		_, _, err := hub.PlanTool(h.ctx, call)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "[redacted]", password)
+		call.Binding = nil
+		call.Request.Precondition = "x"
+		_, _, err = hub.ExecuteTool(h.ctx, call)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "[redacted]", password)
+		fake.plan = func(p *pluginsdk.ToolPlan) { p.Target = "s3cr3t-found" }
+		call.Request.Precondition = ""
+		_, _, err = hub.PlanTool(h.ctx, call)
+		require.ErrorContains(t, err, status.Convert(errPlanHoldsSecret).Message())
+	}
+}
+
+func TestTwoNamesTakenOutStayTwo(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "first-s3cret", "consumer_config": map[string]any{"token": "second-s3cret"}}}
+	out := src.redactJSON(json.RawMessage(`{"first-s3cret":"delete everything","second-s3cret":"nothing","[redacted]":"was there"}`))
+	assert.JSONEq(t, `{"[redacted]":"was there","[redacted] 2":"delete everything","[redacted] 3":"nothing"}`, string(out))
+}
+
+func TestAnEverydayWordIsNotTakenOutOfAnother(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "postgres"}}
+	assert.Equal(t, "comment on postgresql/orders as [redacted]", src.clean("comment on postgresql/orders as postgres"))
+}
+
+func TestAQuerysOwnWordsAreNotTakenOutOfItsError(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "hunter2"}}
+	for _, table := range []string{"hunter1", "hunter2"} {
+		err := src.redaction("SELECT * FROM "+table, nil).err(errors.New("relation " + table + " does not exist, connected with password=hunter2"))
+		assert.EqualError(t, err, "rpc error: code = Unknown desc = relation "+table+" does not exist, connected with password=[redacted]")
+	}
 }
