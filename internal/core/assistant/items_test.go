@@ -54,6 +54,23 @@ func TestShowItemsShowsOnlyWhatThePersonMaySee(t *testing.T) {
 	}
 }
 
+// Claude writes its answer beside show_items and then ends the turn with nothing to add: the answer is finished, so it is not asked for again and nothing says it failed.
+func TestAnAnswerBesideItsRowsIsFinished(t *testing.T) {
+	rows := calls(call("c1", toolShowItems, map[string]any{"items": []map[string]string{{"kind": "asset", "id": "a1"}}}))
+	rows.Text = "**One** asset is stale."
+	h := newHarness(t, PlanLimits{}, rows, &llm.Reply{Stop: llm.StopEnd, Usage: llm.TokenUsage{Input: 50, Output: 3}})
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "Which assets are stale?", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.model.Turns) != 2 {
+		t.Errorf("the model was asked %d times, want 2", len(h.model.Turns))
+	}
+	if codes := errorCodes(e); len(codes) != 0 {
+		t.Errorf("errors shown = %q", codes)
+	}
+}
+
 func TestPillStates(t *testing.T) {
 	for in, want := range map[string]string{"failed": "failed", "review_due": "review-due", "succeeded": "", "In_Progress": "running", "nonsense": ""} {
 		if got := pillState(in); got != want {

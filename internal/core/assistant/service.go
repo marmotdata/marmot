@@ -926,8 +926,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			break
 		}
 		if reply.Stop != llm.StopToolUse || len(reply.Calls) == 0 {
-			// A model can end a turn it spent looking things up with nothing for the person, its reasoning alone, as gpt-oss does; it is asked once for the answer
-			if reply.Stop == llm.StopEnd && text == "" && !leaked && called && !pressed {
+			// A model can end a turn it spent looking things up with nothing for the person, its reasoning alone, as gpt-oss does; it is asked once for the answer. Claude writes its answer beside show_items and then ends with nothing to add, which is a finished answer
+			if reply.Stop == llm.StopEnd && text == "" && !leaked && called && !pressed && len(answer) == 0 {
 				pressed = true
 				turn = llm.Turn{Text: answerNow}
 				continue

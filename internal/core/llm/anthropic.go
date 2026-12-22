@@ -179,6 +179,10 @@ func (m *anthropicModel) Chat(scope, system string, tools []ToolDef, history jso
 		c.tools = append(c.tools, anthropic.ToolUnionParam{OfTool: &tool})
 		c.names = append(c.names, t.Name)
 	}
+	// A history kept before a rule in replayable was added is brought up to it, or its conversation could never go on
+	for i := range c.messages {
+		c.messages[i] = replayable(c.messages[i], c.names)
+	}
 	return c, nil
 }
 
@@ -339,13 +343,18 @@ func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onTex
 	return c.keep(messages, &resp), nil
 }
 
+// noReply stands in the history for a reply that said nothing.
+const noReply = "(No reply)"
+
 // replayable is a reply as the history keeps it to send again. Claude's
 // thinking is signed and must come back as it was sent. A gateway
 // translating another model sends its reasoning as thinking with no
 // signature, and an empty text block before it. Sent back, gpt-oss on
 // Bedrock writes its later reasoning as text instead, often in an unclosed
 // <reasoning> tag that swallows its answer, so neither is kept. An empty
-// reply keeps one empty text block, so the turn still has content.
+// reply keeps noReply, so the turn still has content: Claude ends a turn
+// with no text when it has nothing to add, and the API refuses every later
+// request that holds an empty text block.
 func replayable(m anthropic.MessageParam, names []string) anthropic.MessageParam {
 	a := m.OfAssistant
 	if a == nil {
@@ -365,7 +374,7 @@ func replayable(m anthropic.MessageParam, names []string) anthropic.MessageParam
 		kept = append(kept, block)
 	}
 	if len(kept) == 0 {
-		kept = append(kept, anthropic.ContentBlockParamUnion{OfText: &anthropic.TextBlockParam{Text: ""}})
+		kept = append(kept, anthropic.ContentBlockParamUnion{OfText: &anthropic.TextBlockParam{Text: noReply}})
 	}
 	a.Content = kept
 	return m

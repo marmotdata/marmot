@@ -462,6 +462,29 @@ func TestUnsignedThinkingAndEmptyTextAreNotSentBack(t *testing.T) {
 	if len(empty) != 1 || empty[0].(map[string]any)["type"] != "text" {
 		t.Errorf("an empty reply was sent back as %v", empty)
 	}
+	if text, _ := empty[0].(map[string]any)["text"].(string); strings.TrimSpace(text) == "" {
+		t.Error("an empty reply was sent back as an empty text block, which the API refuses")
+	}
+}
+
+// A history kept with an empty text block can go on: the API refuses such a block wherever it is.
+func TestAKeptEmptyReplyIsNotSentBackEmpty(t *testing.T) {
+	api := &fakeMessagesAPI{t: t, replies: []string{message("end_turn", `{"type":"text","text":"Done."}`, 10, 4)}}
+	kept := `[{"role":"user","content":[{"type":"text","text":"hello"}]},{"role":"assistant","content":[{"type":"text","text":""}]}]`
+	chat, err := newTestModel(t, api).Chat("conv-4", "the system prompt", testTools(), json.RawMessage(kept))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chat.Send(context.Background(), Turn{Text: "again"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range api.requests[0]["messages"].([]any) {
+		for _, b := range m.(map[string]any)["content"].([]any) {
+			if text, ok := b.(map[string]any)["text"].(string); ok && strings.TrimSpace(text) == "" {
+				t.Errorf("sent an empty text block: %v", m)
+			}
+		}
+	}
 }
 
 // gpt-oss named a tool search<|channel|>commentary in one run in ten through the gateway, and was told there was no such tool.
