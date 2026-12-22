@@ -11,7 +11,7 @@ An agent works with the access of whoever saved it last, so it can never see or 
 
 Marmot looks up the person's access again each time the agent reads or does something. When they lose a role, the agent loses it too. When their account is removed or switched off, the agent is paused.
 
-An agent can also run as a service account, so it doesn't depend on one person. Administrators can choose any account, and other people the ones they created.
+An agent can also run as a service account, so it doesn't depend on one person. Administrators can choose any account, and other people the ones they created. You choose it [through the API](api-reference.md), with `run_as_service_account_id`.
 
 | To let an agent | The person it runs as needs |
 | --- | --- |
@@ -47,7 +47,7 @@ Only the person an agent runs as can run it or resume it. If it runs as a servic
 
 The built-in `user` role can see agents and create its own. Don't write anything private in an agent's instructions, because everyone who can see agents can read them.
 
-When a run ends, its owner is notified. You can choose another person or a team instead. A team is told that there is a result and not what it says, since not every member may read it.
+When a run ends, its owner is notified. You can choose another person or a team under **More settings**. A team is told that there is a result and not what it says, since not every member may read it.
 
 Deleting an agent also deletes its runs, its results and its page in the catalog. The changes it made stay under **Changes**.
 
@@ -72,11 +72,11 @@ An agent's page says why it's paused. It stays paused until someone resumes it.
 | `This agent runs as <name>, who can no longer act.` | Save the agent to make it run as you, then resume. |
 | No reason | Its owner or an administrator paused it. |
 
-Marmot can also pause only an agent's tools. That happens when the same problem comes back twice within a day, each time soon after the agent's change to fix it succeeded. The agent still runs and reports, but can't use its tools. If it starts on events, it doesn't start until someone looks at the problem and resumes its tools.
+Marmot can also pause only an agent's tools. That happens when the same problem comes back twice within a day, each time soon after the agent's change to fix it succeeded. The agent still runs and reports, but can't use its tools. If it starts on events, it doesn't start until someone looks at the problem and selects **Resume its tools** on the agent's page. To stop an agent's tools yourself, select **Pause its tools** there.
 
 ## Limits for each run
 
-Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them on the agent, up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
+Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them [through the API](api-reference.md), up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
 
 ## Limitations
 
