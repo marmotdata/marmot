@@ -444,6 +444,7 @@
 	$effect(() => {
 		if (browser && $auth && !bare) assistant.check();
 	});
+	let dockWidth = $state(0);
 	const askable = $derived(!!$auth && !bare && assistant.offered);
 
 	// Ctrl+J (⌘J on Apple) opens and closes Marmot from anywhere; the shell takes mod+B and the palette mod+K
@@ -637,7 +638,7 @@
 			</mm-command-palette>
 			<!-- Marmot docks in the shell's assistant column, so the page reflows beside it and it stays open from page to page -->
 			{#if askable && assistant.open}
-				<div slot="assistant" class="assistant-dock">
+				<div slot="assistant" class="assistant-dock" bind:clientWidth={dockWidth}>
 					<AssistantPanel pageTitle={crumbs.at(-1)?.label ?? ''} />
 				</div>
 			{/if}
@@ -646,7 +647,7 @@
 	{/if}
 {/key}
 
-<ToastContainer />
+<ToastContainer dockWidth={askable && assistant.open ? dockWidth : 0} />
 
 <style>
 	.assistant-dock {
