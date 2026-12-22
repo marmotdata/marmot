@@ -146,7 +146,7 @@ func TestATasksAssetShowsNeitherItsInstructionsNorWhatItFound(t *testing.T) {
 	if _, err := h.svc.Rename(ctx, h.alice, task.ID, "renamed"); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"task_id":"` + task.ID + `","name":"renamed","trigger":"schedule","enabled":false,"runs_as":"alice"}`
+	want := `{"task_id":"` + task.ID + `","name":"renamed","trigger":"schedule","enabled":false}`
 	if len(m.shown) < 3 || m.shown[len(m.shown)-1] != want {
 		t.Errorf("shown %v, want the last to be %s", m.shown, want)
 	}

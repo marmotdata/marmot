@@ -705,4 +705,3 @@ func TestReviewMetadataDoesNotHideAnAssetFromAgents(t *testing.T) {
 		t.Errorf("an ordinary table counts as the agent %q, so no agent hears that it changed or was deleted", id)
 	}
 }
-

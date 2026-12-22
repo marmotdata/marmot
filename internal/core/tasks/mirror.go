@@ -160,7 +160,7 @@ func fieldsOf(a AgentAsset) asset.ContributionFields {
 	}
 	return asset.ContributionFields{
 		Name: &a.Name, Type: "Agent", Providers: []string{"Marmot"},
-		Metadata: map[string]any{asset.MarmotAgentKey: a.TaskID, "trigger": a.Trigger, "state": state, "runs_as": a.RunsAs},
+		Metadata: map[string]any{asset.MarmotAgentKey: a.TaskID, "trigger": a.Trigger, "state": state},
 	}
 }
 

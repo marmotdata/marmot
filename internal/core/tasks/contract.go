@@ -44,20 +44,18 @@ type Mirror interface {
 	TaskIDs(ctx context.Context) ([]string, error)
 }
 
-// AgentAsset is all that a task's asset may show. Anyone who may view assets can read it, which is more people than may see the task, so it never holds the task's instructions or description, what its tools are given or anything a run produced.
+// AgentAsset is all that a task's asset may show. Anyone who may view assets can read it, which is more people than may see the task, so it never holds who the task runs as, its instructions or description, what its tools are given or anything a run produced.
 type AgentAsset struct {
 	TaskID string `json:"task_id"`
 	Name   string `json:"name"`
 	// Trigger is the kind of trigger, such as schedule, without its settings.
 	Trigger string `json:"trigger"`
 	Enabled bool   `json:"enabled"`
-	// RunsAs is the name of the person or service account the task runs as.
-	RunsAs string `json:"runs_as"`
 }
 
 // agentAsset is the asset that stands for t.
 func agentAsset(t *Task) AgentAsset {
-	return AgentAsset{TaskID: t.ID, Name: t.Name, Trigger: t.Trigger.Type, Enabled: t.Enabled, RunsAs: t.RunAs.Name}
+	return AgentAsset{TaskID: t.ID, Name: t.Name, Trigger: t.Trigger.Type, Enabled: t.Enabled}
 }
 
 // SearchObserver hears of each task that was saved or deleted, so an index outside Postgres follows. Postgres keeps its own search entries up to date.

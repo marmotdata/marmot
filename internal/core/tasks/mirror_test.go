@@ -65,12 +65,12 @@ func TestATaskHasAnAgentAssetForAsLongAsItExists(t *testing.T) {
 	if *a.Name != "orders" || *a.MRN != asset.MarmotAgentMRN(task.ID) || a.Type != "Agent" || !slices.Equal(a.Providers, []string{"Marmot"}) || a.IsStub || a.Description != nil {
 		t.Errorf("asset: %+v", a)
 	}
-	for k, want := range map[string]any{asset.MarmotAgentKey: task.ID, "trigger": "schedule", "state": "active", "runs_as": "alice"} {
+	for k, want := range map[string]any{asset.MarmotAgentKey: task.ID, "trigger": "schedule", "state": "active"} {
 		if a.Metadata[k] != want {
 			t.Errorf("%s: %v, want %v", k, a.Metadata[k], want)
 		}
 	}
-	if len(a.Metadata) != 4 {
+	if len(a.Metadata) != 3 {
 		t.Errorf("the asset says more than it should: %v", a.Metadata)
 	}
 
