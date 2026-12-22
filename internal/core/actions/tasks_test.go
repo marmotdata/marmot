@@ -270,6 +270,63 @@ func TestListForTask(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestWhoeverMayReadATaskSeesItsChangesAndGetsNoSay(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	task := h.withTasks()
+	p := h.propose(h.taskRequest(task, "scale"))
+	chat := h.propose(h.request("bob", "scale"))
+	carol := h.principal("carol")
+	_, err := h.Get(ctx, carol, p.ID)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	h.guard.readers = []string{h.users["carol"].ID}
+	got, err := h.Get(ctx, carol, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, p.ID, got.ID)
+	assert.False(t, got.CanApprove)
+	es, err := h.Events(ctx, carol, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{EventProposed}, kinds(es))
+	_, err = h.Get(ctx, carol, chat.ID)
+	require.ErrorIs(t, err, ErrNotFound, "no task asked for it")
+	_, err = h.Get(ctx, carol, "not-an-id")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	o := h.can("carol", p.ID, time.Minute)
+	for _, no := range []Option{o.Approve, o.Reject, o.Replan, o.Undo} {
+		assert.Equal(t, "not_allowed", no.Code)
+	}
+	_, err = h.approve("carol", p.ID)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = h.Reject(ctx, h.person("carol"), p.ID, "no")
+	require.ErrorIs(t, err, ErrNotFound)
+	_, n, err := h.List(ctx, carol, Filter{Waiting: true})
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	assert.True(t, h.see("alice", p.ID).CanApprove, "whoever may approve it still may")
+}
+
+func TestCountsForTask(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	task, other := h.withTasks(), uuid.NewString()
+	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, other)
+	h.propose(h.taskRequest(task, "scale"))
+	done := h.propose(h.taskRequest(task, "rollout_restart"))
+	_, err := h.approve("alice", done.ID)
+	require.NoError(t, err)
+	h.propose(h.taskRequest(other, "scale"))
+
+	counts, err := h.CountsForTask(ctx, task, Filter{Status: []string{StatusPending}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{StatusPending: 1, StatusSucceeded: 1}, counts)
+	_, err = h.CountsForTask(ctx, "", Filter{})
+	require.Error(t, err)
+	_, err = h.CountsForTask(ctx, task, Filter{Waiting: true})
+	require.Error(t, err)
+}
+
 func TestDeletingATaskClosesWhatWaitsAndKeepsItsHistory(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()

@@ -286,6 +286,12 @@ type fakeGuard struct {
 	allowed, plan error
 	// approvers says who of those a change names still count, everyone when unset.
 	approvers func(q Queryer, p *Proposal) ([]ApproverRef, error)
+	// readers are the users who may read every task.
+	readers []string
+}
+
+func (g *fakeGuard) MayReadTask(_ context.Context, by auth.Principal, _ string) (bool, error) {
+	return slices.Contains(g.readers, by.ID()), nil
 }
 
 func (g *fakeGuard) Approvers(_ context.Context, q Queryer, p *Proposal) ([]ApproverRef, error) {

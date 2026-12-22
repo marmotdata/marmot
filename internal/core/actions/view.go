@@ -99,13 +99,45 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	return `WHERE ` + strings.Join(conds, ` AND `), args, nil
 }
 
-// Get returns a change to someone who asked for it, may approve it or is an admin, and ErrNotFound to anyone else.
+// mayReadTask reports whether by may read everything a task did.
+func (s *Service) mayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error) {
+	s.guardMu.RLock()
+	r, ok := s.guards[OriginTaskRun].(TaskReader)
+	s.guardMu.RUnlock()
+	if !ok || taskID == "" {
+		return false, nil
+	}
+	may, err := r.MayReadTask(ctx, by, taskID)
+	if err != nil {
+		return false, fmt.Errorf("working out who may read what an agent did: %w", err)
+	}
+	return may, nil
+}
+
+// Get returns a change to someone who asked for it, may approve it, may read the task that asked for it or is an admin, and ErrNotFound to anyone else.
 func (s *Service) Get(ctx context.Context, by auth.Principal, id string) (*Proposal, error) {
 	v, err := s.viewerOf(by)
 	if err != nil {
 		return nil, err
 	}
-	return s.get(ctx, v, id)
+	p, err := s.get(ctx, v, id)
+	if !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
+	var task string
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(task_id::text, '') FROM task_action_proposals WHERE id::text = $1`, id).Scan(&task); errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("reading a change: %w", err)
+	}
+	may, err := s.mayReadTask(ctx, by, task)
+	if err != nil {
+		return nil, err
+	}
+	if !may {
+		return nil, ErrNotFound
+	}
+	return s.get(ctx, viewer{task: task}, id)
 }
 
 func (s *Service) get(ctx context.Context, v viewer, id string) (*Proposal, error) {
@@ -187,6 +219,21 @@ func (s *Service) Counts(ctx context.Context, by auth.Principal, f Filter) (map[
 	if err != nil {
 		return nil, err
 	}
+	return s.counts(ctx, v, f)
+}
+
+// CountsForTask returns how many of a task's changes are in each status, whatever f's own status. Like ListForTask it does no check of its own.
+func (s *Service) CountsForTask(ctx context.Context, taskID string, f Filter) (map[string]int, error) {
+	if taskID == "" {
+		return nil, errors.New("a task's changes need the task's id")
+	}
+	if f.Waiting {
+		return nil, errors.New("what waits for someone needs to know who is looking")
+	}
+	return s.counts(ctx, viewer{task: taskID}, f)
+}
+
+func (s *Service) counts(ctx context.Context, v viewer, f Filter) (map[string]int, error) {
 	f.Status = nil
 	where, args, err := s.where(ctx, v, f)
 	if err != nil {

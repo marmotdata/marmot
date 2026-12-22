@@ -63,6 +63,11 @@ type Guard interface {
 	Approvers(ctx context.Context, q Queryer, p *Proposal) ([]ApproverRef, error)
 }
 
+// TaskReader is what the Guard for OriginTaskRun may also be, to say who may read everything a task did, such as its owner when it runs as a service account. That lets them see its changes and what happened to them, and gives them no say in one.
+type TaskReader interface {
+	MayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error)
+}
+
 // Unguarded is the Guard of a caller with nothing to add, such as chat and MCP. Setting it says so on purpose, since a kind of origin with no guard is refused.
 type Unguarded struct{}
 
