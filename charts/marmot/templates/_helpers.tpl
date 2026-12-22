@@ -153,3 +153,75 @@ Whether pods need an address the others can reach: to pass on queries for plugin
 {{- define "marmot.replicaAddress" -}}
 {{- if or (include "marmot.serveEnabled" .) (and (include "marmot.multiReplica" .) (include "marmot.localRunnerEnabled" .)) }}true{{- end }}
 {{- end }}
+
+{{/*
+The Role rules each tool of the Kubernetes plugin needs, from the API calls it makes in plugins/kubernetes. A plan is a dry run of the same patch, so it needs patch too. cordon and uncordon are left out because nodes are cluster scoped, and Marmot's own ServiceAccount never gets cluster-wide write access.
+*/}}
+{{- define "marmot.kubernetesToolRules" -}}
+scale:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["list"]
+rollout_restart:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "patch"]
+rollout_undo:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["list"]
+{{- range list "suspend_cronjob" "resume_cronjob" }}
+{{ . }}:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "patch"]
+{{- end }}
+workload_status:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+pod_logs:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get"]
+recent_events:
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  # the object the events are about, read only when the pipeline sets tools.selector
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get"]
+{{- range $tool, $verbs := dict "reconcile" (list "get" "patch") "suspend" (list "get" "patch") "resume" (list "get" "patch") "flux_status" (list "get") "flux_list" (list "list") }}
+{{ $tool }}:
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories", "ocirepositories", "helmrepositories", "helmcharts", "buckets"]
+    verbs: {{ toJson $verbs }}
+  - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+    resources: ["kustomizations"]
+    verbs: {{ toJson $verbs }}
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
+    verbs: {{ toJson $verbs }}
+  {{- if eq $tool "flux_status" }}
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  {{- end }}
+{{- end }}
+{{- end }}

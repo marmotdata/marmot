@@ -470,6 +470,29 @@ plugins:
     existingClaim: ""
     annotations: {}
 
+# Access for the tools of the Kubernetes plugin, when a pipeline reaches this
+# cluster as Marmot's own ServiceAccount.
+localRunner:
+  # Tools to grant access for, in the release's namespace only; empty grants
+  # nothing. Each adds to one Role only what it needs. This does not switch a
+  # tool on: that is done per pipeline, in Marmot.
+  #   read:    workload_status, pod_logs, recent_events, flux_status, flux_list
+  #   change:  scale, rollout_restart, rollout_undo, suspend_cronjob,
+  #            resume_cronjob, and for Flux reconcile, suspend, resume
+  # cordon and uncordon are refused, because nodes need cluster-wide access.
+  #
+  # Every pod of this release holds the access, so the server and every plugin
+  # it runs have it, not just these tools. Kubernetes cannot limit a change to
+  # one field: whoever may patch a Deployment, StatefulSet, DaemonSet or
+  # CronJob can run any image in this namespace, with any Secret or
+  # ServiceAccount in it, Marmot's encryption key included. The same goes for
+  # Flux objects, as far as Flux's own access reaches. To keep changes apart
+  # from the server, or to act on other namespaces or nodes, leave this empty
+  # and run a separate runner with the marmot-kubernetes-tools chart, whose
+  # admission policy refuses everything but the tools' own changes.
+  # Needs serviceAccount.automount.
+  kubernetesTools: []
+
 # Additional environment variables
 env: {}
 

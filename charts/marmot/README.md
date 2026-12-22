@@ -220,6 +220,12 @@ Marmot runs plugin tools in a child process, the local runner, once a pipeline h
 
 - **Audit log and policy file:** they live on the plugin volume. Without `plugins.persistence` they are lost when a pod is replaced.
 - **Connection pooler:** with a pooler of your own in front of PostgreSQL, set `config.database.direct_host` to the database itself. The chart sets it for the CloudNativePG pooler.
+- **Kubernetes tools:** `localRunner.kubernetesTools` grants Marmot's ServiceAccount what the tools you name need, in the release's namespace only. Read the comment above it in `values.yaml` first, because access to change a workload reaches further than the tool does.
+
+```yaml
+localRunner:
+  kubernetesTools: [workload_status, pod_logs]
+```
 
 ## Upgrades
 

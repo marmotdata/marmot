@@ -265,6 +265,13 @@
         }
       }
     },
+    "localRunner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kubernetesTools": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
     "env": {
       "type": "object",
       "additionalProperties": { "type": "string" }
