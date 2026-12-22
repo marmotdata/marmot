@@ -158,6 +158,8 @@ type QueryInput struct {
 	Credential string `json:"-"`
 	// Origin is set in-process by whatever caused the query, such as task_run:<id>, so the query log and a serving plugin's audit can be traced back to it. Like Agent, it never comes from request input.
 	Origin string `json:"-"`
+	// Consumer is the MRN of the asset that reads the data when that is not the principal, such as the agent whose run this is. Lineage is then drawn to it alone. Like Origin, it never comes from request input.
+	Consumer string `json:"-"`
 } // @name QueryRunInput
 
 // QueryColumn describes one result column.
@@ -491,7 +493,11 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	if source.IngestOnQuery {
 		s.ingest.maybeTrigger(source.ID)
 	}
-	s.consumers.record(principal, resources)
+	if input.Consumer != "" {
+		s.consumers.recordFor(input.Consumer, resources)
+	} else {
+		s.consumers.record(principal, resources)
+	}
 
 	result.QueryID = record.ID
 	result.ReferencedMRNs = resources

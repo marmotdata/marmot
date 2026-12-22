@@ -3,6 +3,7 @@ package dataquery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -57,7 +58,42 @@ func (c *consumerRecorder) record(principal auth.Principal, mrns []string) {
 		return
 	}
 
+	due := c.due(principal.ID(), mrns)
+	if len(due) == 0 {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		agentMRN, err := c.ensureAgent(ctx, principal)
+		if err != nil {
+			log.Warn().Err(err).Str("principal", principal.AuditSubject()).Msg("Could not catalog an agent")
+			return
+		}
+		c.writeEdges(ctx, agentMRN, due)
+	}()
+}
+
+// recordFor notes in the background that the asset with MRN consumer read mrns, whoever's access it read them with. It catalogs nothing: with no such asset there is no edge.
+func (c *consumerRecorder) recordFor(consumer string, mrns []string) {
+	if c == nil || c.lineage == nil || consumer == "" {
+		return
+	}
+	due := c.due(consumer, mrns)
+	if len(due) == 0 {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		c.writeEdges(ctx, consumer, due)
+	}()
+}
+
+// due returns the tables among mrns that reader has not been recorded reading within the interval, and counts them as recorded.
+func (c *consumerRecorder) due(reader string, mrns []string) []string {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	now := time.Now()
 	if len(c.lastEdge) > consumerEdgeLimit {
 		for key, at := range c.lastEdge {
@@ -71,37 +107,28 @@ func (c *consumerRecorder) record(principal auth.Principal, mrns []string) {
 		if m == "" || isSourceMRN(m) {
 			continue
 		}
-		key := principal.ID() + "\x00" + m
+		key := reader + "\x00" + m
 		if last, ok := c.lastEdge[key]; ok && now.Sub(last) < c.interval {
 			continue
 		}
 		c.lastEdge[key] = now
 		due = append(due, m)
 	}
-	c.mu.Unlock()
-	if len(due) == 0 {
-		return
-	}
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		agentMRN, err := c.ensureAgent(ctx, principal)
-		if err != nil {
-			log.Warn().Err(err).Str("principal", principal.AuditSubject()).Msg("Could not catalog an agent")
-			return
-		}
-		edges := make([]lineage.ObservedEdge, 0, len(due))
-		for _, m := range due {
-			edges = append(edges, lineage.ObservedEdge{Source: m, Target: agentMRN, Type: EdgeTypeDataQuery})
-		}
-		if err := c.lineage.BatchObservedLineage(ctx, edges); err != nil {
-			log.Warn().Err(err).Str("agent", agentMRN).Msg("Could not record agent lineage")
-		}
-	}()
+	return due
 }
 
-// ensureAgent finds the principal's Agent asset, reusing one an SDK integration registered under the same name, and creates it otherwise.
+// writeEdges draws an observed edge from each table to the asset that read it.
+func (c *consumerRecorder) writeEdges(ctx context.Context, reader string, tables []string) {
+	edges := make([]lineage.ObservedEdge, 0, len(tables))
+	for _, m := range tables {
+		edges = append(edges, lineage.ObservedEdge{Source: m, Target: reader, Type: EdgeTypeDataQuery})
+	}
+	if err := c.lineage.BatchObservedLineage(ctx, edges); err != nil {
+		log.Warn().Err(err).Str("agent", reader).Msg("Could not record agent lineage")
+	}
+}
+
+// ensureAgent finds the principal's Agent asset, reusing one an SDK integration registered under the same name, and creates it otherwise. An agent Marmot runs is never taken for the account's, whatever it is called.
 func (c *consumerRecorder) ensureAgent(ctx context.Context, principal auth.Principal) (string, error) {
 	c.mu.Lock()
 	cached, ok := c.agents[principal.ID()]
@@ -112,8 +139,10 @@ func (c *consumerRecorder) ensureAgent(ctx context.Context, principal auth.Princ
 
 	name := principal.DisplayName()
 	agentMRN := mrn.New(AgentAssetType, "Marmot", name)
-	if existing, err := c.assets.GetByTypeAndName(ctx, AgentAssetType, name); err == nil && existing != nil && existing.MRN != nil {
+	if existing, err := c.assets.GetByTypeAndName(ctx, AgentAssetType, name); err == nil && existing != nil && existing.MRN != nil && asset.MarmotAgentID(existing) == "" {
 		agentMRN = *existing.MRN
+	} else if asset.MarmotAgentIDOf(agentMRN) != "" {
+		return "", fmt.Errorf("the account %q is named like the asset of an agent Marmot runs", name)
 	} else {
 		description := "Service account that reads data through Marmot."
 		_, err := c.assets.Create(ctx, asset.CreateInput{

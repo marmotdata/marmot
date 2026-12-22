@@ -188,7 +188,7 @@ func (r *PostgresRepository) GetByMRN(ctx context.Context, qualifiedName string)
 
 func (r *PostgresRepository) GetByTypeAndName(ctx context.Context, assetType, name string) (*Asset, error) {
 	return r.scanSingleAsset(ctx,
-		baseSelectAsset+" WHERE LOWER(type) = LOWER($1) AND LOWER(name) = LOWER($2) AND is_stub = FALSE",
+		baseSelectAsset+" WHERE LOWER(type) = LOWER($1) AND LOWER(name) = LOWER($2) AND is_stub = FALSE ORDER BY (COALESCE(metadata, '{}'::jsonb) ? '"+MarmotAgentKey+"') LIMIT 1",
 		assetType, name)
 }
 
