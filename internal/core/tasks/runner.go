@@ -87,6 +87,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		return
 	}
 
+	// Either can have happened since the run was claimed
+	switch {
+	case t.RunAs.Type != r.RunAs.Type || t.RunAs.ID != r.RunAs.ID:
+		// Who may read a run's result depends on whose access it used, which is on record since then
+		end(finish{status: StatusCancelled, code: agent.CodeCancelled, msg: reasonTakenOver})
+		return
+	case !t.Enabled:
+		end(finish{status: StatusCancelled, code: agent.CodeCancelled, msg: reasonPausedFirst})
+		return
+	}
+
 	limits := agent.Limits{
 		MaxSteps:   t.Limits.MaxSteps,
 		MaxQueries: t.Limits.MaxQueries,
@@ -122,12 +133,6 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 		logger.Error().Err(err).Msg("Resolving the run-as principal failed")
 		end(finish{status: StatusFailed, code: CodeInternal, msg: "The principal this agent runs as could not be resolved."})
-		return
-	}
-	if err := s.store.setRunIdentity(bg, r.ID, t.RunAs); err != nil {
-		// Who may read a run's result depends on whose access it used, so a run nobody could place does not start
-		logger.Error().Err(err).Msg("Recording a run's identity failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "The run could not be recorded."})
 		return
 	}
 

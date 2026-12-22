@@ -68,6 +68,7 @@ var codes = []struct {
 	{core.ErrRunFinished, http.StatusConflict, "run_finished", ""},
 	{core.ErrNoHeldEvents, http.StatusConflict, "no_held_events", ""},
 	{core.ErrNeedsSwitchingOn, http.StatusConflict, "needs_switching_on", ""},
+	{core.ErrPaused, http.StatusConflict, "paused", ""},
 	{core.ErrModelRemoved, http.StatusConflict, "model_removed", ""},
 	{core.ErrNoDefaultModel, http.StatusConflict, "no_default", "Models are connected, and none is chosen for agents: choose one, then try again"},
 	{core.ErrNoModel, http.StatusConflict, "no_model", ""},

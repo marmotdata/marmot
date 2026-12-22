@@ -17251,7 +17251,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replace everything about an agent. Only its owner and administrators can. It then belongs to whoever saved it and runs as them or as the service account they name, so an administrator who saves someone else's agent takes it over: takeover in the agent says so beforehand. Leaving out enabled keeps it on or paused as it was. What else is left out is removed.",
+                "description": "Replace everything about an agent. Only its owner and administrators can. It then belongs to whoever saved it and runs as them or as the service account they name, so an administrator who saves someone else's agent takes it over: takeover in the agent says so beforehand, and its runs that have not started are dropped. Leaving out enabled keeps it on or paused as it was. What else is left out is removed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18048,7 +18048,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access.",
+                "description": "Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused.",
                 "produces": [
                     "application/json"
                 ],

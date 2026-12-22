@@ -228,6 +228,13 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
+	was, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1 FOR UPDATE OF t`, t.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading task: %w", err)
+	}
 	row := tx.QueryRow(ctx, `
 		UPDATE tasks AS t SET name = $1, description = $2, prompt = $3, enabled = $4,
 			trigger_type = $5, run_at = $6, cron = $7, cooldown_seconds = $8, concurrency = $9, queue_limit = $10,
@@ -248,6 +255,16 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 		return nil, fmt.Errorf("updating task: %w", err)
 	}
 	if err := replaceBindings(ctx, tx, updated.ID, t.Actions); err != nil {
+		return nil, err
+	}
+	// A run waiting to start was asked for by, or with the access of, whoever had the task until now
+	switch {
+	case !updated.sameHands(was):
+		err = cancelPending(ctx, tx, updated.ID, reasonTakenOver)
+	case !updated.Enabled:
+		err = cancelPending(ctx, tx, updated.ID, reasonPausedFirst)
+	}
+	if err != nil {
 		return nil, err
 	}
 	// A saved definition is a new one: changes asked for under the old one are refused rather than left for someone to approve against bindings or a principal that no longer apply. Closing them comes last, as it takes the log's lock.
@@ -507,15 +524,55 @@ func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason 
 		return ErrNotFound
 	}
 	if !enabled {
-		_, err = tx.Exec(ctx, `
-			UPDATE task_runs SET status = 'cancelled', error_code = $2,
-				error = 'The task was paused before this run started.', finished_at = NOW()
-			WHERE task_id = $1 AND status = 'pending'`, id, agent.CodeCancelled)
-		if err != nil {
-			return fmt.Errorf("cancelling pending runs: %w", err)
+		if err := cancelPending(ctx, tx, id, reasonPausedFirst); err != nil {
+			return err
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// Why a run was cancelled before it started.
+const (
+	reasonPausedFirst = "The agent was paused before this run started."
+	reasonTakenOver   = "Someone else took the agent over, or it was saved to run as someone else, before this run started."
+)
+
+// cancelPending cancels the runs of a task that have not started.
+func cancelPending(ctx context.Context, tx pgx.Tx, taskID, why string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE task_runs SET status = 'cancelled', error_code = $2, error = $3, finished_at = NOW()
+		WHERE task_id = $1 AND status = 'pending'`, taskID, agent.CodeCancelled, why)
+	if err != nil {
+		return fmt.Errorf("cancelling pending runs: %w", err)
+	}
+	return nil
+}
+
+// sameHands reports whether t has the owner was had and runs as the same principal.
+func (t *Task) sameHands(was *Task) bool {
+	if t.RunAs.Type != was.RunAs.Type || t.RunAs.ID != was.RunAs.ID {
+		return false
+	}
+	if t.Owner == nil || was.Owner == nil {
+		return t.Owner == nil && was.Owner == nil
+	}
+	return t.Owner.is(was.Owner.Type, was.Owner.ID)
+}
+
+// stillRuns returns nil when was, which someone was found to have a right to run, is on and in the same hands, and keeps it so until tx ends.
+func stillRuns(ctx context.Context, tx pgx.Tx, was *Task) error {
+	now, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1 FOR SHARE OF t`, was.ID))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("reading task: %w", err)
+	case !now.sameHands(was):
+		return ErrNotRunAs
+	case !now.Enabled:
+		return ErrPaused
+	}
+	return nil
 }
 
 func runColumns(withResult bool) string {
@@ -696,15 +753,15 @@ func (s *store) hasSlotRun(ctx context.Context, taskID string, slot time.Time) (
 }
 
 // insertManualRun queues a manual run, or returns the one already waiting: a task has at most one pending manual run.
-func (s *store) insertManualRun(ctx context.Context, taskID, requestedBy string) (string, error) {
+func insertManualRun(ctx context.Context, q actions.Queryer, taskID, requestedBy string) (string, error) {
 	var id string
-	err := s.db.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		INSERT INTO task_runs (task_id, status, triggered_by, requested_by)
 		VALUES ($1, 'pending', 'manual', $2)
 		ON CONFLICT (task_id) WHERE status = 'pending' AND triggered_by = 'manual' DO NOTHING
 		RETURNING id`, taskID, requestedBy).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = s.db.QueryRow(ctx, `
+		err = q.QueryRow(ctx, `
 			SELECT id FROM task_runs
 			WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'manual'`, taskID).Scan(&id)
 	}
@@ -777,7 +834,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	return enqueued, tx.Commit(ctx)
 }
 
-// claimRun takes the oldest pending run that is due and marks it running for this replica. Nil when there is nothing to run or the instance is at its limit of concurrent runs.
+// claimRun takes the oldest pending run that is due and marks it running for this replica. The run is held to the task as it is then: it records whose access it uses, and the runs of a paused task are cancelled instead, however it came to be paused. Nil when there is nothing to run or the instance is at its limit of concurrent runs.
 func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -788,26 +845,34 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, claimLockID); err != nil {
 		return nil, fmt.Errorf("taking claim lock: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()
+		FROM tasks t WHERE t.id = r.task_id AND NOT t.enabled AND r.status = 'pending'`, agent.CodeCancelled, reasonPausedFirst); err != nil {
+		return nil, fmt.Errorf("cancelling the runs of paused tasks: %w", err)
+	}
 	var running int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM task_runs WHERE status = 'running'`).Scan(&running); err != nil {
 		return nil, fmt.Errorf("counting running runs: %w", err)
 	}
 	if running >= maxRunning {
-		return nil, nil
+		return nil, tx.Commit(ctx)
 	}
 	var id string
 	err = tx.QueryRow(ctx, `
-		UPDATE task_runs SET status = 'running', claimed_by = $1, started_at = NOW(), heartbeat_at = NOW()
-		WHERE id = (
-			SELECT r.id FROM task_runs r
-			WHERE r.status = 'pending' AND r.scheduled_for <= NOW()
+		WITH next AS (
+			SELECT r.id, t.run_as_type, t.run_as_id, t.run_as_name FROM task_runs r JOIN tasks t ON t.id = r.task_id
+			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled
 			  AND NOT EXISTS (SELECT 1 FROM task_runs x WHERE x.task_id = r.task_id AND x.status = 'running')
 			ORDER BY r.scheduled_for, r.created_at
 			LIMIT 1
-			FOR UPDATE SKIP LOCKED)
-		RETURNING id`, replica).Scan(&id)
+			FOR UPDATE OF r SKIP LOCKED
+			FOR SHARE OF t SKIP LOCKED)
+		UPDATE task_runs x SET status = 'running', claimed_by = $1, started_at = NOW(), heartbeat_at = NOW(),
+			run_as_type = next.run_as_type, run_as_id = next.run_as_id, run_as_name = next.run_as_name
+		FROM next WHERE x.id = next.id
+		RETURNING x.id`, replica).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return nil, tx.Commit(ctx)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("claiming run: %w", err)
@@ -828,14 +893,6 @@ func (s *store) heartbeat(ctx context.Context, runID, replica string) (cancel, l
 		return false, true, nil
 	}
 	return cancel, false, err
-}
-
-// setRunIdentity records whose access a run uses.
-func (s *store) setRunIdentity(ctx context.Context, runID string, runAs RunAs) error {
-	_, err := s.db.Exec(ctx, `
-		UPDATE task_runs SET run_as_type = $2, run_as_id = $3, run_as_name = $4
-		WHERE id = $1`, runID, runAs.Type, runAs.ID, runAs.Name)
-	return err
 }
 
 // maxModelRunes is how much of a model's name a run keeps.
@@ -861,7 +918,7 @@ func (s *store) setRunModel(ctx context.Context, runID, model string) error {
 func (s *store) cancelPendingEventRuns(ctx context.Context, taskID string) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE task_runs SET status = 'cancelled', error_code = $2,
-			error = 'The task no longer runs on events.', finished_at = NOW()
+			error = 'The agent no longer runs on events.', finished_at = NOW()
 		WHERE task_id = $1 AND status = 'pending' AND triggered_by = 'event'`, taskID, agent.CodeCancelled)
 	return err
 }

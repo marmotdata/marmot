@@ -92,6 +92,8 @@ var (
 	ErrNoDefaultModel = fmt.Errorf("%w (models are connected, and none is chosen as the default)", ErrNoModel)
 	// ErrNeedsSwitchingOn is returned when someone asks to run or resume a task that uses a pipeline's tool or event which is switched off. Task.NeedsSwitchingOn lists them.
 	ErrNeedsSwitchingOn = errors.New("this agent uses tools or events that are switched off: switch them on for their pipelines, then resume it")
+	// ErrPaused is returned when someone asks for a run of a task that is paused. Nothing of a paused task runs, whoever asks.
+	ErrPaused = errors.New("this agent is paused: resume it first, then run it")
 	// ErrModelRemoved is returned when someone asks to run or resume a task whose own model connection is gone.
 	ErrModelRemoved = errors.New("the model this agent uses was removed: choose another for it first")
 )

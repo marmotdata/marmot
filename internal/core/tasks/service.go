@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -898,7 +899,13 @@ func (s *Service) mayRun(ctx context.Context, actor Actor, t *Task, resume bool)
 	if _, err := s.resolveModel(ctx, t.ModelConnectionID); modelStops(err, resume) {
 		return err
 	}
-	return s.checkSwitches(ctx, t)
+	if err := s.checkSwitches(ctx, t); err != nil {
+		return err
+	}
+	if !resume && !t.Enabled {
+		return ErrPaused
+	}
+	return nil
 }
 
 // modelStops reports whether err, from resolving a task's model, keeps someone from running or resuming it.
@@ -923,14 +930,17 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 			next, setNext = &at, true
 		}
 	}
-	if err := s.store.setEnabled(ctx, id, true, "", next, setNext, nil); err != nil {
+	if err := s.store.setEnabled(ctx, id, true, "", next, setNext, t); err != nil {
+		if errors.Is(err, errTaskTakenOver) {
+			return nil, ErrNotOwner
+		}
 		return nil, err
 	}
 	s.events.invalidate()
 	return s.getMirrored(ctx, id)
 }
 
-// RunNow queues a run of the task, or returns the manual run already waiting. Only the principal the task runs as may ask: a run reads with that principal's access. The instance's run caps are checked now, so the caller hears about them.
+// RunNow queues a run of a task that is not paused, or returns the manual run already waiting. Only the principal the task runs as may ask: a run reads with that principal's access. The instance's run caps are checked now, so the caller hears about them.
 func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, error) {
 	t, err := s.toChange(ctx, actor, id)
 	if err != nil {
@@ -942,7 +952,12 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 	if err := s.checkPlan(ctx); err != nil {
 		return nil, err
 	}
-	runID, err := s.store.insertManualRun(ctx, id, actor.name())
+	runID, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
+		if err := stillRuns(ctx, tx, t); err != nil {
+			return "", err
+		}
+		return insertManualRun(ctx, tx, id, actor.name())
+	})
 	if err != nil {
 		return nil, err
 	}

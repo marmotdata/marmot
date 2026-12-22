@@ -59,13 +59,14 @@ Saving an agent makes it yours, for an administrator too. Marmot asks before it 
 
 - the agent runs with the administrator's access, which is often wider, or as a service account they choose;
 - the earlier owner can't edit it or read its new results. They can still read what it found with their access;
-- changes it asked for before can't be approved any more, so run the agent again if they are still needed.
+- changes it asked for before can't be approved any more, so run the agent again if they are still needed;
+- runs that were waiting to start are cancelled.
 
 Pausing or renaming someone else's agent doesn't take it over.
 
 ## Why an agent is paused
 
-An agent's page says why it's paused. It stays paused until someone resumes it.
+An agent's page says why it's paused. It stays paused until someone resumes it, and until then nothing starts it, not even running it by hand. Runs that were waiting to start are cancelled.
 
 | Reason | What to do |
 | --- | --- |

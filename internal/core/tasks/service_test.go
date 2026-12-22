@@ -1015,7 +1015,7 @@ func TestOnlyTheRunAsPrincipalRunsOrResumes(t *testing.T) {
 	if _, err := h.svc.Resume(ctx, asBob, task.ID); !errors.Is(err, ErrNotRunAs) {
 		t.Errorf("bob resumes alice's task: %v", err)
 	}
-	// An edit that leaves enabled out keeps the task paused, and makes it bob's, after which bob may run it, with his own access.
+	// An edit that leaves enabled out keeps the task paused, and makes it bob's, after which bob may resume and run it, with his own access.
 	in := ordersTask()
 	in.Enabled = nil
 	updated, err := h.svc.Update(ctx, asBob, task.ID, in)
@@ -1024,6 +1024,9 @@ func TestOnlyTheRunAsPrincipalRunsOrResumes(t *testing.T) {
 	}
 	if updated.Enabled || updated.RunAs.ID != bob.ID {
 		t.Errorf("after bob's edit: enabled=%v run_as=%+v", updated.Enabled, updated.RunAs)
+	}
+	if _, err := h.svc.Resume(ctx, asBob, task.ID); err != nil {
+		t.Fatal(err)
 	}
 	first, err := h.svc.RunNow(ctx, asBob, task.ID)
 	if err != nil {

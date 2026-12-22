@@ -203,7 +203,8 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_matches WHERE event_id = $1 AND task_id = $2 AND outcome = 'waiting')`, eventID, taskID).Scan(&waits); err != nil || !waits {
 			return "", err
 		}
-		cur, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, taskID))
+		// Held until this is decided, so whoever pauses the task or takes it over finds the run this may start and cancels it
+		cur, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1 FOR SHARE OF t`, taskID))
 		if err != nil {
 			return "", err
 		}
@@ -604,6 +605,9 @@ func (s *Service) RunHeldEvents(ctx context.Context, actor Actor, taskID string)
 	now := s.now()
 	runID, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
 		if err := lockTaskEvents(ctx, tx, taskID); err != nil {
+			return "", err
+		}
+		if err := stillRuns(ctx, tx, t); err != nil {
 			return "", err
 		}
 		d, n, err := heldDetail(ctx, tx, taskID)

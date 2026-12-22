@@ -57,6 +57,8 @@ func (s *Service) Rights(ctx context.Context, actor Actor, list ...*Task) ([]Rig
 				return model
 			case len(t.NeedsSwitchingOn) > 0:
 				return ErrNeedsSwitchingOn
+			case !resume && !t.Enabled:
+				return ErrPaused
 			}
 			return nil
 		}
