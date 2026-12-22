@@ -83,7 +83,7 @@ func TestWithNoModelAMessageIsRefusedAndNothingIsStored(t *testing.T) {
 		reason string
 	}{
 		"none connected":       {modelconn.ErrNoModel, ErrNoModel, ReasonNoModel},
-		"the default was gone": {modelconn.ErrNotFound, ErrNoModel, ReasonNoModel},
+		"the default was gone": {modelconn.ErrNotFound, ErrUnavailable, ReasonUnavailable},
 		"cannot be used":       {errors.New("decrypting the API key: http://10.0.0.7 sk-abc"), ErrUnavailable, ReasonUnavailable},
 	} {
 		h.models.err = c.err

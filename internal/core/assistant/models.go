@@ -31,7 +31,7 @@ type contextError struct{ detail string }
 func (e *contextError) Error() string        { return e.detail }
 func (e *contextError) Is(target error) bool { return target == ErrContextTooSmall }
 
-// resolve is the model that answers now, or ErrNoModel when none is connected. Why a connection that exists cannot be used may name a server or a key, so it is logged for the operator and the person hears only that the assistant is not available.
+// resolve is the model that answers now, or ErrNoModel when none is connected and only then, since that asks an administrator to connect one. Why a connection that exists cannot be used may name a server or a key, so it is logged for the operator and the person hears only that the assistant is not available.
 func (s *Service) resolve(ctx context.Context) (*modelconn.Resolved, error) {
 	if s.models == nil {
 		return nil, ErrNoModel
@@ -40,7 +40,7 @@ func (s *Service) resolve(ctx context.Context) (*modelconn.Resolved, error) {
 	switch {
 	case err == nil:
 		return res, nil
-	case errors.Is(err, modelconn.ErrNoModel) || errors.Is(err, modelconn.ErrNotFound):
+	case errors.Is(err, modelconn.ErrNoModel):
 		return nil, ErrNoModel
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("finding the assistant's model: %w", err)
