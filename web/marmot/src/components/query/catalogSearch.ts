@@ -9,7 +9,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 /** The search result kinds the backend knows, in the order the facets list them. */
 export const RESULT_KINDS = ['asset', 'data_product', 'glossary', 'team'] as const;
 
-/** A result type an edition adds to search beyond the catalogue's own, with how Discover, the search bar and the command palette show it. */
+/** A result type search returns beyond the catalogue's own, Marmot's agents or one an edition adds, with how Discover, the search bar and the command palette show it. */
 export interface SearchKind {
 	/** The result type the search API returns, e.g. `task`. */
 	value: string;
@@ -20,7 +20,10 @@ export interface SearchKind {
 	icon: string;
 }
 
-const addedKinds: SearchKind[] = [];
+const addedKinds: SearchKind[] = [
+	// The API calls an agent a task
+	{ value: 'task', label: m.search_kind_agent, pluralLabel: m.nav_agents, icon: 'smart-toy' }
+];
 
 /** Adds a result type to search. Call it once, when the app starts, before any search page renders. */
 export function registerSearchKind(kind: SearchKind): void {

@@ -671,7 +671,7 @@
 		<mm-panel
 			heading={m.home_agents_heading()}
 			icon="smart-toy"
-			link-href={resolve('/insights')}
+			link-href={resolve('/agents')}
 			link-label={m.home_agents_link()}
 		>
 			<mm-list>

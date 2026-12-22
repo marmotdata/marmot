@@ -157,6 +157,7 @@
 		| 'query'
 		| 'insights'
 		| 'plugins'
+		| 'agents'
 		| 'changes'
 		| 'audit'
 		| 'rules'
@@ -200,6 +201,9 @@
 			case 'pipelines':
 			case 'plugins':
 				return 'plugins';
+			case 'agents':
+			case 'tasks':
+				return 'agents';
 			case 'actions':
 				return 'changes';
 			case 'query-audit':
@@ -232,6 +236,7 @@
 		query: m.nav_query,
 		insights: m.nav_insights,
 		plugins: m.nav_runs,
+		agents: m.nav_agents,
 		changes: m.nav_changes,
 		audit: m.nav_query_audit,
 		rules: m.nav_asset_rules,
@@ -313,6 +318,13 @@
 				icon: 'extension',
 				href: '/runs',
 				keywords: ['pipelines', 'ingestion', 'runs']
+			},
+			{
+				id: 'agents',
+				label: m.nav_agents(),
+				icon: 'smart-toy',
+				href: '/agents',
+				keywords: ['automation', 'schedule', 'alerts', 'results']
 			},
 			{
 				id: 'changes',
@@ -567,6 +579,9 @@
 					{/if}
 					<mm-nav-item href={resolve('/insights')} icon="insights" current={current === 'insights'}>
 						{m.nav_insights()}
+					</mm-nav-item>
+					<mm-nav-item href={resolve('/agents')} icon="smart-toy" current={current === 'agents'}>
+						{m.nav_agents()}
 					</mm-nav-item>
 				</mm-nav-group>
 				<mm-nav-group label={m.nav_group_operate()}>

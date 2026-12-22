@@ -85,6 +85,11 @@
 
 	let deleteDialog = $state<MmConfirmDialog>();
 	let deleting = $state(false);
+	// The page of an agent that runs in Marmot, which this asset mirrors: deleting the asset would only bring it back
+	let agentHref = $derived.by(() => {
+		const id = asset?.metadata?.marmot_agent_id;
+		return typeof id === 'string' && id ? resolve('/agents/[id]', { id }) : '';
+	});
 
 	// The blade starts folded on tabs that need the width; a fold or unfold by hand holds until the tab changes.
 	let bladeOverride = $state<boolean | null>(null);
@@ -97,6 +102,8 @@
 	let assetName = $derived(page.params.name ?? '');
 
 	let isAgent = $derived((asset?.type || '').toLowerCase() === 'agent');
+	// An agent that runs in Marmot lists its runs on its own page, so only agents that report from elsewhere have them here
+	let hasRuns = $derived(isAgent && !asset?.metadata?.marmot_agent_id);
 	// A knowledge entry has its own page under Knowledge, so the catalog view only shows when asked for with ?view=asset.
 	let isKnowledge = $derived(!!kindOfType(asset?.type, $knowledgeKinds));
 	$effect(() => {
@@ -134,7 +141,7 @@
 				label: m.discover_tab_runs(),
 				icon: 'play-arrow',
 				count: counts?.agent_runs || undefined,
-				show: isAgent
+				show: hasRuns
 			},
 			{
 				id: 'schema',
@@ -198,7 +205,7 @@
 	let activeTab = $derived.by((): TabId => {
 		const ids = tabs.map((t) => t.id);
 		if (requestedTab && ids.includes(requestedTab as TabId)) return requestedTab as TabId;
-		return isAgent ? 'runs' : isKnowledge ? 'documentation' : 'metadata';
+		return hasRuns ? 'runs' : isKnowledge ? 'documentation' : 'metadata';
 	});
 
 	const wideTabs = new Set<TabId>(['schema', 'lineage', 'runs', 'run-history', 'queries']);
@@ -664,7 +671,7 @@
 							{m.asset_page_edit_notes()}
 						</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item value="delete" icon="delete" danger>
+						<mm-menu-item value="delete" icon="delete" danger disabled={!!agentHref}>
 							{m.asset_page_delete_asset()}
 						</mm-menu-item>
 					</mm-menu>
@@ -676,6 +683,15 @@
 				</mm-button>
 			{/if}
 		</mm-page-header>
+
+		{#if agentHref}
+			<mm-callout tone="info" heading={m.agents_asset_banner_heading()}>
+				{m.agents_asset_banner_body()}
+				<mm-button slot="actions" size="sm" href={agentHref}>
+					{m.agents_asset_banner_action()}
+				</mm-button>
+			</mm-callout>
+		{/if}
 
 		<div class="mm-stack" style="--mm-gap: var(--space-6)">
 			<!-- An asset has up to eleven tabs, so the count cap is lifted and tabs move into More only when the width runs out -->
