@@ -1,10 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeId, isToolChange, toolChange } from './held.ts';
+import type { ActionStatus } from './api.ts';
+import { changeId, draftState, isAgentDraft, isToolChange, toolChange } from './held.ts';
 
-test('a change through a tool is told by what the server sends', () => {
+const draft = (status: ActionStatus, details?: unknown) => ({ status, details });
+const open = { kind: 'agent_draft', version: 'v1', draft: { name: 'Shop check' } };
+const agent = { id: 'a1', name: 'Shop check', url: '/agents/a1', enabled: true };
+
+test('a drafted agent can be saved only while it waits and says which version it is', () => {
+	assert.equal(draftState(draft('pending', open)), 'open');
+	assert.equal(draftState(draft('pending', { ...open, version: '' })), 'lapsed');
+	assert.equal(draftState(draft('pending')), 'lapsed', 'no details once it is no longer kept');
+	assert.equal(draftState(draft('expired', open)), 'lapsed');
+});
+
+test('a draft that became an agent shows the agent, also when its action still waits', () => {
+	assert.equal(draftState(draft('pending', { kind: 'agent_draft', agent })), 'saved');
+	assert.equal(draftState(draft('done', { kind: 'agent_draft', agent })), 'saved');
+	assert.equal(draftState(draft('rejected', { kind: 'agent_draft', agent })), 'saved');
+	assert.equal(draftState(draft('done')), 'deleted', 'its agent was deleted since');
+});
+
+test('a draft that was turned down has nothing left to press', () => {
+	assert.equal(draftState(draft('rejected', open)), 'closed');
+	assert.equal(draftState(draft('dismissed', open)), 'closed');
+});
+
+test('each kind of card is told by what the server sends', () => {
+	assert.equal(isAgentDraft({ operation: 'draft_agent' }), true);
+	assert.equal(isAgentDraft({ operation: 'putAssetsTags' }), false);
 	assert.equal(isToolChange({ stays: true, ref: 'tools:c1' }), true);
-	assert.equal(isToolChange({ ref: 'tools:c1' }), false, 'what does not stay is decided as before');
+	assert.equal(isToolChange({ ref: 'agents:agent_draft:d1' }), false, 'a draft does not stay');
 	assert.equal(toolChange({ details: undefined }), undefined);
 	assert.equal(toolChange({ details: { id: 'c1' } }), undefined, 'nothing says what may be done');
 	assert.ok(toolChange({ details: { id: 'c1', can: {} } }));

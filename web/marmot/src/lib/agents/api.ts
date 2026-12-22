@@ -909,7 +909,8 @@ export async function getAgentDraft(id: string): Promise<AgentDraftProposal> {
 	return wholeDraft(await ok(await fetchApi(`/task-drafts/${encodeURIComponent(id)}`)));
 }
 
-function wholeDraft(body: Partial<AgentDraftProposal>): AgentDraftProposal {
+/** A draft with every list there, since the server leaves out the empty ones. */
+export function wholeDraft(body: Partial<AgentDraftProposal>): AgentDraftProposal {
 	return {
 		id: body.id ?? '',
 		model: body.model ?? '',

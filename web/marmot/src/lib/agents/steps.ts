@@ -74,6 +74,12 @@ export function pluginOf(binding: DraftBinding, plugins: Record<string, string>)
 	return binding.plugin || plugins[binding.source] || '';
 }
 
+/** Whether an alert or a plugin's event starts the agent, which then may change only what that is about. */
+export const alertStarted = (draft: Pick<AgentDraft, 'when' | 'on'>): boolean =>
+	draft.when === 'event' &&
+	(draft.on.kind === 'plugin' || draft.on.kind === 'alert') &&
+	!isGenericWebhook(draft.on);
+
 /** The limits a change is held to, in a line: "Only what the event is about · Limited to payments". */
 export function scopeWords(binding: DraftBinding, alertStarted: boolean): string {
 	const parts: string[] = [];

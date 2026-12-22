@@ -8,16 +8,17 @@
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import AssistantItems from './AssistantItems.svelte';
 	import ChangeCard from './ChangeCard.svelte';
+	import AgentDraftCard from './AgentDraftCard.svelte';
 	import ToolChangeCard from './ToolChangeCard.svelte';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 	import QueryCard from './QueryCard.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
-	import { isToolChange } from '#lib/assistant/held.ts';
+	import { draftState, isAgentDraft, isToolChange } from '#lib/assistant/held.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import {
 		renderReply,
@@ -45,6 +46,15 @@
 	$effect(() => {
 		void page.url.pathname;
 		usePage = true;
+	});
+
+	// A draft may be saved on the page the person just left, and its card then shows the agent
+	$effect(() => {
+		void page.url.pathname;
+		untrack(() => {
+			if (Object.values(assistant.actions).some((a) => isAgentDraft(a) && draftState(a) === 'open'))
+				void assistant.reread();
+		});
 	});
 
 	const errorWords: Record<string, () => string> = {
@@ -549,6 +559,8 @@
 					{@const a = assistant.actions[msg.body.action_id]}
 					{#if isToolChange(a)}
 						<ToolChangeCard action={a} />
+					{:else if isAgentDraft(a)}
+						<AgentDraftCard action={a} />
 					{:else}
 						<ChangeCard
 							action={a}

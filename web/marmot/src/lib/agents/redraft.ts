@@ -1,3 +1,4 @@
+import { timeZone } from '#lib/utils/timeZone.ts';
 import { ApiError } from '#lib/stores/toast.ts';
 import { AgentFieldsError, draftAgent } from './api.ts';
 import { draftFromProposal, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
@@ -33,14 +34,6 @@ export function draftRefusal(err: unknown): string {
 export interface DraftAnswer {
 	question: string;
 	answer: string;
-}
-
-export function timeZone(): string {
-	try {
-		return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
-	} catch {
-		return '';
-	}
 }
 
 /** The person's answers, then their own words, newest kept when they do not all fit. */

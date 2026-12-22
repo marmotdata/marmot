@@ -1,4 +1,5 @@
 import { fetchApi } from '#lib/api.ts';
+import { timeZone } from '#lib/utils/timeZone.ts';
 
 /** What the browser tells Marmot about the open page: a hint for the model, never a fact it acts on. */
 export interface PageContext {
@@ -370,7 +371,8 @@ export function send(
 		{
 			conversation_id: conversationId ?? undefined,
 			text,
-			page: page ?? undefined
+			page: page ?? undefined,
+			time_zone: timeZone() || undefined
 		},
 		onEvent,
 		signal

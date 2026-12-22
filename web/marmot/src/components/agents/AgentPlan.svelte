@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorsIn, type AgentDraft, type DraftErrors } from '#lib/agents/draft.ts';
-	import { isGenericWebhook } from '#lib/agents/events.ts';
 	import type { AgentModels } from '#lib/agents/models.ts';
 	import type { RunnerSource } from '#lib/agents/served.ts';
-	import type { StepPart } from '#lib/agents/steps.ts';
+	import { alertStarted, type StepPart } from '#lib/agents/steps.ts';
 	import type { EventSource } from '#lib/agents/api.ts';
 	import AgentPermissions from './AgentPermissions.svelte';
 	import AgentSteps from './AgentSteps.svelte';
@@ -51,11 +50,7 @@
 		onsourceschange: () => void | Promise<void>;
 	} = $props();
 
-	let alertStarted = $derived(
-		draft.when === 'event' &&
-			(draft.on.kind === 'plugin' || draft.on.kind === 'alert') &&
-			!isGenericWebhook(draft.on)
-	);
+	let fromAlert = $derived(alertStarted(draft));
 
 	function toggle(part: StepPart) {
 		updated = [];
@@ -71,7 +66,7 @@
 	<AgentSteps
 		{draft}
 		{plugins}
-		{alertStarted}
+		alertStarted={fromAlert}
 		{canChangeUses}
 		{open}
 		ontoggle={toggle}
@@ -92,7 +87,7 @@
 					bind:bindings={draft.actions}
 					{runners}
 					{plugins}
-					{alertStarted}
+					alertStarted={fromAlert}
 					errors={errorsIn(errors, 'may')}
 					show={part}
 				/>

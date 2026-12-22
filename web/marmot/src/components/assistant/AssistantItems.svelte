@@ -2,6 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
+	import { visible } from '#lib/changes/view.ts';
 	import type { AssistantItem } from '#lib/assistant/api.ts';
 	import { addedItemIcon } from '#lib/assistant/registry.ts';
 
@@ -18,6 +19,9 @@
 		pipeline: 'extension',
 		run: 'extension',
 		asset: 'table',
+		agent: 'smart-toy',
+		agent_run: 'smart-toy',
+		change: 'approval',
 		glossary_term: 'menu-book',
 		data_product: 'package-2',
 		team: 'groups',
@@ -73,7 +77,7 @@
 				{:else}
 					<mm-icon slot="start" name={icon(item)} aria-hidden="true"></mm-icon>
 				{/if}
-				{item.name}
+				{visible(item.name)}
 				<!-- A row that leads somewhere reads as a link: the whole row opens its page, and the chevron says so -->
 				{#if item.state || item.href}
 					<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-2); flex-wrap: nowrap">
