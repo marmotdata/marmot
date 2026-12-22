@@ -16,11 +16,11 @@ import (
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the token itself may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Repos          []string `json:"repos,omitempty" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
+	Repos          []string `json:"repos,omitempty" label:"Repositories" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
 	BranchPrefix   string   `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only pull requests from such a branch can be closed or reopened" default:"marmot/"`
-	MaxEdits       int      `json:"max_edits,omitempty" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
-	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one open_pull_request may change, from 1 to 10. Defaults to max_edits"`
-	MaxFileBytes   int      `json:"max_file_bytes,omitempty" description:"Largest file, in bytes, a pull request may edit, up to 1 MiB" default:"524288"`
+	MaxEdits       int      `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int      `json:"max_files,omitempty" label:"Most files" description:"Most files one open_pull_request may change, from 1 to 10. The same as the most edits when empty"`
+	MaxFileBytes   int      `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a pull request may edit, up to 1 MiB" default:"524288"`
 	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change Actions workflows (.gitea, .forgejo or .github workflows and actions). A pull request from a branch in the repository runs its own workflow changes, with the repository's secrets"`
 }
 

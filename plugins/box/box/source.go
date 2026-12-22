@@ -102,14 +102,14 @@ type Config struct {
 
 	MaxItems int `json:"max_items,omitempty" group:"Advanced" label:"Most items" description:"Stop listing folders and documents after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the signed-in account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
 	Folders   []string `json:"folders,omitempty" description:"IDs of the folders, with everything under them, that tools may search and change. Empty allows none"`
-	Templates []string `json:"templates,omitempty" description:"Keys of the enterprise metadata templates tools may apply and remove. Empty allows none"`
+	Templates []string `json:"templates,omitempty" label:"Metadata templates" description:"Keys of the enterprise metadata templates tools may apply and remove. Empty allows none"`
 }
 
 // Example configuration for the plugin

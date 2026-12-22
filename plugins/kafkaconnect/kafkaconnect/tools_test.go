@@ -62,10 +62,10 @@ func TestToolManifest_IsValid(t *testing.T) {
 	require.NoError(t, pluginsdk.ValidateTriggers(TriggerSpecs()))
 }
 
-func TestToolsConfig_HiddenFromTheForm(t *testing.T) {
+func TestToolsConfig_ShownInTheForm(t *testing.T) {
 	for _, field := range Meta().ConfigSpec {
 		if field.Name == "tools" {
-			assert.True(t, field.Hidden)
+			assert.False(t, field.Hidden)
 			return
 		}
 	}

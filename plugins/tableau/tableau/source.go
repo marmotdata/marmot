@@ -37,8 +37,8 @@ type Config struct {
 	APIVersion string `json:"api_version" group:"Advanced" label:"REST API version" description:"REST API version to call, such as 3.24 for Tableau Server 2024.2" default:"3.24"`
 	PageSize   int    `json:"page_size" group:"Advanced" description:"Objects per page of the REST and Metadata APIs. Lower it when a run fails because the Metadata API returned partial results over its node limit" default:"100" validate:"min=1,max=1000"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner" hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 var apiVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)

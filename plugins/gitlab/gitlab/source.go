@@ -81,7 +81,7 @@ type Config struct {
 
 	MaxProjects int `json:"max_projects,omitempty" group:"Advanced" label:"Most projects" description:"Stop after this many projects in one run." default:"2000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

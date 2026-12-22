@@ -18,13 +18,13 @@ import (
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the credential itself may do. It is the runner's own config, so a caller choosing a tool cannot widen it. Every list is empty by default, which allows no writes; reads need no entry.
 type ToolsConfig struct {
-	Repos          []string `json:"repos,omitempty" description:"Repositories, as project/repository, that pull request tools may change. Empty allows none"`
-	Projects       []string `json:"projects,omitempty" description:"Projects, by name, whose work items may be tagged. Empty allows none"`
+	Repos          []string `json:"repos,omitempty" label:"Repositories" description:"Repositories, as project/repository, that pull request tools may change. Empty allows none; reads need no entry here"`
+	Projects       []string `json:"projects,omitempty" label:"Projects for work item tags" description:"Projects, by name, whose work items may be tagged. Empty allows none"`
 	Pipelines      []string `json:"pipelines,omitempty" description:"Pipelines, as project/pipeline ID, that may be run and whose runs may be cancelled. Empty allows none"`
 	BranchPrefix   string   `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only pull requests from such a branch can be abandoned or reactivated" default:"marmot/"`
-	MaxEdits       int      `json:"max_edits,omitempty" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
-	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one open_pull_request may change, from 1 to 10. Defaults to max_edits"`
-	MaxFileBytes   int      `json:"max_file_bytes,omitempty" description:"Largest file, in bytes, a pull request may edit, up to 1 MiB" default:"524288"`
+	MaxEdits       int      `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int      `json:"max_files,omitempty" label:"Most files" description:"Most files one open_pull_request may change, from 1 to 10. The same as the most edits when empty"`
+	MaxFileBytes   int      `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a pull request may edit, up to 1 MiB" default:"524288"`
 	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change a pipeline's YAML file or a pipeline template. A pull request validation build runs the YAML of the branch, with the pipeline's secrets"`
 }
 

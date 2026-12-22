@@ -8,7 +8,7 @@ Zulip Cloud and Zulip Server 10.0 or later.
 
 Create a generic bot under Personal settings, Bots, and copy its email address and API key. Subscribe the bot to each channel it should catalogue or post in: the plugin sees only the channels the bot is subscribed to, even when the bot is an administrator.
 
-The bot needs no extra permissions to read its channels and to post. To delete what it posted, the organization's settings must let members delete their own messages (Organization settings, Organization permissions, "Who can delete their own messages"), and the deletion time limit there also applies to the bot. Posts go only to the channels listed under `tools.channels` in the runner's config, which is empty unless you set it, for example `#sales`.
+The bot needs no extra permissions to read its channels and to post. To delete what it posted, the organization's settings must let members delete their own messages (Organization settings, Organization permissions, "Who can delete their own messages"), and the deletion time limit there also applies to the bot. Posts go only to the channels listed under **Channels** in the pipeline's **Tools** settings (`tools.channels`), which is empty unless you set it, for example `#sales`.
 
 ## What is read
 

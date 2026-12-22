@@ -30,7 +30,7 @@ import (
 
 // ToolsConfig bounds what the write tools may change, on top of what the AWS principal may do. It is the runner's own config, so a caller choosing a tool cannot widen it. Reads need no entry.
 type ToolsConfig struct {
-	Jobs     []string `json:"jobs,omitempty" label:"Jobs" description:"Glue jobs whose runs tools may start and stop, by name or glob pattern such as load_*. Empty allows none"`
+	Jobs     []string `json:"jobs,omitempty" label:"Jobs" description:"Glue jobs whose runs tools may start and stop, by name or glob pattern such as load_*. Empty allows none; reads need no entry here"`
 	Crawlers []string `json:"crawlers,omitempty" label:"Crawlers" description:"Glue crawlers tools may start and stop, by name or glob pattern. Empty allows none"`
 }
 

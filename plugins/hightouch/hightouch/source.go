@@ -38,8 +38,8 @@ type Config struct {
 	DbtZone     string            `json:"dbt_zone,omitempty" group:"Advanced" label:"dbt zone" description:"Zone of the dbt pipeline that catalogues the dbt models Hightouch models are built on."`
 	PageSize    int               `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Items asked for per page when listing sources, models, destinations and syncs." default:"100" validate:"omitempty,min=1,max=1000"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

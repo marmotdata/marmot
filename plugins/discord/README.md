@@ -1,6 +1,6 @@
 The Discord plugin catalogues a Discord server and its channels, and gives Marmot tasks tools to post messages and reports to those channels, such as "get today's sales figures and send them to #sales". A trigger can start a task when someone mentions the bot or uses a keyword in a watched channel. Each server contains its channels; voice, stage and category channels are not catalogued, and a channel's category is recorded on it.
 
-Discovery never reads message content: it records what the channel list says. The tools only post, and delete what they posted, and no tool touches direct messages. Posts go only to the channels listed under `tools.channels` in the runner's config, which is empty unless you set it, for example `#sales`. The trigger reads new messages in the channels it watches and passes a matching message's text to the task as untrusted detail.
+Discovery never reads message content: it records what the channel list says. The tools only post, and delete what they posted, and no tool touches direct messages. Posts go only to the channels listed under **Channels** in the pipeline's **Tools** settings (`tools.channels`), which is empty unless you set it, for example `#sales`. The trigger reads new messages in the channels it watches and passes a matching message's text to the task as untrusted detail.
 
 ## Before you start
 

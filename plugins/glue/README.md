@@ -22,7 +22,7 @@ Each database contains its tables, and a table whose data lives in S3 is fed by 
 }
 ```
 
-Tools and triggers need more, and only in the runner that runs them:
+Tools and triggers need more than discovery. Add these when you switch some of them on:
 
 - `start_job_run`: `glue:GetJob`, `glue:GetJobRuns` and `glue:StartJobRun`.
 - `stop_job_run`: `glue:GetJobRun` and `glue:BatchStopJobRun`.

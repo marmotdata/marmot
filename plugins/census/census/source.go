@@ -39,8 +39,8 @@ type Config struct {
 	SourceZones map[string]string `json:"source_zones,omitempty" group:"Advanced" label:"Source zones" description:"Marmot zone of each source's warehouse, as source ID or name to zone. Without it, warehouses reached by host carry the host as a hint."`
 	PageSize    int               `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Items asked for per page when listing from Census." default:"100" validate:"omitempty,min=1,max=100"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

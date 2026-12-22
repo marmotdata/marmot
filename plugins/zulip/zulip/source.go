@@ -37,13 +37,13 @@ type Config struct {
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private channels" description:"Catalogue the private channels the bot is subscribed to as well. Their names and descriptions are visible to anyone who can read the catalogue." default:"false"`
 	SkipArchived    bool     `json:"skip_archived" group:"What to include" label:"Skip archived channels" description:"Leave archived channels out of the catalogue." default:"true"`
 
-	// Tools bounds where tools may post. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which channels tools may post to. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds where tools may post. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which channels tools may post to. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds where the tools may post, on top of what the bot may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Channels []string `json:"channels,omitempty" label:"Channels" description:"Channels the tools may post to, as #name, or glob patterns such as #alerts-*. Empty allows none."`
+	Channels []string `json:"channels,omitempty" label:"Channels" description:"Channels the tools may post to, as #name, or glob patterns such as #alerts-*. Empty allows none. Deleting a message the tools posted needs no entry."`
 }
 
 // Example configuration for the plugin

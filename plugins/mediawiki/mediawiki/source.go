@@ -119,14 +119,14 @@ type Config struct {
 	GitLabHosts []string          `json:"gitlab_hosts,omitempty" group:"Advanced" label:"GitLab hosts" description:"Hosts whose repository links point at GitLab projects. Add a GitLab Self-Managed host here." default:"[\"gitlab.com\"]"`
 	RepoZones   map[string]string `json:"repo_zones,omitempty" group:"Advanced" label:"Repository zones" description:"Marmot zone of the GitHub or GitLab pipeline that catalogs each host's repositories, as host to zone."`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the pages tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the pages tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds the pages the plugin's tools may read and change, on top of what the account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Namespaces namespaceIDs `json:"namespaces,omitempty" description:"IDs of the namespaces whose pages tools may read, search and edit. User namespaces are never allowed"`
-	Categories []string     `json:"categories,omitempty" description:"Categories whose pages tools may read, search and edit, without the namespace prefix. Talk pages are allowed only through namespaces. Empty namespaces and categories allow nothing"`
+	Namespaces namespaceIDs `json:"namespaces,omitempty" description:"IDs of the namespaces whose pages tools may read, search and edit. User namespaces are never allowed. Empty allows only pages in the categories listed"`
+	Categories []string     `json:"categories,omitempty" description:"Categories whose pages tools may read, search and edit, without the namespace prefix. Talk pages need their namespace listed. Empty allows only pages in the namespaces listed, and nothing when both lists are empty"`
 }
 
 // Example configuration for the plugin

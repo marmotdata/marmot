@@ -38,8 +38,8 @@ type Config struct {
 	// explicit 0 would quietly discover nothing instead of failing.
 	RunHistoryLimit int `json:"run_history_limit" group:"Advanced" description:"How many recent runs to read per flow" default:"10" validate:"min=1,max=100"`
 
-	// Tools bounds which deployments the write tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which deployments tools may pause, resume and trigger, and whose flow runs they may cancel. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds which deployments the write tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which deployments tools may pause, resume and trigger, and whose flow runs they may cancel. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 var _ = `

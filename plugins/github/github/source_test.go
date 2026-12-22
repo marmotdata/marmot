@@ -523,7 +523,7 @@ func TestConfigSpecForm(t *testing.T) {
 	for _, name := range []string{"zone", "base_url", "tags", "filter", "external_links"} {
 		assert.Equal(t, "Advanced", field(name).Group, name)
 	}
-	assert.True(t, field("tools").Hidden, "runners set tools, not the pipeline form")
+	assert.False(t, field("tools").Hidden, "the pipeline form sets what tools may change")
 	// A GitHub App's private key lives where the pipeline runs, so the App
 	// fields are for runners and the CLI; in the form, Connect to GitHub is
 	// how the App signs in.

@@ -75,15 +75,15 @@ type Config struct {
 
 	MaxCards int `json:"max_cards,omitempty" group:"Advanced" label:"Most cards" description:"Stop after this many cards in one run." default:"20000" validate:"omitempty,min=1,max=500000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the token may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Collections       []string `json:"collections,omitempty" description:"IDs of the collections whose cards tools may search and read. Empty allows none"`
-	VerifyCollections []string `json:"verify_collections,omitempty" description:"IDs of the collections whose cards tools may verify and unverify. Empty allows none"`
-	EditCollections   []string `json:"edit_collections,omitempty" description:"IDs of the collections whose cards' content tools may replace. Empty allows none"`
+	Collections       []string `json:"collections,omitempty" label:"Collections to read" description:"IDs of the collections whose cards tools may search and read. Empty allows none"`
+	VerifyCollections []string `json:"verify_collections,omitempty" label:"Collections to verify" description:"IDs of the collections whose cards tools may verify and unverify. Empty allows none"`
+	EditCollections   []string `json:"edit_collections,omitempty" label:"Collections to edit" description:"IDs of the collections whose cards' content tools may replace. Empty allows none"`
 }
 
 // Example configuration for the plugin

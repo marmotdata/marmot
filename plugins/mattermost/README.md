@@ -4,7 +4,7 @@ The Mattermost plugin catalogues the teams on a Mattermost server and the channe
 
 Create a bot account under System Console, Integrations, Bot Accounts (turn on bot account creation there first), and copy its access token. A personal access token of an ordinary account works too, once personal access tokens are enabled under Integration Management. Add the account to each team and channel it should catalogue or post in: the plugin sees only the channels the account belongs to.
 
-The account needs no extra permissions to read its teams and channels, to post, and to delete its own posts. Posts go only to the channels listed under `tools.channels` in the runner's config, which is empty unless you set it, for example `acme/#sales`.
+The account needs no extra permissions to read its teams and channels, to post, and to delete its own posts. Posts go only to the channels listed under **Channels** in the pipeline's **Tools** settings (`tools.channels`), which is empty unless you set it, for example `acme/#sales`.
 
 ## What is read
 

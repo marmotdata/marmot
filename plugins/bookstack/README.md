@@ -1,10 +1,10 @@
-The BookStack plugin catalogues a BookStack wiki through its REST API: its shelves, books, chapters and pages, with each page's Markdown, or its HTML converted to Markdown, as documentation. A shelf contains its books, a book its chapters and the pages outside any chapter, and a chapter its pages. A page that links to another catalogued page, by its `/link/<id>` permalink or its address, draws a `REFERENCES` edge to it. Marmot tasks get tools to search, read, update and create pages in the books a runner allows, and a trigger that starts a task when a page in a watched book is saved.
+The BookStack plugin catalogues a BookStack wiki through its REST API: its shelves, books, chapters and pages, with each page's Markdown, or its HTML converted to Markdown, as documentation. A shelf contains its books, a book its chapters and the pages outside any chapter, and a chapter its pages. A page that links to another catalogued page, by its `/link/<id>` permalink or its address, draws a `REFERENCES` edge to it. Marmot tasks get tools to search, read, update and create pages in the books you list, and a trigger that starts a task when a page in a watched book is saved.
 
 ## Before you start
 
 Create an API token under **Edit Profile**, **API Tokens**, for a user whose role has the **Access system API** permission. Discovery needs only view permission on the content you want catalogued, and sees what that user sees. Tools that update or create pages need edit and create permission on those books, and undoing a created page needs delete permission. BookStack shows drafts only to the person who wrote them, so the drafts option catalogues the token user's own drafts.
 
-Tools work only in the books listed under `tools.books` in the runner's config, by slug, which is empty unless you set it.
+Tools work only in the books listed under **Books** in the pipeline's **Tools** settings (`tools.books`), by slug, which is empty unless you set it.
 
 ## Naming
 

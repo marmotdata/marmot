@@ -27,10 +27,10 @@ type ToolsConfig struct {
 	Projects []string `json:"projects,omitempty" description:"Projects, by full path such as acme/data/pipelines, that tools may change. Empty allows none; reads need no entry here"`
 	// PipelineRefs bounds the pipeline tools on top of projects, since a
 	// pipeline can deploy with the project's CI/CD variables.
-	PipelineRefs []string `json:"pipeline_refs,omitempty" description:"Branches or tags, such as main, on which trigger_pipeline may start a pipeline and whose pipelines cancel_pipeline may cancel, in the projects of projects. Empty allows none"`
+	PipelineRefs []string `json:"pipeline_refs,omitempty" label:"Pipeline branches and tags" description:"Branches or tags, such as main, on which trigger_pipeline may start a pipeline and whose pipelines cancel_pipeline may cancel, in the projects listed. Empty allows none"`
 	// PipelineVariables bounds the variables trigger_pipeline may set,
 	// since a pipeline variable overrides the CI/CD variable of that name.
-	PipelineVariables []string `json:"pipeline_variables,omitempty" description:"Names of the CI/CD variables trigger_pipeline may set, such as DEPLOY_ENV. Empty allows none"`
+	PipelineVariables []string `json:"pipeline_variables,omitempty" label:"Pipeline variables" description:"Names of the CI/CD variables trigger_pipeline may set, such as DEPLOY_ENV. Empty allows none"`
 }
 
 var refPattern = regexp.MustCompile(`^` + refChars + `$`)

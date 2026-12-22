@@ -77,14 +77,14 @@ type Config struct {
 
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the paths tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the paths tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the API key may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Paths      []string `json:"paths,omitempty" description:"Paths at or under which tools may search and read pages, such as engineering. Empty allows none"`
-	WritePaths []string `json:"write_paths,omitempty" description:"Paths at or under which tools may update and create pages. Empty allows none"`
+	Paths      []string `json:"paths,omitempty" label:"Paths to read" description:"Paths at or under which tools may search and read pages, such as engineering. Empty allows none"`
+	WritePaths []string `json:"write_paths,omitempty" label:"Paths to change" description:"Paths at or under which tools may update and create pages. Empty allows none"`
 }
 
 // Example configuration for the plugin

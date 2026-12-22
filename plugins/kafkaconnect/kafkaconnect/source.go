@@ -38,7 +38,7 @@ type Config struct {
 	BootstrapServers string                       `json:"bootstrap_servers,omitempty" group:"Discovery" description:"Bootstrap servers of the Kafka cluster behind this Connect cluster, for example broker:9092. Lets Marmot match the topics to the right Kafka zone"`
 	ConnectorMap     map[string]map[string]string `json:"connector_map,omitempty" group:"Advanced" description:"Marmot zone of the systems a connector reads or writes, as connector name to provider to zone, for example orders-sink: {PostgreSQL: prod-eu}. Takes precedence over the address in the connector's config"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which connectors tools may pause, resume and restart. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Reads need no entry" hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which connectors tools may pause, resume and restart. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Reads need no entry"`
 }
 
 // Example configuration for the plugin

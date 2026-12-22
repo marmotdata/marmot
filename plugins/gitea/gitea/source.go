@@ -77,8 +77,8 @@ type Config struct {
 	IncludeWorkflows    bool   `json:"include_workflows" group:"What to include" label:"Actions workflows" description:"Discover the Actions workflows of each repository with Actions turned on." default:"true"`
 	IncludePackages     bool   `json:"include_packages" group:"What to include" label:"Packages" description:"Discover the owner's packages, linked to their repositories." default:"false"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it; it stays in the spec so its fields are known.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

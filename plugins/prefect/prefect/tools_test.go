@@ -75,10 +75,10 @@ func TestToolsConfig_RejectsAnEntryThatIsNotFlowSlashDeployment(t *testing.T) {
 	assert.NoError(t, c.Validate())
 }
 
-func TestToolsConfig_IsHiddenFromThePipelineForm(t *testing.T) {
+func TestToolsConfig_IsShownInThePipelineForm(t *testing.T) {
 	for _, f := range Meta().ConfigSpec {
 		if f.Name == "tools" {
-			assert.True(t, f.Hidden)
+			assert.False(t, f.Hidden)
 			return
 		}
 	}

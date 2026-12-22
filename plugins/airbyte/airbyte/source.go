@@ -66,8 +66,8 @@ type Config struct {
 
 	PageSize int `json:"page_size,omitempty" group:"Advanced" description:"How many objects to ask the API for at a time, from 1 to 100." default:"100" validate:"omitempty,min=1,max=100"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

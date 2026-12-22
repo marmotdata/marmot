@@ -10,7 +10,7 @@ Wiki.js 2.x. Wiki.js 3 has a different API and is not supported.
 
 Turn on API access under **Administration > API Access**, then create an API key there. For least access, give the key a group of its own with these permissions on the paths you catalogue: `read:pages`, `read:source`, `write:pages` and `manage:pages`. Wiki.js returns a page's text, editor and author names only to a group that may write and manage pages, so discovery needs these even though it changes nothing. A full-access key also works, and lets the plugin read the wiki's title; with any other key the wiki is named by its host.
 
-Tools read only pages under the paths in the runner's `tools.paths`, and update or create pages only under `tools.write_paths`; both are empty unless you set them. Creating a page needs `write:pages`, and deleting a created page through its undo needs `delete:pages`.
+Tools read only pages under **Paths to read** in the pipeline's **Tools** settings (`tools.paths`), and update or create pages only under **Paths to change** (`tools.write_paths`); both are empty unless you set them. Creating a page needs `write:pages`, and deleting a created page through its undo needs `delete:pages`.
 
 ## Naming
 

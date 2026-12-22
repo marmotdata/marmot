@@ -8,7 +8,7 @@ Self-hosted and cloud-hosted workspaces running Rocket.Chat 9.1 or later.
 
 Create a user for Marmot under Administration, Workspace, Users, with the `bot` and `user` roles. Sign in as that user, open My Account, Personal Access Tokens, add a token, and copy the token and the user ID shown with it. Add the user to each team, channel and private group it should catalogue or post in: the plugin sees only the rooms the user belongs to, even when it is an administrator.
 
-The user needs no extra permissions to read its teams and rooms and to post. To delete what it posted, message deleting must be allowed (Administration, Workspace, Settings, Message, "Allow Message Deleting"), and the time limit there also applies to the bot. Posts go only to the channels listed under `tools.channels` in the runner's config, which is empty unless you set it, for example `#sales`.
+The user needs no extra permissions to read its teams and rooms and to post. To delete what it posted, message deleting must be allowed (Administration, Workspace, Settings, Message, "Allow Message Deleting"), and the time limit there also applies to the bot. Posts go only to the channels listed under **Channels** in the pipeline's **Tools** settings (`tools.channels`), which is empty unless you set it, for example `#sales`.
 
 ## What is read
 

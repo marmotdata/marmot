@@ -91,13 +91,13 @@ type Config struct {
 	ResourceGroups []string `json:"resource_groups,omitempty" group:"Discovery" label:"Resource groups" description:"Resource groups to read namespaces from. Leave empty to read every namespace in the subscription."`
 	Namespaces     []string `json:"namespaces,omitempty" group:"Discovery" label:"Namespaces" description:"Names of the namespaces to catalog. Leave empty to catalog every namespace in the resource groups."`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the identity may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Entities []string `json:"entities,omitempty" description:"Queues and subscriptions tools may disable and enable, each as namespace/queue or namespace/topic/Subscriptions/subscription. Empty allows none; reads need no entry here"`
+	Entities []string `json:"entities,omitempty" label:"Queues and subscriptions" description:"Queues and subscriptions tools may disable and enable, each as namespace/queue or namespace/topic/Subscriptions/subscription. Empty allows none; reads need no entry here"`
 }
 
 // Example configuration for the plugin
