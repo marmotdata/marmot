@@ -40,6 +40,7 @@ import (
 	modelsAPI "github.com/marmotdata/marmot/internal/api/v1/models"
 	notificationsAPI "github.com/marmotdata/marmot/internal/api/v1/notifications"
 	oauthconnectAPI "github.com/marmotdata/marmot/internal/api/v1/oauthconnect"
+	pipelinetoolsAPI "github.com/marmotdata/marmot/internal/api/v1/pipelinetools"
 	"github.com/marmotdata/marmot/internal/api/v1/plugins"
 	serveAPI "github.com/marmotdata/marmot/internal/api/v1/pluginserve"
 	recentAPI "github.com/marmotdata/marmot/internal/api/v1/recent"
@@ -778,6 +779,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
+		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances

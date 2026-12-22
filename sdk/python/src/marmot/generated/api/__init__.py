@@ -17,6 +17,7 @@ __all__ = [
     "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
+    "PipelineToolsApi",
     "PipelinesApi",
     "PluginsApi",
     "ProductsApi",
@@ -52,6 +53,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.models_api import ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi
+    from marmot.generated.api.pipeline_tools_api import PipelineToolsApi
     from marmot.generated.api.pipelines_api import PipelinesApi
     from marmot.generated.api.plugins_api import PluginsApi
     from marmot.generated.api.products_api import ProductsApi
@@ -86,6 +88,7 @@ else:
         "ModelsApi": ".models_api",
         "NotificationsApi": ".notifications_api",
         "OwnersApi": ".owners_api",
+        "PipelineToolsApi": ".pipeline_tools_api",
         "PipelinesApi": ".pipelines_api",
         "PluginsApi": ".plugins_api",
         "ProductsApi": ".products_api",

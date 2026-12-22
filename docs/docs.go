@@ -7816,6 +7816,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/local-runner": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get what the process that runs plugin tools for this Marmot is doing, which pipelines it cannot serve and any audit file found harmed. With several servers this is the state on the one that answered. Files are named without their directory.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "Get the local runner's state",
+                "operationId": "getLocalRunner",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/LocalRunnerState"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/mcp": {
             "post": {
                 "security": [
@@ -9049,6 +9090,239 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pipeline-tools": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List pipelines by name, each with what its plugin's tools and triggers do, their risk, which are switched on and whether the person asking may switch them. A pipeline that cannot have tools says why in can_switch_on.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "List pipelines' tools",
+                "operationId": "listPipelineTools",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only pipelines with this in their name or plugin",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineToolsList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pipeline-tools/{pipeline}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get what a pipeline's plugin's tools and triggers do, their risk, which are switched on and whether the person asking may switch them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "Get a pipeline's tools",
+                "operationId": "getPipelineTools",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pipeline ID",
+                        "name": "pipeline",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineTools"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Set which of its plugin's tools and triggers are on for a pipeline. What is left out is switched off. A tool that is on can be asked for: the runner's policy decides what it may do and who approves it. Within ten seconds the runner follows. The action log records who switched what, and nothing is switched when it cannot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "Switch a pipeline's tools",
+                "operationId": "setPipelineTools",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pipeline ID",
+                        "name": "pipeline",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Everything that is on afterwards",
+                        "name": "tools",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetPipelineToolsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineTools"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
                         }
                     }
                 }
@@ -18008,6 +18282,31 @@ const docTemplate = `{
                 }
             }
         },
+        "AllowedOption": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "needs": {
+                    "description": "Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, and confirm_name is typing the target's name.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "recent_sign_in",
+                            "confirm_name"
+                        ]
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "ApproveCommunityPluginRequest": {
             "type": "object",
             "properties": {
@@ -19304,6 +19603,21 @@ const docTemplate = `{
             "properties": {
                 "updated": {
                     "type": "boolean"
+                }
+            }
+        },
+        "CodedError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "description": "RequestID matches the X-Request-Id header and the server log line.",
+                    "type": "string"
                 }
             }
         },
@@ -22734,6 +23048,53 @@ const docTemplate = `{
                 }
             }
         },
+        "LocalRunnerState": {
+            "type": "object",
+            "properties": {
+                "audit_faults": {
+                    "description": "AuditFaults are audit files found gone, changed or cut short. Approvals given before one was found no longer count.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/localrunner.AuditFault"
+                    }
+                },
+                "healthy": {
+                    "description": "Healthy is whether this server's runner is connected and takes tools.",
+                    "type": "boolean"
+                },
+                "message": {
+                    "description": "Message explains a status that needs someone's attention.",
+                    "type": "string"
+                },
+                "problems": {
+                    "description": "Problems are pipelines whose tools are on and cannot be served.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/localrunner.Problem"
+                    }
+                },
+                "restarts": {
+                    "description": "Restarts counts how often the runner ended by itself since this server last took charge of it.",
+                    "type": "integer"
+                },
+                "since": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is disabled, idle, waiting_for_lock (another server of this Marmot runs it), leading (this one does), needs_encryption_key, policy_invalid or pooler.",
+                    "type": "string",
+                    "enum": [
+                        "disabled",
+                        "idle",
+                        "waiting_for_lock",
+                        "leading",
+                        "needs_encryption_key",
+                        "policy_invalid",
+                        "pooler"
+                    ]
+                }
+            }
+        },
         "LoginRequest": {
             "type": "object",
             "required": [
@@ -23165,6 +23526,189 @@ const docTemplate = `{
                 "subject": {
                     "description": "Subject is empty for a pipeline not yet saved on a server that names\npipelines by id.",
                     "type": "string"
+                }
+            }
+        },
+        "PipelineTool": {
+            "type": "object",
+            "properties": {
+                "always_asks": {
+                    "description": "AlwaysAsks is set for a tool no policy can let run without approval.",
+                    "type": "boolean"
+                },
+                "approvals": {
+                    "description": "Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.",
+                    "type": "integer"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "on": {
+                    "type": "boolean"
+                },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.ToolParam"
+                    }
+                },
+                "read_only": {
+                    "type": "boolean"
+                },
+                "reversibility": {
+                    "type": "string",
+                    "enum": [
+                        "reversible",
+                        "self_healing",
+                        "irreversible",
+                        "read_only"
+                    ]
+                },
+                "risk": {
+                    "type": "integer"
+                },
+                "serving": {
+                    "description": "Serving is whether the runner takes it now. A tool that is on and stays unserved while connected is one the runner's policy refuses.",
+                    "type": "boolean"
+                },
+                "targets": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "PipelineTools": {
+            "type": "object",
+            "properties": {
+                "can_switch_off": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "can_switch_on": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "connected": {
+                    "description": "Connected is whether the runner that has the pipeline is connected now.",
+                    "type": "boolean"
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                },
+                "runner": {
+                    "description": "Runner is local when Marmot runs the tools itself and own when a runner of someone's own serves the pipeline, whose policy file says which tools are on.",
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "own"
+                    ]
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PipelineTool"
+                    }
+                },
+                "triggers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PipelineTrigger"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "description": "UpdatedBy is the username of whoever last switched something. It is empty when a service account did, which the action log names.",
+                    "type": "string"
+                }
+            }
+        },
+        "PipelineToolsList": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "pipelines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PipelineTools"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "PipelineTrigger": {
+            "type": "object",
+            "properties": {
+                "conditions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "on": {
+                    "type": "boolean"
+                },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.ToolParam"
+                    }
+                },
+                "settings": {
+                    "description": "Settings are what it was switched on with, shown to those who may manage pipelines.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PipelineTriggerSettings"
+                        }
+                    ]
+                },
+                "targets": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "PipelineTriggerSettings": {
+            "type": "object",
+            "properties": {
+                "cooldown": {
+                    "description": "Cooldown is how long an event that repeats is held back, such as 30m, from one minute to a day. Empty is 30 minutes.",
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": {}
                 }
             }
         },
@@ -25588,6 +26132,29 @@ const docTemplate = `{
                 }
             }
         },
+        "SetPipelineToolsRequest": {
+            "type": "object",
+            "required": [
+                "tools",
+                "triggers"
+            ],
+            "properties": {
+                "tools": {
+                    "description": "Tools are the names of the tools that are on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "triggers": {
+                    "description": "Triggers are the triggers that are on, by name.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/PipelineTriggerSettings"
+                    }
+                }
+            }
+        },
         "SetPluginVersionRequest": {
             "type": "object",
             "properties": {
@@ -27143,6 +27710,31 @@ const docTemplate = `{
                 "StateCurrent",
                 "StateHistorical"
             ]
+        },
+        "localrunner.AuditFault": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string"
+                },
+                "found": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "localrunner.Problem": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "pipeline": {
+                    "type": "string"
+                }
+            }
         },
         "mfa.SetupResult": {
             "type": "object",

@@ -144,6 +144,25 @@ definitions:
       value:
         type: number
     type: object
+  AllowedOption:
+    properties:
+      allowed:
+        type: boolean
+      code:
+        type: string
+      needs:
+        description: 'Needs is what an allowed one still asks for: recent_sign_in
+          is confirming it is them, since they signed in too long ago, and confirm_name
+          is typing the target''s name.'
+        items:
+          enum:
+          - recent_sign_in
+          - confirm_name
+          type: string
+        type: array
+      reason:
+        type: string
+    type: object
   ApproveCommunityPluginRequest:
     properties:
       digest:
@@ -1030,6 +1049,17 @@ definitions:
     properties:
       updated:
         type: boolean
+    type: object
+  CodedError:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      request_id:
+        description: RequestID matches the X-Request-Id header and the server log
+          line.
+        type: string
     type: object
   ColumnEdge:
     properties:
@@ -3387,6 +3417,46 @@ definitions:
           $ref: '#/definitions/User'
         type: array
     type: object
+  LocalRunnerState:
+    properties:
+      audit_faults:
+        description: AuditFaults are audit files found gone, changed or cut short.
+          Approvals given before one was found no longer count.
+        items:
+          $ref: '#/definitions/localrunner.AuditFault'
+        type: array
+      healthy:
+        description: Healthy is whether this server's runner is connected and takes
+          tools.
+        type: boolean
+      message:
+        description: Message explains a status that needs someone's attention.
+        type: string
+      problems:
+        description: Problems are pipelines whose tools are on and cannot be served.
+        items:
+          $ref: '#/definitions/localrunner.Problem'
+        type: array
+      restarts:
+        description: Restarts counts how often the runner ended by itself since this
+          server last took charge of it.
+        type: integer
+      since:
+        type: string
+      status:
+        description: Status is disabled, idle, waiting_for_lock (another server of
+          this Marmot runs it), leading (this one does), needs_encryption_key, policy_invalid
+          or pooler.
+        enum:
+        - disabled
+        - idle
+        - waiting_for_lock
+        - leading
+        - needs_encryption_key
+        - policy_invalid
+        - pooler
+        type: string
+    type: object
   LoginRequest:
     properties:
       password:
@@ -3690,6 +3760,138 @@ definitions:
           Subject is empty for a pipeline not yet saved on a server that names
           pipelines by id.
         type: string
+    type: object
+  PipelineTool:
+    properties:
+      always_asks:
+        description: AlwaysAsks is set for a tool no policy can let run without approval.
+        type: boolean
+      approvals:
+        description: Approvals is how many people the runner's policy asks for, once
+          it serves the tool. A destructive one takes two, or one admin where nobody
+          else may approve it.
+        type: integer
+      description:
+        type: string
+      name:
+        type: string
+      "on":
+        type: boolean
+      params:
+        items:
+          $ref: '#/definitions/pluginsdk.ToolParam'
+        type: array
+      read_only:
+        type: boolean
+      reversibility:
+        enum:
+        - reversible
+        - self_healing
+        - irreversible
+        - read_only
+        type: string
+      risk:
+        type: integer
+      serving:
+        description: Serving is whether the runner takes it now. A tool that is on
+          and stays unserved while connected is one the runner's policy refuses.
+        type: boolean
+      targets:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+    type: object
+  PipelineTools:
+    properties:
+      can_switch_off:
+        $ref: '#/definitions/AllowedOption'
+      can_switch_on:
+        $ref: '#/definitions/AllowedOption'
+      connected:
+        description: Connected is whether the runner that has the pipeline is connected
+          now.
+        type: boolean
+      pipeline:
+        type: string
+      pipeline_id:
+        type: string
+      plugin_id:
+        type: string
+      runner:
+        description: Runner is local when Marmot runs the tools itself and own when
+          a runner of someone's own serves the pipeline, whose policy file says which
+          tools are on.
+        enum:
+        - local
+        - own
+        type: string
+      tools:
+        items:
+          $ref: '#/definitions/PipelineTool'
+        type: array
+      triggers:
+        items:
+          $ref: '#/definitions/PipelineTrigger'
+        type: array
+      updated_at:
+        type: string
+      updated_by:
+        description: UpdatedBy is the username of whoever last switched something.
+          It is empty when a service account did, which the action log names.
+        type: string
+    type: object
+  PipelineToolsList:
+    properties:
+      limit:
+        type: integer
+      offset:
+        type: integer
+      pipelines:
+        items:
+          $ref: '#/definitions/PipelineTools'
+        type: array
+      total:
+        type: integer
+    type: object
+  PipelineTrigger:
+    properties:
+      conditions:
+        items:
+          type: string
+        type: array
+      description:
+        type: string
+      name:
+        type: string
+      "on":
+        type: boolean
+      params:
+        items:
+          $ref: '#/definitions/pluginsdk.ToolParam'
+        type: array
+      settings:
+        allOf:
+        - $ref: '#/definitions/PipelineTriggerSettings'
+        description: Settings are what it was switched on with, shown to those who
+          may manage pipelines.
+      targets:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+    type: object
+  PipelineTriggerSettings:
+    properties:
+      cooldown:
+        description: Cooldown is how long an event that repeats is held back, such
+          as 30m, from one minute to a day. Empty is 30 minutes.
+        type: string
+      params:
+        additionalProperties: {}
+        type: object
     type: object
   PluginAdvisory:
     properties:
@@ -5405,6 +5607,22 @@ definitions:
       name:
         type: string
     type: object
+  SetPipelineToolsRequest:
+    properties:
+      tools:
+        description: Tools are the names of the tools that are on.
+        items:
+          type: string
+        type: array
+      triggers:
+        additionalProperties:
+          $ref: '#/definitions/PipelineTriggerSettings'
+        description: Triggers are the triggers that are on, by name.
+        type: object
+    required:
+    - tools
+    - triggers
+    type: object
   SetPluginVersionRequest:
     properties:
       version:
@@ -6493,6 +6711,22 @@ definitions:
     - StatePending
     - StateCurrent
     - StateHistorical
+  localrunner.AuditFault:
+    properties:
+      file:
+        type: string
+      found:
+        type: string
+      message:
+        type: string
+    type: object
+  localrunner.Problem:
+    properties:
+      message:
+        type: string
+      pipeline:
+        type: string
+    type: object
   mfa.SetupResult:
     properties:
       qr:
@@ -12426,6 +12660,34 @@ paths:
       summary: Get direct lineage by ID
       tags:
       - lineage
+  /api/v1/local-runner:
+    get:
+      description: Get what the process that runs plugin tools for this Marmot is
+        doing, which pipelines it cannot serve and any audit file found harmed. With
+        several servers this is the state on the one that answered. Files are named
+        without their directory.
+      operationId: getLocalRunner
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/LocalRunnerState'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the local runner's state
+      tags:
+      - pipeline-tools
   /api/v1/mcp:
     post:
       consumes:
@@ -13230,6 +13492,162 @@ paths:
       summary: List all permissions
       tags:
       - roles
+  /api/v1/pipeline-tools:
+    get:
+      description: List pipelines by name, each with what its plugin's tools and triggers
+        do, their risk, which are switched on and whether the person asking may switch
+        them. A pipeline that cannot have tools says why in can_switch_on.
+      operationId: listPipelineTools
+      parameters:
+      - description: Only pipelines with this in their name or plugin
+        in: query
+        name: search
+        type: string
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineToolsList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List pipelines' tools
+      tags:
+      - pipeline-tools
+  /api/v1/pipeline-tools/{pipeline}:
+    get:
+      description: Get what a pipeline's plugin's tools and triggers do, their risk,
+        which are switched on and whether the person asking may switch them.
+      operationId: getPipelineTools
+      parameters:
+      - description: Pipeline ID
+        in: path
+        name: pipeline
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineTools'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a pipeline's tools
+      tags:
+      - pipeline-tools
+    put:
+      consumes:
+      - application/json
+      description: 'Set which of its plugin''s tools and triggers are on for a pipeline.
+        What is left out is switched off. A tool that is on can be asked for: the
+        runner''s policy decides what it may do and who approves it. Within ten seconds
+        the runner follows. The action log records who switched what, and nothing
+        is switched when it cannot.'
+      operationId: setPipelineTools
+      parameters:
+      - description: Pipeline ID
+        in: path
+        name: pipeline
+        required: true
+        type: string
+      - description: Everything that is on afterwards
+        in: body
+        name: tools
+        required: true
+        schema:
+          $ref: '#/definitions/SetPipelineToolsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineTools'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Switch a pipeline's tools
+      tags:
+      - pipeline-tools
   /api/v1/pipelines/{pipelineName}:
     delete:
       description: Delete all resources ever created by a pipeline (across all sources)

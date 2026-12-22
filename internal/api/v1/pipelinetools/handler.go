@@ -1,0 +1,528 @@
+// Package pipelinetools serves which of its plugin's tools and triggers each pipeline has switched on, and what the local runner that runs them is doing.
+package pipelinetools
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	core "github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/localrunner"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+	"github.com/marmotdata/marmot/internal/safetext"
+	"github.com/marmotdata/marmot/pkg/config"
+)
+
+// maxBody bounds what is switched on for one pipeline. A trigger's parameters can hold long text.
+const maxBody = 256 << 10
+
+// EventChanged is the entry in the action log of someone switching a pipeline's tools or triggers.
+const EventChanged = "pipeline_tools_changed"
+
+// Hub says what the runner of a pipeline serves now.
+type Hub interface {
+	ServedTools(ctx context.Context, source string) (*pluginserve.ServedTools, bool, error)
+}
+
+// Runner is the server's local runner.
+type Runner interface {
+	State() localrunner.State
+	Tools() *core.Store
+}
+
+// Handler serves /api/v1/pipeline-tools and /api/v1/local-runner.
+type Handler struct {
+	runner      Runner
+	hub         Hub
+	schedules   *runs.ScheduleService
+	userService user.Service
+	authService auth.Service
+	config      *config.Config
+}
+
+// NewHandler serves what is switched on through runner. hub may be nil, and then no runner is ever connected.
+func NewHandler(runner Runner, hub Hub, schedules *runs.ScheduleService, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
+	return &Handler{runner: runner, hub: hub, schedules: schedules, userService: userService, authService: authService, config: cfg}
+}
+
+// Routes lists the endpoints. A pipeline's tools belong to the pipeline as much as to tools, so both are asked for.
+func (h *Handler) Routes() []common.Route {
+	route := func(method, path string, handler http.HandlerFunc, needs ...[2]string) common.Route {
+		mw := []func(http.HandlerFunc) http.HandlerFunc{common.WithAuth(h.userService, h.authService, h.config)}
+		for _, n := range needs {
+			mw = append(mw, common.RequirePermission(h.userService, n[0], n[1]))
+		}
+		return common.Route{Path: path, Method: method, Handler: handler, Middleware: mw}
+	}
+	use, view := [2]string{"tool", "use"}, [2]string{"ingestion", "view"}
+	manage := [2]string{"tool", "manage"}
+	return []common.Route{
+		route(http.MethodGet, "/api/v1/pipeline-tools", h.list, use, view),
+		route(http.MethodGet, "/api/v1/pipeline-tools/{pipeline}", h.get, use, view),
+		route(http.MethodPut, "/api/v1/pipeline-tools/{pipeline}", h.set, manage, [2]string{"ingestion", "manage"}),
+		route(http.MethodGet, "/api/v1/local-runner", h.localRunner, manage),
+	}
+}
+
+// PipelineTools is what a pipeline's plugin can do, what of it is switched on and what the person asking may switch. Switching off stays possible for a pipeline that can no longer have tools.
+type PipelineTools struct {
+	PipelineID string `json:"pipeline_id"`
+	Pipeline   string `json:"pipeline"`
+	PluginID   string `json:"plugin_id"`
+	// Runner is local when Marmot runs the tools itself and own when a runner of someone's own serves the pipeline, whose policy file says which tools are on.
+	Runner string `json:"runner" enums:"local,own"`
+	// Connected is whether the runner that has the pipeline is connected now.
+	Connected    bool          `json:"connected"`
+	Tools        []Tool        `json:"tools"`
+	Triggers     []Trigger     `json:"triggers"`
+	CanSwitchOn  common.Option `json:"can_switch_on"`
+	CanSwitchOff common.Option `json:"can_switch_off"`
+	// UpdatedBy is the username of whoever last switched something. It is empty when a service account did, which the action log names.
+	UpdatedBy string     `json:"updated_by,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+} // @name PipelineTools
+
+// Tool is one tool of a pipeline's plugin.
+type Tool struct {
+	Name          string   `json:"name"`
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	Targets       []string `json:"targets"`
+	ReadOnly      bool     `json:"read_only"`
+	Risk          int      `json:"risk"`
+	Reversibility string   `json:"reversibility" enums:"reversible,self_healing,irreversible,read_only"`
+	// AlwaysAsks is set for a tool no policy can let run without approval.
+	AlwaysAsks bool                  `json:"always_asks"`
+	Params     []pluginsdk.ToolParam `json:"params"`
+	On         bool                  `json:"on"`
+	// Serving is whether the runner takes it now. A tool that is on and stays unserved while connected is one the runner's policy refuses.
+	Serving bool `json:"serving"`
+	// Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.
+	Approvals *int `json:"approvals,omitempty"`
+} // @name PipelineTool
+
+// Trigger is one kind of event a pipeline's plugin can watch for.
+type Trigger struct {
+	Name        string                `json:"name"`
+	Title       string                `json:"title"`
+	Description string                `json:"description"`
+	Targets     []string              `json:"targets"`
+	Params      []pluginsdk.ToolParam `json:"params"`
+	Conditions  []string              `json:"conditions,omitempty"`
+	On          bool                  `json:"on"`
+	// Settings are what it was switched on with, shown to those who may manage pipelines.
+	Settings *TriggerSettings `json:"settings,omitempty"`
+} // @name PipelineTrigger
+
+// TriggerSettings are what a trigger is switched on with.
+type TriggerSettings struct {
+	Params map[string]any `json:"params,omitempty"`
+	// Cooldown is how long an event that repeats is held back, such as 30m, from one minute to a day. Empty is 30 minutes.
+	Cooldown string `json:"cooldown,omitempty"`
+} // @name PipelineTriggerSettings
+
+// PipelineToolsList is a page of pipelines with their tools.
+type PipelineToolsList struct {
+	Pipelines []*PipelineTools `json:"pipelines"`
+	Total     int              `json:"total"`
+	Limit     int              `json:"limit"`
+	Offset    int              `json:"offset"`
+} // @name PipelineToolsList
+
+// SetRequest is everything that is on afterwards. Both fields are needed, since whatever is left out is switched off.
+type SetRequest struct {
+	// Tools are the names of the tools that are on.
+	Tools *[]string `json:"tools" binding:"required"`
+	// Triggers are the triggers that are on, by name.
+	Triggers *map[string]TriggerSettings `json:"triggers" binding:"required"`
+} // @name SetPipelineToolsRequest
+
+// list returns the pipelines with their tools
+// @Summary List pipelines' tools
+// @Description List pipelines by name, each with what its plugin's tools and triggers do, their risk, which are switched on and whether the person asking may switch them. A pipeline that cannot have tools says why in can_switch_on.
+// @Tags pipeline-tools
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param search query string false "Only pipelines with this in their name or plugin"
+// @Param limit query int false "At most this many, up to 100" default(25)
+// @Param offset query int false "Skip this many" default(0)
+// @Success 200 {object} PipelineToolsList
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.CodedError
+// @Failure 503 {object} common.CodedError
+// @ID listPipelineTools
+// @Router /api/v1/pipeline-tools [get]
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	if !ready(w) {
+		return
+	}
+	q := r.URL.Query()
+	limit, offset := common.ParseLimit(q.Get("limit"), 25, 100), common.ParseOffset(q.Get("offset"))
+	schedules, total, err := h.schedules.SearchSchedules(r.Context(), runs.ScheduleFilter{Search: q.Get("search"), Limit: limit, Offset: offset})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	enabled, err := h.runner.Tools().ListEnabled(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	on := map[string]*core.Settings{}
+	for _, s := range enabled {
+		on[s.ScheduleID] = s
+	}
+	out := PipelineToolsList{Pipelines: make([]*PipelineTools, 0, len(schedules)), Total: total, Limit: limit, Offset: offset}
+	names := map[string]string{}
+	for _, s := range schedules {
+		settings := on[s.ID]
+		if settings == nil {
+			settings = &core.Settings{ScheduleID: s.ID}
+		}
+		out.Pipelines = append(out.Pipelines, h.describe(r, s, settings, names))
+	}
+	common.RespondJSON(w, http.StatusOK, out)
+}
+
+// get returns one pipeline's tools
+// @Summary Get a pipeline's tools
+// @Description Get what a pipeline's plugin's tools and triggers do, their risk, which are switched on and whether the person asking may switch them.
+// @Tags pipeline-tools
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param pipeline path string true "Pipeline ID"
+// @Success 200 {object} PipelineTools
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.CodedError
+// @Failure 500 {object} common.CodedError
+// @Failure 503 {object} common.CodedError
+// @ID getPipelineTools
+// @Router /api/v1/pipeline-tools/{pipeline} [get]
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	if !ready(w) {
+		return
+	}
+	schedule, settings, ok := h.read(w, r)
+	if ok {
+		common.RespondJSON(w, http.StatusOK, h.describe(r, schedule, settings, map[string]string{}))
+	}
+}
+
+// read returns the pipeline a request names and what is on for it, or answers the request.
+func (h *Handler) read(w http.ResponseWriter, r *http.Request) (*runs.Schedule, *core.Settings, bool) {
+	id := r.PathValue("pipeline")
+	if uuid.Validate(id) != nil {
+		fail(w, r, runs.ErrScheduleNotFound)
+		return nil, nil, false
+	}
+	schedule, err := h.schedules.GetSchedule(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return nil, nil, false
+	}
+	settings, err := h.runner.Tools().Get(r.Context(), schedule.ID)
+	if err != nil {
+		fail(w, r, err)
+		return nil, nil, false
+	}
+	return schedule, settings, true
+}
+
+// set switches a pipeline's tools
+// @Summary Switch a pipeline's tools
+// @Description Set which of its plugin's tools and triggers are on for a pipeline. What is left out is switched off. A tool that is on can be asked for: the runner's policy decides what it may do and who approves it. Within ten seconds the runner follows. The action log records who switched what, and nothing is switched when it cannot.
+// @Tags pipeline-tools
+// @Accept json
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param pipeline path string true "Pipeline ID"
+// @Param tools body SetRequest true "Everything that is on afterwards"
+// @Success 200 {object} PipelineTools
+// @Failure 400 {object} common.CodedError
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.CodedError
+// @Failure 404 {object} common.CodedError
+// @Failure 409 {object} common.CodedError
+// @Failure 500 {object} common.CodedError
+// @Failure 503 {object} common.CodedError
+// @ID setPipelineTools
+// @Router /api/v1/pipeline-tools/{pipeline} [put]
+func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
+	// The assistant asks for tools, so it never widens what it may ask for.
+	if origin.IsAssistant(r.Context()) {
+		common.RespondCoded(w, http.StatusForbidden, "not_allowed", "The assistant cannot switch tools on or off")
+		return
+	}
+	var req SetRequest
+	if !common.DecodeStrict(w, r, maxBody, &req, false) {
+		return
+	}
+	if req.Tools == nil || req.Triggers == nil {
+		common.RespondCoded(w, http.StatusBadRequest, "invalid", "tools and triggers are both needed: what is left out is switched off")
+		return
+	}
+	if !ready(w) {
+		return
+	}
+	schedule, _, ok := h.read(w, r)
+	if !ok {
+		return
+	}
+	by, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondCoded(w, http.StatusForbidden, "not_allowed", "Nobody is behind the request")
+		return
+	}
+	triggers := make(map[string]core.Trigger, len(*req.Triggers))
+	for name, t := range *req.Triggers {
+		triggers[name] = core.Trigger(t)
+	}
+	now, err := h.runner.Tools().Set(r.Context(), schedule.ID, *req.Tools, triggers, common.CreatedBy(r.Context()), recordBy(by))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, h.describe(r, schedule, now, map[string]string{}))
+}
+
+// recordBy adds to the action log that by switched a pipeline's tools. A trigger's settings may hold anything, so only its name is kept.
+func recordBy(by auth.Principal) core.Record {
+	names := func(s *core.Settings) []string { return append([]string{}, slices.Sorted(maps.Keys(s.Triggers))...) }
+	tools := func(s *core.Settings) []string { return append([]string{}, s.Tools...) }
+	return func(ctx context.Context, tx pgx.Tx, c core.Change) error {
+		return actions.Append(ctx, tx, time.Now(), actions.Entry{Kind: EventChanged, Actor: by.AuditSubject(), Detail: map[string]any{
+			"pipeline_id": c.ScheduleID, "source": c.Pipeline, "tools": tools(c.Now), "triggers": names(c.Now), "tools_before": tools(c.Was), "triggers_before": names(c.Was),
+		}})
+	}
+}
+
+// describe puts together what a plugin can do, what is on and what its runner says. names keeps the usernames already looked up.
+func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *core.Settings, names map[string]string) *PipelineTools {
+	out := &PipelineTools{PipelineID: schedule.ID, Pipeline: schedule.Name, PluginID: schedule.PluginID, Runner: "local", Tools: []Tool{}, Triggers: []Trigger{}}
+	var served *pluginserve.ServedTools
+	if h.hub != nil && (schedule.Served() || settings.On()) {
+		report, connected, err := h.hub.ServedTools(r.Context(), schedule.Name)
+		switch {
+		case err == nil:
+			served, out.Connected = report, connected
+		case !errors.Is(err, pluginserve.ErrNotConnected):
+			log.Warn().Err(err).Str("pipeline", schedule.Name).Msg("Could not read the tools a runner serves")
+		}
+	}
+
+	var specs []pluginsdk.ToolSpec
+	var triggers []pluginsdk.TriggerSpec
+	onTool := func(name string) bool { return slices.Contains(settings.Tools, name) }
+	onTrigger := func(name string) (core.Trigger, bool) { t, ok := settings.Triggers[name]; return t, ok }
+	policy := func(string) *pluginserve.ToolSummary { return nil }
+	if served != nil && served.Policy.ToolsAllowed {
+		policy = func(name string) *pluginserve.ToolSummary {
+			if i := slices.IndexFunc(served.Policy.Tools, func(t pluginserve.ToolSummary) bool { return t.Name == name }); i >= 0 {
+				return &served.Policy.Tools[i]
+			}
+			return nil
+		}
+	}
+	if schedule.Served() {
+		out.Runner = "own"
+		if served != nil {
+			specs, triggers = served.Manifest, served.Triggers
+			onTool = func(name string) bool { return policy(name) != nil }
+			onTrigger = func(name string) (core.Trigger, bool) {
+				i := slices.IndexFunc(served.Policy.Triggers, func(t pluginserve.TriggerSummary) bool { return t.Name == name })
+				if i < 0 {
+					return core.Trigger{}, false
+				}
+				return core.Trigger{Params: served.Policy.Triggers[i].Params, Cooldown: served.Policy.Triggers[i].Cooldown}, true
+			}
+		}
+	} else if entry, err := plugin.GetRegistry().Get(schedule.PluginID); err == nil {
+		specs, triggers = entry.Meta.Tools, entry.Meta.Triggers
+	}
+
+	for _, spec := range specs {
+		t := Tool{
+			Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), ReadOnly: spec.ReadOnly(), Risk: int(spec.Risk),
+			Reversibility: string(spec.Reversibility), Params: params(spec.Params), On: onTool(spec.Name),
+			AlwaysAsks: !spec.ReadOnly() && (spec.Risk != pluginsdk.RiskBounded || spec.Reversibility != pluginsdk.ReversibilityReversible),
+		}
+		if p := policy(spec.Name); p != nil {
+			t.Serving = out.Connected && t.On
+			t.Approvals = &p.Approvals
+		}
+		out.Tools = append(out.Tools, t)
+	}
+	manager := common.CanManageIngestion(r)
+	for _, spec := range triggers {
+		t := Trigger{Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), Params: params(spec.Params), Conditions: spec.Conditions}
+		var set core.Trigger
+		if set, t.On = onTrigger(spec.Name); t.On && manager {
+			settings := TriggerSettings(set)
+			t.Settings = &settings
+		}
+		out.Triggers = append(out.Triggers, t)
+	}
+
+	out.CanSwitchOn, out.CanSwitchOff = switches(r, schedule, settings)
+	if !settings.UpdatedAt.IsZero() {
+		at := settings.UpdatedAt.UTC()
+		out.UpdatedAt = &at
+	}
+	if settings.UpdatedBy != nil {
+		out.UpdatedBy = h.username(r.Context(), *settings.UpdatedBy, names)
+	}
+	return out
+}
+
+// switches says whether whoever sent r may switch a pipeline's tools on and off.
+func switches(r *http.Request, schedule *runs.Schedule, settings *core.Settings) (on, off common.Option) {
+	if !common.HasPermission(r.Context(), "tool", "manage") || !common.HasPermission(r.Context(), "ingestion", "manage") {
+		no := common.Option{Code: "not_allowed", Reason: "Only someone who may manage both tools and pipelines can switch these"}
+		return no, no
+	}
+	on, off = common.Option{Allowed: true}, common.Option{Allowed: true}
+	if _, _, err := core.Eligible(schedule); err != nil {
+		on = common.Option{Code: "not_eligible", Reason: common.Sentence(err.Error())}
+	}
+	if !settings.On() {
+		off = common.Option{Code: "nothing_on", Reason: "Nothing is switched on here"}
+	}
+	return on, off
+}
+
+func (h *Handler) username(ctx context.Context, id string, names map[string]string) string {
+	name, ok := names[id]
+	if !ok {
+		if u, err := h.userService.Get(ctx, id); err == nil {
+			name = u.Username
+		}
+		names[id] = name
+	}
+	return name
+}
+
+func line(s string, n int) string { return safetext.Truncate(safetext.Line(s), n) }
+
+func text(s string) string { return safetext.Truncate(safetext.Clean(s), 4000) }
+
+func kinds(in []pluginsdk.TargetKind) []string {
+	out := make([]string, 0, len(in))
+	for _, k := range in {
+		out = append(out, string(k))
+	}
+	return out
+}
+
+func params(in []pluginsdk.ToolParam) []pluginsdk.ToolParam {
+	out := make([]pluginsdk.ToolParam, 0, len(in))
+	for _, p := range in {
+		p.Description = text(p.Description)
+		out = append(out, p)
+	}
+	return out
+}
+
+// LocalRunnerState is what the local runner is doing on the server that answered.
+type LocalRunnerState struct {
+	// Status is disabled, idle, waiting_for_lock (another server of this Marmot runs it), leading (this one does), needs_encryption_key, policy_invalid or pooler.
+	Status string `json:"status" enums:"disabled,idle,waiting_for_lock,leading,needs_encryption_key,policy_invalid,pooler"`
+	// Healthy is whether this server's runner is connected and takes tools.
+	Healthy bool `json:"healthy"`
+	// Message explains a status that needs someone's attention.
+	Message string    `json:"message,omitempty"`
+	Since   time.Time `json:"since"`
+	// Restarts counts how often the runner ended by itself since this server last took charge of it.
+	Restarts int `json:"restarts"`
+	// Problems are pipelines whose tools are on and cannot be served.
+	Problems []localrunner.Problem `json:"problems"`
+	// AuditFaults are audit files found gone, changed or cut short. Approvals given before one was found no longer count.
+	AuditFaults []localrunner.AuditFault `json:"audit_faults"`
+} // @name LocalRunnerState
+
+// localRunner returns what the local runner is doing
+// @Summary Get the local runner's state
+// @Description Get what the process that runs plugin tools for this Marmot is doing, which pipelines it cannot serve and any audit file found harmed. With several servers this is the state on the one that answered. Files are named without their directory.
+// @Tags pipeline-tools
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} LocalRunnerState
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @ID getLocalRunner
+// @Router /api/v1/local-runner [get]
+func (h *Handler) localRunner(w http.ResponseWriter, _ *http.Request) {
+	s := h.runner.State()
+	out := LocalRunnerState{
+		Status: string(s.Status), Healthy: s.Healthy, Message: common.Sentence(withoutPaths(s.Message)), Since: s.Since.UTC(), Restarts: s.Restarts,
+		Problems: []localrunner.Problem{}, AuditFaults: []localrunner.AuditFault{},
+	}
+	for _, p := range s.Problems {
+		out.Problems = append(out.Problems, localrunner.Problem{Pipeline: p.Pipeline, Message: common.Sentence(withoutPaths(p.Message))})
+	}
+	for _, f := range s.AuditFaults {
+		out.AuditFaults = append(out.AuditFaults, localrunner.AuditFault{File: f.File, Message: common.Sentence(withoutPaths(f.Message)), Found: f.Found.UTC()})
+	}
+	common.RespondJSON(w, http.StatusOK, out)
+}
+
+// absolute matches an absolute path, on Unix or Windows, up to the last separator in it. It leaves URLs and names such as pipeline/tool alone.
+var absolute = regexp.MustCompile(`(^|[\s"'(=:])(?:[A-Za-z]:\\|/)(?:[^\s"':;,()/\\]+[/\\])*([^\s"':;,()/\\]*)`)
+
+// withoutPaths leaves of every absolute path in a message its last part, since where a server keeps its files is not for its users.
+func withoutPaths(s string) string {
+	return absolute.ReplaceAllStringFunc(s, func(m string) string {
+		parts := absolute.FindStringSubmatch(m)
+		if parts[2] == "" {
+			return m
+		}
+		return parts[1] + parts[2]
+	})
+}
+
+// ready answers for a server whose plugins are still loading, when every pipeline would look as if its plugin were missing.
+func ready(w http.ResponseWriter) bool {
+	if plugin.GetLoadState().Ready() {
+		return true
+	}
+	w.Header().Set("Retry-After", "5")
+	common.RespondCoded(w, http.StatusServiceUnavailable, "starting", "Plugins are still loading. Try again shortly")
+	return false
+}
+
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, runs.ErrScheduleNotFound):
+		common.RespondCoded(w, http.StatusNotFound, "not_found", "Pipeline not found")
+	case errors.Is(err, core.ErrNotEligible):
+		common.RespondCoded(w, http.StatusConflict, "not_eligible", err.Error())
+	case errors.Is(err, core.ErrInvalid):
+		common.RespondCoded(w, http.StatusBadRequest, "invalid", strings.TrimPrefix(err.Error(), fmt.Sprintf("%v: ", core.ErrInvalid)))
+	default:
+		log.Error().Err(err).Str("path", r.URL.Path).Str("request_id", w.Header().Get(common.RequestIDHeader)).Msg("A request about a pipeline's tools failed")
+		common.RespondCoded(w, http.StatusInternalServerError, "failed", "Marmot could not do this. Its log says why")
+	}
+}

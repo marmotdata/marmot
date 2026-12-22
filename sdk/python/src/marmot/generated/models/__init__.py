@@ -24,6 +24,7 @@ __all__ = [
     "AddTermsRequest",
     "AgentRun",
     "AggregatedMetric",
+    "AllowedOption",
     "ApproveCommunityPluginRequest",
     "Asset",
     "AssetContribution",
@@ -83,6 +84,7 @@ __all__ = [
     "BatchLineageResult",
     "Bucket",
     "CheckPluginVersionsResponse",
+    "CodedError",
     "ColumnEdge",
     "CommunityAllowanceNeedsRequest",
     "CommunityAllowancesRequest",
@@ -234,6 +236,9 @@ __all__ = [
     "ListSchedulesResponse",
     "ListTeamsResponse",
     "ListUsersResponse",
+    "LocalRunnerState",
+    "LocalrunnerAuditFault",
+    "LocalrunnerProblem",
     "LoginRequest",
     "MRNParts",
     "MergeAssetRequest",
@@ -257,6 +262,11 @@ __all__ = [
     "Permission",
     "PinPluginVersionRequest",
     "PipelineIdentity",
+    "PipelineTool",
+    "PipelineTools",
+    "PipelineToolsList",
+    "PipelineTrigger",
+    "PipelineTriggerSettings",
     "PluginAdvisory",
     "PluginIndexStatus",
     "PluginInfo",
@@ -374,6 +384,7 @@ __all__ = [
     "ServiceAccount",
     "ServiceAccountAPIKey",
     "ServiceAccountAgentRef",
+    "SetPipelineToolsRequest",
     "SetPluginVersionRequest",
     "SignInSettings",
     "StaleAsset",
@@ -460,6 +471,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.add_terms_request import AddTermsRequest
     from marmot.generated.models.agent_run import AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric
+    from marmot.generated.models.allowed_option import AllowedOption
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest,
     )
@@ -521,6 +533,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.batch_lineage_result import BatchLineageResult
     from marmot.generated.models.bucket import Bucket
     from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse
+    from marmot.generated.models.coded_error import CodedError
     from marmot.generated.models.column_edge import ColumnEdge
     from marmot.generated.models.community_allowance_needs_request import (
         CommunityAllowanceNeedsRequest,
@@ -692,6 +705,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.list_schedules_response import ListSchedulesResponse
     from marmot.generated.models.list_teams_response import ListTeamsResponse
     from marmot.generated.models.list_users_response import ListUsersResponse
+    from marmot.generated.models.local_runner_state import LocalRunnerState
+    from marmot.generated.models.localrunner_audit_fault import LocalrunnerAuditFault
+    from marmot.generated.models.localrunner_problem import LocalrunnerProblem
     from marmot.generated.models.login_request import LoginRequest
     from marmot.generated.models.mrn_parts import MRNParts
     from marmot.generated.models.merge_asset_request import MergeAssetRequest
@@ -715,6 +731,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.permission import Permission
     from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest
     from marmot.generated.models.pipeline_identity import PipelineIdentity
+    from marmot.generated.models.pipeline_tool import PipelineTool
+    from marmot.generated.models.pipeline_tools import PipelineTools
+    from marmot.generated.models.pipeline_tools_list import PipelineToolsList
+    from marmot.generated.models.pipeline_trigger import PipelineTrigger
+    from marmot.generated.models.pipeline_trigger_settings import PipelineTriggerSettings
     from marmot.generated.models.plugin_advisory import PluginAdvisory
     from marmot.generated.models.plugin_index_status import PluginIndexStatus
     from marmot.generated.models.plugin_info import PluginInfo
@@ -838,6 +859,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.service_account import ServiceAccount
     from marmot.generated.models.service_account_api_key import ServiceAccountAPIKey
     from marmot.generated.models.service_account_agent_ref import ServiceAccountAgentRef
+    from marmot.generated.models.set_pipeline_tools_request import SetPipelineToolsRequest
     from marmot.generated.models.set_plugin_version_request import SetPluginVersionRequest
     from marmot.generated.models.sign_in_settings import SignInSettings
     from marmot.generated.models.stale_asset import StaleAsset
@@ -929,6 +951,7 @@ else:
         "AddTermsRequest": ".add_terms_request",
         "AgentRun": ".agent_run",
         "AggregatedMetric": ".aggregated_metric",
+        "AllowedOption": ".allowed_option",
         "ApproveCommunityPluginRequest": ".approve_community_plugin_request",
         "Asset": ".asset",
         "AssetContribution": ".asset_contribution",
@@ -988,6 +1011,7 @@ else:
         "BatchLineageResult": ".batch_lineage_result",
         "Bucket": ".bucket",
         "CheckPluginVersionsResponse": ".check_plugin_versions_response",
+        "CodedError": ".coded_error",
         "ColumnEdge": ".column_edge",
         "CommunityAllowanceNeedsRequest": ".community_allowance_needs_request",
         "CommunityAllowancesRequest": ".community_allowances_request",
@@ -1139,6 +1163,9 @@ else:
         "ListSchedulesResponse": ".list_schedules_response",
         "ListTeamsResponse": ".list_teams_response",
         "ListUsersResponse": ".list_users_response",
+        "LocalRunnerState": ".local_runner_state",
+        "LocalrunnerAuditFault": ".localrunner_audit_fault",
+        "LocalrunnerProblem": ".localrunner_problem",
         "LoginRequest": ".login_request",
         "MRNParts": ".mrn_parts",
         "MergeAssetRequest": ".merge_asset_request",
@@ -1162,6 +1189,11 @@ else:
         "Permission": ".permission",
         "PinPluginVersionRequest": ".pin_plugin_version_request",
         "PipelineIdentity": ".pipeline_identity",
+        "PipelineTool": ".pipeline_tool",
+        "PipelineTools": ".pipeline_tools",
+        "PipelineToolsList": ".pipeline_tools_list",
+        "PipelineTrigger": ".pipeline_trigger",
+        "PipelineTriggerSettings": ".pipeline_trigger_settings",
         "PluginAdvisory": ".plugin_advisory",
         "PluginIndexStatus": ".plugin_index_status",
         "PluginInfo": ".plugin_info",
@@ -1279,6 +1311,7 @@ else:
         "ServiceAccount": ".service_account",
         "ServiceAccountAPIKey": ".service_account_api_key",
         "ServiceAccountAgentRef": ".service_account_agent_ref",
+        "SetPipelineToolsRequest": ".set_pipeline_tools_request",
         "SetPluginVersionRequest": ".set_plugin_version_request",
         "SignInSettings": ".sign_in_settings",
         "StaleAsset": ".stale_asset",

@@ -33,6 +33,7 @@ __all__ = [
     "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
+    "PipelineToolsApi",
     "PipelinesApi",
     "PluginsApi",
     "ProductsApi",
@@ -66,6 +67,7 @@ __all__ = [
     "AddTermsRequest",
     "AgentRun",
     "AggregatedMetric",
+    "AllowedOption",
     "ApproveCommunityPluginRequest",
     "Asset",
     "AssetContribution",
@@ -125,6 +127,7 @@ __all__ = [
     "BatchLineageResult",
     "Bucket",
     "CheckPluginVersionsResponse",
+    "CodedError",
     "ColumnEdge",
     "CommunityAllowanceNeedsRequest",
     "CommunityAllowancesRequest",
@@ -276,6 +279,9 @@ __all__ = [
     "ListSchedulesResponse",
     "ListTeamsResponse",
     "ListUsersResponse",
+    "LocalRunnerState",
+    "LocalrunnerAuditFault",
+    "LocalrunnerProblem",
     "LoginRequest",
     "MRNParts",
     "MergeAssetRequest",
@@ -299,6 +305,11 @@ __all__ = [
     "Permission",
     "PinPluginVersionRequest",
     "PipelineIdentity",
+    "PipelineTool",
+    "PipelineTools",
+    "PipelineToolsList",
+    "PipelineTrigger",
+    "PipelineTriggerSettings",
     "PluginAdvisory",
     "PluginIndexStatus",
     "PluginInfo",
@@ -416,6 +427,7 @@ __all__ = [
     "ServiceAccount",
     "ServiceAccountAPIKey",
     "ServiceAccountAgentRef",
+    "SetPipelineToolsRequest",
     "SetPluginVersionRequest",
     "SignInSettings",
     "StaleAsset",
@@ -507,6 +519,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.models_api import ModelsApi as ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi as NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi as OwnersApi
+    from marmot.generated.api.pipeline_tools_api import PipelineToolsApi as PipelineToolsApi
     from marmot.generated.api.pipelines_api import PipelinesApi as PipelinesApi
     from marmot.generated.api.plugins_api import PluginsApi as PluginsApi
     from marmot.generated.api.products_api import ProductsApi as ProductsApi
@@ -556,6 +569,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.add_terms_request import AddTermsRequest as AddTermsRequest
     from marmot.generated.models.agent_run import AgentRun as AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric as AggregatedMetric
+    from marmot.generated.models.allowed_option import AllowedOption as AllowedOption
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest as ApproveCommunityPluginRequest,
     )
@@ -691,6 +705,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.check_plugin_versions_response import (
         CheckPluginVersionsResponse as CheckPluginVersionsResponse,
     )
+    from marmot.generated.models.coded_error import CodedError as CodedError
     from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
     from marmot.generated.models.community_allowance_needs_request import (
         CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest,
@@ -1024,6 +1039,11 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.list_teams_response import ListTeamsResponse as ListTeamsResponse
     from marmot.generated.models.list_users_response import ListUsersResponse as ListUsersResponse
+    from marmot.generated.models.local_runner_state import LocalRunnerState as LocalRunnerState
+    from marmot.generated.models.localrunner_audit_fault import (
+        LocalrunnerAuditFault as LocalrunnerAuditFault,
+    )
+    from marmot.generated.models.localrunner_problem import LocalrunnerProblem as LocalrunnerProblem
     from marmot.generated.models.login_request import LoginRequest as LoginRequest
     from marmot.generated.models.mrn_parts import MRNParts as MRNParts
     from marmot.generated.models.merge_asset_request import MergeAssetRequest as MergeAssetRequest
@@ -1061,6 +1081,13 @@ if _typing.TYPE_CHECKING:
         PinPluginVersionRequest as PinPluginVersionRequest,
     )
     from marmot.generated.models.pipeline_identity import PipelineIdentity as PipelineIdentity
+    from marmot.generated.models.pipeline_tool import PipelineTool as PipelineTool
+    from marmot.generated.models.pipeline_tools import PipelineTools as PipelineTools
+    from marmot.generated.models.pipeline_tools_list import PipelineToolsList as PipelineToolsList
+    from marmot.generated.models.pipeline_trigger import PipelineTrigger as PipelineTrigger
+    from marmot.generated.models.pipeline_trigger_settings import (
+        PipelineTriggerSettings as PipelineTriggerSettings,
+    )
     from marmot.generated.models.plugin_advisory import PluginAdvisory as PluginAdvisory
     from marmot.generated.models.plugin_index_status import PluginIndexStatus as PluginIndexStatus
     from marmot.generated.models.plugin_info import PluginInfo as PluginInfo
@@ -1298,6 +1325,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.service_account_agent_ref import (
         ServiceAccountAgentRef as ServiceAccountAgentRef,
     )
+    from marmot.generated.models.set_pipeline_tools_request import (
+        SetPipelineToolsRequest as SetPipelineToolsRequest,
+    )
     from marmot.generated.models.set_plugin_version_request import (
         SetPluginVersionRequest as SetPluginVersionRequest,
     )
@@ -1466,6 +1496,7 @@ else:
         "ModelsApi": ".api.models_api",
         "NotificationsApi": ".api.notifications_api",
         "OwnersApi": ".api.owners_api",
+        "PipelineToolsApi": ".api.pipeline_tools_api",
         "PipelinesApi": ".api.pipelines_api",
         "PluginsApi": ".api.plugins_api",
         "ProductsApi": ".api.products_api",
@@ -1499,6 +1530,7 @@ else:
         "AddTermsRequest": ".models.add_terms_request",
         "AgentRun": ".models.agent_run",
         "AggregatedMetric": ".models.aggregated_metric",
+        "AllowedOption": ".models.allowed_option",
         "ApproveCommunityPluginRequest": ".models.approve_community_plugin_request",
         "Asset": ".models.asset",
         "AssetContribution": ".models.asset_contribution",
@@ -1558,6 +1590,7 @@ else:
         "BatchLineageResult": ".models.batch_lineage_result",
         "Bucket": ".models.bucket",
         "CheckPluginVersionsResponse": ".models.check_plugin_versions_response",
+        "CodedError": ".models.coded_error",
         "ColumnEdge": ".models.column_edge",
         "CommunityAllowanceNeedsRequest": ".models.community_allowance_needs_request",
         "CommunityAllowancesRequest": ".models.community_allowances_request",
@@ -1709,6 +1742,9 @@ else:
         "ListSchedulesResponse": ".models.list_schedules_response",
         "ListTeamsResponse": ".models.list_teams_response",
         "ListUsersResponse": ".models.list_users_response",
+        "LocalRunnerState": ".models.local_runner_state",
+        "LocalrunnerAuditFault": ".models.localrunner_audit_fault",
+        "LocalrunnerProblem": ".models.localrunner_problem",
         "LoginRequest": ".models.login_request",
         "MRNParts": ".models.mrn_parts",
         "MergeAssetRequest": ".models.merge_asset_request",
@@ -1732,6 +1768,11 @@ else:
         "Permission": ".models.permission",
         "PinPluginVersionRequest": ".models.pin_plugin_version_request",
         "PipelineIdentity": ".models.pipeline_identity",
+        "PipelineTool": ".models.pipeline_tool",
+        "PipelineTools": ".models.pipeline_tools",
+        "PipelineToolsList": ".models.pipeline_tools_list",
+        "PipelineTrigger": ".models.pipeline_trigger",
+        "PipelineTriggerSettings": ".models.pipeline_trigger_settings",
         "PluginAdvisory": ".models.plugin_advisory",
         "PluginIndexStatus": ".models.plugin_index_status",
         "PluginInfo": ".models.plugin_info",
@@ -1849,6 +1890,7 @@ else:
         "ServiceAccount": ".models.service_account",
         "ServiceAccountAPIKey": ".models.service_account_api_key",
         "ServiceAccountAgentRef": ".models.service_account_agent_ref",
+        "SetPipelineToolsRequest": ".models.set_pipeline_tools_request",
         "SetPluginVersionRequest": ".models.set_plugin_version_request",
         "SignInSettings": ".models.sign_in_settings",
         "StaleAsset": ".models.stale_asset",

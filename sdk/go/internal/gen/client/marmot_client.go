@@ -25,6 +25,7 @@ import (
 	modelsops "github.com/marmotdata/marmot/sdk/go/internal/gen/client/models"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/notifications"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/owners"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/pipeline_tools"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/pipelines"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/plugins"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/products"
@@ -99,6 +100,7 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 	cli.Models = modelsops.New(transport, formats)
 	cli.Notifications = notifications.New(transport, formats)
 	cli.Owners = owners.New(transport, formats)
+	cli.PipelineTools = pipeline_tools.New(transport, formats)
 	cli.Pipelines = pipelines.New(transport, formats)
 	cli.Plugins = plugins.New(transport, formats)
 	cli.Products = products.New(transport, formats)
@@ -203,6 +205,8 @@ type Marmot struct {
 
 	Owners owners.ClientService
 
+	PipelineTools pipeline_tools.ClientService
+
 	Pipelines pipelines.ClientService
 
 	Plugins plugins.ClientService
@@ -251,6 +255,7 @@ func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Models.SetTransport(transport)
 	c.Notifications.SetTransport(transport)
 	c.Owners.SetTransport(transport)
+	c.PipelineTools.SetTransport(transport)
 	c.Pipelines.SetTransport(transport)
 	c.Plugins.SetTransport(transport)
 	c.Products.SetTransport(transport)
