@@ -1,0 +1,374 @@
+package assistant
+
+import (
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/marmotdata/marmot/internal/core/knowledge"
+)
+
+// listOperations are the list-returning reads people most often ask about, whose results become rows under the answer when the model does not call show_items itself. Saved queries are left out: show_items has no kind for them.
+var listOperations = map[string]func([]byte) []itemRef{
+	"getRuns":           pluginRunRefs,
+	"getIngestionRuns":  jobRunRefs,
+	"getAssetsMyAssets": assetListRefs,
+	"getAssetsStale":    staleAssetRefs,
+	"listRecentItems":   recentRefs,
+}
+
+// extractRefs reads the things a call_api result lists, as show_items refs, or nil for an operation that lists none of them.
+func extractRefs(operation string, body []byte) []itemRef {
+	f, ok := listOperations[operation]
+	if !ok {
+		return nil
+	}
+	return f(body)
+}
+
+// attentionLine is one line of what get_my_attention answers: the thing's name linked to its page, then what it waits for.
+var attentionLine = regexp.MustCompile(`(?m)^- \[(?:\\.|[^\]\\])*\]\(([^)\s]+)\): (.*)$`)
+
+// attentionStates are the words get_my_attention gives a thing's state in, with that state.
+var attentionStates = []struct{ words, status string }{
+	{"last run failed", "failed"}, {"review overdue", "overdue"}, {"due a review", "review_due"}, {"in review", "in_review"}, {"draft", "draft"},
+}
+
+// attentionRefs reads what get_my_attention lists from the page each line links to. A line with no link, on an instance that does not know its own address, lists nothing.
+func attentionRefs(text string) []itemRef {
+	var out []itemRef
+	for _, m := range attentionLine.FindAllStringSubmatch(text, -1) {
+		u, err := url.Parse(m[1])
+		if err != nil {
+			continue
+		}
+		segs := pathSegments(u.Path)
+		if len(segs) < 2 {
+			continue
+		}
+		ref := itemRef{ID: segs[len(segs)-1]}
+		switch segs[len(segs)-2] {
+		case "knowledge":
+			ref.Kind = "knowledge"
+		case "plugins", "runs":
+			ref.Kind = "pipeline"
+		default:
+			continue
+		}
+		for _, st := range attentionStates {
+			if strings.Contains(m[2], st.words) {
+				ref.Status = st.status
+				break
+			}
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
+func pluginRunRefs(body []byte) []itemRef {
+	var r struct {
+		Runs []struct {
+			ID          string `json:"id"`
+			Status      string `json:"status"`
+			StartedAt   string `json:"started_at"`
+			CompletedAt string `json:"completed_at"`
+		} `json:"runs"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, run := range r.Runs {
+		out = append(out, itemRef{Kind: "run", ID: run.ID, Status: run.Status, Time: firstOf(run.CompletedAt, run.StartedAt)})
+	}
+	return out
+}
+
+func jobRunRefs(body []byte) []itemRef {
+	var r struct {
+		Runs []struct {
+			ID         string `json:"id"`
+			Status     string `json:"status"`
+			CreatedAt  string `json:"created_at"`
+			StartedAt  string `json:"started_at"`
+			FinishedAt string `json:"finished_at"`
+		} `json:"runs"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, run := range r.Runs {
+		out = append(out, itemRef{Kind: "run", ID: run.ID, Status: run.Status, Time: firstOf(run.FinishedAt, run.StartedAt, run.CreatedAt)})
+	}
+	return out
+}
+
+// assetKind is show_items' kind for an asset of the given type: knowledge entries are assets underneath.
+func assetKind(assetType string) string {
+	if _, ok := knowledge.KindOfType(assetType); ok {
+		return "knowledge"
+	}
+	return "asset"
+}
+
+func assetListRefs(body []byte) []itemRef {
+	var r struct {
+		Assets []struct {
+			ID   string `json:"id"`
+			MRN  string `json:"mrn"`
+			Type string `json:"type"`
+		} `json:"assets"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, a := range r.Assets {
+		out = append(out, itemRef{Kind: assetKind(a.Type), ID: firstOf(a.ID, a.MRN)})
+	}
+	return out
+}
+
+func staleAssetRefs(body []byte) []itemRef {
+	var r struct {
+		Assets []struct {
+			ID              string `json:"id"`
+			MRN             string `json:"mrn"`
+			LastRefreshedAt string `json:"last_refreshed_at"`
+		} `json:"assets"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, a := range r.Assets {
+		out = append(out, itemRef{Kind: "asset", ID: firstOf(a.ID, a.MRN), Status: "stale", Time: a.LastRefreshedAt})
+	}
+	return out
+}
+
+func recentRefs(body []byte) []itemRef {
+	var r struct {
+		Items []struct {
+			Kind     string `json:"kind"`
+			ID       string `json:"id"`
+			MRN      string `json:"mrn"`
+			Type     string `json:"type"`
+			ViewedAt string `json:"viewed_at"`
+		} `json:"items"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil
+	}
+	var out []itemRef
+	for _, it := range r.Items {
+		switch it.Kind {
+		case "asset":
+			out = append(out, itemRef{Kind: assetKind(it.Type), ID: firstOf(it.ID, it.MRN), Time: it.ViewedAt})
+		case "glossary_term", "data_product":
+			out = append(out, itemRef{Kind: it.Kind, ID: it.ID, Time: it.ViewedAt})
+		}
+		// A saved query has no row kind
+	}
+	return out
+}
+
+// searchHit is one result line of the catalogue's search as it renders them: "- name (kind, type) [flags]", then "  id: …" on the next line.
+var searchHit = regexp.MustCompile(`^- (.*) \((asset|knowledge|term|data_product|team)(?:, [^()]*)?\)((?: \[[^\]]*\])*)$`)
+
+// searchKinds maps the catalogue's search kinds to show_items' kinds.
+var searchKinds = map[string]string{"asset": "asset", "knowledge": "knowledge", "term": "glossary_term", "data_product": "data_product", "team": "team"}
+
+// searchRefs reads the results of the catalogue's search tool from its text.
+func searchRefs(text string) []itemRef {
+	var out []itemRef
+	lines := strings.Split(text, "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		m := searchHit.FindStringSubmatch(strings.TrimRight(lines[i], " \r"))
+		if m == nil {
+			continue
+		}
+		id, ok := strings.CutPrefix(strings.TrimRight(lines[i+1], " \r"), "  id: ")
+		// Older output put the date on the id line ("id: …; updated 2026-12-07"), which made the id unreadable
+		id, _, _ = strings.Cut(id, "; ")
+		if !ok || strings.TrimSpace(id) == "" {
+			continue
+		}
+		ref := itemRef{Kind: searchKinds[m[2]], ID: strings.TrimSpace(id), name: strings.TrimSpace(m[1]), listed: true}
+		if strings.Contains(m[3], "[stale") {
+			ref.Status = "stale"
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
+// fetchCard is the head of one card fetch renders: "# name", then the asset's type and providers or a glossary term, data product or team in brackets, then its mrn and id.
+var fetchCard = regexp.MustCompile(`(?m)^# (.+?)(?: \((glossary term|data product|team)\))?\n(?:([^\n]+)\n)?(?:mrn: (\S+)\n)?id: (\S+)$`)
+
+// fetchKinds maps the kinds fetch names in a card's heading to show_items' kinds.
+var fetchKinds = map[string]string{"glossary term": "glossary_term", "data product": "data_product", "team": "team"}
+
+// fetchRefs reads what fetch read in full, each with its name, so a row is shown only when the answer names it.
+func fetchRefs(text string) []itemRef {
+	var out []itemRef
+	for _, m := range fetchCard.FindAllStringSubmatch(text, -1) {
+		name := strings.TrimSpace(m[1])
+		if kind := fetchKinds[m[2]]; kind != "" {
+			// A term, product or team has its id straight after the heading
+			if m[3] != "" || m[4] != "" {
+				continue
+			}
+			out = append(out, itemRef{Kind: kind, ID: m[5], name: name})
+			continue
+		}
+		if m[3] == "" {
+			continue
+		}
+		// An asset's second line is its type, then " in " and its providers; the MRN is the id search gives, so both find the same row
+		assetType, _, _ := strings.Cut(m[3], " in ")
+		out = append(out, itemRef{Kind: assetKind(strings.TrimSpace(assetType)), ID: firstOf(m[4], m[5]), name: name})
+	}
+	return out
+}
+
+func firstOf(s ...string) string {
+	for _, v := range s {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// maxFoundRefs bounds what one turn keeps for its rows, so resolving them stays a few reads.
+const maxFoundRefs = 2 * maxItems
+
+// turnRows is what one turn looked up that could be shown as rows, and whether the model showed rows or offered a page itself.
+type turnRows struct {
+	refs  []itemRef
+	shown bool
+	// held is the rows the model showed, kept until its answer is written
+	held [][]Item
+	// cards is the queries that ran, kept until the answer is written so each card follows the sentence that reads it
+	cards     []*QueryCard
+	navigated []string
+	// docsRead is the documentation pages the turn read, by address
+	docsRead []string
+	// more is the last search that found more than it returned, as Discover's filters
+	more *discoverInput
+	// narrowed is set when the rows were cut to what the answer names, so the rest of a search is not offered
+	narrowed bool
+	// searches counts the catalogue searches the turn ran, found is set once one found something, and wordSearches counts the extra searches run word by word
+	searches     int
+	found        bool
+	wordSearches int
+	// catalogue is the providers and types search filters are spelled as, read once a turn when namesRead is set
+	catalogue *catalogueNames
+	namesRead bool
+	// tables is what the turn read of the tables its queries read, for the note beside each query's result
+	tables *noteTables
+}
+
+// searchMore is how the catalogue's search says it returned only some of what matched.
+var searchMore = regexp.MustCompile(`(?m)^(?:Results \d+ to \d+ for .*; there are more\.|(\d+) results match .*; showing \d+ to (\d+)\.)$`)
+
+// searched notes a search that matched more than it returned, so the rest can be offered on Discover.
+func (t *turnRows) searched(input []byte, text string) {
+	m := searchMore.FindStringSubmatch(text)
+	if m == nil || (m[1] != "" && m[1] == m[2]) {
+		return
+	}
+	var in struct {
+		Query     string   `json:"query"`
+		Kinds     []string `json:"kinds"`
+		Types     []string `json:"types"`
+		Providers []string `json:"providers"`
+		Tags      []string `json:"tags"`
+		Owner     string   `json:"owner"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return
+	}
+	d := discoverInput{Query: in.Query, Types: in.Types, Providers: in.Providers, Tags: in.Tags, Owner: in.Owner}
+	if len(in.Kinds) == 1 {
+		d.Kind = in.Kinds[0]
+	}
+	t.more = &d
+}
+
+func (t *turnRows) add(refs []itemRef) {
+	for _, r := range refs {
+		if len(t.refs) >= maxFoundRefs {
+			return
+		}
+		if r.Kind != "" && strings.TrimSpace(r.ID) != "" {
+			t.refs = append(t.refs, r)
+		}
+	}
+}
+
+// autoRows are the rows to put under an answer the model gave without showing rows itself: what the turn's reads found, resolved as the person. Things it only read in full count when the answer names them, and so do a search's hits when the answer came from a query, whose card shows the source: the search only found the table. None when the model showed rows itself, when nothing was found, or when the answer is about one thing it already offered a button to.
+func (t *turnRows) autoRows(answer string, resolve func([]itemRef) []Item) []Item {
+	if t == nil || t.shown || len(t.refs) == 0 {
+		return nil
+	}
+	// Markdown escapes such as sessions\_daily would hide a name
+	lower := strings.ToLower(strings.ReplaceAll(answer, `\`, ""))
+	named := make([]bool, len(t.refs))
+	anyNamed := false
+	for i, r := range t.refs {
+		named[i] = r.name != "" && mentions(lower, strings.ToLower(r.name))
+		anyNamed = anyNamed || named[i]
+	}
+	refs := make([]itemRef, 0, len(t.refs))
+	for i, r := range t.refs {
+		switch {
+		case r.name == "" || named[i]:
+			refs = append(refs, r)
+		case r.listed && !anyNamed && len(t.cards) == 0:
+			refs = append(refs, r)
+		case r.listed:
+			t.narrowed = true
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	items := resolve(refs)
+	if len(items) == 1 {
+		for _, p := range t.navigated {
+			if items[0].Href != "" && pathOnly(p) == pathOnly(items[0].Href) {
+				return nil
+			}
+		}
+	}
+	return items
+}
+
+// mentions reports whether text names name as a whole word, so an answer about sessions_daily does not also name sessions or web_sessions_daily. Both are lower case.
+func mentions(text, name string) bool {
+	for from := 0; ; {
+		at := strings.Index(text[from:], name)
+		if at < 0 {
+			return false
+		}
+		at += from
+		end := at + len(name)
+		before, _ := utf8.DecodeLastRuneInString(text[:at])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if (at == 0 || !wordRune(before)) && (end == len(text) || !wordRune(after)) {
+			return true
+		}
+		from = at + 1
+	}
+}
+
+func wordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}

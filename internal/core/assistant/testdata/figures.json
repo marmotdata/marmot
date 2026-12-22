@@ -1,0 +1,418 @@
+{
+  "about": "How a query's figures are rounded, for the model (internal/core/assistant/querycard.go, cleanFigures) and for the card the person sees (web/marmot/src/lib/assistant/querycard.ts, roundFigure), so the two never tell different figures. Both test against these cases. A whole number is exact. Any other number is a float: under 1e-9, or under 1e-9 times scale, the largest absolute value in its column, it is 0; under 1e-6 or from 1e15 up it keeps 4 significant digits; from 1e6 up it is a whole number; otherwise it keeps 6 significant digits. Rounding is half away from zero on the value the double holds. An exponent carries its sign, so 123e4567 is text. value is the figure the model reads; the card shows the same number in the person's locale.",
+  "cases": [
+    {
+      "raw": "929.3999999999999",
+      "scale": 0,
+      "value": "929.4"
+    },
+    {
+      "raw": "34.199999999999996",
+      "scale": 0,
+      "value": "34.2"
+    },
+    {
+      "raw": "1.9984014443252818e-14",
+      "scale": 0,
+      "value": "0"
+    },
+    {
+      "raw": "-0.0000000004",
+      "scale": 0,
+      "value": "0"
+    },
+    {
+      "raw": "0.00002",
+      "scale": 30000,
+      "value": "0"
+    },
+    {
+      "raw": "0.00004",
+      "scale": 30000,
+      "value": "0.00004"
+    },
+    {
+      "raw": "-6.748300058201373e-06",
+      "scale": 0.123456789012345,
+      "value": "-0.0000067483"
+    },
+    {
+      "raw": "-1.979e-07",
+      "scale": 1.979e-7,
+      "value": "-0.0000001979"
+    },
+    {
+      "raw": "0.000000999999",
+      "scale": 0,
+      "value": "0.000001"
+    },
+    {
+      "raw": "0.123456789012345",
+      "scale": 0,
+      "value": "0.123457"
+    },
+    {
+      "raw": "1.5e+06",
+      "scale": 0,
+      "value": "1500000"
+    },
+    {
+      "raw": "1234567.89",
+      "scale": 0,
+      "value": "1234568"
+    },
+    {
+      "raw": "-1234567.5",
+      "scale": 0,
+      "value": "-1234568"
+    },
+    {
+      "raw": "123456.5",
+      "scale": 0,
+      "value": "123457"
+    },
+    {
+      "raw": "-123456.5",
+      "scale": 0,
+      "value": "-123457"
+    },
+    {
+      "raw": "999999.9999",
+      "scale": 0,
+      "value": "1000000"
+    },
+    {
+      "raw": "1e+21",
+      "scale": 0,
+      "value": "1000000000000000000000"
+    },
+    {
+      "raw": "1.0000005",
+      "scale": 0,
+      "value": "1"
+    },
+    {
+      "raw": "+3.5",
+      "scale": 0,
+      "value": "3.5"
+    },
+    {
+      "raw": ".5",
+      "scale": 0,
+      "value": "0.5"
+    },
+    {
+      "raw": "5.",
+      "scale": 0,
+      "value": "5"
+    },
+    {
+      "raw": "0.0",
+      "scale": 0,
+      "value": "0"
+    },
+    {
+      "raw": "77",
+      "scale": 0,
+      "value": "77"
+    },
+    {
+      "raw": "-42",
+      "scale": 0,
+      "value": "-42"
+    },
+    {
+      "raw": "12345678901234567890",
+      "scale": 0,
+      "value": "12345678901234567890"
+    },
+    {
+      "raw": "123e4567",
+      "scale": 0,
+      "value": "123e4567"
+    },
+    {
+      "raw": "2026-11-30",
+      "scale": 0,
+      "value": "2026-11-30"
+    },
+    {
+      "raw": "v1.2.3",
+      "scale": 0,
+      "value": "v1.2.3"
+    }
+  ],
+  "about_money": "Money is shown to the cent, as Math.round(value * 100) / 100 rounds it: half up on the double value * 100 gives, so 1.005, which times 100 is 100.49999999999999, is 1.00, and anything under half a cent, such as the residue of credits netted off against usage, is 0.00. value is the figure the model reads, and the card shows the same in the person's locale with its currency. A unit is a currency when it is one of currencies, in any case; units are cases of both.",
+  "money": [
+    {
+      "raw": "152.71470485330002",
+      "value": "152.71"
+    },
+    {
+      "raw": "141.345",
+      "value": "141.35"
+    },
+    {
+      "raw": "141.34500001",
+      "value": "141.35"
+    },
+    {
+      "raw": "1.005",
+      "value": "1.00"
+    },
+    {
+      "raw": "2.675",
+      "value": "2.68"
+    },
+    {
+      "raw": "0.005",
+      "value": "0.01"
+    },
+    {
+      "raw": "-0.005",
+      "value": "0.00"
+    },
+    {
+      "raw": "-1.235",
+      "value": "-1.24"
+    },
+    {
+      "raw": "-9.69e-08",
+      "value": "0.00"
+    },
+    {
+      "raw": "1.265e-07",
+      "value": "0.00"
+    },
+    {
+      "raw": "0.0049999",
+      "value": "0.00"
+    },
+    {
+      "raw": "405.682",
+      "value": "405.68"
+    },
+    {
+      "raw": "25.0328",
+      "value": "25.03"
+    },
+    {
+      "raw": "63",
+      "value": "63.00"
+    },
+    {
+      "raw": "8590.5",
+      "value": "8590.50"
+    },
+    {
+      "raw": "1234567.891",
+      "value": "1234567.89"
+    }
+  ],
+  "currencies": [
+    "AED",
+    "AFN",
+    "ALL",
+    "AMD",
+    "ANG",
+    "AOA",
+    "ARS",
+    "AUD",
+    "AWG",
+    "AZN",
+    "BAM",
+    "BBD",
+    "BDT",
+    "BGN",
+    "BHD",
+    "BIF",
+    "BMD",
+    "BND",
+    "BOB",
+    "BRL",
+    "BSD",
+    "BTN",
+    "BWP",
+    "BYN",
+    "BZD",
+    "CAD",
+    "CDF",
+    "CHF",
+    "CLP",
+    "CNY",
+    "COP",
+    "CRC",
+    "CUC",
+    "CUP",
+    "CVE",
+    "CZK",
+    "DJF",
+    "DKK",
+    "DOP",
+    "DZD",
+    "EGP",
+    "ERN",
+    "ETB",
+    "EUR",
+    "FJD",
+    "FKP",
+    "GBP",
+    "GEL",
+    "GHS",
+    "GIP",
+    "GMD",
+    "GNF",
+    "GTQ",
+    "GYD",
+    "HKD",
+    "HNL",
+    "HRK",
+    "HTG",
+    "HUF",
+    "IDR",
+    "ILS",
+    "INR",
+    "IQD",
+    "IRR",
+    "ISK",
+    "JMD",
+    "JOD",
+    "JPY",
+    "KES",
+    "KGS",
+    "KHR",
+    "KMF",
+    "KPW",
+    "KRW",
+    "KWD",
+    "KYD",
+    "KZT",
+    "LAK",
+    "LBP",
+    "LKR",
+    "LRD",
+    "LSL",
+    "LYD",
+    "MAD",
+    "MDL",
+    "MGA",
+    "MKD",
+    "MMK",
+    "MNT",
+    "MOP",
+    "MRU",
+    "MUR",
+    "MVR",
+    "MWK",
+    "MXN",
+    "MYR",
+    "MZN",
+    "NAD",
+    "NGN",
+    "NIO",
+    "NOK",
+    "NPR",
+    "NZD",
+    "OMR",
+    "PAB",
+    "PEN",
+    "PGK",
+    "PHP",
+    "PKR",
+    "PLN",
+    "PYG",
+    "QAR",
+    "RON",
+    "RSD",
+    "RUB",
+    "RWF",
+    "SAR",
+    "SBD",
+    "SCR",
+    "SDG",
+    "SEK",
+    "SGD",
+    "SHP",
+    "SLE",
+    "SLL",
+    "SOS",
+    "SRD",
+    "SSP",
+    "STN",
+    "SVC",
+    "SYP",
+    "SZL",
+    "THB",
+    "TJS",
+    "TMT",
+    "TND",
+    "TOP",
+    "TRY",
+    "TTD",
+    "TWD",
+    "TZS",
+    "UAH",
+    "UGX",
+    "USD",
+    "UYU",
+    "UZS",
+    "VES",
+    "VND",
+    "VUV",
+    "WST",
+    "XAF",
+    "XCD",
+    "XCG",
+    "XDR",
+    "XOF",
+    "XPF",
+    "XSU",
+    "YER",
+    "ZAR",
+    "ZMW",
+    "ZWG",
+    "ZWL"
+  ],
+  "units": [
+    {
+      "unit": "USD",
+      "currency": true
+    },
+    {
+      "unit": "gbp",
+      "currency": true
+    },
+    {
+      "unit": "Eur",
+      "currency": true
+    },
+    {
+      "unit": "min",
+      "currency": false
+    },
+    {
+      "unit": "kWh",
+      "currency": false
+    },
+    {
+      "unit": "req",
+      "currency": false
+    },
+    {
+      "unit": "ms",
+      "currency": false
+    },
+    {
+      "unit": "%",
+      "currency": false
+    },
+    {
+      "unit": "US",
+      "currency": false
+    },
+    {
+      "unit": "USDC",
+      "currency": false
+    }
+  ]
+}

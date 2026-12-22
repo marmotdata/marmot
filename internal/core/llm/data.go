@@ -3,6 +3,7 @@ package llm
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -35,4 +36,16 @@ func WrapData(nonce, text string) string {
 	// not get it back as something that closes the wrapper.
 	text = strings.ReplaceAll(text, tag, "data-tag")
 	return "<" + tag + ">\n" + text + "\n</" + tag + ">"
+}
+
+// EstimateTokens is about how many tokens a system prompt and a set of tools take, for telling whether they fit a model's context window before anything is sent. Tokenisers differ, so it counts 3.5 characters a token, which overcounts English prose slightly and is close for JSON schemas.
+func EstimateTokens(system string, tools []ToolDef) int {
+	n := len(system)
+	for _, t := range tools {
+		n += len(t.Name) + len(t.Description)
+		if b, err := json.Marshal(map[string]any{"type": "object", "properties": t.Schema, "required": t.Required}); err == nil {
+			n += len(b)
+		}
+	}
+	return n * 2 / 7
 }

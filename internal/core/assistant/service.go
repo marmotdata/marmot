@@ -1,0 +1,1638 @@
+// Package assistant is Marmot, the assistant each person can ask from any page. It answers questions and does things in Marmot for its person, acting only as them: every read and every change is a call to Marmot's own API with their sign-in, through the same checks as their browser, and every change waits for them to approve it.
+//
+// A turn lives only as long as the person's request. The sign-in it acts with is that request's, used for that request and never stored, so the assistant never acts when its person is not there.
+package assistant
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/marmotdocs"
+	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/sqlguard"
+)
+
+// Errors a caller tells apart.
+var (
+	ErrNotFound       = errors.New("not found")
+	ErrBusy           = errors.New("Marmot is still answering in this conversation")
+	ErrLimitExceeded  = errors.New("the assistant's limit for this instance has been reached")
+	ErrRateLimited    = errors.New("too many messages: wait a moment")
+	ErrReauthRequired = errors.New("confirm it's you to approve a removal")
+	ErrActionClosed   = errors.New("this change was already decided or has expired")
+	ErrUndoClosed     = errors.New("this change can no longer be undone")
+	ErrUndoFailed     = errors.New("the change could not be undone")
+	ErrInvalid        = errors.New("invalid request")
+	ErrUnavailable    = errors.New("the assistant is not available")
+	// ErrNoModel means no language model is connected, so nothing was sent or stored.
+	ErrNoModel = errors.New("no language model is connected")
+	// ErrSecretRefused means the text looks like it holds a credential, so it was neither sent nor stored.
+	ErrSecretRefused = errors.New("that looks like it holds a password, key or token, so it was not sent or saved: take it out and try again")
+	// ErrContextTooSmall means the connected model's context window cannot hold the assistant's instructions and tools. The error that matches it says what to change.
+	ErrContextTooSmall = errors.New("the connected model's context window is too small for the assistant")
+)
+
+// Defaults for Config's zero values.
+const (
+	DefaultMaxSteps       = 25
+	DefaultMaxTurnTokens  = 400_000
+	DefaultMaxToolCalls   = 20
+	DefaultTurnTimeout    = 5 * time.Minute
+	DefaultActionTTL      = 15 * time.Minute
+	maxMessageRunes       = 8000
+	maxResultRunes        = 16000
+	maxTitleRunes         = 80
+	personBurst           = 10
+	personPerMinute       = 6
+	maxConversationsLimit = 100
+	executeTimeout        = time.Minute
+	// maxDocsHits is how many pages search_docs returns.
+	maxDocsHits = 5
+	// maxDocsPageRunes bounds one docs page in the context; the longest pages are references, read well enough from their start.
+	maxDocsPageRunes = 12000
+)
+
+// PlanLimits caps the instance's use of the assistant. Zero is unlimited.
+type PlanLimits struct {
+	TurnsPerDay    int64
+	TokensPerMonth int64
+}
+
+// Config configures the assistant.
+type Config struct {
+	MaxSteps      int
+	MaxTurnTokens int64
+	// MaxToolCalls bounds the lookups and changes one answer makes. Offering a page or showing rows does not count.
+	MaxToolCalls int
+	TurnTimeout  time.Duration
+	ActionTTL    time.Duration
+	Plan         PlanLimits
+	// BaseURL is the address people reach this Marmot at, server.root_url, which answers give in place of the documentation's placeholders
+	BaseURL string
+	// DocsEdition is which edition of Marmot's documentation answers come from first where two cover the same thing: DocsSelfHosted, the default, or DocsCloud.
+	DocsEdition string
+}
+
+// Editions of Marmot the documentation covers.
+const (
+	DocsSelfHosted = ""
+	DocsCloud      = "cloud"
+)
+
+// Caller is the person a turn acts for. Token is the sign-in their request carried, used for this request's calls only.
+type Caller struct {
+	UserID   string
+	Username string
+	Name     string
+	Locale   string
+	Token    string
+	// SignedInRecently is whether that sign-in is recent enough to approve a removal.
+	SignedInRecently bool
+	// AuthenticatedAt is when they signed in, for ExtraTools that ask how recent that is themselves.
+	AuthenticatedAt time.Time
+}
+
+// Sink receives a turn's events as they happen, to stream to the person.
+type Sink interface {
+	Event(name string, data any)
+}
+
+// Service holds conversations and runs their turns.
+type Service struct {
+	store   *store
+	models  Models
+	cfg     Config
+	limiter *ratelimit.Limiter
+	now     func() time.Time
+	// settings keeps what an administrator chose, such as how long conversations are kept; nil uses the defaults.
+	settings settings.Store
+	sweeper  *background.SingletonTask
+	// docs is Marmot's own documentation, bundled into the binary; nil when it could not be read, and then the docs tools say so.
+	docs *marmotdocs.Docs
+	// address is the instance's own address, from Config.BaseURL; empty when it is not known.
+	address string
+	// extras are tools from beside Marmot's API; nil offers none.
+	extras ExtraTools
+
+	mu  sync.RWMutex
+	api http.Handler
+}
+
+// New returns the assistant, which asks models for the model of each turn and says so when there is none. The API it calls is set later with SetAPI, once the server's routes exist.
+func New(db *pgxpool.Pool, models Models, cfg Config) *Service {
+	if cfg.MaxSteps <= 0 {
+		cfg.MaxSteps = DefaultMaxSteps
+	}
+	if cfg.MaxTurnTokens <= 0 {
+		cfg.MaxTurnTokens = DefaultMaxTurnTokens
+	}
+	if cfg.MaxToolCalls <= 0 {
+		cfg.MaxToolCalls = DefaultMaxToolCalls
+	}
+	if cfg.TurnTimeout <= 0 {
+		cfg.TurnTimeout = DefaultTurnTimeout
+	}
+	if cfg.ActionTTL <= 0 {
+		cfg.ActionTTL = DefaultActionTTL
+	}
+	docs, err := marmotdocs.Bundled()
+	if err != nil {
+		log.Error().Err(err).Msg("Marmot's documentation could not be read: the assistant answers without it")
+		docs = nil
+	}
+	return &Service{
+		store:   &store{db: db},
+		models:  models,
+		cfg:     cfg,
+		limiter: ratelimit.New(personBurst, personPerMinute),
+		now:     time.Now,
+		docs:    docs,
+		address: instanceAddress(cfg.BaseURL),
+	}
+}
+
+// SetAPI gives the assistant the server's handler, which every call it makes goes through.
+func (s *Service) SetAPI(h http.Handler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.api = h
+}
+
+func (s *Service) transport(c Caller) *transport {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return &transport{api: s.api, token: c.Token}
+}
+
+// Status is what the person's panel needs to know before they write.
+type Status struct {
+	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, otherwise unavailable.
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+	// Model and Connection name the model that answers and the connection it comes from, empty when there is none.
+	Model          string `json:"model"`
+	Connection     string `json:"connection"`
+	LimitReached   bool   `json:"limit_reached"`
+	TurnsPerDay    int64  `json:"turns_per_day,omitempty"`
+	TokensPerMonth int64  `json:"tokens_per_month,omitempty"`
+	Usage
+} // @name AssistantStatus
+
+// Status reports whether the assistant can answer, on which model, and the instance's use against its limits.
+func (s *Service) Status(ctx context.Context) (*Status, error) {
+	u, err := s.store.usage(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	st := &Status{LimitReached: s.overLimit(u), TurnsPerDay: s.cfg.Plan.TurnsPerDay, TokensPerMonth: s.cfg.Plan.TokensPerMonth, Usage: u}
+	res, err := s.resolve(ctx)
+	switch {
+	case err == nil:
+		st.Available, st.Model, st.Connection = true, res.Model.Name(), res.Connection.Name
+	case errors.Is(err, ErrNoModel):
+		st.Reason = ReasonNoModel
+	case errors.Is(err, ErrUnavailable):
+		st.Reason = ReasonUnavailable
+	default:
+		return nil, err
+	}
+	return st, nil
+}
+
+func (s *Service) overLimit(u Usage) bool {
+	p := s.cfg.Plan
+	return (p.TurnsPerDay > 0 && u.TurnsToday >= p.TurnsPerDay) || (p.TokensPerMonth > 0 && u.TokensThisMonth >= p.TokensPerMonth)
+}
+
+// Conversations lists the person's conversations, newest first.
+func (s *Service) Conversations(ctx context.Context, userID string, limit, offset int) ([]*Conversation, int, error) {
+	if limit <= 0 || limit > maxConversationsLimit {
+		limit = 25
+	}
+	return s.store.listConversations(ctx, userID, limit, max(offset, 0))
+}
+
+// ConversationDetail is a conversation with everything shown in it.
+type ConversationDetail struct {
+	Conversation
+	Messages []*Message `json:"messages"`
+	Actions  []*Action  `json:"actions"`
+} // @name AssistantConversationDetail
+
+// Conversation returns one of the person's conversations in full. Actions whose time ran out read as expired.
+func (s *Service) Conversation(ctx context.Context, userID, id string) (*ConversationDetail, error) {
+	c, err := s.store.conversation(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	msgs, err := s.store.messages(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	actions, err := s.store.actions(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	for _, a := range actions {
+		if a.Status == ActionPending && !a.ExpiresAt.After(now) {
+			a.Status = ActionExpired
+		}
+	}
+	return &ConversationDetail{Conversation: *c, Messages: msgs, Actions: actions}, nil
+}
+
+// Rename retitles one of the person's conversations.
+func (s *Service) Rename(ctx context.Context, userID, id, title string) error {
+	title = truncate(oneLine(title), maxTitleRunes)
+	if title == "" {
+		return fmt.Errorf("%w: a title is required", ErrInvalid)
+	}
+	if llm.CheckNoSecrets(title) != nil {
+		return ErrSecretRefused
+	}
+	return s.store.renameConversation(ctx, userID, id, title)
+}
+
+// Delete removes one of the person's conversations. What the assistant did in it stays in the audit log.
+func (s *Service) Delete(ctx context.Context, userID, id string) error {
+	if err := s.store.deleteConversation(ctx, userID, id); err != nil {
+		return err
+	}
+	s.audit(ctx, userID, "", "", "conversation_deleted", map[string]any{"conversation": id})
+	return nil
+}
+
+// Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
+func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *PageContext, sink Sink) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return fmt.Errorf("%w: write a message", ErrInvalid)
+	}
+	if utf8.RuneCountInString(text) > maxMessageRunes {
+		return fmt.Errorf("%w: a message is at most %d characters", ErrInvalid, maxMessageRunes)
+	}
+	if llm.CheckNoSecrets(text) != nil {
+		return ErrSecretRefused
+	}
+	if err := s.admit(ctx, c); err != nil {
+		return err
+	}
+	sess, err := s.open(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer sess.cat.close()
+	now := s.now()
+	if id == "" {
+		nonce, err := newSecret()
+		if err != nil {
+			return err
+		}
+		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(text), maxTitleRunes), nonce, now)
+		if err != nil {
+			return err
+		}
+		id = conv.ID
+		sink.Event("conversation", conv)
+	}
+	state, err := s.store.claim(ctx, c.UserID, id, now, now.Add(s.cfg.TurnTimeout+time.Minute))
+	if err != nil {
+		if errors.Is(err, errBusy) {
+			return ErrBusy
+		}
+		return err
+	}
+	page = page.clean()
+	body := map[string]any{"text": text}
+	if page != nil {
+		body["page"] = map[string]string{"path": page.Path, "title": page.Title}
+	}
+	q := &question{text: text, page: page}
+	if m, err := s.store.addMessage(ctx, id, "user", body, now); err == nil {
+		q.messageID = m.ID
+		sink.Event("message", m)
+	}
+
+	// Whatever the model is still owed from its last reply goes first: the results it is waiting on, and for each undecided change, that the person wrote instead of deciding.
+	var results []llm.ToolResult
+	for _, h := range state.held {
+		content, isErr := h.Content, h.IsError
+		if h.Pending {
+			content, isErr = "The person did not decide on this change and wrote a new message instead. It was not made.", true
+		}
+		results = append(results, llm.ToolResult{CallID: h.CallID, Content: content, IsError: isErr})
+	}
+	s.dismissExtras(ctx, c, id)
+	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
+		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
+	}
+	turn := llm.Turn{Results: results, Text: userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	return s.run(ctx, c, id, state, turn, q, sess, sink)
+}
+
+// Decide approves or rejects a change the assistant asked for. Approving runs the stored request, once, as the person deciding. When it was the last change its reply waited on, the turn continues and streams to sink.
+func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve bool, sink Sink) error {
+	a, err := s.store.action(ctx, c.UserID, actionID)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	if a.Status != ActionPending || !a.ExpiresAt.After(now) {
+		return ErrActionClosed
+	}
+	if approve && a.Destructive && !c.SignedInRecently {
+		return ErrReauthRequired
+	}
+	if approve {
+		if err := s.admit(ctx, c); err != nil {
+			return err
+		}
+	}
+	state, err := s.store.claim(ctx, c.UserID, a.ConversationID, now, now.Add(executeTimeout+s.cfg.TurnTimeout+time.Minute))
+	if err != nil {
+		if errors.Is(err, errBusy) {
+			return ErrBusy
+		}
+		return err
+	}
+	status := ActionRejected
+	if approve {
+		status = ActionRunning
+	}
+	ok, err := s.store.decide(ctx, a.ID, status, now)
+	if err != nil || !ok {
+		s.releaseQuietly(ctx, a.ConversationID, state)
+		if err != nil {
+			return err
+		}
+		return ErrActionClosed
+	}
+
+	var content string
+	isErr := false
+	if a.Ref != "" {
+		content, isErr, err = s.decideExtra(ctx, c, a, approve, state.nonce)
+		if err != nil {
+			// Nothing was decided where the action is kept, so its card stays open
+			if rerr := s.store.reopen(context.WithoutCancel(ctx), a.ID); rerr != nil {
+				log.Warn().Err(rerr).Str("action", a.ID).Msg("Could not reopen an undecided change")
+			}
+			s.releaseQuietly(context.WithoutCancel(ctx), a.ConversationID, state)
+			return err
+		}
+	}
+	switch {
+	case approve && a.Ref != "":
+	case approve:
+		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_approved", map[string]any{"operation": a.Operation, "digest": a.digest})
+		content, isErr = s.execute(ctx, c, a, state.nonce)
+	default:
+		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_rejected", map[string]any{"operation": a.Operation})
+		a.Status = ActionRejected
+		content, isErr = "The person declined this change. It was not made. Do not ask for it again unless they do.", true
+	}
+	sink.Event("action", a)
+
+	waiting := false
+	for i := range state.held {
+		h := &state.held[i]
+		if h.ActionID == a.ID {
+			h.Content, h.IsError, h.Pending = content, isErr, false
+		}
+		if h.Pending {
+			waiting = true
+		}
+	}
+	if waiting {
+		if err := s.store.release(ctx, a.ConversationID, state, state.history, state.held, s.now()); err != nil {
+			return err
+		}
+		sink.Event("done", map[string]string{"status": "waiting"})
+		return nil
+	}
+	results := make([]llm.ToolResult, 0, len(state.held))
+	for _, h := range state.held {
+		results = append(results, llm.ToolResult{CallID: h.CallID, Content: h.Content, IsError: h.IsError})
+	}
+	if !approve {
+		// A rejection stands without a model call of its own. When there is no room for one, the model hears of it with the next message.
+		if err := s.admit(ctx, c); err != nil {
+			s.releaseQuietly(ctx, a.ConversationID, state)
+			sink.Event("done", map[string]string{"status": "done"})
+			return nil //nolint:nilerr // the rejection was recorded; only the model's reply waits
+		}
+	}
+	sess, err := s.open(ctx, c)
+	if err != nil {
+		// The decision stands and what came of it is kept for the model, which hears of it with the next message there is a model to answer
+		saveCtx := context.WithoutCancel(ctx)
+		s.releaseQuietly(saveCtx, a.ConversationID, state)
+		code, detail := "model_failed", ""
+		switch {
+		case errors.Is(err, ErrNoModel):
+			code = "no_model"
+		case errors.Is(err, ErrContextTooSmall):
+			code, detail = "context_too_small", err.Error()
+		}
+		s.errorMessage(saveCtx, a.ConversationID, code, sink, detail)
+		sink.Event("done", map[string]string{"status": "failed"})
+		return nil //nolint:nilerr // the decision was made and recorded; only the model's reply waits
+	}
+	defer sess.cat.close()
+	state.held = nil
+	return s.run(ctx, c, a.ConversationID, state, llm.Turn{Results: results}, nil, sess, sink)
+}
+
+// undoWindow is how long after a change runs it can be undone. Past it, what the undo would put back may well have changed since.
+const undoWindow = time.Hour
+
+// Undo puts back a change that ran, by the request stored with it when it was asked for, checked against the allow list again and run as the person undoing it. It runs once; a removal needs a recent sign-in, as approving one does.
+func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action, error) {
+	a, err := s.store.action(ctx, c.UserID, actionID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	if a.Status != ActionDone || a.Undo == nil || a.UndoneAt != nil || a.DecidedAt == nil || now.Sub(*a.DecidedAt) > undoWindow {
+		return nil, ErrUndoClosed
+	}
+	if a.Ref != "" {
+		return s.undoExtra(ctx, c, a, now)
+	}
+	p, err := prepare(apiCall{Operation: a.Undo.Operation, PathParams: a.Undo.PathParams, Body: a.Undo.Body})
+	if err != nil || p.op.Effect == EffectRead {
+		return nil, ErrUndoClosed
+	}
+	if p.op.Effect == EffectRemove && !c.SignedInRecently {
+		return nil, ErrReauthRequired
+	}
+	if err := s.admit(ctx, c); err != nil {
+		return nil, err
+	}
+	ok, err := s.store.markUndone(ctx, a.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrUndoClosed
+	}
+	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
+	defer cancel()
+	res, err := s.transport(c).do(runCtx, p.method, p.target, p.body)
+	code := 0
+	if res != nil {
+		code = res.Status
+	}
+	if err != nil || code >= 400 {
+		if cerr := s.store.clearUndone(runCtx, a.ID); cerr != nil {
+			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a failed undo")
+		}
+		s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undo_failed", map[string]any{"operation": p.op.Name, "status": code})
+		return nil, ErrUndoFailed
+	}
+	s.audit(runCtx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": code})
+	a.UndoneAt = &now
+	return a, nil
+}
+
+// admit checks the person's rate and the instance's limits.
+func (s *Service) admit(ctx context.Context, c Caller) error {
+	if !s.limiter.Allow("person:"+c.UserID, s.now()) {
+		return ErrRateLimited
+	}
+	if s.cfg.Plan.TurnsPerDay > 0 || s.cfg.Plan.TokensPerMonth > 0 {
+		u, err := s.store.usage(ctx, s.now())
+		if err != nil {
+			return err
+		}
+		if s.overLimit(u) {
+			return ErrLimitExceeded
+		}
+	}
+	return nil
+}
+
+// execute runs an approved change exactly as it was stored and shown. What the API answered reaches the model wrapped as data under nonce, as every read does, and only Marmot's own notes stay outside the wrapper.
+func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string) (string, bool) {
+	if digest(a.Method, a.Path, a.Body) != a.digest {
+		_ = s.store.finishAction(ctx, a.ID, ActionFailed, 0) //nolint:errcheck // the refusal below is what matters
+		a.Status = ActionFailed
+		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_refused", map[string]any{"reason": "digest mismatch"})
+		return "The change could not be made: it no longer matches what the person approved.", true
+	}
+	var body []byte
+	if len(a.Body) > 0 {
+		body = a.Body
+	}
+	// Once approved, the change finishes and is recorded even if the person closes the panel, within a bound of its own.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
+	defer cancel()
+	res, err := s.transport(c).do(ctx, a.Method, a.Path, body)
+	status, code := ActionDone, 0
+	if err != nil {
+		status = ActionFailed
+	} else {
+		code = res.Status
+		if res.Status >= 400 {
+			status = ActionFailed
+		}
+	}
+	if ferr := s.store.finishAction(ctx, a.ID, status, code); ferr != nil {
+		log.Warn().Err(ferr).Str("action", a.ID).Msg("Could not record the result of an assistant change")
+	}
+	a.Status, a.ResponseStatus = status, &code
+	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_"+status, map[string]any{"operation": a.Operation, "method": a.Method, "path": a.Path, "status": code})
+	if err != nil {
+		return "The change failed:\n" + llm.WrapData(nonce, err.Error()), true
+	}
+	if note, ok := shownInPlace[a.Operation]; ok && status == ActionDone {
+		return llm.WrapData(nonce, describeResult(res)) + "\n" + note, false
+	}
+	return llm.WrapData(nonce, describeResult(res)), res.Status >= 400
+}
+
+// shownInPlace are the changes the app shows the moment they run (web/marmot/src/lib/assistant/applied.ts), with what the model is told so it never asks the person to reload.
+var shownInPlace = map[string]string{
+	"putUsersPreferences": "The app has already switched to the new setting on screen. Do not tell the person to reload or refresh.",
+}
+
+// question is what the person wrote, for the turn it starts.
+type question struct {
+	text string
+	page *PageContext
+	// messageID is the stored message it was written in.
+	messageID int64
+}
+
+// run drives the model through one turn: replies, tool calls and their results, until it answers, asks for changes, or a limit ends it. A turn the person started with q names what may fit their message, and when its first answer comes without a tool call although the message is about Marmot, the model is asked once to look first. That answer is held back until then, so a retried answer is never shown twice.
+func (s *Service) run(ctx context.Context, c Caller, convID string, state *claimed, turn llm.Turn, q *question, sess *session, sink Sink) error {
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
+	defer cancel()
+	// Saving must outlive a person closing the panel mid-turn.
+	saveCtx := context.WithoutCancel(ctx)
+
+	cat, tr, byName, tools := sess.cat, sess.tr, sess.byName, sess.tools
+	var (
+		check   *selfCheck
+		matches []*candidate
+	)
+	if q != nil {
+		var lexical bool
+		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) })
+		turn.Text += hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text)
+		if s.docs != nil {
+			turn.Text += howToNote(q.text, s.cfg.DocsEdition)
+		}
+		check = newSelfCheck(q.text, matches, lexical)
+	}
+	// A question that asks for a figure from the data is answered by a query: a model that gives up after finding nothing is asked once to look again
+	dataTurn := q != nil && cat.has("query_data") && asksForData(q.text, matches)
+	checker := newCallChecker(tools)
+	model, conn := sess.res.Model.Name(), sess.res.Connection
+	// owed is what the turn started with, to hold again if a conversation carried over is never answered
+	owed, carried, before := turn.Results, false, ""
+	chat, err := sess.res.Model.Chat(cacheScope(state.nonce), sess.system, tools, state.history)
+	if errors.Is(err, llm.ErrForeignHistory) {
+		chat, turn, before, err = s.carryOver(saveCtx, convID, state, sess, turn, q, sink)
+		carried = true
+	}
+	if err != nil {
+		s.releaseQuietly(saveCtx, convID, state)
+		return err
+	}
+	// Another model of the same protocol reads the history as it is. A server that will not take what another model wrote in it is tried once more from what the person can see
+	moved := !carried && s.store.movedModel(saveCtx, convID, conn.ID, model)
+	turnID, err := s.store.startTurn(saveCtx, convID, c.UserID, model, conn, s.now())
+	if err != nil {
+		s.releaseQuietly(saveCtx, convID, state)
+		return err
+	}
+	sink.Event("turn", map[string]string{"id": turnID, "model": model, "connection": conn.Name})
+
+	var (
+		used    int64
+		pending []held
+		status  = "done"
+		called  bool
+		nudged  bool
+		// pressed is set once the model was asked for the answer it ended without
+		pressed bool
+		// toolCalls counts the lookups and changes made; capped is set once the model has been told to stop
+		toolCalls int
+		capped    bool
+		// rows is what the turn's list reads found, shown under the answer when the model does not show it
+		rows     = &turnRows{}
+		answered bool
+		// replied is set once the model has answered at all
+		replied bool
+		// looked is set once any read other than a catalogue search answered, and dataAsked once the model was asked to look again for a figure
+		looked, dataAsked bool
+		// answer is what the model wrote to the person this turn, which decides the rows of things it only read in full
+		answer []string
+		// narration is the last text the model wrote beside a lookup, kept only for a turn that ends with no other answer
+		narration string
+		// regrounded is set once a docs answer that named a place its pages do not was asked for again
+		regrounded bool
+		// read is every number the conversation has read, its history and the person's question first, then what each tool returned; refigured is set once an answer that gave a figure none of them is was asked for again
+		read      = numbersIn(string(state.history) + before)
+		refigured bool
+	)
+	if q != nil {
+		read = append(read, numbersIn(q.text)...)
+	}
+	// said is a reply as it is stored, with the model that wrote it
+	said := func(text string) map[string]string {
+		return map[string]string{"text": text, "model": model, "connection": conn.Name}
+	}
+	for step := 0; ; step++ {
+		if step >= s.cfg.MaxSteps || used >= s.cfg.MaxTurnTokens {
+			status = "failed"
+			s.errorMessage(saveCtx, convID, "too_long", sink)
+			break
+		}
+		// Until a tool has been called, the answer may yet be asked for again
+		hold := check != nil && !called && !nudged
+		trimResults(chat, state.nonce, wholeResultsInHistory)
+		reply, err := chat.SendStream(ctx, turn, func(t string) {
+			if !hold {
+				sink.Event("text", map[string]string{"text": t})
+			}
+		})
+		if err != nil && moved && refusesRequest(err) {
+			moved = false
+			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
+			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, sink)
+			if cerr == nil {
+				chat, turn, carried = next, first, true
+				read = append(read, numbersIn(seen)...)
+				continue
+			}
+		}
+		if err != nil {
+			status = "failed"
+			if ctx.Err() != nil {
+				status = "cancelled"
+			}
+			log.Warn().Err(err).Str("conversation", convID).Msg("Assistant turn failed")
+			// The turn the model did not answer is not in its history, so what it owed goes back to being held for the next message.
+			pending = heldFrom(turn.Results)
+			if carried && !replied {
+				// Nothing was answered, so the history the last model kept stays for the next message to carry over
+				chat, pending = nil, heldFrom(owed)
+			}
+			if errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil {
+				s.busyMessage(saveCtx, convID, err, sink)
+			} else {
+				s.errorMessage(saveCtx, convID, "model_failed", sink)
+			}
+			break
+		}
+		moved, replied = false, true
+		used += reply.Usage.Input + reply.Usage.Output
+		if err := s.store.addUsage(saveCtx, turnID, reply.Usage.Input, reply.Usage.Output, reply.Usage.CacheRead, reply.Usage.CacheWrite); err != nil {
+			log.Warn().Err(err).Msg("Could not count the assistant's usage")
+		}
+		leaked := leakedToolCall(reply.Text)
+		// gpt-oss ends a reply with "navigate to API reference" instead of calling navigate: the line becomes the button or docs link it meant, or goes
+		body, worded := reply.Text, wordedPage{}
+		if rest, label, dest, ok := trailingNavigate(body); ok {
+			body = rest
+			worded, _ = resolveWorded(s.docs, label, dest, rows.docsRead)
+		}
+		// What the model wrote before a tool call it wrote out as text is still its answer. The docs write https://<your-marmot-server> for Marmot's address, and models copy it: the person gets their own
+		text := strings.TrimSpace(withAddress(sanitize(body), s.address))
+		if worded.docs != nil && !strings.Contains(text, worded.docs.URL) {
+			text = strings.TrimSpace(text + "\n\n[" + strings.Trim(worded.docs.Title, "[]") + "](" + worded.docs.URL + ")")
+		}
+		if len(reply.Calls) > 0 {
+			called = true
+		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
+			nudged = true
+			turn = llm.Turn{Text: check.nudge(leaked)}
+			continue
+		}
+		// Text beside a lookup was written before the model saw what it found, such as "Now I'll query the costs": it is not the answer, and the panel drops what it streamed of it
+		if text != "" && narrates(reply.Calls, byName) {
+			narration = text
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			text = ""
+		}
+		// A docs answer that names a place the pages it read do not, such as a menu path, is asked for again once, and what streamed of it goes
+		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !regrounded {
+			if paths := ungroundedPaths(text, pagesRead(s.docs, rows.docsRead)); len(paths) > 0 {
+				regrounded = true
+				if !hold {
+					sink.Event("retract", map[string]string{})
+				}
+				turn = llm.Turn{Text: groundAgain(paths)}
+				continue
+			}
+		}
+		// An answer from the data that gives a figure, to the cent or with a k or M after it, that nothing read holds, is asked for again once, and what streamed of it goes
+		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !refigured && len(rows.cards) > 0 {
+			var currencies []string
+			for _, card := range rows.cards {
+				if c := card.currency(); c != "" && !slices.Contains(currencies, c) {
+					currencies = append(currencies, c)
+				}
+			}
+			if figures := ungroundedFigures(text, read, currencies); len(figures) > 0 {
+				refigured = true
+				if !hold {
+					sink.Event("retract", map[string]string{})
+				}
+				turn = llm.Turn{Text: figuresAgain(figures, read)}
+				continue
+			}
+		}
+		if text != "" {
+			if hold {
+				sink.Event("text", map[string]string{"text": text})
+			}
+			if m, err := s.store.addMessage(saveCtx, convID, "assistant", said(text), s.now()); err == nil {
+				sink.Event("message", m)
+			}
+			answer = append(answer, text)
+		}
+		if worded.path != "" && !slices.Contains(rows.navigated, worded.path) {
+			rows.navigated = append(rows.navigated, worded.path)
+			s.offerPage(ctx, saveCtx, convID, tr, worded.path, worded.label, sink)
+		}
+		if leaked && len(reply.Calls) == 0 {
+			// A page the model offered in words instead of with navigate is offered as navigate would; other markup is nothing to show
+			if path, label, ok := leakedNavigate(reply.Text); ok {
+				rows.navigated = append(rows.navigated, path)
+				s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
+			} else if text == "" {
+				s.errorMessage(saveCtx, convID, "model_failed", sink)
+			}
+		}
+		if reply.Stop == llm.StopRefusal {
+			s.errorMessage(saveCtx, convID, "refused", sink)
+			break
+		}
+		if reply.Stop != llm.StopToolUse || len(reply.Calls) == 0 {
+			// A model can end a turn it spent looking things up with nothing for the person, its reasoning alone, as gpt-oss does; it is asked once for the answer
+			if reply.Stop == llm.StopEnd && text == "" && !leaked && called && !pressed {
+				pressed = true
+				turn = llm.Turn{Text: answerNow}
+				continue
+			}
+			// Both models gave up on a figure after searches that found nothing, though a table held it. Their reply stays shown; a reply that asks the person something is left alone
+			if dataTurn && !dataAsked && reply.Stop == llm.StopEnd && text != "" && !leaked && rows.searches > 0 && !rows.found && !looked && !asksBack(text) {
+				dataAsked = true
+				turn = llm.Turn{Text: queryFirst}
+				continue
+			}
+			if reply.Stop == llm.StopMaxTokens {
+				s.errorMessage(saveCtx, convID, "too_long", sink)
+			}
+			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
+			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
+				if narration != "" {
+					sink.Event("text", map[string]string{"text": narration})
+					if m, err := s.store.addMessage(saveCtx, convID, "assistant", said(narration), s.now()); err == nil {
+						sink.Event("message", m)
+					}
+					answer = append(answer, narration)
+				} else {
+					s.errorMessage(saveCtx, convID, "model_failed", sink)
+				}
+			}
+			answered = reply.Stop == llm.StopEnd && (text != "" || !leaked)
+			break
+		}
+
+		var results []llm.ToolResult
+		var asked []held
+		for _, call := range reply.Calls {
+			// Qwen sent some calls with no input at all: nothing runs, and the model hears what the call left out
+			if missing := missingInput(tools, call); len(missing) > 0 {
+				results = append(results, llm.ToolResult{CallID: call.ID, Content: fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or ")), IsError: true})
+				continue
+			}
+			if problems := checker.problems(call); len(problems) > 0 {
+				results = append(results, llm.ToolResult{CallID: call.ID, Content: misfit(call.Name, problems), IsError: true})
+				continue
+			}
+			// Past the cap, a lookup is not run and the model is told to answer with what it has; offering a page or showing rows still works
+			if !presentational(call.Name) {
+				if toolCalls >= s.cfg.MaxToolCalls {
+					results = append(results, llm.ToolResult{CallID: call.ID, Content: capReached(s.cfg.MaxToolCalls), IsError: true})
+					continue
+				}
+				toolCalls++
+			}
+			r, action := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, call, rows, sink)
+			// Any read that answered counts as looking: a fetch, lineage, knowledge, the docs, a query or an API read. A catalogue search counts once it finds something
+			if action == nil && !r.IsError && call.Name != "search" && !presentational(call.Name) {
+				looked = true
+			}
+			if action != nil {
+				asked = append(asked, held{CallID: call.ID, ActionID: action.ID, Pending: true})
+				continue
+			}
+			results = append(results, r)
+		}
+		if len(asked) > 0 {
+			pending = append(heldFrom(results), asked...)
+			status = "waiting"
+			break
+		}
+		if ctx.Err() != nil {
+			status = "cancelled"
+			pending = heldFrom(results)
+			break
+		}
+		for _, r := range results {
+			read = append(read, numbersIn(r.Content)...)
+		}
+		turn = llm.Turn{Results: results}
+		if toolCalls >= s.cfg.MaxToolCalls && !capped {
+			capped = true
+			turn.Text = capReached(s.cfg.MaxToolCalls)
+		}
+	}
+
+	// A query's card comes after the answer that reads it, before any rows, however early the query ran
+	for _, card := range shownCards(rows.cards, strings.Join(answer, "\n")) {
+		if m, err := s.store.addMessage(saveCtx, convID, "query", card, s.now()); err == nil {
+			sink.Event("message", m)
+		}
+	}
+	// Rows the model showed come after the answer they belong to, however early it asked for them
+	for _, items := range rows.held {
+		if m, err := s.store.addMessage(saveCtx, convID, "items", map[string]any{"items": items}, s.now()); err == nil {
+			sink.Event("message", m)
+		}
+	}
+	// Rows never depend on the model choosing to show them: what its reads found goes under its answer
+	if answered && ctx.Err() == nil {
+		items := rows.autoRows(strings.Join(answer, "\n"), func(refs []itemRef) []Item {
+			shown, _ := showItems(ctx, tr, refs)
+			return shown
+		})
+		if len(items) > 0 {
+			if m, err := s.store.addMessage(saveCtx, convID, "items", map[string]any{"items": items}, s.now()); err == nil {
+				sink.Event("message", m)
+			}
+			// A search with more than the rows show offers the rest on Discover, with the same filters, unless the answer was about only some of them
+			if more := rows.more; more != nil && len(rows.navigated) == 0 && !rows.narrowed {
+				if path, total, _, err := discoverLink(ctx, tr, c.UserID, *more); err == nil && total != len(items) {
+					s.offerPage(ctx, saveCtx, convID, tr, path, discoverLabel(total), sink)
+				}
+			}
+		}
+	}
+
+	// A turn waiting for approval carries on from where it stopped; any other is over, and the next sends what it read only in part
+	history := state.history
+	if chat != nil {
+		if status != "waiting" {
+			trimResults(chat, state.nonce, 0)
+		}
+		h, err := chat.History()
+		if err != nil {
+			log.Error().Err(err).Str("conversation", convID).Msg("Could not read the assistant's history")
+		} else {
+			history = h
+		}
+	}
+	if err := s.store.release(saveCtx, convID, state, history, pending, s.now()); err != nil {
+		log.Error().Err(err).Str("conversation", convID).Msg("Could not save the assistant's conversation")
+	}
+	if err := s.store.finishTurn(saveCtx, turnID, status, s.now()); err != nil {
+		log.Warn().Err(err).Msg("Could not finish the assistant's turn")
+	}
+	sink.Event("done", map[string]string{"status": status})
+	return nil
+}
+
+// refusesRequest reports whether a model's server answered that it will not take what it was sent, as one does for a history with another model's signatures or tool call ids in it.
+func refusesRequest(err error) bool {
+	return strings.Contains(err.Error(), "status 400") || strings.Contains(err.Error(), "status 422")
+}
+
+// missingInput is the required properties a call to one of tools left out, null or empty.
+func missingInput(tools []llm.ToolDef, call llm.ToolCall) []string {
+	i := slices.IndexFunc(tools, func(d llm.ToolDef) bool { return d.Name == call.Name })
+	if i < 0 || len(tools[i].Required) == 0 {
+		return nil
+	}
+	var in map[string]json.RawMessage
+	_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // input that is not an object has none of them
+	var missing []string
+	for _, name := range tools[i].Required {
+		v := strings.TrimSpace(string(in[name]))
+		if v == "" || v == "null" || v == `""` {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// offerPage shows the person a button to a page of Marmot, with the logo of the plugin the page is about.
+func (s *Service) offerPage(ctx, saveCtx context.Context, convID string, tr *transport, path, label string, sink Sink) {
+	body := map[string]string{"path": path, "label": label}
+	if p := pluginOfPath(ctx, tr, path); p != "" {
+		body["provider"] = p
+	}
+	if m, err := s.store.addMessage(saveCtx, convID, "navigate", body, s.now()); err == nil {
+		sink.Event("message", m)
+	}
+}
+
+// narrates reports whether text written beside these calls is narration: they look something up, whose result the model has not seen yet, and ask for no change, which the text may introduce. Text beside a button or rows alone is the answer they go with.
+func narrates(calls []llm.ToolCall, ops map[string]*Operation) bool {
+	lookup := false
+	for _, call := range calls {
+		switch {
+		case presentational(call.Name):
+		case asksForChange(call, ops):
+			return false
+		default:
+			lookup = true
+		}
+	}
+	return lookup
+}
+
+// asksForChange reports whether a call names an operation that changes something, through call_api or as a tool of its own.
+func asksForChange(call llm.ToolCall, ops map[string]*Operation) bool {
+	name := call.Name
+	if name == toolCallAPI {
+		var in struct {
+			Operation string `json:"operation"`
+		}
+		_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // a bad input names no operation
+		name = in.Operation
+	}
+	op := OperationCalled(ops, name)
+	return op != nil && op.Effect != EffectRead
+}
+
+// presentational reports whether a tool only shows the person something, so it never counts towards the cap.
+func presentational(name string) bool {
+	return name == toolNavigate || name == toolShowItems || name == toolDiscover
+}
+
+// answerNow is what the model hears when it ended a turn that looked things up without writing anything to the person.
+const answerNow = "You ended without writing anything to the person. Answer their question now, from what you found, as your reply to them. Do not call any more tools."
+
+// capReached is what the model hears once an answer has made all the calls it may.
+func capReached(limit int) string {
+	return fmt.Sprintf("You have made the %d lookups one answer may make, so no more will run. Answer now with what you found, and say plainly what you could not check. Offering a page and show_items still work.", limit)
+}
+
+// newSecret is a conversation's secret: 128 random bits, kept on the server and never shown to anything the conversation reads.
+func newSecret() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("reading random bytes: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// cacheScope keeps a conversation's prompt cache its own. A cache entry is shared by every caller on the account and matched on its whole prefix, which the scope leads; derived from the conversation's secret, it cannot be guessed by anyone else, as the conversation's id, which its owner sees, could be. It is not the data tag's value itself, so the model seeing one never gives away the other.
+func cacheScope(secret string) string {
+	sum := sha256.Sum256([]byte("marmot assistant cache scope\x00" + secret))
+	return hex.EncodeToString(sum[:16])
+}
+
+func heldFrom(results []llm.ToolResult) []held {
+	out := make([]held, 0, len(results))
+	for _, r := range results {
+		out = append(out, held{CallID: r.CallID, Content: r.Content, IsError: r.IsError})
+	}
+	return out
+}
+
+func (s *Service) releaseQuietly(ctx context.Context, convID string, state *claimed) {
+	if err := s.store.release(ctx, convID, state, state.history, state.held, s.now()); err != nil {
+		log.Error().Err(err).Str("conversation", convID).Msg("Could not release the assistant's conversation")
+	}
+}
+
+// errorMessage shows and keeps why a turn went wrong: a code the panel has words for and, where the words depend on the instance, those words.
+func (s *Service) errorMessage(ctx context.Context, convID, code string, sink Sink, text ...string) {
+	body := map[string]string{"code": code}
+	if len(text) > 0 && text[0] != "" {
+		body["text"] = text[0]
+	}
+	if m, err := s.store.addMessage(ctx, convID, "error", body, s.now()); err == nil {
+		sink.Event("message", m)
+	}
+}
+
+// busyMessage says the model is too busy to answer, with how long it asked to wait in whole seconds when it said.
+func (s *Service) busyMessage(ctx context.Context, convID string, err error, sink Sink) {
+	body := map[string]any{"code": "model_busy"}
+	if wait, ok := llm.RetryAfter(err); ok {
+		body["retry_after"] = int64(math.Ceil(wait.Seconds()))
+	}
+	if m, err := s.store.addMessage(ctx, convID, "error", body, s.now()); err == nil {
+		sink.Event("message", m)
+	}
+}
+
+func (s *Service) audit(ctx context.Context, userID, convID, actionID, kind string, detail map[string]any) {
+	if err := s.store.event(context.WithoutCancel(ctx), userID, convID, actionID, kind, detail, s.now()); err != nil {
+		log.Error().Err(err).Str("kind", kind).Msg("Could not record what the assistant did")
+	}
+}
+
+func catalogDefs(cat *catalog) []llm.ToolDef {
+	if cat == nil {
+		return nil
+	}
+	out := make([]llm.ToolDef, 0, len(cat.tools))
+	for _, t := range cat.tools {
+		def := llm.ToolDef{Name: t.Name, Description: t.Description}
+		if raw, err := json.Marshal(t.InputSchema); err == nil {
+			var schema struct {
+				Properties map[string]any `json:"properties"`
+				Required   []string       `json:"required"`
+			}
+			if json.Unmarshal(raw, &schema) == nil {
+				def.Schema, def.Required = schema.Properties, schema.Required
+			}
+		}
+		if t.Name == "query_data" && def.Schema != nil {
+			for k, v := range cardFormatProperties {
+				def.Schema[k] = v
+			}
+		}
+		out = append(out, def)
+	}
+	return out
+}
+
+// tool runs one tool call. A change is not run: it becomes an action for the person to decide, returned instead of a result.
+func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (llm.ToolResult, *Action) {
+	cat, tr := sess.cat, sess.tr
+	fail := func(msg string) (llm.ToolResult, *Action) {
+		return llm.ToolResult{CallID: call.ID, Content: msg, IsError: true}, nil
+	}
+	step := func(label, status string, ref ...string) {
+		body := map[string]string{"tool": call.Name, "label": label, "status": status}
+		if len(ref) > 0 && ref[0] != "" {
+			body["ref"] = ref[0]
+		}
+		if m, err := s.store.addMessage(saveCtx, convID, "step", body, s.now()); err == nil {
+			sink.Event("message", m)
+		}
+	}
+	switch {
+	case call.Name == toolFind || call.Name == toolDescribe:
+		var in struct {
+			Query     string `json:"query"`
+			Operation string `json:"operation"`
+		}
+		_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // a bad input finds nothing
+		q := in.Query
+		if q == "" {
+			q = in.Operation
+		}
+		if strings.TrimSpace(q) == "" {
+			return fail("query is required: what you want to do, or an operation's name")
+		}
+		return llm.ToolResult{CallID: call.ID, Content: findOperations(q)}, nil
+
+	case call.Name == toolNavigate:
+		var in struct {
+			Path  string `json:"path"`
+			Label string `json:"label"`
+		}
+		if err := json.Unmarshal(call.Input, &in); err != nil {
+			return fail("input is not a JSON object")
+		}
+		path, ok := cleanPath(in.Path)
+		if !ok {
+			return fail("path must be a page of Marmot, starting with a single /")
+		}
+		label := truncate(oneLine(in.Label), 60)
+		if label == "" {
+			label = path
+		}
+		rows.navigated = append(rows.navigated, path)
+		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
+		return llm.ToolResult{CallID: call.ID, Content: "The link is shown to the person."}, nil
+
+	case call.Name == toolDiscover:
+		var in discoverInput
+		if err := json.Unmarshal(call.Input, &in); err != nil {
+			return fail("input is not a JSON object")
+		}
+		path, total, note, err := discoverLink(ctx, tr, c.UserID, in)
+		if err != nil {
+			return fail(err.Error())
+		}
+		rows.navigated = append(rows.navigated, path)
+		s.offerPage(ctx, saveCtx, convID, tr, path, discoverLabel(total), sink)
+		msg := "A button to Discover is shown to the person under your answer."
+		if total > 0 {
+			msg = fmt.Sprintf("A button to Discover listing all %d is shown to the person under your answer.", total)
+		}
+		if note != "" {
+			msg += " " + note
+		}
+		return llm.ToolResult{CallID: call.ID, Content: msg}, nil
+
+	case call.Name == toolDocs || call.Name == toolDocsPage:
+		if s.docs == nil {
+			return fail("Marmot's documentation is not available on this instance")
+		}
+		var in struct {
+			Query string `json:"query"`
+			URL   string `json:"url"`
+		}
+		_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // a bad input finds nothing, and says so below
+		// What was asked is content, so the log keeps only which tool ran
+		s.audit(saveCtx, c.UserID, convID, "", "docs", map[string]any{"tool": call.Name})
+		if call.Name == toolDocs {
+			if strings.TrimSpace(in.Query) == "" {
+				return fail("query is required: what the person wants to know, in a few words")
+			}
+			step(call.Name, "ok")
+			return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsHits(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition), s.address))}, nil
+		}
+		// Only a bundled page is found, so this reads nothing from the network whatever address it is given
+		page, ok := s.docs.Page(in.URL)
+		if !ok {
+			step(call.Name, "error")
+			return fail("there is no page of Marmot's documentation at that address: find one with search_docs")
+		}
+		step(call.Name, "ok")
+		rows.docsRead = append(rows.docsRead, page.URL)
+		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, withAddress(docsPage(page), s.address))}, nil
+
+	case call.Name == toolShowItems:
+		var in struct {
+			Items []itemRef `json:"items"`
+		}
+		if err := json.Unmarshal(call.Input, &in); err != nil {
+			return fail("input is not a JSON object with items")
+		}
+		if len(in.Items) == 0 {
+			return fail("items is required: the things to show, each with its kind and id")
+		}
+		// The rows say only what the person may read: each is looked up again as them. They are held until the answer is written, so they always follow it; rows that resolve to nothing leave the automatic ones to cover the answer
+		shown, dropped := showItems(ctx, tr, in.Items)
+		if len(shown) > 0 {
+			rows.shown = true
+			rows.held = append(rows.held, shown)
+		}
+		return llm.ToolResult{CallID: call.ID, Content: itemsResult(len(shown), dropped)}, nil
+
+	case call.Name == toolCallAPI:
+		var in apiCall
+		if err := json.Unmarshal(call.Input, &in); err != nil {
+			return fail("input is not a JSON object")
+		}
+		p, err := prepare(in)
+		if err != nil {
+			return fail(err.Error())
+		}
+		if p.op.Effect != EffectRead {
+			// The card's words come from the request and what the person may read now, never from the model
+			display, undo := describeChange(ctx, tr, p, in.PathParams)
+			a := &Action{
+				Display:     display,
+				Operation:   p.op.Name,
+				Method:      p.method,
+				Path:        p.target,
+				Body:        p.body,
+				Summary:     p.op.Summary,
+				Reason:      truncate(oneLine(in.Reason), 300),
+				Destructive: p.op.Effect == EffectRemove,
+			}
+			if undo != nil {
+				if _, err := prepare(*undo); err == nil {
+					a.Undo = &UndoRequest{Operation: undo.Operation, PathParams: undo.PathParams, Body: undo.Body}
+				}
+			}
+			if err := s.hold(saveCtx, c, convID, call.ID, a, sink); err != nil {
+				return fail("the change could not be held for approval")
+			}
+			return llm.ToolResult{}, a
+		}
+		res, err := tr.do(ctx, p.method, p.target, p.body)
+		if err != nil {
+			if label, _, hidden := apiStep(ctx, tr, p.op, nil); !hidden {
+				step(label, "error")
+			}
+			return fail("the call failed: " + err.Error())
+		}
+		s.audit(saveCtx, c.UserID, convID, "", "call", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": res.Status})
+		status := "ok"
+		if res.Status >= 400 {
+			status = "error"
+		}
+		if label, ref, hidden := apiStep(ctx, tr, p.op, res); !hidden {
+			step(label, status, ref)
+		}
+		if res.Status == http.StatusOK {
+			rows.add(extractRefs(p.op.Name, res.Body))
+		}
+		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, describeResult(res)), IsError: res.Status >= 400}, nil
+
+	case cat.has(call.Name):
+		if call.Name == "query_data" {
+			// The source's read-only credential is the real limit; this refuses what no read needs before it gets there, above all functions that reach another host.
+			var in struct {
+				Statement string `json:"statement"`
+			}
+			_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // an unreadable input is refused below as empty
+			if err := sqlguard.CheckReadOnly(in.Statement); err != nil {
+				s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": call.Name, "refused": err.Error()})
+				step(call.Name, "error")
+				return fail("refused: " + err.Error())
+			}
+		}
+		input := call.Input
+		if call.Name == "query_data" {
+			input = withoutCardFormat(input)
+		}
+		if call.Name == "search" {
+			input = canonicalFilters(func() *catalogueNames { return rows.names(ctx, tr) }, input)
+		}
+		text, structured, isErr, err := cat.callFull(ctx, call.Name, input)
+		partial := false
+		if call.Name == "search" && err == nil && !isErr {
+			rows.searches++
+			if foundNothing(structured) {
+				left := maxWordSearches - rows.wordSearches
+				text, partial = anyWord(ctx, cat, input, text, &left)
+				rows.wordSearches = maxWordSearches - left
+			}
+			if total, _, ok := searchTotal(structured); partial || (ok && total > 0) {
+				rows.found = true
+			}
+		}
+		s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": call.Name, "error": err != nil || isErr})
+		if err != nil {
+			step(call.Name, "error")
+			return fail(err.Error())
+		}
+		status := "ok"
+		if isErr {
+			status = "error"
+		}
+		label := call.Name
+		if label == "get_my_attention" {
+			label = "Checked what needs you"
+		}
+		step(label, status)
+		if call.Name == "search" && !isErr && partial {
+			rows.add(partialRefs(text))
+		} else if call.Name == "search" && !isErr {
+			rows.add(searchRefs(text))
+			rows.searched(input, text)
+		}
+		if call.Name == "get_my_attention" && !isErr {
+			rows.add(attentionRefs(text))
+		}
+		if call.Name == "fetch" && !isErr {
+			rows.add(fetchRefs(text))
+			// What fetch cut goes after the cards, so the cards give way to it when the whole is too long for the model
+			if full := inFull(ctx, tr, text); full != "" {
+				text = truncate(text, max(maxResultRunes-utf8.RuneCountInString(full), maxResultRunes/2)) + full
+			}
+		}
+		if call.Name == "query_data" {
+			var in struct {
+				Source    string `json:"source"`
+				Statement string `json:"statement"`
+			}
+			_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // it was read once already to check the statement
+			// What the model is told of the result goes after it, and the result gives way to it when the whole is too long for the model: a long result once cut off the note on what its chart drew and the totals in it, and the model added up the rows it could see
+			var notes string
+			var card *QueryCard
+			if !isErr {
+				// The rows are shown on a card, which the model is told not to repeat as a table
+				var ok bool
+				if card, ok = queryCard(in.Source, in.Statement, text); ok {
+					card.Format, card.Unit = cardFormat(call.Input)
+					card.Chart = cardChart(call.Input, text, s.now())
+					columns, all, _ := resultTable(text)
+					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, columns, all, card.display())
+					text = cleanFigures(text, card.display())
+					rows.cards = append(rows.cards, card)
+				} else {
+					card = nil
+					text = cleanFigures(text, cardDisplay{})
+				}
+			}
+			notes += rows.tableNote(ctx, tr, in.Source, in.Statement, text, isErr)
+			if card != nil {
+				card.read = numbersIn(text + notes)
+			}
+			if room := max(maxResultRunes-utf8.RuneCountInString(notes), maxResultRunes/2); utf8.RuneCountInString(text) > room {
+				text = truncate(text, room-utf8.RuneCountInString(resultCut)-1) + resultCut
+			}
+			text += notes
+		}
+		return llm.ToolResult{CallID: call.ID, Content: llm.WrapData(nonce, truncate(text, maxResultRunes)), IsError: isErr}, nil
+	}
+	if s.extras != nil && sess.extra[call.Name] {
+		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
+		r, action := s.extraTool(ctx, saveCtx, c, convID, turnID, nonce, call, sink)
+		if action == nil {
+			status := "ok"
+			if r.IsError {
+				status = "error"
+			}
+			step("Used "+strings.ReplaceAll(call.Name, "_", " "), status)
+		}
+		return r, action
+	}
+	// gpt-oss and Qwen both called operations as tools of their own. A read runs as the call_api call it stands for; a change is not guessed at, since its card must show exactly what was asked
+	if ops, _, err := Operations(); err == nil {
+		if op := OperationCalled(ops, call.Name); op != nil {
+			if op.Effect == EffectRead {
+				if in, ok := asAPICall(op, call.Input); ok {
+					raw, _ := json.Marshal(in) //nolint:errchkjson // plain strings and JSON values
+					return s.tool(ctx, saveCtx, c, convID, nonce, turnID, sess, llm.ToolCall{ID: call.ID, Name: toolCallAPI, Input: raw}, rows, sink)
+				}
+			}
+			return fail(fmt.Sprintf("%s is an operation, not a tool: call call_api with operation %q and its parameters", call.Name, op.Name))
+		}
+	}
+	return fail(fmt.Sprintf("there is no tool %q", call.Name))
+}
+
+// hold stores a change for the person to decide and shows them its card.
+func (s *Service) hold(ctx context.Context, c Caller, convID, callID string, a *Action, sink Sink) error {
+	a.ConversationID, a.userID, a.toolCallID = convID, c.UserID, callID
+	a.CreatedAt = s.now()
+	if a.ExpiresAt.IsZero() {
+		a.ExpiresAt = a.CreatedAt.Add(s.cfg.ActionTTL)
+	}
+	a.digest = digest(a.Method, a.Path, a.Body)
+	if err := s.store.addAction(ctx, a); err != nil {
+		log.Error().Err(err).Str("conversation", convID).Msg("Could not hold a change for approval")
+		return err
+	}
+	s.audit(ctx, c.UserID, convID, a.ID, "action_asked", map[string]any{"operation": a.Operation, "method": a.Method, "path": a.Path, "digest": a.digest})
+	if m, err := s.store.addMessage(ctx, convID, "action", map[string]string{"action_id": a.ID}, s.now()); err == nil {
+		sink.Event("message", m)
+	}
+	sink.Event("action", a)
+	return nil
+}
+
+// resultCut follows a query result cut short to fit what the model reads.
+const resultCut = "\n\n[The result is cut short here: the query returned more than fits. Do not add up the rows shown; take totals from the notes below, or query again with the sums in SQL.]"
+
+// OperationCalled is the operation a tool call names, by its own name or by that name written in another case or with _ or - between its words, as gpt-oss called getAssetsIDRunHistory get_assets_id_run_history. Only a name that is one operation's and no other's counts, so none is guessed.
+func OperationCalled(ops map[string]*Operation, name string) *Operation {
+	if op := ops[name]; op != nil {
+		return op
+	}
+	want := operationKey(name)
+	if want == "" {
+		return nil
+	}
+	var found *Operation
+	for n, op := range ops {
+		if operationKey(n) != want {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = op
+	}
+	return found
+}
+
+// operationKey is an operation's name without case or word separators.
+func operationKey(name string) string {
+	return strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(name))
+}
+
+// asAPICall is the call_api call an operation called as a tool stands for: its input as call_api's, or its fields as the operation's path parameters and the rest as its query.
+func asAPICall(op *Operation, input json.RawMessage) (apiCall, bool) {
+	var fields map[string]json.RawMessage
+	if len(input) > 0 && json.Unmarshal(input, &fields) != nil {
+		return apiCall{}, false
+	}
+	_, nested := fields["path_params"]
+	_, query := fields["query"]
+	if nested || query {
+		var in apiCall
+		if json.Unmarshal(input, &in) != nil {
+			return apiCall{}, false
+		}
+		in.Operation = op.Name
+		return in, true
+	}
+	in := apiCall{Operation: op.Name}
+	for k, v := range fields {
+		if k == "operation" || k == "reason" {
+			continue
+		}
+		var value any
+		if json.Unmarshal(v, &value) != nil {
+			return apiCall{}, false
+		}
+		if slices.ContainsFunc(op.Params, func(p Param) bool { return p.In == "path" && p.Name == k }) {
+			str, ok := value.(string)
+			if !ok {
+				return apiCall{}, false
+			}
+			if in.PathParams == nil {
+				in.PathParams = map[string]string{}
+			}
+			in.PathParams[k] = str
+			continue
+		}
+		if in.Query == nil {
+			in.Query = map[string]any{}
+		}
+		in.Query[k] = value
+	}
+	return in, true
+}
+
+// docsHits is search_docs's answer: each page's title, address and snippet.
+func docsHits(hits []marmotdocs.Hit, edition string) string {
+	if len(hits) == 0 {
+		return "No page of Marmot's documentation matches. Try other words, or say the documentation does not cover it."
+	}
+	var b strings.Builder
+	for _, h := range hits {
+		fmt.Fprintf(&b, "%s\n%s\n%s\n\n", h.Title, h.URL, h.Snippet)
+	}
+	// gpt-oss searched fifteen times for a Snowflake page that does not exist
+	b.WriteString(docsNoPluginPages(edition))
+	return strings.TrimSpace(b.String())
+}
+
+// docsNoPluginPages follows every search_docs answer: the documentation has no page per plugin, which models otherwise go on searching for.
+func docsNoPluginPages(edition string) string {
+	return "The documentation has no page per plugin or source. Connecting any source, such as Snowflake or Kafka, is a pipeline with that plugin, which " + docsPipelinesPage(edition) + " covers: read it rather than search again."
+}
+
+// docsPipelinesPage is the page on connecting a source in an edition of Marmot.
+func docsPipelinesPage(edition string) string {
+	if edition == DocsCloud {
+		return marmotdocs.Site + "/docs/Cloud/pipelines"
+	}
+	return marmotdocs.Site + "/docs/Populating/Pipelines"
+}
+
+// docsPage is one page as read_docs_page gives it, cut at maxDocsPageRunes.
+func docsPage(p *marmotdocs.Page) string {
+	text := p.Text
+	if r := []rune(text); len(r) > maxDocsPageRunes {
+		text = string(r[:maxDocsPageRunes]) + "\n\n(The page goes on; this is its first part.)"
+	}
+	return p.Title + "\n" + p.URL + "\n\n" + text
+}
+
+// describeResult is a response as the model reads it: the status, and the body cut to a size it can use.
+func describeResult(res *apiResult) string {
+	body := strings.TrimSpace(string(res.Body))
+	if body == "" {
+		body = "(no body)"
+	}
+	return fmt.Sprintf("HTTP %d\n%s", res.Status, truncate(body, maxResultRunes))
+}
+
+// digest covers exactly the request a change will send.
+func digest(method, target string, body []byte) string {
+	h := sha256.New()
+	h.Write([]byte(method))
+	h.Write([]byte{0})
+	h.Write([]byte(target))
+	h.Write([]byte{0})
+	h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// cleanPath accepts a path of this site: one leading slash, no scheme, no host, nothing that a browser would read as another origin, and a page that exists. A path a model guessed for a page that is elsewhere comes back as that page.
+func cleanPath(p string) (string, bool) {
+	p = strings.TrimSpace(p)
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t <>\"'") || len(p) > 500 {
+		return "", false
+	}
+	if strings.HasPrefix(p, "/api/") {
+		return "", false
+	}
+	return pageFor(p)
+}
+
+// KnownPage reports whether a path is a page of Marmot, the check navigate and every link in a reply pass.
+func KnownPage(p string) bool {
+	_, ok := cleanPath(p)
+	return ok
+}
+
+// A link is the one thing in a reply that could carry data away when the person follows it, so only links to this site's own pages survive, and links to a page of Marmot's bundled documentation, rewritten to that page's own address so nothing else rides along. The panel renders the same way, which is what protects text as it streams; this keeps what is stored clean for any other reader.
+var (
+	imagePattern = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
+	mdLink       = regexp.MustCompile(`\[([^\]]*)\]\(([^)]*)\)`)
+	// Reference-style definitions ("[1]: https://…") are dropped whole.
+	refDefinition = regexp.MustCompile(`(?m)^[ \t]{0,3}\[[^\]]+\]:.*$`)
+	autoLink      = regexp.MustCompile(`<(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)[^>]*>`)
+	// Raw HTML that links, loads, embeds or runs anything.
+	rawTag = regexp.MustCompile(`(?i)</?(?:a|img|image|svg|iframe|frame|form|input|button|object|embed|link|meta|base|script|style|video|audio|source|area|map|template)\b[^>]*>`)
+)
+
+// sanitize takes leaked tool-call markup, images, raw HTML and links to anywhere but this site out of the model's text. A link to a page a model guessed wrong is pointed at the real one. A simple HTML table becomes a markdown table and other HTML leaves only its text.
+func sanitize(s string) string {
+	s = withoutLeaks(s)
+	s = stripHTML(s)
+	s = imagePattern.ReplaceAllString(s, "$1")
+	s = refDefinition.ReplaceAllString(s, "")
+	s = mdLink.ReplaceAllStringFunc(s, func(m string) string {
+		parts := mdLink.FindStringSubmatch(m)
+		if page, ok := docsLink(parts[2]); ok {
+			return "[" + parts[1] + "](" + page + ")"
+		}
+		// Marmot serves no /docs: a docs page linked by its path alone is the bundled page with that path, or no link
+		if strings.HasPrefix(parts[2], "/docs/") {
+			if page, ok := docsLink(marmotdocs.Site + parts[2]); ok {
+				return "[" + parts[1] + "](" + page + ")"
+			}
+			return parts[1]
+		}
+		if !localLink(parts[2]) {
+			return parts[1]
+		}
+		if p, ok := cleanPath(parts[2]); ok {
+			return "[" + parts[1] + "](" + p + ")"
+		}
+		return parts[1]
+	})
+	// gpt-oss wrote a docs page's address as an autolink, <https://marmotdata.io/docs/MCP/>: a bundled page becomes a link by its title, and any other goes
+	s = autoLink.ReplaceAllStringFunc(s, func(m string) string {
+		if page, ok := docsPageOf(m[1 : len(m)-1]); ok {
+			return "[" + strings.Trim(page.Title, "[]") + "](" + page.URL + ")"
+		}
+		return ""
+	})
+	return rawTag.ReplaceAllString(s, "")
+}
+
+// docsLink is the address of the bundled docs page a link's destination names in full, such as https://marmotdata.io/docs/MCP/. Its query and fragment are dropped, so the link can say which of a fixed set of pages it is and nothing more.
+func docsLink(dest string) (string, bool) {
+	page, ok := docsPageOf(dest)
+	if !ok {
+		return "", false
+	}
+	return page.URL, true
+}
+
+// docsPageOf is the bundled docs page at a full address on the docs site.
+func docsPageOf(dest string) (*marmotdocs.Page, bool) {
+	if !strings.HasPrefix(dest, marmotdocs.Site+"/") {
+		return nil, false
+	}
+	for _, r := range dest {
+		if r <= 0x20 || r == 0x7f || r == '\\' {
+			return nil, false
+		}
+	}
+	docs, err := marmotdocs.Bundled()
+	if err != nil {
+		return nil, false
+	}
+	return docs.Page(dest)
+}
+
+// localLink reports whether a markdown link's destination is a page of this site: one leading slash, then nothing a browser would strip or turn into another host (whitespace and control characters, which browsers remove from URLs, or a backslash, which they read as a slash).
+func localLink(dest string) bool {
+	if !strings.HasPrefix(dest, "/") || len(dest) < 2 {
+		return dest == "/"
+	}
+	for _, r := range dest {
+		if r <= 0x20 || r == 0x7f || r == '\\' {
+			return false
+		}
+	}
+	return dest[1] != '/'
+}

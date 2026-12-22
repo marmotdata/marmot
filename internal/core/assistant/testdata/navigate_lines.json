@@ -1,0 +1,49 @@
+{
+	"description": "Last lines of a reply and whether the stored reply drops them for a page button (wordednav.go, trailingNavigate), which the panel hides while the reply streams (render.ts, withoutNavigateLine).",
+	"cases": [
+		{
+			"text": "Use the REST API.\n\nnavigate to API reference",
+			"navigate": true
+		},
+		{
+			"text": "Steps.\n\n[navigate to Single sign‑on page](/settings/authentication)",
+			"navigate": true
+		},
+		{
+			"text": "Steps.\n**Navigate to the MCP page.**\n",
+			"navigate": true
+		},
+		{
+			"text": "navigate to the SSO setup page",
+			"navigate": true
+		},
+		{
+			"text": "- Navigate to Plugins",
+			"navigate": true
+		},
+		{
+			"text": "Steps.\n\n**Next step:** Create or view your API key → navigate",
+			"navigate": true
+		},
+		{
+			"text": "Open Plugins -> navigate",
+			"navigate": true
+		},
+		{
+			"text": "Open Settings, then navigate to Members to invite them.\n\nDone.",
+			"navigate": false
+		},
+		{
+			"text": "You can navigate to the members page and invite them.",
+			"navigate": false
+		},
+		{
+			"text": "Navigation is on the left.",
+			"navigate": false
+		},
+		{
+			"text": "Click Save -> navigate away when it finishes.",
+			"navigate": false
+		}
+	]
+}

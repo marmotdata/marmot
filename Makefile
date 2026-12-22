@@ -27,6 +27,7 @@ $(GO_SWAGGER):
 
 swagger: $(SWAG)
 	$(SWAG) init -d internal/api --generalInfo v1/server.go --parseDependency --output docs
+	go run ./internal/core/assistant/gen
 	rm -f $(SDK_OPENAPI3)
 
 # The docs bundled into the server for the assistant, rebuilt from web/docs. Run it after committing a docs change; it needs pnpm and the network, so make verify does not check it.

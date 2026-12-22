@@ -1,0 +1,239 @@
+package assistant
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// A query result names the tables it read, but says of each only the catalogue's description, which a plugin such as ClickHouse's leaves empty and puts the table's comment in its metadata instead. gpt-oss summed every record type of a cost table whose comment says to sum only Usage, and gave the person the residue of credits netting off as the day's spend. So after query_data the model reads, beside the result, what the catalogue says each table holds and how to count it, and can query again when that contradicts what it ran. Nothing is run again for it.
+
+// Bounds on the note, which every query_data result carries: a few tables, each in a short paragraph.
+const (
+	maxNoteTables        = 3
+	maxNoteRunes         = 600
+	maxNoteColumnComment = 160
+	maxNoteLookups       = 6
+)
+
+// tableNoteHeading leads the note, inside the result's data tag like the rest of it.
+const tableNoteHeading = "\n\n## About these tables\nWhat the catalogue says each table read holds, in its owners' words. Check the query against it.\n"
+
+// tablesReadLine is a table the query result lists under the tables it read, ending with its MRN.
+var tablesReadLine = regexp.MustCompile("(?m)^- \\*\\*.*· `([^`\\n]+)`$")
+
+// tablesReadHeading starts that list in a query_data result.
+const tablesReadHeading = "## What the catalog says about the tables read"
+
+// statementTable is a table a statement names after FROM or JOIN, quoted or not, with its schema when given.
+var statementTable = regexp.MustCompile("(?i)\\b(?:from|join)\\s+((?:[\"`\\[]?[\\w$-]+[\"`\\]]?\\.){0,2}[\"`\\[]?[\\w$-]+[\"`\\]]?)")
+
+// noteTables keeps what a turn looked up for table notes, so a table read by several queries is read once.
+type noteTables struct {
+	// ids is the asset a table's MRN, or a source and table name, was found to be, or empty when it was not
+	ids map[string]string
+	// assets is each asset as the person may read it, or nil when they may not; the note is written afresh for each statement, whose columns come first
+	assets  map[string]*noteAsset
+	lookups int
+}
+
+// tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty. result is the call's answer: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
+func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, statement, result string, failed bool) string {
+	if t.tables == nil {
+		t.tables = &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}}
+	}
+	nt := t.tables
+	var ids []string
+	add := func(id string) {
+		if id != "" && !slices.Contains(ids, id) && len(ids) < maxNoteTables {
+			ids = append(ids, id)
+		}
+	}
+	if !failed {
+		if i := strings.Index(result, tablesReadHeading); i >= 0 {
+			for _, m := range tablesReadLine.FindAllStringSubmatch(result[i:], -1) {
+				add(nt.assetByMRN(ctx, tr, m[1]))
+			}
+		}
+	} else if strings.TrimSpace(source) != "" {
+		for _, m := range statementTable.FindAllStringSubmatch(statement, -1) {
+			add(nt.assetByName(ctx, tr, source, m[1]))
+		}
+	}
+	var b strings.Builder
+	for _, id := range ids {
+		a, ok := nt.assets[id]
+		if !ok {
+			a = readNoteAsset(ctx, tr, id)
+			nt.assets[id] = a
+		}
+		if note := a.note(statement); note != "" {
+			b.WriteString(note)
+			b.WriteString("\n")
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return tableNoteHeading + strings.TrimRight(b.String(), "\n")
+}
+
+// assetByMRN is the id of the asset an MRN names, if the person may see it.
+func (nt *noteTables) assetByMRN(ctx context.Context, tr *transport, mrn string) string {
+	key := "mrn " + mrn
+	if id, ok := nt.ids[key]; ok {
+		return id
+	}
+	if nt.lookups >= maxNoteLookups {
+		return ""
+	}
+	nt.lookups++
+	var r struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	id := ""
+	if getJSON(ctx, tr, "/api/v1/mrn/resolve?"+url.Values{"mrn": {mrn}}.Encode(), &r) && r.Kind == "asset" {
+		id = r.ID
+	}
+	nt.ids[key] = id
+	return id
+}
+
+// assetByName is the id of the table a statement names, among the source's tables the person may query: the one whose name matches, and whose schema matches when the statement gives one.
+func (nt *noteTables) assetByName(ctx context.Context, tr *transport, source, ident string) string {
+	parts := strings.Split(ident, ".")
+	for i, p := range parts {
+		parts[i] = strings.Trim(p, "\"`[]")
+	}
+	name := parts[len(parts)-1]
+	schema := ""
+	if len(parts) > 1 {
+		schema = parts[len(parts)-2]
+	}
+	key := "name " + source + "\x00" + schema + "\x00" + name
+	if id, ok := nt.ids[key]; ok {
+		return id
+	}
+	if nt.lookups >= maxNoteLookups {
+		return ""
+	}
+	nt.lookups++
+	var tables []struct {
+		AssetID string `json:"asset_id"`
+		Name    string `json:"name"`
+		Schema  string `json:"schema"`
+	}
+	id := ""
+	if getJSON(ctx, tr, "/api/v1/query/sources/"+url.PathEscape(source)+"/tables?"+url.Values{"q": {name}, "limit": {"10"}}.Encode(), &tables) {
+		for _, tb := range tables {
+			if strings.EqualFold(tb.Name, name) && (schema == "" || tb.Schema == "" || strings.EqualFold(tb.Schema, schema)) {
+				id = tb.AssetID
+				break
+			}
+		}
+	}
+	nt.ids[key] = id
+	return id
+}
+
+// noteAsset is what a note says of a table, as the catalogue holds it.
+type noteAsset struct {
+	Name            string            `json:"name"`
+	Description     string            `json:"description"`
+	UserDescription string            `json:"user_description"`
+	Metadata        map[string]any    `json:"metadata"`
+	Schema          map[string]string `json:"schema"`
+}
+
+// readNoteAsset reads an asset as the person, or nil when they may not read it.
+func readNoteAsset(ctx context.Context, tr *transport, id string) *noteAsset {
+	var a noteAsset
+	if !getJSON(ctx, tr, "/api/v1/assets/"+url.PathEscape(id), &a) {
+		return nil
+	}
+	return &a
+}
+
+// note is the table's line in the note: its description, or its comment when it has none, and its columns' comments, those the statement names first. Empty when the catalogue says nothing of it.
+func (a *noteAsset) note(statement string) string {
+	if a == nil {
+		return ""
+	}
+	about := catalogueLine(a.UserDescription)
+	if about == "" {
+		about = catalogueLine(a.Description)
+	}
+	if about == "" {
+		if c, ok := a.Metadata["comment"].(string); ok {
+			about = catalogueLine(c)
+		}
+	}
+	columns := columnComments(a.Schema, statement)
+	if about == "" && columns == "" {
+		return ""
+	}
+	line := "- " + catalogueLine(a.Name)
+	if about != "" {
+		line += ": " + about
+	}
+	if columns != "" {
+		line += " Columns: " + columns
+	}
+	return truncate(line, maxNoteRunes)
+}
+
+// columnComments is a table's commented columns as "name: comment", the ones the statement names first, so what the query used is what survives the note's bound.
+func columnComments(schema map[string]string, statement string) string {
+	keys := make([]string, 0, len(schema))
+	for k := range schema {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	var used, rest []string
+	words := strings.ToLower(statement)
+	for _, k := range keys {
+		for _, c := range schemaColumns(schema[k]) {
+			if c.comment == "" {
+				continue
+			}
+			entry := fmt.Sprintf("%s: %s", catalogueLine(c.name), truncate(catalogueLine(c.comment), maxNoteColumnComment))
+			if namesColumn(words, strings.ToLower(c.name)) {
+				used = append(used, entry)
+			} else {
+				rest = append(rest, entry)
+			}
+		}
+	}
+	return strings.Join(append(used, rest...), "; ")
+}
+
+// namesColumn reports whether a lowercased statement names a column as a word of its own.
+func namesColumn(statement, column string) bool {
+	if column == "" {
+		return false
+	}
+	for i := 0; ; {
+		j := strings.Index(statement[i:], column)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(column)
+		if !wordByte(statement, start-1) && !wordByte(statement, end) {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+func wordByte(s string, i int) bool {
+	if i < 0 || i >= len(s) {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(s[i:])
+	return r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z'
+}

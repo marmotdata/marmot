@@ -1,0 +1,3165 @@
+[
+  {
+    "name": "getUsersMe",
+    "method": "GET",
+    "path": "/api/v1/users/me",
+    "tag": "users",
+    "summary": "Get current user profile",
+    "description": "Get detailed information about the currently authenticated user",
+    "effect": "read",
+    "group": "My work and attention",
+    "use_when": "who I am: my name, roles and teams",
+    "keywords": "me profile whoami role roles account permissions",
+    "alias": [
+      "whoami",
+      "me"
+    ],
+    "hide_step": true
+  },
+  {
+    "name": "listRecentItems",
+    "method": "GET",
+    "path": "/api/v1/users/me/recent",
+    "tag": "users",
+    "summary": "List recently viewed items",
+    "description": "Returns what the current person opened most recently in the UI: assets, glossary terms, data products and their saved queries, newest first, described as they are now. Items since deleted, and kinds the caller can no longer view, are left out. Callers without a user account get an empty list.",
+    "effect": "read",
+    "group": "My work and attention",
+    "use_when": "what I opened or looked at recently",
+    "keywords": "recent recently opened viewed visited last looked was working",
+    "alias": [
+      "recent_items"
+    ],
+    "step": "Looked at what you opened recently",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items, at most 50"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsMyAssets",
+    "method": "GET",
+    "path": "/api/v1/assets/my-assets",
+    "tag": "assets",
+    "summary": "Get user's assets",
+    "description": "Get assets owned by the current user or their teams",
+    "effect": "read",
+    "group": "My work and attention",
+    "use_when": "the assets I or my teams own",
+    "keywords": "my mine own owned assets tables description undocumented",
+    "step": "Looked at your assets",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Limit"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Offset"
+      }
+    ]
+  },
+  {
+    "name": "getKnowledgeEntries",
+    "method": "GET",
+    "path": "/api/v1/knowledge/entries",
+    "tag": "knowledge",
+    "summary": "List knowledge entries",
+    "effect": "read",
+    "group": "My work and attention",
+    "use_when": "knowledge entries by status, owner or review date: review_due=true for reviews that are due, mine=true for mine (search_knowledge finds them by meaning)",
+    "keywords": "knowledge review reviews due overdue draft policies decisions runbooks entries mine",
+    "step": "Looked at knowledge entries",
+    "params": [
+      {
+        "name": "kind",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated kind keys, such as policy,decision"
+      },
+      {
+        "name": "status",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated statuses, such as in_force,accepted"
+      },
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Text to find in the title, summary, fields or pages"
+      },
+      {
+        "name": "review_due",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries whose review date has passed"
+      },
+      {
+        "name": "mine",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only entries owned by the caller or a team they are in"
+      },
+      {
+        "name": "team",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated team IDs; only entries those teams own"
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "type": "string",
+        "description": "updated (default, or relevance when searching), name, review or relevance"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Entries per page, at most 100"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Entries to skip"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsStale",
+    "method": "GET",
+    "path": "/api/v1/assets/stale",
+    "tag": "assets",
+    "summary": "List stale assets",
+    "description": "List assets whose pipeline has not refreshed them for more than twice its schedule interval, longest unrefreshed first. Assets no enabled pipeline refreshes are never stale.",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "stale assets, whose pipeline has stopped refreshing them, stalest first",
+    "keywords": "stale outdated old freshness fresh refreshed updated date",
+    "alias": [
+      "stale_assets"
+    ],
+    "step": "Checked for stale assets",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of assets to return (1 to 100)"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of assets to skip"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsSummary",
+    "method": "GET",
+    "path": "/api/v1/assets/summary",
+    "tag": "assets",
+    "summary": "Get asset summary",
+    "description": "Get the total count of assets by type",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "how many assets there are of each type",
+    "keywords": "how many count number types summary",
+    "step": "Counted assets"
+  },
+  {
+    "name": "getMetricsAssetsTotal",
+    "method": "GET",
+    "path": "/api/v1/metrics/assets/total",
+    "tag": "metrics",
+    "summary": "Get total assets count",
+    "description": "Get the total number of assets",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "the total number of assets in the catalogue",
+    "keywords": "how many total count number size catalogue catalog",
+    "step": "Counted assets"
+  },
+  {
+    "name": "getMetricsAssetsByType",
+    "method": "GET",
+    "path": "/api/v1/metrics/assets/by-type",
+    "tag": "metrics",
+    "summary": "Get assets by type",
+    "description": "Get asset counts grouped by type",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "asset counts by type, such as tables or topics",
+    "keywords": "how many count breakdown type types metrics",
+    "step": "Counted assets"
+  },
+  {
+    "name": "getMetricsAssetsByProvider",
+    "method": "GET",
+    "path": "/api/v1/metrics/assets/by-provider",
+    "tag": "metrics",
+    "summary": "Get assets by provider",
+    "description": "Get asset counts grouped by provider",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "asset counts by provider, such as PostgreSQL or Kafka",
+    "keywords": "how many count breakdown provider providers source sources metrics",
+    "step": "Counted assets"
+  },
+  {
+    "name": "getMetricsAssetsByOwner",
+    "method": "GET",
+    "path": "/api/v1/metrics/assets/by-owner",
+    "tag": "metrics",
+    "summary": "Get assets by owner",
+    "description": "Counts catalogued assets per owning user or team, keyed by the owner's name. These are the owners added to assets, the same ones the owned assets count uses.",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "asset counts by owner, and how many have no owner",
+    "keywords": "how many count breakdown owner owners unowned ownership metrics",
+    "step": "Counted assets"
+  },
+  {
+    "name": "getMetricsTopAssets",
+    "method": "GET",
+    "path": "/api/v1/metrics/top-assets",
+    "tag": "metrics",
+    "summary": "Get top viewed assets",
+    "description": "Get the most viewed assets",
+    "effect": "read",
+    "group": "Catalogue health and numbers",
+    "use_when": "the most viewed or most popular assets",
+    "keywords": "popular top most viewed used views usage metrics",
+    "step": "Looked at the most viewed assets",
+    "params": [
+      {
+        "name": "start",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "Start time (ISO 8601)"
+      },
+      {
+        "name": "end",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "End time (ISO 8601)"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of results"
+      }
+    ]
+  },
+  {
+    "name": "getRuns",
+    "method": "GET",
+    "path": "/api/v1/runs",
+    "tag": "runs",
+    "summary": "List runs",
+    "description": "Get paginated list of runs with filtering",
+    "effect": "read",
+    "group": "Pipelines and runs",
+    "use_when": "pipeline runs, by pipeline name or status: statuses=failed for failures",
+    "keywords": "pipeline pipelines run runs failed failing failure broken error ingestion sync",
+    "step": "Checked pipeline runs",
+    "params": [
+      {
+        "name": "pipelines",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated list of pipeline names"
+      },
+      {
+        "name": "statuses",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated list of statuses"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of results per page"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of results to skip"
+      }
+    ]
+  },
+  {
+    "name": "getRunsID",
+    "method": "GET",
+    "path": "/api/v1/runs/{id}",
+    "tag": "runs",
+    "summary": "Get run",
+    "description": "Get a specific run by ID",
+    "effect": "read",
+    "group": "Pipelines and runs",
+    "use_when": "one pipeline run in full, with its error",
+    "keywords": "run error failure why",
+    "step": "Looked at a pipeline run",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Run ID"
+      }
+    ]
+  },
+  {
+    "name": "getIngestionRuns",
+    "method": "GET",
+    "path": "/api/v1/ingestion/runs",
+    "tag": "ingestion",
+    "summary": "List ingestion job runs",
+    "effect": "read",
+    "group": "Pipelines and runs",
+    "use_when": "scheduled pipeline jobs: status=failed for failures, schedule_id for one pipeline",
+    "keywords": "pipeline pipelines job jobs schedule scheduled failed failing ingestion",
+    "step": "Checked pipeline runs",
+    "params": [
+      {
+        "name": "schedule_id",
+        "in": "query",
+        "type": "string",
+        "description": "Filter by schedule ID"
+      },
+      {
+        "name": "status",
+        "in": "query",
+        "type": "string",
+        "description": "Filter by status"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Limit"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Offset"
+      }
+    ]
+  },
+  {
+    "name": "getIngestionRunsID",
+    "method": "GET",
+    "path": "/api/v1/ingestion/runs/{id}",
+    "tag": "ingestion",
+    "summary": "Get a job run by ID",
+    "effect": "read",
+    "group": "Pipelines and runs",
+    "use_when": "one scheduled pipeline job in full, with its log",
+    "keywords": "job log error",
+    "step": "Looked at a pipeline run",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Job run ID"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsIDRunHistory",
+    "method": "GET",
+    "path": "/api/v1/assets/run-history/{id}",
+    "tag": "assets",
+    "summary": "Get asset run history",
+    "description": "Get paginated run history for a specific asset",
+    "effect": "read",
+    "group": "Pipelines and runs",
+    "use_when": "the runs that last refreshed one asset",
+    "keywords": "asset run history refreshed last updated",
+    "step": "Checked the asset's runs",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items per page"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items to skip"
+      }
+    ]
+  },
+  {
+    "name": "listSavedQueries",
+    "method": "GET",
+    "path": "/api/v1/query/saved",
+    "tag": "query",
+    "summary": "List saved queries",
+    "description": "Lists the current person's saved queries, the most recently run or edited first.",
+    "effect": "read",
+    "group": "Queries",
+    "use_when": "my saved queries",
+    "keywords": "saved query queries sql my",
+    "step": "Looked at your saved queries",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Page size, at most 500"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Page offset"
+      }
+    ]
+  },
+  {
+    "name": "getSavedQuery",
+    "method": "GET",
+    "path": "/api/v1/query/saved/{id}",
+    "tag": "query",
+    "summary": "Get a saved query",
+    "description": "Returns one of the current person's saved queries.",
+    "effect": "read",
+    "group": "Queries",
+    "use_when": "one saved query with its SQL",
+    "keywords": "saved query sql",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Saved query ID"
+      }
+    ]
+  },
+  {
+    "name": "getQueryHistory",
+    "method": "GET",
+    "path": "/api/v1/query/history",
+    "tag": "query",
+    "summary": "List queries",
+    "description": "Lists the query log, newest first. Callers without access:view only see their own queries. Every filter can be passed in a link, so other pages can open the audit already filtered.",
+    "effect": "read",
+    "group": "Queries",
+    "use_when": "queries that ran, newest first: mine=true for mine, outcome=failed or denied",
+    "keywords": "query queries history log ran run last recent sql failed denied audit",
+    "step": "Checked query history",
+    "params": [
+      {
+        "name": "id",
+        "in": "query",
+        "type": "string",
+        "description": "Only the query with this id"
+      },
+      {
+        "name": "source",
+        "in": "query",
+        "type": "string",
+        "description": "Source name"
+      },
+      {
+        "name": "caller",
+        "in": "query",
+        "type": "string",
+        "description": "A caller as principal_type:principal_id or as its audit subject, such as user:alice"
+      },
+      {
+        "name": "outcome",
+        "in": "query",
+        "type": "string",
+        "description": "allowed (ran to completion), denied, failed, cancelled or running"
+      },
+      {
+        "name": "reason",
+        "in": "query",
+        "type": "string",
+        "description": "Outcome reason: role, permission, policy, source_error, timeout, unreachable or cancelled"
+      },
+      {
+        "name": "decision",
+        "in": "query",
+        "type": "string",
+        "description": "allowed or denied"
+      },
+      {
+        "name": "status",
+        "in": "query",
+        "type": "string",
+        "description": "running, completed, failed, cancelled or denied"
+      },
+      {
+        "name": "mrn",
+        "in": "query",
+        "type": "string",
+        "description": "Only queries that referenced this MRN"
+      },
+      {
+        "name": "origin",
+        "in": "query",
+        "type": "string",
+        "description": "Only queries with this origin, such as task_run:<id>"
+      },
+      {
+        "name": "principal_type",
+        "in": "query",
+        "type": "string",
+        "description": "Principal type"
+      },
+      {
+        "name": "principal_id",
+        "in": "query",
+        "type": "string",
+        "description": "Principal ID"
+      },
+      {
+        "name": "mine",
+        "in": "query",
+        "type": "boolean",
+        "description": "Only the caller's own queries"
+      },
+      {
+        "name": "client",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated clients to include: api, mcp, cli or editor"
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "type": "string",
+        "description": "Only queries started at or after this time (RFC 3339)"
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "type": "string",
+        "description": "Only queries started before this time (RFC 3339)"
+      },
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Matches the caller, agent, service account, source, statement or a referenced MRN"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Page offset"
+      }
+    ]
+  },
+  {
+    "name": "createSavedQuery",
+    "method": "POST",
+    "path": "/api/v1/query/saved",
+    "tag": "query",
+    "summary": "Save a query",
+    "description": "Saves a statement and the source it runs against for the current person to run again.",
+    "effect": "change",
+    "group": "Queries",
+    "use_when": "save a query to run again",
+    "keywords": "save query sql",
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "updateSavedQuery",
+    "method": "PUT",
+    "path": "/api/v1/query/saved/{id}",
+    "tag": "query",
+    "summary": "Update a saved query",
+    "description": "Replaces the name, statement and source of one of the current person's saved queries.",
+    "effect": "change",
+    "group": "Queries",
+    "use_when": "change a saved query",
+    "keywords": "update edit saved query sql",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Saved query ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteSavedQuery",
+    "method": "DELETE",
+    "path": "/api/v1/query/saved/{id}",
+    "tag": "query",
+    "summary": "Delete a saved query",
+    "description": "Deletes one of the current person's saved queries. The query log keeps every run.",
+    "effect": "remove",
+    "group": "Queries",
+    "use_when": "delete a saved query",
+    "keywords": "delete remove saved query",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Saved query ID"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsLookupTypeServiceName",
+    "method": "GET",
+    "path": "/api/v1/assets/lookup/{type}/{service}/{name}",
+    "tag": "assets",
+    "summary": "Lookup asset by type, service, and name",
+    "description": "Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "an asset's id, which changes need, from the type, service and name of an asset page",
+    "keywords": "asset id lookup this page",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "type",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset type"
+      },
+      {
+        "name": "service",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Service/Provider name"
+      },
+      {
+        "name": "name",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset name"
+      }
+    ]
+  },
+  {
+    "name": "getMRNResolve",
+    "method": "GET",
+    "path": "/api/v1/mrn/resolve",
+    "tag": "assets",
+    "summary": "Resolve an MRN",
+    "description": "Says what an MRN of any kind names: an asset, glossary term, data product, team, user, pipeline or source. Legacy asset MRNs and MRNs a thing used to have resolve too.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the id a change needs, from an MRN that search or fetch returned",
+    "keywords": "mrn id resolve",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "mrn",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "MRN"
+      }
+    ]
+  },
+  {
+    "name": "getOwnersSearch",
+    "method": "GET",
+    "path": "/api/v1/owners/search",
+    "tag": "owners",
+    "summary": "Search owners",
+    "description": "Search for asset owners (users and teams)",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "a user's or team's id, to set them as an owner",
+    "keywords": "owner owners user team person find id",
+    "step": "Looked up people and teams",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "Search query"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of results"
+      }
+    ]
+  },
+  {
+    "name": "putAssetsID",
+    "method": "PUT",
+    "path": "/api/v1/assets/{id}",
+    "tag": "assets",
+    "summary": "Update an asset",
+    "description": "Update an existing asset's information",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change an asset's description, owners or other fields",
+    "keywords": "update edit describe description owner owners asset set",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "environments": {
+          "additionalProperties": {
+            "properties": {
+              "metadata": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "external_links": {
+          "items": {
+            "properties": {
+              "icon": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "providers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "schema": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "sources": {
+          "items": {
+            "properties": {
+              "last_sync_at": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "properties": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "type": "string"
+        },
+        "user_description": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "postAssetsTagsID",
+    "method": "POST",
+    "path": "/api/v1/assets/tags/{id}",
+    "tag": "assets",
+    "summary": "Add tag to asset",
+    "description": "Add a new tag to an existing asset",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "add a tag to an asset, such as pii",
+    "keywords": "tag tags add label mark pii",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "tag": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteAssetsTagsID",
+    "method": "DELETE",
+    "path": "/api/v1/assets/tags/{id}",
+    "tag": "assets",
+    "summary": "Remove tag from asset",
+    "description": "Remove a tag from an existing asset",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "remove a tag from an asset",
+    "keywords": "untag remove tag delete",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "tag": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "getAssetsSuggestionsTags",
+    "method": "GET",
+    "path": "/api/v1/assets/suggestions/tags",
+    "tag": "assets",
+    "summary": "Get tag suggestions",
+    "description": "Get suggestions for asset tags",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "tags already in use, to reuse one",
+    "keywords": "tags existing suggest",
+    "step": "Checked the tags in use",
+    "params": [
+      {
+        "name": "prefix",
+        "in": "query",
+        "type": "string",
+        "description": "Tag prefix to filter by"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of suggestions"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsTermsID",
+    "method": "GET",
+    "path": "/api/v1/assets/terms/{id}",
+    "tag": "assets",
+    "summary": "Get asset's glossary terms",
+    "description": "Retrieve all glossary terms associated with an asset",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "an asset's glossary terms, before changing them",
+    "keywords": "terms glossary asset",
+    "step": "Checked the asset's glossary terms",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ]
+  },
+  {
+    "name": "postAssetsTermsID",
+    "method": "POST",
+    "path": "/api/v1/assets/terms/{id}",
+    "tag": "assets",
+    "summary": "Add glossary terms to asset",
+    "description": "Associate one or more glossary terms with an asset",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "link glossary terms to an asset",
+    "keywords": "link term terms glossary add asset",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "term_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "term_ids"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteAssetsTermsID",
+    "method": "DELETE",
+    "path": "/api/v1/assets/terms/{id}",
+    "tag": "assets",
+    "summary": "Remove glossary term from asset",
+    "description": "Remove a glossary term association from an asset",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "unlink a glossary term from an asset",
+    "keywords": "unlink remove term glossary",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "term_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "getAssetsFieldAnnotationsID",
+    "method": "GET",
+    "path": "/api/v1/assets/field-annotations/{id}",
+    "tag": "assets",
+    "summary": "List field annotations",
+    "description": "Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the markers on an asset's columns: personal data, certified, edited descriptions",
+    "keywords": "field fields column columns annotation annotations personal pii certified schema",
+    "step": "Checked the asset's columns",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ]
+  },
+  {
+    "name": "putAssetsFieldAnnotationsID",
+    "method": "PUT",
+    "path": "/api/v1/assets/field-annotations/{id}",
+    "tag": "assets",
+    "summary": "Set a field annotation",
+    "description": "Sets the markers on one schema field, merging into what is there: omitted markers keep their value, an empty description clears an edited one and a field left with no markers is removed. Returns every annotated field of the asset.",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "mark a column as personal data or certified, or describe a column",
+    "keywords": "field column columns annotate annotation personal pii certified sensitive describe mark",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "certified": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "glossary_term_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pii": {
+          "type": "boolean"
+        },
+        "schema": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "getAssetsDocumentationMrn",
+    "method": "GET",
+    "path": "/api/v1/assets/documentation/{mrn}",
+    "tag": "assets",
+    "summary": "Get plugin-sourced asset documentation",
+    "description": "Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "documentation plugins attached to an asset, such as a dbt model's",
+    "keywords": "dbt documentation plugin docs",
+    "step": "Read the asset's documentation",
+    "params": [
+      {
+        "name": "mrn",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset MRN"
+      }
+    ]
+  },
+  {
+    "name": "getDocsEntityPages",
+    "method": "GET",
+    "path": "/api/v1/docs/entity/{entityType}/{entityId}/pages",
+    "tag": "docs",
+    "summary": "List documentation pages",
+    "description": "The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the documentation pages written for an asset or data product",
+    "keywords": "docs doc documentation page pages wiki written",
+    "step": "Looked at the documentation pages",
+    "params": [
+      {
+        "name": "entityType",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Kind of entity the pages belong to"
+      },
+      {
+        "name": "entityId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset MRN or data product ID, URL-encoded"
+      }
+    ]
+  },
+  {
+    "name": "getDocsEntitySearch",
+    "method": "GET",
+    "path": "/api/v1/docs/entity/{entityType}/{entityId}/search",
+    "tag": "docs",
+    "summary": "Search documentation pages",
+    "description": "Full-text search across one asset's or data product's pages. Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "search one asset's or data product's documentation pages",
+    "keywords": "docs documentation search pages",
+    "step": "Searched the documentation",
+    "params": [
+      {
+        "name": "entityType",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Kind of entity the pages belong to"
+      },
+      {
+        "name": "entityId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset MRN or data product ID, URL-encoded"
+      },
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Search text"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of pages to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of pages to skip"
+      }
+    ]
+  },
+  {
+    "name": "getDocsPage",
+    "method": "GET",
+    "path": "/api/v1/docs/pages/{pageId}",
+    "tag": "docs",
+    "summary": "Get a documentation page",
+    "description": "One page with its Markdown content.",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "one documentation page with its content",
+    "keywords": "docs page content read",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "pageId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Page ID"
+      }
+    ]
+  },
+  {
+    "name": "postDocsEntityPages",
+    "method": "POST",
+    "path": "/api/v1/docs/entity/{entityType}/{entityId}/pages",
+    "tag": "docs",
+    "summary": "Create a documentation page",
+    "description": "Adds a page to an asset or data product, at the top level or under parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "write a new documentation page for an asset or data product",
+    "keywords": "write create add docs documentation page",
+    "params": [
+      {
+        "name": "entityType",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Kind of entity the pages belong to"
+      },
+      {
+        "name": "entityId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset MRN or data product ID, URL-encoded"
+      }
+    ],
+    "body": {
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "emoji": {
+          "type": "string"
+        },
+        "parent_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "putDocsPage",
+    "method": "PUT",
+    "path": "/api/v1/docs/pages/{pageId}",
+    "tag": "docs",
+    "summary": "Update a documentation page",
+    "description": "Changes a page's title, emoji or content; fields left out stay as they are.",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a documentation page's title or content",
+    "keywords": "edit update docs documentation page",
+    "params": [
+      {
+        "name": "pageId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Page ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "emoji": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "putDocsPageMove",
+    "method": "PUT",
+    "path": "/api/v1/docs/pages/{pageId}/move",
+    "tag": "docs",
+    "summary": "Move a documentation page",
+    "description": "Moves a page under another parent, or to the top level when parent_id is omitted, at the given position.",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "move a documentation page",
+    "keywords": "move docs page",
+    "params": [
+      {
+        "name": "pageId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Page ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "parent_id": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteDocsPage",
+    "method": "DELETE",
+    "path": "/api/v1/docs/pages/{pageId}",
+    "tag": "docs",
+    "summary": "Delete a documentation page",
+    "description": "Deletes a page along with its child pages and images.",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "delete a documentation page",
+    "keywords": "delete remove docs page",
+    "params": [
+      {
+        "name": "pageId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Page ID"
+      }
+    ]
+  },
+  {
+    "name": "postGlossary",
+    "method": "POST",
+    "path": "/api/v1/glossary/",
+    "tag": "glossary",
+    "summary": "Create glossary term",
+    "description": "Create a new glossary term with name, definition, and optional metadata",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "add a glossary term",
+    "keywords": "create add new glossary term define definition",
+    "body": {
+      "properties": {
+        "definition": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owners": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "user",
+                  "team"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent_term_id": {
+          "type": "string"
+        },
+        "related_term_ids": {
+          "description": "RelatedTermIDs links the new term to existing terms, in both directions.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "definition",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "putGlossaryID",
+    "method": "PUT",
+    "path": "/api/v1/glossary/{id}",
+    "tag": "glossary",
+    "summary": "Update glossary term",
+    "description": "Update an existing glossary term by its ID",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a glossary term's name or definition",
+    "keywords": "edit update glossary term definition",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "definition": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owners": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "user",
+                  "team"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent_term_id": {
+          "type": "string"
+        },
+        "related_term_ids": {
+          "description": "RelatedTermIDs replaces the term's related terms when present; an empty list clears them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "getGlossaryChildrenID",
+    "method": "GET",
+    "path": "/api/v1/glossary/children/{id}",
+    "tag": "glossary",
+    "summary": "Get child terms",
+    "description": "Retrieve all child terms of a glossary term",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the terms under a glossary term",
+    "keywords": "glossary children child terms under",
+    "step": "Looked at the terms under it",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Parent Term ID"
+      }
+    ]
+  },
+  {
+    "name": "getGlossaryRelatedID",
+    "method": "GET",
+    "path": "/api/v1/glossary/related/{id}",
+    "tag": "glossary",
+    "summary": "Get related terms",
+    "description": "List the terms related to a glossary term",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the terms related to a glossary term",
+    "keywords": "glossary related terms",
+    "step": "Looked at related terms",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      }
+    ]
+  },
+  {
+    "name": "getGlossarySuggestedAssetsID",
+    "method": "GET",
+    "path": "/api/v1/glossary/suggested-assets/{id}",
+    "tag": "glossary",
+    "summary": "Suggest assets for a term",
+    "description": "Assets whose name, tags or description mention the term's name and that are not linked to it yet, best match first",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "assets that mention a glossary term but are not linked to it yet",
+    "keywords": "glossary suggest suggested assets unlinked link",
+    "step": "Looked for assets that mention the term",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of assets to return"
+      }
+    ]
+  },
+  {
+    "name": "postGlossaryRelatedID",
+    "method": "POST",
+    "path": "/api/v1/glossary/related/{id}",
+    "tag": "glossary",
+    "summary": "Add a related term",
+    "description": "Relate two glossary terms to each other. The link shows on both terms.",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "relate two glossary terms",
+    "keywords": "relate related glossary terms",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "term_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteGlossaryRelatedIDRelatedID",
+    "method": "DELETE",
+    "path": "/api/v1/glossary/related/{id}/{related_id}",
+    "tag": "glossary",
+    "summary": "Remove a related term",
+    "description": "Unrelate two glossary terms. The link goes from both terms.",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "unrelate two glossary terms",
+    "keywords": "unrelate glossary terms remove",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      },
+      {
+        "name": "related_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Related Term ID"
+      }
+    ]
+  },
+  {
+    "name": "deleteGlossaryID",
+    "method": "DELETE",
+    "path": "/api/v1/glossary/{id}",
+    "tag": "glossary",
+    "summary": "Delete glossary term",
+    "description": "Delete a glossary term by its ID",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "delete a glossary term",
+    "keywords": "delete remove glossary term",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      }
+    ]
+  },
+  {
+    "name": "getKnowledgeKinds",
+    "method": "GET",
+    "path": "/api/v1/knowledge/kinds",
+    "tag": "knowledge",
+    "summary": "List knowledge kinds",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "the kinds of knowledge entry and their fields, before writing one",
+    "keywords": "knowledge kinds kind fields",
+    "step": "Checked the kinds of knowledge entry"
+  },
+  {
+    "name": "putKnowledgeEntry",
+    "method": "PUT",
+    "path": "/api/v1/knowledge/entries/{asset_id}",
+    "tag": "knowledge",
+    "summary": "Save a knowledge entry",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a knowledge entry's fields or write-up",
+    "keywords": "edit update knowledge entry policy runbook",
+    "params": [
+      {
+        "name": "asset_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID of the entry"
+      }
+    ],
+    "body": {
+      "properties": {
+        "effective_from": {
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "links": {
+          "description": "Links and Rules replace the entry's links and rules; leave both out to keep what is there. Only changes are written, so resending thousands of unchanged links is cheap.",
+          "items": {
+            "properties": {
+              "relation": {
+                "type": "string"
+              },
+              "target_id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "review_by": {
+          "type": "string"
+        },
+        "rules": {
+          "items": {
+            "properties": {
+              "relation": {
+                "type": "string"
+              },
+              "selector_type": {
+                "type": "string"
+              },
+              "selector_value": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "type": "string"
+        },
+        "supersedes": {
+          "description": "Supersedes is the asset ID of the entry this one replaces. It must be the same kind, and is marked superseded once this entry is current.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "postKnowledgeEntryReviewed",
+    "method": "POST",
+    "path": "/api/v1/knowledge/entries/{asset_id}/reviewed",
+    "tag": "knowledge",
+    "summary": "Mark a knowledge entry reviewed",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "mark a knowledge entry reviewed",
+    "keywords": "review reviewed mark knowledge",
+    "params": [
+      {
+        "name": "asset_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID of the entry"
+      }
+    ],
+    "body": {
+      "properties": {
+        "review_by": {
+          "description": "ReviewBy is the next review date, as YYYY-MM-DD. Leave it out to keep the current one.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "postKnowledgeEntryStatus",
+    "method": "POST",
+    "path": "/api/v1/knowledge/entries/{asset_id}/status",
+    "tag": "knowledge",
+    "summary": "Change a knowledge entry's status",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a knowledge entry's status, such as to in force",
+    "keywords": "status publish knowledge entry",
+    "params": [
+      {
+        "name": "asset_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID of the entry"
+      }
+    ],
+    "body": {
+      "properties": {
+        "fields": {
+          "additionalProperties": {},
+          "description": "Fields fills fields the new status requires that are empty and have no default. Only those fields may be given.",
+          "type": "object"
+        },
+        "from": {
+          "description": "From is the status the caller saw. When set and the entry is no longer in it, nothing changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Note says why, such as what to change before it is sent again. It is kept with the change.",
+          "type": "string"
+        },
+        "time_zone": {
+          "description": "TimeZone is the caller's IANA time zone, so a date filled in by default is their today. UTC when empty or unknown.",
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "getLineageDirectID",
+    "method": "GET",
+    "path": "/api/v1/lineage/direct/{id}",
+    "tag": "lineage",
+    "summary": "Get direct lineage by ID",
+    "description": "Get a specific direct lineage connection by its ID",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "one lineage edge drawn by hand",
+    "keywords": "lineage edge",
+    "step": "Looked at a lineage edge",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Edge ID"
+      }
+    ]
+  },
+  {
+    "name": "postLineageDirect",
+    "method": "POST",
+    "path": "/api/v1/lineage/direct",
+    "tag": "lineage",
+    "summary": "Create direct lineage",
+    "description": "Create a direct lineage connection between two assets and returns the created edge",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "draw lineage between two assets by hand",
+    "keywords": "add lineage edge connect feeds upstream downstream",
+    "body": {
+      "properties": {
+        "column_lineage": {
+          "items": {
+            "properties": {
+              "confidence": {
+                "type": "number"
+              },
+              "from_columns": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "to_column": {
+                "type": "string"
+              },
+              "transform": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "declared_by": {
+          "description": "DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "job_mrn": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": "string"
+        },
+        "observation_count": {
+          "type": "integer"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteLineageDirectID",
+    "method": "DELETE",
+    "path": "/api/v1/lineage/direct/{id}",
+    "tag": "lineage",
+    "summary": "Delete direct lineage",
+    "description": "Delete a direct lineage connection by its ID",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "remove a lineage edge drawn by hand",
+    "keywords": "remove delete lineage edge",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Edge ID"
+      }
+    ]
+  },
+  {
+    "name": "getProductsResolvedAssetsID",
+    "method": "GET",
+    "path": "/api/v1/products/resolved-assets/{id}",
+    "tag": "products",
+    "summary": "Get resolved data product assets",
+    "description": "Get all assets of a data product, both manually added and matched by rules",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "every asset in a data product, added by hand or by rule",
+    "keywords": "product assets members contains",
+    "step": "Looked at the data product's assets",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of assets to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of assets to skip"
+      }
+    ]
+  },
+  {
+    "name": "getProductsRulesID",
+    "method": "GET",
+    "path": "/api/v1/products/rules/{id}",
+    "tag": "products",
+    "summary": "Get data product rules",
+    "description": "Get the membership rules of a data product",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "a data product's membership rules",
+    "keywords": "product rules rule membership",
+    "step": "Looked at the data product's rules",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ]
+  },
+  {
+    "name": "postProductsRulePreview",
+    "method": "POST",
+    "path": "/api/v1/products/rule-preview",
+    "tag": "products",
+    "summary": "Preview data product rule",
+    "description": "Preview which assets would match a rule configuration",
+    "effect": "read",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "which assets a membership rule would match, before adding it",
+    "keywords": "product rule preview match",
+    "step": "Previewed a membership rule",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of matching assets to return"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "metadata_field": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern_type": {
+          "type": "string"
+        },
+        "pattern_value": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "query_expression": {
+          "type": "string"
+        },
+        "rule_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "rule_type"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "postProducts",
+    "method": "POST",
+    "path": "/api/v1/products/",
+    "tag": "products",
+    "summary": "Create data product",
+    "description": "Create a new data product with owners and optional membership rules",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "create a data product",
+    "keywords": "create new data product",
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owners": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "user",
+                  "team"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "is_enabled": {
+                "type": "boolean"
+              },
+              "metadata_field": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pattern_type": {
+                "type": "string"
+              },
+              "pattern_value": {
+                "type": "string"
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "query_expression": {
+                "type": "string"
+              },
+              "rule_type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "rule_type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "putProductsID",
+    "method": "PUT",
+    "path": "/api/v1/products/{id}",
+    "tag": "products",
+    "summary": "Update data product",
+    "description": "Update an existing data product",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a data product's name, description or owners",
+    "keywords": "edit update data product description owners",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owners": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "user",
+                  "team"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "postProductsAssetsID",
+    "method": "POST",
+    "path": "/api/v1/products/assets/{id}",
+    "tag": "products",
+    "summary": "Add data product assets",
+    "description": "Manually add assets to a data product",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "add assets to a data product",
+    "keywords": "add asset assets data product",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "asset_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "asset_ids"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteProductsAssetsIDAssetID",
+    "method": "DELETE",
+    "path": "/api/v1/products/assets/{id}/{assetId}",
+    "tag": "products",
+    "summary": "Remove data product asset",
+    "description": "Remove a manually added asset from a data product",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "remove an asset added by hand from a data product",
+    "keywords": "remove asset data product",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      },
+      {
+        "name": "assetId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ]
+  },
+  {
+    "name": "postProductsRulesID",
+    "method": "POST",
+    "path": "/api/v1/products/rules/{id}",
+    "tag": "products",
+    "summary": "Create data product rule",
+    "description": "Create a membership rule for a data product",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "add a membership rule to a data product",
+    "keywords": "add rule data product membership",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "metadata_field": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern_type": {
+          "type": "string"
+        },
+        "pattern_value": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "query_expression": {
+          "type": "string"
+        },
+        "rule_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "rule_type"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "putProductsRulesIDRuleID",
+    "method": "PUT",
+    "path": "/api/v1/products/rules/{id}/{ruleId}",
+    "tag": "products",
+    "summary": "Update data product rule",
+    "description": "Update a membership rule of a data product",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a data product's membership rule",
+    "keywords": "edit rule data product",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      },
+      {
+        "name": "ruleId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Rule ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "is_enabled": {
+          "type": "boolean"
+        },
+        "metadata_field": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern_type": {
+          "type": "string"
+        },
+        "pattern_value": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "query_expression": {
+          "type": "string"
+        },
+        "rule_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "rule_type"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "deleteProductsRulesIDRuleID",
+    "method": "DELETE",
+    "path": "/api/v1/products/rules/{id}/{ruleId}",
+    "tag": "products",
+    "summary": "Delete data product rule",
+    "description": "Delete a membership rule from a data product",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "remove a data product's membership rule",
+    "keywords": "delete rule data product",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      },
+      {
+        "name": "ruleId",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Rule ID"
+      }
+    ]
+  },
+  {
+    "name": "deleteProductsID",
+    "method": "DELETE",
+    "path": "/api/v1/products/{id}",
+    "tag": "products",
+    "summary": "Delete data product",
+    "description": "Delete a data product by ID",
+    "effect": "remove",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "delete a data product",
+    "keywords": "delete remove data product",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ]
+  },
+  {
+    "name": "postTeams",
+    "method": "POST",
+    "path": "/api/v1/teams",
+    "tag": "teams",
+    "summary": "Create a team",
+    "description": "Create a new team",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "create a team, without members",
+    "keywords": "create new team",
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "putTeamsID",
+    "method": "PUT",
+    "path": "/api/v1/teams/{id}",
+    "tag": "teams",
+    "summary": "Update a team",
+    "description": "Update a team's fields by its ID",
+    "effect": "change",
+    "group": "Editing assets, docs, glossary and products",
+    "use_when": "change a team's name or description",
+    "keywords": "edit update team description",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Team ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "putUsersPreferences",
+    "method": "PUT",
+    "path": "/api/v1/users/preferences",
+    "tag": "users",
+    "summary": "Update user preferences",
+    "description": "Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.",
+    "effect": "change",
+    "group": "My settings",
+    "use_when": "change my preferences: the theme (light, dark or auto; Peat is dark) or the language",
+    "keywords": "preferences preference theme dark light auto peat mode language settings appearance",
+    "body": {
+      "properties": {
+        "preferences": {
+          "properties": {
+            "language": {
+              "description": "Language is a BCP 47 language tag such as en or pt-BR",
+              "example": "en",
+              "type": "string"
+            },
+            "notifications": {
+              "additionalProperties": {
+                "type": "boolean"
+              },
+              "description": "Notifications turns each kind of notification on or off; kinds left out keep their setting",
+              "type": "object"
+            },
+            "theme": {
+              "description": "Theme is the colour theme: light or dark, or auto to follow the device",
+              "enum": [
+                "light",
+                "dark",
+                "auto"
+              ],
+              "example": "dark",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "preferences"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "postNotificationsItemIDMarkUnread",
+    "method": "POST",
+    "path": "/api/v1/notifications/item/{id}/mark-unread",
+    "tag": "notifications",
+    "summary": "Mark notification as unread",
+    "description": "Put a notification the current user has read back into their unread count",
+    "effect": "change",
+    "group": "My settings",
+    "use_when": "mark a notification unread",
+    "keywords": "notification notifications unread",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Notification ID"
+      }
+    ]
+  },
+  {
+    "name": "getSearch",
+    "method": "GET",
+    "path": "/api/v1/search",
+    "tag": "search",
+    "summary": "Unified search",
+    "description": "Search across assets, glossary terms, teams, and users",
+    "effect": "read",
+    "covered": "search",
+    "step": "Searched the catalog",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "required": true,
+        "description": "Search query"
+      },
+      {
+        "name": "types",
+        "in": "query",
+        "type": "array",
+        "description": "Filter by result types (asset, glossary, team, user)"
+      },
+      {
+        "name": "asset_types",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated asset types to filter assets by"
+      },
+      {
+        "name": "providers",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated providers to filter assets by"
+      },
+      {
+        "name": "tags",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated tags to filter by"
+      },
+      {
+        "name": "owner",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated user or team IDs; matches assets, glossary terms and data products they own"
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "type": "string",
+        "description": "Result order"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Limit"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Offset"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsSearch",
+    "method": "GET",
+    "path": "/api/v1/assets/search",
+    "tag": "assets",
+    "summary": "Search assets",
+    "description": "Search for assets using query string and filters",
+    "effect": "read",
+    "covered": "search",
+    "step": "Searched the catalog",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Search query"
+      },
+      {
+        "name": "types",
+        "in": "query",
+        "type": "array",
+        "description": "Filter by asset types"
+      },
+      {
+        "name": "services",
+        "in": "query",
+        "type": "array",
+        "description": "Filter by services"
+      },
+      {
+        "name": "tags",
+        "in": "query",
+        "type": "array",
+        "description": "Filter by tags"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items to skip"
+      },
+      {
+        "name": "calculateCounts",
+        "in": "query",
+        "type": "boolean",
+        "description": "Calculate filter counts"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsID",
+    "method": "GET",
+    "path": "/api/v1/assets/{id}",
+    "tag": "assets",
+    "summary": "Get an asset by ID",
+    "description": "Get detailed information about a specific asset",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsQualifiedNameQualifiedName",
+    "method": "GET",
+    "path": "/api/v1/assets/qualified-name/{name}",
+    "tag": "assets",
+    "summary": "Get an asset by qualified name",
+    "description": "Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path.",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "name",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset qualified name"
+      }
+    ]
+  },
+  {
+    "name": "getAssetsByGlossaryTermTermID",
+    "method": "GET",
+    "path": "/api/v1/assets/by-glossary-term/{term_id}",
+    "tag": "assets",
+    "summary": "Get assets by glossary term",
+    "description": "Retrieve the assets linked to a glossary term. Assets whose schema fields carry the term count as linked. links says how each asset on the page was linked (manually, by which asset rule or through which fields, with one entry per way) and groups counts all of the term's assets by how they were linked. Pass link=manual, link=field or link=rule:<rule id> to page through one group.",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Looked at the term's assets",
+    "params": [
+      {
+        "name": "term_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      },
+      {
+        "name": "link",
+        "in": "query",
+        "type": "string",
+        "description": "Only assets linked this way: manual, field, or rule:<asset rule id>"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of assets"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Pagination offset"
+      }
+    ]
+  },
+  {
+    "name": "getGlossaryList",
+    "method": "GET",
+    "path": "/api/v1/glossary/list",
+    "tag": "glossary",
+    "summary": "List glossary terms",
+    "description": "Retrieve a paginated list of all glossary terms",
+    "effect": "read",
+    "covered": "search",
+    "step": "Looked at the glossary",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of terms to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of terms to skip"
+      }
+    ]
+  },
+  {
+    "name": "getGlossarySearch",
+    "method": "GET",
+    "path": "/api/v1/glossary/search",
+    "tag": "glossary",
+    "summary": "Search glossary terms",
+    "description": "Search for glossary terms by query string and filters",
+    "effect": "read",
+    "covered": "search",
+    "step": "Searched the glossary",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Search query"
+      },
+      {
+        "name": "parent_term_id",
+        "in": "query",
+        "type": "string",
+        "description": "Filter by parent term ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of terms to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of terms to skip"
+      }
+    ]
+  },
+  {
+    "name": "getGlossaryID",
+    "method": "GET",
+    "path": "/api/v1/glossary/{id}",
+    "tag": "glossary",
+    "summary": "Get glossary term",
+    "description": "Retrieve a glossary term by its ID",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Glossary Term ID"
+      }
+    ]
+  },
+  {
+    "name": "getKnowledgeEntry",
+    "method": "GET",
+    "path": "/api/v1/knowledge/entries/{asset_id}",
+    "tag": "knowledge",
+    "summary": "Get a knowledge entry",
+    "effect": "read",
+    "covered": "read_knowledge",
+    "step": "Read a knowledge entry",
+    "params": [
+      {
+        "name": "asset_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID of the entry"
+      }
+    ]
+  },
+  {
+    "name": "getKnowledgeAbout",
+    "method": "GET",
+    "path": "/api/v1/knowledge/about/{asset_id}",
+    "tag": "knowledge",
+    "summary": "List knowledge about an asset",
+    "effect": "read",
+    "covered": "search_knowledge",
+    "step": "Looked at knowledge about it",
+    "params": [
+      {
+        "name": "asset_id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      },
+      {
+        "name": "kind",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated kind keys"
+      },
+      {
+        "name": "state",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated states: current, pending, historical"
+      },
+      {
+        "name": "source",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated sources: direct, rule, inherited"
+      },
+      {
+        "name": "relation",
+        "in": "query",
+        "type": "string",
+        "description": "Only entries linked by this relation"
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "type": "string",
+        "description": "The next value of the previous page"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Entries per page, at most 100"
+      }
+    ]
+  },
+  {
+    "name": "getLineageAssetsID",
+    "method": "GET",
+    "path": "/api/v1/lineage/assets/{id}",
+    "tag": "lineage",
+    "summary": "Get asset lineage",
+    "description": "Get upstream and downstream lineage for a specific asset",
+    "effect": "read",
+    "covered": "get_lineage",
+    "step": "Checked lineage",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Asset ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum depth of lineage graph"
+      },
+      {
+        "name": "direction",
+        "in": "query",
+        "type": "string",
+        "description": "Direction of lineage (upstream, downstream, or both)"
+      },
+      {
+        "name": "exclude_types",
+        "in": "query",
+        "type": "string",
+        "description": "Comma separated edge types to leave out, for example CONTAINS to see data flow without structure"
+      }
+    ]
+  },
+  {
+    "name": "getProductsList",
+    "method": "GET",
+    "path": "/api/v1/products/list",
+    "tag": "products",
+    "summary": "List data products",
+    "description": "Retrieve a paginated list of data products, optionally searched, filtered and sorted on the server. Each product carries its popularity, a level from 0 to 4.",
+    "effect": "read",
+    "covered": "search",
+    "step": "Looked at data products",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Search name, description and tags"
+      },
+      {
+        "name": "owners",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated user or team ids; keeps products any of them own"
+      },
+      {
+        "name": "tags",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated tags; keeps products carrying any of them"
+      },
+      {
+        "name": "mine",
+        "in": "query",
+        "type": "string",
+        "description": "only: products you or your teams own; exclude: everything else"
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "type": "string",
+        "description": "name (default), updated or popular"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of data products to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of data products to skip"
+      }
+    ]
+  },
+  {
+    "name": "getProductsSearch",
+    "method": "GET",
+    "path": "/api/v1/products/search",
+    "tag": "products",
+    "summary": "Search data products",
+    "description": "Search data products by name, description, and tags",
+    "effect": "read",
+    "covered": "search",
+    "step": "Searched data products",
+    "params": [
+      {
+        "name": "q",
+        "in": "query",
+        "type": "string",
+        "description": "Search query"
+      },
+      {
+        "name": "tags",
+        "in": "query",
+        "type": "string",
+        "description": "Comma-separated list of tags to filter by"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Maximum number of data products to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of data products to skip"
+      }
+    ]
+  },
+  {
+    "name": "getProductsID",
+    "method": "GET",
+    "path": "/api/v1/products/{id}",
+    "tag": "products",
+    "summary": "Get data product",
+    "description": "Get a data product by ID",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Data Product ID"
+      }
+    ]
+  },
+  {
+    "name": "getTeams",
+    "method": "GET",
+    "path": "/api/v1/teams",
+    "tag": "teams",
+    "summary": "List teams",
+    "description": "Get a paginated list of teams",
+    "effect": "read",
+    "covered": "search",
+    "step": "Looked at teams",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items to return"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "type": "integer",
+        "description": "Number of items to skip"
+      }
+    ]
+  },
+  {
+    "name": "getTeamsID",
+    "method": "GET",
+    "path": "/api/v1/teams/{id}",
+    "tag": "teams",
+    "summary": "Get a team",
+    "description": "Get a team by its ID",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Found {name}",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Team ID"
+      }
+    ]
+  },
+  {
+    "name": "getTeamsIDMembers",
+    "method": "GET",
+    "path": "/api/v1/teams/{id}/members",
+    "tag": "teams",
+    "summary": "List team members",
+    "description": "Get the members of a team",
+    "effect": "read",
+    "covered": "fetch",
+    "step": "Looked at the team's members",
+    "params": [
+      {
+        "name": "id",
+        "in": "path",
+        "type": "string",
+        "required": true,
+        "description": "Team ID"
+      }
+    ]
+  }
+]

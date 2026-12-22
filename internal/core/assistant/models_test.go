@@ -1,0 +1,362 @@
+package assistant
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+)
+
+// renamed is a scripted model with a name of its own, which reads only histories that begin with its own mark when mark is set, as models of two protocols read only their own.
+type renamed struct {
+	*llmtest.Scripted
+	name, mark string
+}
+
+type markedChat struct {
+	llm.Chat
+	mark string
+}
+
+func (m *renamed) Name() string { return m.name }
+
+func (m *renamed) Chat(scope, system string, tools []llm.ToolDef, history json.RawMessage) (llm.Chat, error) {
+	if m.mark != "" && len(history) > 2 && !strings.HasPrefix(string(history), `{"`+m.mark+`"`) {
+		return nil, llm.ErrForeignHistory
+	}
+	c, err := m.Scripted.Chat(scope, system, tools, history)
+	return markedChat{Chat: c, mark: m.mark}, err
+}
+
+func (c markedChat) History() (json.RawMessage, error) {
+	raw, err := c.Chat.History()
+	if err != nil || c.mark == "" {
+		return raw, err
+	}
+	return json.Marshal(map[string]json.RawMessage{c.mark: raw})
+}
+
+func (h *harness) use(m llm.ChatModel, connection string) {
+	h.models.res = &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "id-" + connection, Name: connection, ContextTokens: 200_000}}
+	h.models.err = nil
+}
+
+// stored counts what the assistant's tables hold.
+func (h *harness) stored(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := h.svc.store.db.QueryRow(t.Context(), `
+		SELECT (SELECT COUNT(*) FROM assistant_conversations) + (SELECT COUNT(*) FROM assistant_messages) + (SELECT COUNT(*) FROM assistant_turns) +
+			(SELECT COUNT(*) FROM assistant_actions) + (SELECT COUNT(*) FROM assistant_events)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func messagesOf(t *testing.T, e *events, role string) []map[string]string {
+	t.Helper()
+	var out []map[string]string
+	for i, name := range e.list {
+		if m, ok := e.data[i].(*Message); ok && name == "message" && m.Role == role {
+			b := map[string]string{}
+			if err := json.Unmarshal(m.Body, &b); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func TestWithNoModelAMessageIsRefusedAndNothingIsStored(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, answer("never"))
+	h.models.res = nil
+	for name, c := range map[string]struct {
+		err    error
+		want   error
+		reason string
+	}{
+		"none connected":       {modelconn.ErrNoModel, ErrNoModel, ReasonNoModel},
+		"the default was gone": {modelconn.ErrNotFound, ErrNoModel, ReasonNoModel},
+		"cannot be used":       {errors.New("decrypting the API key: http://10.0.0.7 sk-abc"), ErrUnavailable, ReasonUnavailable},
+	} {
+		h.models.err = c.err
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, "", "who owns orders?", nil, e); !errors.Is(err, c.want) || strings.Contains(err.Error(), "10.0.0.7") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(e.list) != 0 {
+			t.Errorf("%s: sent %v", name, e.list)
+		}
+		st, err := h.svc.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Available || st.Reason != c.reason || st.Model != "" || st.Connection != "" {
+			t.Errorf("%s: status = %+v", name, st)
+		}
+	}
+	if n := h.stored(t); n != 0 {
+		t.Errorf("%d rows stored", n)
+	}
+	if _, _, err := h.svc.Conversations(t.Context(), h.alice.UserID, 10, 0); err != nil {
+		t.Errorf("past conversations are still read: %v", err)
+	}
+}
+
+func TestAMessageWithACredentialIsRefusedBeforeAnythingIsStored(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, answer("Hello."))
+	for _, text := range []string{
+		"connect with postgres://admin:hunter2secret@db.internal:5432/orders please",
+		"my key is AKIAIOSFODNN7EXAMPLA and it stopped working",
+		"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----",
+	} {
+		e := &events{}
+		err := h.svc.Send(t.Context(), h.alice, "", text, nil, e)
+		if !errors.Is(err, ErrSecretRefused) {
+			t.Fatalf("%q: %v", text, err)
+		}
+		if len(e.list) != 0 {
+			t.Errorf("sent %v", e.list)
+		}
+	}
+	if n := h.stored(t); n != 0 {
+		t.Errorf("%d rows stored", n)
+	}
+	if len(h.model.Turns) != 0 {
+		t.Error("the model was sent a credential")
+	}
+
+	// In a conversation that exists, nothing is added to it, and its title is checked too
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	id, before := conversationID(t, e), h.stored(t)
+	if err := h.svc.Send(t.Context(), h.alice, id, "password=Sup3rS3cretValue9", nil, &events{}); !errors.Is(err, ErrSecretRefused) {
+		t.Errorf("in a conversation: %v", err)
+	}
+	if err := h.svc.Rename(t.Context(), h.alice.UserID, id, "postgres://admin:hunter2secret@db/orders"); !errors.Is(err, ErrSecretRefused) {
+		t.Errorf("as a title: %v", err)
+	}
+	if after := h.stored(t); after != before {
+		t.Errorf("%d rows, had %d", after, before)
+	}
+}
+
+// The person did not write what their page shows, so a credential on it is taken out rather than the message refused.
+func TestACredentialOnThePageNeverReachesTheModel(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, answer("It reads orders."))
+	e := &events{}
+	page := &PageContext{Path: "/query", Kind: "query editor", Title: "postgres://admin:hunter2secret@db/orders", Detail: "SELECT * FROM dblink('postgres://admin:hunter2secret@db/orders', 'select 1')"}
+	if err := h.svc.Send(t.Context(), h.alice, "", "what does this query do?", page, e); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(h.model.Turns[0].Text, "hunter2secret") {
+		t.Errorf("the model read it: %s", h.model.Turns[0].Text)
+	}
+	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(d.Messages[0].Body), "hunter2secret") {
+		t.Errorf("it was stored: %s", d.Messages[0].Body)
+	}
+}
+
+func TestAContextWindowTooSmallIsRefusedWithWhatToChange(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, answer("never"))
+	h.models.res.Connection.Name, h.models.res.Connection.ContextTokens = "Local", 8000
+	err := h.svc.Send(t.Context(), h.alice, "", "who owns orders?", nil, &events{})
+	if !errors.Is(err, ErrContextTooSmall) || !strings.HasPrefix(err.Error(), "Model Local has a 8000-token context window") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := h.stored(t); n != 0 {
+		t.Errorf("%d rows stored", n)
+	}
+}
+
+// The smallest window a connection may be given has to hold the prompt and every tool, or no model that small could be used.
+func TestTheSmallestWindowHoldsThePromptAndTheTools(t *testing.T) {
+	_, ops, err := Operations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := llm.EstimateTokens(systemPrompt(ops, bundledDocs(t), "https://marmot.example.com", ""), ownTools(ops))
+	// The catalogue's tools are not loaded here; they are about 5,000 tokens
+	if err := modelconn.CheckContext(modelconn.Connection{ContextTokens: llm.MinContextTokens}, need+5000); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestAnAnswerSaysWhichModelGaveIt(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	h.use(&renamed{Scripted: &llmtest.Scripted{Replies: []any{answer("Hello.")}}, name: "gpt-oss"}, "Office server")
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	turn, ok := e.last("turn").(map[string]string)
+	if !ok || turn["model"] != "gpt-oss" || turn["connection"] != "Office server" || turn["id"] == "" {
+		t.Errorf("turn = %v", turn)
+	}
+	if slices.Index(e.list, "turn") > slices.Index(e.list, "text") {
+		t.Errorf("the model is named before its first words: %v", e.list)
+	}
+	said := messagesOf(t, e, "assistant")
+	if len(said) != 1 || said[0]["model"] != "gpt-oss" || said[0]["connection"] != "Office server" || said[0]["text"] != "Hello." {
+		t.Errorf("stored = %v", said)
+	}
+	var model, connID, connName string
+	if err := h.svc.store.db.QueryRow(t.Context(), `SELECT model, connection_id, connection_name FROM assistant_turns`).Scan(&model, &connID, &connName); err != nil {
+		t.Fatal(err)
+	}
+	if model != "gpt-oss" || connID != "id-Office server" || connName != "Office server" {
+		t.Errorf("turn row = %q %q %q", model, connID, connName)
+	}
+	st, err := h.svc.Status(t.Context())
+	if err != nil || !st.Available || st.Model != "gpt-oss" || st.Connection != "Office server" {
+		t.Errorf("status = %+v, %v", st, err)
+	}
+}
+
+// The person's decision never waits on a model: the change runs, and what came of it is kept for when there is one.
+func TestAChangeIsStillMadeWhenTheModelHasGone(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
+		func(turn llm.Turn) *llm.Reply {
+			if len(turn.Results) != 1 || turn.Results[0].IsError || !strings.Contains(turn.Results[0].Content, "HTTP 200") {
+				t.Errorf("results = %+v", turn.Results)
+			}
+			return answer("Orders is tagged.")
+		},
+	)
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "tag orders pii", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	a := pendingAction(t, e)
+	had := h.models.res
+	h.models.res, h.models.err = nil, modelconn.ErrNoModel
+	d := &events{}
+	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.api.writes()) != 1 {
+		t.Fatalf("writes = %+v", h.api.writes())
+	}
+	if got := messagesOf(t, d, "error"); len(got) != 1 || got[0]["code"] != "no_model" {
+		t.Errorf("errors = %v", got)
+	}
+	if d.list[len(d.list)-1] != "done" {
+		t.Errorf("events = %v", d.list)
+	}
+	h.models.res, h.models.err = had, nil
+	if err := h.svc.Send(t.Context(), h.alice, a.ConversationID, "did it work?", nil, &events{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	first := &llmtest.Scripted{Replies: []any{
+		calls(call("c0", toolCallAPI, map[string]any{"operation": "getAssetsID", "path_params": map[string]string{"id": "a1"}})),
+		answer("**Orders** is owned by the data team."),
+		calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
+	}}
+	h.use(&renamed{Scripted: first, name: "one", mark: "a"}, "One")
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "who owns orders?", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	id := conversationID(t, e)
+	e = &events{}
+	if err := h.svc.Send(t.Context(), h.alice, id, "tag it pii", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	a := pendingAction(t, e)
+
+	// A model that fails before it answers loses nothing: the next message carries the conversation over again
+	second := &llmtest.Scripted{Replies: []any{
+		errors.New("connection reset"),
+		answer("I tagged **orders** as pii."),
+		answer("Any time."),
+	}}
+	h.use(&renamed{Scripted: second, name: "two", mark: "b"}, "Two")
+	d := &events{}
+	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.api.writes()) != 1 {
+		t.Fatalf("writes = %+v", h.api.writes())
+	}
+	opening := second.Turns[0]
+	for _, want := range []string{"who owns orders?", "owned by the data team", "Tag orders as pii (done)", "HTTP 200", "<data-"} {
+		if !strings.Contains(opening.Text, want) {
+			t.Errorf("the new model is not told %q:\n%s", want, opening.Text)
+		}
+	}
+	if len(opening.Results) != 0 || len(second.Opened) > 2 {
+		t.Errorf("it was sent another model's history: %s %+v", second.Opened, opening.Results)
+	}
+	notices := messagesOf(t, d, "notice")
+	if len(notices) != 1 || notices[0]["text"] != carriedNotice {
+		t.Errorf("notices = %v", notices)
+	}
+
+	d = &events{}
+	if err := h.svc.Send(t.Context(), h.alice, id, "ok", nil, d); err != nil {
+		t.Fatal(err)
+	}
+	if again := second.Turns[1].Text; !strings.Contains(again, "who owns orders?") || !strings.HasSuffix(again, "\nok") {
+		t.Errorf("the second try is told:\n%s", again)
+	}
+	if got := messagesOf(t, d, "notice"); len(got) != 0 {
+		t.Errorf("the person is told once, not again: %v", got)
+	}
+
+	// From there it reads its own history
+	d = &events{}
+	if err := h.svc.Send(t.Context(), h.alice, id, "thanks", nil, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(second.Opened), `{"b": [{"Text"`) || strings.Contains(second.Turns[2].Text, "began on another model") || len(messagesOf(t, d, "notice")) != 0 {
+		t.Errorf("carried over again: opened with %s\n%s\n%v", second.Opened, second.Turns[2].Text, d.list)
+	}
+}
+
+// Two models of one protocol read the same history, which was checked against the Claude API with signed reasoning in it, so a change between them loses nothing and is not announced.
+func TestAnotherModelOfTheSameProtocolKeepsTheHistory(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	h.use(&renamed{Scripted: &llmtest.Scripted{Replies: []any{answer("Hello.")}}, name: "one"}, "One")
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	id := conversationID(t, e)
+	second := &llmtest.Scripted{Replies: []any{answer("Hello again.")}}
+	h.use(&renamed{Scripted: second, name: "two"}, "Two")
+	e = &events{}
+	if err := h.svc.Send(t.Context(), h.alice, id, "hi again", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Opened) <= 2 || len(second.Turns) != 1 || len(messagesOf(t, e, "notice")) != 0 {
+		t.Errorf("opened with %s, events %v", second.Opened, e.list)
+	}
+
+	// One whose server will not take it is given what the person can see instead, once
+	third := &llmtest.Scripted{Replies: []any{errors.New("messages api: status 400 (request r): invalid signature"), answer("Hello from me.")}}
+	h.use(&renamed{Scripted: third, name: "three"}, "Three")
+	e = &events{}
+	if err := h.svc.Send(t.Context(), h.alice, id, "still there?", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if len(third.Turns) != 2 || !strings.Contains(third.Turns[1].Text, "Hello again.") || len(messagesOf(t, e, "notice")) != 1 || len(messagesOf(t, e, "error")) != 0 {
+		t.Errorf("turns = %+v, events = %v", third.Turns, e.list)
+	}
+}

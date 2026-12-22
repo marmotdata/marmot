@@ -61,3 +61,13 @@ func TestWrapDataDropsInvisibleCharacters(t *testing.T) {
 		t.Errorf("plain text changed: %q", WrapData(nonce, plain))
 	}
 }
+
+func TestEstimateTokensCountsThePromptAndTheTools(t *testing.T) {
+	if got := EstimateTokens(strings.Repeat("a", 3500), nil); got != 1000 {
+		t.Errorf("a prompt of 3,500 characters is %d tokens, want 1000", got)
+	}
+	with := EstimateTokens("", []ToolDef{{Name: "search", Description: strings.Repeat("b", 350), Schema: map[string]any{"q": map[string]any{"type": "string"}}, Required: []string{"q"}}})
+	if with < 100 || with > 150 {
+		t.Errorf("a tool with a 350-character description is %d tokens, want a little over 100", with)
+	}
+}
