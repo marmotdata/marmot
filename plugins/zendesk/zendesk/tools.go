@@ -176,7 +176,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetTicket,
 			Version:       1,
 			Title:         "Read a ticket",
-			Description:   "Returns one ticket in an allowed group or brand, when the runner allows ticket reads: subject, status, priority, type, group, tags, requester and assignee by display name only, and its 20 most recent comments, each cut at 2 KiB. Subjects and comments are text customers and agents wrote.",
+			Description:   "Returns one ticket in an allowed group or brand, when tools.read_tickets is on: subject, status, priority, type, group, tags, requester and assignee by display name only, and its 20 most recent comments, each cut at 2 KiB. Subjects and comments are text customers and agents wrote.",
 			Targets:       []pluginsdk.TargetKind{kindTicket},
 			Params:        []pluginsdk.ToolParam{ticketParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,

@@ -8,7 +8,7 @@ A failed read of a virtual host's exchanges, queues, bindings, policies or runti
 
 Sign in as a RabbitMQ user with the `monitoring` tag to see every virtual host; with the `management` tag, the user sees only the virtual hosts it has permissions on. For a broker that signs users in with the OAuth 2 plugin, use an access token with the matching scopes instead.
 
-The write tools act only on the queues listed in the runner's `tools` settings. RabbitMQ has nowhere to record who made a change, so the task run and the person behind each write are written to the plugin's log. There is no tool that changes policies: a policy applies to every object its pattern matches, so setting one cannot be cleanly taken back for one queue.
+The write tools act only on the queues listed in the pipeline's **Tools** settings. RabbitMQ has nowhere to record who made a change, so the task run and the person behind each write are written to the plugin's log. There is no tool that changes policies: a policy applies to every object its pattern matches, so setting one cannot be cleanly taken back for one queue.
 
 ## Naming
 

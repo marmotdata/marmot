@@ -118,7 +118,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolFullResync, Version: 1,
 			Title:       "Start a full resync",
-			Description: "Starts a run that sends every row of the sync's model to the destination again, ignoring what earlier runs sent. Refused unless the runner allows full resyncs, and while the sync is disabled or a run is in progress.",
+			Description: "Starts a run that sends every row of the sync's model to the destination again, ignoring what earlier runs sent. Refused unless tools.allow_full_resync is on, and while the sync is disabled or a run is in progress.",
 			Targets:     []pluginsdk.TargetKind{kindSync},
 			Params:      []pluginsdk.ToolParam{syncIDParam},
 			// Every record in the destination is written again, overwriting changes made there since, and the destination's API quota is spent on all rows.
@@ -273,7 +273,7 @@ func plan(ctx context.Context, c *client, config *Config, req pluginsdk.ToolRequ
 		return nil, fmt.Errorf("sync %d is %w: allow it in tools.syncs", sid, errOutOfScope)
 	}
 	if req.Tool == toolFullResync && !config.Tools.AllowFullResync {
-		return nil, fmt.Errorf("a full resync is %w: the runner must set tools.allow_full_resync", errOutOfScope)
+		return nil, fmt.Errorf("a full resync is %w: it needs tools.allow_full_resync in the pipeline's settings", errOutOfScope)
 	}
 	s, err := c.getSync(ctx, sid)
 	if err != nil {

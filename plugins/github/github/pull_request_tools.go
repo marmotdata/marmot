@@ -59,7 +59,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Version: 1,
 			Title:   "Push to a pull request",
 			Description: "Commits text edits to existing files, as one commit, to an open pull request from one of the plugin's own branches. Never the default branch, a branch someone else made or a fork. " +
-				"Refused if the pull request has new commits since the plan. Changes to .github/workflows and .github/actions are refused unless the runner allows CI changes. Undone by a commit restoring the files as they were.",
+				"Refused if the pull request has new commits since the plan. Changes to .github/workflows and .github/actions are refused unless tools.allow_ci_changes is on. Undone by a commit restoring the files as they were.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam, numberParam,
@@ -92,7 +92,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Name:    toolReview,
 			Version: 1,
 			Title:   "Review a pull request",
-			Description: "Submits a review of an open pull request, on the commit the plan saw: COMMENT, REQUEST_CHANGES or, only if the runner allows it, APPROVE, with a body and optional line comments. " +
+			Description: "Submits a review of an open pull request, on the commit the plan saw: COMMENT, REQUEST_CHANGES or, only with tools.allow_approve on, APPROVE, with a body and optional line comments. " +
 				"A review from the plugin's token is an agent's, not a person's: never rely on its approval as a human review. Undone by dismissing the review, or a follow-up comment where GitHub cannot dismiss it.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest, kindReview},
 			Params: append([]pluginsdk.ToolParam{
@@ -128,8 +128,8 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Name:    toolMerge,
 			Version: 1,
 			Title:   "Merge a pull request",
-			Description: "Merges, squashes or rebases an open pull request into its base, only if the runner allows merging. Refused unless every check on the head commit succeeded, the pull request is not a draft, GitHub reports it cleanly mergeable and its head is the commit the plan saw. " +
-				"Only the plugin's own pull requests unless the runner allows any branch, and never a fork's. Undone by opening a pull request that reverts it; nothing is force-pushed.",
+			Description: "Merges, squashes or rebases an open pull request into its base, only with tools.allow_merge on. Refused unless every check on the head commit succeeded, the pull request is not a draft, GitHub reports it cleanly mergeable and its head is the commit the plan saw. " +
+				"Only the plugin's own pull requests unless tools.merge_any_branch is on, and never a fork's. Undone by opening a pull request that reverts it; nothing is force-pushed.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: []pluginsdk.ToolParam{
 				repoParam, numberParam,
@@ -147,7 +147,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Name:    toolOpenRevert,
 			Version: 1,
 			Title:   "Open a pull request reverting a merge",
-			Description: "Opens a pull request, from a new branch under the runner's prefix, that restores the files a merged pull request changed to what they were before it was merged. " +
+			Description: "Opens a pull request, from a new branch that starts with tools.branch_prefix, that restores the files a merged pull request changed to what they were before it was merged. " +
 				"Refused if the base branch changed those files since. Nothing is merged. Undone by closing the pull request.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: []pluginsdk.ToolParam{

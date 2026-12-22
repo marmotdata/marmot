@@ -170,7 +170,7 @@ func (e *engine) checkEdits(req pluginsdk.ToolRequest) ([]edit, []string, error)
 		return nil, nil, err
 	}
 	if limit := e.config.Tools.maxEdits(); len(edits) > limit {
-		return nil, nil, fmt.Errorf("%d edits is above this runner's tools.max_edits of %d", len(edits), limit)
+		return nil, nil, fmt.Errorf("%d edits is above the pipeline's tools.max_edits of %d", len(edits), limit)
 	}
 	var paths []string
 	for _, ed := range edits {
@@ -182,7 +182,7 @@ func (e *engine) checkEdits(req pluginsdk.ToolRequest) ([]edit, []string, error)
 		}
 	}
 	if limit := e.config.Tools.maxFiles(); len(paths) > limit {
-		return nil, nil, fmt.Errorf("%d files is above this runner's tools.max_files of %d", len(paths), limit)
+		return nil, nil, fmt.Errorf("%d files is above the pipeline's tools.max_files of %d", len(paths), limit)
 	}
 	return edits, paths, nil
 }
@@ -272,7 +272,7 @@ func (e *engine) openPullRequest(ctx context.Context, req pluginsdk.ToolRequest)
 	}
 	for _, fc := range files {
 		if len(fc.newText) > e.config.Tools.maxFileBytes() {
-			return nil, fmt.Errorf("%s would be %d bytes, above this runner's tools.max_file_bytes of %d", fc.path, len(fc.newText), e.config.Tools.maxFileBytes())
+			return nil, fmt.Errorf("%s would be %d bytes, above the pipeline's tools.max_file_bytes of %d", fc.path, len(fc.newText), e.config.Tools.maxFileBytes())
 		}
 		if fc.newText == fc.oldText {
 			return nil, refuse("the edits leave %s unchanged", fc.path)

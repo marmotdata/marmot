@@ -229,13 +229,13 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Name:    toolOpenPullRequest,
 			Version: 3,
 			Title:   "Open a pull request",
-			Description: "Creates a branch under the runner's branch prefix from the base branch, commits text edits to existing files in one commit (up to the runner's tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
-				"Changes to .github/workflows and .github/actions are refused unless the runner allows CI changes. Undone by closing the pull request.",
+			Description: "Creates a branch from the base branch, with a name that starts with tools.branch_prefix, commits text edits to existing files in one commit (up to tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
+				"Changes to .github/workflows and .github/actions are refused unless tools.allow_ci_changes is on. Undone by closing the pull request.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
 				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},

@@ -156,7 +156,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetConv,
 			Version:       1,
 			Title:         "Read a conversation",
-			Description:   "Returns one conversation assigned to an allowed team, when the runner allows conversation reads: title, state, priority, team, tags, the customer and teammates by display name only, and its 20 most recent parts, each cut at 2 KiB. Titles and parts are text customers and teammates wrote.",
+			Description:   "Returns one conversation assigned to an allowed team, when tools.read_conversations is on: title, state, priority, team, tags, the customer and teammates by display name only, and its 20 most recent parts, each cut at 2 KiB. Titles and parts are text customers and teammates wrote.",
 			Targets:       []pluginsdk.TargetKind{kindConversation},
 			Params:        []pluginsdk.ToolParam{conversationParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,

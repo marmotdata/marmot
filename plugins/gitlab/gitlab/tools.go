@@ -190,7 +190,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolTriggerPipe,
 			Version: 1,
 			Title:   "Start a pipeline",
-			Description: "Starts a pipeline on a branch or tag the runner's tools.pipeline_refs lists, setting only the CI/CD variables tools.pipeline_variables lists. " +
+			Description: "Starts a pipeline on a branch or tag tools.pipeline_refs lists, setting only the CI/CD variables tools.pipeline_variables lists. " +
 				"The pipeline runs with the project's CI/CD variables, so whatever it deploys cannot be undone.",
 			Targets: []pluginsdk.TargetKind{kindPipeline},
 			Params: []pluginsdk.ToolParam{
@@ -205,7 +205,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolCancelPipeline,
 			Version: 1,
 			Title:   "Cancel a pipeline",
-			Description: "Cancels a pipeline that has not finished, on a branch or tag the runner's tools.pipeline_refs lists. " +
+			Description: "Cancels a pipeline that has not finished, on a branch or tag tools.pipeline_refs lists. " +
 				"A cancelled pipeline cannot be resumed, and jobs already done stay done; retrying it runs its jobs again.",
 			Targets:       []pluginsdk.TargetKind{kindPipeline},
 			Params:        []pluginsdk.ToolParam{projectParam, pipelineIDParam},

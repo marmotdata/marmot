@@ -8,7 +8,7 @@ Previewing a collection shows the payloads of its first 10 points, which hold wh
 
 ## Before you start
 
-When the cluster has an API key, a read-only key is enough for discovery, previews, the read tools and the trigger. The write tools need a key that can manage collections, and change only the collections and aliases listed in the runner's `tools` settings. Qdrant has nowhere to record who made a change, so the task run and the person behind each write are written to the plugin's log.
+When the cluster has an API key, a read-only key is enough for discovery, previews, the read tools and the trigger. The write tools need a key that can manage collections, and change only the collections and aliases listed in the pipeline's **Tools** settings. Qdrant has nowhere to record who made a change, so the task run and the person behind each write are written to the plugin's log.
 
 ## Naming
 

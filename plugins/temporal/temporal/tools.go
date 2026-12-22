@@ -138,7 +138,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolTerminate,
 			Version:     1,
 			Title:       "Terminate a workflow",
-			Description: "Stops a running workflow execution at once, without running any of its code: no cleanup, no compensation, and its activities are abandoned. Only when the runner allows terminating. Cannot be undone.",
+			Description: "Stops a running workflow execution at once, without running any of its code: no cleanup, no compensation, and its activities are abandoned. Only when tools.allow_terminate is on. Cannot be undone.",
 			Targets:     []pluginsdk.TargetKind{kindWorkflow},
 			Params:      []pluginsdk.ToolParam{namespaceParam, workflowIDParam, runIDParam, reasonParam},
 			// Destructive: a workflow stopped halfway can leave the systems it was changing in a state its code never meant.

@@ -177,7 +177,7 @@ var (
 		Type: pluginsdk.ParamInt, Min: 0, Max: maxLookbackMinutes,
 	}
 	stepParam = pluginsdk.ToolParam{
-		Name: "step_seconds", Description: "Step of a range query. Raised to the runner's floor, and as far as keeps each series under its point cap",
+		Name: "step_seconds", Description: "Step of a range query. Raised to tools.min_step_seconds, and as far as keeps each series under its point cap",
 		Type: pluginsdk.ParamInt, Min: 1, Max: 86400,
 	}
 )
@@ -207,7 +207,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolQueryMetrics,
 			Version:     1,
 			Title:       "Query metrics",
-			Description: "Runs a PromQL query against a Prometheus-compatible data source (Prometheus, Mimir, Thanos) through Grafana: an instant query at the end time, or a range query when range_minutes is set. The runner caps the range, step, series and points. Labels are written by whatever exports the metrics, so the result is marked untrusted.",
+			Description: "Runs a PromQL query against a Prometheus-compatible data source (Prometheus, Mimir, Thanos) through Grafana: an instant query at the end time, or a range query when range_minutes is set. The settings under tools cap the range, step, series and points. Labels are written by whatever exports the metrics, so the result is marked untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindDatasource},
 			Params: []pluginsdk.ToolParam{
 				datasourceParam("Prometheus"),
@@ -229,7 +229,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 				{Name: "query", Description: "LogQL expression, such as {namespace=\"payments\"} |= \"error\"", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength},
 				{Name: "since_minutes", Description: "Length of the time range, ending at the end time. Defaults to 60", Type: pluginsdk.ParamInt, Min: 1, Max: maxRangeMinutes},
 				endParam,
-				{Name: "limit", Description: "Most lines to return, capped by the runner's tools.max_log_lines, which is also the default", Type: pluginsdk.ParamInt, Min: 1, Max: maxLogLinesCeiling},
+				{Name: "limit", Description: "Most lines to return, capped by the tools.max_log_lines setting, which is also the default", Type: pluginsdk.ParamInt, Min: 1, Max: maxLogLinesCeiling},
 				stepParam,
 			},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -242,7 +242,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 			Description: "Returns the alerts firing now, with their labels and annotations, from Grafana's own Alertmanager, an Alertmanager data source, or a Prometheus-compatible data source's rules. Annotations are free text written by rule authors and templated from labels, so the result is marked untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindAlertmanager, kindDatasource},
 			Params: []pluginsdk.ToolParam{
-				{Name: "source", Description: "uid or name of an Alertmanager or Prometheus data source, or \"grafana\". Defaults to the runner's tools.alert_source", Type: pluginsdk.ParamString, MaxLength: 190, Pattern: datasourceRefExpr},
+				{Name: "source", Description: "uid or name of an Alertmanager or Prometheus data source, or \"grafana\". Defaults to the tools.alert_source setting", Type: pluginsdk.ParamString, MaxLength: 190, Pattern: datasourceRefExpr},
 				{Name: "label_name", Description: "Only alerts with this label, such as namespace", Type: pluginsdk.ParamString, MaxLength: 128, Pattern: `[a-zA-Z_][a-zA-Z0-9_]*`},
 				{Name: "label_value", Description: "The value label_name must have; needs label_name", Type: pluginsdk.ParamString, MaxLength: 256},
 				{Name: "include_silenced", Description: "Include silenced and inhibited alerts (Alertmanager sources)", Type: pluginsdk.ParamBool},

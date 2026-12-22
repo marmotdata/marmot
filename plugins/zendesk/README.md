@@ -4,7 +4,7 @@ The Zendesk plugin catalogues a Zendesk account: each brand's help center with i
 
 Tickets are never catalogued. Of people, the plugin keeps only the display name of each article's author; it never reads email addresses, phone numbers or other user details. Macros, triggers, automations and views are catalogued by name and description, without their conditions or actions, since a macro's actions can hold the text of a reply to a customer. Macros and views an agent keeps for themselves are left out. Draft articles are left out until they are published.
 
-Ticket content is read only by the ticket tool, and only when a runner turns on `tools.read_tickets` for tickets in the groups or brands it allows. That tool returns people by display name only and leaves out attachments and the address and location Zendesk records with each comment.
+Ticket content is read only by the ticket tool, and only when `tools.read_tickets` is on, for tickets in the groups or brands listed in `tools.groups` and `tools.brands`. That tool returns people by display name only and leaves out attachments and the address and location Zendesk records with each comment.
 
 ## Before you start
 
@@ -16,4 +16,4 @@ Help centers of brands other than the account's own are read from each brand's s
 
 ## What the tools may change
 
-Ticket tools act only on tickets whose group or brand the runner allows, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections the runner allows, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.
+Ticket tools act only on tickets whose group or brand is listed in `tools.groups` or `tools.brands`, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections listed in `tools.sections`, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.

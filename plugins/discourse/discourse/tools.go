@@ -59,7 +59,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchTopics,
 			Version:     1,
 			Title:       "Search topics",
-			Description: "Searches the topics in the categories the runner allows and returns up to 20, with each topic's title, category, tags, link and an extract of its first post. Search operators in the query are ignored, so it never reaches private messages or other categories. The titles and extracts are forum text and untrusted.",
+			Description: "Searches the topics in the categories listed in tools.categories and returns up to 20, with each topic's title, category, tags, link and an extract of its first post. Search operators in the query are ignored, so it never reaches private messages or other categories. The titles and extracts are forum text and untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindTopic},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},
@@ -72,7 +72,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolCreateTopic,
 			Version: 1,
 			Title:   "Create a topic",
-			Description: "Creates a topic as the API user in a category the runner allows, with a footer naming the task run. @-mentions in the text never notify anyone. " +
+			Description: "Creates a topic as the API user in a category listed in tools.categories, with a footer naming the task run. @-mentions in the text never notify anyone. " +
 				"Undone by closing and unlisting the topic, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindTopic},
 			Params: []pluginsdk.ToolParam{
@@ -105,7 +105,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolReplyToTopic,
 			Version:     1,
 			Title:       "Reply to a topic",
-			Description: "Posts a reply as the API user to an open topic in a category the runner allows, with a footer naming the task run. @-mentions in the text never notify anyone. Cannot be undone by the plugin: everyone following the topic may be notified.",
+			Description: "Posts a reply as the API user to an open topic in a category listed in tools.categories, with a footer naming the task run. @-mentions in the text never notify anyone. Cannot be undone by the plugin: everyone following the topic may be notified.",
 			Targets:     []pluginsdk.TargetKind{kindTopic},
 			Params: []pluginsdk.ToolParam{
 				topicIDParam,
@@ -118,7 +118,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSetTopicTags,
 			Version:     1,
 			Title:       "Set a topic's tags",
-			Description: "Replaces the tags of a topic in a category the runner allows. An empty list removes every tag. Undone by setting the tags it had before.",
+			Description: "Replaces the tags of a topic in a category listed in tools.categories. An empty list removes every tag. Undone by setting the tags it had before.",
 			Targets:     []pluginsdk.TargetKind{kindTopic},
 			Params: []pluginsdk.ToolParam{
 				topicIDParam,
@@ -138,7 +138,7 @@ var (
 	// ErrStale is returned when the topic or category changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a category tools.categories leaves out, a closed or unlisted topic, or a private message.
-	ErrOutOfScope = errors.New("outside what this runner's tools may touch")
+	ErrOutOfScope = errors.New("outside what the pipeline's tools may touch")
 	// ErrNotOurs is returned for a topic the tools did not create.
 	ErrNotOurs = errors.New("not created by this plugin's tools")
 	// ErrNotFound is returned for a category or topic the account cannot see.
@@ -189,7 +189,7 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, orig
 		return nil, err
 	}
 	if len(config.Tools.Categories) == 0 {
-		return nil, fmt.Errorf("%w: the runner's tools.categories allows no category", ErrOutOfScope)
+		return nil, fmt.Errorf("%w: the pipeline's tools.categories setting lists no category", ErrOutOfScope)
 	}
 	f := newForum(config, s.client(config))
 	if err := f.readCategories(ctx); err != nil {
@@ -267,7 +267,7 @@ func (e *engine) category(ref string) (*category, error) {
 		return nil, fmt.Errorf("%w: more than one category has the slug %q; name it as parent/child", ErrBadInput, ref)
 	}
 	if !e.allowed[found[0].ID] {
-		return nil, fmt.Errorf("%w: category %s is not in the runner's tools.categories", ErrOutOfScope, e.f.ref(found[0]))
+		return nil, fmt.Errorf("%w: category %s is not in the pipeline's tools.categories setting", ErrOutOfScope, e.f.ref(found[0]))
 	}
 	return found[0], nil
 }
@@ -286,7 +286,7 @@ func (e *engine) topic(ctx context.Context, id int64) (*topic, error) {
 	}
 	c := e.f.byID[t.CategoryID]
 	if c == nil || !e.allowed[c.ID] {
-		return nil, fmt.Errorf("%w: topic %d is not in a category the runner's tools.categories allows", ErrOutOfScope, id)
+		return nil, fmt.Errorf("%w: topic %d is not in a category the pipeline's tools.categories setting lists", ErrOutOfScope, id)
 	}
 	return &t, nil
 }

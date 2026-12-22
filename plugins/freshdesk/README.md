@@ -12,4 +12,4 @@ Sign in with the API key of a Freshdesk agent, from **Profile settings** in Fres
 
 ## What the tools may change
 
-Ticket tools act only on tickets in the groups the runner allows, and move tickets only to those groups. The article tool edits only articles in the folders the runner allows and leaves an article's status as it is, so an edit to a published article is live at once. No tool replies to a customer, deletes anything or publishes an article.
+Ticket tools act only on tickets in the groups listed in `tools.groups`, and move tickets only to those groups. The article tool edits only articles in the folders listed in `tools.folders` and leaves an article's status as it is, so an edit to a published article is live at once. No tool replies to a customer, deletes anything or publishes an article.

@@ -884,7 +884,7 @@ func newDynamicClient(config *Config, userAgent, purpose string) (dynamic.Interf
 	}
 	imp := restConfig.Impersonate
 	if purpose != "discovery" && (imp.UserName != "" || imp.UID != "" || len(imp.Groups) > 0 || len(imp.Extra) > 0) {
-		return nil, fmt.Errorf("the kubeconfig impersonates %q, which %s never do: use the runner's own credentials", imp.UserName, purpose)
+		return nil, fmt.Errorf("the kubeconfig impersonates %q, which %s never do: use a kubeconfig that does not", imp.UserName, purpose)
 	}
 	restConfig = rest.CopyConfig(restConfig)
 	restConfig.UserAgent = userAgent

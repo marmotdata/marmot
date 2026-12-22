@@ -126,7 +126,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Targets:     []pluginsdk.TargetKind{kindDeployment, kindStatefulSet},
 			Params: []pluginsdk.ToolParam{
 				workloadKind("deployment", "statefulset"), namespaceParam, nameParam,
-				{Name: "replicas", Description: "New replica count, capped by the runner's tools.max_replicas", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: replicasCeiling},
+				{Name: "replicas", Description: "New replica count, capped by the tools.max_replicas setting", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: replicasCeiling},
 			},
 			Reversibility: pluginsdk.ReversibilityReversible,
 			// Reversible, but scaling to zero is an outage and scaling
@@ -304,7 +304,7 @@ func newToolClient(config *Config, origin string) (k8s.Interface, error) {
 	}
 	imp := restConfig.Impersonate
 	if imp.UserName != "" || imp.UID != "" || len(imp.Groups) > 0 || len(imp.Extra) > 0 {
-		return nil, fmt.Errorf("the kubeconfig impersonates %q, which tools never do: use the runner's own credentials", imp.UserName)
+		return nil, fmt.Errorf("the kubeconfig impersonates %q, which tools never do: use a kubeconfig that does not", imp.UserName)
 	}
 	restConfig = rest.CopyConfig(restConfig)
 	// The SDK has already refused an origin that is not printable ASCII

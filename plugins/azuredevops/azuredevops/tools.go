@@ -207,13 +207,13 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolOpenPullRequest, Version: 1,
 			Title: "Open a pull request",
-			Description: "Creates a branch under the runner's branch prefix from the base branch, commits text edits to existing files in one push (up to the runner's tools.max_edits, 10 by default), and opens a pull request. Nothing is completed. " +
-				"Changes to pipeline YAML files and templates are refused unless the runner allows CI changes. Undone by abandoning the pull request.",
+			Description: "Creates a branch from the base branch, with a name that starts with tools.branch_prefix, commits text edits to existing files in one push (up to tools.max_edits, 10 by default), and opens a pull request. Nothing is completed. " +
+				"Changes to pipeline YAML files and templates are refused unless tools.allow_ci_changes is on. Undone by abandoning the pull request.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				projectParam, repoParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
 				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence the change rests on. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},
@@ -275,7 +275,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolAddTag, Version: 1,
 			Title:         "Tag a work item",
-			Description:   "Adds a tag to a work item in a project the runner allows, only if the work item is still at the revision the plan saw. Undone by removing the tag.",
+			Description:   "Adds a tag to a work item in a project listed in tools.projects, only if the work item is still at the revision the plan saw. Undone by removing the tag.",
 			Targets:       []pluginsdk.TargetKind{kindWorkItem},
 			Params:        []pluginsdk.ToolParam{projectParam, workItemID, tagParam},
 			Reversibility: pluginsdk.ReversibilityReversible,
@@ -285,7 +285,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolRemoveTag, Version: 1,
 			Title:         "Remove a work item tag",
-			Description:   "Removes a tag from a work item in a project the runner allows, only if the work item is still at the revision the plan saw. Undone by adding the tag again.",
+			Description:   "Removes a tag from a work item in a project listed in tools.projects, only if the work item is still at the revision the plan saw. Undone by adding the tag again.",
 			Targets:       []pluginsdk.TargetKind{kindWorkItem},
 			Params:        []pluginsdk.ToolParam{projectParam, workItemID, tagParam},
 			Reversibility: pluginsdk.ReversibilityReversible,
@@ -295,7 +295,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolRunPipeline, Version: 1,
 			Title: "Run a pipeline",
-			Description: "Queues one run of a pipeline the runner allows, on a branch, with template parameters checked against the parameters its YAML declares: only declared string, number and boolean parameters, each value of its type and among its allowed values. " +
+			Description: "Queues one run of a pipeline listed in tools.pipelines, on a branch, with template parameters checked against the parameters its YAML declares: only declared string, number and boolean parameters, each value of its type and among its allowed values. " +
 				"Refused while the pipeline is disabled or paused, or already has a run queued or in progress.",
 			Targets: []pluginsdk.TargetKind{kindPipeline},
 			Params:  runParams(),
@@ -306,7 +306,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolCancelRun, Version: 1,
 			Title:         "Cancel a pipeline run",
-			Description:   "Cancels a queued or in-progress run of a pipeline the runner allows. Steps already done stay done, and a cancelled run cannot be resumed.",
+			Description:   "Cancels a queued or in-progress run of a pipeline listed in tools.pipelines. Steps already done stay done, and a cancelled run cannot be resumed.",
 			Targets:       []pluginsdk.TargetKind{kindRun},
 			Params:        []pluginsdk.ToolParam{projectParam, runID},
 			Reversibility: pluginsdk.ReversibilityIrreversible,

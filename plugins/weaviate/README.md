@@ -8,7 +8,7 @@ A collection's preview shows the properties of its first ten objects, never thei
 
 On Weaviate Cloud, create an API key under the cluster's API keys. A key with read access to collections, tenants and aliases is enough to catalogue the instance. For an instance that signs users in through an identity provider, register a client the provider lets use the client credentials flow; the plugin finds the token endpoint from Weaviate's OIDC settings.
 
-The write tools change only the collections and aliases listed in the runner's `tools` settings, and `create_backup` needs a backup module (`backup-filesystem`, `backup-s3`, `backup-gcs` or `backup-azure`) enabled on the instance. Weaviate has nowhere to record who made a change, so the task run and the person behind it go into the plugin's log.
+The write tools change only the collections and aliases listed in the pipeline's **Tools** settings, and `create_backup` needs a backup module (`backup-filesystem`, `backup-s3`, `backup-gcs` or `backup-azure`) enabled on the instance. Weaviate has nowhere to record who made a change, so the task run and the person behind it go into the plugin's log.
 
 ## Naming
 

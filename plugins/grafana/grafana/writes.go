@@ -78,7 +78,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetAlertState,
 			Version:       1,
 			Title:         "Get an alert rule's state",
-			Description:   "Returns the state and health of a Grafana-managed alert rule in a folder the runner allows, when it was last evaluated, the alerts it is firing with their labels and annotations, and the silences that mute it. Annotations are written by rule authors and filled in from labels, so the result is marked untrusted.",
+			Description:   "Returns the state and health of a Grafana-managed alert rule in a folder listed in tools.folders, when it was last evaluated, the alerts it is firing with their labels and annotations, and the silences that mute it. Annotations are written by rule authors and filled in from labels, so the result is marked untrusted.",
 			Targets:       []pluginsdk.TargetKind{kindAlertRule},
 			Params:        []pluginsdk.ToolParam{ruleParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -88,7 +88,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSilenceAlert,
 			Version: 1,
 			Title:   "Silence an alert rule",
-			Description: "Creates a silence in Grafana's Alertmanager that mutes every alert of one alert rule, in a folder the runner allows, for up to a week, matching only the rule's own uid. The rule keeps being evaluated; only its notifications stop. " +
+			Description: "Creates a silence in Grafana's Alertmanager that mutes every alert of one alert rule, in a folder listed in tools.folders, for up to a week, matching only the rule's own uid. The rule keeps being evaluated; only its notifications stop. " +
 				"Undone by expiring the silence.",
 			Targets: []pluginsdk.TargetKind{kindSilence},
 			Params: []pluginsdk.ToolParam{
@@ -104,7 +104,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolExpireSilence,
 			Version: 1,
 			Title:   "Expire a silence",
-			Description: "Ends a silence of one alert rule in a folder the runner allows, such as one silence_alert created, so the rule's alerts notify again. Only a silence that matches a single rule by its uid can be expired. " +
+			Description: "Ends a silence of one alert rule in a folder listed in tools.folders, such as one silence_alert created, so the rule's alerts notify again. Only a silence that matches a single rule by its uid can be expired. " +
 				"Undone by silencing the rule again for the time the silence had left.",
 			Targets: []pluginsdk.TargetKind{kindSilence},
 			Params: []pluginsdk.ToolParam{
@@ -118,7 +118,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolAnnotateDashboard,
 			Version: 1,
 			Title:   "Annotate a dashboard",
-			Description: "Adds an annotation at the current time to a dashboard in a folder the runner allows, or to one of its panels, tagged marmot and ending with a line naming the task run, such as a note on what a task found. " +
+			Description: "Adds an annotation at the current time to a dashboard in a folder listed in tools.folders, or to one of its panels, tagged marmot and ending with a line naming the task run, such as a note on what a task found. " +
 				"Undone by deleting the annotation, though people may already have seen it.",
 			Targets: []pluginsdk.TargetKind{kindAnnotation},
 			Params: []pluginsdk.ToolParam{
@@ -612,7 +612,7 @@ func (r *reader) receiptKey() (string, error) {
 	if r.config.Tools.ReceiptKey != "" {
 		return r.config.Tools.ReceiptKey, nil
 	}
-	return "", fmt.Errorf("%w: annotations need a key for their receipts: set tools.receipt_key in the runner's config, or sign in with a service account token", ErrOutOfScope)
+	return "", fmt.Errorf("%w: annotations need a key for their receipts: set tools.receipt_key in the pipeline's settings, or sign in with a service account token", ErrOutOfScope)
 }
 
 // annotationReceipt proves an annotation was added by these tools with this

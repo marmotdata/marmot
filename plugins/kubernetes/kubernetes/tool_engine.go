@@ -391,7 +391,7 @@ func escapePointer(s string) string {
 func (e *ToolEngine) scale(ctx context.Context, t *target, obj object, req pluginsdk.ToolRequest) (*change, error) {
 	replicas, _ := req.IntParam("replicas")
 	if limit := e.config.maxReplicas(); replicas > limit {
-		return nil, fmt.Errorf("%d replicas is above this runner's tools.max_replicas of %d", replicas, limit)
+		return nil, fmt.Errorf("%d replicas is above the pipeline's tools.max_replicas of %d", replicas, limit)
 	}
 
 	var current *int32
