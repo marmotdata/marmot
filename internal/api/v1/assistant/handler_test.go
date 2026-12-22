@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/assistant"
@@ -38,6 +41,34 @@ func TestOnlyAPersonsOwnSignInDrivesTheAssistant(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &body)
 		if reached || w.Code != http.StatusForbidden || body.Code != "own_sign_in_required" {
 			t.Errorf("%s: %d %+v, reached %v", name, w.Code, body, reached)
+		}
+	}
+}
+
+// sessions reads every token as these claims.
+type sessions struct {
+	auth.Service
+	claims *auth.Claims
+}
+
+func (s sessions) ValidateToken(context.Context, string) (*auth.Claims, error) { return s.claims, nil }
+
+// The assistant measures a recent sign-in from when the person signed in, whenever their session was made.
+func TestASessionFromAnOlderSignInIsNotRecentForTheAssistant(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	ctx := context.WithValue(context.Background(), common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: "u1", Username: "alice"}))
+	ctx = context.WithValue(ctx, common.ContextKey("credential"), auth.Credential{Type: auth.CredentialSession})
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/assistant/messages", nil).WithContext(ctx)
+	r.Header.Set("Authorization", "Bearer token")
+	for ago, want := range map[time.Duration]bool{10 * time.Minute: true, 72 * time.Hour: false} {
+		signedIn := now.Add(-ago)
+		h := &Handler{now: func() time.Time { return now }, authService: sessions{claims: &auth.Claims{
+			AuthTime:         jwt.NewNumericDate(signedIn),
+			RegisteredClaims: jwt.RegisteredClaims{Subject: "u1", IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute))},
+		}}}
+		c, ok := h.caller(r)
+		if !ok || c.SignedInRecently != want || !c.AuthenticatedAt.Equal(signedIn) {
+			t.Errorf("signed in %s ago: ok %v, recent %v, at %v", ago, ok, c.SignedInRecently, c.AuthenticatedAt)
 		}
 	}
 }

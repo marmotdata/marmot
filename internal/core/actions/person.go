@@ -45,8 +45,7 @@ func (s *Service) SignedIn(ctx context.Context, in SignIn) (Person, error) {
 		(claims.PrincipalType != "" && claims.PrincipalType != string(auth.PrincipalTypeUser)) {
 		return Person{}, ErrNotSignedIn
 	}
-	// Every session token is minted by a sign-in and never by a refresh, so its issue time is when the person last proved who they are.
-	at := claims.IssuedTime()
+	at := claims.SignInTime()
 	if at.IsZero() {
 		return Person{}, ErrNotSignedIn
 	}

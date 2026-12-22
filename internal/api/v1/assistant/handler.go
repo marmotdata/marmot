@@ -134,14 +134,15 @@ func (h *Handler) caller(r *http.Request) (core.Caller, bool) {
 	if err != nil || claims.Subject != u.ID || claims.ClientID != "" || claims.GrantID != "" {
 		return core.Caller{}, false
 	}
+	signedInAt := claims.SignInTime()
 	return core.Caller{
 		UserID:           u.ID,
 		Username:         u.Username,
 		Name:             u.Name,
 		Locale:           locale(r.Header.Get("Accept-Language")),
 		Token:            token,
-		SignedInRecently: auth.SignedInRecently(claims.IssuedTime(), h.now()),
-		AuthenticatedAt:  claims.IssuedTime(),
+		SignedInRecently: auth.SignedInRecently(signedInAt, h.now()),
+		AuthenticatedAt:  signedInAt,
 		Principal:        p,
 		Credential:       cred,
 	}, true

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	jwt "github.com/golang-jwt/jwt/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -211,6 +212,30 @@ func TestRecentSignInOnlyForHighRiskActions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, undo.Risk, "undoing it is no lighter than doing it")
 	assert.Equal(t, 2, undo.ApprovalsRequired)
+}
+
+// A session made a moment ago from a sign-in of days ago is as old as the sign-in.
+func TestASessionFromAnOlderSignInIsNotARecentOne(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	del := h.propose(h.request("bob", "delete_deployment"))
+
+	in := h.signIn("alice", time.Minute)
+	h.tokens[in.Token].AuthTime = jwt.NewNumericDate(h.clock.Add(-72 * time.Hour))
+	older, err := h.SignedIn(ctx, in)
+	require.NoError(t, err)
+	_, err = h.Approve(ctx, older, del.ID, "")
+	require.ErrorIs(t, err, ErrReauthRequired)
+
+	h.tokens[in.Token].AuthTime = jwt.NewNumericDate(h.clock.Add(time.Hour))
+	_, err = h.SignedIn(ctx, in)
+	require.ErrorIs(t, err, ErrNotSignedIn, "a sign-in after the session it made is not to be trusted")
+
+	h.tokens[in.Token].AuthTime = jwt.NewNumericDate(h.clock.Add(-10 * time.Minute))
+	recent, err := h.SignedIn(ctx, in)
+	require.NoError(t, err)
+	_, err = h.Approve(ctx, recent, del.ID, "")
+	require.NoError(t, err)
 }
 
 func TestUndoIsANewChangeApprovedLikeAnyOther(t *testing.T) {
