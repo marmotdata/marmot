@@ -23,6 +23,8 @@ type Source interface {
 
 Marmot spawns a fresh plugin process for every call, so `Validate` and `Discover` never share an instance across calls. The SDK runs `Validate` before `Discover` in each process, which means state your `Validate` sets on the `Source` (the parsed config, computed limits) is always there when `Discover` runs.
 
+Pass `ctx` to everything `Discover` and the other calls wait on. It is cancelled when Marmot stops waiting for the call and when Marmot itself is killed. In that second case the plugin has five seconds to return from its calls, then the SDK ends the process. This works on Linux, macOS and Windows, in plugins built with a plugin SDK newer than v0.1.4.
+
 For a community plugin, Marmot treats `Validate` as a yes or no answer. It runs the plugin with the config the pipeline holds. From the config `Validate` returns, Marmot keeps only defaults for settings the pipeline leaves out, and never `audience` or a setting a network, file or sign-in rule reads.
 
 A `Source` can also implement `Querier`, which lets Marmot run read-only data queries against the source:
