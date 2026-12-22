@@ -337,3 +337,28 @@ func TestTheCardTheAnswerRestsOnIsShownAndTheRestFold(t *testing.T) {
 		}
 	}
 }
+
+func TestAColumnOfDaysIsWrittenAsDays(t *testing.T) {
+	table := func(rows ...string) string {
+		return "# Query result: 2 row(s)\n\n| week | n |\n| --- | --- |\n" + strings.Join(rows, "\n") + "\n\n## Notes\n\n2026-09-28T01:00:00+01:00 stays."
+	}
+	for name, c := range map[string]struct{ in, want string }{
+		"weeks from UTC, read in summer and winter": {
+			table("| 2026-09-28T01:00:00+01:00 | 37 |", "| 2026-10-26T00:00:00Z | 65 |"),
+			table("| 2026-09-28 | 37 |", "| 2026-10-26 | 65 |"),
+		},
+		"one of them a time": {
+			table("| 2026-09-28T01:00:00+01:00 | 37 |", "| 2026-10-26T09:30:00Z | 65 |"),
+			table("| 2026-09-28T01:00:00+01:00 | 37 |", "| 2026-10-26T09:30:00Z | 65 |"),
+		},
+		"already midnight as written": {
+			table("| 2026-11-02T00:00:00Z | 65 |", "| 2026-11-09T00:00:00Z | 65 |"),
+			table("| 2026-11-02T00:00:00Z | 65 |", "| 2026-11-09T00:00:00Z | 65 |"),
+		},
+		"no rows": {table(), table()},
+	} {
+		if got := wholeDays(c.in); got != c.want {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}

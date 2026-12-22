@@ -1477,6 +1477,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			var notes string
 			var card *QueryCard
 			if !isErr {
+				text = wholeDays(text)
 				// The rows are shown on a card, which the model is told not to repeat as a table
 				var ok bool
 				if card, ok = queryCard(in.Source, in.Statement, text); ok {

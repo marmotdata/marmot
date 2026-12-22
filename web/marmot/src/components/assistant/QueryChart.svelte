@@ -482,6 +482,8 @@
 <style>
 	.chart {
 		display: grid;
+		/* A long title is cut short rather than widening the chart past its card */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		min-inline-size: 0;
 	}

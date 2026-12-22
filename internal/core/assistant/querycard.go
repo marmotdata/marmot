@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Bounds on what a query card keeps: the first rows, enough to see the shape of the answer, with each cell cut short.
@@ -140,6 +141,47 @@ func queryCard(source, statement, result string) (*QueryCard, bool) {
 		}
 	}
 	return card, true
+}
+
+// wholeDays writes a result's columns of days as days. A source gives DATE_TRUNC('week', ...) as midnight UTC, and a server in another time zone writes that as 01:00+01:00 for the summer half of the year, which reads as a time on the card and to the model.
+func wholeDays(result string) string {
+	lines := strings.Split(result, "\n")
+	var body []int
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "|") {
+			body = append(body, i)
+		} else if len(body) > 0 {
+			break
+		}
+	}
+	if len(body) < 3 {
+		return result
+	}
+	body = body[2:]
+	for c := range tableCells(strings.TrimSpace(lines[body[0]])) {
+		days, shifted := map[int][2]string{}, false
+		for _, i := range body {
+			cells := tableCells(strings.TrimSpace(lines[i]))
+			if c >= len(cells) || cells[c] == "" {
+				continue
+			}
+			at, err := time.Parse(time.RFC3339, cells[c])
+			if err != nil || !at.UTC().Equal(at.UTC().Truncate(24*time.Hour)) {
+				days = nil
+				break
+			}
+			_, offset := at.Zone()
+			shifted = shifted || offset != 0
+			days[i] = [2]string{cells[c], at.UTC().Format(time.DateOnly)}
+		}
+		if !shifted {
+			continue
+		}
+		for i, d := range days {
+			lines[i] = strings.Replace(lines[i], d[0], d[1], 1)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // tableCells splits one markdown table row on the pipes that are not escaped, and unescapes what is left, each cell cut to what a card keeps.
