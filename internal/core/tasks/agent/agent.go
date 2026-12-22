@@ -138,6 +138,19 @@ type run struct {
 	handles      map[string]Evidence
 }
 
+// workingTokens is the least room a run needs beside its instructions for the map of sources and its first tool results.
+const workingTokens = 4000
+
+// Needs is about how many tokens a run of cfg has to fit in its model's context window besides a reply: its instructions, tools and opening message, and room to work in. A window that cannot hold that ends the run before anything is sent.
+func Needs(cfg Config) int {
+	system, tools := systemPrompt, toolDefs()
+	if cfg.Actions.any() {
+		system += actionsPrompt
+		tools = append(tools, actionToolDefs(cfg.Actions)...)
+	}
+	return llm.EstimateTokens(system+openingMessage(cfg, "", ""), tools) + workingTokens
+}
+
 // Run drives model through cfg's task until it submits a result the
 // harness accepts or a limit ends the run. ctx bounds the run in time:
 // its deadline is the task's timeout and cancelling it cancels the run.
