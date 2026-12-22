@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS task_action_settings (
 );
 INSERT INTO task_action_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
 
--- Every write asked for, what it was shown to do, who approved it and what happened. task_id and run_id are links only, with no foreign key: a change asked for in chat or over MCP has neither, and the record outlives both, which task_name keeps readable.
+-- Every write asked for, what it was shown to do, who approved it and what happened. task_id and run_id are links only: a change asked for in chat or over MCP has neither, and the record outlives both, which task_name keeps readable. They have no foreign key here, since tasks may not exist yet; the migration that creates those adds keys that clear a link when its task or run is deleted.
 CREATE TABLE IF NOT EXISTS task_action_proposals (
     id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     task_id             UUID,
@@ -114,7 +114,7 @@ BEGIN
     END IF;
 END $$;
 
--- The pipeline a change belongs to, since a name can pass to another pipeline, and a keyed hash of the settings it was planned against, NULL when a runner outside Marmot serves it. There is no foreign key: the record outlives the pipeline. A change made before this column takes the pipeline of its name only if that is older than the change.
+-- The pipeline a change belongs to, since a name can pass to another pipeline, and a keyed hash of the settings it was planned against, NULL when a runner outside Marmot serves it. pipeline_id has no foreign key: the record outlives the pipeline and still says which one it was. A change made before this column takes the pipeline of its name only if that is older than the change.
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS pipeline_id UUID;
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS config_hash BYTEA;
 UPDATE task_action_proposals p SET pipeline_id = sc.id FROM ingestion_schedules sc
