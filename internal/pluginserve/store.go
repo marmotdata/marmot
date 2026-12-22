@@ -255,17 +255,19 @@ type remoteReplica struct {
 	address string
 }
 
-// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner.
+// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner, the one heard from last first. A replica that ended without closing its sessions still counts as fresh for a while, behind the one that took over from it.
 func (s *Store) remoteReplicas(ctx context.Context, source, ownerType, ownerID, selfReplicaID string, freshness time.Duration) ([]remoteReplica, error) {
 	rows, err := s.db.Query(ctx,
-		`SELECT DISTINCT s.replica_id::text, s.replica_address
+		`SELECT s.replica_id::text, s.replica_address
 		 FROM plugin_serve_sessions s
 		 JOIN plugin_serve_enrolments e ON e.id = s.enrolment_id
 		 WHERE $1 = ANY(e.sources)
 		   AND e.principal_type = $2 AND e.principal_id = $3
 		   AND e.expires_at > NOW()
 		   AND s.replica_id <> $4
-		   AND s.heartbeat_at > NOW() - $5::interval`,
+		   AND s.heartbeat_at > NOW() - $5::interval
+		 GROUP BY s.replica_id, s.replica_address
+		 ORDER BY MAX(s.heartbeat_at) DESC`,
 		source, ownerType, ownerID, selfReplicaID, freshness.String())
 	if err != nil {
 		return nil, fmt.Errorf("finding replicas for %s: %w", source, err)
