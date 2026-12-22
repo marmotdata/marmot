@@ -1,0 +1,440 @@
+// Package tasks is the agents Marmot runs. A task is one of them: a goal written as a prompt, completed in the background by an agent that works only through the catalog and governed queries.
+//
+// A task has no access of its own. Every run acts as the principal the task runs as, with that principal's access resolved afresh (see Access), so the catalog and the query service make the decisions they make for that principal anywhere else.
+package tasks
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+)
+
+// ClientTask is the client recorded on a governed query a task made.
+const ClientTask = "task"
+
+// Trigger types. TriggerManual is a run somebody asked for, and the trigger of a task that runs only when somebody asks: it has no next run. TriggerEvent starts a run when something happens: a catalogue change, a pipeline finishing, a problem a runner's plugin reports or an alert.
+const (
+	TriggerOnce     = "once"
+	TriggerSchedule = "schedule"
+	TriggerEvent    = "event"
+	TriggerManual   = "manual"
+)
+
+// Run statuses.
+const (
+	StatusPending   = "pending"
+	StatusRunning   = "running"
+	StatusSucceeded = "succeeded"
+	StatusFailed    = "failed"
+	StatusCancelled = "cancelled"
+)
+
+// Run-as principal types.
+const (
+	RunAsUser           = "user"
+	RunAsServiceAccount = "service_account"
+)
+
+// Failure codes a run can end with, beyond the agent's own.
+const (
+	CodeRunAsUnavailable = "run_as_unavailable"
+	CodeInterrupted      = "interrupted"
+	CodeLimitExceeded    = "limit_exceeded"
+	CodeInternal         = "internal"
+	// CodeNotCompleted and CodeDeclined end a run whose agent handed in an explanation instead of an answer.
+	CodeNotCompleted = "not_completed"
+	CodeDeclined     = "declined"
+	// CodeNoModel ends a run when no model is connected for tasks. The task is not paused: connecting one is enough.
+	CodeNoModel = "no_model"
+	// CodeModelUnavailable ends a run whose task names a model connection that no longer exists. The task is paused and never falls back to another model, which could send its data somewhere its owner chose to avoid.
+	CodeModelUnavailable = "model_unavailable"
+	// CodeContextTooSmall ends a run whose instructions and tools do not fit the model's context window, before anything is sent.
+	CodeContextTooSmall = "context_too_small"
+)
+
+var (
+	ErrNotFound      = errors.New("task not found")
+	ErrRunNotFound   = errors.New("task run not found")
+	ErrAlreadyExists = errors.New("a task with this name already exists")
+	// ErrRunFinished is returned when a finished run is cancelled.
+	ErrRunFinished = errors.New("the run has already finished")
+	// ErrRunAsNotAllowed is returned when the caller is a kind of principal a task cannot run as.
+	ErrRunAsNotAllowed = errors.New("tasks run as a user or a service account: sign in as one, or name a service account")
+	// ErrNotRunAs is returned when someone other than the principal a task runs as asks to run or resume it. Saving the task makes it theirs.
+	ErrNotRunAs = errors.New("only the principal this task runs as can run or resume it: save the task to make it run as you")
+	// ErrServiceAccountForbidden is returned when the caller may not have a task run as the service account it names. Access.MayRunAs decides, and wraps it with why.
+	ErrServiceAccountForbidden = errors.New("you may not run a task as this service account")
+	// ErrRunAsUnavailable means the principal a task runs as can no longer act: removed, deactivated or barred. Access.Resolve returns it only when that is certain, since a run that meets it pauses its task.
+	ErrRunAsUnavailable = errors.New("run-as principal unavailable")
+	// ErrSecretRefused is wrapped by the ValidationError for a name, description or prompt that looks like it holds a credential. Nothing of the task is stored.
+	ErrSecretRefused = errors.New("the text looks like it holds a credential")
+)
+
+// Task list states.
+const (
+	StateActive = "active"
+	StatePaused = "paused"
+	// StateAttention is a task whose last finished run failed, or that Marmot paused.
+	StateAttention = "attention"
+	// StateRunning is a task with a run waiting to start or under way.
+	StateRunning = "running"
+)
+
+// Task list orders.
+const (
+	SortName   = "name"
+	SortRecent = "recent"
+	// SortAttention puts what needs attention first, then what is running, then what runs soonest.
+	SortAttention = "attention"
+)
+
+// ListCounts is how many tasks matching a list's filters, whatever its state filter, are in each state a list can narrow to.
+type ListCounts struct {
+	Attention int `json:"attention"`
+	Running   int `json:"running"`
+	Paused    int `json:"paused"`
+}
+
+// Owner is a principal whose tasks a list is narrowed to: the tasks that run as them or that they last saved.
+type Owner struct {
+	Type    string
+	ID      string
+	Subject string
+}
+
+// ListFilter narrows and orders a task list. Empty fields do not filter.
+type ListFilter struct {
+	Search  string
+	Owner   *Owner
+	Trigger string
+	State   string
+	Sort    string
+	Limit   int
+	Offset  int
+	// Repeating keeps tasks that run on their own (a schedule or catalog events) when true, and tasks that run once or when asked when false.
+	Repeating *bool
+	// WithResults adds each task's latest result as an excerpt, for callers who may read results, so a list can show answers without opening every task.
+	WithResults bool
+}
+
+// Run list kinds.
+const (
+	// RunsProblems is runs that failed or only partly did the task.
+	RunsProblems = "problems"
+	// RunsChanges is runs that proposed a change.
+	RunsChanges = "changes"
+)
+
+// RunFilter narrows and pages one task's runs. An empty Kind is every run.
+type RunFilter struct {
+	Kind   string
+	Limit  int
+	Offset int
+}
+
+// RunCounts is how many of a task's runs are of each kind a run list can narrow to.
+type RunCounts struct {
+	Problems int `json:"problems"`
+	Changes  int `json:"changes"`
+}
+
+// ResultFilter narrows the results feed.
+type ResultFilter struct {
+	Owner *Owner
+	// Attention keeps only runs that are their task's latest finished run and failed: errors, declined and not completed.
+	Attention bool
+	Limit     int
+	Offset    int
+}
+
+// ValidationError is a problem with a task definition the caller can fix.
+type ValidationError struct {
+	Field   string
+	Message string
+	// Err is the kind of problem, such as ErrSecretRefused, for callers that treat it apart from the rest. Usually nil.
+	Err error
+}
+
+func (e *ValidationError) Error() string {
+	if e.Field == "" {
+		return e.Message
+	}
+	return e.Field + ": " + e.Message
+}
+
+func (e *ValidationError) Unwrap() error { return e.Err }
+
+// Trigger is what starts a task.
+type Trigger struct {
+	Type string `json:"type"`
+	// RunAt is when a once task runs. Absent means when it is created.
+	RunAt *time.Time `json:"run_at,omitempty"`
+	// Cron is a five field expression, evaluated in UTC.
+	Cron string `json:"cron,omitempty"`
+	// On says which events start an event task.
+	On *EventTrigger `json:"on,omitempty"`
+	// Repeat is whether the same problem reported again starts the task: every_time, or after_cooldown once CooldownSeconds have passed since it last did. Event tasks only.
+	Repeat          string `json:"repeat,omitempty"`
+	CooldownSeconds int    `json:"cooldown_seconds,omitempty"`
+	// Concurrency is what an event does while a run waits or runs: coalesce into the waiting run, queue a run of its own (at most QueueLimit waiting), or ignore. Event tasks only.
+	Concurrency string `json:"concurrency,omitempty"`
+	QueueLimit  int    `json:"queue_limit,omitempty"`
+	// Events and Filter are the catalogue event list from before event triggers named their source. Deprecated: accepted on input, mapped onto On, and never returned.
+	Events []string     `json:"events,omitempty"`
+	Filter *EventFilter `json:"filter,omitempty"`
+} // @name TaskTrigger
+
+// EventFilter is the deprecated filter for Trigger.Events.
+type EventFilter struct {
+	AssetTypes []string `json:"asset_types"`
+	Providers  []string `json:"providers"`
+	Pipelines  []string `json:"pipelines"`
+} // @name TaskEventFilter
+
+// RunAs is the principal a task acts as.
+type RunAs struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+} // @name TaskRunAs
+
+// Limits bound one run.
+type Limits struct {
+	MaxSteps       int   `json:"max_steps"`
+	MaxQueries     int   `json:"max_queries"`
+	MaxRows        int   `json:"max_rows"`
+	MaxTokens      int64 `json:"max_tokens"`
+	TimeoutSeconds int   `json:"timeout_seconds"`
+} // @name TaskLimits
+
+// Task is a task definition.
+type Task struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Description    string  `json:"description"`
+	Prompt         string  `json:"prompt"`
+	Enabled        bool    `json:"enabled"`
+	DisabledReason string  `json:"disabled_reason"`
+	Trigger        Trigger `json:"trigger"`
+	RunAs          RunAs   `json:"run_as"`
+	// OwnerUserID is the person who last saved the task, who hears about it and may read its results. Empty when a service account saved it or the person's account was removed.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
+	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
+	ModelConnectionID string `json:"model_connection_id,omitempty"`
+	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.
+	Model string `json:"model,omitempty"`
+	// AssetID is the Agent asset that stands for the task in the catalog (see Mirror). Empty until it has been made.
+	AssetID string   `json:"asset_id,omitempty"`
+	Sources []string `json:"sources"`
+	Limits  Limits   `json:"limits"`
+	// Actions are the reads and writes the task may use on served sources.
+	Actions []ActionBinding `json:"actions"`
+	// Reach summarises Actions for lists.
+	Reach Reach `json:"reach"`
+	// Systems are the plugins of the pipelines and query sources the task touches, for its logo: those its definition names and, for callers who may read task results, those its recent runs queried. Only on lists and getTask.
+	Systems []System `json:"systems,omitempty"`
+	// HeldEvents is how many events arrived in a flood and are held for a person to run or discard.
+	HeldEvents int `json:"held_events"`
+	// ActionsPaused stops the task observing and proposing, set by a person or by the circuit breaker, whose reason says why.
+	ActionsPaused       bool       `json:"actions_paused"`
+	ActionsPausedReason string     `json:"actions_paused_reason,omitempty"`
+	ActionsPausedBy     string     `json:"actions_paused_by,omitempty"`
+	ActionsPausedAt     *time.Time `json:"actions_paused_at,omitempty"`
+	NextRunAt           *time.Time `json:"next_run_at,omitempty"`
+	LastRun             *Run       `json:"last_run,omitempty"`
+	// LatestResult is the most recent run that handed in a result, with the result, for callers who may read results.
+	LatestResult *Run      `json:"latest_result,omitempty"`
+	CreatedBy    string    `json:"created_by"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedBy    string    `json:"updated_by"`
+	UpdatedAt    time.Time `json:"updated_at"`
+} // @name Task
+
+// Input is a task definition as a caller writes it.
+type Input struct {
+	// Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Prompt      string  `json:"prompt"`
+	Enabled     *bool   `json:"enabled"`
+	Trigger     Trigger `json:"trigger"`
+	// RunAsServiceAccountID makes the task run as a service account instead of the caller.
+	RunAsServiceAccountID string `json:"run_as_service_account_id"`
+	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
+	ModelConnectionID string   `json:"model_connection_id,omitempty"`
+	Sources           []string `json:"sources"`
+	Limits            Limits   `json:"limits"`
+	// Actions replaces the task's action bindings; leaving it out removes them, so saving a task never keeps actions the saver did not see.
+	Actions []ActionBinding `json:"actions"`
+	// DraftID names the draft a new task was made from, for the action log. It changes nothing about the task, which is checked like any other.
+	DraftID string `json:"draft_id,omitempty"`
+} // @name TaskInput
+
+// Run is one run of a task.
+type Run struct {
+	ID            string          `json:"id"`
+	TaskID        string          `json:"task_id"`
+	TaskName      string          `json:"task_name"`
+	Status        string          `json:"status"`
+	Trigger       string          `json:"trigger"`
+	TriggerDetail json.RawMessage `json:"trigger_detail,omitempty" swaggertype:"object"`
+	RequestedBy   string          `json:"requested_by"`
+	RunAs         RunAs           `json:"run_as"`
+	// Model is the model that answered, as its API names it.
+	Model string `json:"model"`
+	// ModelConnectionID and ModelConnectionName are the connection the run used, kept as they were then: the connection may since have been renamed or removed.
+	ModelConnectionID   string `json:"model_connection_id,omitempty"`
+	ModelConnectionName string `json:"model_connection_name,omitempty"`
+	ErrorCode           string `json:"error_code"`
+	Error               string `json:"error"`
+	// Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.
+	Outcome string `json:"outcome"`
+	// Excerpt is the start of the result as plain text, on lists, for callers who may read results.
+	Excerpt string `json:"excerpt,omitempty"`
+	// Knowledge is the knowledge the result rests on, kept beside the excerpt on lists, where the result itself is left out.
+	Knowledge    []agent.KnowledgeUsed `json:"knowledge,omitempty"`
+	Usage        agent.Usage           `json:"usage"`
+	ScheduledFor time.Time             `json:"scheduled_for"`
+	CreatedAt    time.Time             `json:"created_at"`
+	StartedAt    *time.Time            `json:"started_at,omitempty"`
+	FinishedAt   *time.Time            `json:"finished_at,omitempty"`
+	// Result and Steps carry data the task read, so they are only returned to callers who may read task results.
+	Result *agent.Result `json:"result,omitempty"`
+	Steps  []Step        `json:"steps,omitempty"`
+} // @name TaskRun
+
+// Step is one entry in the record of what the agent did.
+type Step struct {
+	Seq        int             `json:"seq"`
+	Kind       string          `json:"kind"`
+	Tool       string          `json:"tool,omitempty"`
+	Input      json.RawMessage `json:"input,omitempty" swaggertype:"object"`
+	Summary    string          `json:"summary"`
+	Status     string          `json:"status"`
+	QueryID    string          `json:"query_id,omitempty"`
+	DurationMS int             `json:"duration_ms"`
+	CreatedAt  time.Time       `json:"created_at"`
+	// Output is what an observation returned, bounded. It is untrusted text from the watched system.
+	Output string `json:"output,omitempty"`
+} // @name TaskRunStep
+
+// ReasonNoModel is the Capabilities reason for an instance with no model connected for tasks.
+const ReasonNoModel = "no_model"
+
+// Capabilities is what this instance's tasks can do.
+type Capabilities struct {
+	// Enabled is true when a task could run now. Reason says why when it is false.
+	Enabled bool   `json:"enabled"`
+	Reason  string `json:"reason,omitempty"`
+	// Model is the name of the default model connection for tasks.
+	Model  string   `json:"model"`
+	Events []string `json:"events"`
+	// Actions is true when tasks can act here: plugin serving is on and the configuration does not switch actions off.
+	Actions bool `json:"actions"`
+	// AlertProviders lists the alerting systems an alert source can be.
+	AlertProviders []string `json:"alert_providers"`
+	Defaults       Limits   `json:"defaults"`
+	Ceilings       Limits   `json:"ceilings"`
+} // @name TaskCapabilities
+
+// ActionBinding is one action a task may use. Reads (risk 0) are bound like writes, so a task observes only what it was given.
+type ActionBinding struct {
+	Source string `json:"source"`
+	Action string `json:"action"`
+	// Params narrows the manifest's parameters: allowed values, bounds. Never wider than the manifest; checked when the task is saved.
+	Params map[string]ParamNarrowing `json:"params,omitempty"`
+	// Approvals is how many distinct people must approve a write: at least what the runner's policy requires, and at least 2 for risk 3. Zero means the write runs without approval, which only a low risk write that can be undone may do, and only where the policy allows it; zero on any other write is lifted to its minimum. Always 0 for a read.
+	Approvals int `json:"approvals"`
+	// Approvers names who may approve the write: people and teams, any member of a team counting. Empty leaves it to the people who approve that source's changes by default, and a write that runs without approval still waits on someone when its run read sensitive data. Always empty for a read.
+	Approvers []ApproverRef `json:"approvers"`
+	// AnyTarget lets a run started by an alert act on any object within the binding's narrowed scope, not only the one the alert is about.
+	AnyTarget bool `json:"any_target"`
+	// Risk, Reversibility, Title and ManifestDigest are the manifest's when the task was saved. Read only.
+	Risk           int    `json:"risk"`
+	Reversibility  string `json:"reversibility"`
+	Title          string `json:"title,omitempty"`
+	ManifestDigest string `json:"manifest_digest"`
+	// Provider is the plugin behind the source, for its logo, when known. Read only.
+	Provider string `json:"provider,omitempty"`
+} // @name TaskActionBinding
+
+// Approver types.
+const (
+	ApproverUser = "user"
+	ApproverTeam = "team"
+)
+
+// ApproverRef names a person or a team who may approve, in the shape owners take elsewhere. Only Type and ID are saved; the rest is filled in on read.
+type ApproverRef struct {
+	Type string `json:"type" enums:"user,team"`
+	ID   string `json:"id"`
+	// Name is the person's or team's name now. Read only.
+	Name string `json:"name,omitempty"`
+	// Username and ProfilePicture are a person's, for showing them. Read only.
+	Username       string `json:"username,omitempty"`
+	ProfilePicture string `json:"profile_picture,omitempty"`
+} // @name TaskApprover
+
+// ParamNarrowing narrows one parameter. Values applies to strings, enums, booleans ("true", "false") and whole numbers (in decimal); Min and Max to whole numbers.
+type ParamNarrowing struct {
+	Values []string `json:"values,omitempty"`
+	Min    *int64   `json:"min,omitempty"`
+	Max    *int64   `json:"max,omitempty"`
+} // @name TaskActionParamNarrowing
+
+// Reach is what a task can touch beyond the catalog, for lists.
+type Reach struct {
+	// Acts is true when the task may propose writes.
+	Acts bool `json:"acts"`
+	// Observes is true when the task may run reads on served sources.
+	Observes bool `json:"observes"`
+	// On lists the served sources its bindings name.
+	On []string `json:"on"`
+} // @name TaskReach
+
+// System is a plugin a task or a suggestion touches, with the logo it is shown by.
+type System struct {
+	Plugin string `json:"plugin"`
+	// Logo is the mm-provider-logo key: the icon the plugin's registry entry names, or its id.
+	Logo string `json:"logo"`
+} // @name TaskSystem
+
+// EventTrigger says which events start a task.
+type EventTrigger struct {
+	// SourceKind is catalogue, pipelines, plugin or alert.
+	SourceKind string `json:"source_kind"`
+	// Plugin is the plugin a runner serves (kubernetes) for a plugin trigger, and the alerting system (alertmanager, grafana, datadog) for an alert trigger.
+	Plugin string `json:"plugin,omitempty"`
+	// Events are the events that count. A plugin event is a trigger the runner reports, alone (any condition) or as trigger/condition.
+	Events []string `json:"events"`
+	// Sources narrows a plugin or alert trigger to these runner sources or alert sources by name; empty means any of the plugin's or provider's.
+	Sources []string `json:"sources"`
+	Filter  Filters  `json:"filter"`
+} // @name TaskEventTrigger
+
+// Filters narrow an event trigger. A list that is set only matches events that carry one of its values.
+type Filters struct {
+	// Namespaces, Kinds and NamePrefix narrow a plugin's or an alert's target.
+	Namespaces []string `json:"namespaces,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+	NamePrefix string   `json:"name_prefix,omitempty"`
+	// Matchers narrow an alert by label; every one must match.
+	Matchers []LabelMatcher `json:"matchers,omitempty"`
+	// Severities keeps alerts whose severity label is one of these.
+	Severities []string `json:"severities,omitempty"`
+	// AssetTypes and Providers narrow catalogue events.
+	AssetTypes []string `json:"asset_types,omitempty"`
+	Providers  []string `json:"providers,omitempty"`
+	// Pipelines and Result narrow pipeline events: empty Result is any.
+	Pipelines []string `json:"pipelines,omitempty"`
+	Result    string   `json:"result,omitempty"`
+} // @name TaskEventFilters
+
+// LabelMatcher matches one alert label: =, !=, =~ or !~, as Alertmanager's. A regular expression must match the whole value.
+type LabelMatcher struct {
+	Name  string `json:"name"`
+	Op    string `json:"op"`
+	Value string `json:"value"`
+} // @name TaskAlertLabelMatcher
