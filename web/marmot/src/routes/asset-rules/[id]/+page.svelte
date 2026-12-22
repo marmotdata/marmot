@@ -38,7 +38,6 @@
 	let rule = $state<AssetRule | null>(null);
 	let isLoading = $state(true);
 	let loadError = $state<string | null>(null);
-	let toggling = $state(false);
 	let deleting = $state(false);
 	let deleteOpen = $state(false);
 
@@ -157,19 +156,17 @@
 		table.rows = rows;
 	});
 
+	// The switch stays enabled while a choice is saved, since one that is disabled for the save can stay disabled after it
 	async function toggle(checked: boolean) {
 		if (!rule) return;
 		const previous = rule.is_enabled;
 		rule.is_enabled = checked;
-		toggling = true;
 		try {
 			rule = await updateAssetRule(rule.id, { is_enabled: checked });
 			loadAssets(rule.id);
 		} catch (e) {
 			if (rule) rule.is_enabled = previous;
 			toasts.error(e instanceof Error ? e.message : m.assetrules_update_error());
-		} finally {
-			toggling = false;
 		}
 	}
 
@@ -241,7 +238,7 @@
 				label={m.assetrules_apply_rule_label()}
 				state-label
 				checked={rule.is_enabled}
-				disabled={!canManage || toggling}
+				disabled={!canManage}
 				onmm-change={(e: CustomEvent<{ checked: boolean }>) => toggle(e.detail.checked)}
 			></mm-switch>
 			{#if canManage}

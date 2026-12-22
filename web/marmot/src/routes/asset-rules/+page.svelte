@@ -19,7 +19,6 @@
 	let error = $state<string | null>(null);
 	let searchQuery = $state('');
 	let searchTimeout: ReturnType<typeof setTimeout>;
-	let toggling = $state<Record<string, boolean>>({});
 
 	let canManage = $derived(auth.hasPermission('assets', 'manage'));
 
@@ -52,18 +51,16 @@
 		}, 300);
 	}
 
+	// The switch stays enabled while a choice is saved, since one that is disabled for the save can stay disabled after it
 	async function toggle(rule: AssetRule, checked: boolean) {
 		const previous = rule.is_enabled;
 		rule.is_enabled = checked;
-		toggling[rule.id] = true;
 		try {
 			const updated = await updateAssetRule(rule.id, { is_enabled: checked });
 			rules = rules.map((r) => (r.id === updated.id ? updated : r));
 		} catch (e) {
 			rule.is_enabled = previous;
 			toasts.error(e instanceof Error ? e.message : m.assetrules_update_error());
-		} finally {
-			toggling[rule.id] = false;
 		}
 	}
 </script>
@@ -154,7 +151,7 @@
 								label={m.assetrules_apply_rule_aria({ name: rule.name })}
 								hide-label
 								checked={rule.is_enabled}
-								disabled={!canManage || toggling[rule.id]}
+								disabled={!canManage}
 								onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
 									toggle(rule, e.detail.checked)}
 							></mm-switch>
