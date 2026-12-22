@@ -602,14 +602,12 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 	return "It failed." + why
 }
 
-// oldPlugin starts what the broker says when a plugin was built before chat and MCP could run tools. It does not say which plugin, which is the one thing its reader needs.
-const oldPlugin = "This plugin's installed version only runs tools for agents."
-
 // refusal words why the broker did not do something. pipeline is the one it was asked of, where there was one.
 func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *mcpsdk.CallToolResult {
 	var r *actions.Refusal
 	if errors.As(err, &r) {
-		if strings.HasPrefix(r.Message, oldPlugin) {
+		if errors.Is(err, actions.ErrPluginOutdated) {
+			// The broker does not say which plugin, which is the one thing its reader needs.
 			which := "The plugin"
 			if name := a.sources.Plugin(ctx, pipeline); name != "" {
 				which = "The " + named(name) + " plugin"
