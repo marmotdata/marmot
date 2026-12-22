@@ -441,6 +441,13 @@ func TestAPlanThatCannotBeHeldOrIsRefusedIsNotSaved(t *testing.T) {
 	h.hub.plan, h.hub.planErr = nil, status.Error(codes.InvalidArgument, strings.Replace(oldPluginChatAnswer, "chat_turn:1", req.Origin, 1))
 	_, err = h.Propose(t.Context(), req)
 	require.EqualError(t, err, oldPluginMessage)
+	require.ErrorIs(t, err, ErrPluginOutdated)
+	var outdated *PluginOutdatedError
+	require.ErrorAs(t, err, &outdated)
+	assert.Equal(t, pipeline, outdated.Pipeline)
+	code, words, known := CodeOf(err)
+	assert.True(t, known)
+	assert.Equal(t, []string{"denied", oldPluginMessage}, []string{code, words}, "to a client it is the refusal it was")
 	assert.NotContains(t, err.Error(), "task_run")
 	_, n, err := h.List(t.Context(), h.principal("admin"), Filter{})
 	require.NoError(t, err)
@@ -482,7 +489,7 @@ func TestWordsInAPluginsAnswerDoNotHideThatItRan(t *testing.T) {
 	}
 	// The same goes for what only Marmot or the runner says.
 	for _, err := range []error{status.Error(codes.Unavailable, "not sent to the runner: x"), status.Error(codes.InvalidArgument, "this pipeline's settings have just changed; try again in a moment")} {
-		assert.ErrorContains(t, hubRefusal("The read", "chat_turn:1", verified("x"), err), "The read failed: ")
+		assert.ErrorContains(t, hubRefusal("The read", &Proposal{Origin: "chat_turn:1"}, verified("x"), err), "The read failed: ")
 	}
 }
 

@@ -156,7 +156,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	defer cancel()
 	planned, receipt, err := s.deps.Hub.PlanTool(hctx, call)
 	if err != nil {
-		return nil, nil, hubRefusal("The plan", p.Origin, receipt, err)
+		return nil, nil, hubRefusal("The plan", p, receipt, err)
 	}
 	p.Plan = planOf(planned)
 	if p.Plan.Precondition == "" {
@@ -212,7 +212,7 @@ func (s *Service) read(ctx context.Context, p *Proposal, sa *servedTool) (*ReadR
 		err = errors.New("the plugin returned nothing")
 	}
 	if err != nil {
-		err = hubRefusal("The read", p.Origin, receipt, err)
+		err = hubRefusal("The read", p, receipt, err)
 		s.logRefusal(ctx, EventReadRefused, p, err)
 		return nil, err
 	}
@@ -242,9 +242,9 @@ func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why 
 }
 
 // hubRefusal words an error from the hub for people and the model. With a receipt the words are the plugin's, so they are not taken for the runner's or Marmot's own.
-func hubRefusal(what, origin string, receipt *pluginserve.ToolReceipt, err error) error {
-	if isOldPlugin(origin, err) {
-		return denied("%s", oldPluginMessage)
+func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err error) error {
+	if isOldPlugin(p.Origin, err) {
+		return pluginOutdated(p.Source)
 	}
 	msg := cleanLine(status.Convert(err).Message(), 500)
 	switch {

@@ -47,6 +47,22 @@ const refusedByProcess = "refused by the serving process: "
 
 const oldPluginMessage = "This plugin's installed version only runs tools for agents. Update the plugin to use it from chat or MCP."
 
+// ErrPluginOutdated is what a refusal is when the pipeline's plugin was built before chat and MCP could run tools. errors.As with a PluginOutdatedError says which pipeline.
+var ErrPluginOutdated = errors.New("the plugin's version only runs tools for agents")
+
+// PluginOutdatedError is a Refusal that asking again does not change until the plugin of Pipeline is updated.
+type PluginOutdatedError struct {
+	Refusal
+	// Pipeline is the pipeline's name.
+	Pipeline string
+}
+
+func (e *PluginOutdatedError) Unwrap() []error { return []error{&e.Refusal, ErrPluginOutdated} }
+
+func pluginOutdated(pipeline string) error {
+	return &PluginOutdatedError{Refusal: Refusal{Denied: true, Message: oldPluginMessage}, Pipeline: pipeline}
+}
+
 // isOldPlugin reports whether err is that answer to origin and nothing more. The same words within some other failure say nothing about the plugin's age, and may come after it changed something. No plugin refuses a task run this way.
 func isOldPlugin(origin string, err error) bool {
 	if kind, perr := parseOrigin(origin); perr != nil || kind == OriginTaskRun {
