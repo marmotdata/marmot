@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -16,6 +17,11 @@ func (s *Service) Guard() actions.Guard { return taskGuard{s} }
 
 // taskGuard holds a change to the task as it is now: a task that was deleted, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. Who a change that names people waits on is its Approvers.
 type taskGuard struct{ svc *Service }
+
+var (
+	_ actions.Guard      = taskGuard{}
+	_ actions.TaskReader = taskGuard{}
+)
 
 func guardRefusal(format string, args ...any) error {
 	return &actions.Refusal{Denied: true, Message: fmt.Sprintf(format, args...)}
@@ -88,6 +94,15 @@ func (g taskGuard) Approvers(ctx context.Context, q actions.Queryer, p *actions.
 		return nil, err
 	}
 	return approverRefs(n.kept), nil
+}
+
+// MayReadTask implements actions.TaskReader, by the rule that decides who may read what a task found.
+func (g taskGuard) MayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error) {
+	_, may, err := g.svc.Readable(ctx, by, taskID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return may, err
 }
 
 // CheckPlan implements actions.Guard: a plan for a change held to what started its run may act on nothing else. When several objects did, the change is held to the one it was planned for from then on.

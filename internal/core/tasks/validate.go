@@ -298,7 +298,7 @@ func legacyEventTrigger(in Trigger) (*EventTrigger, error) {
 	}
 	if len(assets) > 0 {
 		if completed || failed {
-			return nil, invalid("trigger.events", "catalogue and pipeline events start a task separately: choose one")
+			return nil, invalid("trigger.events", "catalogue and pipeline events start an agent separately: choose one")
 		}
 		return &EventTrigger{SourceKind: SourceCatalogue, Events: assets, Filter: Filters{AssetTypes: f.AssetTypes, Providers: f.Providers}}, nil
 	}

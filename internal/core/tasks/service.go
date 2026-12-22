@@ -623,6 +623,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in Input) (*Task, err
 		}
 		s.events.invalidate()
 		s.logCreatedFromDraft(ctx, actor, created, in.DraftID)
+		s.forgetDraft(ctx, actor, in.DraftID)
 		s.published(ctx, created)
 		created.NeedsSwitchingOn = t.NeedsSwitchingOn
 		s.withModels(ctx, []*Task{created})
@@ -885,20 +886,29 @@ func (s *Service) mayStart(ctx context.Context, actor Actor, t *Task) error {
 	return ErrNotRunAs
 }
 
+// mayRun returns nil when actor, who may change t, may have it run now, or have it run again from now on when resume is set. Having no model at all does not stop a resume: connecting one is enough. A model of its own that is gone would only pause it again.
+func (s *Service) mayRun(ctx context.Context, actor Actor, t *Task, resume bool) error {
+	if err := s.mayStart(ctx, actor, t); err != nil {
+		return err
+	}
+	if _, err := s.resolveModel(ctx, t.ModelConnectionID); modelStops(err, resume) {
+		return err
+	}
+	return s.checkSwitches(ctx, t)
+}
+
+// modelStops reports whether err, from resolving a task's model, keeps someone from running or resuming it.
+func modelStops(err error, resume bool) bool {
+	return errors.Is(err, ErrModelRemoved) || (!resume && errors.Is(err, ErrNoModel))
+}
+
 // Resume lets a paused task run again. A schedule continues from now; a once task that has not run yet keeps its slot. Only the principal the task runs as may resume it: otherwise anyone who may manage tasks could set a paused task running with someone else's access.
 func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, error) {
 	t, err := s.toChange(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.mayStart(ctx, actor, t); err != nil {
-		return nil, err
-	}
-	// Having no model at all does not stop it: connecting one is enough. A model of its own that is gone would only pause it again.
-	if _, err := s.resolveModel(ctx, t.ModelConnectionID); errors.Is(err, ErrModelRemoved) {
-		return nil, err
-	}
-	if err := s.checkSwitches(ctx, t); err != nil {
+	if err := s.mayRun(ctx, actor, t, true); err != nil {
 		return nil, err
 	}
 	var next *time.Time
@@ -922,13 +932,7 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 	if err != nil {
 		return nil, err
 	}
-	if err := s.mayStart(ctx, actor, t); err != nil {
-		return nil, err
-	}
-	if _, err := s.resolveModel(ctx, t.ModelConnectionID); errors.Is(err, ErrNoModel) || errors.Is(err, ErrModelRemoved) {
-		return nil, err
-	}
-	if err := s.checkSwitches(ctx, t); err != nil {
+	if err := s.mayRun(ctx, actor, t, false); err != nil {
 		return nil, err
 	}
 	if err := s.checkPlan(ctx); err != nil {
@@ -1025,7 +1029,7 @@ func (s *Service) checkPlan(ctx context.Context) error {
 		if n >= limit {
 			return &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_runs_per_day"), Current: n, Limit: limit,
-				Message: fmt.Sprintf("this instance allows %d task runs a day", limit),
+				Message: fmt.Sprintf("this instance allows %d agent runs a day", limit),
 			}
 		}
 	}
@@ -1037,7 +1041,7 @@ func (s *Service) checkPlan(ctx context.Context) error {
 		if n >= limit {
 			return &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_tokens_per_month"), Current: n, Limit: limit,
-				Message: fmt.Sprintf("this instance allows %d task tokens a month", limit),
+				Message: fmt.Sprintf("this instance allows %d agent tokens a month", limit),
 			}
 		}
 	}

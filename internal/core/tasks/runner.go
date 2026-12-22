@@ -76,7 +76,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	t, err := s.store.getTask(bg, r.TaskID)
 	if err != nil {
 		logger.Error().Err(err).Msg("Reading the task of a run failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "The task could not be read."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The agent could not be read."})
 		return
 	}
 
@@ -113,7 +113,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			return
 		}
 		logger.Error().Err(err).Msg("Resolving the run-as principal failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "The principal this task runs as could not be resolved."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The principal this agent runs as could not be resolved."})
 		return
 	}
 	if err := s.store.setRunIdentity(bg, r.ID, t.RunAs); err != nil {
@@ -131,14 +131,14 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		end(finish{status: StatusFailed, code: CodeModelUnavailable, msg: msgModelRemoved})
 		return
 	case errors.Is(err, ErrNoDefaultModel):
-		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No default model is chosen for tasks. Choose one and this task runs again on its own."})
+		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No default model is chosen for agents. Choose one and this agent runs again on its own."})
 		return
 	case errors.Is(err, ErrNoModel):
-		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No model is connected for tasks. Connect one and this task runs again on its own."})
+		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No model is connected for agents. Connect one and this agent runs again on its own."})
 		return
 	case err != nil:
 		logger.Error().Str("error", llm.RedactSecrets(err.Error())).Msg("Setting up a run's model failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "The model this task uses could not be set up. Test it in the model settings."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The model this agent uses could not be set up. Test it in the model settings."})
 		return
 	}
 	asked := model.Model.Name()
@@ -238,10 +238,10 @@ func (s *Service) execute(parent context.Context, r *Run) {
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.
 func cannotAct(runAs RunAs, err error) string {
 	if runAs.Type != RunAsServiceAccount {
-		return fmt.Sprintf("This task runs as %s, who can no longer act. Save the task to make it run as you, then resume it.", runAs.Name)
+		return fmt.Sprintf("This agent runs as %s, who can no longer act. Save the agent to make it run as you, then resume it.", runAs.Name)
 	}
 	why := strings.TrimPrefix(err.Error(), ErrRunAsUnavailable.Error()+": ")
-	return capitalize(why) + ", and this task runs as it. Save the task to make it run as you, then resume it."
+	return capitalize(why) + ", and this agent runs as it. Save the agent to make it run as you, then resume it."
 }
 
 // msgModelRemoved is why a task whose own model connection is gone is paused.
@@ -294,7 +294,7 @@ func (s *Service) checkPlanForRun(ctx context.Context, limits *agent.Limits) err
 		if n > limit {
 			return &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_runs_per_day"), Current: n - 1, Limit: limit,
-				Message: fmt.Sprintf("This instance allows %d task runs a day", limit),
+				Message: fmt.Sprintf("This instance allows %d agent runs a day", limit),
 			}
 		}
 	}
@@ -307,7 +307,7 @@ func (s *Service) checkPlanForRun(ctx context.Context, limits *agent.Limits) err
 		if left <= 0 {
 			return &limitspkg.ErrLimitExceeded{
 				Resource: limitspkg.Resource("task_tokens_per_month"), Current: used, Limit: limit,
-				Message: fmt.Sprintf("This instance allows %d task tokens a month", limit),
+				Message: fmt.Sprintf("This instance allows %d agent tokens a month", limit),
 			}
 		}
 		limits.MaxTokens = min(limits.MaxTokens, left)

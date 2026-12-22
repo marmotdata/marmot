@@ -60,17 +60,17 @@ const (
 
 var (
 	// ErrDraftRateLimited means the person drafted too many tasks too quickly.
-	ErrDraftRateLimited = errors.New("too many drafts in a short time: wait a minute, or set the task up yourself")
+	ErrDraftRateLimited = errors.New("too many drafts in a short time: wait a minute, or set the agent up yourself")
 	// ErrDraftFailed means the model gave no usable draft. The person can still set the task up themselves.
-	ErrDraftFailed = errors.New("the task could not be drafted: try again, or set it up yourself")
+	ErrDraftFailed = errors.New("the agent could not be drafted: try again, or set it up yourself")
 	// ErrDraftBusy means the model was too busy to draft. The error wraps the model's, so llm.RetryAfter says how long it asked to wait.
-	ErrDraftBusy = errors.New("the model is busy: try again in a minute, or set the task up yourself")
+	ErrDraftBusy = errors.New("the model is busy: try again in a minute, or set the agent up yourself")
 	// ErrDraftUnavailable means this instance has no model to draft with.
 	ErrDraftUnavailable = errors.New("drafting needs a language model for chat")
 	// ErrDraftNoDefault is ErrDraftUnavailable where models are connected and none is chosen for chat.
 	ErrDraftNoDefault = fmt.Errorf("%w (models are connected, and none is chosen for chat)", ErrDraftUnavailable)
 	// ErrDraftModelTooSmall means the catalogue and the description do not fit the drafting model's context window. The error wraps what to change.
-	ErrDraftModelTooSmall = errors.New("the model for chat is too small to draft a task")
+	ErrDraftModelTooSmall = errors.New("the model for chat is too small to draft an agent")
 	// ErrDraftNotFound means the draft was taken, lapsed or is someone else's.
 	ErrDraftNotFound = errors.New("draft not found")
 	timeZonePattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+/-]{0,63}$`)
@@ -352,6 +352,21 @@ func draftModelError(err error) error {
 	return ErrDraftFailed
 }
 
+// draftModel is the model a draft is asked of, and ErrDraftUnavailable or ErrDraftNoDefault when there is none.
+func (s *Service) draftModel(ctx context.Context) (*modelconn.Resolved, error) {
+	if s.models == nil {
+		return nil, ErrDraftUnavailable
+	}
+	model, err := s.models.Resolve(ctx, modelconn.PurposeChat, "")
+	switch {
+	case errors.Is(err, modelconn.ErrNoDefault):
+		return nil, ErrDraftNoDefault
+	case errors.Is(err, modelconn.ErrNoModel), errors.Is(err, modelconn.ErrNotFound):
+		return nil, ErrDraftUnavailable
+	}
+	return model, err
+}
+
 // Draft asks the model for a whole task from a description, checked against what the caller could grant and against their words. One model call, one more if the first answer was prose, and up to maxDraftRepairs more to fix what the checks found, all within draftTimeout; a person may make a few drafts in a row and then about one a minute.
 func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft, error) {
 	if s.models == nil {
@@ -375,12 +390,9 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err != nil {
 		return nil, err
 	}
-	model, err := s.models.Resolve(ctx, modelconn.PurposeChat, "")
-	if errors.Is(err, modelconn.ErrNoDefault) {
-		return nil, ErrDraftNoDefault
-	}
-	if errors.Is(err, modelconn.ErrNoModel) || errors.Is(err, modelconn.ErrNotFound) {
-		return nil, ErrDraftUnavailable
+	model, err := s.draftModel(ctx)
+	if errors.Is(err, ErrDraftUnavailable) {
+		return nil, err
 	}
 	if err != nil {
 		return nil, draftModelError(err)
@@ -719,7 +731,7 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 	for _, t := range p.Tools {
 		if len(d.Reads)+len(d.Writes) >= maxBindings {
 			drop("too_many_tools", fmt.Sprintf("Bind at most %d tools: keep the ones the task needs most.", maxBindings),
-				"Only %d tools can be bound to one task; the rest were left out.", maxBindings)
+				"Only %d tools can be bound to one agent; the rest were left out.", maxBindings)
 			break
 		}
 		source, action := strings.TrimSpace(t.Source), strings.TrimSpace(t.Action)
@@ -727,7 +739,7 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 		if !ok {
 			what := fmt.Sprintf("%s on %s", sanitizeLine(truncate(action, 64)), sanitizeLine(truncate(source, 64)))
 			drop("unknown_tool", what+" is not in the catalogue: use a tool the catalogue lists, by its source and action, or leave it out.",
-				"%s is not a tool you can give a task here.", what)
+				"%s is not a tool you can give an agent here.", what)
 			continue
 		}
 		if slices.ContainsFunc(append(slices.Clone(d.Reads), d.Writes...), func(a DraftAction) bool {
@@ -953,7 +965,7 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 		tr, err := validateTrigger(Trigger{Type: TriggerEvent, On: w.Event})
 		if err == nil && tr.On.SourceKind == SourceAlert && !c.hasEvents(SourceAlert, tr.On.Plugin) {
 			// The catalogue offers only systems that can send now, so this one needs setting up first, which only the person can do.
-			drop("alerts_not_set_up", "", "%s are not set up here yet, so the task runs when asked. Set them up under When to have them start the task.", capitalize(whatArrives(tr.On.Plugin)))
+			drop("alerts_not_set_up", "", "%s are not set up here yet, so the agent runs when asked. Set them up under When to have them start the agent.", capitalize(whatArrives(tr.On.Plugin)))
 			return manual, ""
 		}
 		if err == nil {
@@ -961,14 +973,14 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 		}
 		if err != nil {
 			drop("when_invalid", fmt.Sprintf("when.event does not match the catalogue's events (%v): build it only from the events listed there.", err),
-				"What starts the task does not check out (%v); set when it runs yourself.", err)
+				"What starts the agent does not check out (%v); set when it runs yourself.", err)
 			return manual, ""
 		}
 		return tr, summary
 	case TriggerManual, "":
 		return manual, ""
 	default:
-		drop("when_invalid", "when.type must be manual, schedule, once or event.", "%q is not a way a task can start.", sanitizeLine(truncate(w.Type, 32)))
+		drop("when_invalid", "when.type must be manual, schedule, once or event.", "%q is not a way an agent can start.", sanitizeLine(truncate(w.Type, 32)))
 		return manual, ""
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -59,6 +60,16 @@ func (s *Service) GetDraft(ctx context.Context, actor Actor, id string) (*Draft,
 // TakeDraft returns a draft the actor asked for and removes it, so it is used once however many times it is accepted.
 func (s *Service) TakeDraft(ctx context.Context, actor Actor, id string) (*Draft, error) {
 	return s.readDraft(ctx, actor, id, `DELETE FROM task_drafts WHERE id = $1 AND user_id = $2 AND expires_at > $3 RETURNING input`)
+}
+
+// forgetDraft removes the draft a task was just made from, if it is still there, so it is not offered again. The task is saved by then, so a failure is logged: the draft lapses anyway.
+func (s *Service) forgetDraft(ctx context.Context, actor Actor, id string) {
+	if id == "" || actor.userID() == "" {
+		return
+	}
+	if _, err := s.store.db.Exec(ctx, `DELETE FROM task_drafts WHERE id::text = $1 AND user_id = $2`, id, actor.userID()); err != nil {
+		log.Warn().Err(err).Msg("Forgetting a draft that was saved")
+	}
 }
 
 func (s *Service) readDraft(ctx context.Context, actor Actor, id, query string) (*Draft, error) {

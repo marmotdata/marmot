@@ -396,6 +396,44 @@ func TestTheRunHearsWhyItsChangeCannotBeUndone(t *testing.T) {
 	}
 }
 
+// Whoever may read what an agent found may read what it asked to change, which gives them no say in it.
+func TestWhoMayReadAnAgentMayReadItsChanges(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	a.addAccount(t, account(robotID, a.aliceU.ID, [2]string{"tool", "use"}, [2]string{"assets", "view"}))
+	a.exec(t, `INSERT INTO service_account_roles (service_account_id, role_id) SELECT $1, id FROM roles WHERE name = 'user'`, robotID)
+	b := scaleBinding()
+	b.Approvers = only(a.bob.ID)
+	in := writeTask(b)
+	in.RunAsServiceAccountID = robotID
+	task, err := a.svc.Create(ctx, a.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := a.propose(t, task, scaleCall("api", 4))
+	got, err := a.actions.Get(ctx, a.alice.Principal, p.ID)
+	if err != nil || got.CanApprove {
+		t.Fatalf("its owner reads it and may not approve it: %v %+v", err, got)
+	}
+	if events, n, err := a.actions.EventsForTask(ctx, a.alice.Principal, task.ID, 0, 0); err != nil || n == 0 || len(events) != n {
+		t.Errorf("and what happened: %d %v", n, err)
+	}
+	carol := auth.NewUserPrincipal(a.carol)
+	if _, err := a.actions.Get(ctx, carol, p.ID); !errors.Is(err, actions.ErrNotFound) {
+		t.Errorf("anyone else is told there is none: %v", err)
+	}
+	if _, n, err := a.actions.EventsForTask(ctx, carol, task.ID, 0, 0); err != nil || n != 0 {
+		t.Errorf("nor what happened: %d %v", n, err)
+	}
+	g := a.svc.Guard().(actions.TaskReader)
+	if may, err := g.MayReadTask(ctx, a.alice.Principal, "6f1c1c1e-0000-4000-8000-0000000000ff"); err != nil || may {
+		t.Errorf("an agent that is gone: %v %v", may, err)
+	}
+	if may, err := g.MayReadTask(ctx, nil, task.ID); err != nil || may {
+		t.Errorf("nobody: %v %v", may, err)
+	}
+}
+
 // Owning the task gives its owner no say, so they are told what it asked for and how it ended, once.
 func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 	a := newActionHarness(t)

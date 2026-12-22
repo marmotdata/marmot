@@ -64,31 +64,33 @@ const (
 )
 
 var (
-	ErrNotFound      = errors.New("task not found")
-	ErrRunNotFound   = errors.New("task run not found")
-	ErrAlreadyExists = errors.New("a task with this name already exists")
+	ErrNotFound      = errors.New("agent not found")
+	ErrRunNotFound   = errors.New("run not found")
+	ErrAlreadyExists = errors.New("an agent with this name already exists")
 	// ErrRunFinished is returned when a finished run is cancelled.
 	ErrRunFinished = errors.New("the run has already finished")
 	// ErrRunAsNotAllowed is returned when the caller is a kind of principal a task cannot run as.
-	ErrRunAsNotAllowed = errors.New("tasks run as a user or a service account: sign in as one, or name a service account")
+	ErrRunAsNotAllowed = errors.New("agents run as a person or a service account: sign in as one, or name a service account")
 	// ErrNotRunAs is returned when someone other than the principal a task runs as asks to run or resume it. Saving the task makes it theirs.
-	ErrNotRunAs = errors.New("only the principal this task runs as can run or resume it: save the task to make it run as you")
+	ErrNotRunAs = errors.New("only whoever this agent runs as can run or resume it: save it to make it run as you")
 	// ErrNotOwner is returned to someone who may manage tasks but not change this one.
-	ErrNotOwner = errors.New("only this task's owner or an administrator can change it")
+	ErrNotOwner = errors.New("only this agent's owner or an administrator can change it")
+	// ErrNotReader is why someone is not shown what a task's runs found and did. Reading a run never fails with it: what they may not read is left out.
+	ErrNotReader = errors.New("only the owner of this agent, the person it ran as and those who may read every agent's results can read what it found")
 	// ErrServiceAccountForbidden is returned when the caller may not have a task run as the service account it names. Access.MayRunAs decides, and wraps it with why.
-	ErrServiceAccountForbidden = errors.New("you may not run a task as this service account")
+	ErrServiceAccountForbidden = errors.New("you may not run an agent as this service account")
 	// ErrRunAsUnavailable means the principal a task runs as can no longer act: removed, deactivated or barred. Access.Resolve returns it only when that is certain, since a run that meets it pauses its task.
 	ErrRunAsUnavailable = errors.New("run-as principal unavailable")
 	// ErrSecretRefused is wrapped by the ValidationError for a name, description or prompt that looks like it holds a credential. Nothing of the task is stored.
 	ErrSecretRefused = errors.New("the text looks like it holds a credential")
 	// ErrNoModel is returned when someone asks for a run and no model is connected for tasks. A run that starts on its own fails with CodeNoModel instead.
-	ErrNoModel = errors.New("no model is connected for tasks: connect one, then try again")
+	ErrNoModel = errors.New("no model is connected for agents: connect one, then try again")
 	// ErrNoDefaultModel is ErrNoModel where models are connected and none is chosen for tasks, which takes choosing one rather than connecting one.
 	ErrNoDefaultModel = fmt.Errorf("%w (models are connected, and none is chosen as the default)", ErrNoModel)
 	// ErrNeedsSwitchingOn is returned when someone asks to run or resume a task that uses a pipeline's tool or event which is switched off. Task.NeedsSwitchingOn lists them.
-	ErrNeedsSwitchingOn = errors.New("this task uses tools or events that are switched off: switch them on for their pipelines, then resume it")
+	ErrNeedsSwitchingOn = errors.New("this agent uses tools or events that are switched off: switch them on for their pipelines, then resume it")
 	// ErrModelRemoved is returned when someone asks to run or resume a task whose own model connection is gone.
-	ErrModelRemoved = errors.New("the model this task uses was removed: choose another for it first")
+	ErrModelRemoved = errors.New("the model this agent uses was removed: choose another for it first")
 )
 
 // Task list states.
@@ -157,7 +159,7 @@ type RunFilter struct {
 type RunCounts struct {
 	Problems int `json:"problems"`
 	Changes  int `json:"changes"`
-}
+} // @name TaskRunCounts
 
 // ResultFilter narrows the results feed.
 type ResultFilter struct {
@@ -396,13 +398,15 @@ const (
 	ReasonNoDefault = "no_default"
 	// ReasonModelUnavailable is an instance whose default model is connected but cannot be used, such as one whose stored key can no longer be read.
 	ReasonModelUnavailable = "model_unavailable"
+	// ReasonDisabled is an instance whose configuration switches tasks off.
+	ReasonDisabled = "disabled"
 )
 
 // Capabilities is what this instance's tasks can do.
 type Capabilities struct {
 	// Enabled is true when a task could run now. Reason says why when it is false.
 	Enabled bool   `json:"enabled"`
-	Reason  string `json:"reason,omitempty" enums:"no_model,no_default,model_unavailable"`
+	Reason  string `json:"reason,omitempty" enums:"no_model,no_default,model_unavailable,disabled"`
 	// Model is the name of the default model connection for tasks.
 	Model  string   `json:"model"`
 	Events []string `json:"events"`

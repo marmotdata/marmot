@@ -214,7 +214,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 		switch {
 		case len(writes) == 0:
 			add("destination_unavailable", "",
-				"The description mentions %s, but nothing here can post to %s for a task, so results stay in the run until it is connected.", dest.name, dest.name)
+				"The description mentions %s, but nothing here can post to %s for an agent, so results stay in the run until it is connected.", dest.name, dest.name)
 		case !writeOn(onPlugin):
 			add("destination_unbound", fmt.Sprintf("The description sends results to %s, but no %s write is bound: bind %s with delivers_results.", dest.name, dest.name, strings.Join(writes, " or ")),
 				"The description mentions %s, but the draft does not post there.", dest.name)
@@ -255,7 +255,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	case when:
 	case manual && event != "":
 		if len(c.Events) == 0 {
-			add("event_unavailable", "", "The description says it starts %q, but nothing here can start a task when something happens, so it runs when asked.", event)
+			add("event_unavailable", "", "The description says it starts %q, but nothing here can start an agent when something happens, so it runs when asked.", event)
 		} else {
 			add("event_missing", fmt.Sprintf("The description says it starts %q, but the draft runs only when asked: set when.type to event, with when.event built from the matching event in the catalogue.", event),
 				"The description says it starts %q, but the draft runs when asked.", event)
@@ -279,7 +279,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			continue
 		}
 		add("write_unbound", fmt.Sprintf("The description asks the task to %s, but no write that does it is bound: bind %s.", verb, strings.Join(writes, " or ")),
-			"The description asks the task to %s, but the draft cannot.", verb)
+			"The description asks the agent to %s, but the draft cannot.", verb)
 	}
 
 	// The instructions and steps use only tools the task is given
@@ -292,7 +292,7 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 			continue
 		}
 		add("tool_unbound", fmt.Sprintf("The instructions use %s, but it is not bound: bind it, or take it out of the instructions.", name),
-			"The instructions use %s, which the task is not given.", name)
+			"The instructions use %s, which the agent is not given.", name)
 	}
 	return dedupeIssues(out)
 }

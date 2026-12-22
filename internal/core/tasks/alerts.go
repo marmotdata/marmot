@@ -49,7 +49,7 @@ const (
 )
 
 // ErrNoHeldEvents is returned when a task has no held events to run or discard.
-var ErrNoHeldEvents = errors.New("this task has no held events")
+var ErrNoHeldEvents = errors.New("this agent has no held events")
 
 // AlertEvent is a cluster problem or an alert as a run sees it: where it came from, what it is about and, apart from that, what untrusted text came with it.
 type AlertEvent struct {
@@ -281,13 +281,13 @@ func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID s
 	}
 	if tripped {
 		s.events.invalidate()
-		s.needsYou(ctx, t, "Task actions paused",
+		s.needsYou(ctx, t, "Agent actions paused",
 			fmt.Sprintf("The actions of %s were paused: %s kept firing after its actions succeeded.", t.Name, describeTarget(ev.target)),
 			map[string]any{"task_id": t.ID, "reason": "circuit_breaker", "link": TaskPath(t.ID)})
 	}
 	if flooded {
-		s.needsYou(ctx, t, "Task events held",
-			fmt.Sprintf("%s received more than %d events in a minute. They are held: run them or discard them from the task's page.", t.Name, FloodThreshold),
+		s.needsYou(ctx, t, "Agent events held",
+			fmt.Sprintf("%s received more than %d events in a minute. They are held: run them or discard them from the agent's page.", t.Name, FloodThreshold),
 			map[string]any{"task_id": t.ID, "reason": "flood", "link": TaskPath(t.ID)})
 	}
 	log.Debug().Str("task_id", t.ID).Str("outcome", outcome).Msg("An event matched a task")
@@ -553,7 +553,8 @@ func (s *Service) RunHeldEvents(ctx context.Context, actor Actor, taskID string)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.mayStart(ctx, actor, t); err != nil {
+	// The run takes the events with it, so one that is sure to fail would lose them
+	if err := s.mayRun(ctx, actor, t, false); err != nil {
 		return nil, err
 	}
 	if err := s.checkPlan(ctx); err != nil {

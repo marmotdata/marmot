@@ -186,7 +186,7 @@ func (s *store) createTask(ctx context.Context, t *Task, actor string, maxTasks 
 		if n >= maxTasks {
 			return nil, &limitspkg.ErrLimitExceeded{
 				Resource: ResourceTasks, Current: n, Limit: maxTasks,
-				Message: fmt.Sprintf("this instance allows %d tasks", maxTasks),
+				Message: fmt.Sprintf("this instance allows %d agents", maxTasks),
 			}
 		}
 	}
