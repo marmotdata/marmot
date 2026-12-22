@@ -134,7 +134,17 @@ export interface Message {
 }
 
 export type ActionStatus =
-	'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'expired' | 'dismissed';
+	| 'pending'
+	| 'running'
+	| 'done'
+	| 'failed'
+	| 'rejected'
+	| 'expired'
+	| 'dismissed'
+	/** Waits for someone other than the person looking. Only on a change that stays, as is stale. */
+	| 'waiting'
+	/** What it would change moved on before it ran. */
+	| 'stale';
 
 /** One line of a change's card: a field and its value before and after. Field is empty for a line that is only a consequence, such as "3 lose this term". */
 export interface FieldChange {
@@ -181,6 +191,12 @@ export interface Action {
 	/** Set when one request can put the change back. */
 	undo?: UndoRequest;
 	undone_at?: string;
+	/** What it is known by outside Marmot's own API, when it came from a tool beside it. */
+	ref?: string;
+	/** Kept outside the conversation, so a new message leaves it waiting. */
+	stays?: boolean;
+	/** What its card shows beyond display, read by held.ts. */
+	details?: unknown;
 }
 
 export interface ConversationDetail extends Conversation {
@@ -190,22 +206,26 @@ export interface ConversationDetail extends Conversation {
 
 /** A refusal from the assistant's API, by its code. */
 export class AssistantError extends Error {
-	constructor(
-		public code: string,
-		/** The server's own words, when it gave any. */
-		public detail = ''
-	) {
+	readonly code: string;
+	/** The server's own words, when it gave any. */
+	readonly detail: string;
+
+	constructor(code: string, detail = '') {
 		super(detail || code);
+		this.code = code;
+		this.detail = detail;
 	}
 }
 
 async function failure(response: Response): Promise<AssistantError> {
-	try {
-		const data = await response.json();
-		return new AssistantError(data?.code ?? 'failed', data?.error ?? '');
-	} catch {
-		return new AssistantError(response.status === 404 ? 'not_found' : 'failed');
-	}
+	const data = (await response.json().catch(() => null)) as {
+		code?: string;
+		error?: string;
+	} | null;
+	if (data?.code) return new AssistantError(data.code, data.error ?? '');
+	// A proxy that gave up waiting answers without Marmot's own code, while Marmot carries on
+	if (response.status === 502 || response.status === 504) return new AssistantError('lost');
+	return new AssistantError(response.status === 404 ? 'not_found' : 'failed', data?.error ?? '');
 }
 
 /** Whether Marmot can be asked: ready, waiting for a model to be connected or for one to be chosen, not for this person, not on this instance (off), or not answering just now (failed). */
@@ -347,7 +367,11 @@ export function send(
 ): Promise<void> {
 	return stream(
 		'/assistant/messages',
-		{ conversation_id: conversationId ?? undefined, text, page: page ?? undefined },
+		{
+			conversation_id: conversationId ?? undefined,
+			text,
+			page: page ?? undefined
+		},
 		onEvent,
 		signal
 	);
@@ -362,16 +386,24 @@ export async function undoAction(actionId: string): Promise<Action> {
 	return response.json();
 }
 
+/** What the card showed the person who approves, for a change or a draft that can move on while it waits. */
+export interface Shown {
+	version: string;
+	/** The target's name as they typed it, where the change asks for that. */
+	typed?: string;
+}
+
 /** Approves or declines a change and streams the rest of the turn. */
 export function decide(
 	actionId: string,
 	approve: boolean,
 	onEvent: (e: StreamEvent) => void,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	shown?: Shown
 ): Promise<void> {
 	return stream(
 		`/assistant/actions/${encodeURIComponent(actionId)}/${approve ? 'approve' : 'reject'}`,
-		undefined,
+		approve ? shown : undefined,
 		onEvent,
 		signal
 	);

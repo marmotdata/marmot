@@ -8,6 +8,7 @@
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import AssistantItems from './AssistantItems.svelte';
 	import ChangeCard from './ChangeCard.svelte';
+	import ToolChangeCard from './ToolChangeCard.svelte';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 	import QueryCard from './QueryCard.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
@@ -16,6 +17,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { isToolChange } from '#lib/assistant/held.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import {
 		renderReply,
@@ -545,15 +547,19 @@
 					</mm-chat-step>
 				{:else if msg.role === 'action' && msg.body.action_id && assistant.actions[msg.body.action_id]}
 					{@const a = assistant.actions[msg.body.action_id]}
-					<ChangeCard
-						action={a}
-						busy={assistant.running}
-						undoing={!!assistant.undoing[a.id]}
-						undoError={assistant.undoErrors[a.id] ? errorText(assistant.undoErrors[a.id]) : ''}
-						onapprove={() => approve(a)}
-						ondecline={() => assistant.decide(a.id, false)}
-						onundo={() => undo(a)}
-					/>
+					{#if isToolChange(a)}
+						<ToolChangeCard action={a} />
+					{:else}
+						<ChangeCard
+							action={a}
+							busy={assistant.running}
+							undoing={!!assistant.undoing[a.id]}
+							undoError={assistant.undoErrors[a.id] ? errorText(assistant.undoErrors[a.id]) : ''}
+							onapprove={() => approve(a)}
+							ondecline={() => assistant.decide(a.id, false)}
+							onundo={() => undo(a)}
+						/>
+					{/if}
 				{:else if msg.role === 'navigate' && msg.body.path}
 					<div>
 						{@render pageButton(msg.body.path, msg.body.label ?? '', msg.body.provider)}

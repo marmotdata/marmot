@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '@marmotdata/elements/change-request.js';
 	import '@marmotdata/elements/code-sample.js';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
@@ -47,8 +47,22 @@
 	import ChangeValues from './ChangeValues.svelte';
 	import LongText from './LongText.svelte';
 
+	/** The change's card in Ask Marmot: the same decisions, sent through the conversation so Marmot hears of them, and without what the change's own page has room for. */
+	interface InChat {
+		/** The change as the conversation has it; left out when it is gone or not this person's to see. */
+		change?: Change;
+		/** What it was called, for when it cannot be shown. */
+		title: string;
+		/** Marmot is answering, so nothing can be decided. */
+		busy: boolean;
+		approve: (version: string, typed: string) => Promise<Change>;
+		decline: () => Promise<Change>;
+		undo: () => Promise<Change>;
+	}
+
 	// One change someone or something asked for through a plugin's tool: what it does, who it waits for and what became of it. The buttons follow what the API says this person may do, and an approval names the plan that was on screen.
-	let { id, ontitle }: { id: string; ontitle?: (title: string) => void } = $props();
+	let { id, ontitle, chat }: { id: string; ontitle?: (title: string) => void; chat?: InChat } =
+		$props();
 
 	const POLL_SOON_MS = 3000;
 	const POLL_MS = 15_000;
@@ -60,7 +74,7 @@
 		text: string;
 	}
 
-	let change = $state<Change | null>(null);
+	let change = $state<Change | null>(untrack(() => chat?.change ?? null));
 	let events = $state<ChangeEvent[]>([]);
 	let loadError = $state<{ kind: 'missing' | 'access' | 'failed'; text: string } | null>(null);
 	let doing = $state<Doing>('');
@@ -170,6 +184,18 @@
 		}
 	}
 
+	// What the conversation says of the change since, such as after it was read again
+	let given = untrack(() => chat?.change);
+	$effect(() => {
+		const next = chat?.change;
+		untrack(() => {
+			if (!next || next === given) return;
+			given = next;
+			take(next);
+			void readLog();
+		});
+	});
+
 	async function readLog() {
 		try {
 			events = await getChangeEvents(id);
@@ -242,7 +268,7 @@
 
 	/** Runs one decision at a time. A second click while one is under way does nothing. */
 	async function act(what: Doing, signIn: boolean, run: (shown: Change) => Promise<Change>) {
-		if (doing || !change) return;
+		if (doing || !change || chat?.busy) return;
 		const shown = change;
 		doing = what;
 		note = null;
@@ -277,19 +303,21 @@
 			return;
 		}
 		void act('approve', signInAgain || needs(change.can.approve, 'recent_sign_in'), (shown) =>
-			approveChange(shown.id, shown.version, typed)
+			chat ? chat.approve(shown.version, typed) : approveChange(shown.id, shown.version, typed)
 		);
 	}
 
 	function decline() {
 		declineOpen = false;
-		void act('decline', false, (shown) => declineChange(shown.id, declineReason.trim()));
+		void act('decline', false, (shown) =>
+			chat ? chat.decline() : declineChange(shown.id, declineReason.trim())
+		);
 	}
 
 	const replan = () => act('replan', false, (shown) => replanChange(shown.id));
 	const undo = () =>
 		act('undo', signInAgain || !!change?.can.undo.needs?.includes('recent_sign_in'), (shown) =>
-			undoChange(shown.id)
+			chat ? chat.undo() : undoChange(shown.id)
 		);
 
 	const names = (accounts: Account[]) => accounts.map((a) => visible(a.username)).join(', ');
@@ -306,14 +334,16 @@
 
 	let mayReplan = $derived(
 		!!change?.can.replan.allowed &&
-			(phase === 'stale' || (!!change && isOpen(change) && phase !== 'expired'))
+			(phase === 'stale' ||
+				(chat ? phase === 'held' : !!change && isOpen(change) && phase !== 'expired'))
 	);
 	let why = $derived(
 		phase === 'held' || phase === 'others' ? (change?.can.approve.reason ?? '') : ''
 	);
 
 	onMount(() => {
-		void look();
+		if (!change) void look();
+		else if (isOpen(change) || change.status === 'rejected') void readLog();
 		let timer: ReturnType<typeof setTimeout>;
 		const beat = () => {
 			now = Date.now();
@@ -339,13 +369,17 @@
 {/snippet}
 
 {#if loadError?.kind === 'missing'}
-	<mm-empty-state level={1} heading={m.changes_missing()} description={m.changes_missing_body()}>
-		<mm-button slot="action" variant="secondary" href={resolve('/actions')}>
-			{m.changes_all_open()}
-		</mm-button>
-	</mm-empty-state>
+	{#if chat}
+		<mm-callout tone="info" compact heading={visible(chat.title)}>{m.changes_missing()}</mm-callout>
+	{:else}
+		<mm-empty-state level={1} heading={m.changes_missing()} description={m.changes_missing_body()}>
+			<mm-button slot="action" variant="secondary" href={resolve('/actions')}>
+				{m.changes_all_open()}
+			</mm-button>
+		</mm-empty-state>
+	{/if}
 {:else if loadError?.kind === 'access'}
-	<NoAccess thing={m.changes_thing()} level={1} />
+	<NoAccess thing={m.changes_thing()} level={chat ? 3 : 1} />
 {:else if loadError}
 	<mm-callout tone="danger" heading={loadError.text}>
 		<mm-button slot="actions" size="sm" variant="secondary" onclick={() => look()}>
@@ -379,12 +413,12 @@
 		<div class="card" tabindex="-1" bind:this={card}>
 			{#key NATIVE[phase] ?? phase}
 				<mm-change-request
-					level={1}
+					level={chat ? 3 : 1}
 					kicker={changeKicker({ status: KICKER[phase], destructive: change.risk >= 3 })}
 					{heading}
 					state={NATIVE[phase] ?? 'dismissed'}
 					destructive={change.risk >= 3}
-					busy={!!doing}
+					busy={!!doing || !!chat?.busy}
 					approve-label={doing === 'approve' ? m.changes_approving() : m.changes_approve()}
 					decline-label={mine ? m.changes_cancel_request() : m.assistant_change_decline()}
 					class:no-approve={!mayApproveNow}
@@ -392,11 +426,12 @@
 					class:own-outcome={!NATIVE[phase]}
 					onmm-approve={approve}
 					onmm-decline={() => {
+						if (chat) return decline();
 						declineReason = '';
 						declineOpen = true;
 					}}
 				>
-					{#if change.reason.text && change.reason.written_by === 'model'}
+					{#if !chat && change.reason.text && change.reason.written_by === 'model'}
 						<div slot="reason" class="said">
 							<span class="label">
 								{m.changes_reason_model({ name: visible(change.run_as.name) })}
@@ -487,11 +522,17 @@
 									</mm-link>
 								{:else}{visible(change.source)}{/if}
 							</mm-description>
-							<mm-description term={m.changes_tool()}>{toolName(change)}</mm-description>
-							<mm-description term={m.changes_risk()}>{riskLine(change)}</mm-description>
-							<mm-description term={m.changes_asked_by()}>
-								<bdi>{visible(change.run_as.name)}</bdi> · {formatStamp(change.proposed_at)}
-							</mm-description>
+							{#if !chat}
+								<mm-description term={m.changes_tool()}>{toolName(change)}</mm-description>
+							{/if}
+							{#if !chat || isOpen(change)}
+								<mm-description term={m.changes_risk()}>{riskLine(change)}</mm-description>
+							{/if}
+							{#if !chat || !mine}
+								<mm-description term={m.changes_asked_by()}>
+									<bdi>{visible(change.run_as.name)}</bdi> · {formatStamp(change.proposed_at)}
+								</mm-description>
+							{/if}
 							{#if isOpen(change) && phase !== 'expired'}
 								<mm-description term={m.changes_waits_for()}>{waitsFor}</mm-description>
 							{/if}
@@ -540,6 +581,14 @@
 						<!-- Everything the tool is given, as it is sent, and never shortened -->
 						<mm-disclosure summary={m.assistant_change_details()} flush>
 							<div class="lines">
+								{#if chat && change.reason.text && change.reason.written_by === 'model'}
+									<div class="said">
+										<span class="label">
+											{m.changes_reason_model({ name: visible(change.run_as.name) })}
+										</span>
+										<LongText text={change.reason.text} />
+									</div>
+								{/if}
 								<mm-text variant="dense" tone="secondary" block>{m.changes_exact()}</mm-text>
 								<mm-code-sample
 									language="json"
@@ -627,11 +676,21 @@
 					{:else if phase === 'done' && !change.undo_waiting}
 						<mm-text slot="meta" variant="dense" tone="secondary">{change.can.undo.reason}</mm-text>
 					{/if}
+					{#if chat}
+						<mm-button
+							slot="meta"
+							size="sm"
+							variant="text"
+							href={resolve('/actions/[id]', { id: change.id })}
+						>
+							{m.changes_open()}
+						</mm-button>
+					{/if}
 				</mm-change-request>
 			{/key}
 		</div>
 
-		{#if events.length}
+		{#if events.length && !chat}
 			<mm-section level={2} heading={m.changes_history()}>
 				<ChangeHistory {events} cancelled={phase === 'cancelled'} />
 			</mm-section>
@@ -662,6 +721,10 @@
 {/if}
 
 <style>
+	/* The element sets what follows its buttons in a line with nothing between */
+	mm-change-request > [slot='meta'] {
+		margin-inline-end: var(--space-2);
+	}
 	.card:focus {
 		outline: none;
 	}

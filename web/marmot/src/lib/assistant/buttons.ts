@@ -26,6 +26,7 @@ const PAGE_ICONS: [string, string][] = [
 	['/search', 'travel-explore'],
 	['/pipelines', 'extension'],
 	['/runs', 'extension'],
+	['/actions', 'approval'],
 	['/glossary', 'menu-book'],
 	['/products', 'package-2'],
 	['/knowledge', 'description'],

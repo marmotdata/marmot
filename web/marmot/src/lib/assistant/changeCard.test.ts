@@ -19,7 +19,9 @@ test('the line above a change says what became of it', () => {
 		['failed', 'Tried to make a change', 'Tried to remove something'],
 		['rejected', 'Wanted to make a change', 'Wanted to remove something'],
 		['expired', 'Wanted to make a change', 'Wanted to remove something'],
-		['dismissed', 'Wanted to make a change', 'Wanted to remove something']
+		['dismissed', 'Wanted to make a change', 'Wanted to remove something'],
+		['waiting', 'Wants to make a change', 'Wants to remove something'],
+		['stale', 'Wanted to make a change', 'Wanted to remove something']
 	];
 	for (const [status, made, removed] of cases) {
 		assert.equal(changeKicker(change(status)), made, status);
@@ -42,7 +44,9 @@ test('the title is in the past tense only once the change ran', () => {
 		'failed',
 		'rejected',
 		'expired',
-		'dismissed'
+		'dismissed',
+		'waiting',
+		'stale'
 	] as const)
 		assert.equal(changeTitle(change(status)), 'Tag orders as pii', status);
 	assert.equal(

@@ -36,7 +36,9 @@
 		failed: 'failed',
 		rejected: 'declined',
 		expired: 'expired',
-		dismissed: 'dismissed'
+		dismissed: 'dismissed',
+		waiting: 'pending',
+		stale: 'dismissed'
 	};
 
 	const display = $derived(action.display);

@@ -15,6 +15,7 @@ import {
 	type Conversation,
 	type Message,
 	type PageContext,
+	type Shown,
 	type StreamEvent
 } from './api.ts';
 import { applyInPlace } from './applied.ts';
@@ -254,13 +255,66 @@ class AssistantState {
 		}
 	}
 
+	/**
+	 * Decides something kept outside the conversation, such as a change through a plugin's tool or an agent's draft, and resolves with how it stands as soon as the server says so, while Marmot's answer still streams. A refusal rejects, for the card to say where the person pressed. An answer that never came rejects with the code lost, since what was sent may still be done.
+	 */
+	decideHeld(actionId: string, approve: boolean, shown?: Shown): Promise<Action> {
+		if (this.running) return Promise.reject(new AssistantError('busy'));
+		return new Promise((resolve, reject) => {
+			let settled = false;
+			const refuse = (err: unknown): boolean => {
+				if (settled) return false;
+				settled = true;
+				reject(err);
+				return true;
+			};
+			void this.run(
+				(onEvent, signal) =>
+					decide(
+						actionId,
+						approve,
+						(e) => {
+							onEvent(e);
+							if (settled || e.event !== 'action' || e.data.id !== actionId) return;
+							if (e.data.status === 'running') return;
+							settled = true;
+							resolve(e.data);
+						},
+						signal,
+						shown
+					),
+				(err) => refuse(err instanceof AssistantError ? err : new AssistantError('lost'))
+			).then(() => refuse(new AssistantError('lost')));
+		});
+	}
+
+	/** Asks to put back a change through a plugin's tool. That may wait for approval too, as a card of its own, so the conversation is read again. */
+	async undoHeld(actionId: string): Promise<Action> {
+		const now = await undoAction(actionId);
+		this.actions = { ...this.actions, [now.id]: now };
+		await this.reread();
+		return now;
+	}
+
+	/** Reads the open conversation again, for cards whose state is kept elsewhere. Leaves it as it is while Marmot answers or when it cannot be read. */
+	async reread(): Promise<void> {
+		const id = this.conversationId;
+		if (!id || this.running) return;
+		const detail = await getConversation(id).catch(() => null);
+		if (!detail || this.running || this.conversationId !== id) return;
+		this.messages = detail.messages;
+		this.actions = Object.fromEntries(detail.actions.map((a) => [a.id, a]));
+	}
+
 	stop(): void {
 		this.controller?.abort();
 	}
 
 	/** Runs one turn, and returns whether it is still the one on show: starting or opening another conversation leaves it behind. */
 	private async run(
-		start: (onEvent: (e: StreamEvent) => void, signal: AbortSignal) => Promise<void>
+		start: (onEvent: (e: StreamEvent) => void, signal: AbortSignal) => Promise<void>,
+		/** Takes a failure that is said elsewhere, and returns whether it did. */
+		refused?: (err: unknown) => boolean
 	): Promise<boolean> {
 		const controller = new AbortController();
 		const current = () => this.controller === controller;
@@ -273,7 +327,7 @@ class AssistantState {
 				if (current()) this.apply(e);
 			}, controller.signal);
 		} catch (err) {
-			if (current()) {
+			if (current() && !refused?.(err)) {
 				if (err instanceof DOMException && err.name === 'AbortError') this.keepStopped();
 				else this.fail(err);
 			}
@@ -351,8 +405,8 @@ class AssistantState {
 				break;
 			case 'action':
 				this.actions = { ...this.actions, [e.data.id]: e.data };
-				// A change the app can show at once, such as the theme, needs no reload
-				if (e.data.status === 'done' && !applyInPlace(e.data)) this.changed = true;
+				// A change the app can show at once, such as the theme, needs no reload, and nor does one with a card that says what became of it
+				if (e.data.status === 'done' && !e.data.ref && !applyInPlace(e.data)) this.changed = true;
 				break;
 			case 'error':
 				this.fail(new AssistantError(e.data.code, e.data.error));

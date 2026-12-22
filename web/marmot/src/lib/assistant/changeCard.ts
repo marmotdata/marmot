@@ -8,11 +8,13 @@ const wanted: Words = {
 	removal: m.assistant_change_kicker_wanted_removal
 };
 
+const pending: Words = {
+	change: m.assistant_change_kicker_pending,
+	removal: m.assistant_change_kicker_pending_removal
+};
+
 const KICKERS: Record<ActionStatus, Words> = {
-	pending: {
-		change: m.assistant_change_kicker_pending,
-		removal: m.assistant_change_kicker_pending_removal
-	},
+	pending,
 	running: {
 		change: m.assistant_change_kicker_running,
 		removal: m.assistant_change_kicker_running_removal
@@ -24,7 +26,9 @@ const KICKERS: Record<ActionStatus, Words> = {
 	},
 	rejected: wanted,
 	expired: wanted,
-	dismissed: wanted
+	dismissed: wanted,
+	waiting: pending,
+	stale: wanted
 };
 
 const UNDONE: Words = {
