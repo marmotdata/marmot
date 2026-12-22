@@ -634,7 +634,6 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 		{actions.ErrMissingAsset, codeNotFound, ""},
 		{actions.ErrToolOff, codePermission, " An administrator can switch it on in Marmot."},
 		{actions.ErrPaused, codeUnavailable, " Tell the user; an administrator can let them run again."},
-		{actions.ErrDisabled, codeUnavailable, ""},
 		{actions.ErrUnavailable, codeUnavailable, ""},
 		{actions.ErrPipelineDeleted, codeNotFound, ""},
 		{actions.ErrRunnerOffline, codeUnavailable, ""},
