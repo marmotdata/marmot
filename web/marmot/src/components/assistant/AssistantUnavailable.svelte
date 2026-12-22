@@ -5,7 +5,7 @@
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
-	// What stands in for the box when Marmot can't be asked: no model is connected yet, the person may not use it, or it did not answer. Someone who can connect a model gets the way there, and anyone else is told who can.
+	// What stands in for the box when Marmot can't be asked: no model is connected yet, none is chosen, the person may not use it, or it did not answer. Someone who can manage models gets the way there, and anyone else is told who can.
 	const canConnect = $derived(holdsAtRoot($myAccess, 'models:manage'));
 </script>
 
@@ -18,6 +18,18 @@
 		{#if canConnect}
 			<mm-button slot="action" variant="secondary" href={resolve('/settings/models')}>
 				{m.assistant_no_model_action()}
+			</mm-button>
+		{/if}
+	</mm-empty-state>
+{:else if assistant.availability === 'no_default'}
+	<mm-empty-state
+		compact
+		heading={m.assistant_no_default_heading()}
+		description={canConnect ? m.assistant_no_default_body() : m.assistant_no_default_ask_admin()}
+	>
+		{#if canConnect}
+			<mm-button slot="action" variant="secondary" href={resolve('/settings/models')}>
+				{m.assistant_no_default_action()}
 			</mm-button>
 		{/if}
 	</mm-empty-state>

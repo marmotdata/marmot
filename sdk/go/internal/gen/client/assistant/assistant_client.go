@@ -488,7 +488,7 @@ func (a *Client) GetAssistantSettingsContext(ctx context.Context, params *GetAss
 
 // GetAssistantStatus marmots status.
 //
-// Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model..
+// Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -507,7 +507,7 @@ func (a *Client) GetAssistantStatus(params *GetAssistantStatusParams, authInfo r
 
 // GetAssistantStatusContext marmots status.
 //
-// Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model..
+// Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default..
 //
 // Do not use the deprecated [GetAssistantStatusParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssistantStatusContext(ctx context.Context, params *GetAssistantStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssistantStatusOK, error) {
@@ -811,7 +811,7 @@ func (a *Client) RenameAssistantConversationContext(ctx context.Context, params 
 
 // SendAssistantMessage asks marmot.
 //
-// Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions..
+// Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -830,7 +830,7 @@ func (a *Client) SendAssistantMessage(params *SendAssistantMessageParams, authIn
 
 // SendAssistantMessageContext asks marmot.
 //
-// Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions..
+// Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions..
 //
 // Do not use the deprecated [SendAssistantMessageParams.Context] with this method: it would be ignored.
 func (a *Client) SendAssistantMessageContext(ctx context.Context, params *SendAssistantMessageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SendAssistantMessageOK, error) {

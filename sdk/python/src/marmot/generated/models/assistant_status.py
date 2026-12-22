@@ -28,7 +28,7 @@ class AssistantStatus(BaseModel):
 
     available: StrictBool | None = Field(
         default=None,
-        description="Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, otherwise unavailable.",
+        description="Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.",
     )
     connection: StrictStr | None = None
     limit_reached: StrictBool | None = None

@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
+	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
 	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. While the catalog is still being set up there is little to ask about, so the suggestions are about getting started instead.
@@ -73,7 +74,7 @@
 			{/each}
 		</mm-composer>
 	</div>
-{:else if assistant.availability === 'no_model' || assistant.availability === 'no_access'}
+{:else if isNoModelReason(assistant.availability) || assistant.availability === 'no_access'}
 	<div class="ask">
 		<AssistantUnavailable />
 	</div>

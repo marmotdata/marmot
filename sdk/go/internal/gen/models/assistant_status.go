@@ -14,7 +14,7 @@ import (
 // swagger:model AssistantStatus
 type AssistantStatus struct {
 
-	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, otherwise unavailable.
+	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.
 	Available bool `json:"available,omitempty"`
 
 	// connection

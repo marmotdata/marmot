@@ -61,6 +61,7 @@
 		undo_closed: m.assistant_error_undo_closed,
 		undo_failed: m.assistant_error_undo_failed,
 		no_model: m.assistant_error_no_model,
+		no_default: m.assistant_error_no_default,
 		secret_refused: m.assistant_error_secret_refused,
 		context_too_small: m.assistant_error_context_too_small,
 		unavailable: m.assistant_error_failed,

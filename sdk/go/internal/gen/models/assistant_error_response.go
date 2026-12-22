@@ -14,7 +14,7 @@ import (
 // swagger:model AssistantErrorResponse
 type AssistantErrorResponse struct {
 
-	// Code is no_model, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
+	// Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
 	Code string `json:"code,omitempty"`
 
 	// error

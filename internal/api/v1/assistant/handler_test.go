@@ -77,7 +77,7 @@ func TestAStreamFramesEventsAndReportsErrors(t *testing.T) {
 func TestErrorsKeepTheirCause(t *testing.T) {
 	for err, code := range map[error]string{
 		core.ErrNotFound: "not_found", core.ErrReauthRequired: "reauth_required", core.ErrActionClosed: "action_closed", core.ErrUndoChanged: "undo_changed",
-		core.ErrRateLimited: "rate_limited", core.ErrInvalid: "invalid", core.ErrNoModel: "no_model",
+		core.ErrRateLimited: "rate_limited", core.ErrInvalid: "invalid", core.ErrNoModel: "no_model", core.ErrNoDefault: "no_default",
 		core.ErrSecretRefused: "secret_refused", core.ErrContextTooSmall: "context_too_small", core.ErrUnavailable: "unavailable",
 	} {
 		if _, got, _ := classify(err); got != code {

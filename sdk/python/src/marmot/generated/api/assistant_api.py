@@ -1548,7 +1548,7 @@ class AssistantApi:
     ) -> AssistantStatus:
         """Marmot's status
 
-        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model.
+        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1603,7 +1603,7 @@ class AssistantApi:
     ) -> ApiResponse[AssistantStatus]:
         """Marmot's status
 
-        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model.
+        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1658,7 +1658,7 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Marmot's status
 
-        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model.
+        Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -3150,7 +3150,7 @@ class AssistantApi:
     ) -> str:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest
@@ -3215,7 +3215,7 @@ class AssistantApi:
     ) -> ApiResponse[str]:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest
@@ -3280,7 +3280,7 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Ask Marmot
 
-        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+        Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
 
         :param assistant_send_request: The message (required)
         :type assistant_send_request: AssistantSendRequest

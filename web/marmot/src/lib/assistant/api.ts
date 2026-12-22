@@ -12,7 +12,7 @@ export interface PageContext {
 export interface AssistantStatus {
 	/** False when the assistant is there but can't answer yet; reason says why. */
 	available?: boolean;
-	/** no_model until someone connects a language model. */
+	/** no_model until someone connects a language model, no_default when several are connected and none is chosen for chat. */
 	reason?: string;
 	/** The model that answers new messages. */
 	model?: string;
@@ -207,8 +207,14 @@ async function failure(response: Response): Promise<AssistantError> {
 	}
 }
 
-/** Whether Marmot can be asked: ready, waiting for a model, not for this person, not on this instance (off), or not answering just now (failed). */
-export type Availability = 'ready' | 'no_model' | 'no_access' | 'off' | 'failed';
+/** Whether Marmot can be asked: ready, waiting for a model to be connected or for one to be chosen, not for this person, not on this instance (off), or not answering just now (failed). */
+export type Availability = 'ready' | NoModelReason | 'no_access' | 'off' | 'failed';
+
+/** Why no model answers, which an administrator settles in Settings → Models. */
+export type NoModelReason = 'no_model' | 'no_default';
+
+export const isNoModelReason = (code: string | null | undefined): code is NoModelReason =>
+	code === 'no_model' || code === 'no_default';
 
 /** Whether Marmot is there for this person, and its status when it answered. Never throws, so a page that offers Marmot works the same without it. */
 export async function getAvailability(): Promise<{
@@ -223,7 +229,7 @@ export async function getAvailability(): Promise<{
 		const status: AssistantStatus | null = await response.json();
 		if (!status) return { availability: 'failed' };
 		if (status.available !== false) return { availability: 'ready', status };
-		return { availability: status.reason === 'no_model' ? 'no_model' : 'failed', status };
+		return { availability: isNoModelReason(status.reason) ? status.reason : 'failed', status };
 	} catch {
 		return { availability: 'failed' };
 	}

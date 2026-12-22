@@ -46,6 +46,8 @@ var (
 	ErrUnavailable    = errors.New("the assistant is not available")
 	// ErrNoModel means no language model is connected, so nothing was sent or stored.
 	ErrNoModel = errors.New("no language model is connected")
+	// ErrNoDefault means language models are connected but none is chosen for chat, so nothing was sent or stored.
+	ErrNoDefault = errors.New("no language model is chosen for chat")
 	// ErrSecretRefused means the text looks like it holds a credential, so it was neither sent nor stored.
 	ErrSecretRefused = errors.New("that looks like it holds a password, key or token, so it was not sent or saved: take it out and try again")
 	// ErrContextTooSmall means the connected model's context window cannot hold the assistant's instructions and tools. The error that matches it says what to change.
@@ -195,7 +197,7 @@ func (s *Service) transport(c Caller) *transport {
 
 // Status is what the person's panel needs to know before they write.
 type Status struct {
-	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, otherwise unavailable.
+	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
 	// Model and Connection name the model that answers and the connection it comes from, empty when there is none.
@@ -220,6 +222,8 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 		st.Available, st.Model, st.Connection = true, res.Model.Name(), res.Connection.Name
 	case errors.Is(err, ErrNoModel):
 		st.Reason = ReasonNoModel
+	case errors.Is(err, ErrNoDefault):
+		st.Reason = ReasonNoDefault
 	case errors.Is(err, ErrUnavailable):
 		st.Reason = ReasonUnavailable
 	default:
@@ -460,7 +464,9 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 		code, detail := "model_failed", ""
 		switch {
 		case errors.Is(err, ErrNoModel):
-			code = "no_model"
+			code = ReasonNoModel
+		case errors.Is(err, ErrNoDefault):
+			code = ReasonNoDefault
 		case errors.Is(err, ErrContextTooSmall):
 			code, detail = "context_too_small", err.Error()
 		}

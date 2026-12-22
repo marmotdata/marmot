@@ -83,7 +83,8 @@ func TestWithNoModelAMessageIsRefusedAndNothingIsStored(t *testing.T) {
 		reason string
 	}{
 		"none connected":       {modelconn.ErrNoModel, ErrNoModel, ReasonNoModel},
-		"the default was gone": {modelconn.ErrNotFound, ErrUnavailable, ReasonUnavailable},
+		"none chosen":          {modelconn.ErrNoDefault, ErrNoDefault, ReasonNoDefault},
+		"the default was gone": {modelconn.ErrNotFound, ErrNoDefault, ReasonNoDefault},
 		"cannot be used":       {errors.New("decrypting the API key: http://10.0.0.7 sk-abc"), ErrUnavailable, ReasonUnavailable},
 	} {
 		h.models.err = c.err
@@ -228,38 +229,42 @@ func TestAnAnswerSaysWhichModelGaveIt(t *testing.T) {
 
 // The person's decision never waits on a model: the change runs, and what came of it is kept for when there is one.
 func TestAChangeIsStillMadeWhenTheModelHasGone(t *testing.T) {
-	h := newHarness(t, PlanLimits{},
-		calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
-		func(turn llm.Turn) *llm.Reply {
-			if len(turn.Results) != 1 || turn.Results[0].IsError || !strings.Contains(turn.Results[0].Content, "HTTP 200") {
-				t.Errorf("results = %+v", turn.Results)
+	for code, err := range map[string]error{"no_model": modelconn.ErrNoModel, "no_default": modelconn.ErrNoDefault} {
+		t.Run(code, func(t *testing.T) {
+			h := newHarness(t, PlanLimits{},
+				calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
+				func(turn llm.Turn) *llm.Reply {
+					if len(turn.Results) != 1 || turn.Results[0].IsError || !strings.Contains(turn.Results[0].Content, "HTTP 200") {
+						t.Errorf("results = %+v", turn.Results)
+					}
+					return answer("Orders is tagged.")
+				},
+			)
+			e := &events{}
+			if err := h.svc.Send(t.Context(), h.alice, "", "tag orders pii", nil, e); err != nil {
+				t.Fatal(err)
 			}
-			return answer("Orders is tagged.")
-		},
-	)
-	e := &events{}
-	if err := h.svc.Send(t.Context(), h.alice, "", "tag orders pii", nil, e); err != nil {
-		t.Fatal(err)
-	}
-	a := pendingAction(t, e)
-	had := h.models.res
-	h.models.res, h.models.err = nil, modelconn.ErrNoModel
-	d := &events{}
-	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, d); err != nil {
-		t.Fatal(err)
-	}
-	if len(h.api.writes()) != 1 {
-		t.Fatalf("writes = %+v", h.api.writes())
-	}
-	if got := messagesOf(t, d, "error"); len(got) != 1 || got[0]["code"] != "no_model" {
-		t.Errorf("errors = %v", got)
-	}
-	if d.list[len(d.list)-1] != "done" {
-		t.Errorf("events = %v", d.list)
-	}
-	h.models.res, h.models.err = had, nil
-	if err := h.svc.Send(t.Context(), h.alice, a.ConversationID, "did it work?", nil, &events{}); err != nil {
-		t.Fatal(err)
+			a := pendingAction(t, e)
+			had := h.models.res
+			h.models.res, h.models.err = nil, err
+			d := &events{}
+			if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, d); err != nil {
+				t.Fatal(err)
+			}
+			if len(h.api.writes()) != 1 {
+				t.Fatalf("writes = %+v", h.api.writes())
+			}
+			if got := messagesOf(t, d, "error"); len(got) != 1 || got[0]["code"] != code {
+				t.Errorf("errors = %v", got)
+			}
+			if d.list[len(d.list)-1] != "done" {
+				t.Errorf("events = %v", d.list)
+			}
+			h.models.res, h.models.err = had, nil
+			if err := h.svc.Send(t.Context(), h.alice, a.ConversationID, "did it work?", nil, &events{}); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

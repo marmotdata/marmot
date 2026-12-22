@@ -6,6 +6,7 @@ import {
 	deleteConversation,
 	getConversation,
 	getAvailability,
+	isNoModelReason,
 	listConversations,
 	send,
 	undoAction,
@@ -70,7 +71,7 @@ class AssistantState {
 			await this.refresh();
 			const saved = readSession();
 			if (!this.offered || !saved) return;
-			if (saved.conversationId && (this.ready || this.availability === 'no_model'))
+			if (saved.conversationId && (this.ready || isNoModelReason(this.availability)))
 				await this.load(saved.conversationId).catch(() => this.reset());
 			this.open = saved.open;
 		})();
@@ -287,9 +288,9 @@ class AssistantState {
 	/** Shows what went wrong. The server refusing for want of a recent sign-in is the last word on it, so the next approval confirms first rather than being refused again. */
 	fail(err: unknown): void {
 		const code = err instanceof AssistantError ? err.code : 'failed';
-		// The panel says there is no model in place of the box, so an error would say it twice
-		if (code === 'no_model') {
-			this.availability = 'no_model';
+		// The panel says no model answers in place of the box, so an error would say it twice
+		if (isNoModelReason(code)) {
+			this.availability = code;
 			return;
 		}
 		this.error = code;

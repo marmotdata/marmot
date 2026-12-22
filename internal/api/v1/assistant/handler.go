@@ -43,7 +43,7 @@ func NewHandler(service *core.Service, userService user.Service, authService aut
 // ErrorResponse is a refusal the panel acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is no_model, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
+	// Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
 	Code string `json:"code"`
 } // @name AssistantErrorResponse
 
@@ -148,7 +148,7 @@ func locale(header string) string {
 }
 
 // @Summary Marmot's status
-// @Description Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model.
+// @Description Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model. With several connected and none chosen for chat, reason is no_default.
 // @Tags assistant
 // @Produce json
 // @Security BearerAuth
@@ -324,7 +324,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Ask Marmot
-// @Description Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
+// @Description Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, no_default when some are but none is chosen for chat, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.
 // @Tags assistant
 // @Accept json
 // @Produce text/event-stream
@@ -428,6 +428,8 @@ func classify(err error) (int, string, string) {
 	switch {
 	case errors.Is(err, core.ErrNoModel):
 		return http.StatusConflict, "no_model", "Marmot cannot answer yet: no language model is connected"
+	case errors.Is(err, core.ErrNoDefault):
+		return http.StatusConflict, "no_default", "Marmot cannot answer yet: no language model is chosen for chat"
 	case errors.Is(err, core.ErrSecretRefused):
 		return http.StatusUnprocessableEntity, "secret_refused", "That looks like it holds a password, key or token, so it was not sent or saved. Take it out and try again."
 	case errors.Is(err, core.ErrContextTooSmall):
