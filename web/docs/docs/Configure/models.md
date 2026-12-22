@@ -33,7 +33,7 @@ Give the model a name, its address and its context window. The sections for [Oll
 2. Enter a **Name** people will recognise, such as `Local GPU`.
 3. Choose the **Protocol**: **OpenAI-compatible** or **Anthropic-compatible**.
 4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
-5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. Marmot uses the prices to [estimate what a run cost](#how-marmot-estimates-cost).
+5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
 7. Select **Add model**.
 

@@ -206,8 +206,8 @@ Define the models Marmot's assistant and agents use. Each entry of `models.conne
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
 | `max_output_tokens` | Most tokens in one reply | `8000` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
-| `input_price_per_mtok` | US dollars per million input tokens, to estimate cost | - |
-| `output_price_per_mtok` | US dollars per million output tokens, to estimate cost | - |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices | - |
+| `output_price_per_mtok` | US dollars per million output tokens | - |
 | `api_key_env` | Name of the environment variable that holds the API key | - |
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
@@ -235,9 +235,10 @@ Limits for the [agents Marmot runs](./agents.md):
 
 | Key | Description | Default |
 | --- | --- | --- |
-| `agents.enabled` | Let people create agents and let agents run | `true` |
+| `agents.enabled` | Let people create agents and let agents run. Agents also need `query.enabled` | `true` |
 | `agents.max_concurrent_runs` | Runs under way at the same time, over all servers | `2` |
 | `agents.retention_days` | Days finished runs and their results are kept. `0` keeps them | `90` |
+| `agents.tokens_per_month` | Tokens all agents together may use in a calendar month. `0` sets no limit | `0` |
 | `agents.defaults.max_steps` | Calls to the model in one run | `25` |
 | `agents.defaults.max_queries` | Queries in one run | `20` |
 | `agents.defaults.max_rows` | Rows each query returns | `200` |
@@ -248,6 +249,8 @@ Limits for the [agents Marmot runs](./agents.md):
 | `agents.ceilings.max_rows` | Highest `max_rows` | `1000` |
 | `agents.ceilings.max_tokens` | Highest `max_tokens` | `2000000` |
 | `agents.ceilings.timeout_seconds` | Highest `timeout_seconds` | `1800` |
+
+A default above its ceiling is lowered to the ceiling.
 
 ## OpenLineage
 

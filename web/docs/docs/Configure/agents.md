@@ -49,7 +49,32 @@ agents:
 
 A new agent starts with the defaults, and nobody can raise its limits above the ceilings. A lower ceiling also applies to agents you already have. The [configuration reference](index.md#agents) lists every setting.
 
-Marmot has no spending limit for a day or a month, so set one with your model provider. How often agents run matters as much as how large each run is: one that runs every 5 minutes makes 288 runs a day.
+How often agents run matters as much as how large each run is: one that runs every 5 minutes makes 288 runs a day.
+
+### Set a monthly limit
+
+By default, agents have no limit for the month. To set one for all agents together, choose the number of tokens and restart Marmot:
+
+```yaml
+agents:
+  tokens_per_month: 20000000
+```
+
+When the month's tokens are used up:
+
+- agents stay on, but their runs stop and say why, and the owner of each agent is told once;
+- nothing about the agent needs fixing, so Marmot doesn't list it as needing attention;
+- agents can run again on the first day of the next month, in UTC, or once you raise the limit. Runs missed until then aren't made up.
+
+Agents can pass the limit by a little. Marmot checks it between calls to the model, so the last call of a run can go over. When several runs are under way at once, each may use what was left when it started, up to its own token limit. For a tighter limit, set `max_concurrent_runs` to `1`.
+
+The limit counts only runs of agents, and deleting an agent doesn't give its tokens back. Conversations with Ask Marmot and drafting an agent don't count. As a second safeguard, set a spending limit with your model provider too.
+
+### What a run cost
+
+When a run ends, Marmot estimates its cost in US dollars from its tokens and the [prices you gave the model](models.md). The API returns it with the run's tokens as `estimated_cost_usd`. A price you change later applies only to new runs, and a run has no estimate unless both prices are set.
+
+It is an estimate, and your provider's bill is what counts. See [how Marmot estimates cost](models.md#how-marmot-estimates-cost).
 
 ## Add an alert source
 
@@ -111,6 +136,7 @@ Create an agent that starts on the alert source and fire a test alert. A run app
 | `no encryption key is configured` | Set [`server.encryption_key`](index.md#server) and restart Marmot. |
 | The sender gets `401` | Check the address and the secret. After **Replace secret**, both have changed. |
 | The sender gets `202` and no run starts | Check that the agent is on, listens to this source and isn't narrowed to another severity or label. The same alert starts it again only after 30 minutes. |
+| `Agents here have used all the tokens they may use this month` | Wait until the date it gives, or raise [`agents.tokens_per_month`](#set-a-monthly-limit) and restart Marmot. |
 | `No default model is chosen for agents` | Choose one under **Settings → Models**. The agent runs again by itself at its next time. |
 | A run says the model's context window is too small | Raise the context window the model runs with, or give the agent fewer tools. |
 
