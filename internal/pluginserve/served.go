@@ -75,10 +75,12 @@ func (p *Policy) summarise(source string, allowTools bool, specs []pluginsdk.Too
 	for name, ap := range sp.Tools {
 		s := ToolSummary{Name: name, Read: isReadTool(specs, name), Approvers: ap.Approvers}
 		if !s.Read {
-			former := sp.formerNeed(name)
-			s.Approvals = max(ap.need().required, former.required)
-			if len(s.Approvers) == 0 {
-				s.Approvers = former.approvers
+			s.Approvals = ap.need().required
+			for _, former := range sp.formerNeeds(name) {
+				s.Approvals = max(s.Approvals, former.required)
+				if len(s.Approvers) == 0 {
+					s.Approvers = former.approvers
+				}
 			}
 		}
 		out.Tools = append(out.Tools, s)

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	frameVersion = 2
+	frameVersion = 3
 	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
 	maxFrame = 16 << 20
 )
@@ -51,8 +51,8 @@ type auditFrame struct {
 type pipeline struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// FormerName is the name it was switched on under, when it has another now.
-	FormerName   string                           `json:"former_name,omitempty"`
+	// FormerNames are the other names it has had since something was switched on.
+	FormerNames  []string                         `json:"former_names,omitempty"`
 	PluginID     string                           `json:"plugin_id"`
 	PluginPath   string                           `json:"plugin_path"`
 	PluginSHA256 []byte                           `json:"plugin_sha256"`

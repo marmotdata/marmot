@@ -127,7 +127,7 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 				problem(fmt.Errorf("its plugin no longer has a tool called %q", tool))
 			}
 		}
-		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, FormerName: p.FormerName, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
+		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, FormerNames: p.FormerNames, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
 		sources = append(sources, pluginserve.LocalSource{Name: p.Name, PluginID: p.PluginID, Config: p.Config, Binding: binding})
 	}
 	if len(sources) == 0 {

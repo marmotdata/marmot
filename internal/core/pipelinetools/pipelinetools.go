@@ -29,6 +29,8 @@ var (
 const (
 	minCooldown = time.Minute
 	maxCooldown = 24 * time.Hour
+	// maxNames is how many names a pipeline may have had while something is on, which the database's trigger also knows.
+	maxNames = 20
 )
 
 // Trigger is one trigger switched on, with the parameters its plugin takes.
@@ -43,10 +45,23 @@ type Settings struct {
 	ScheduleID string
 	Tools      []string
 	Triggers   map[string]Trigger
-	// SwitchedOnAs is the name the pipeline had when something was first switched on, kept until everything is off again. Rules written for that name still apply after the pipeline is renamed.
-	SwitchedOnAs string
-	UpdatedBy    *string
-	UpdatedAt    time.Time
+	// Names is every name the pipeline has had since something was first switched on, kept until everything is off again. Rules written for any of them still apply after the pipeline is renamed. The database adds to it as part of each rename.
+	Names     []string
+	UpdatedBy *string
+	UpdatedAt time.Time
+}
+
+// FormerNames is Names without current, the pipeline's name now.
+func (s *Settings) FormerNames(current string) []string {
+	return slices.DeleteFunc(slices.Clone(s.Names), func(n string) bool { return n == current })
+}
+
+// CheckNames fails for a pipeline renamed so often that not every name it had is known, since a rule for one of them could be missed.
+func (s *Settings) CheckNames() error {
+	if len(s.Names) > maxNames {
+		return fmt.Errorf("%w: it has had more than %d names since they were switched on, too many to keep applying the policy's rules for each; switch everything off and on again", ErrNotEligible, maxNames)
+	}
+	return nil
 }
 
 // On reports whether anything is switched on.
@@ -68,7 +83,7 @@ func NewStore(db *pgxpool.Pool, schedules Schedules) *Store {
 	return &Store{db: db, schedules: schedules}
 }
 
-const columns = `SELECT schedule_id::text, tools, triggers, switched_on_as, updated_by::text, updated_at FROM pipeline_tools`
+const columns = `SELECT schedule_id::text, tools, triggers, names, updated_by::text, updated_at FROM pipeline_tools`
 
 // Get returns what is switched on for a pipeline, which is nothing until someone sets it.
 func (s *Store) Get(ctx context.Context, scheduleID string) (*Settings, error) {
@@ -91,7 +106,7 @@ func (s *Store) ListEnabled(ctx context.Context) ([]*Settings, error) {
 func scan(row pgx.Row) (*Settings, error) {
 	var out Settings
 	var triggers []byte
-	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.SwitchedOnAs, &out.UpdatedBy, &out.UpdatedAt); err != nil {
+	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.Names, &out.UpdatedBy, &out.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -130,10 +145,10 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 		return nil, fmt.Errorf("%w: the triggers' parameters cannot be stored", ErrInvalid)
 	}
 	if _, err := s.db.Exec(ctx, `
-		INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, switched_on_as, updated_at)
-		SELECT id, $2, $3, $4, name, NOW() FROM ingestion_schedules WHERE id = $1
+		INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, names, updated_at)
+		SELECT id, $2, $3, $4, ARRAY[name::text], NOW() FROM ingestion_schedules WHERE id = $1
 		ON CONFLICT (schedule_id) DO UPDATE SET
-			switched_on_as = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.switched_on_as ELSE EXCLUDED.switched_on_as END,
+			names = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.names ELSE EXCLUDED.names END,
 			tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
 		scheduleID, tools, data, updatedBy); err != nil {
 		return nil, fmt.Errorf("saving a pipeline's tools: %w", err)
@@ -228,6 +243,9 @@ func (s *Store) ToolOn(ctx context.Context, pipeline, tool string) (bool, error)
 	settings, err := s.Get(ctx, schedule.ID)
 	if err != nil || !slices.Contains(settings.Tools, tool) {
 		return false, err
+	}
+	if settings.CheckNames() != nil {
+		return false, nil
 	}
 	if _, _, err := Eligible(schedule); err != nil {
 		return false, nil //nolint:nilerr // a pipeline that cannot be served has nothing on

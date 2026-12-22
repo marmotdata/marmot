@@ -142,7 +142,7 @@ sources:
 func TestRulesForAnEarlierNameStillApply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "p.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(`
-deny: ["old/restart", "new/drain"]
+deny: ["old/restart", "new/drain", "middle/purge"]
 sources:
   old:
     actors: ["user:*"]
@@ -150,6 +150,9 @@ sources:
       scale: {approvals: 2, params: {replicas: {max: 5}}}
       gone_since: {approvals: 1}
       drop: {approvals: 1}
+  middle:
+    tools:
+      scale: {approvals: 1, approvers: [ann], params: {replicas: {max: 3}}}
   new:
     origins: ["task_run:*"]
     tools:
@@ -157,26 +160,31 @@ sources:
 `), 0o600))
 	lp, err := LoadLocalPolicy(path)
 	require.NoError(t, err)
-	src := LocalPolicySource{Name: "new", FormerName: "old", Tools: []string{"scale", "restart", "drain", "drop"}, Specs: localSpecs, Triggers: map[string]TriggerPolicy{}}
+	src := LocalPolicySource{Name: "new", FormerNames: []string{"old", "never named", "middle"}, Tools: []string{"scale", "restart", "drain", "purge", "drop"}, Specs: localSpecs, Triggers: map[string]TriggerPolicy{}}
 	p, err := lp.Effective(2, []LocalPolicySource{src})
 	require.NoError(t, err)
 	sp := p.Sources["new"]
-	assert.ElementsMatch(t, []string{"scale", "drop"}, slices.Collect(maps.Keys(sp.Tools)), "either name's deny counts")
+	assert.ElementsMatch(t, []string{"scale", "drop"}, slices.Collect(maps.Keys(sp.Tools)), "any name's deny counts")
 
 	allowed := func(actor, origin string, replicas int) error {
 		return sp.allowTool(sp.Tools["scale"], &pb.Query{Tool: "scale", Actor: actor, Origin: origin}, map[string]any{"replicas": replicas}, localSpecs, "")
 	}
-	require.NoError(t, allowed("user:a", "task_run:1", 4))
-	require.Error(t, allowed("task:a", "task_run:1", 4), "the old name's actors")
-	require.Error(t, allowed("user:a", "chat:1", 4), "the new name's origins")
-	require.Error(t, allowed("user:a", "task_run:1", 6), "the old name's limit")
+	require.NoError(t, allowed("user:a", "task_run:1", 3))
+	require.Error(t, allowed("task:a", "task_run:1", 3), "the first name's actors")
+	require.Error(t, allowed("user:a", "chat:1", 3), "the new name's origins")
+	require.Error(t, allowed("user:a", "task_run:1", 4), "the middle name's limit")
 	require.Error(t, allowed("user:a", "task_run:1", 1), "the new name's limit")
-	assert.Equal(t, 2, sp.formerNeed("scale").required)
-	assert.Equal(t, 2, sp.formerNeed("drop").required, "what the tool calls for, where the old rules ask for less")
+	require.Len(t, sp.Former, 2)
+	assert.Equal(t, []approvalNeed{{required: 2}, {required: 1, approvers: []string{"ann"}}}, sp.formerNeeds("scale"))
+	assert.Equal(t, 2, sp.formerNeeds("drop")[0].required, "what the tool calls for, where the old rules ask for less")
+	summary := p.summarise("new", true, localSpecs).Tools
+	i := slices.IndexFunc(summary, func(s ToolSummary) bool { return s.Name == "scale" })
+	assert.Equal(t, 2, summary[i].Approvals)
+	assert.Equal(t, []string{"ann"}, summary[i].Approvers)
 
-	src.FormerName = ""
+	src.FormerNames = nil
 	p, err = lp.Effective(2, []LocalPolicySource{src})
 	require.NoError(t, err)
-	assert.Nil(t, p.Sources["new"].Former)
+	assert.Empty(t, p.Sources["new"].Former)
 	assert.Contains(t, p.Sources["new"].Tools, "restart")
 }

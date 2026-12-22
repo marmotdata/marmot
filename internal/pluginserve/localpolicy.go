@@ -75,11 +75,11 @@ type LocalSourcePolicy struct {
 // LocalPolicySource is one pipeline with what Marmot has switched on for it and what its plugin offers.
 type LocalPolicySource struct {
 	Name string
-	// FormerName is the name the pipeline had when its tools were switched on, when it has another now. The file's rules for either name apply, so renaming a pipeline loosens nothing.
-	FormerName string
-	Tools      []string
-	Triggers   map[string]TriggerPolicy
-	Specs      []pluginsdk.ToolSpec
+	// FormerNames are the other names the pipeline has had since its tools were switched on. The file's rules for every one of them apply, so renaming a pipeline loosens nothing.
+	FormerNames []string
+	Tools       []string
+	Triggers    map[string]TriggerPolicy
+	Specs       []pluginsdk.ToolSpec
 }
 
 // LoadLocalPolicy reads the local runner's policy file, refusing keys it does not know.
@@ -144,7 +144,11 @@ func (lp *LocalPolicy) Effective(tier3 int, sources []LocalPolicySource) (*Polic
 				sp.Triggers[name] = tp
 			}
 		}
-		sp.Former = lp.former(src, tier3)
+		for _, name := range src.FormerNames {
+			if former := lp.former(name, src, tier3); former != nil {
+				sp.Former = append(sp.Former, *former)
+			}
+		}
 		p.Sources[src.Name] = sp
 	}
 	effective, err := NewPolicy(lp.name, p)
@@ -182,13 +186,13 @@ func (lp *LocalPolicy) approvalsFor(spec pluginsdk.ToolSpec, tp ToolPolicy, tier
 }
 
 func (lp *LocalPolicy) denies(src LocalPolicySource, tool string) bool {
-	return matchesAny(lp.Deny, src.Name+"/"+tool) || src.FormerName != "" && matchesAny(lp.Deny, src.FormerName+"/"+tool)
+	return matchesAny(lp.Deny, src.Name+"/"+tool) || slices.ContainsFunc(src.FormerNames, func(name string) bool { return matchesAny(lp.Deny, name+"/"+tool) })
 }
 
-// former is the file's rules for the name a pipeline had before, or nil. They may by now be meant for another pipeline with another plugin, so what does not fit this one's tools is left out or raised to what the tool calls for, rather than being a mistake in the file.
-func (lp *LocalPolicy) former(src LocalPolicySource, tier3 int) *SourcePolicy {
-	own, ok := lp.Sources[src.FormerName]
-	if !ok || src.FormerName == src.Name {
+// former is the file's rules for a name src had before, or nil. They may by now be meant for another pipeline with another plugin, so what does not fit this one's tools is left out or raised to what the tool calls for, rather than being a mistake in the file.
+func (lp *LocalPolicy) former(name string, src LocalPolicySource, tier3 int) *SourcePolicy {
+	own, ok := lp.Sources[name]
+	if !ok || name == src.Name {
 		return nil
 	}
 	sp := &SourcePolicy{Actors: own.Actors, Origins: own.Origins, Manifest: own.Manifest, Tools: map[string]ToolPolicy{}}

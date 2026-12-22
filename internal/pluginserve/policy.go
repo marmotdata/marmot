@@ -45,16 +45,17 @@ type SourcePolicy struct {
 	Tools map[string]ToolPolicy `yaml:"tools"`
 	// Triggers names each trigger this process runs on the source, with its parameters. They come from here alone: Marmot never names a trigger, sends a parameter or an expression, it only receives the events. A trigger not named here never runs.
 	Triggers map[string]TriggerPolicy `yaml:"triggers"`
-	// Former, which no file can set, is the rules for a name the source had before. A tool must pass them as well as these, so renaming a source never loosens anything.
-	Former *SourcePolicy `yaml:"-"`
+	// Former, which no file can set, is the rules for each name the source had before. A tool must pass all of them as well as these, so renaming a source never loosens anything.
+	Former []SourcePolicy `yaml:"-"`
 }
 
-// formerNeed is what approvals the rules for the source's earlier name ask for tool, none when it has none.
-func (sp SourcePolicy) formerNeed(tool string) approvalNeed {
-	if sp.Former == nil {
-		return approvalNeed{}
+// formerNeeds is what approvals the rules for each of the source's earlier names ask for tool.
+func (sp SourcePolicy) formerNeeds(tool string) []approvalNeed {
+	var out []approvalNeed
+	for _, former := range sp.Former {
+		out = append(out, former.Tools[tool].need())
 	}
-	return sp.Former.Tools[tool].need()
+	return out
 }
 
 // TriggerPolicy is one trigger the process runs, and how often its events may repeat.
@@ -144,14 +145,14 @@ func (p *Policy) load() error {
 		if err := p.loadSource(name, sp); err != nil {
 			return err
 		}
-		if sp.Former != nil {
+		for _, former := range sp.Former {
 			// Whether its approvals can ever be met is left to each request, since these rules may be meant for another source by now.
-			if err := checkPatterns(sp.Former.Actors, sp.Former.Origins); err != nil {
-				return fmt.Errorf("source %q: its earlier name's rules: %w", name, err)
+			if err := checkPatterns(former.Actors, former.Origins); err != nil {
+				return fmt.Errorf("source %q: an earlier name's rules: %w", name, err)
 			}
-			for tool, ap := range sp.Former.Tools {
+			for tool, ap := range former.Tools {
 				if err := ap.check(); err != nil {
-					return fmt.Errorf("source %q: its earlier name's rules: tool %q: %w", name, tool, err)
+					return fmt.Errorf("source %q: an earlier name's rules: tool %q: %w", name, tool, err)
 				}
 			}
 		}
@@ -438,9 +439,9 @@ var (
 
 // allowTool applies the rules that need the plugin's manifest: the manifest pin, then the actor and origin allow-lists, then the parameter constraints, which are checked against the manifest again because the plugin may have changed since the process started.
 func (sp SourcePolicy) allowTool(ap ToolPolicy, q *pb.Query, params map[string]any, specs []pluginsdk.ToolSpec, digest string) error {
-	if sp.Former != nil {
-		if err := sp.Former.allowTool(sp.Former.Tools[q.Tool], q, params, specs, digest); err != nil {
-			return fmt.Errorf("by the rules for the pipeline's earlier name: %w", err)
+	for _, former := range sp.Former {
+		if err := former.allowTool(former.Tools[q.Tool], q, params, specs, digest); err != nil {
+			return fmt.Errorf("by the rules for an earlier name of the pipeline: %w", err)
 		}
 	}
 	if sp.Manifest != "" && sp.Manifest != digest {

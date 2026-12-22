@@ -228,10 +228,13 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 		}
 		return nil, nil
 	}
-	need, former := ap.need(), sp.formerNeed(q.Tool)
-	need.destructive = isDestructiveTool(specs, q.Tool)
-	former.destructive = need.destructive
-	if need.required == 0 && former.required == 0 && len(q.Approval) == 0 {
+	needs := append([]approvalNeed{ap.need()}, sp.formerNeeds(q.Tool)...)
+	required := 0
+	for i := range needs {
+		needs[i].destructive = isDestructiveTool(specs, q.Tool)
+		required = max(required, needs[i].required)
+	}
+	if required == 0 && len(q.Approval) == 0 {
 		return nil, nil
 	}
 	approvals := p.policy.approvals()
@@ -241,11 +244,11 @@ func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolic
 		ManifestDigest: digest, Origin: q.Origin, Actor: q.Actor, ToolID: q.QueryId, Binding: bindingOf(q),
 	}
 	now := time.Now()
-	verified, err := approvals.verifyApproval(q.Approval, subject, need, p.approvalKeys, now)
+	verified, err := approvals.verifyApproval(q.Approval, subject, needs[0], p.approvalKeys, now)
 	if err != nil {
 		return nil, &toolRefusal{reason: "approval refused: " + err.Error(), policy: true}
 	}
-	if sp.Former != nil {
+	for _, former := range needs[1:] {
 		if _, err := approvals.verifyApproval(q.Approval, subject, former, p.approvalKeys, now); err != nil {
 			return nil, &toolRefusal{reason: "approval refused by the rules for the pipeline's earlier name: " + err.Error(), policy: true}
 		}

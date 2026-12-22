@@ -232,3 +232,36 @@ func TestALockThatCannotBeLookedUpStopsTheRunner(t *testing.T) {
 	require.Error(t, held.Check(r.ctx))
 	require.NotZero(t, r.lockHolder())
 }
+
+func TestRulesForEveryNameSurviveRenames(t *testing.T) {
+	r := newRig(t)
+	s := r.pipeline("first")
+	runner := r.server("one", time.Millisecond)
+	r.withPolicy(runner, "deny: [\"locked/*\"]\nsources: {prod: {tools: {set_count: {approvals: 2}}}}\n")
+	r.turnOn(runner, s)
+	r.healthy(runner)
+	rename := func(name string) {
+		t.Helper()
+		pid := runner.childPID()
+		r.rename(s, name)
+		require.Eventually(t, func() bool { return runner.childPID() != pid && runner.State().Healthy }, 40*time.Second, 20*time.Millisecond)
+	}
+	rename("prod")
+	rename("prod-eu")
+	require.ErrorContains(t, r.execute(runner, r.approved(runner, r.call("prod-eu", 3, "a"), time.Now(), "bob")), "2 distinct approvers")
+	require.NoError(t, r.execute(runner, r.approved(runner, r.call("prod-eu", 3, "b"), time.Now(), "bob", "eve")))
+	rename("locked")
+	rename("last")
+	require.ErrorContains(t, r.execute(runner, r.approved(runner, r.call("last", 4, "c"), time.Now(), "bob", "eve")), "not allowed")
+	assert.Equal(t, "3", r.counter())
+
+	// With more names than are kept nothing runs, and whoever looks is told why and what to do.
+	for i := range 25 {
+		r.rename(s, fmt.Sprint("name ", i))
+	}
+	require.Eventually(t, func() bool {
+		problems := runner.State().Problems
+		return len(problems) == 1 && strings.Contains(problems[0].Message, "switch everything off and on again")
+	}, 40*time.Second, 20*time.Millisecond)
+	require.ErrorContains(t, runner.MayRunTool(r.ctx, "name 24", "set_count"), "too many")
+}

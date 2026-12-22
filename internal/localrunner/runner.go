@@ -275,6 +275,9 @@ func (r *Runner) want(ctx context.Context) (*wanted, error) {
 }
 
 func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Settings) (*pipeline, error) {
+	if err := settings.CheckNames(); err != nil {
+		return nil, err
+	}
 	_, binary, err := pipelinetools.Eligible(schedule)
 	if err != nil {
 		return nil, err
@@ -290,12 +293,8 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 		// Eligible leaves a connection here only beside an access token, which wins.
 		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
 	}
-	former := settings.SwitchedOnAs
-	if former == schedule.Name {
-		former = ""
-	}
 	return &pipeline{
-		ID: schedule.ID, Name: schedule.Name, FormerName: former, PluginID: schedule.PluginID,
+		ID: schedule.ID, Name: schedule.Name, FormerNames: settings.FormerNames(schedule.Name), PluginID: schedule.PluginID,
 		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
 		Config: schedule.Config, Tools: settings.Tools, Triggers: settings.Triggers,
 	}, nil
@@ -398,6 +397,9 @@ func (r *Runner) mayServe(ctx context.Context, name, pluginID string) error {
 	if !settings.On() {
 		return fmt.Errorf("pipeline %q has no tools switched on", name)
 	}
+	if err := settings.CheckNames(); err != nil {
+		return err
+	}
 	_, _, err = pipelinetools.Eligible(schedule)
 	return err
 }
@@ -465,6 +467,9 @@ func (r *Runner) MayRunTool(ctx context.Context, source, tool string) error {
 	}
 	if !slices.Contains(settings.Tools, tool) {
 		return status.Errorf(codes.PermissionDenied, "refused: tool %q is switched off for pipeline %q", tool, source)
+	}
+	if err := settings.CheckNames(); err != nil {
+		return status.Errorf(codes.PermissionDenied, "refused: %v", err)
 	}
 	return nil
 }
