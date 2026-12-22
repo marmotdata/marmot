@@ -61,6 +61,7 @@ class TestPipelineToolsList(unittest.TestCase):
                                 always_asks = True,
                                 approvals = 56,
                                 description = '',
+                                inverse = '',
                                 name = '',
                                 true = True,
                                 params = [

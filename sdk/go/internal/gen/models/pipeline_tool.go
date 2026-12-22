@@ -29,6 +29,9 @@ type PipelineTool struct {
 	// description
 	Description string `json:"description,omitempty"`
 
+	// Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.
+	Inverse string `json:"inverse,omitempty"`
+
 	// name
 	Name string `json:"name,omitempty"`
 

@@ -143,6 +143,7 @@ class TestToolActionList(unittest.TestCase):
                         target_kind = '',
                         task_id = '',
                         task_name = '',
+                        tool_title = '',
                         trigger_target = { },
                         undo_of = '',
                         undo_waiting = '',

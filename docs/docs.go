@@ -24413,6 +24413,10 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "inverse": {
+                    "description": "Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -27759,6 +27763,10 @@ const docTemplate = `{
                 "task_name": {
                     "type": "string"
                 },
+                "tool_title": {
+                    "description": "ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.",
+                    "type": "string"
+                },
                 "trigger_target": {
                     "type": "object"
                 },
@@ -28894,10 +28902,6 @@ const docTemplate = `{
             "properties": {
                 "available": {
                     "description": "Available is false when nothing on this instance can run tools.",
-                    "type": "boolean"
-                },
-                "disabled_by_config": {
-                    "description": "DisabledByConfig is the configuration switch, which wins.",
                     "type": "boolean"
                 },
                 "paused": {

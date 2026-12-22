@@ -155,6 +155,9 @@ type ToolAction struct {
 	// task name
 	TaskName string `json:"task_name,omitempty"`
 
+	// ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.
+	ToolTitle string `json:"tool_title,omitempty"`
+
 	// trigger target
 	TriggerTarget any `json:"trigger_target,omitempty"`
 

@@ -120,6 +120,10 @@ class ToolAction(BaseModel):
         description="TaskID and RunID are links only. Both are empty once the task or the run is gone, and TaskName is what the task was called when it asked.",
     )
     task_name: StrictStr | None = None
+    tool_title: StrictStr | None = Field(
+        default=None,
+        description="ToolTitle is what the plugin called the tool when it was asked for, empty for a change from before titles were kept.",
+    )
     trigger_target: dict[str, Any] | None = None
     undo_of: StrictStr | None = None
     undo_waiting: StrictStr | None = Field(
@@ -180,6 +184,7 @@ class ToolAction(BaseModel):
         "target_kind",
         "task_id",
         "task_name",
+        "tool_title",
         "trigger_target",
         "undo_of",
         "undo_waiting",
@@ -326,6 +331,7 @@ class ToolAction(BaseModel):
                 "target_kind": obj.get("target_kind"),
                 "task_id": obj.get("task_id"),
                 "task_name": obj.get("task_name"),
+                "tool_title": obj.get("tool_title"),
                 "trigger_target": obj.get("trigger_target"),
                 "undo_of": obj.get("undo_of"),
                 "undo_waiting": obj.get("undo_waiting"),

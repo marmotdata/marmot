@@ -34,7 +34,6 @@ class TestActionsSettings(unittest.TestCase):
         if include_optional:
             return ActionsSettings(
                 available = True,
-                disabled_by_config = True,
                 paused = True,
                 reason = '',
                 updated_at = '',

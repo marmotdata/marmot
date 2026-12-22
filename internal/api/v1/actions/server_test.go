@@ -228,6 +228,11 @@ func TestToolsOverTheAPI(t *testing.T) {
 		var before pipelinetoolsAPI.PipelineTools
 		r.ok(asAlice, http.StatusOK, http.MethodGet, tools, "", &before)
 		require.Len(t, before.Tools, 3)
+		inverses := map[string]string{}
+		for _, tool := range before.Tools {
+			inverses[tool.Name] = tool.Inverse
+		}
+		assert.Equal(t, map[string]string{"set_count": "", "put_count": "put_count", "drop_counter": ""}, inverses)
 		assert.False(t, before.CanSwitchOn.Allowed)
 		assert.Equal(t, "not_allowed", before.CanSwitchOn.Code)
 		assert.False(t, before.Connected)

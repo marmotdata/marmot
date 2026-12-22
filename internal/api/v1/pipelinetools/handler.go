@@ -110,9 +110,11 @@ type Tool struct {
 	Risk          int      `json:"risk"`
 	Reversibility string   `json:"reversibility" enums:"reversible,self_healing,irreversible,read_only"`
 	// AlwaysAsks is set for a tool no policy can let run without approval.
-	AlwaysAsks bool                  `json:"always_asks"`
-	Params     []pluginsdk.ToolParam `json:"params"`
-	On         bool                  `json:"on"`
+	AlwaysAsks bool `json:"always_asks"`
+	// Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.
+	Inverse string                `json:"inverse,omitempty"`
+	Params  []pluginsdk.ToolParam `json:"params"`
+	On      bool                  `json:"on"`
 	// Serving is whether the runner takes it now. A tool that is on and stays unserved while connected is one the runner's policy refuses.
 	Serving bool `json:"serving"`
 	// Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.
@@ -366,7 +368,7 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 	for _, spec := range specs {
 		t := Tool{
 			Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), ReadOnly: spec.ReadOnly(), Risk: int(spec.Risk),
-			Reversibility: string(spec.Reversibility), Params: params(spec.Params), On: onTool(spec.Name),
+			Reversibility: string(spec.Reversibility), Params: params(spec.Params), On: onTool(spec.Name), Inverse: spec.Inverse,
 			AlwaysAsks: !spec.ReadOnly() && (spec.Risk != pluginsdk.RiskBounded || spec.Reversibility != pluginsdk.ReversibilityReversible),
 		}
 		if p := policy(spec.Name); p != nil {

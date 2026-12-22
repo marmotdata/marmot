@@ -29,16 +29,12 @@ class ActionsSettings(BaseModel):
     available: StrictBool | None = Field(
         default=None, description="Available is false when nothing on this instance can run tools."
     )
-    disabled_by_config: StrictBool | None = Field(
-        default=None, description="DisabledByConfig is the configuration switch, which wins."
-    )
     paused: StrictBool | None = None
     reason: StrictStr | None = None
     updated_at: StrictStr | None = None
     updated_by: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "available",
-        "disabled_by_config",
         "paused",
         "reason",
         "updated_at",
@@ -95,7 +91,6 @@ class ActionsSettings(BaseModel):
         return cls.model_validate(
             {
                 "available": obj.get("available"),
-                "disabled_by_config": obj.get("disabled_by_config"),
                 "paused": obj.get("paused"),
                 "reason": obj.get("reason"),
                 "updated_at": obj.get("updated_at"),

@@ -37,6 +37,10 @@ class PipelineTool(BaseModel):
         description="Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.",
     )
     description: StrictStr | None = None
+    inverse: StrictStr | None = Field(
+        default=None,
+        description="Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.",
+    )
     name: StrictStr | None = None
     var_true: StrictBool | None = Field(default=None, alias="true")
     params: list[PluginsdkToolParam] | None = None
@@ -53,6 +57,7 @@ class PipelineTool(BaseModel):
         "always_asks",
         "approvals",
         "description",
+        "inverse",
         "name",
         "true",
         "params",
@@ -135,6 +140,7 @@ class PipelineTool(BaseModel):
                 "always_asks": obj.get("always_asks"),
                 "approvals": obj.get("approvals"),
                 "description": obj.get("description"),
+                "inverse": obj.get("inverse"),
                 "name": obj.get("name"),
                 "true": obj.get("true"),
                 "params": [PluginsdkToolParam.from_dict(_item) for _item in obj["params"]]

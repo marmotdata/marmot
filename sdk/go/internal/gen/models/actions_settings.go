@@ -17,9 +17,6 @@ type ActionsSettings struct {
 	// Available is false when nothing on this instance can run tools.
 	Available bool `json:"available,omitempty"`
 
-	// DisabledByConfig is the configuration switch, which wins.
-	DisabledByConfig bool `json:"disabled_by_config,omitempty"`
-
 	// paused
 	Paused bool `json:"paused,omitempty"`
 
