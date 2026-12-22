@@ -62,6 +62,17 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Whether the ServiceAccount in the cluster is one that charts 1.5.0 to 1.8.0 created as a Helm hook for this release. Helm does not count a hook as part of the release, so it refuses both to create the account again and to take it over. It is left as it is: replacing it would end the access of the pods that run as it.
+*/}}
+{{- define "marmot.serviceAccountFromHook" -}}
+{{- with lookup "v1" "ServiceAccount" .Release.Namespace (include "marmot.serviceAccountName" .) }}
+{{- $labels := .metadata.labels | default dict }}
+{{- $annotations := .metadata.annotations | default dict }}
+{{- if and (hasKey $annotations "helm.sh/hook") (eq (get $labels "app.kubernetes.io/instance") $.Release.Name) (not (hasKey $annotations "meta.helm.sh/release-name")) }}true{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Create the name of the embedded PostgreSQL resources.
 */}}
 {{- define "marmot.postgresqlName" -}}

@@ -22,6 +22,24 @@ To access Marmot:
 
 Default credentials: admin / admin
 
+{{- if and .Values.serviceAccount.create (include "marmot.serviceAccountFromHook" .) }}
+{{- $name := include "marmot.serviceAccountName" . }}
+{{- $live := lookup "v1" "ServiceAccount" .Release.Namespace $name }}
+{{- $differs := ne (toString (dig "automountServiceAccountToken" true $live)) (toString .Values.serviceAccount.automount) }}
+{{- range $key, $value := .Values.serviceAccount.annotations }}
+{{- if ne (toString (get ($live.metadata.annotations | default dict) $key)) (toString $value) }}{{ $differs = true }}{{ end }}
+{{- end }}
+{{- if $differs }}
+
+WARNING: your serviceAccount values were not applied. ServiceAccount {{ $name }}
+was created by an earlier chart in a way that Helm cannot change. Hand it to
+this release, then run your helm upgrade again. Running pods keep their access:
+
+  kubectl annotate serviceaccount {{ $name }} -n {{ .Release.Namespace }} --overwrite \
+    meta.helm.sh/release-name={{ .Release.Name }} meta.helm.sh/release-namespace={{ .Release.Namespace }}
+{{- end }}
+{{- end }}
+
 {{- if and (not .Values.config.server.encryptionKeySecretRef) .Values.config.server.autoGenerateEncryptionKey }}
 
 ═══════════════════════════════════════════════════════════════
