@@ -1,6 +1,6 @@
 apiVersion: v2
 name: marmot-kubernetes-tools
-description: Grants a Marmot runner exactly the access the Kubernetes plugin's tools need, and an admission policy that holds it to those changes.
+description: Grants a Marmot runner of your own exactly the access the Kubernetes plugin's tools need, and an admission policy that holds it to those changes.
 type: application
 version: 0.1.1
 kubeVersion: ">=1.30.0-0"

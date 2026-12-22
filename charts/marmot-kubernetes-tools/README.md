@@ -1,8 +1,13 @@
 # marmot-kubernetes-tools
 
-Gives a Marmot runner exactly the access the Kubernetes plugin's tools need in your cluster, and an admission policy that holds it to the changes those tools make.
+Gives a Marmot runner of your own exactly the access the Kubernetes plugin's tools need in your cluster, and an admission policy that holds it to the changes those tools make.
 
-Tools only ever run in your own runner (`marmot ingest --serve`), never on Marmot's servers. This chart is the cluster's side of that boundary: even a runner that misbehaves, or a token taken from it, can do no more than what is listed here.
+## When to use it
+
+Kubernetes tools can run in two places:
+
+- **A runner of your own**, started with `marmot ingest --serve`, which is what this chart is for. Only the runner's ServiceAccount gets the access, in the namespaces you list, and an admission policy refuses everything but the tools' own changes. Even a runner that misbehaves, or a token taken from it, can do no more than what is listed here. This is the safer choice.
+- **The runner that comes with Marmot**, when you install Marmot with the `marmot` chart and set its `localRunner.kubernetesTools`. The whole Marmot server gets the access, in the namespace it runs in, and no admission policy limits it. You don't need this chart for that.
 
 ## Install
 
