@@ -191,7 +191,7 @@ func ownTools(ops []*Operation) []llm.ToolDef {
 		{
 			Name: toolShowItems,
 			Description: "Show the person things you looked up as rows, each with its name, logo, status and a link to its page, instead of writing them out. " +
-				"Use it for any list of pipelines, assets, runs, terms, products, teams or knowledge, after one short sentence. At most 20.",
+				"Use it for any list of pipelines, assets, runs, terms, products, teams or knowledge, after one short sentence. The rows appear below your whole answer, so end that sentence with a full stop, never a colon. At most 20.",
 			Schema: map[string]any{
 				"items": map[string]any{
 					"type":        "array",

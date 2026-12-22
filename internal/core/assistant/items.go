@@ -311,7 +311,11 @@ func itemsResult(shown, dropped int) string {
 	if shown == 0 {
 		return "Nothing was shown: none of those could be found, or the person may not see them. Answer in words, without ids."
 	}
-	msg := fmt.Sprintf("%d rows are shown to the person under your sentence, each with its name, status, time and a link.", shown)
+	rows := "rows are"
+	if shown == 1 {
+		rows = "row is"
+	}
+	msg := fmt.Sprintf("%d %s shown to the person under your answer, each with its name, status, time and a link.", shown, rows)
 	if dropped > 0 {
 		msg += fmt.Sprintf(" %d were left out: not found, repeated, past the limit of %d, or not the person's to see.", dropped, maxItems)
 	}
