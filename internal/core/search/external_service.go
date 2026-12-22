@@ -44,6 +44,19 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 		return s.pgSvc.Search(ctx, filter)
 	}
 
+	// The external index knows nothing of who may see what, so the filter carries it.
+	filter = filter.withVisibleTypes()
+	if len(filter.Types) == 0 {
+		return &Response{Results: []*Result{}, Facets: emptyFacets(), Limit: filter.Limit, Offset: filter.Offset}, nil
+	}
+	if m, ok := s.pgSvc.(mirrorLister); ok {
+		hidden, err := m.MirrorAssets(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("external search: %w", err)
+		}
+		filter.HiddenAssets = hidden
+	}
+
 	// Text queries go to external indexer
 	searchCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()

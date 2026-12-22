@@ -5041,12 +5041,14 @@ definitions:
     - glossary
     - team
     - data_product
+    - task
     type: string
     x-enum-varnames:
     - ResultTypeAsset
     - ResultTypeGlossary
     - ResultTypeTeam
     - ResultTypeDataProduct
+    - ResultTypeTask
   Role:
     properties:
       created_at:
@@ -17803,7 +17805,8 @@ paths:
       - runs
   /api/v1/search:
     get:
-      description: Search across assets, glossary terms, teams, and users
+      description: Search across assets, glossary terms, teams, data products and
+        agents. Agents are returned only to those who may view them.
       operationId: getSearch
       parameters:
       - description: Search query
@@ -17812,7 +17815,8 @@ paths:
         required: true
         type: string
       - collectionFormat: csv
-        description: Filter by result types (asset, glossary, team, user)
+        description: Filter by result types (asset, glossary, team, data_product,
+          agent)
         in: query
         items:
           type: string

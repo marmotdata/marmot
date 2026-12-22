@@ -223,6 +223,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	teamRepo := teamService.NewPostgresRepository(db)
 	teamSvc := teamService.NewService(teamRepo)
 	searchSvc := searchService.NewService(searchRepo)
+	searchService.RegisterGate(searchService.ResultTypeTask, "tasks", "view")
 	dataProductSvc := dataproductService.NewService(dataProductRepo)
 	docsRepo := docsService.NewPostgresRepository(db)
 	docsSvc := docsService.NewService(docsRepo)

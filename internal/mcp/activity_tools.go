@@ -957,7 +957,9 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 	}
 	total := 0
 	if link.Countable && tc.searchService != nil {
-		if resp, err := tc.searchService.Search(ctx, link.SearchFilter()); err == nil && resp != nil {
+		filter := link.SearchFilter()
+		filter.Viewer = tc.principal
+		if resp, err := tc.searchService.Search(ctx, filter); err == nil && resp != nil {
 			total = resp.Total
 		}
 	}

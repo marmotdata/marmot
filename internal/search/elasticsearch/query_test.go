@@ -194,3 +194,15 @@ func TestBuildSearchQuery_Sort(t *testing.T) {
 		t.Fatalf("relevance should order by score first, got %v", first)
 	}
 }
+
+func TestBuildSearchQuery_VisibleTypesAndHiddenAssets(t *testing.T) {
+	body := buildSearchQuery(search.Filter{Query: "refund", Limit: 20, Types: []search.ResultType{"asset", "task"}, HiddenAssets: []string{"a1", "a2"}})
+	data, err := json.Marshal(body["query"].(map[string]interface{})["function_score"].(map[string]interface{})["query"].(map[string]interface{})["bool"].(map[string]interface{})["filter"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"terms":{"type":["asset","task"]}},{"bool":{"must_not":[{"ids":{"values":["asset:a1","asset:a2"]}}]}}]`
+	if string(data) != want {
+		t.Fatalf("filter = %s, want %s", data, want)
+	}
+}

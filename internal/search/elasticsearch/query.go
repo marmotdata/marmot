@@ -34,6 +34,21 @@ func buildSearchQuery(filter search.Filter) map[string]interface{} {
 		})
 	}
 
+	// Assets the search leaves out, by document ID
+	if len(filter.HiddenAssets) > 0 {
+		ids := make([]string, len(filter.HiddenAssets))
+		for i, id := range filter.HiddenAssets {
+			ids[i] = docID(string(search.ResultTypeAsset), id)
+		}
+		filterClauses = append(filterClauses, map[string]interface{}{
+			"bool": map[string]interface{}{
+				"must_not": []interface{}{
+					map[string]interface{}{"ids": map[string]interface{}{"values": ids}},
+				},
+			},
+		})
+	}
+
 	// Asset type filter
 	if len(filter.AssetTypes) > 0 {
 		filterClauses = append(filterClauses, map[string]interface{}{

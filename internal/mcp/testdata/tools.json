@@ -1710,7 +1710,7 @@
               "type": "string"
             },
             "kinds": {
-              "description": "Only these kinds: asset, knowledge, term, data_product or team. Default all",
+              "description": "Only these kinds: asset, knowledge, term, data_product, team or agent. Default all",
               "items": {
                 "type": "string"
               },
@@ -2608,7 +2608,7 @@
               "type": "string"
             },
             "kinds": {
-              "description": "Only these kinds: asset, knowledge, term, data_product or team. Default all",
+              "description": "Only these kinds: asset, knowledge, term, data_product, team or agent. Default all",
               "items": {
                 "type": "string"
               },
@@ -3653,7 +3653,7 @@
               "type": "string"
             },
             "kinds": {
-              "description": "Only these kinds: asset, knowledge, term, data_product or team. Default all",
+              "description": "Only these kinds: asset, knowledge, term, data_product, team or agent. Default all",
               "items": {
                 "type": "string"
               },

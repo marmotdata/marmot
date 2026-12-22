@@ -6,6 +6,8 @@ import (
 	"time"
 
 	validator "github.com/go-playground/validator/v10"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
 // ResultType represents the type of search result
@@ -16,6 +18,8 @@ const (
 	ResultTypeGlossary    ResultType = "glossary"
 	ResultTypeTeam        ResultType = "team"
 	ResultTypeDataProduct ResultType = "data_product"
+	// ResultTypeTask is an agent Marmot runs, which can also be asked for as "agent". It is gated: see RegisterGate.
+	ResultTypeTask ResultType = "task"
 )
 
 // Result represents a unified search result
@@ -90,6 +94,11 @@ type Filter struct {
 	Sort       Sort         `json:"sort,omitempty"`
 	Limit      int          `json:"limit" validate:"omitempty,gte=1,lte=100"`
 	Offset     int          `json:"offset" validate:"omitempty,gte=0"`
+
+	// Viewer is who the search is for, set by the caller and never from the request. Without one, results leave out every type that needs a permission.
+	Viewer auth.Principal `json:"-" validate:"-"`
+	// HiddenAssets are the ids of assets to leave out, set by the search service.
+	HiddenAssets []string `json:"-" validate:"-"`
 }
 
 type FacetValue struct {

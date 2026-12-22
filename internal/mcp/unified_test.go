@@ -97,6 +97,45 @@ func TestSearchKnowledgeKindFiltersToKnowledgeTypes(t *testing.T) {
 	assert.True(t, res.IsError)
 }
 
+func TestSearchFindsAgentsAsThePersonAsking(t *testing.T) {
+	fs := &fakeSearch{results: []*search.Result{{Type: search.ResultTypeTask, ID: "t1", Name: "Refund watcher"}}}
+	tc := readContext(&readAssets{})
+	tc.searchService, tc.rootURL = fs, "https://marmot.example.com"
+	tc.principal = stubPrincipal{permissions: map[string]bool{"tasks:view": true}}
+
+	for _, kind := range []string{"agent", "agents", "task"} {
+		text, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Kinds: []string{kind}}))
+		require.Len(t, out.Results, 1)
+		assert.Equal(t, SearchHit{ID: "t1", Kind: "agent", Type: "Agent", Title: "Refund watcher", URL: "https://marmot.example.com/agents/t1", Owners: []string{}}, out.Results[0])
+		assert.Contains(t, text, "- Refund watcher (agent)")
+		got := fs.got[len(fs.got)-1]
+		assert.Equal(t, []search.ResultType{search.ResultTypeTask}, got.Types)
+		assert.Equal(t, tc.principal, got.Viewer, "the search is for the person asking")
+	}
+
+	_, _, err := tc.discoverData(t.Context(), nil, DiscoverDataInput{Query: "refund"})
+	require.NoError(t, err)
+	assert.Equal(t, tc.principal, fs.got[len(fs.got)-1].Viewer)
+	_, _, err = tc.discoverLink(t.Context(), nil, DiscoverLinkInput{Types: []string{"Table"}})
+	require.NoError(t, err)
+	assert.Equal(t, tc.principal, fs.got[len(fs.got)-1].Viewer)
+}
+
+func TestSearchCountsAgentsUnderTheirKind(t *testing.T) {
+	tc := readContext(&readAssets{})
+	tc.searchService = countedSearch{search.ResultTypeTask: 2, search.ResultTypeAsset: 3}
+	zero := 0
+	_, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Limit: &zero}))
+	assert.Equal(t, map[string]int{"kind:agent": 2, "kind:asset": 3}, out.Counts)
+}
+
+// countedSearch answers with counts alone.
+type countedSearch map[search.ResultType]int
+
+func (c countedSearch) Search(context.Context, search.Filter) (*search.Response, error) {
+	return &search.Response{Total: 5, Facets: &search.Facets{Types: c}}, nil
+}
+
 func TestSearchOwnerByTeamName(t *testing.T) {
 	fs := &fakeSearch{}
 	tc := readContext(&readAssets{})

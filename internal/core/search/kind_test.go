@@ -16,6 +16,8 @@ func TestKindFilters(t *testing.T) {
 		{"@kind:TEAM", []ResultType{ResultTypeTeam}, ""},
 		// A type the catalogue does not define filters like its own, so an edition's records can be asked for by name
 		{"churn @kind:task", []ResultType{"task"}, "churn"},
+		{"churn @kind:agent", []ResultType{ResultTypeTask}, "churn"},
+		{"@kind:agent AND @kind:task", []ResultType{ResultTypeTask}, ""},
 		{"@kind:asset AND @kind:asset", []ResultType{ResultTypeAsset}, ""},
 		{"@kind:asset AND @kind:glossary", []ResultType{"__CONTRADICTION__"}, ""},
 		{"no kind here", nil, "no kind here"},

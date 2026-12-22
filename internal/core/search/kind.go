@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// @kind takes any result type, so a type an edition adds to the index (such as the cloud's tasks) can be filtered by name like the catalogue's own.
+// @kind takes any result type, so a type added to the index can be filtered by name like the catalogue's own.
 var kindRegex = regexp.MustCompile(`(?i)@kind\s*[:=]\s*"?([a-z][a-z_]*)"?`)
 
 // extractKindFilters parses @kind filters from a query string.
@@ -19,6 +19,9 @@ func extractKindFilters(queryStr string) []ResultType {
 	var kinds []ResultType
 	for _, m := range kindRegex.FindAllStringSubmatch(queryStr, -1) {
 		k := ResultType(strings.ToLower(m[1]))
+		if name, ok := typeAliases[k]; ok {
+			k = name
+		}
 		if !seen[k] {
 			seen[k] = true
 			kinds = append(kinds, k)

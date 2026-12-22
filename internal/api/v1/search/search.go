@@ -11,11 +11,11 @@ import (
 )
 
 // @Summary Unified search
-// @Description Search across assets, glossary terms, teams, and users
+// @Description Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 // @Tags search
 // @Produce json
 // @Param q query string true "Search query"
-// @Param types query []string false "Filter by result types (asset, glossary, team, user)"
+// @Param types query []string false "Filter by result types (asset, glossary, team, data_product, agent)"
 // @Param asset_types query string false "Comma-separated asset types to filter assets by"
 // @Param providers query string false "Comma-separated providers to filter assets by"
 // @Param tags query string false "Comma-separated tags to filter by"
@@ -114,6 +114,10 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		Sort:       sort,
 		Limit:      limit,
 		Offset:     offset,
+	}
+	// Without a person the search still answers, leaving out every kind that needs a permission
+	if viewer, ok := common.PrincipalFromContext(r.Context()); ok {
+		filter.Viewer = viewer
 	}
 
 	response, err := h.searchService.Search(r.Context(), filter)

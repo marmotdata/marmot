@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,6 +81,16 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		}
 		filter.Types = kindFilters
 	}
+	filter = filter.withVisibleTypes()
+	if len(filter.Types) == 0 {
+		return []*Result{}, 0, emptyFacets(), nil
+	}
+	hidden, err := r.MirrorAssets(ctx)
+	if err != nil {
+		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
+		return nil, 0, nil, err
+	}
+	filter.HiddenAssets = hidden
 
 	searchQuery := stripKindFilter(filter.Query)
 
@@ -415,14 +426,7 @@ func fullTextQuery(q string) (fn, arg string) {
 
 // buildFilterClauses constructs WHERE clause conditions for filters
 func (r *PostgresRepository) buildFilterClauses(filter Filter, parsedQuery *query.Query, params []interface{}, paramCount int) ([]string, []interface{}, int) {
-	var whereClauses []string
-
-	// Type filter - skip if all 4 types are selected (functionally equivalent to no filter)
-	if len(filter.Types) > 0 && len(filter.Types) < 4 {
-		paramCount++
-		whereClauses = append(whereClauses, fmt.Sprintf("type = ANY($%d)", paramCount))
-		params = append(params, resultTypesToStrings(filter.Types))
-	}
+	whereClauses, params, paramCount := visibleClauses(filter, params, paramCount)
 
 	// Asset-specific filters (applied only to assets, other types pass through)
 	if len(filter.AssetTypes) > 0 {
@@ -454,7 +458,10 @@ func (r *PostgresRepository) buildFilterClauses(filter Filter, parsedQuery *quer
 		builder := query.NewSearchIndexBuilder()
 		structuredConditions, structuredParams, newParamCount, err := builder.BuildSearchConditions(parsedQuery, paramCount)
 		if err == nil && len(structuredConditions) > 0 {
-			whereClauses = append(whereClauses, structuredConditions...)
+			// A condition can hold an OR at its top level, which without brackets would undo every clause before it.
+			for _, condition := range structuredConditions {
+				whereClauses = append(whereClauses, "("+condition+")")
+			}
 			params = append(params, structuredParams...)
 			paramCount = newParamCount
 		}
@@ -593,6 +600,8 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		return facets, total, nil
 	}
 
+	baseWhere, baseParams := r.buildListingFacetWhereClause(filter)
+
 	// For unfiltered empty queries, use cached facets from summary_counts
 	// This avoids expensive GROUP BY and UNNEST queries on the full table
 	if len(filter.AssetTypes) == 0 && len(filter.Providers) == 0 && len(filter.Tags) == 0 && len(filter.Owners) == 0 {
@@ -600,16 +609,14 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		if err != nil {
 			return facets, total, err
 		}
-		// The cache counts every type in the index, including any an edition added, so it answers only when the request named all of them; otherwise the counts are computed
+		// The cache counts every type the viewer may see, so it answers only when the search is for all of them; otherwise the counts are computed
 		if namesEveryType(filter.Types, facets.Types) {
-			r.addOwnerFacets(ctx, facets, "", nil, 0)
+			r.addOwnerFacets(ctx, facets, baseWhere, baseParams, 0)
 			return facets, total, nil
 		}
 	}
 
 	// For listing queries with filters, compute facets (filtered queries are fast)
-	baseWhere, baseParams := r.buildListingFacetWhereClause(filter)
-
 	// Type and asset_type facets (single query, no unnest)
 	typeQuery := fmt.Sprintf(`
 		SELECT type, asset_type, COUNT(*) as cnt
@@ -706,15 +713,7 @@ func sortFacetValues(fv []FacetValue) {
 
 // buildListingFacetWhereClause builds WHERE clause for listing facets (no search text)
 func (r *PostgresRepository) buildListingFacetWhereClause(filter Filter) (string, []interface{}) {
-	var params []interface{}
-	paramCount := 0
-	var whereClauses []string
-
-	if len(filter.Types) > 0 {
-		paramCount++
-		whereClauses = append(whereClauses, fmt.Sprintf("type = ANY($%d)", paramCount))
-		params = append(params, resultTypesToStrings(filter.Types))
-	}
+	whereClauses, params, paramCount := visibleClauses(filter, nil, 0)
 
 	if len(filter.AssetTypes) > 0 {
 		paramCount++
@@ -740,12 +739,7 @@ func (r *PostgresRepository) buildListingFacetWhereClause(filter Filter) (string
 		params = append(params, filter.Owners)
 	}
 
-	whereSQL := "WHERE true"
-	if len(whereClauses) > 0 {
-		whereSQL = "WHERE " + strings.Join(whereClauses, " AND ")
-	}
-
-	return whereSQL, params
+	return "WHERE " + strings.Join(whereClauses, " AND "), params
 }
 
 // computeArrayFacets computes provider and tag facets
@@ -999,11 +993,8 @@ func emptyFacets() *Facets {
 	}
 }
 
-// namesEveryType reports whether a type filter covers every type the index holds, which is the same as no filter at all.
+// namesEveryType reports whether a type filter covers every type counted.
 func namesEveryType(filter []ResultType, indexed map[ResultType]int) bool {
-	if len(filter) == 0 {
-		return true
-	}
 	named := make(map[ResultType]bool, len(filter))
 	for _, t := range filter {
 		named[t] = true
@@ -1028,6 +1019,12 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 		Owners:     []OwnerFacetValue{},
 	}
 
+	// The cache counts every asset, so what the search leaves out is taken off again.
+	hidden, err := r.hiddenAssetCounts(ctx, filter.HiddenAssets)
+	if err != nil {
+		return nil, 0, err
+	}
+
 	rows, err := r.db.Query(ctx, `
 		SELECT dimension, key, count
 		FROM summary_counts
@@ -1046,8 +1043,11 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	}
 	defer rows.Close()
 
+	visible := map[ResultType]bool{}
+	for _, t := range VisibleTypes(filter.Viewer) {
+		visible[t] = true
+	}
 	total := 0
-	tagCount := 0
 
 	for rows.Next() {
 		var dimension, key string
@@ -1055,10 +1055,16 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 		if err := rows.Scan(&dimension, &key, &count); err != nil {
 			return nil, 0, fmt.Errorf("scanning cached facet: %w", err)
 		}
+		if count -= hidden[facetKey{dimension, key}]; count <= 0 {
+			continue
+		}
 
 		switch dimension {
 		case "entity_type":
-			// Entity types for the Types facet (asset, glossary, team, data_product)
+			// A type the viewer may not see is left out altogether, so that not even its count shows
+			if !visible[ResultType(key)] {
+				continue
+			}
 			facets.Types[ResultType(key)] = count
 			total += count
 		case "type":
@@ -1068,11 +1074,7 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 			// Providers for the Providers facet
 			facets.Providers = append(facets.Providers, FacetValue{Value: key, Count: count})
 		case "tag":
-			// Tags for the Tags facet (limit to top 50)
-			if tagCount < maxFacetResults {
-				facets.Tags = append(facets.Tags, FacetValue{Value: key, Count: count})
-				tagCount++
-			}
+			facets.Tags = append(facets.Tags, FacetValue{Value: key, Count: count})
 		}
 	}
 
@@ -1080,6 +1082,12 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 		return nil, 0, rows.Err()
 	}
 
+	// Taking hidden assets off can leave a count below the one after it
+	if len(hidden) > 0 {
+		for _, values := range [][]FacetValue{facets.AssetTypes, facets.Providers, facets.Tags} {
+			slices.SortStableFunc(values, func(a, b FacetValue) int { return b.Count - a.Count })
+		}
+	}
 	// Limit facet slices to maxFacetResults
 	if len(facets.AssetTypes) > maxFacetResults {
 		facets.AssetTypes = facets.AssetTypes[:maxFacetResults]
@@ -1087,8 +1095,42 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	if len(facets.Providers) > maxFacetResults {
 		facets.Providers = facets.Providers[:maxFacetResults]
 	}
+	if len(facets.Tags) > maxFacetResults {
+		facets.Tags = facets.Tags[:maxFacetResults]
+	}
 
 	return facets, total, nil
+}
+
+type facetKey struct{ dimension, key string }
+
+// hiddenAssetCounts counts the given assets by the dimensions of summary_counts.
+func (r *PostgresRepository) hiddenAssetCounts(ctx context.Context, ids []string) (map[facetKey]int, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT COALESCE(asset_type, ''), providers, tags FROM search_index WHERE type = 'asset' AND entity_id = ANY($1)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("counting hidden assets: %w", err)
+	}
+	defer rows.Close()
+	counts := map[facetKey]int{}
+	for rows.Next() {
+		var assetType string
+		var providers, tags []string
+		if err := rows.Scan(&assetType, &providers, &tags); err != nil {
+			return nil, fmt.Errorf("reading a hidden asset: %w", err)
+		}
+		counts[facetKey{"entity_type", string(ResultTypeAsset)}]++
+		counts[facetKey{"type", assetType}]++
+		for _, p := range providers {
+			counts[facetKey{"provider", p}]++
+		}
+		for _, t := range tags {
+			counts[facetKey{"tag", t}]++
+		}
+	}
+	return counts, rows.Err()
 }
 
 // webLinksOnly leaves out stored asset links that are not http or https URLs, which writes have refused since but older rows can still hold.

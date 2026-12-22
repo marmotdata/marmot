@@ -370,7 +370,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	// The search service ranks text queries better, but can't apply metadata filters or count facets the same way, so it is used for plain text lists only.
 	if tc.searchService != nil && query != "" && len(args.MetadataFilters) == 0 && !countsOnly {
 		var resp *search.Response
-		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset})
+		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, Viewer: tc.principal})
 		if err == nil {
 			assets, total = searchResultsToAssets(resp.Results), resp.Total
 		}

@@ -14971,7 +14971,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Search across assets, glossary terms, teams, and users",
+                "description": "Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.",
                 "produces": [
                     "application/json"
                 ],
@@ -14994,7 +14994,7 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "csv",
-                        "description": "Filter by result types (asset, glossary, team, user)",
+                        "description": "Filter by result types (asset, glossary, team, data_product, agent)",
                         "name": "types",
                         "in": "query"
                     },
@@ -26144,13 +26144,15 @@ const docTemplate = `{
                 "asset",
                 "glossary",
                 "team",
-                "data_product"
+                "data_product",
+                "task"
             ],
             "x-enum-varnames": [
                 "ResultTypeAsset",
                 "ResultTypeGlossary",
                 "ResultTypeTeam",
-                "ResultTypeDataProduct"
+                "ResultTypeDataProduct",
+                "ResultTypeTask"
             ]
         },
         "Role": {

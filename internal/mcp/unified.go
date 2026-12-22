@@ -35,11 +35,12 @@ const (
 	kindTerm        = "term"
 	kindDataProduct = "data_product"
 	kindTeam        = "team"
+	kindAgent       = "agent"
 )
 
 type SearchInput struct {
 	Query     string   `json:"query,omitempty" jsonschema:"Words to look for, such as 'mrr', 'refund policy' or 'orders table'"`
-	Kinds     []string `json:"kinds,omitempty" jsonschema:"Only these kinds: asset, knowledge, term, data_product or team. Default all"`
+	Kinds     []string `json:"kinds,omitempty" jsonschema:"Only these kinds: asset, knowledge, term, data_product, team or agent. Default all"`
 	Types     []string `json:"types,omitempty" jsonschema:"Only assets of these types, such as Table, Topic, Dashboard, Policy or Runbook"`
 	Providers []string `json:"providers,omitempty" jsonschema:"Only assets from these providers, such as PostgreSQL, Kafka or BigQuery"`
 	Tags      []string `json:"tags,omitempty" jsonschema:"Only assets carrying these tags, such as pii"`
@@ -220,9 +221,9 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 
 	kinds, bad := normaliseSearchKinds(in.Kinds)
 	if len(bad) > 0 {
-		return toolError(codeInvalidArgument, fmt.Sprintf("Unknown kinds %s. Use asset, knowledge, term, data_product or team.", strings.Join(bad, ", "))), SearchOutput{}, nil
+		return toolError(codeInvalidArgument, fmt.Sprintf("Unknown kinds %s. Use asset, knowledge, term, data_product, team or agent.", strings.Join(bad, ", "))), SearchOutput{}, nil
 	}
-	filter := search.Filter{Query: strings.TrimSpace(in.Query), AssetTypes: in.Types, Providers: in.Providers, Tags: in.Tags, Limit: limit, Offset: offset}
+	filter := search.Filter{Query: strings.TrimSpace(in.Query), AssetTypes: in.Types, Providers: in.Providers, Tags: in.Tags, Limit: limit, Offset: offset, Viewer: tc.principal}
 	textSearch := filter.Query != ""
 	switch {
 	case countsOnly && textSearch:
@@ -251,6 +252,10 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		case kindTeam:
 			if !assetOnly {
 				filter.Types = appendType(filter.Types, search.ResultTypeTeam)
+			}
+		case kindAgent:
+			if !assetOnly {
+				filter.Types = appendType(filter.Types, search.ResultTypeTask)
 			}
 		}
 	}
@@ -297,6 +302,9 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	if resp.Facets != nil && !textSearch {
 		out.Counts = map[string]int{}
 		for t, n := range resp.Facets.Types {
+			if t == search.ResultTypeTask {
+				t = kindAgent
+			}
 			out.Counts["kind:"+string(t)] = n
 		}
 		for _, f := range resp.Facets.AssetTypes {
@@ -401,6 +409,8 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 			out = append(out, kindDataProduct)
 		case "team":
 			out = append(out, kindTeam)
+		case "agent", "task":
+			out = append(out, kindAgent)
 		case "":
 		default:
 			bad = append(bad, k)
@@ -446,6 +456,8 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Kind, h.Type, h.ID, h.URL = kindDataProduct, "Data product", r.ID, productURL(tc.rootURL, r.ID)
 	case search.ResultTypeTeam:
 		h.Kind, h.Type, h.ID, h.URL = kindTeam, "Team", r.ID, teamURL(tc.rootURL, r.ID)
+	case search.ResultTypeTask:
+		h.Kind, h.Type, h.ID, h.URL = kindAgent, "Agent", r.ID, tc.pageURL("/agents/"+r.ID)
 	}
 	if r.Description != nil {
 		h.Snippet = truncate(oneLine(*r.Description), maxListSummary)
@@ -512,7 +524,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	}
 	for _, h := range out.Results {
 		fmt.Fprintf(&b, "\n- %s (%s", h.Title, h.Kind)
-		if h.Type != "" && h.Kind != kindTerm && h.Kind != kindDataProduct && h.Kind != kindTeam {
+		if h.Type != "" && h.Kind != kindTerm && h.Kind != kindDataProduct && h.Kind != kindTeam && h.Kind != kindAgent {
 			fmt.Fprintf(&b, ", %s", h.Type)
 		}
 		b.WriteString(")")
