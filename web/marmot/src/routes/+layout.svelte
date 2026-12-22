@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { settingsAttention, refreshSettingsAttention } from '#lib/settings/attention.ts';
 	import { myAccess, loadMyAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { refreshWaitingChanges, waitingChanges } from '#lib/changes/waiting.ts';
 	import { settingsGroups } from '#lib/settings/sections.ts';
 	import { locale } from '#lib/i18n/index.ts';
 	import { userProfile } from '#lib/stores/user.ts';
@@ -119,6 +120,11 @@
 		if (showSettings && $myAccess.checked && path) refreshSettingsAttention($myAccess);
 	});
 
+	// Asked again on navigation, at most once a minute, so what waits for the viewer shows without opening the page
+	$effect(() => {
+		if ($auth && path) refreshWaitingChanges();
+	});
+
 	// Opening an asset, term, product or saved query puts it on the viewer's Jump back in list on Home
 	$effect(() => {
 		if (browser && $auth) recordView(viewedItem(page.route.id, page.params, page.url.searchParams));
@@ -151,6 +157,7 @@
 		| 'query'
 		| 'insights'
 		| 'plugins'
+		| 'changes'
 		| 'audit'
 		| 'rules'
 		| 'settings'
@@ -193,6 +200,8 @@
 			case 'pipelines':
 			case 'plugins':
 				return 'plugins';
+			case 'actions':
+				return 'changes';
 			case 'query-audit':
 				return 'audit';
 			case 'asset-rules':
@@ -223,6 +232,7 @@
 		query: m.nav_query,
 		insights: m.nav_insights,
 		plugins: m.nav_runs,
+		changes: m.nav_changes,
 		audit: m.nav_query_audit,
 		rules: m.nav_asset_rules,
 		settings: m.nav_settings,
@@ -303,6 +313,13 @@
 				icon: 'extension',
 				href: '/runs',
 				keywords: ['pipelines', 'ingestion', 'runs']
+			},
+			{
+				id: 'changes',
+				label: m.nav_changes(),
+				icon: 'approval',
+				href: '/actions',
+				keywords: ['approve', 'approvals', 'actions', 'tools', 'waiting']
 			}
 		);
 		if (showQueryLog)
@@ -555,6 +572,17 @@
 				<mm-nav-group label={m.nav_group_operate()}>
 					<mm-nav-item href={resolve('/runs')} icon="extension" current={current === 'plugins'}>
 						{m.nav_runs()}
+					</mm-nav-item>
+					<mm-nav-item
+						href={resolve('/actions')}
+						icon="approval"
+						current={current === 'changes'}
+						attention={$waitingChanges > 0 ? $waitingChanges : undefined}
+						attention-label={$waitingChanges > 0
+							? m.nav_changes_waiting({ count: $waitingChanges })
+							: ''}
+					>
+						{m.nav_changes()}
 					</mm-nav-item>
 					{#if showQueryLog}
 						<mm-nav-item href={resolve('/query-audit')} icon="policy" current={current === 'audit'}>

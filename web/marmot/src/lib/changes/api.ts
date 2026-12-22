@@ -1,0 +1,322 @@
+import { fetchApi } from '#lib/api.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+// The changes people and agents ask for through a plugin's tools, and what each pipeline has switched on. The server says what the person looking may do, in `can`, so nothing here works that out.
+
+export type ChangeStatus =
+	| 'pending'
+	| 'approving'
+	| 'executing'
+	| 'succeeded'
+	| 'failed'
+	| 'stale'
+	| 'refused'
+	| 'rejected'
+	| 'expired'
+	| 'undone';
+
+/** One thing the person looking could do. When they cannot, code is what the server would answer and reason says why in words to show. */
+export interface Option {
+	allowed: boolean;
+	code?: string;
+	reason?: string;
+	needs?: ('recent_sign_in' | 'confirm_name')[];
+}
+
+export interface Plan {
+	target: string;
+	target_kind: string;
+	summary: string;
+	diff?: string;
+	before?: unknown;
+	after?: unknown;
+	warnings?: string[];
+}
+
+export interface Result {
+	target: string;
+	target_kind: string;
+	summary: string;
+	before?: unknown;
+	after?: unknown;
+	warnings?: string[];
+}
+
+export interface Account {
+	id: string;
+	username: string;
+}
+
+export interface ApproverRecord {
+	when_planned: Account[];
+	now: Account[];
+	joined: Account[];
+	left: Account[];
+	deactivated: Account[];
+}
+
+export interface Change {
+	id: string;
+	origin: string;
+	task_name?: string;
+	pipeline_id?: string;
+	source: string;
+	action: string;
+	/** What the plugin called the tool when it was asked for. Missing on older changes. */
+	tool_title?: string;
+	params?: Record<string, unknown>;
+	risk: number;
+	reversibility: string;
+	run_as: { type: string; id: string; name: string };
+	reason: { text: string; written_by: 'model' | 'marmot' };
+	target: string;
+	target_kind: string;
+	summary: string;
+	plan?: Plan;
+	result?: Result;
+	status: ChangeStatus;
+	approvals_required: number;
+	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier';
+	approval_reason?: string;
+	approvers: { type: 'user' | 'team'; id: string; name?: string }[];
+	approvals: { user_id: string; username: string; approved_at: string }[];
+	approver_record?: ApproverRecord;
+	/** Names the plan on screen. Approving sends it back, so nobody approves a plan they have not read. */
+	version: string;
+	proposed_at: string;
+	expires_at: string;
+	approval_expires_at?: string;
+	decided_by?: string;
+	decided_at?: string;
+	executed_at?: string;
+	finished_at?: string;
+	error?: string;
+	error_code?: string;
+	outcome_unknown: boolean;
+	/** Whoever asked for it took it back, rather than someone else declining it. */
+	cancelled?: boolean;
+	undo_of?: string;
+	undone_by?: string;
+	undo_waiting?: string;
+	confirm_name?: string;
+	can: { approve: Option; reject: Option; replan: Option; undo: Option };
+	plan_receipt?: unknown;
+	execute_receipt?: unknown;
+}
+
+export interface ChangeList {
+	actions: Change[];
+	total: number;
+	limit: number;
+	offset: number;
+}
+
+export interface ChangeEvent {
+	seq: number;
+	kind: string;
+	/** user:<username> for a person, marmot for what nobody asked for. */
+	actor: string;
+	detail?: Record<string, unknown>;
+	created_at: string;
+}
+
+export interface ToolParam {
+	name: string;
+	description: string;
+	type: 'string' | 'int' | 'bool' | 'enum' | 'enum_list' | 'string_list';
+	required?: boolean;
+	/** Left out when it is 0. */
+	min?: number;
+	max?: number;
+	max_length?: number;
+	enum?: string[];
+	max_items?: number;
+}
+
+/** A tool as an asset's page lists it, with the pipeline that offers it. */
+export interface AssetTool {
+	pipeline: string;
+	name: string;
+	title: string;
+	description: string;
+	read_only: boolean;
+	risk: number;
+	reversibility: string;
+	approvals: number;
+	connected: boolean;
+}
+
+export interface PipelineTool {
+	name: string;
+	title: string;
+	description: string;
+	targets: string[];
+	read_only: boolean;
+	risk: number;
+	reversibility: string;
+	always_asks: boolean;
+	/** The tool that undoes this one, by name. Undoing needs that one on too. */
+	inverse?: string;
+	params: ToolParam[];
+	on: boolean;
+	serving: boolean;
+	approvals?: number;
+}
+
+export interface TriggerSettings {
+	params?: Record<string, unknown>;
+	cooldown?: string;
+}
+
+export interface PipelineTrigger {
+	name: string;
+	title: string;
+	description: string;
+	targets: string[];
+	params: ToolParam[];
+	conditions?: string[];
+	on: boolean;
+	settings?: TriggerSettings;
+}
+
+export interface PipelineTools {
+	pipeline_id: string;
+	pipeline: string;
+	plugin_id: string;
+	/** own when someone's own runner serves the pipeline, whose policy file says what is on. */
+	runner: 'local' | 'own';
+	connected: boolean;
+	tools: PipelineTool[];
+	triggers: PipelineTrigger[];
+	can_switch_on: Option;
+	can_switch_off: Option;
+	updated_by?: string;
+	updated_at?: string;
+}
+
+export interface ChangeSettings {
+	paused: boolean;
+	reason: string;
+	updated_by: string;
+	updated_at: string;
+	available: boolean;
+}
+
+export interface LocalRunnerState {
+	status:
+		| 'disabled'
+		| 'idle'
+		| 'waiting_for_lock'
+		| 'leading'
+		| 'needs_encryption_key'
+		| 'policy_invalid'
+		| 'pooler';
+	healthy: boolean;
+	message?: string;
+	since: string;
+	restarts: number;
+	problems: { pipeline: string; message: string }[];
+	audit_faults: { file: string; message: string; found: string }[];
+}
+
+/** A refused or failed request. code is what to act on; a 403 without one is a missing permission. A lost connection has code lost and status 0: what was sent may still have been done. */
+export class ChangeError extends Error {
+	readonly status: number;
+	readonly code: string;
+
+	constructor(message: string, status: number, code = '') {
+		super(message);
+		this.status = status;
+		this.code = code;
+		this.name = 'ChangeError';
+	}
+}
+
+async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
+	let res: Response;
+	try {
+		res = await fetchApi(path, init);
+	} catch (e) {
+		if (e instanceof TypeError) throw new ChangeError(m.changes_error_lost(), 0, 'lost');
+		throw e;
+	}
+	if (res.ok) return (await res.json()) as T;
+	const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+	// A proxy that gave up waiting answers without Marmot's own code
+	const gaveUp = !body?.code && (res.status === 502 || res.status === 504);
+	throw new ChangeError(
+		gaveUp ? m.changes_error_lost() : body?.error || m.changes_error_failed(),
+		res.status,
+		gaveUp ? 'lost' : body?.code
+	);
+}
+
+const post = (body?: unknown): RequestInit => ({
+	method: 'POST',
+	body: body === undefined ? undefined : JSON.stringify(body)
+});
+const at = (id: string) => `/actions/${encodeURIComponent(id)}`;
+
+export function listChanges(
+	filter: {
+		status?: string;
+		pipeline?: string;
+		search?: string;
+		waiting?: boolean;
+		limit?: number;
+		offset?: number;
+	} = {}
+): Promise<ChangeList> {
+	const q = new URLSearchParams();
+	for (const [key, value] of Object.entries(filter)) if (value) q.set(key, String(value));
+	return send(`/actions?${q}`);
+}
+
+export const getChange = (id: string) => send<Change>(at(id));
+
+export const getChangeEvents = (id: string) =>
+	send<{ events: ChangeEvent[] }>(`${at(id)}/events`).then((r) => r.events ?? []);
+
+/** Approves the plan that has this version. The last approval runs the change and the answer waits for it, up to two minutes, so read its status: an answer does not mean the change worked. */
+export const approveChange = (id: string, version: string, typed?: string) =>
+	send<Change>(`${at(id)}/approve`, post({ version, typed: typed || undefined }));
+
+export const declineChange = (id: string, reason: string) =>
+	send<Change>(`${at(id)}/reject`, post(reason ? { reason } : undefined));
+
+export const replanChange = (id: string) => send<Change>(`${at(id)}/replan`, post());
+
+/** Asks for the change that undoes this one, which waits for approval like any other. */
+export const undoChange = (id: string) => send<Change>(`${at(id)}/undo`, post());
+
+export const getChangeSettings = () => send<ChangeSettings>('/actions/settings');
+
+export const setChangesPaused = (paused: boolean, reason: string) =>
+	send<ChangeSettings>('/actions/settings', {
+		method: 'PUT',
+		body: JSON.stringify({ paused, reason: reason || undefined })
+	});
+
+export const getLocalRunner = () => send<LocalRunnerState>('/local-runner');
+
+export const listPipelineTools = () =>
+	send<{ pipelines: PipelineTools[]; total: number }>('/pipeline-tools?limit=100');
+
+export const getPipelineTools = (id: string) =>
+	send<PipelineTools>(`/pipeline-tools/${encodeURIComponent(id)}`);
+
+/** Sets everything that is on for a pipeline: what is left out is switched off. */
+export const setPipelineTools = (
+	id: string,
+	tools: string[],
+	triggers: Record<string, TriggerSettings>
+) =>
+	send<PipelineTools>(`/pipeline-tools/${encodeURIComponent(id)}`, {
+		method: 'PUT',
+		body: JSON.stringify({ tools, triggers })
+	});
+
+export const getAssetTools = (assetId: string) =>
+	send<{ tools: AssetTool[] }>(`/assets/tools/${encodeURIComponent(assetId)}`).then(
+		(r) => r.tools ?? []
+	);

@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Change } from './api.ts';
+import {
+	changeTitle,
+	exactJson,
+	fieldChanges,
+	phaseOf,
+	pillOf,
+	riskLine,
+	until,
+	visible,
+	type Phase
+} from './view.ts';
+
+const NOW = Date.parse('2026-12-22T12:00:00Z');
+const no = (code: string) => ({ allowed: false, code, reason: 'Because' });
+
+function change(
+	over: Partial<Change> = {},
+	approve = { allowed: true } as Change['can']['approve']
+) {
+	return {
+		id: 'a',
+		action: 'set_count',
+		source: 'counters',
+		summary: 'Set counter to 3',
+		status: 'pending',
+		approvals: [],
+		approvals_required: 1,
+		outcome_unknown: false,
+		expires_at: '2026-12-23T12:00:00Z',
+		run_as: { type: 'user', id: 'u1', name: 'Bob Okafor' },
+		can: { approve, reject: no('x'), replan: no('x'), undo: no('x') },
+		...over
+	} as unknown as Change;
+}
+
+test('an open change is for whoever may approve it, for others or on hold', () => {
+	const cases: [string | null, Phase][] = [
+		[null, 'yours'],
+		['not_allowed', 'others'],
+		['already_approved', 'others'],
+		['not_signed_in', 'others'],
+		['denied', 'others'],
+		['paused', 'held'],
+		['tool_off', 'held'],
+		['runner_offline', 'held'],
+		['pipeline_deleted', 'held'],
+		['plan_again', 'held'],
+		['a_code_from_a_later_release', 'held']
+	];
+	for (const [code, phase] of cases) {
+		assert.equal(phaseOf(change({}, code ? no(code) : { allowed: true }), NOW), phase, `${code}`);
+	}
+});
+
+test('a change nobody approved in time is expired before the server gets round to closing it', () => {
+	assert.equal(phaseOf(change({ expires_at: '2026-12-22T11:59:59Z' }), NOW), 'expired');
+});
+
+test('what became of a change follows its status', () => {
+	const cases: [Partial<Change>, Phase][] = [
+		[{ status: 'executing' }, 'running'],
+		[{ status: 'succeeded' }, 'done'],
+		[{ status: 'undone' }, 'undone'],
+		[{ status: 'failed' }, 'failed'],
+		[{ status: 'failed', outcome_unknown: true }, 'unknown'],
+		[{ status: 'refused' }, 'refused'],
+		[{ status: 'stale' }, 'stale'],
+		[{ status: 'expired' }, 'expired'],
+		[{ status: 'rejected', decided_by: 'user:ada' }, 'declined']
+	];
+	for (const [over, phase] of cases) assert.equal(phaseOf(change(over), NOW), phase);
+});
+
+test('a change its asker took back is cancelled, and one an approver turned down is declined', () => {
+	assert.equal(phaseOf(change({ status: 'rejected', cancelled: true }), NOW), 'cancelled');
+	assert.equal(phaseOf(change({ status: 'rejected', cancelled: false }), NOW), 'declined');
+});
+
+test('a tool is named as its plugin titled it, or by its name on an older change', () => {
+	const long = { summary: 'x'.repeat(200) };
+	assert.equal(changeTitle(change({ ...long, tool_title: 'Set count' })), 'Set count in counters');
+	assert.equal(changeTitle(change(long)), 'set_count in counters');
+});
+
+test('a change with some of its approvals says so', () => {
+	const some = change({ approvals: [{ user_id: 'u', username: 'ada', approved_at: '' }] });
+	assert.equal(pillOf('others', some).label, 'Partly approved');
+	assert.equal(pillOf('others', change()).label, 'Waiting on others');
+});
+
+test('only the fields that differ are listed', () => {
+	assert.deepEqual(fieldChanges({ a: 1, b: 2, c: 'x' }, { a: 1, b: 3, d: { e: true } }), [
+		{ field: 'b', before: '2', after: '3' },
+		{ field: 'c', before: 'x', after: undefined },
+		{ field: 'd', before: undefined, after: '{"e":true}' }
+	]);
+	assert.deepEqual(fieldChanges({ a: 1 }, undefined), [
+		{ field: 'a', before: '1', after: undefined }
+	]);
+	assert.deepEqual(fieldChanges(undefined, null), []);
+	assert.equal(fieldChanges([1], [2]), null, 'lists have no fields, so they are shown whole');
+	assert.equal(fieldChanges('a', { b: 1 }), null);
+});
+
+test('characters nobody would see are written out, and ordinary text is left alone', () => {
+	assert.equal(visible('pay\u200Broll'), 'pay[U+200B]roll');
+	assert.equal(visible('a\u202Eb'), 'a[U+202E]b');
+	assert.equal(visible('\u{E0041}'), '[U+E0041]');
+	for (const plain of ['naïve café', 'می‌خواهم', '👩‍💻 ❤️', 'orders\nnext']) {
+		assert.equal(visible(plain), plain);
+	}
+});
+
+test('exact values stay the same value when unseen characters are escaped', () => {
+	const params = { name: 'pay\u200Broll', flag: '\u{E0041}', note: 'a "b" \\u200b' };
+	const shown = exactJson(params);
+	assert.deepEqual(JSON.parse(shown), params);
+	assert.ok(shown.includes('pay\\u200broll'));
+});
+
+test('a long summary gives way to the tool as a title', () => {
+	assert.equal(changeTitle(change()), 'Set counter to 3');
+	assert.equal(changeTitle(change({ summary: 'x'.repeat(161) })), 'set_count in counters');
+});
+
+test('risk and time are in words', () => {
+	assert.equal(riskLine({ risk: 0, reversibility: 'read_only' }), 'Only looks');
+	assert.equal(
+		riskLine({ risk: 3, reversibility: 'irreversible' }),
+		'Can destroy data · Cannot be undone'
+	);
+	assert.equal(until('2026-12-22T12:14:00Z', NOW), 'in 14 minutes');
+	assert.equal(until('2026-12-23T12:00:00Z', NOW), 'in 24 hours');
+	assert.equal(until('2026-12-22T11:00:00Z', NOW), 'in 1 minute');
+});
