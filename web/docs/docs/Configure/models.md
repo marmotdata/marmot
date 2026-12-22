@@ -204,7 +204,7 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 | Field | Value |
 | --- | --- |
 | **Protocol** | **Anthropic-compatible** |
-| **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address |
+| **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` |
 | **Model** | The model ID from Anthropic's documentation |
 | **Context window** | The model's context window from Anthropic's documentation |
 | **API key** | A key from the Claude Console |
@@ -391,7 +391,9 @@ A key written as `api_key` in the values ends up in a ConfigMap, which more peop
 
 ## Check that it worked
 
-The model's row in **Settings → Models** shows **Passed** under **Last test**. To test it again later, select **Test connection** on its row, or run `marmot models test` with the model's name:
+In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. The test in the form, and `--test` in the CLI, run before the model is saved and aren't kept there.
+
+With the CLI, run `marmot models test` with the model's name:
 
 ```shell
 marmot models test "Local GPU"
@@ -409,7 +411,9 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
 | `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it as the base URL with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
-| `The server does not know this model or path` | Check the model name, and that the base URL ends where the API starts, often `/v1` |
+| `no API key is set` | The server needs a key and the model has none. Enter one from the provider |
+| `The server does not know this model or path` | Check the model name. An OpenAI-compatible base URL ends where the API starts, often `/v1`. An Anthropic-compatible one leaves out `/v1`, because Marmot adds it |
+| `not as a model's API does` | The base URL leads to something else, such as a web page. Check the address and the **Protocol** |
 | `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |
 | Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
 | **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
