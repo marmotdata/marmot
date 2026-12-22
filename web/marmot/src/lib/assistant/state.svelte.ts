@@ -1,0 +1,365 @@
+import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
+import {
+	AssistantError,
+	decide,
+	deleteAllConversations,
+	deleteConversation,
+	getConversation,
+	getAvailability,
+	listConversations,
+	send,
+	undoAction,
+	type Action,
+	type Availability,
+	type Conversation,
+	type Message,
+	type PageContext,
+	type StreamEvent
+} from './api.ts';
+import { applyInPlace } from './applied.ts';
+
+const SESSION_KEY = 'marmot:assistant';
+
+/**
+ * Marmot's panel, shared by the launcher, the panel and the Ask box on Home. The open conversation survives a reload in this tab, so reloading a page to see a change Marmot made keeps the conversation in view.
+ */
+class AssistantState {
+	/** Null until checked. */
+	availability = $state<Availability | null>(null);
+	/** The model that answers, by its own name and the name of its connection. */
+	model = $state('');
+	connection = $state('');
+	limitReached = $state(false);
+	open = $state(false);
+	view = $state<'chat' | 'history'>('chat');
+	conversationId = $state<string | null>(null);
+	title = $state('');
+	messages = $state<Message[]>([]);
+	actions = $state<Record<string, Action>>({});
+	/** The reply as it streams in, until it is saved as a message. */
+	streaming = $state('');
+	running = $state(false);
+	/** The code of the last refusal or failure, for the panel to word. */
+	error = $state<string | null>(null);
+	/** What the server said about it, for the refusals whose words only it knows. */
+	errorDetail = $state('');
+	history = $state<Conversation[]>([]);
+	/** Set when a change ran that the app could not show in place, so the open page can be reloaded to show it. */
+	changed = $state(false);
+	/** What the person was writing, kept across opening and closing. */
+	draft = $state('');
+
+	private controller: AbortController | null = null;
+	private restoring: Promise<void> | null = null;
+	/** Whether the message being sent reached the conversation, so one that did not goes back to the box. */
+	private stored = false;
+
+	/** Whether the shell offers Marmot: everyone signed in sees it, and the panel says so when they can't use it, unless this instance does not have it. */
+	get offered(): boolean {
+		return this.availability !== null && this.availability !== 'off';
+	}
+
+	/** Whether a message can be sent now. */
+	get ready(): boolean {
+		return this.availability === 'ready';
+	}
+
+	/** Checks whether Marmot is there for this person, and the first time puts the panel back as it was before a reload. */
+	check(): Promise<void> {
+		this.restoring ??= (async () => {
+			await this.refresh();
+			const saved = readSession();
+			if (!this.offered || !saved) return;
+			if (saved.conversationId && (this.ready || this.availability === 'no_model'))
+				await this.load(saved.conversationId).catch(() => this.reset());
+			this.open = saved.open;
+		})();
+		return this.restoring;
+	}
+
+	/** Asks again whether Marmot is there, so a model connected since shows without a reload. */
+	async refresh(): Promise<void> {
+		const { availability, status } = await getAvailability();
+		// One failed check says nothing about an assistant that was answering
+		if (availability === 'failed' && this.ready) return;
+		this.availability = availability;
+		this.limitReached = status?.limit_reached ?? false;
+		if (this.running) return;
+		if ((status?.model ?? '') !== this.model) this.connection = '';
+		this.model = status?.model ?? '';
+	}
+
+	show(): void {
+		this.open = true;
+		this.view = 'chat';
+		this.save();
+		void this.refresh();
+	}
+
+	hide(): void {
+		this.open = false;
+		this.save();
+	}
+
+	toggle(): void {
+		if (this.open) this.hide();
+		else this.show();
+	}
+
+	/** Starts a new conversation; the next message opens it. */
+	reset(): void {
+		this.controller?.abort();
+		this.controller = null;
+		this.conversationId = null;
+		this.title = '';
+		this.messages = [];
+		this.actions = {};
+		this.streaming = '';
+		this.running = false;
+		this.clearError();
+		this.changed = false;
+		this.view = 'chat';
+		this.save();
+	}
+
+	async load(id: string): Promise<void> {
+		// The conversation being answered in is already here
+		if (this.running && id === this.conversationId) {
+			this.view = 'chat';
+			return;
+		}
+		const detail = await getConversation(id);
+		// Opening another one stops the answer in this one
+		this.controller?.abort();
+		this.controller = null;
+		this.running = false;
+		this.conversationId = detail.id;
+		this.title = detail.title;
+		this.messages = detail.messages;
+		this.actions = Object.fromEntries(detail.actions.map((a) => [a.id, a]));
+		this.streaming = '';
+		this.clearError();
+		this.changed = false;
+		this.view = 'chat';
+		this.save();
+	}
+
+	/** Opens a past conversation from the list, saying so there when it can't be opened. */
+	async openPast(id: string): Promise<void> {
+		this.clearError();
+		await this.load(id).catch((err) => this.fail(err));
+	}
+
+	async loadHistory(): Promise<void> {
+		this.view = 'history';
+		this.clearError();
+		try {
+			this.history = await listConversations();
+		} catch (err) {
+			this.fail(err);
+		}
+	}
+
+	async remove(id: string): Promise<void> {
+		this.clearError();
+		try {
+			await deleteConversation(id);
+		} catch (err) {
+			this.fail(err);
+			return;
+		}
+		this.history = this.history.filter((c) => c.id !== id);
+		if (this.conversationId === id) {
+			this.reset();
+			this.view = 'history';
+		}
+	}
+
+	/** Deletes all the person's conversations and shows what is left: one Marmot is answering in stays. */
+	async clearAll(): Promise<void> {
+		this.clearError();
+		let left: Conversation[];
+		try {
+			await deleteAllConversations();
+			left = await listConversations();
+		} catch (err) {
+			this.fail(err);
+			return;
+		}
+		this.history = left;
+		if (this.conversationId && !left.some((c) => c.id === this.conversationId)) {
+			this.reset();
+			this.view = 'history';
+		}
+	}
+
+	/** Asks Marmot, opening the panel. A message that is refused before it is stored, such as one that holds a password, goes back to the box to be edited. */
+	async ask(text: string, page: PageContext | null): Promise<void> {
+		const message = text.trim();
+		if (!message || this.running) return;
+		if (!this.ready) {
+			this.draft = text;
+			this.show();
+			return;
+		}
+		this.open = true;
+		this.view = 'chat';
+		this.stored = false;
+		// Shown at once; the saved copy replaces it when the server sends it
+		this.messages = [
+			...this.messages,
+			{
+				id: -Date.now(),
+				role: 'user',
+				body: { text: message },
+				created_at: new Date().toISOString()
+			}
+		];
+		const current = await this.run((onEvent, signal) =>
+			send(this.conversationId, message, page, onEvent, signal)
+		);
+		if (current && !this.stored && !this.draft.trim()) this.draft = text;
+	}
+
+	async decide(actionId: string, approve: boolean): Promise<void> {
+		if (this.running) return;
+		await this.run((onEvent, signal) => decide(actionId, approve, onEvent, signal));
+	}
+
+	/** Ids of changes whose undo is being sent. */
+	undoing = $state<Record<string, boolean>>({});
+
+	/** Puts back a change Marmot made, and shows the old setting at once where the app keeps it itself. */
+	async undo(action: Action): Promise<void> {
+		if (this.undoing[action.id] || !action.undo) return;
+		this.undoing = { ...this.undoing, [action.id]: true };
+		this.clearError();
+		try {
+			const undone = await undoAction(action.id);
+			this.actions = { ...this.actions, [undone.id]: undone };
+			const back = { ...undone, operation: action.undo.operation, body: action.undo.body };
+			if (!applyInPlace(back)) this.changed = true;
+		} catch (err) {
+			this.fail(err);
+		} finally {
+			const rest = { ...this.undoing };
+			delete rest[action.id];
+			this.undoing = rest;
+		}
+	}
+
+	stop(): void {
+		this.controller?.abort();
+	}
+
+	/** Runs one turn, and returns whether it is still the one on show: starting or opening another conversation leaves it behind. */
+	private async run(
+		start: (onEvent: (e: StreamEvent) => void, signal: AbortSignal) => Promise<void>
+	): Promise<boolean> {
+		const controller = new AbortController();
+		const current = () => this.controller === controller;
+		this.controller = controller;
+		this.running = true;
+		this.clearError();
+		this.streaming = '';
+		try {
+			await start((e) => {
+				if (current()) this.apply(e);
+			}, controller.signal);
+		} catch (err) {
+			if (current() && !(err instanceof DOMException && err.name === 'AbortError')) this.fail(err);
+		}
+		if (!current()) return false;
+		// A refused message never reached the conversation
+		this.messages = this.messages.filter((m) => m.id >= 0);
+		this.running = false;
+		this.streaming = '';
+		this.controller = null;
+		this.save();
+		return true;
+	}
+
+	private clearError(): void {
+		this.error = null;
+		this.errorDetail = '';
+	}
+
+	/** Shows what went wrong. The server refusing for want of a recent sign-in is the last word on it, so the next approval confirms first rather than being refused again. */
+	fail(err: unknown): void {
+		const code = err instanceof AssistantError ? err.code : 'failed';
+		// The panel says there is no model in place of the box, so an error would say it twice
+		if (code === 'no_model') {
+			this.availability = 'no_model';
+			return;
+		}
+		this.error = code;
+		this.errorDetail = err instanceof AssistantError ? err.detail : '';
+		if (code === 'reauth_required') markReauthRequired();
+	}
+
+	private apply(e: StreamEvent): void {
+		switch (e.event) {
+			case 'conversation':
+				this.conversationId = e.data.id;
+				this.title = e.data.title;
+				this.save();
+				break;
+			case 'message': {
+				const m = e.data;
+				// The person's own message replaces the copy shown while sending
+				const list =
+					m.role === 'user' ? this.messages.filter((x) => x.id >= 0) : this.messages.slice();
+				if (m.role === 'user') this.stored = true;
+				if (!list.some((x) => x.id === m.id)) list.push(m);
+				this.messages = list;
+				if (m.role === 'assistant') this.streaming = '';
+				break;
+			}
+			case 'text':
+				this.streaming += e.data.text;
+				break;
+			// Words such as "Now I'll query the costs" go once the lookup they came with is made
+			case 'retract':
+				this.streaming = '';
+				break;
+			case 'action':
+				this.actions = { ...this.actions, [e.data.id]: e.data };
+				// A change the app can show at once, such as the theme, needs no reload
+				if (e.data.status === 'done' && !applyInPlace(e.data)) this.changed = true;
+				break;
+			case 'error':
+				this.fail(new AssistantError(e.data.code, e.data.error));
+				break;
+			case 'turn':
+				if (e.data.model) {
+					this.model = e.data.model;
+					this.connection = e.data.connection ?? '';
+				}
+				break;
+			case 'done':
+				break;
+		}
+	}
+
+	private save(): void {
+		try {
+			sessionStorage.setItem(
+				SESSION_KEY,
+				JSON.stringify({ open: this.open, conversationId: this.conversationId })
+			);
+		} catch {
+			// Private windows may refuse storage; the panel works without it
+		}
+	}
+}
+
+function readSession(): { open: boolean; conversationId: string | null } | null {
+	try {
+		const raw = sessionStorage.getItem(SESSION_KEY);
+		return raw ? JSON.parse(raw) : null;
+	} catch {
+		return null;
+	}
+}
+
+export const assistant = new AssistantState();

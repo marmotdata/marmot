@@ -9,6 +9,8 @@
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import ConnectDrawer, { type ConnectTab } from '#components/home/ConnectDrawer.svelte';
 	import SetupChecklist, { type SetupStep } from '#components/home/SetupChecklist.svelte';
+	import AskMarmot from '#components/assistant/AskMarmot.svelte';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import QueryBlade from '#components/home/QueryBlade.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
@@ -741,65 +743,19 @@
 	{/if}
 {/snippet}
 
-{#if loading}
-	<div class="mm-stack">
-		<mm-page-header heading={greeting}></mm-page-header>
-		<mm-kpi-row label={m.home_kpi_last_day()}>
-			{#each [m.home_kpi_queries(), m.home_kpi_agents(), m.home_kpi_refused(), m.home_kpi_assets()] as label (label)}
-				<mm-kpi-tile {label} loading></mm-kpi-tile>
-			{/each}
-		</mm-kpi-row>
-		<div class="mm-split">
-			<mm-panel heading={m.home_activity_heading()} icon="history" loading></mm-panel>
-			<mm-panel heading={m.home_attention_heading()} icon="flag" loading></mm-panel>
-		</div>
-	</div>
-{:else if unreachable}
-	<div class="mm-stack">
-		<mm-page-header heading={greeting}></mm-page-header>
-		<mm-callout tone="danger" heading={m.home_unreachable_heading()}>
-			{m.home_unreachable_body()}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}>
-				{m.home_retry()}
+<div class="mm-stack">
+	{#if onboarding}
+		<mm-page-header
+			heading={firstName ? m.home_welcome({ name: firstName }) : m.home_welcome_anonymous()}
+			description={blank ? m.home_welcome_empty() : m.home_welcome_first_run()}
+		>
+			<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
+				{m.home_connect_button()}
 			</mm-button>
-		</mm-callout>
-	</div>
-{:else if onboarding}
-	<div class="mm-stack">
-		<section>
-			<div class="mm-stack">
-				<mm-page-header
-					heading={firstName ? m.home_welcome({ name: firstName }) : m.home_welcome_anonymous()}
-					description={blank ? m.home_welcome_empty() : m.home_welcome_first_run()}
-				>
-					<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
-						{m.home_connect_button()}
-					</mm-button>
-				</mm-page-header>
-				<div class="max-w-[44rem]">
-					<SetupChecklist
-						{done}
-						onConnectAgent={() => (connect = 'agent')}
-						onHide={() => setupHidden.set(true)}
-						onRemove={() => (confirmRemove = true)}
-						{canManageIngestion}
-						{canQuery}
-						{isAdmin}
-					/>
-				</div>
-			</div>
-		</section>
-		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
-		{#if !blank}
-			{@render kpis()}
-			<div class="mm-split">
-				<div class="mm-stack">{@render activity()}</div>
-				<div class="mm-stack">{@render pipelinesPanel()}</div>
-			</div>
-		{/if}
-	</div>
-{:else}
-	<div class="mm-stack">
+		</mm-page-header>
+	{:else if loading || unreachable}
+		<mm-page-header heading={greeting}></mm-page-header>
+	{:else}
 		<mm-page-header heading={greeting}>
 			{#if setupHidden.value && !setupComplete && !setupRemoved.value}
 				<mm-menu-button slot="actions" icon="more-horiz" icon-only label={m.home_more_actions()}>
@@ -812,6 +768,50 @@
 				{m.home_connect_button()}
 			</mm-button>
 		</mm-page-header>
+	{/if}
+
+	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
+	<AskMarmot gettingStarted={onboarding} />
+
+	{#if loading}
+		<mm-kpi-row label={m.home_kpi_last_day()}>
+			{#each [m.home_kpi_queries(), m.home_kpi_agents(), m.home_kpi_refused(), m.home_kpi_assets()] as label (label)}
+				<mm-kpi-tile {label} loading></mm-kpi-tile>
+			{/each}
+		</mm-kpi-row>
+		<div class="mm-split">
+			<mm-panel heading={m.home_activity_heading()} icon="history" loading></mm-panel>
+			<mm-panel heading={m.home_attention_heading()} icon="flag" loading></mm-panel>
+		</div>
+	{:else if unreachable}
+		<mm-callout tone="danger" heading={m.home_unreachable_heading()}>
+			{m.home_unreachable_body()}
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}>
+				{m.home_retry()}
+			</mm-button>
+		</mm-callout>
+	{:else if onboarding}
+		<div class="max-w-[44rem]">
+			<SetupChecklist
+				{done}
+				onConnectAgent={() => (connect = 'agent')}
+				onHide={() => setupHidden.set(true)}
+				onRemove={() => (confirmRemove = true)}
+				{canManageIngestion}
+				{canQuery}
+				{isAdmin}
+				emphasiseNext={!assistant.ready}
+			/>
+		</div>
+		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
+		{#if !blank}
+			{@render kpis()}
+			<div class="mm-split">
+				<div class="mm-stack">{@render activity()}</div>
+				<div class="mm-stack">{@render pipelinesPanel()}</div>
+			</div>
+		{/if}
+	{:else}
 		{@render kpis()}
 		<div class="mm-split">
 			<div class="mm-stack">
@@ -823,8 +823,8 @@
 				{@render agentsPanel()}
 			</div>
 		</div>
-	</div>
-{/if}
+	{/if}
+</div>
 
 <mm-confirm-dialog
 	open={confirmRemove}

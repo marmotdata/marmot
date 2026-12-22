@@ -43,6 +43,8 @@
 		QuerySourceTable
 	} from '#lib/dataquery/types.ts';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { setPageDetail } from '#lib/assistant/pageContext.ts';
 	import QueryDetail from './QueryDetail.svelte';
 	import QueryEmptyState from './QueryEmptyState.svelte';
 	import SavedQueries from './SavedQueries.svelte';
@@ -78,6 +80,17 @@
 
 	let source = $state('');
 	let statement = $state('');
+
+	// Marmot, asked from this page, sees the source and the SQL in the editor
+	$effect(() => {
+		setPageDetail(
+			page.url.pathname,
+			statement.trim()
+				? `Source: ${source || 'none chosen'}\nSQL in the editor:\n${statement}`
+				: `Source: ${source || 'none chosen'}\nThe editor is empty.`
+		);
+	});
+
 	let maxRows = $state(1000);
 	let running = $state(false);
 	let result = $state<QueryResult | null>(null);

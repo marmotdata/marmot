@@ -16,10 +16,20 @@
 		canManageIngestion: boolean;
 		canQuery: boolean;
 		isAdmin: boolean;
+		// Off where something else on the page holds its one primary action, so the next step is not a second one
+		emphasiseNext?: boolean;
 	}
 
-	let { done, onConnectAgent, onHide, onRemove, canManageIngestion, canQuery, isAdmin }: Props =
-		$props();
+	let {
+		done,
+		onConnectAgent,
+		onHide,
+		onRemove,
+		canManageIngestion,
+		canQuery,
+		isAdmin,
+		emphasiseNext = true
+	}: Props = $props();
 
 	interface StepView {
 		id: SetupStep;
@@ -88,7 +98,7 @@
 	// Skipped optional steps count as settled so the checklist stops asking about things the team does not use
 	let settled = (id: SetupStep) => done[id] || skippedSteps.steps.includes(id);
 	let completed = $derived(steps.filter((s) => settled(s.id)).length);
-	let next = $derived(steps.find((s) => !settled(s.id))?.id ?? null);
+	let next = $derived(emphasiseNext ? (steps.find((s) => !settled(s.id))?.id ?? null) : null);
 
 	function onPanelMenu(e: CustomEvent<{ value: string }>) {
 		if (e.detail.value === 'remove') onRemove();

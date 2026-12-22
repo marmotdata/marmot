@@ -1,0 +1,130 @@
+<script lang="ts">
+	import '@marmotdata/elements/change-request.js';
+	import '@marmotdata/elements/code-sample.js';
+	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Action, ActionStatus } from '#lib/assistant/api.ts';
+
+	// A change Marmot asks to make: a sentence saying what changes, a quiet line per field with its value before and after, and the buttons. The words come from the server, built from the request itself, and the exact request that runs is one click away under Details. The model's own reason is never shown.
+	let {
+		action,
+		busy = false,
+		undoing = false,
+		onapprove,
+		ondecline,
+		onundo
+	}: {
+		action: Action;
+		busy?: boolean;
+		undoing?: boolean;
+		onapprove: () => void;
+		ondecline: () => void;
+		onundo: () => void;
+	} = $props();
+
+	// Kept in step with undoWindow in internal/core/assistant/service.go
+	const UNDO_WINDOW_MS = 60 * 60 * 1000;
+
+	const STATES: Record<ActionStatus, ChangeRequestState> = {
+		pending: 'pending',
+		running: 'running',
+		done: 'done',
+		failed: 'failed',
+		rejected: 'declined',
+		expired: 'expired',
+		dismissed: 'dismissed'
+	};
+
+	const display = $derived(action.display);
+	const done = $derived(action.status === 'done' && !action.undone_at);
+	const title = $derived(
+		(done ? display?.done_title || display?.title : display?.title) || action.summary
+	);
+	const verb = $derived(
+		display?.verb || (action.destructive ? m.assistant_change_delete() : m.assistant_change_apply())
+	);
+	const body = $derived(
+		action.body === undefined || action.body === null ? '' : JSON.stringify(action.body, null, 2)
+	);
+	const canUndo = $derived(
+		done &&
+			!!action.undo &&
+			!!action.decided_at &&
+			Date.now() - new Date(action.decided_at).getTime() < UNDO_WINDOW_MS
+	);
+</script>
+
+<mm-change-request
+	heading={title}
+	state={STATES[action.status] ?? 'dismissed'}
+	destructive={action.destructive}
+	{busy}
+	approve-label={verb}
+	decline-label={m.assistant_change_decline()}
+	onmm-approve={onapprove}
+	onmm-decline={ondecline}
+>
+	<div class="request">
+		{#if display?.changes?.length}
+			<ul>
+				{#each display.changes as line, i (i)}
+					<li>
+						{#if line.field}<span class="field">{line.field}</span>{/if}
+						{#if line.before}<span>{line.before}</span> <span aria-hidden="true">→</span>{/if}
+						<b>{line.after}</b>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<!-- The exact request that runs, never shortened -->
+		<mm-disclosure summary={m.assistant_change_details()} flush>
+			<div class="exact">
+				<mm-text variant="mono-dense">{action.method} {action.path}</mm-text>
+				{#if body}
+					<mm-code-sample language="json" wrap code={body}></mm-code-sample>
+				{/if}
+			</div>
+		</mm-disclosure>
+	</div>
+	{#if action.undone_at}
+		<mm-status-pill slot="meta" status="neutral" icon="undo">
+			{m.assistant_change_undone()}
+		</mm-status-pill>
+	{:else if canUndo}
+		<mm-button
+			slot="meta"
+			size="sm"
+			variant="ghost"
+			icon="undo"
+			loading={undoing}
+			disabled={busy}
+			onclick={onundo}
+		>
+			{m.assistant_change_undo()}
+		</mm-button>
+	{/if}
+</mm-change-request>
+
+<style>
+	.request,
+	.exact {
+		display: grid;
+		gap: var(--space-2);
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font: var(--text-dense);
+		color: var(--mm-text-2);
+	}
+	b {
+		color: var(--mm-text);
+		font-weight: 600;
+	}
+	.field {
+		color: var(--mm-text-3);
+	}
+</style>

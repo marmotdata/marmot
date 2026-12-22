@@ -23,6 +23,9 @@
 	import Banner from '#lib/components/Banner.svelte';
 	import PluginAdvisoryBanner from '#lib/components/PluginAdvisoryBanner.svelte';
 	import { advisoryBanner } from '#lib/plugins/advisoryBanner.svelte.ts';
+	import AssistantPanel from '#components/assistant/AssistantPanel.svelte';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import ToastContainer from '#components/ui/ToastContainer.svelte';
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import { addedSearchKind } from '#components/query/catalogSearch.ts';
@@ -437,6 +440,36 @@
 		}).catch((error) => console.error('Failed to update theme preference:', error));
 	}
 
+	// Marmot is there for everyone signed in: whoever can't use it yet is told why in its panel
+	$effect(() => {
+		if (browser && $auth && !bare) assistant.check();
+	});
+	const askable = $derived(!!$auth && !bare && assistant.offered);
+
+	// Ctrl+J (⌘J on Apple) opens and closes Marmot from anywhere; the shell takes mod+B and the palette mod+K
+	function onKeydown(e: KeyboardEvent) {
+		if (!askable || e.defaultPrevented || e.altKey || e.shiftKey) return;
+		if (e.key.toLowerCase() !== 'j' || !(e.metaKey || e.ctrlKey)) return;
+		e.preventDefault();
+		assistant.toggle();
+	}
+
+	// A question typed in the palette starts a new conversation about the page the person is on, unless Marmot is still answering or can't be asked yet, when it waits in the box
+	function onPaletteAsk(e: CustomEvent<{ query: string }>) {
+		const text = e.detail?.query?.trim();
+		if (!text) return;
+		if (assistant.running || !assistant.ready) {
+			assistant.draft = text;
+			assistant.show();
+			return;
+		}
+		assistant.reset();
+		assistant.ask(
+			text,
+			pageContext(page.route.id, page.params, page.url, crumbs.at(-1)?.label ?? '')
+		);
+	}
+
 	const themeChoice = $derived($theme === 'auto' ? 'system' : $theme);
 	const profileName = $derived($userProfile?.name || $userProfile?.username || '');
 </script>
@@ -445,12 +478,14 @@
 	<title>{title}</title>
 </svelte:head>
 
+<svelte:window onkeydown={onKeydown} />
+
 <!-- Keyed on the locale so a language change re-renders the shell in place instead of reloading the document -->
 {#key $locale}
 	{#if bare}
 		{@render children()}
 	{:else}
-		<mm-app-shell {bleed} bind:this={shell}>
+		<mm-app-shell {bleed} bind:this={shell} assistant-label={m.assistant_name()}>
 			{#if activeAdvisory}
 				<div slot="banner">
 					<PluginAdvisoryBanner
@@ -549,9 +584,16 @@
 				notifications={!!$auth}
 				unread={$auth ? $unreadCount : 0}
 				help-href="https://marmotdata.io/docs"
+				assistant-label={askable ? m.assistant_open() : ''}
+				assistant-open={askable && assistant.open ? true : undefined}
+				assistant-shortcut="mod+j"
 				onmm-open-search={() => palette?.show()}
 				onmm-open-notifications={() => goto(resolve('/notifications'))}
+				onmm-toggle-assistant={() => assistant.toggle()}
 			>
+				{#if askable}
+					<mm-logo slot="assistant-icon" variant="mascot" size={20} label=""></mm-logo>
+				{/if}
 				<!-- A single crumb only repeats the page title under it, so the top bar shows a trail once there is somewhere to go back to; a page without such a title asks for its lone crumb. -->
 				{#if crumbs.length > 1 || (crumbs.length === 1 && $chrome.path === path && $chrome.showLoneCrumb)}
 					<mm-breadcrumbs slot="start">
@@ -584,9 +626,21 @@
 				search-href="/discover?q={'{query}'}"
 				{commands}
 				{search}
+				ask-label={askable ? m.assistant_open() : ''}
 				onmm-select={onPaletteSelect}
 				onmm-search-all={onSearchAll}
-			></mm-command-palette>
+				onmm-ask={onPaletteAsk}
+			>
+				{#if askable}
+					<mm-logo slot="ask-icon" variant="mascot" size={16} label=""></mm-logo>
+				{/if}
+			</mm-command-palette>
+			<!-- Marmot docks in the shell's assistant column, so the page reflows beside it and it stays open from page to page -->
+			{#if askable && assistant.open}
+				<div slot="assistant" class="assistant-dock">
+					<AssistantPanel pageTitle={crumbs.at(-1)?.label ?? ''} />
+				</div>
+			{/if}
 			{@render children()}
 		</mm-app-shell>
 	{/if}
@@ -595,6 +649,9 @@
 <ToastContainer />
 
 <style>
+	.assistant-dock {
+		block-size: 100%;
+	}
 	/* The rail crops a logo slotted straight into it to its "M"; ours sits inside the home link, so it is cropped here */
 	:global(mm-sidebar-nav[collapsed]) .logo mm-logo {
 		--mm-logo-monogram: 1;

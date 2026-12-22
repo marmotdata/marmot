@@ -1,0 +1,371 @@
+import { fetchApi } from '#lib/api.ts';
+
+/** What the browser tells Marmot about the open page: a hint for the model, never a fact it acts on. */
+export interface PageContext {
+	path: string;
+	title?: string;
+	kind?: string;
+	id?: string;
+	detail?: string;
+}
+
+export interface AssistantStatus {
+	/** False when the assistant is there but can't answer yet; reason says why. */
+	available?: boolean;
+	/** no_model until someone connects a language model. */
+	reason?: string;
+	/** The model that answers new messages. */
+	model?: string;
+	limit_reached?: boolean;
+	turns_per_day?: number;
+	tokens_per_month?: number;
+	turns_today?: number;
+	tokens_this_month?: number;
+}
+
+export interface Conversation {
+	id: string;
+	title: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export type MessageRole =
+	| 'user'
+	| 'assistant'
+	| 'step'
+	| 'action'
+	| 'navigate'
+	| 'items'
+	| 'query'
+	/** A plain line between messages, such as that the conversation continues on another model. */
+	| 'notice'
+	| 'error';
+
+/** A query Marmot ran: its first rows, how many there were and its SQL. */
+export interface QueryCard {
+	source: string;
+	statement: string;
+	columns: string[];
+	rows: string[][];
+	row_count: number;
+	truncated?: boolean;
+	/** How the model asked for a single value to be shown; absent when it gave none the server knows. */
+	format?: 'currency' | 'percent' | 'count' | 'number' | 'duration' | 'date';
+	/** A currency code such as USD, or a measure such as ms, for format. */
+	unit?: string;
+	/** How the card draws every row the query returned; absent when the rows suit no chart. */
+	chart?: Chart;
+	/** An earlier query of the turn that the answer does not rest on: shown folded, without its chart. */
+	superseded?: boolean;
+}
+
+/** A chart the server chose for a query's rows (internal/core/assistant/chart.go), laid out by chart.ts. */
+export interface Chart {
+	kind: 'line' | 'bar' | 'stacked' | 'multiples' | 'heatmap';
+	x: string;
+	y: string;
+	series?: string;
+	/** x, then series for multiples and heatmap, then y, as the source gave them; a date or time in ISO 8601 */
+	rows: string[][];
+	/** The smallest bars of a long ranking, folded into one */
+	other?: { count: number; value: string };
+	/** The period left off the end of a line because it is not over yet */
+	partial?: string;
+}
+
+/** What Marmot shows as a row: built on the server from what the person may read. */
+export interface AssistantItem {
+	kind: 'pipeline' | 'asset' | 'run' | 'glossary_term' | 'data_product' | 'team' | 'knowledge';
+	name: string;
+	/** An asset's type, which also says which kind of knowledge an entry is. */
+	type?: string;
+	detail?: string;
+	provider?: string;
+	/** A status pill state, only when it needs attention. */
+	state?: string;
+	at?: string;
+	href: string;
+}
+
+/** How Marmot works for everyone on the instance. */
+export interface AssistantSettings {
+	retention_days: number;
+}
+
+export interface MessageBody {
+	text?: string;
+	/** On a reply: the model that wrote it. */
+	model?: string;
+	/** On a reply: the name of the connection that model was reached through. */
+	connection?: string;
+	page?: { path: string; title?: string };
+	tool?: string;
+	label?: string;
+	status?: string;
+	action_id?: string;
+	/** On a step that found something: its id, so a step that only found the target of a change shown as a card can be left out. */
+	ref?: string;
+	path?: string;
+	/** On a button to a page about a plugin: the plugin, for its logo. */
+	provider?: string;
+	code?: string;
+	/** On a model_busy error: how long the model asked to wait, in seconds, when it said. */
+	retry_after?: number;
+	items?: AssistantItem[];
+	source?: string;
+	statement?: string;
+	columns?: string[];
+	rows?: string[][];
+	row_count?: number;
+	truncated?: boolean;
+	format?: QueryCard['format'];
+	unit?: string;
+	chart?: Chart;
+	superseded?: boolean;
+}
+
+export interface Message {
+	id: number;
+	role: MessageRole;
+	body: MessageBody;
+	created_at: string;
+}
+
+export type ActionStatus =
+	'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'expired' | 'dismissed';
+
+/** One line of a change's card: a field and its value before and after. Field is empty for a line that is only a consequence, such as "3 lose this term". */
+export interface FieldChange {
+	field?: string;
+	before?: string;
+	after: string;
+}
+
+/** What a change's card says, built on the server from the request and what the person may read, never from the model's words. */
+export interface ChangeDisplay {
+	title: string;
+	/** The title once the change has run, such as "Switched to dark mode". */
+	done_title?: string;
+	/** The word on the approve button, such as "Pause". */
+	verb: string;
+	changes?: FieldChange[];
+}
+
+/** The request that puts a change back. */
+export interface UndoRequest {
+	operation: string;
+	path_params?: Record<string, string>;
+	body?: unknown;
+}
+
+/** A change Marmot asked to make. summary is the API's own description; reason is the model's words, kept but not shown. */
+export interface Action {
+	id: string;
+	conversation_id: string;
+	operation: string;
+	method: string;
+	path: string;
+	body?: unknown;
+	summary: string;
+	reason: string;
+	destructive: boolean;
+	status: ActionStatus;
+	response_status?: number;
+	created_at: string;
+	expires_at: string;
+	decided_at?: string;
+	/** Absent on changes asked for before cards had their own words. */
+	display?: ChangeDisplay;
+	/** Set when one request can put the change back. */
+	undo?: UndoRequest;
+	undone_at?: string;
+}
+
+export interface ConversationDetail extends Conversation {
+	messages: Message[];
+	actions: Action[];
+}
+
+/** A refusal from the assistant's API, by its code. */
+export class AssistantError extends Error {
+	constructor(
+		public code: string,
+		/** The server's own words, when it gave any. */
+		public detail = ''
+	) {
+		super(detail || code);
+	}
+}
+
+async function failure(response: Response): Promise<AssistantError> {
+	try {
+		const data = await response.json();
+		return new AssistantError(data?.code ?? 'failed', data?.error ?? '');
+	} catch {
+		return new AssistantError(response.status === 404 ? 'not_found' : 'failed');
+	}
+}
+
+/** Whether Marmot can be asked: ready, waiting for a model, not for this person, not on this instance (off), or not answering just now (failed). */
+export type Availability = 'ready' | 'no_model' | 'no_access' | 'off' | 'failed';
+
+/** Whether Marmot is there for this person, and its status when it answered. Never throws, so a page that offers Marmot works the same without it. */
+export async function getAvailability(): Promise<{
+	availability: Availability;
+	status?: AssistantStatus;
+}> {
+	try {
+		const response = await fetchApi('/assistant/status');
+		if (response.status === 404) return { availability: 'off' };
+		if (response.status === 403) return { availability: 'no_access' };
+		if (!response.ok) return { availability: 'failed' };
+		const status: AssistantStatus | null = await response.json();
+		if (!status) return { availability: 'failed' };
+		if (status.available !== false) return { availability: 'ready', status };
+		return { availability: status.reason === 'no_model' ? 'no_model' : 'failed', status };
+	} catch {
+		return { availability: 'failed' };
+	}
+}
+
+export async function listConversations(limit = 30): Promise<Conversation[]> {
+	const response = await fetchApi(`/assistant/conversations?limit=${limit}`);
+	if (!response.ok) throw await failure(response);
+	return (await response.json()).conversations ?? [];
+}
+
+export async function getConversation(id: string): Promise<ConversationDetail> {
+	const response = await fetchApi(`/assistant/conversations/${encodeURIComponent(id)}`);
+	if (!response.ok) throw await failure(response);
+	return response.json();
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+	const response = await fetchApi(`/assistant/conversations/${encodeURIComponent(id)}`, {
+		method: 'DELETE'
+	});
+	if (!response.ok) throw await failure(response);
+}
+
+/** Deletes all the person's conversations, except one Marmot is answering in. */
+export async function deleteAllConversations(): Promise<number> {
+	const response = await fetchApi('/assistant/conversations', { method: 'DELETE' });
+	if (!response.ok) throw await failure(response);
+	return (await response.json()).deleted ?? 0;
+}
+
+export async function getSettings(): Promise<AssistantSettings> {
+	const response = await fetchApi('/assistant/settings');
+	if (!response.ok) throw await failure(response);
+	return response.json();
+}
+
+export async function saveSettings(settings: AssistantSettings): Promise<AssistantSettings> {
+	const response = await fetchApi('/assistant/settings', {
+		method: 'PUT',
+		body: JSON.stringify(settings)
+	});
+	if (!response.ok) throw await failure(response);
+	return response.json();
+}
+
+export type StreamEvent =
+	| { event: 'conversation'; data: Conversation }
+	/** Sent before the first word of a reply, with the model that writes it. */
+	| { event: 'turn'; data: { id: string; model?: string; connection?: string } }
+	| { event: 'message'; data: Message }
+	| { event: 'text'; data: { text: string } }
+	/** The text streamed so far was written beside a lookup, before its result, and is not part of the reply. */
+	| { event: 'retract'; data: Record<string, never> }
+	| { event: 'action'; data: Action }
+	| { event: 'done'; data: { status: string } }
+	| { event: 'error'; data: { code: string; error: string } };
+
+/** Reads server-sent events from a response body, calling onEvent for each. */
+export async function readEvents(
+	body: ReadableStream<Uint8Array>,
+	onEvent: (e: StreamEvent) => void
+): Promise<void> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buffer += decoder.decode(value, { stream: true });
+		let end: number;
+		while ((end = buffer.indexOf('\n\n')) >= 0) {
+			const block = buffer.slice(0, end);
+			buffer = buffer.slice(end + 2);
+			let name = '';
+			let data = '';
+			for (const line of block.split('\n')) {
+				if (line.startsWith('event: ')) name = line.slice(7);
+				else if (line.startsWith('data: ')) data += line.slice(6);
+			}
+			if (!name || !data) continue;
+			try {
+				onEvent({ event: name, data: JSON.parse(data) } as StreamEvent);
+			} catch {
+				// A malformed event is skipped; the turn's own record is reloaded at the end
+			}
+		}
+	}
+}
+
+async function stream(
+	endpoint: string,
+	body: unknown,
+	onEvent: (e: StreamEvent) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	const response = await fetchApi(endpoint, {
+		method: 'POST',
+		body: body === undefined ? undefined : JSON.stringify(body),
+		headers: { Accept: 'text/event-stream' },
+		signal
+	});
+	if (!response.ok || !response.body) throw await failure(response);
+	await readEvents(response.body, onEvent);
+}
+
+/** Sends a message, starting a conversation when conversationId is empty, and streams Marmot's turn. */
+export function send(
+	conversationId: string | null,
+	text: string,
+	page: PageContext | null,
+	onEvent: (e: StreamEvent) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	return stream(
+		'/assistant/messages',
+		{ conversation_id: conversationId ?? undefined, text, page: page ?? undefined },
+		onEvent,
+		signal
+	);
+}
+
+/** Puts back a change that ran, and returns it marked as undone. */
+export async function undoAction(actionId: string): Promise<Action> {
+	const response = await fetchApi(`/assistant/actions/${encodeURIComponent(actionId)}/undo`, {
+		method: 'POST'
+	});
+	if (!response.ok) throw await failure(response);
+	return response.json();
+}
+
+/** Approves or declines a change and streams the rest of the turn. */
+export function decide(
+	actionId: string,
+	approve: boolean,
+	onEvent: (e: StreamEvent) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	return stream(
+		`/assistant/actions/${encodeURIComponent(actionId)}/${approve ? 'approve' : 'reject'}`,
+		undefined,
+		onEvent,
+		signal
+	);
+}

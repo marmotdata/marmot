@@ -52,6 +52,7 @@ var pagePatterns = []string{
 	"/service-accounts/[id]/api-keys/new",
 	"/service-accounts/new",
 	"/settings",
+	"/settings/assistant",
 	"/settings/authentication",
 	"/settings/integrations",
 	"/settings/members",
