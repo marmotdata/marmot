@@ -3,6 +3,7 @@ sidebar_position: 12
 title: Language models
 ---
 
+import { ThemedImg } from '@site/src/components/ThemedImg';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
@@ -249,6 +250,15 @@ Under **Defaults** in **Settings → Models**, choose:
 - **Default model for agents**, which runs agents that work on their own.
 
 A default that the configuration sets is shown there and can't be changed.
+
+Two connected models, one answering people and the other running agents:
+
+<ThemedImg
+  lightSrc="/img/models-defaults-light.png"
+  darkSrc="/img/models-defaults-dark.png"
+  alt="The Defaults section with Local GPU as the default model for chat and Office server as the default model for agents"
+  size="panel"
+/>
 
   </TabItem>
   <TabItem value="cli" label="CLI">

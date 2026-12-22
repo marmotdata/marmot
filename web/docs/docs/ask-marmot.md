@@ -3,6 +3,8 @@ title: Ask Marmot
 description: How Marmot's built-in assistant answers questions about your catalog and data, makes changes you approve, and what it sends to the language model.
 ---
 
+import { ThemedImg } from '@site/src/components/ThemedImg';
+
 # Ask Marmot
 
 Ask Marmot is the assistant built into Marmot. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It has your permissions and nothing more, and every change waits for your approval. It answers with a language model your administrator connects: Marmot connects out to the model's API, and the model never connects to Marmot.
@@ -42,7 +44,7 @@ Answers about Marmot come from a copy of these docs that ships with the server.
 
 Questions about the data need `assets:query` and a source that [answers queries](data-queries.md).
 
-While it works, Ask Marmot lists each lookup, such as "Searched the catalog". Afterwards they fold into one line you can expand.
+While it works, Ask Marmot lists each lookup, such as "Searched the catalog". Afterwards they fold into one line you can expand. **Stop** ends an answer and keeps what was written so far. Reloading the page stops it too.
 
 ## Query cards
 
@@ -51,6 +53,15 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 - **SQL** shows the statement that ran.
 - **Show table** shows the first rows behind a chart.
 - **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
+
+The card for "How many orders did each country place?", with its SQL open:
+
+<ThemedImg
+  lightSrc="/img/ask-marmot-query-card-light.png"
+  darkSrc="/img/ask-marmot-query-card-dark.png"
+  alt="A query card with a bar chart of 1,880 orders by country, the Show table and Open in Query buttons and the SQL statement that ran"
+  size="dialog"
+/>
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
 
@@ -74,6 +85,15 @@ It can't change who has access, API keys, sign-in, pipelines, plugins, asset rul
 
 Each change appears as its own card, with the values before and after. **Details** shows the exact request. Nothing changes until you select the card's button, which names the change, such as **Add tag** or **Update**. Marmot then sends that request as you.
 
+A new tag on the refunds table, waiting for a decision with **Details** open:
+
+<ThemedImg
+  lightSrc="/img/ask-marmot-change-light.png"
+  darkSrc="/img/ask-marmot-change-dark.png"
+  alt="A change card titled Tag refunds as finance, with the exact request under Details and the Add tag and Decline buttons"
+  size="dialog"
+/>
+
 A card appears only for a change your roles allow. For any other, Ask Marmot tells you that you don't have permission.
 
 **Decline** leaves everything as it is. A change also closes when you write another message instead of deciding, or after 15 minutes. Ask again if you still want it.
@@ -86,6 +106,7 @@ A change that removes something needs a sign-in from the last hour. If yours is 
 
 - adding or removing a tag, or one glossary term on an asset;
 - removing an asset from a data product;
+- writing an asset's description, even where it had none;
 - replacing text that was already there on an asset, glossary term, data product, documentation page, team or saved query;
 - changing a preference you had already set.
 

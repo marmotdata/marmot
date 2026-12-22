@@ -4,6 +4,8 @@ title: Set up Ask Marmot
 description: Turn on Marmot's assistant by connecting a language model, then choose how long conversations are kept and who can use it.
 ---
 
+import { ThemedImg } from '@site/src/components/ThemedImg';
+
 # Set up Ask Marmot
 
 Turn on [Ask Marmot](../ask-marmot.md), the assistant built into Marmot, by connecting a language model. Marmot connects out to the model's API, and the model never connects to Marmot.
@@ -16,6 +18,16 @@ Turn on [Ask Marmot](../ask-marmot.md), the assistant built into Marmot, by conn
 - You know whether your data may go to that model. [What is sent to the model](../ask-marmot.md#what-is-sent-to-the-model) lists what it receives.
 
 ## Connect a model
+
+Until a model is connected, Ask Marmot offers the way to add one:
+
+<ThemedImg
+  lightSrc="/img/ask-marmot-no-model-light.png"
+  darkSrc="/img/ask-marmot-no-model-dark.png"
+  alt="The Ask Marmot panel saying No model connected, with a Connect a model button"
+  size="dialog"
+/>
+
 
 1. Open **Settings → Models** and select **Add model**.
 2. Fill in the form. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
@@ -38,6 +50,15 @@ Changing this needs `assistant:manage`, which the `admin` role holds.
 1. Open **Settings → Ask Marmot**.
 2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30.
 3. Select **Save**.
+
+The page with the default of 30 days:
+
+<ThemedImg
+  lightSrc="/img/settings-ask-marmot-light.png"
+  darkSrc="/img/settings-ask-marmot-dark.png"
+  alt="The Ask Marmot settings page with Keep conversations for set to 30 days and a Save button"
+  size="dialog"
+/>
 
 The days count from the last message in each conversation. Marmot deletes old conversations about once an hour, so a shorter time soon removes existing ones. They can't be restored.
 
