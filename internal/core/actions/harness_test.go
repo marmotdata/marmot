@@ -282,7 +282,18 @@ func (f *fakeAnnouncer) take() []notice {
 }
 
 // fakeGuard stands in for Tasks.
-type fakeGuard struct{ allowed, plan error }
+type fakeGuard struct {
+	allowed, plan error
+	// approvers says who of those a change names still count, everyone when unset.
+	approvers func(q Queryer, p *Proposal) ([]ApproverRef, error)
+}
+
+func (g *fakeGuard) Approvers(_ context.Context, q Queryer, p *Proposal) ([]ApproverRef, error) {
+	if g.approvers == nil {
+		return p.Approvers, nil
+	}
+	return g.approvers(q, p)
+}
 
 func (g *fakeGuard) Allowed(context.Context, *Proposal) error          { return g.allowed }
 func (g *fakeGuard) CheckPlan(context.Context, *Proposal, *Plan) error { return g.plan }

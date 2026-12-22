@@ -24,6 +24,9 @@ type Filter struct {
 	Waiting bool
 	Limit   int
 	Offset  int
+
+	// id keeps one change only.
+	id string
 }
 
 // viewer is who is looking: an admin sees every change and anyone else the ones they asked for or may approve.
@@ -57,13 +60,21 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	}
 	approvable := "false"
 	if v.isPerson() && (!v.admin || f.Waiting) {
-		var err error
-		if approvable, err = s.deps.People.Approvable(ctx, v.id, arg); err != nil {
+		pool, err := s.deps.People.Approvable(ctx, v.id, arg)
+		if err != nil {
 			return "", nil, fmt.Errorf("working out which changes someone may approve: %w", err)
 		}
+		named, err := s.namedFor(ctx, v.id, f)
+		if err != nil {
+			return "", nil, err
+		}
+		approvable = `(jsonb_array_length(p.approvers) = 0 AND (` + pool + `)) OR p.id = ANY(` + arg(named) + `::uuid[])`
 	}
 	if !v.admin && v.task == "" {
 		conds = append(conds, `((p.run_as_type = $2 AND p.run_as_id = $1) OR (`+approvable+`))`)
+	}
+	if f.id != "" {
+		conds = append(conds, `p.id::text = `+arg(f.id))
 	}
 	if f.TaskID != "" {
 		conds = append(conds, `p.task_id::text = `+arg(f.TaskID))
@@ -94,12 +105,11 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id string) (*Propo
 }
 
 func (s *Service) get(ctx context.Context, v viewer, id string) (*Proposal, error) {
-	where, args, err := s.where(ctx, v, Filter{})
+	where, args, err := s.where(ctx, v, Filter{id: id})
 	if err != nil {
 		return nil, err
 	}
-	args = append(args, id)
-	p, err := scanProposal(s.db.QueryRow(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p `+where+fmt.Sprintf(` AND p.id::text = $%d`, len(args)), args...))
+	p, err := scanProposal(s.db.QueryRow(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p `+where, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -198,6 +208,28 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err := loadApprovals(ctx, s.db, ps); err != nil {
 		return err
 	}
+	voters := make([]*electorate, len(ps))
+	seen := map[string]*electorate{}
+	for i, p := range ps {
+		if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
+			continue
+		}
+		key, err := json.Marshal(alike(p))
+		if err != nil {
+			return err
+		}
+		if seen[string(key)] == nil {
+			if seen[string(key)], err = s.electorate(ctx, s.db, p); err != nil {
+				return err
+			}
+		}
+		voters[i] = seen[string(key)]
+	}
+	for i, p := range ps {
+		if voters[i] != nil {
+			p.Approvers = slices.Clone(voters[i].named)
+		}
+	}
 	if err := nameApprovers(ctx, s.db, ps); err != nil {
 		return err
 	}
@@ -205,25 +237,14 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 	if err != nil {
 		return err
 	}
-	pools := map[string][]Member{}
 	tools := map[string]*servedTool{}
-	for _, p := range ps {
+	for i, p := range ps {
 		p.Undoable = undoable(p) == nil
 		p.NeedsRecentSignIn = NeedsRecentSignIn(p.Risk, p.Reversibility)
-		if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
+		if voters[i] == nil {
 			continue
 		}
-		key, err := json.Marshal([]any{p.PipelineID, p.Approvers})
-		if err != nil {
-			return err
-		}
-		all, ok := pools[string(key)]
-		if !ok {
-			if all, err = s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers); err != nil {
-				return err
-			}
-			pools[string(key)] = all
-		}
+		all := voters[i].all
 		pool := active(all)
 		if p.Risk >= int(pluginsdk.RiskDestructive) {
 			if p.ApproverRecord, err = approverRecord(ctx, s.db, p, all); err != nil {

@@ -35,12 +35,12 @@ func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal
 	if err != nil {
 		return nil, p, err
 	}
-	all, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
+	voters, err := s.electorate(ctx, s.db, p)
 	if err != nil {
 		return nil, p, err
 	}
 	var ids []string
-	for _, m := range active(all) {
+	for _, m := range active(voters.all) {
 		if decider(p, m, p.ApprovalRule, sa.policy) != nil {
 			continue
 		}

@@ -166,11 +166,11 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	}
 	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
 	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
-	members, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
+	voters, err := s.electorate(ctx, s.db, p)
 	if err != nil {
 		return nil, nil, err
 	}
-	pool := active(members)
+	pool := active(voters.all)
 	if len(p.planned) == 0 {
 		p.planned = accounts(pool)
 	}

@@ -83,6 +83,9 @@ func (s *Service) Reachable(ctx context.Context, by auth.Principal, pipeline, to
 	if err != nil {
 		return err
 	}
+	for i := range all {
+		all[i].counts = len(approvers) == 0 || all[i].Named
+	}
 	pool := active(all)
 	p := &Proposal{
 		Origin: Origin(OriginTaskRun, "x"), PipelineID: id, Source: pipeline, Action: tool, Risk: int(sa.spec.Risk), Reversibility: string(sa.spec.Reversibility),
@@ -135,12 +138,12 @@ func needed(rule string, floor int) int {
 	return floor
 }
 
-// decider says whether m may approve p under rule, given what the runner reports. nil means they may.
+// decider says whether m, of p's electorate, may approve p under rule, given what the runner reports. nil means they may.
 func decider(p *Proposal, m Member, rule string, policy pluginserve.ToolSummary) error {
 	if !m.Active {
 		return ErrNotAllowed
 	}
-	if len(p.Approvers) > 0 && !m.Named {
+	if !m.counts {
 		return fmt.Errorf("%w: it waits on the people it names", ErrNotAllowed)
 	}
 	// Two people means two besides whoever a task acts as, who is not there to ask. Someone asking in chat or over MCP is, and counts as one of the two.

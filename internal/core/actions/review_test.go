@@ -423,7 +423,7 @@ func TestAnUndoTheDatabaseCannotHoldDoesNotLoseTheOutcome(t *testing.T) {
 	}
 }
 
-type orPeople struct{ rolePeople }
+type orPeople struct{ RolePeople }
 
 func (orPeople) Approvable(context.Context, string, func(any) string) (string, error) {
 	return `false OR true`, nil

@@ -126,11 +126,11 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 			return false, err
 		}
 	}
-	all, err := s.deps.People.Members(ctx, tx, p.PipelineID, p.Approvers)
+	voters, err := s.electorate(ctx, tx, p)
 	if err != nil {
 		return false, err
 	}
-	pool := active(all)
+	all, pool := voters.all, active(voters.all)
 	me, ok := find(pool, who.userID)
 	if !ok {
 		return no(ErrNotAllowed)
@@ -268,11 +268,11 @@ func saveApproval(ctx context.Context, tx pgx.Tx, p *Proposal, now time.Time) er
 
 // known checks that who asked for p or may approve it, which is what turning it down, planning it again and undoing it take, and ErrNotFound otherwise: anyone else learns nothing about a change, not even that it exists. It comes before anything that depends on p.
 func (s *Service) known(ctx context.Context, q Queryer, p *Proposal, who Person) error {
-	all, err := s.deps.People.Members(ctx, q, p.PipelineID, p.Approvers)
+	voters, err := s.electorate(ctx, q, p)
 	if err != nil {
 		return err
 	}
-	if m, ok := find(active(all), who.userID); ok && (len(p.Approvers) == 0 || m.Named || m.Admin) {
+	if m, ok := find(active(voters.all), who.userID); ok && (m.counts || m.Admin) {
 		return nil
 	}
 	if (p.RunAs.Type != ApproverUser || p.RunAs.ID != who.userID) && p.undoAskedBy != who.userID {
@@ -457,6 +457,9 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	if err := s.known(ctx, s.db, orig, who); err != nil {
 		return nil, err
 	}
+	if err := s.mayAskUndo(ctx, orig, who); err != nil {
+		return nil, err
+	}
 	if err := s.mayStillUse(ctx, ApproverUser, who.userID); err != nil {
 		return nil, err
 	}
@@ -506,6 +509,17 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 		return nil, err
 	}
 	return s.settleFor(ctx, who, p)
+}
+
+// mayAskUndo checks that who, whom orig is known to, is someone its undo would be known to: being named for a change is no say in undoing it.
+func (s *Service) mayAskUndo(ctx context.Context, orig *Proposal, who Person) error {
+	undo := *orig
+	undo.UndoOf = orig.ID
+	err := s.known(ctx, s.db, &undo, who)
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: undoing it is for whoever asked for it and those who may approve changes to %s without being named", ErrNotAllowed, orig.Source)
+	}
+	return err
 }
 
 // isInverse checks that tool is what the plugin declares undoes orig's, so what a plugin returned in an answer cannot be some other change under the name of an undo.

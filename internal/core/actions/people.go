@@ -37,6 +37,8 @@ type Member struct {
 	Admin bool
 	// Named is set for the people a rule names, themselves or through a team.
 	Named bool
+	// counts is set by electorate for the people a change waits on.
+	counts bool
 	// Active is false for a deactivated account, which never counts and is only recorded.
 	Active    bool
 	CreatedAt time.Time
@@ -62,16 +64,16 @@ type People interface {
 	Holds(ctx context.Context, q Queryer, kind, id, resource, action string) (bool, error)
 	// SeesAll reports whether by sees every change, whoever asked for it.
 	SeesAll(by auth.Principal) bool
-	// Approvable returns one SQL condition, which the caller brackets, that matches the rows of task_action_proposals, as p, userID is one of the people for. arg adds a value to the query and returns its placeholder. It decides what is listed and never what may be approved.
+	// Approvable returns one SQL condition, which the caller brackets, that matches the rows of task_action_proposals, as p, userID is one of the people for when nobody is named. Those that name someone are asked of Members. arg adds a value to the query and returns its placeholder. It decides what is listed and never what may be approved.
 	Approvable(ctx context.Context, userID string, arg func(any) string) (string, error)
 }
 
-// rolePeople is People over the instance's own roles, teams and pipeline owners.
-type rolePeople struct{}
+// RolePeople is People over the instance's own roles, teams and pipeline owners. Members with nobody named is who may approve for a pipeline anyway: its owner and the admins.
+type RolePeople struct{}
 
-func (rolePeople) SeesAll(by auth.Principal) bool { return by.IsAdmin() }
+func (RolePeople) SeesAll(by auth.Principal) bool { return by.IsAdmin() }
 
-func (rolePeople) Holds(ctx context.Context, q Queryer, kind, id, resource, action string) (bool, error) {
+func (RolePeople) Holds(ctx context.Context, q Queryer, kind, id, resource, action string) (bool, error) {
 	var from string
 	switch kind {
 	case string(auth.PrincipalTypeUser):
@@ -91,17 +93,15 @@ func (rolePeople) Holds(ctx context.Context, q Queryer, kind, id, resource, acti
 	return ok, nil
 }
 
-// Approvable is what Members works out, read from the change's side.
-func (rolePeople) Approvable(_ context.Context, userID string, arg func(any) string) (string, error) {
-	return fmt.Sprintf(`(CASE WHEN jsonb_array_length(p.approvers) > 0 THEN EXISTS (SELECT 1 FROM jsonb_array_elements(p.approvers) a
-			WHERE (a->>'type' = 'user' AND a->>'id' = %[1]s) OR (a->>'type' = 'team' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id::text = a->>'id' AND tm.user_id::text = %[1]s)))
-		ELSE EXISTS (SELECT 1 FROM ingestion_schedules sc WHERE sc.id = p.pipeline_id AND (sc.owner_user_id::text = %[1]s
+// Approvable is what Members works out with nobody named, read from the change's side.
+func (RolePeople) Approvable(_ context.Context, userID string, arg func(any) string) (string, error) {
+	return fmt.Sprintf(`(EXISTS (SELECT 1 FROM ingestion_schedules sc WHERE sc.id = p.pipeline_id AND (sc.owner_user_id::text = %[1]s
 				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = sc.owner_team_id AND tm.user_id::text = %[1]s)))
-			OR EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id::text = %[1]s AND r.deleted_at IS NULL AND r.name = %[2]s) END)`, arg(userID), arg(auth.AdminRoleName)), nil
+			OR EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id::text = %[1]s AND r.deleted_at IS NULL AND r.name = %[2]s))`, arg(userID), arg(auth.AdminRoleName)), nil
 }
 
 // Members lists the pipeline's owner, the admins and those named, who hold tool:approve. Service accounts are not users and invited people have no way to sign in yet, so neither is ever here. Deactivated ones are, marked, for the record only.
-func (rolePeople) Members(ctx context.Context, q Queryer, pipelineID string, named []ApproverRef) ([]Member, error) {
+func (RolePeople) Members(ctx context.Context, q Queryer, pipelineID string, named []ApproverRef) ([]Member, error) {
 	users, teams := splitRefs(named)
 	rows, err := q.Query(ctx, `
 		WITH src AS (SELECT owner_user_id, owner_team_id FROM ingestion_schedules WHERE id::text = $1)
@@ -128,7 +128,7 @@ func (rolePeople) Members(ctx context.Context, q Queryer, pipelineID string, nam
 }
 
 // Lock takes the tables Members reads. Without it someone being added or deactivated at the same moment could be missed by a count that decides whether one approval is enough.
-func (rolePeople) Lock(ctx context.Context, tx pgx.Tx) error {
+func (RolePeople) Lock(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
 		return err
 	}

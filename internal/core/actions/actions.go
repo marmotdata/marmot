@@ -57,6 +57,10 @@ type Guard interface {
 	Allowed(ctx context.Context, p *Proposal) error
 	// CheckPlan may refuse a plan for what it would act on, such as an object other than the one an alert was about.
 	CheckPlan(ctx context.Context, p *Proposal, plan *Plan) error
+	// Approvers returns which of p.Approvers still count, with a team that only partly does given as those of its members who do. Nobody else it returns counts, and an empty answer leaves p to those who may approve for its pipeline without being named. It is asked every time that matters, for changes that name someone and are not an undo.
+	//
+	// It reads through q, which is the transaction the answer decides something in, and locks nothing: that transaction already holds the change. For a list one answer serves every change that is alike, so it goes by p's origin, task, pipeline, source, action, risk, run_as, approvals_required and approvers alone; nothing else of p need be set.
+	Approvers(ctx context.Context, q Queryer, p *Proposal) ([]ApproverRef, error)
 }
 
 // Unguarded is the Guard of a caller with nothing to add, such as chat and MCP. Setting it says so on purpose, since a kind of origin with no guard is refused.
@@ -64,6 +68,9 @@ type Unguarded struct{}
 
 func (Unguarded) Allowed(context.Context, *Proposal) error          { return nil }
 func (Unguarded) CheckPlan(context.Context, *Proposal, *Plan) error { return nil }
+func (Unguarded) Approvers(_ context.Context, _ Queryer, p *Proposal) ([]ApproverRef, error) {
+	return p.Approvers, nil
+}
 
 // Announcer tells people about actions. Both calls are made after the change they tell of was saved, and neither can stop it.
 type Announcer interface {
@@ -123,7 +130,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		cfg.MaxPerOrigin = defaultMaxPerOrigin
 	}
 	if deps.People == nil {
-		deps.People = rolePeople{}
+		deps.People = RolePeople{}
 	}
 	return &Service{cfg: cfg, deps: deps, db: deps.DB, now: time.Now, guards: map[OriginKind]Guard{}}
 }
@@ -363,7 +370,7 @@ type Proposal struct {
 	ApprovalsRequired int `json:"approvals_required"`
 	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.
 	ApprovalRule string `json:"approval_rule"`
-	// Approvers are the people and teams named to approve. Empty means the pipeline's owner and the admins.
+	// Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.
 	Approvers []ApproverRef `json:"approvers"`
 	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
 	Version string `json:"version"`
