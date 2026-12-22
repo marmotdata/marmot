@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
 func only(ids ...string) []ApproverRef {
@@ -35,11 +36,18 @@ func (a *actionHarness) team(t *testing.T, name string, members ...string) strin
 	return id
 }
 
-// letScaleRunUnapproved makes the runner's policy let scale (risk 2, reversible) run with no approval.
+// letScaleRunUnapproved makes scale bounded (risk 1, reversible), the only kind that may run with no approval, and the runner's policy let it.
 func (a *actionHarness) letScaleRunUnapproved() {
 	a.hub.mu.Lock()
 	defer a.hub.mu.Unlock()
 	served := *a.hub.served
+	served.Manifest = slices.Clone(served.Manifest)
+	for i := range served.Manifest {
+		if served.Manifest[i].Name == "scale" {
+			served.Manifest[i].Risk = pluginsdk.RiskBounded
+		}
+	}
+	served.ManifestDigest = pluginsdk.ManifestDigest(served.Manifest)
 	served.Policy.Tools = slices.Clone(served.Policy.Tools)
 	for i := range served.Policy.Tools {
 		if served.Policy.Tools[i].Name == "scale" {
@@ -270,7 +278,7 @@ func TestNoApprovalIsOnlyKeptWhereTheWriteAndPolicyAllowIt(t *testing.T) {
 		t.Errorf("a self-healing write needs approval: %d", task.Actions[0].Approvals)
 	}
 	if minApprovals(3, "reversible", 0) != 2 || minApprovals(1, "irreversible", 0) != 1 || minApprovals(1, "reversible", 1) != 1 ||
-		minApprovals(1, "reversible", 0) != 0 || minApprovals(2, "reversible", 0) != 0 {
+		minApprovals(1, "reversible", 0) != 0 || minApprovals(2, "reversible", 0) != 1 {
 		t.Error("minApprovals")
 	}
 }

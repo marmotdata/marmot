@@ -335,7 +335,7 @@ func (s *Service) ResumeTaskActions(ctx context.Context, actor Actor, id string)
 	return s.Get(ctx, id)
 }
 
-// minApprovals is the fewest approvals a write may need: none for a write below destructive that can be undone when the runner's policy asks for none, otherwise one person, two for risk 3, and never fewer than the policy asks for.
+// minApprovals is the fewest approvals a write may need: none for a bounded write that can be undone when the runner's policy asks for none, otherwise one person, two for risk 3, and never fewer than the policy asks for.
 func minApprovals(risk int, reversibility string, policy int) int {
 	if policy <= 0 && mayRunUnapproved(risk, reversibility) {
 		return 0
@@ -347,10 +347,9 @@ func minApprovals(risk int, reversibility string, policy int) int {
 	return n
 }
 
-// mayRunUnapproved reports whether a write is the kind that may run without approval: below destructive, and undoable.
+// mayRunUnapproved reports whether a write is the kind that may run without approval: bounded, and undoable.
 func mayRunUnapproved(risk int, reversibility string) bool {
-	return risk > int(pluginsdk.RiskRead) && risk < int(pluginsdk.RiskDestructive) &&
-		reversibility == string(pluginsdk.ReversibilityReversible)
+	return risk == int(pluginsdk.RiskBounded) && reversibility == string(pluginsdk.ReversibilityReversible)
 }
 
 // deliveryParam is the parameter a delivery's destination is named by.
