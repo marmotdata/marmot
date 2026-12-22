@@ -3,12 +3,15 @@
 package localrunner
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
+
+// maxLinks is how many links may lead to one directory, as many as Linux follows.
+const maxLinks = 40
 
 // isMountRoot is mountRoot, for tests to stand in for a volume.
 var isMountRoot = mountRoot
@@ -19,16 +22,41 @@ func checkAbove(dir string) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return err
+	// Where a link is matters as much as where it leads, so each one on the way is followed by hand, and real never has one in it.
+	real, todo := "/", strings.Split(abs, "/")
+	for links := 0; len(todo) > 0; {
+		name := todo[0]
+		todo = todo[1:]
+		next := filepath.Join(real, name)
+		info, err := os.Lstat(next)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			real = next
+			continue
+		}
+		if links++; links > maxLinks {
+			return fmt.Errorf("%s leads through too many links", dir)
+		}
+		if err := checkParents(next, true); err != nil {
+			return err
+		}
+		leads, err := os.Readlink(next)
+		if err != nil {
+			return err
+		}
+		if filepath.IsAbs(leads) {
+			real = "/"
+		}
+		todo = append(strings.Split(leads, "/"), todo...)
 	}
-	// Where a link is matters as much as where it leads.
-	return errors.Join(checkParents(abs), checkParents(resolved))
+	return checkParents(real, false)
 }
 
-func checkParents(dir string) error {
-	for current := dir; !isMountRoot(current) && current != filepath.Dir(current); {
+// checkParents checks the directories above dir, which has no link on the way to it. When dir is a link itself, what is mounted where it leads says nothing about where it is.
+func checkParents(dir string, link bool) error {
+	for current := dir; (link && current == dir || !isMountRoot(current)) && current != filepath.Dir(current); {
 		current = filepath.Dir(current)
 		info, err := os.Stat(current)
 		if err != nil {
@@ -46,10 +74,10 @@ func checkParents(dir string) error {
 	return nil
 }
 
-// onOtherDevice reports whether path is on another file system than the directory it is in.
+// onOtherDevice reports whether path is on another file system than the directory it is in. A link is where it is and not where it leads.
 func onOtherDevice(path string) bool {
 	var here, above syscall.Stat_t
-	if syscall.Stat(path, &here) != nil || syscall.Stat(filepath.Dir(path), &above) != nil {
+	if syscall.Lstat(path, &here) != nil || syscall.Stat(filepath.Dir(path), &above) != nil {
 		return false
 	}
 	return here.Dev != above.Dev

@@ -145,6 +145,49 @@ func TestAboveIsCheckedAsFarAsTheMount(t *testing.T) {
 	assert.False(t, mountRoot(top))
 }
 
+// Whoever can write where a link is can point it elsewhere, whatever is mounted where it leads.
+func TestALinkToAVolumeIsCheckedWhereItIs(t *testing.T) {
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	volume, open, safe := filepath.Join(top, "volume"), filepath.Join(top, "open"), filepath.Join(top, "safe")
+	for _, dir := range []string{filepath.Join(volume, "plugins"), open, safe} {
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+	}
+	chmod(t, volume, 0o777)
+	chmod(t, open, 0o777)
+	link := func(at, to string) string {
+		require.NoError(t, os.Symlink(to, at))
+		return filepath.Join(at, "plugins")
+	}
+	exposed, inside := link(filepath.Join(open, "link"), volume), link(filepath.Join(volume, "link"), ".")
+	relative, chained := link(filepath.Join(safe, "relative"), "../volume"), link(filepath.Join(safe, "chained"), "../open/link")
+
+	was := isMountRoot
+	t.Cleanup(func() { isMountRoot = was })
+	for name, mounted := range map[string]func(string) bool{
+		"as the kernel says":        func(path string) bool { return path == volume || was(path) },
+		"as one that follows links": func(path string) bool { to, _ := filepath.EvalSymlinks(path); return to == volume || was(path) },
+	} {
+		isMountRoot = mounted
+		assert.NoError(t, checkAbove(filepath.Join(volume, "plugins")), name)
+		assert.NoError(t, checkAbove(inside), "%s: a link in the volume", name)
+		assert.NoError(t, checkAbove(relative), "%s: a link that only we can change", name)
+		assert.ErrorContains(t, checkAbove(exposed), "open is world-writable", name)
+		assert.ErrorContains(t, checkAbove(filepath.Dir(exposed)), "open is world-writable", "%s: the link itself", name)
+		assert.ErrorContains(t, checkAbove(chained), "open is world-writable", "%s: a link on the way", name)
+	}
+	chmod(t, open, 0o777|os.ModeSticky)
+	assert.NoError(t, checkAbove(exposed), "nobody else can replace it")
+
+	toMount := filepath.Join(safe, "proc")
+	require.NoError(t, os.Symlink("/proc", toMount))
+	assert.False(t, mountRoot(toMount), "the link is no mount")
+	assert.False(t, onOtherDevice(toMount), "nor on an older kernel")
+	loop := filepath.Join(safe, "loop")
+	require.NoError(t, os.Symlink("loop", loop))
+	assert.ErrorContains(t, checkAbove(loop), "too many links")
+}
+
 func chmod(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	require.NoError(t, os.Chmod(path, mode))
