@@ -14,6 +14,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
+	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
@@ -126,23 +127,30 @@ func planOf(p *pluginsdk.ToolPlan) *Plan {
 	return out
 }
 
-// resultOf is what a plugin answered as it is saved. inverse is the tool it declares undoes the one that ran, empty when none does. An undo that is some other tool is dropped, and so is one the database cannot hold as it is: cleaning it would put back something else, and refusing it would lose how the change ended.
+// resultOf is what a plugin answered as it is saved. inverse is the tool it declares undoes the one that ran, empty when none does. An undo that is some other tool is dropped, and so is one the database cannot hold as it is: cleaning it would put back something else, and refusing it would lose how the change ended. Why one was dropped, here or by the runner, is kept and is the first warning.
 func resultOf(r *pluginsdk.ToolResult, inverse string) *Result {
 	if r == nil {
 		return nil
 	}
-	out := &Result{Target: cleanLine(r.Target, 512), TargetKind: cleanLine(string(r.TargetKind), 100), Summary: cleanLine(r.Summary, 1000), Warnings: cleanLines(r.Warnings)}
-	out.Before = shownJSON(r.Before, "before the change", &out.Warnings)
-	out.After = shownJSON(r.After, "after the change", &out.Warnings)
+	out := &Result{Target: cleanLine(r.Target, 512), TargetKind: cleanLine(string(r.TargetKind), 100), Summary: cleanLine(r.Summary, 1000)}
 	switch {
+	case r.Undo == nil && slices.Contains(r.Warnings, pluginserve.UndoDroppedWarning):
+		out.UndoDropped = pluginserve.UndoDroppedWarning
 	case r.Undo == nil:
 	case r.Undo.Tool != inverse:
-		out.Warnings = append(out.Warnings, "The plugin returned an undo that is not the one it declares, so it was dropped.")
+		out.UndoDropped = "The plugin returned an undo that is not the one it declares, so it was dropped."
 	case !storable(r.Undo.Params):
-		out.Warnings = append(out.Warnings, "The plugin returned an undo that holds characters Marmot cannot keep, so it was dropped.")
+		out.UndoDropped = "The plugin returned an undo that holds characters Marmot cannot keep, so it was dropped."
 	default:
 		out.Undo = &UndoCall{Action: r.Undo.Tool, Params: r.Undo.Params}
 	}
+	warnings := r.Warnings
+	if out.UndoDropped != "" {
+		warnings = append([]string{out.UndoDropped}, slices.DeleteFunc(slices.Clone(warnings), func(w string) bool { return w == out.UndoDropped })...)
+	}
+	out.Warnings = cleanLines(warnings)
+	out.Before = shownJSON(r.Before, "before the change", &out.Warnings)
+	out.After = shownJSON(r.After, "after the change", &out.Warnings)
 	return out
 }
 

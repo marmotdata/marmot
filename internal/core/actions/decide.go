@@ -545,6 +545,8 @@ func undoable(p *Proposal) error {
 		return fmt.Errorf("%w: its plugin says it is irreversible", ErrNotUndoable)
 	case p.Reversibility == string(pluginsdk.ReversibilitySelfHealing):
 		return fmt.Errorf("%w: it heals itself, so there is nothing to undo", ErrNotUndoable)
+	case p.Result != nil && p.Result.Undo == nil && p.Result.UndoDropped != "":
+		return fmt.Errorf("%w: %s", ErrNotUndoable, p.Result.UndoDropped)
 	case p.Reversibility != string(pluginsdk.ReversibilityReversible) || p.Result == nil || p.Result.Undo == nil:
 		return fmt.Errorf("%w: its plugin returned no undo", ErrNotUndoable)
 	}

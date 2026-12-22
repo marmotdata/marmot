@@ -297,6 +297,8 @@ type Result struct {
 	Warnings   []string        `json:"warnings,omitempty"`
 	// Undo is the request that reverses the action, when the plugin returned one.
 	Undo *UndoCall `json:"undo,omitempty"`
+	// UndoDropped is why an undo the plugin did return is not kept.
+	UndoDropped string `json:"undo_dropped,omitempty"`
 }
 
 // UndoCall is the inverse request a plugin returned.
