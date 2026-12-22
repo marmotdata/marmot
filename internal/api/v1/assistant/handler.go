@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ func NewHandler(service *core.Service, userService user.Service, authService aut
 // ErrorResponse is a refusal the panel acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
+	// Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required. Deciding or undoing a change through a plugin's tool can also answer with any code /api/v1/actions does, such as plan_changed, plan_again or confirm_name.
 	Code string `json:"code"`
 } // @name AssistantErrorResponse
 
@@ -54,6 +55,14 @@ type SendRequest struct {
 	Text           string            `json:"text"`
 	Page           *core.PageContext `json:"page,omitempty"`
 } // @name AssistantSendRequest
+
+// DecisionRequest is what the card showed the person who decides, for a change through a plugin's tool. It may be left out for any other change.
+type DecisionRequest struct {
+	// Version is the version of the change as it was shown, details.version, without which one through a plugin's tool is not approved.
+	Version string `json:"version,omitempty"`
+	// Typed is the target's name as they typed it, where the change asks for that.
+	Typed string `json:"typed,omitempty"`
+} // @name AssistantDecisionRequest
 
 // RenameRequest retitles a conversation.
 type RenameRequest struct {
@@ -133,6 +142,8 @@ func (h *Handler) caller(r *http.Request) (core.Caller, bool) {
 		Token:            token,
 		SignedInRecently: auth.SignedInRecently(claims.IssuedTime(), h.now()),
 		AuthenticatedAt:  claims.IssuedTime(),
+		Principal:        p,
+		Credential:       cred,
 	}, true
 }
 
@@ -198,7 +209,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/assistant/conversations/{id} [get]
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	c, _ := h.caller(r)
-	d, err := h.service.Conversation(r.Context(), c.UserID, r.PathValue("id"))
+	d, err := h.service.View(r.Context(), c, r.PathValue("id"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -355,15 +366,20 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Approve a change Marmot asked for
-// @Description Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.
+// @Description Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it.
 // @Tags assistant
+// @Accept json
 // @Produce text/event-stream
 // @Security BearerAuth
 // @Param id path string true "Action ID"
+// @Param body body DecisionRequest false "What was shown, for a change through a plugin's tool"
 // @Success 200 {string} string "An event stream"
+// @Failure 400 {object} ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
+// @Failure 422 {object} ErrorResponse
+// @Failure 503 {object} ErrorResponse
 // @ID approveAssistantAction
 // @Router /api/v1/assistant/actions/{id}/approve [post]
 func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
@@ -386,15 +402,22 @@ func (h *Handler) reject(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 	c, _ := h.caller(r)
+	var req DecisionRequest
+	if approve {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			respondError(w, http.StatusBadRequest, "invalid", "Invalid request body")
+			return
+		}
+	}
 	s := newStream(w)
 	defer s.close()
-	if err := h.service.Decide(r.Context(), c, r.PathValue("id"), approve, s); err != nil {
+	if err := h.service.DecideOn(r.Context(), c, r.PathValue("id"), core.Decision{Approve: approve, Version: req.Version, Typed: req.Typed}, s); err != nil {
 		s.fail(w, r, h, err)
 	}
 }
 
 // @Summary Undo a change Marmot made
-// @Description Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
+// @Description Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again.
 // @Tags assistant
 // @Produce json
 // @Security BearerAuth
@@ -425,6 +448,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func classify(err error) (int, string, string) {
+	var refusal *core.Refusal
+	if errors.As(err, &refusal) {
+		return refusal.Status, refusal.Code, refusal.Message
+	}
 	switch {
 	case errors.Is(err, core.ErrNoModel):
 		return http.StatusConflict, "no_model", "Marmot cannot answer yet: no language model is connected"

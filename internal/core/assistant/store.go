@@ -40,6 +40,9 @@ const (
 	ActionRejected  = "rejected"
 	ActionExpired   = "expired"
 	ActionDismissed = "dismissed"
+	// ActionWaiting is an action from ExtraTools that waits for someone other than its person, and ActionStale one whose target moved on before it ran, which can be planned again. Neither is stored.
+	ActionWaiting = "waiting"
+	ActionStale   = "stale"
 )
 
 // Action is a change the assistant asked to make, held for its person.
@@ -50,8 +53,12 @@ type Action struct {
 	Method         string `json:"method"`
 	Path           string `json:"path"`
 	// Ref is what the change is known by outside Marmot's API, when it came from a tool beside it. Its method is then TOOL.
-	Ref  string          `json:"ref,omitempty"`
-	Body json.RawMessage `json:"body,omitempty" swaggertype:"object"`
+	Ref string `json:"ref,omitempty"`
+	// Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.
+	Stays bool `json:"stays,omitempty"`
+	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.
+	Details any             `json:"details,omitempty" swaggertype:"object"`
+	Body    json.RawMessage `json:"body,omitempty" swaggertype:"object"`
 	// Summary is the operation's own description, from the API's spec.
 	Summary string `json:"summary"`
 	// Reason is what the model said the change is for. It is the model's words, not a fact, and is kept for the record but not shown.
@@ -61,8 +68,9 @@ type Action struct {
 	// Undo is the request that puts the change back, when one allowed request can and the change has run.
 	Undo *UndoRequest `json:"undo,omitempty"`
 	// UndoneAt is when the person undid the change.
-	UndoneAt       *time.Time `json:"undone_at,omitempty"`
-	Destructive    bool       `json:"destructive"`
+	UndoneAt    *time.Time `json:"undone_at,omitempty"`
+	Destructive bool       `json:"destructive"`
+	// Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.
 	Status         string     `json:"status"`
 	ResponseStatus *int       `json:"response_status,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
@@ -390,11 +398,24 @@ func (s *store) addAction(ctx context.Context, a *Action) error {
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12, $13, $14, $15)
 		RETURNING id::text`,
 		a.ConversationID, a.userID, a.toolCallID, a.Operation, a.Method, a.Path, body, a.Summary, a.Reason,
-		a.Destructive, a.digest, a.CreatedAt, a.ExpiresAt, jsonOrNil(a.Display), jsonOrNil(a.Undo)).Scan(&a.ID); err != nil {
+		a.Destructive, a.digest, a.CreatedAt, a.ExpiresAt, storedDisplayOf(a), jsonOrNil(a.Undo)).Scan(&a.ID); err != nil {
 		return fmt.Errorf("saving an action: %w", err)
 	}
 	a.Status = ActionPending
 	return nil
+}
+
+// storedDisplay is the display column: the card's words, and with them whether the action Stays.
+type storedDisplay struct {
+	*Display
+	Stays bool `json:"stays,omitempty"`
+}
+
+func storedDisplayOf(a *Action) any {
+	if a.Display == nil && !a.Stays {
+		return nil
+	}
+	return jsonOrNil(&storedDisplay{Display: a.Display, Stays: a.Stays})
 }
 
 const actionColumns = `id::text, conversation_id::text, user_id::text, tool_call_id, operation, method, path, body, summary, reason,
@@ -415,9 +436,9 @@ func scanAction(row pgx.Row) (*Action, error) {
 		a.Ref = a.Path
 	}
 	if len(display) > 0 {
-		a.Display = &Display{}
-		if err := json.Unmarshal(display, a.Display); err != nil {
-			a.Display = nil
+		var d storedDisplay
+		if err := json.Unmarshal(display, &d); err == nil {
+			a.Display, a.Stays = d.Display, d.Stays
 		}
 	}
 	if len(undo) > 0 {
@@ -484,6 +505,14 @@ func (s *store) reopen(ctx context.Context, id string) error {
 	return nil
 }
 
+// setTold records what the model has heard of an action that Stays.
+func (s *store) setTold(ctx context.Context, id, status string, decidedAt, undoneAt *time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET status = $2, decided_at = $3, undone_at = $4 WHERE id::text = $1`, id, status, decidedAt, undoneAt); err != nil {
+		return fmt.Errorf("recording what was said of an action: %w", err)
+	}
+	return nil
+}
+
 // setUndo records that a change that ran can be undone.
 func (s *store) setUndo(ctx context.Context, id string, undo *UndoRequest) error {
 	if _, err := s.db.Exec(ctx, `UPDATE assistant_actions SET undo = $2 WHERE id::text = $1`, id, jsonOrNil(undo)); err != nil {
@@ -528,11 +557,11 @@ func (s *store) clearUndone(ctx context.Context, id string) error {
 	return nil
 }
 
-// closePending ends every undecided action of a conversation as status: expired when its time ran out, dismissed when the person moved on.
+// closePending ends every undecided action of a conversation as status: expired when its time ran out, dismissed when the person moved on. Those that Stay are not the conversation's to end.
 func (s *store) closePending(ctx context.Context, conversationID, status string, now time.Time) error {
 	if _, err := s.db.Exec(ctx, `
 		UPDATE assistant_actions SET status = $2, decided_at = $3
-		WHERE conversation_id::text = $1 AND status = 'pending'`, conversationID, status, now); err != nil {
+		WHERE conversation_id::text = $1 AND status = 'pending' AND NOT COALESCE((display->>'stays')::boolean, false)`, conversationID, status, now); err != nil {
 		return fmt.Errorf("closing actions: %w", err)
 	}
 	return nil

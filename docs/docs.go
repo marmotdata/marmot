@@ -4138,7 +4138,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.",
+                "description": "Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "text/event-stream"
                 ],
@@ -4154,6 +4157,14 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "What was shown, for a change through a plugin's tool",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantDecisionRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -4161,6 +4172,12 @@ const docTemplate = `{
                         "description": "An event stream",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
                         }
                     },
                     "403": {
@@ -4177,6 +4194,18 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/AssistantErrorResponse"
                         }
@@ -4237,7 +4266,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.",
+                "description": "Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again.",
                 "produces": [
                     "application/json"
                 ],
@@ -19832,6 +19861,10 @@ const docTemplate = `{
                 "destructive": {
                     "type": "boolean"
                 },
+                "details": {
+                    "description": "Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.",
+                    "type": "object"
+                },
                 "display": {
                     "description": "Display is what the card says, built from the request and what the person could read when it was asked for. Absent on older changes.",
                     "allOf": [
@@ -19867,7 +19900,12 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "status": {
+                    "description": "Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.",
                     "type": "string"
+                },
+                "stays": {
+                    "description": "Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.",
+                    "type": "boolean"
                 },
                 "summary": {
                     "description": "Summary is the operation's own description, from the API's spec.",
@@ -19976,11 +20014,24 @@ const docTemplate = `{
                 }
             }
         },
+        "AssistantDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "typed": {
+                    "description": "Typed is the target's name as they typed it, where the change asks for that.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the version of the change as it was shown, details.version, without which one through a plugin's tool is not approved.",
+                    "type": "string"
+                }
+            }
+        },
         "AssistantErrorResponse": {
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.",
+                    "description": "Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required. Deciding or undoing a change through a plugin's tool can also answer with any code /api/v1/actions does, such as plan_changed, plan_again or confirm_name.",
                     "type": "string"
                 },
                 "error": {

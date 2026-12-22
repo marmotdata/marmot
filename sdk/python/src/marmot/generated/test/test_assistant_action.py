@@ -38,6 +38,7 @@ class TestAssistantAction(unittest.TestCase):
                 created_at = '',
                 decided_at = '',
                 destructive = True,
+                details = { },
                 display = marmot.generated.models.assistant_change_display.AssistantChangeDisplay(
                     changes = [
                         marmot.generated.models.assistant_field_change.AssistantFieldChange(
@@ -57,6 +58,7 @@ class TestAssistantAction(unittest.TestCase):
                 ref = '',
                 response_status = 56,
                 status = '',
+                stays = True,
                 summary = '',
                 undo = marmot.generated.models.assistant_undo_request.AssistantUndoRequest(
                     body = { },

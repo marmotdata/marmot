@@ -28,7 +28,7 @@ class AssistantErrorResponse(BaseModel):
 
     code: StrictStr | None = Field(
         default=None,
-        description="Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.",
+        description="Code is no_model, no_default, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required. Deciding or undoing a change through a plugin's tool can also answer with any code /api/v1/actions does, such as plan_changed, plan_again or confirm_name.",
     )
     error: StrictStr | None = None
     __properties: ClassVar[list[str]] = ["code", "error"]

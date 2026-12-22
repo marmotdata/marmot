@@ -58,6 +58,7 @@ export type AssistantClearResult = S["AssistantClearResult"];
 export type AssistantConversation = S["AssistantConversation"];
 export type AssistantConversationDetail = S["AssistantConversationDetail"];
 export type AssistantConversationList = S["AssistantConversationList"];
+export type AssistantDecisionRequest = S["AssistantDecisionRequest"];
 export type AssistantErrorResponse = S["AssistantErrorResponse"];
 export type AssistantFieldChange = S["AssistantFieldChange"];
 export type AssistantMessage = S["AssistantMessage"];

@@ -19,6 +19,7 @@ from marmot.generated.models.assistant_action import AssistantAction
 from marmot.generated.models.assistant_clear_result import AssistantClearResult
 from marmot.generated.models.assistant_conversation_detail import AssistantConversationDetail
 from marmot.generated.models.assistant_conversation_list import AssistantConversationList
+from marmot.generated.models.assistant_decision_request import AssistantDecisionRequest
 from marmot.generated.models.assistant_rename_request import AssistantRenameRequest
 from marmot.generated.models.assistant_send_request import AssistantSendRequest
 from marmot.generated.models.assistant_settings import AssistantSettings
@@ -43,6 +44,10 @@ class AssistantApi:
     async def approve_assistant_action(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -53,10 +58,12 @@ class AssistantApi:
     ) -> str:
         """Approve a change Marmot asked for
 
-        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.
+        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it.
 
         :param id: Action ID (required)
         :type id: str
+        :param assistant_decision_request: What was shown, for a change through a plugin's tool
+        :type assistant_decision_request: AssistantDecisionRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -81,6 +88,7 @@ class AssistantApi:
 
         _param = self._approve_assistant_action_serialize(
             id=id,
+            assistant_decision_request=assistant_decision_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -89,9 +97,12 @@ class AssistantApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "str",
+            "400": "AssistantErrorResponse",
             "403": "AssistantErrorResponse",
             "404": "AssistantErrorResponse",
             "409": "AssistantErrorResponse",
+            "422": "AssistantErrorResponse",
+            "503": "AssistantErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -104,6 +115,10 @@ class AssistantApi:
     async def approve_assistant_action_with_http_info(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -114,10 +129,12 @@ class AssistantApi:
     ) -> ApiResponse[str]:
         """Approve a change Marmot asked for
 
-        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.
+        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it.
 
         :param id: Action ID (required)
         :type id: str
+        :param assistant_decision_request: What was shown, for a change through a plugin's tool
+        :type assistant_decision_request: AssistantDecisionRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -142,6 +159,7 @@ class AssistantApi:
 
         _param = self._approve_assistant_action_serialize(
             id=id,
+            assistant_decision_request=assistant_decision_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -150,9 +168,12 @@ class AssistantApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "str",
+            "400": "AssistantErrorResponse",
             "403": "AssistantErrorResponse",
             "404": "AssistantErrorResponse",
             "409": "AssistantErrorResponse",
+            "422": "AssistantErrorResponse",
+            "503": "AssistantErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -165,6 +186,10 @@ class AssistantApi:
     async def approve_assistant_action_without_preload_content(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -175,10 +200,12 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Approve a change Marmot asked for
 
-        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.
+        Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it.
 
         :param id: Action ID (required)
         :type id: str
+        :param assistant_decision_request: What was shown, for a change through a plugin's tool
+        :type assistant_decision_request: AssistantDecisionRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -203,6 +230,7 @@ class AssistantApi:
 
         _param = self._approve_assistant_action_serialize(
             id=id,
+            assistant_decision_request=assistant_decision_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -211,9 +239,12 @@ class AssistantApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "str",
+            "400": "AssistantErrorResponse",
             "403": "AssistantErrorResponse",
             "404": "AssistantErrorResponse",
             "409": "AssistantErrorResponse",
+            "422": "AssistantErrorResponse",
+            "503": "AssistantErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -222,6 +253,10 @@ class AssistantApi:
     def approve_assistant_action_sync(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -238,6 +273,7 @@ class AssistantApi:
         return run_sync(
             self.approve_assistant_action(
                 id=id,
+                assistant_decision_request=assistant_decision_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -250,6 +286,10 @@ class AssistantApi:
     def approve_assistant_action_sync_with_http_info(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -266,6 +306,7 @@ class AssistantApi:
         return run_sync(
             self.approve_assistant_action_with_http_info(
                 id=id,
+                assistant_decision_request=assistant_decision_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -278,6 +319,10 @@ class AssistantApi:
     def approve_assistant_action_sync_without_preload_content(
         self,
         id: Annotated[StrictStr, Field(description="Action ID")],
+        assistant_decision_request: Annotated[
+            AssistantDecisionRequest | None,
+            Field(description="What was shown, for a change through a plugin's tool"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -294,6 +339,7 @@ class AssistantApi:
         return run_sync(
             self.approve_assistant_action_without_preload_content(
                 id=id,
+                assistant_decision_request=assistant_decision_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -305,6 +351,7 @@ class AssistantApi:
     def _approve_assistant_action_serialize(
         self,
         id,
+        assistant_decision_request,
         _request_auth,
         _content_type,
         _headers,
@@ -329,10 +376,20 @@ class AssistantApi:
         # process the header parameters
         # process the form parameters
         # process the body parameter
+        if assistant_decision_request is not None:
+            _body_params = assistant_decision_request
 
         # set the HTTP header `Accept`
         if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["text/event-stream"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["BearerAuth"]
@@ -3483,7 +3540,7 @@ class AssistantApi:
     ) -> AssistantAction:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again.
 
         :param id: Action ID (required)
         :type id: str
@@ -3544,7 +3601,7 @@ class AssistantApi:
     ) -> ApiResponse[AssistantAction]:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again.
 
         :param id: Action ID (required)
         :type id: str
@@ -3605,7 +3662,7 @@ class AssistantApi:
     ) -> RESTResponseType:
         """Undo a change Marmot made
 
-        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in.
+        Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again.
 
         :param id: Action ID (required)
         :type id: str

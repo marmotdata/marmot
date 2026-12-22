@@ -11,6 +11,8 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
 // NewApproveAssistantActionParams creates a new ApproveAssistantActionParams object,
@@ -61,6 +63,11 @@ ApproveAssistantActionParams contains all the parameters to send to the API endp
 	Typically these are written to a http.Request.
 */
 type ApproveAssistantActionParams struct {
+
+	// Body.
+	//
+	// What was shown, for a change through a plugin's tool
+	Body *models.AssistantDecisionRequest
 
 	// ID.
 	//
@@ -124,6 +131,17 @@ func (o *ApproveAssistantActionParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
 }
 
+// WithBody adds the body to the approve assistant action params.
+func (o *ApproveAssistantActionParams) WithBody(body *models.AssistantDecisionRequest) *ApproveAssistantActionParams {
+	o.SetBody(body)
+	return o
+}
+
+// SetBody adds the body to the approve assistant action params.
+func (o *ApproveAssistantActionParams) SetBody(body *models.AssistantDecisionRequest) {
+	o.Body = body
+}
+
 // WithID adds the id to the approve assistant action params.
 func (o *ApproveAssistantActionParams) WithID(id string) *ApproveAssistantActionParams {
 	o.SetID(id)
@@ -141,6 +159,11 @@ func (o *ApproveAssistantActionParams) WriteToRequest(r runtime.ClientRequest, r
 		return err
 	}
 	var res []error
+	if o.Body != nil {
+		if err := r.SetBodyParam(o.Body); err != nil {
+			return err
+		}
+	}
 
 	// path param id
 	if err := r.SetPathParam("id", o.ID); err != nil {

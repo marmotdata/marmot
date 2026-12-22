@@ -34,6 +34,10 @@ class AssistantAction(BaseModel):
     created_at: StrictStr | None = None
     decided_at: StrictStr | None = None
     destructive: StrictBool | None = None
+    details: dict[str, Any] | None = Field(
+        default=None,
+        description="Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.",
+    )
     display: AssistantChangeDisplay | None = Field(
         default=None,
         description="Display is what the card says, built from the request and what the person could read when it was asked for. Absent on older changes.",
@@ -52,7 +56,14 @@ class AssistantAction(BaseModel):
         description="Ref is what the change is known by outside Marmot's API, when it came from a tool beside it. Its method is then TOOL.",
     )
     response_status: StrictInt | None = None
-    status: StrictStr | None = None
+    status: StrictStr | None = Field(
+        default=None,
+        description="Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.",
+    )
+    stays: StrictBool | None = Field(
+        default=None,
+        description="Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.",
+    )
     summary: StrictStr | None = Field(
         default=None, description="Summary is the operation's own description, from the API's spec."
     )
@@ -69,6 +80,7 @@ class AssistantAction(BaseModel):
         "created_at",
         "decided_at",
         "destructive",
+        "details",
         "display",
         "expires_at",
         "id",
@@ -79,6 +91,7 @@ class AssistantAction(BaseModel):
         "ref",
         "response_status",
         "status",
+        "stays",
         "summary",
         "undo",
         "undone_at",
@@ -145,6 +158,7 @@ class AssistantAction(BaseModel):
                 "created_at": obj.get("created_at"),
                 "decided_at": obj.get("decided_at"),
                 "destructive": obj.get("destructive"),
+                "details": obj.get("details"),
                 "display": AssistantChangeDisplay.from_dict(obj["display"])
                 if obj.get("display") is not None
                 else None,
@@ -157,6 +171,7 @@ class AssistantAction(BaseModel):
                 "ref": obj.get("ref"),
                 "response_status": obj.get("response_status"),
                 "status": obj.get("status"),
+                "stays": obj.get("stays"),
                 "summary": obj.get("summary"),
                 "undo": AssistantUndoRequest.from_dict(obj["undo"])
                 if obj.get("undo") is not None

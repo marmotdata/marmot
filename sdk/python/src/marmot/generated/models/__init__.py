@@ -77,6 +77,7 @@ __all__ = [
     "AssistantConversation",
     "AssistantConversationDetail",
     "AssistantConversationList",
+    "AssistantDecisionRequest",
     "AssistantErrorResponse",
     "AssistantFieldChange",
     "AssistantMessage",
@@ -548,6 +549,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assistant_conversation import AssistantConversation
     from marmot.generated.models.assistant_conversation_detail import AssistantConversationDetail
     from marmot.generated.models.assistant_conversation_list import AssistantConversationList
+    from marmot.generated.models.assistant_decision_request import AssistantDecisionRequest
     from marmot.generated.models.assistant_error_response import AssistantErrorResponse
     from marmot.generated.models.assistant_field_change import AssistantFieldChange
     from marmot.generated.models.assistant_message import AssistantMessage
@@ -1048,6 +1050,7 @@ else:
         "AssistantConversation": ".assistant_conversation",
         "AssistantConversationDetail": ".assistant_conversation_detail",
         "AssistantConversationList": ".assistant_conversation_list",
+        "AssistantDecisionRequest": ".assistant_decision_request",
         "AssistantErrorResponse": ".assistant_error_response",
         "AssistantFieldChange": ".assistant_field_change",
         "AssistantMessage": ".assistant_message",

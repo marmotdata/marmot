@@ -3,32 +3,61 @@ package assistant
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// ExtraTools offers the assistant tools from beside Marmot's own API, such as those of a service with approvals of its own. Every method is called with the person a turn acts for. The model reaches Defs' tools through Call and nothing else: Decide and Undo run only from the person's own approve, reject and undo requests.
+// ExtraTools offers the assistant tools from beside Marmot's own API, such as those of a service with approvals of its own. Every method is called with the person a turn acts for. The model reaches Defs' tools through Call and nothing else: Decide and Undo run only from the person's own approve, reject and undo requests. JoinTools makes one of several.
 type ExtraTools interface {
 	// Defs are the tools this person may be offered. One that takes the name of a tool the assistant already has is left out.
 	Defs(ctx context.Context, c Caller) []llm.ToolDef
-	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Body, Summary, Reason, Display, Destructive and ExpiresAt are read.
+	// Call runs one of Defs' tools for the turn turnID, or asks for approval instead by returning an Action with its Ref set, which Marmot shows as a card. Of that action only Ref, Stays, Body, Summary, Reason, Display, Destructive and ExpiresAt are read. The result beside an action is what the model hears when the action waits for someone else. ctx is marked as the assistant's (origin.IsAssistant), so nothing Call does passes for a decision of the person's.
 	Call(ctx context.Context, c Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *Action)
-	// Decide approves or rejects the action behind ref and, when it is approved, returns once it has run. An error means it was not decided and leaves the card open, so a ref already decided must be refused rather than run again. ErrActionClosed, ErrReauthRequired and ErrNotFound reach the person as they do for Marmot's own changes.
-	Decide(ctx context.Context, c Caller, ref string, approve bool) (*Decided, error)
-	// Undo puts back the action behind ref, which said it can be undone.
-	Undo(ctx context.Context, c Caller, ref string) error
+	// Decide approves or rejects the action behind ref and, when that was all it waited for, returns once it has run. An error means it was not decided and leaves the card open, so a ref already decided must be refused rather than run again. A *Refusal, ErrActionClosed, ErrReauthRequired and ErrNotFound reach the person as they are.
+	Decide(ctx context.Context, c Caller, ref string, d Decision) (*ActionState, error)
+	// Undo puts back the action behind ref, which said it can be undone. For an action that Stays it may return another, shown as a card of its own, when putting it back waits for approval too. A *Refusal, ErrUndoClosed and ErrReauthRequired reach the person as they are.
+	Undo(ctx context.Context, c Caller, ref string) (*Action, error)
+	// State is how actions stand now, by ref, for c to look at. It leaves out one that is gone or not theirs to see, and may return nil when every action's own card says enough.
+	State(ctx context.Context, c Caller, refs []string) map[string]*ActionState
 }
 
-// Decided is what came of a decision on an action from ExtraTools.
-type Decided struct {
-	// Result is what the tool answered, which the model reads as data.
-	Result  string
-	Failed  bool
-	CanUndo bool
+// Decision is what a person decided about an action, from their own request.
+type Decision struct {
+	Approve bool
+	// Version names what the card showed them, for ExtraTools whose actions can change while they wait.
+	Version string
+	// Typed is what they typed to confirm it, where the card asks for that.
+	Typed string
 }
+
+// ActionState is how an action from ExtraTools stands.
+type ActionState struct {
+	// Status is pending while it waits for the person asking and waiting while it waits for someone else, then running, done, failed, stale, rejected or expired.
+	Status string
+	// Result is what the model hears of it, as data.
+	Result    string
+	CanUndo   bool
+	ExpiresAt time.Time
+	DecidedAt *time.Time
+	UndoneAt  *time.Time
+	// Details is what its card shows beyond Display, passed on as it is.
+	Details any
+}
+
+// Refusal is why ExtraTools did not do what a person asked, with the HTTP status, code and words they are answered with.
+type Refusal struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (r *Refusal) Error() string { return r.Message }
 
 // methodTool stands in an action's method for one that belongs to ExtraTools, whose path is then the reference it is known by there.
 const methodTool = "TOOL"
@@ -39,31 +68,98 @@ func (s *Service) WithTools(t ExtraTools) *Service {
 	return s
 }
 
-// extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is.
-func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (llm.ToolResult, *Action) {
-	r, asked := s.extras.Call(ctx, c, turnID, call)
+// extraTimeout bounds one request to ExtraTools a person made. It is longer than the longest change through a plugin tool takes to run and be recorded.
+const extraTimeout = 3 * time.Minute
+
+// extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that waits for someone else holds nothing up: the model hears so and goes on.
+func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
+	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
+	r.CallID = call.ID
 	if asked == nil {
-		r.CallID = call.ID
 		r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
-		return r, nil
+		return r, nil, false
 	}
+	notHeld := llm.ToolResult{CallID: call.ID, Content: "the change could not be held for approval", IsError: true}
 	if asked.Ref == "" {
 		log.Error().Str("tool", call.Name).Msg("A tool asked for approval without a reference")
-		return llm.ToolResult{CallID: call.ID, Content: "the change could not be held for approval", IsError: true}, nil
+		return notHeld, nil, false
 	}
-	a := &Action{
-		Ref: asked.Ref, Operation: call.Name, Method: methodTool, Path: asked.Ref,
+	a := extraAction(call.Name, asked)
+	// Asked as the person rather than from Call, since what they may do about it is theirs
+	st := s.extras.State(ctx, c, []string{a.Ref})[a.Ref]
+	if err := s.holdWith(saveCtx, c, convID, call.ID, a, st, sink); err != nil {
+		return notHeld, nil, false
+	}
+	if !a.Stays || (st != nil && st.Status == ActionPending) {
+		return llm.ToolResult{}, a, true
+	}
+	if r.Content == "" {
+		r.Content = waitsForOthers
+	}
+	r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
+	return r, nil, true
+}
+
+const waitsForOthers = "This change waits for someone else to approve it. Nothing has changed yet. Do not ask for it again."
+
+// extraAction is an action a tool of ExtraTools asked for, as it is held.
+func extraAction(tool string, asked *Action) *Action {
+	return &Action{
+		Ref: asked.Ref, Stays: asked.Stays, Operation: tool, Method: methodTool, Path: asked.Ref,
 		Body: asked.Body, Summary: asked.Summary, Reason: truncate(oneLine(asked.Reason), 300),
 		Display: asked.Display, Destructive: asked.Destructive, ExpiresAt: asked.ExpiresAt,
 	}
-	if err := s.hold(saveCtx, c, convID, call.ID, a, sink); err != nil {
-		return llm.ToolResult{CallID: call.ID, Content: "the change could not be held for approval", IsError: true}, nil
+}
+
+// follow brings an action up to date with where it is kept.
+func (a *Action) follow(st *ActionState) {
+	if st == nil {
+		return
 	}
-	return llm.ToolResult{}, a
+	a.Details = st.Details
+	if !a.Stays {
+		return
+	}
+	a.Status, a.DecidedAt, a.UndoneAt, a.Undo = st.Status, st.DecidedAt, st.UndoneAt, nil
+	if !st.ExpiresAt.IsZero() {
+		a.ExpiresAt = st.ExpiresAt
+	}
+	if st.CanUndo {
+		a.Undo = &UndoRequest{Operation: a.Operation}
+	}
+}
+
+// states asks ExtraTools how a conversation's actions stand, by ref.
+func (s *Service) states(ctx context.Context, c Caller, actions []*Action) map[string]*ActionState {
+	var refs []string
+	for _, a := range actions {
+		if a.Ref != "" {
+			refs = append(refs, a.Ref)
+		}
+	}
+	if s.extras == nil || len(refs) == 0 {
+		return nil
+	}
+	return s.extras.State(ctx, c, refs)
+}
+
+// extraError is err as the person may be told it.
+func extraError(err error, a *Action, otherwise error, known ...error) error {
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		return refusal
+	}
+	for _, k := range known {
+		if errors.Is(err, k) {
+			return err
+		}
+	}
+	log.Warn().Err(err).Str("action", a.ID).Msg("What a person asked about a change could not be passed on")
+	return otherwise
 }
 
 // decideExtra tells ExtraTools what the person decided and returns what the model hears of it. On an error nothing was decided.
-func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, approve bool, nonce string) (string, bool, error) {
+func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decision, nonce string) (string, bool, error) {
 	if s.extras == nil {
 		return "", false, ErrUnavailable
 	}
@@ -71,31 +167,28 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, approve 
 		return "", false, ErrActionClosed
 	}
 	// Once approved, it finishes and is recorded even if the person closes the panel, within a bound of its own
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), extraTimeout)
 	defer cancel()
-	d, err := s.extras.Decide(ctx, c, a.Ref, approve)
+	st, err := s.extras.Decide(ctx, c, a.Ref, d)
 	if err != nil {
-		if !errors.Is(err, ErrActionClosed) && !errors.Is(err, ErrReauthRequired) && !errors.Is(err, ErrNotFound) {
-			log.Warn().Err(err).Str("action", a.ID).Msg("A decision could not be passed on")
-			err = ErrUnavailable
-		}
-		return "", false, err
+		return "", false, extraError(err, a, ErrUnavailable, ErrActionClosed, ErrReauthRequired, ErrNotFound)
 	}
-	if !approve {
+	if !d.Approve {
 		return "", true, nil
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_approved", map[string]any{"operation": a.Operation, "digest": a.digest})
-	if d == nil {
-		d = &Decided{}
+	if st == nil {
+		st = &ActionState{}
 	}
-	a.Status = ActionDone
-	if d.Failed {
+	failed := st.Status == ActionFailed
+	a.Status, a.Details = ActionDone, st.Details
+	if failed {
 		a.Status = ActionFailed
 	}
 	if err := s.store.finishAction(ctx, a.ID, a.Status, 0); err != nil {
 		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record the result of an assistant change")
 	}
-	if d.CanUndo && !d.Failed {
+	if st.CanUndo && !failed {
 		undo := &UndoRequest{Operation: a.Operation}
 		if err := s.store.setUndo(ctx, a.ID, undo); err != nil {
 			log.Warn().Err(err).Str("action", a.ID).Msg("Could not record that a change can be undone")
@@ -104,14 +197,154 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, approve 
 		}
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_"+a.Status, map[string]any{"operation": a.Operation, "ref": a.Ref})
-	result := d.Result
+	return extraResult(st, nonce), failed, nil
+}
+
+func extraResult(st *ActionState, nonce string) string {
+	result := st.Result
 	if result == "" {
 		result = "(no result)"
 	}
-	return llm.WrapData(nonce, truncate(result, maxResultRunes)), d.Failed, nil
+	return llm.WrapData(nonce, truncate(result, maxResultRunes))
 }
 
-// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there after the model was told it was not made.
+// decideStaying passes on a decision about an action that Stays, whose state is ExtraTools' to keep: whether it is still open is asked there and never here. The turn carries on when it was held up by the action, which may still wait for someone else.
+func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Decision, sink Sink) error {
+	if s.extras == nil {
+		return ErrUnavailable
+	}
+	if digest(a.Method, a.Path, a.Body) != a.digest {
+		return ErrActionClosed
+	}
+	if d.Approve {
+		if err := s.admit(ctx, c); err != nil {
+			return err
+		}
+	}
+	now := s.now()
+	state, err := s.store.claim(ctx, c.UserID, a.ConversationID, now, now.Add(extraTimeout+s.cfg.TurnTimeout+time.Minute))
+	if err != nil {
+		if errors.Is(err, errBusy) {
+			return ErrBusy
+		}
+		return err
+	}
+	saveCtx := context.WithoutCancel(ctx)
+	dctx, cancel := context.WithTimeout(saveCtx, extraTimeout)
+	defer cancel()
+	st, err := s.extras.Decide(dctx, c, a.Ref, d)
+	if err == nil && st == nil {
+		err = errors.New("nothing was said of how the action stands")
+	}
+	if err != nil {
+		s.releaseQuietly(saveCtx, a.ConversationID, state)
+		return extraError(err, a, ErrUnavailable, ErrActionClosed, ErrReauthRequired, ErrNotFound)
+	}
+	kind := "action_rejected"
+	if d.Approve {
+		kind = "action_approved"
+	}
+	s.audit(saveCtx, c.UserID, a.ConversationID, a.ID, kind, map[string]any{"operation": a.Operation, "ref": a.Ref, "status": st.Status})
+	a.follow(st)
+	content, isErr := extraResult(st, state.nonce), st.Status == ActionFailed || st.Status == ActionStale
+	if !d.Approve {
+		content, isErr = declined, true
+	}
+	heldUp := slices.ContainsFunc(state.held, func(h held) bool { return h.ActionID == a.ID && h.Pending })
+	if !heldUp {
+		// The model has moved on, and hears of it with the person's next message
+		sink.Event("action", a)
+		if err := s.store.release(saveCtx, a.ConversationID, state, state.history, state.held, s.now()); err != nil {
+			return err
+		}
+		sink.Event("done", map[string]string{"status": "done"})
+		return nil
+	}
+	s.told(saveCtx, a)
+	return s.carryOn(ctx, c, a, state, content, isErr, d.Approve, sink)
+}
+
+// told records what the model has now heard of an action that Stays. Its row says nothing else: how the action stands is asked where it is kept.
+func (s *Service) told(ctx context.Context, a *Action) {
+	if err := s.store.setTold(ctx, a.ID, toldStatus(a.Status), a.DecidedAt, a.UndoneAt); err != nil {
+		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record what the assistant was told of a change")
+	}
+}
+
+// toldStatus is a status as an action's row has it, which knows no difference between waiting for the person and for someone else.
+func toldStatus(status string) string {
+	switch status {
+	case ActionWaiting:
+		return ActionPending
+	case ActionStale:
+		return ActionFailed
+	}
+	return status
+}
+
+// maxStayingNoted is how many actions that Stay one message reminds the model of.
+const maxStayingNoted = 10
+
+// stayed answers for the actions of a conversation that Stay when the person writes a new message: answers has what the model hears of each it is still owed a result for, by action, and note tells it of the others that still wait and of those that ended since it last heard, so it neither asks for one twice nor speaks of it as it was.
+func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *claimed) (answers map[string]held, note string) {
+	all, err := s.store.actions(ctx, convID)
+	if err != nil {
+		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the changes that still wait")
+		return nil, ""
+	}
+	all = slices.DeleteFunc(all, func(a *Action) bool { return !a.Stays })
+	states := s.states(ctx, c, all)
+	owed := map[string]bool{}
+	for _, h := range state.held {
+		if h.Pending {
+			owed[h.ActionID] = true
+		}
+	}
+	answers = map[string]held{}
+	var open, moved []string
+	for _, a := range slices.Backward(all) {
+		st := states[a.Ref]
+		if st == nil {
+			if owed[a.ID] {
+				answers[a.ID] = held{Content: "How this change stands could not be read. It was not cancelled. Do not ask for it again."}
+			}
+			continue
+		}
+		status, undone := a.Status, a.UndoneAt != nil
+		waits := st.Status == ActionPending || st.Status == ActionWaiting
+		if !owed[a.ID] && len(open)+len(moved) >= maxStayingNoted {
+			break
+		}
+		a.follow(st)
+		title := a.Summary
+		if a.Display != nil && a.Display.Title != "" {
+			title = a.Display.Title
+		}
+		switch {
+		case owed[a.ID] && waits:
+			answers[a.ID] = held{Content: "The person wrote a new message instead of deciding. This change was not cancelled: it still waits for approval and nothing has changed yet. Do not ask for it again."}
+		case owed[a.ID]:
+			answers[a.ID] = held{Content: extraResult(st, state.nonce), IsError: st.Status == ActionFailed || st.Status == ActionStale}
+		case waits:
+			open = append(open, "- "+oneLine(title))
+			continue
+		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone:
+			moved = append(moved, "- "+oneLine(title)+": "+truncate(oneLine(st.Result), 500))
+		default:
+			continue
+		}
+		s.told(ctx, a)
+	}
+	if len(open) > 0 {
+		note += "(These changes you asked for still wait for approval. This message did not cancel them and nothing has changed yet, so do not ask for them again:)\n" + llm.WrapData(state.nonce, strings.Join(open, "\n")) + "\n\n"
+	}
+	if len(moved) > 0 {
+		note += "(Since you last heard, these changes you asked for have moved on:)\n" + llm.WrapData(state.nonce, strings.Join(moved, "\n")) + "\n\n"
+	}
+	return answers, note
+}
+
+// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there after the model was told it was not made. One that Stays is left as it is.
 func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string) {
 	if s.extras == nil {
 		return
@@ -122,14 +355,49 @@ func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string) {
 		return
 	}
 	for _, a := range actions {
-		if a.Status != ActionPending || a.Ref == "" {
+		if a.Status != ActionPending || a.Ref == "" || a.Stays {
 			continue
 		}
-		if _, err := s.extras.Decide(ctx, c, a.Ref, false); err != nil && !errors.Is(err, ErrActionClosed) {
+		if _, err := s.extras.Decide(ctx, c, a.Ref, Decision{}); err != nil && !errors.Is(err, ErrActionClosed) {
 			log.Warn().Err(err).Str("action", a.ID).Msg("Could not dismiss a change where it is kept")
 		}
 	}
 }
+
+// undoStaying puts back an action that Stays, which is ExtraTools' to allow. When that waits for approval too, it is added to the conversation as a card of its own.
+func (s *Service) undoStaying(ctx context.Context, c Caller, a *Action) (*Action, error) {
+	if s.extras == nil {
+		return nil, ErrUnavailable
+	}
+	if err := s.admit(ctx, c); err != nil {
+		return nil, err
+	}
+	saveCtx := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(saveCtx, extraTimeout)
+	defer cancel()
+	undo, err := s.extras.Undo(ctx, c, a.Ref)
+	if err != nil {
+		s.audit(saveCtx, c.UserID, a.ConversationID, a.ID, "action_undo_failed", map[string]any{"operation": a.Operation, "ref": a.Ref})
+		return nil, extraError(err, a, ErrUndoFailed, ErrUndoClosed, ErrReauthRequired, ErrNotFound)
+	}
+	kind := "action_undone"
+	if undo != nil {
+		kind = "action_undo_asked"
+		card := extraAction(a.Operation, undo)
+		card.Stays = true
+		if err := s.holdWith(saveCtx, c, a.ConversationID, "undo:"+a.ID, card, s.extras.State(ctx, c, []string{card.Ref})[card.Ref], nowhere{}); err != nil {
+			return nil, err
+		}
+	}
+	s.audit(saveCtx, c.UserID, a.ConversationID, a.ID, kind, map[string]any{"operation": a.Operation, "ref": a.Ref})
+	a.follow(s.extras.State(ctx, c, []string{a.Ref})[a.Ref])
+	return a, nil
+}
+
+// nowhere is a Sink for what no one is streaming.
+type nowhere struct{}
+
+func (nowhere) Event(string, any) {}
 
 // undoExtra puts back an action that belongs to ExtraTools, once.
 func (s *Service) undoExtra(ctx context.Context, c Caller, a *Action, now time.Time) (*Action, error) {
@@ -146,18 +414,14 @@ func (s *Service) undoExtra(ctx context.Context, c Caller, a *Action, now time.T
 	if !ok {
 		return nil, ErrUndoClosed
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), extraTimeout)
 	defer cancel()
-	if err := s.extras.Undo(ctx, c, a.Ref); err != nil {
+	if _, err := s.extras.Undo(ctx, c, a.Ref); err != nil {
 		if cerr := s.store.clearUndone(ctx, a.ID); cerr != nil {
 			log.Warn().Err(cerr).Str("action", a.ID).Msg("Could not clear a failed undo")
 		}
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_undo_failed", map[string]any{"operation": a.Operation, "ref": a.Ref})
-		if errors.Is(err, ErrReauthRequired) || errors.Is(err, ErrUndoClosed) {
-			return nil, err
-		}
-		log.Warn().Err(err).Str("action", a.ID).Msg("A change could not be undone where it is kept")
-		return nil, ErrUndoFailed
+		return nil, extraError(err, a, ErrUndoFailed, ErrUndoClosed, ErrReauthRequired)
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_undone", map[string]any{"operation": a.Operation, "ref": a.Ref})
 	a.UndoneAt = &now

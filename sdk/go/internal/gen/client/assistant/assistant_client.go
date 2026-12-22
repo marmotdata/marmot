@@ -157,7 +157,7 @@ type ClientService interface {
 
 // ApproveAssistantAction approves a change marmot asked for.
 //
-// Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in..
+// Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -176,7 +176,7 @@ func (a *Client) ApproveAssistantAction(params *ApproveAssistantActionParams, au
 
 // ApproveAssistantActionContext approves a change marmot asked for.
 //
-// Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in..
+// Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in. A change through a plugin's tool needs the version that was shown, and when it takes someone else's approval too, it waits for theirs and Marmot goes on without it..
 //
 // Do not use the deprecated [ApproveAssistantActionParams.Context] with this method: it would be ignored.
 func (a *Client) ApproveAssistantActionContext(ctx context.Context, params *ApproveAssistantActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ApproveAssistantActionOK, error) {
@@ -878,7 +878,7 @@ func (a *Client) SendAssistantMessageContext(ctx context.Context, params *SendAs
 
 // UndoAssistantAction undos a change marmot made.
 //
-// Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in..
+// Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -897,7 +897,7 @@ func (a *Client) UndoAssistantAction(params *UndoAssistantActionParams, authInfo
 
 // UndoAssistantActionContext undos a change marmot made.
 //
-// Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in..
+// Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. It is refused with the code undo_changed, and can be tried again, when what the change wrote has been changed since. Undoing it with a removal needs a recent sign-in. Undoing a change through a plugin's tool is a change of its own that may wait for approval too: it is added to the conversation as a card, so read the conversation again..
 //
 // Do not use the deprecated [UndoAssistantActionParams.Context] with this method: it would be ignored.
 func (a *Client) UndoAssistantActionContext(ctx context.Context, params *UndoAssistantActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UndoAssistantActionOK, error) {

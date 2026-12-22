@@ -40,6 +40,7 @@ class TestAssistantConversationDetail(unittest.TestCase):
                         created_at = '',
                         decided_at = '',
                         destructive = True,
+                        details = { },
                         display = null,
                         expires_at = '',
                         id = '',
@@ -50,6 +51,7 @@ class TestAssistantConversationDetail(unittest.TestCase):
                         ref = '',
                         response_status = 56,
                         status = '',
+                        stays = True,
                         summary = '',
                         undo = null,
                         undone_at = '', )

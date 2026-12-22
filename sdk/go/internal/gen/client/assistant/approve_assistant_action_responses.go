@@ -28,6 +28,12 @@ func (o *ApproveAssistantActionReader) ReadResponse(response runtime.ClientRespo
 			return nil, err
 		}
 		return result, nil
+	case 400:
+		result := NewApproveAssistantActionBadRequest()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 403:
 		result := NewApproveAssistantActionForbidden()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -42,6 +48,18 @@ func (o *ApproveAssistantActionReader) ReadResponse(response runtime.ClientRespo
 		return nil, result
 	case 409:
 		result := NewApproveAssistantActionConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 422:
+		result := NewApproveAssistantActionUnprocessableEntity()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 503:
+		result := NewApproveAssistantActionServiceUnavailable()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
 			return nil, err
 		}
@@ -111,6 +129,74 @@ func (o *ApproveAssistantActionOK) readResponse(response runtime.ClientResponse,
 
 	// response payload
 	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewApproveAssistantActionBadRequest creates a ApproveAssistantActionBadRequest with default headers values
+func NewApproveAssistantActionBadRequest() *ApproveAssistantActionBadRequest {
+	return &ApproveAssistantActionBadRequest{}
+}
+
+// ApproveAssistantActionBadRequest describes a response with status code 400, with default header values.
+//
+// Bad Request
+type ApproveAssistantActionBadRequest struct {
+	Payload *models.AssistantErrorResponse
+}
+
+// IsSuccess returns true when this approve assistant action bad request response has a 2xx status code
+func (o *ApproveAssistantActionBadRequest) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this approve assistant action bad request response has a 3xx status code
+func (o *ApproveAssistantActionBadRequest) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this approve assistant action bad request response has a 4xx status code
+func (o *ApproveAssistantActionBadRequest) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this approve assistant action bad request response has a 5xx status code
+func (o *ApproveAssistantActionBadRequest) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this approve assistant action bad request response a status code equal to that given
+func (o *ApproveAssistantActionBadRequest) IsCode(code int) bool {
+	return code == 400
+}
+
+// Code gets the status code for the approve assistant action bad request response
+func (o *ApproveAssistantActionBadRequest) Code() int {
+	return 400
+}
+
+func (o *ApproveAssistantActionBadRequest) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionBadRequest %s", 400, payload)
+}
+
+func (o *ApproveAssistantActionBadRequest) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionBadRequest %s", 400, payload)
+}
+
+func (o *ApproveAssistantActionBadRequest) GetPayload() *models.AssistantErrorResponse {
+	return o.Payload
+}
+
+func (o *ApproveAssistantActionBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.AssistantErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
 
@@ -310,6 +396,142 @@ func (o *ApproveAssistantActionConflict) GetPayload() *models.AssistantErrorResp
 }
 
 func (o *ApproveAssistantActionConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.AssistantErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewApproveAssistantActionUnprocessableEntity creates a ApproveAssistantActionUnprocessableEntity with default headers values
+func NewApproveAssistantActionUnprocessableEntity() *ApproveAssistantActionUnprocessableEntity {
+	return &ApproveAssistantActionUnprocessableEntity{}
+}
+
+// ApproveAssistantActionUnprocessableEntity describes a response with status code 422, with default header values.
+//
+// Unprocessable Entity
+type ApproveAssistantActionUnprocessableEntity struct {
+	Payload *models.AssistantErrorResponse
+}
+
+// IsSuccess returns true when this approve assistant action unprocessable entity response has a 2xx status code
+func (o *ApproveAssistantActionUnprocessableEntity) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this approve assistant action unprocessable entity response has a 3xx status code
+func (o *ApproveAssistantActionUnprocessableEntity) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this approve assistant action unprocessable entity response has a 4xx status code
+func (o *ApproveAssistantActionUnprocessableEntity) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this approve assistant action unprocessable entity response has a 5xx status code
+func (o *ApproveAssistantActionUnprocessableEntity) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this approve assistant action unprocessable entity response a status code equal to that given
+func (o *ApproveAssistantActionUnprocessableEntity) IsCode(code int) bool {
+	return code == 422
+}
+
+// Code gets the status code for the approve assistant action unprocessable entity response
+func (o *ApproveAssistantActionUnprocessableEntity) Code() int {
+	return 422
+}
+
+func (o *ApproveAssistantActionUnprocessableEntity) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionUnprocessableEntity %s", 422, payload)
+}
+
+func (o *ApproveAssistantActionUnprocessableEntity) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionUnprocessableEntity %s", 422, payload)
+}
+
+func (o *ApproveAssistantActionUnprocessableEntity) GetPayload() *models.AssistantErrorResponse {
+	return o.Payload
+}
+
+func (o *ApproveAssistantActionUnprocessableEntity) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.AssistantErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewApproveAssistantActionServiceUnavailable creates a ApproveAssistantActionServiceUnavailable with default headers values
+func NewApproveAssistantActionServiceUnavailable() *ApproveAssistantActionServiceUnavailable {
+	return &ApproveAssistantActionServiceUnavailable{}
+}
+
+// ApproveAssistantActionServiceUnavailable describes a response with status code 503, with default header values.
+//
+// Service Unavailable
+type ApproveAssistantActionServiceUnavailable struct {
+	Payload *models.AssistantErrorResponse
+}
+
+// IsSuccess returns true when this approve assistant action service unavailable response has a 2xx status code
+func (o *ApproveAssistantActionServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this approve assistant action service unavailable response has a 3xx status code
+func (o *ApproveAssistantActionServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this approve assistant action service unavailable response has a 4xx status code
+func (o *ApproveAssistantActionServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this approve assistant action service unavailable response has a 5xx status code
+func (o *ApproveAssistantActionServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this approve assistant action service unavailable response a status code equal to that given
+func (o *ApproveAssistantActionServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the approve assistant action service unavailable response
+func (o *ApproveAssistantActionServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *ApproveAssistantActionServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionServiceUnavailable %s", 503, payload)
+}
+
+func (o *ApproveAssistantActionServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/assistant/actions/{id}/approve][%d] approveAssistantActionServiceUnavailable %s", 503, payload)
+}
+
+func (o *ApproveAssistantActionServiceUnavailable) GetPayload() *models.AssistantErrorResponse {
+	return o.Payload
+}
+
+func (o *ApproveAssistantActionServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.AssistantErrorResponse)
 

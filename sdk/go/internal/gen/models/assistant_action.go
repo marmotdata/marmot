@@ -31,6 +31,9 @@ type AssistantAction struct {
 	// destructive
 	Destructive bool `json:"destructive,omitempty"`
 
+	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking.
+	Details any `json:"details,omitempty"`
+
 	// Display is what the card says, built from the request and what the person could read when it was asked for. Absent on older changes.
 	Display struct {
 		AssistantChangeDisplay
@@ -60,8 +63,11 @@ type AssistantAction struct {
 	// response status
 	ResponseStatus int64 `json:"response_status,omitempty"`
 
-	// status
+	// Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.
 	Status string `json:"status,omitempty"`
+
+	// Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.
+	Stays bool `json:"stays,omitempty"`
 
 	// Summary is the operation's own description, from the API's spec.
 	Summary string `json:"summary,omitempty"`

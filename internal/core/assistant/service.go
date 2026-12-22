@@ -25,6 +25,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
@@ -113,6 +114,9 @@ type Caller struct {
 	SignedInRecently bool
 	// AuthenticatedAt is when they signed in, for ExtraTools that ask how recent that is themselves.
 	AuthenticatedAt time.Time
+	// Principal and Credential are what their request authenticated as, for ExtraTools with permissions and sign-in checks of their own.
+	Principal  auth.Principal
+	Credential auth.Credential
 }
 
 // Sink receives a turn's events as they happen, to stream to the person.
@@ -253,6 +257,19 @@ type ConversationDetail struct {
 	Actions  []*Action  `json:"actions"`
 } // @name AssistantConversationDetail
 
+// View is Conversation with the actions of ExtraTools as they stand now where they are kept, which someone else may have decided since.
+func (s *Service) View(ctx context.Context, c Caller, id string) (*ConversationDetail, error) {
+	d, err := s.Conversation(ctx, c.UserID, id)
+	if err != nil {
+		return nil, err
+	}
+	states := s.states(ctx, c, d.Actions)
+	for _, a := range d.Actions {
+		a.follow(states[a.Ref])
+	}
+	return d, nil
+}
+
 // Conversation returns one of the person's conversations in full. Actions whose time ran out read as expired.
 func (s *Service) Conversation(ctx context.Context, userID, id string) (*ConversationDetail, error) {
 	c, err := s.store.conversation(ctx, userID, id)
@@ -297,7 +314,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
+// Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. Those that Stay go on waiting where they are kept, and the model is told so. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
 func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *PageContext, sink Sink) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -350,9 +367,13 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 
 	// Whatever the model is still owed from its last reply goes first: the results it is waiting on, and for each undecided change, that the person wrote instead of deciding.
 	var results []llm.ToolResult
+	undone := s.undoneNote(ctx, id, state.nonce)
+	staying, stayNote := s.stayed(ctx, c, id, state)
 	for _, h := range state.held {
 		content, isErr := h.Content, h.IsError
-		if h.Pending {
+		if told, ok := staying[h.ActionID]; ok && h.Pending {
+			content, isErr = told.Content, told.IsError
+		} else if h.Pending {
 			content, isErr = "The person did not decide on this change and wrote a new message instead. It was not made.", true
 		}
 		results = append(results, llm.ToolResult{CallID: h.CallID, Content: content, IsError: isErr})
@@ -361,15 +382,28 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	turn := llm.Turn{Results: results, Text: s.undoneNote(ctx, id, state.nonce) + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	turn := llm.Turn{Results: results, Text: undone + stayNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
 }
 
 // Decide approves or rejects a change the assistant asked for. Approving runs the stored request, once, as the person deciding. When it was the last change its reply waited on, the turn continues and streams to sink.
 func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve bool, sink Sink) error {
+	return s.DecideOn(ctx, c, actionID, Decision{Approve: approve}, sink)
+}
+
+// DecideOn is Decide with what the card showed the person and what they typed on it, which a change from ExtraTools may need.
+func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Decision, sink Sink) error {
 	a, err := s.store.action(ctx, c.UserID, actionID)
 	if err != nil {
 		return err
+	}
+	if a.Stays {
+		return s.decideStaying(ctx, c, a, d, sink)
+	}
+	approve := d.Approve
+	bound := executeTimeout
+	if a.Ref != "" {
+		bound = extraTimeout
 	}
 	now := s.now()
 	if a.Status != ActionPending || !a.ExpiresAt.After(now) {
@@ -383,7 +417,7 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 			return err
 		}
 	}
-	state, err := s.store.claim(ctx, c.UserID, a.ConversationID, now, now.Add(executeTimeout+s.cfg.TurnTimeout+time.Minute))
+	state, err := s.store.claim(ctx, c.UserID, a.ConversationID, now, now.Add(bound+s.cfg.TurnTimeout+time.Minute))
 	if err != nil {
 		if errors.Is(err, errBusy) {
 			return ErrBusy
@@ -408,7 +442,7 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 	var content string
 	isErr := false
 	if a.Ref != "" {
-		content, isErr, err = s.decideExtra(ctx, c, a, approve, state.nonce)
+		content, isErr, err = s.decideExtra(ctx, c, a, d, state.nonce)
 		if err != nil {
 			// Nothing was decided where the action is kept, so its card stays open
 			if rerr := s.store.reopen(context.WithoutCancel(ctx), a.ID); rerr != nil {
@@ -426,8 +460,16 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 	default:
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_rejected", map[string]any{"operation": a.Operation})
 		a.Status = ActionRejected
-		content, isErr = "The person declined this change. It was not made. Do not ask for it again unless they do.", true
+		content, isErr = declined, true
 	}
+	return s.carryOn(ctx, c, a, state, content, isErr, approve, sink)
+}
+
+// declined is what the model hears of a change the person turned down.
+const declined = "The person declined this change. It was not made. Do not ask for it again unless they do."
+
+// carryOn shows the person how a change they decided on ended and hands the model what it was owed for it, content, which continues the turn once no other change of the same reply waits.
+func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claimed, content string, isErr, approve bool, sink Sink) error {
 	sink.Event("action", a)
 
 	waiting := false
@@ -490,6 +532,9 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	a, err := s.store.action(ctx, c.UserID, actionID)
 	if err != nil {
 		return nil, err
+	}
+	if a.Stays {
+		return s.undoStaying(ctx, c, a)
 	}
 	now := s.now()
 	if a.Status != ActionDone || a.Undo == nil || a.UndoneAt != nil || a.DecidedAt == nil || now.Sub(*a.DecidedAt) > undoWindow {
@@ -1505,8 +1550,8 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 	}
 	if s.extras != nil && sess.extra[call.Name] {
 		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
-		r, action := s.extraTool(ctx, saveCtx, c, convID, turnID, nonce, call, sink)
-		if action == nil {
+		r, action, carded := s.extraTool(ctx, saveCtx, c, convID, turnID, nonce, call, sink)
+		if !carded {
 			status := "ok"
 			if r.IsError {
 				status = "error"
@@ -1532,6 +1577,11 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 
 // hold stores a change for the person to decide and shows them its card.
 func (s *Service) hold(ctx context.Context, c Caller, convID, callID string, a *Action, sink Sink) error {
+	return s.holdWith(ctx, c, convID, callID, a, nil, sink)
+}
+
+// holdWith is hold for an action from ExtraTools, shown as st says it stands.
+func (s *Service) holdWith(ctx context.Context, c Caller, convID, callID string, a *Action, st *ActionState, sink Sink) error {
 	a.ConversationID, a.userID, a.toolCallID = convID, c.UserID, callID
 	a.CreatedAt = s.now()
 	if a.ExpiresAt.IsZero() {
@@ -1546,6 +1596,7 @@ func (s *Service) hold(ctx context.Context, c Caller, convID, callID string, a *
 	if m, err := s.store.addMessage(ctx, convID, "action", map[string]string{"action_id": a.ID}, s.now()); err == nil {
 		sink.Event("message", m)
 	}
+	a.follow(st)
 	sink.Event("action", a)
 	return nil
 }

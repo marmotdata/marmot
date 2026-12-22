@@ -660,6 +660,11 @@ definitions:
         type: string
       destructive:
         type: boolean
+      details:
+        description: Details is what its card shows beyond Display. For a change through
+          a plugin's tool, whose operation is run_action, it is the ToolAction that
+          GET /api/v1/actions/{id} answers, for the person looking.
+        type: object
       display:
         allOf:
         - $ref: '#/definitions/AssistantChangeDisplay'
@@ -686,7 +691,15 @@ definitions:
       response_status:
         type: integer
       status:
+        description: Status is pending, running, done, failed, rejected, expired or
+          dismissed, and for a change that Stays also waiting, while it waits for
+          someone else, or stale, when its target moved on before it ran.
         type: string
+      stays:
+        description: 'Stays is set for a change that is kept outside the conversation:
+          writing a new message leaves it waiting, someone else may decide it, and
+          its status and Details are how it stands there now.'
+        type: boolean
       summary:
         description: Summary is the operation's own description, from the API's spec.
         type: string
@@ -758,12 +771,25 @@ definitions:
       total:
         type: integer
     type: object
+  AssistantDecisionRequest:
+    properties:
+      typed:
+        description: Typed is the target's name as they typed it, where the change
+          asks for that.
+        type: string
+      version:
+        description: Version is the version of the change as it was shown, details.version,
+          without which one through a plugin's tool is not approved.
+        type: string
+    type: object
   AssistantErrorResponse:
     properties:
       code:
         description: Code is no_model, no_default, secret_refused, context_too_small,
           busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed,
           undo_changed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.
+          Deciding or undoing a change through a plugin's tool can also answer with
+          any code /api/v1/actions does, such as plan_changed, plan_again or confirm_name.
         type: string
       error:
         type: string
@@ -10694,8 +10720,12 @@ paths:
       - actions
   /api/v1/assistant/actions/{id}/approve:
     post:
+      consumes:
+      - application/json
       description: Runs the change exactly as it was shown, as you, and streams the
-        rest of Marmot's turn. A removal needs a recent sign-in.
+        rest of Marmot's turn. A removal needs a recent sign-in. A change through
+        a plugin's tool needs the version that was shown, and when it takes someone
+        else's approval too, it waits for theirs and Marmot goes on without it.
       operationId: approveAssistantAction
       parameters:
       - description: Action ID
@@ -10703,6 +10733,11 @@ paths:
         name: id
         required: true
         type: string
+      - description: What was shown, for a change through a plugin's tool
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/AssistantDecisionRequest'
       produces:
       - text/event-stream
       responses:
@@ -10710,6 +10745,10 @@ paths:
           description: An event stream
           schema:
             type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
         "403":
           description: Forbidden
           schema:
@@ -10720,6 +10759,14 @@ paths:
             $ref: '#/definitions/AssistantErrorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "503":
+          description: Service Unavailable
           schema:
             $ref: '#/definitions/AssistantErrorResponse'
       security:
@@ -10758,11 +10805,13 @@ paths:
       - assistant
   /api/v1/assistant/actions/{id}/undo:
     post:
-      description: Puts back a change you approved, by the one request that reverses
+      description: 'Puts back a change you approved, by the one request that reverses
         it, as you. Only a change that offers an undo, within an hour of running and
         once. It is refused with the code undo_changed, and can be tried again, when
         what the change wrote has been changed since. Undoing it with a removal needs
-        a recent sign-in.
+        a recent sign-in. Undoing a change through a plugin''s tool is a change of
+        its own that may wait for approval too: it is added to the conversation as
+        a card, so read the conversation again.'
       operationId: undoAssistantAction
       parameters:
       - description: Action ID
