@@ -340,6 +340,25 @@ func TestWordsBesideAPasswordAreNoCredential(t *testing.T) {
 	}
 }
 
+// A guess in two parameters that the plugin puts together stops as little as a wrong one, also once the undo has shown both.
+func TestAGuessInTwoPartsLooksLikeAnyOther(t *testing.T) {
+	require.NoError(t, registerProbed())
+	for right, wrong := range map[string]string{"pay-77x": "pay-78x", "help desk": "help dosk", "scale/number": "scale/namber"} {
+		src := LocalSource{PluginID: "probed", Config: map[string]any{"password": right}}
+		for _, echo := range []string{"page/%s", "password=%s", "password %s", "amqp://u:%s@h", `{"token": "%s"}`, "https://x/?token=%s"} {
+			answer := func(guess string) string {
+				i := strings.IndexAny(guess, "- /")
+				typed, text := map[string]any{"a": guess[:i], "b": guess[i+1:]}, fmt.Sprintf(echo, guess)
+				_, err := src.redaction(typed, testToolManifest()).plan(&pluginsdk.ToolPlan{Target: text, Precondition: text})
+				res := src.redaction(typed, testToolManifest()).result(&pluginsdk.ToolResult{Target: text, Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"a": typed["a"], "b": typed["b"], "note": text}}})
+				return strings.ReplaceAll(fmt.Sprintf("refused %v, undo %v, %v, %s", err != nil, res.Undo != nil, res.Warnings, res.Target), guess, "GUESS")
+			}
+			assert.Equal(t, answer(wrong), answer(right), "%q in %q", right, echo)
+			assert.Contains(t, answer(right), "refused false, undo true, [], ")
+		}
+	}
+}
+
 func mustJSON(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	data, err := json.Marshal(v)

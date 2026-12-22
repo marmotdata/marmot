@@ -231,7 +231,7 @@ func (r *redaction) learn() {
 	}
 }
 
-// knows reports whether c is within something typed, or put together from whole parameters and words the plugin says anyway, as payments/api is for someone who typed both. guessed leaves out one that is only words the plugin says.
+// knows reports whether c is within something typed, or put together from whole parameters and words the plugin says anyway, as payments/api is for someone who typed both. guessed leaves out one that nothing typed is part of.
 func (r *redaction) knows(c credential) (known, guessed bool) {
 	typed := false
 	for _, t := range r.typed {
@@ -248,7 +248,7 @@ func (r *redaction) knows(c credential) (known, guessed bool) {
 	}
 	said := func(s string) bool { return !slices.ContainsFunc(words(s), func(w string) bool { return !r.said[w] }) }
 	made := len(words(whole)) > 0 && said(rest)
-	return typed || made, typed || made && !said(whole)
+	return typed || made, typed || made && rest != whole
 }
 
 // span is a part of a text to take out.
