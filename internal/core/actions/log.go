@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -301,12 +302,57 @@ func (s *Service) Events(ctx context.Context, by auth.Principal, id string) ([]E
 	if _, err := s.Get(ctx, by, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `
-		SELECT seq, COALESCE(proposal_id::text, ''), COALESCE(task_id::text, ''), kind, actor, body, hash, created_at
-		FROM task_action_events WHERE proposal_id = $1 ORDER BY seq LIMIT 500`, id)
+	rows, err := s.db.Query(ctx, `SELECT `+eventColumns+` FROM task_action_events e WHERE e.proposal_id = $1 ORDER BY e.seq LIMIT 500`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listing action events: %w", err)
 	}
+	return collectEvents(rows)
+}
+
+// EventsForTask returns a page of what the log holds about one task, newest first, and how many entries there are: at most limit, up to 100, after skipping offset. Whoever may read the task and admins get all of it, with the reads and the refused requests that became no change. Anyone else gets the entries of the changes they may see.
+func (s *Service) EventsForTask(ctx context.Context, by auth.Principal, taskID string, limit, offset int) ([]Event, int, error) {
+	v, err := s.viewerOf(by)
+	if err != nil {
+		return nil, 0, err
+	}
+	if uuid.Validate(taskID) != nil {
+		return nil, 0, errors.New("a task's log needs the task's id")
+	}
+	all := v.admin
+	if !all {
+		if all, err = s.mayReadTask(ctx, by, taskID); err != nil {
+			return nil, 0, err
+		}
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	where, args := `WHERE e.task_id = $1`, []any{taskID}
+	if !all {
+		seen, seenArgs, err := s.where(ctx, v, Filter{TaskID: taskID})
+		if err != nil {
+			return nil, 0, err
+		}
+		seenArgs = append(seenArgs, taskID)
+		args = seenArgs
+		where = fmt.Sprintf(`WHERE e.task_id = $%d AND e.proposal_id IN (SELECT p.id FROM task_action_proposals p %s)`, len(args), seen)
+	}
+	var total int
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM task_action_events e `+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("counting action events: %w", err)
+	}
+	n := len(args)
+	rows, err := s.db.Query(ctx, `SELECT `+eventColumns+` FROM task_action_events e `+where+fmt.Sprintf(` ORDER BY e.seq DESC LIMIT $%d OFFSET $%d`, n+1, n+2), append(args, limit, max(offset, 0))...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing action events: %w", err)
+	}
+	out, err := collectEvents(rows)
+	return out, total, err
+}
+
+const eventColumns = `e.seq, COALESCE(e.proposal_id::text, ''), COALESCE(e.task_id::text, ''), e.kind, e.actor, e.body, e.hash, e.created_at`
+
+func collectEvents(rows pgx.Rows) ([]Event, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Event, error) {
 		var (
 			e    Event

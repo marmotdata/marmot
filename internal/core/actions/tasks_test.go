@@ -327,6 +327,54 @@ func TestCountsForTask(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestEventsForTask(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	task, other := h.withTasks(), uuid.NewString()
+	h.exec(`INSERT INTO tasks (id) VALUES ($1)`, other)
+	waiting, done := h.propose(h.taskRequest(task, "scale")), h.propose(h.taskRequest(task, "rollout_restart"))
+	_, err := h.approve("alice", done.ID)
+	require.NoError(t, err)
+	_, err = h.Propose(ctx, h.taskRequest(task, "workload_status"))
+	require.NoError(t, err)
+	h.propose(h.taskRequest(other, "scale"))
+
+	read := func(name string, limit, offset int) ([]Event, int) {
+		t.Helper()
+		es, n, err := h.EventsForTask(ctx, h.principal(name), task, limit, offset)
+		require.NoError(t, err)
+		for _, e := range es {
+			assert.Equal(t, task, e.TaskID)
+		}
+		return es, n
+	}
+	all, total := read("admin", 100, 0)
+	require.Len(t, all, total)
+	assert.Contains(t, kinds(all), EventRead, "what it read is no change")
+	assert.Greater(t, all[0].Seq, all[total-1].Seq, "newest first")
+	var paged []Event
+	for offset := 0; offset < total; offset += 2 {
+		page, n := read("admin", 2, offset)
+		assert.Equal(t, total, n)
+		paged = append(paged, page...)
+	}
+	assert.Equal(t, all, paged)
+
+	some, n := read("alice", 100, 0)
+	assert.Len(t, some, n)
+	assert.Less(t, n, total)
+	for _, e := range some {
+		assert.Contains(t, []string{waiting.ID, done.ID}, e.ProposalID, "only of changes she may see")
+	}
+	_, n = read("carol", 100, 0)
+	assert.Zero(t, n)
+	h.guard.readers = []string{h.users["carol"].ID}
+	_, n = read("carol", 100, 0)
+	assert.Equal(t, total, n, "whoever may read the task gets all of it")
+	_, _, err = h.EventsForTask(ctx, h.principal("admin"), "", 10, 0)
+	require.Error(t, err)
+}
+
 func TestDeletingATaskClosesWhatWaitsAndKeepsItsHistory(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
