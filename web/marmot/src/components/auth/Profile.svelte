@@ -55,7 +55,6 @@
 
 	let user = $state<User | null>(null);
 	let error = $state('');
-	let savingLanguage = $state(false);
 	let jobTitle = $state('');
 	let jobTitleError = $state('');
 	// Offered only to someone who can sign in with a password, which is also what confirming it's them can use
@@ -165,11 +164,11 @@
 		}
 	}
 
+	// The select stays enabled while a choice is saved, since one that is disabled for the save can stay disabled after it
 	async function changeLanguage(e: CustomEvent<{ value: string }>) {
 		const next = e.detail.value as Locale;
-		if (next === $locale || savingLanguage) return;
+		if (next === $locale) return;
 		changeLocale(next);
-		savingLanguage = true;
 		try {
 			const response = await fetchApi('/users/preferences', {
 				method: 'PUT',
@@ -178,8 +177,6 @@
 			if (!response.ok) throw new Error(String(response.status));
 		} catch {
 			toasts.error(m.profile_language_save_error());
-		} finally {
-			savingLanguage = false;
 		}
 	}
 </script>
@@ -238,7 +235,7 @@
 						<mm-select
 							label={m.profile_language_label()}
 							value={$locale}
-							disabled={(locales as readonly string[]).length < 2 || savingLanguage}
+							disabled={(locales as readonly string[]).length < 2}
 							onmm-change={changeLanguage}
 						>
 							{#each locales as value (value)}
