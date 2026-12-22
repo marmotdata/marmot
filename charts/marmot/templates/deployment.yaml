@@ -99,6 +99,11 @@ spec:
               {{- end }}
             - name: MARMOT_DATABASE_PORT
               value: "5432"
+            # the local runner's lock needs the database itself, whether or not the pooler is on
+            - name: MARMOT_DATABASE_DIRECT_HOST
+              value: {{ include "marmot.fullname" . }}-cnpg-rw
+            - name: MARMOT_DATABASE_DIRECT_PORT
+              value: "5432"
             - name: MARMOT_DATABASE_USER
               value: {{ .Values.cnpg.username | default "marmot" | quote }}
             - name: MARMOT_DATABASE_NAME
@@ -107,6 +112,10 @@ spec:
             - name: MARMOT_DATABASE_HOST
               value: {{ include "marmot.postgresqlName" . }}
             - name: MARMOT_DATABASE_PORT
+              value: "5432"
+            - name: MARMOT_DATABASE_DIRECT_HOST
+              value: {{ include "marmot.postgresqlName" . }}
+            - name: MARMOT_DATABASE_DIRECT_PORT
               value: "5432"
             - name: MARMOT_DATABASE_USER
               value: {{ .Values.postgresql.auth.username | quote }}
@@ -171,8 +180,8 @@ spec:
             {{- end }}
             {{- end }}
 
-            {{- if and (include "marmot.serveEnabled" .) (not (hasKey (.Values.env | default dict) "MARMOT_QUERY_SERVE_REPLICA_ADDRESS")) }}
-            # ---- Address other replicas forward serving-plugin queries to ----
+            {{- if and (include "marmot.replicaAddress" .) (not (hasKey (.Values.env | default dict) "MARMOT_QUERY_SERVE_REPLICA_ADDRESS")) }}
+            # ---- Address other replicas forward tools and serving-plugin queries to ----
             - name: POD_IP
               valueFrom:
                 fieldRef:

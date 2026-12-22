@@ -30,6 +30,11 @@ podSecurityContext:
   # only fix ownership when the volume root is wrong, not on every start
   fsGroupChangePolicy: OnRootMismatch
 
+# Community plugins, when turned on, run in Marmot's plugin sandbox at the
+# level called restricted: seccomp and Landlock, without namespaces of their
+# own. Nothing below has to be loosened for it. Marmot's own plugins, whose
+# tools the local runner runs, are not sandboxed: they run as this user, with
+# this pod's volumes and ServiceAccount.
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -148,10 +153,17 @@ config:
 
   # Database configuration
   database:
-    # When postgresql.enabled or cnpg.enabled, host/port/user/name are
-    # automatically overridden by the embedded database values.
+    # When postgresql.enabled or cnpg.enabled, host/port/user/name and
+    # direct_host/direct_port are automatically overridden by the embedded
+    # database values.
     host: "postgresql"
     port: 5432
+    # Set these when host is a connection pooler such as PgBouncer: the local
+    # runner holds a database lock on one connection for as long as it runs,
+    # which a pooler cannot keep, so it does not start without them. They must
+    # reach the same database. Empty and 0 use host and port.
+    direct_host: ""
+    direct_port: 0
     user: "marmot"
     # passwordSecretRef:
     #   name: "marmot-database-secret"
@@ -325,6 +337,22 @@ config:
       ca_key_uri: ""
       signing_key_uri: ""
 
+  # Plugin tools read from and act on the systems your pipelines connect to.
+  # Marmot runs them in a child process, the local runner, which starts once a
+  # pipeline has a tool switched on and needs the encryption key. With several
+  # replicas one pod runs it and the others pass calls on to that pod's IP, on
+  # the port of query.serve.listen_address (8443), over mutual TLS, so a
+  # NetworkPolicy must let Marmot's pods reach each other on that port.
+  plugins:
+    local_runner:
+      # false runs tools only on runners of your own, started with
+      # `marmot ingest --serve --allow-tools`
+      enabled: true
+    # Files and directories in the pod that a pipeline's file settings, such as
+    # a token file, may name. Every other path is refused.
+    # allowed_file_paths:
+    #   - /var/run/secrets/my-source
+
   # Language models for the assistant and agents, read-only in Marmot. Mount
   # an API key from a Secret with volumes and volumeMounts and point
   # api_key_path at the file; an api_key here would be stored in a ConfigMap.
@@ -413,7 +441,17 @@ plugins:
   # release pins. Sets MARMOT_PLUGINS_PREINSTALL, which Marmot 0.16.3 and
   # earlier ignore.
   preinstall: []
-  # A volume for the plugin cache, so a restart does not download it again.
+  # A volume for the plugin cache, so a restart does not download it again. The
+  # local runner keeps its files on it too: its audit log of every tool call,
+  # in plugins/audit, and plugins/local-runner-policy.yaml, which narrows what
+  # tools may do.
+  # Without it both are lost when a pod is replaced. The database keeps only
+  # each audit file's name, last hash and line count, so what the lines said is
+  # gone, approvals not yet used have to be given again, and the policy goes
+  # back to the default, so a tool you denied there is allowed again. Turn this
+  # on before you rely on either.
+  # The files must belong to securityContext.runAsUser or root and be writable
+  # by nobody else but its group, or the local runner refuses them.
   persistence:
     # Off by default, so an upgrade never creates a volume. With a
     # ReadWriteOnce volume an update stops the old pod before the new one

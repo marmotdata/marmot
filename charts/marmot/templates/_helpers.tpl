@@ -138,3 +138,18 @@ Name of the plugin cache claim.
 {{- printf "%s-plugins" (include "marmot.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
+
+{{/*
+Whether Marmot may start its local runner, which runs plugin tools. On unless config.plugins.local_runner.enabled is false, as in the server.
+*/}}
+{{- define "marmot.localRunnerEnabled" -}}
+{{- $runner := (.Values.config.plugins | default dict).local_runner | default dict }}
+{{- if ne (toString (get $runner "enabled")) "false" }}true{{- end }}
+{{- end }}
+
+{{/*
+Whether pods need an address the others can reach: to pass on queries for plugins connected to them, or tools to the one pod that runs the local runner.
+*/}}
+{{- define "marmot.replicaAddress" -}}
+{{- if or (include "marmot.serveEnabled" .) (and (include "marmot.multiReplica" .) (include "marmot.localRunnerEnabled" .)) }}true{{- end }}
+{{- end }}

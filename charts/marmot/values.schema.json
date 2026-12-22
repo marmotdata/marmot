@@ -293,6 +293,8 @@
           "properties": {
             "host": { "type": "string" },
             "port": { "type": "integer" },
+            "direct_host": { "type": "string" },
+            "direct_port": { "type": "integer", "minimum": 0, "maximum": 65535 },
             "user": { "type": "string" },
             "passwordSecretRef": { "$ref": "#/$defs/secretRef" },
             "name": { "type": "string" },
@@ -468,6 +470,20 @@
           "properties": {
             "connections": { "type": "array", "items": { "type": "object" } },
             "defaults": { "type": "object" }
+          }
+        },
+        "plugins": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowed_file_paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "local_runner": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" }
+              }
+            }
           }
         },
         "operator": {

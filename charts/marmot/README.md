@@ -214,6 +214,13 @@ plugins:
     accessModes: [ReadWriteMany]
 ```
 
+## Plugin tools
+
+Marmot runs plugin tools in a child process, the local runner, once a pipeline has one switched on. With several replicas, one pod runs it and the others pass calls on to it. Set `config.plugins.local_runner.enabled` to `false` to run tools only on runners of your own.
+
+- **Audit log and policy file:** they live on the plugin volume. Without `plugins.persistence` they are lost when a pod is replaced.
+- **Connection pooler:** with a pooler of your own in front of PostgreSQL, set `config.database.direct_host` to the database itself. The chart sets it for the CloudNativePG pooler.
+
 ## Upgrades
 
 Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.1 moves the default from Marmot 0.11.0 to 0.16.3.
