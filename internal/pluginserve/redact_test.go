@@ -129,7 +129,7 @@ func TestAPluginsCredentialsLeaveTheProcessNowhere(t *testing.T) {
 	result, _, err = run(6)
 	require.NoError(t, err)
 	assert.Nil(t, result.Undo, "an undo is never changed into another one")
-	assert.Equal(t, []string{undoDroppedForSecret}, result.Warnings)
+	assert.Equal(t, []string{undoDroppedWarning}, result.Warnings)
 
 	fake.fail = status.Error(codes.Unavailable, said)
 	_, receipt, err = run(7)

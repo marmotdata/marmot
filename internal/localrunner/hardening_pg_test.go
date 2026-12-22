@@ -264,7 +264,7 @@ func TestALongAnswerIsNotTakenForHarmNorHidesAny(t *testing.T) {
 		data, err := os.ReadFile(path) //nolint:gosec // G304: the test's own directory
 		require.NoError(t, err)
 		require.Contains(t, string(data), "evil-id")
-		require.NoError(t, os.WriteFile(path, bytes.ReplaceAll(data, []byte("evil-id"), []byte("good-id")), 0o600))
+		require.NoError(t, os.WriteFile(path, bytes.ReplaceAll(data, []byte("evil-id"), []byte("good-id")), 0o600)) //nolint:gosec // G703: the test's own directory
 	})
 	assert.NotEmpty(t, r.chainProblems(runner), "an edit after the long answer is noticed")
 	assert.NotEmpty(t, runner.State().AuditFaults)

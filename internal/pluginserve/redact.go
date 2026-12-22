@@ -153,7 +153,7 @@ func (src LocalSource) redactAll(in []string) []string {
 // errPlanHoldsSecret refuses a plan that cannot be shown as it would run.
 var errPlanHoldsSecret = status.Error(codes.FailedPrecondition, "its target or the state it was planned against holds a credential from the pipeline's settings, so it cannot be shown to whoever approves it")
 
-const undoDroppedForSecret = "The undo the plugin returned holds a credential from the pipeline's settings, so it was dropped and this change cannot be undone here."
+const undoDroppedWarning = "The undo the plugin returned holds a credential from the pipeline's settings, so it was dropped and this change cannot be undone here."
 
 // redactPlan redacts a plan. What an approval covers must be what runs, so a plan whose target or precondition would change is refused.
 func (src LocalSource) redactPlan(p *pluginsdk.ToolPlan) (*pluginsdk.ToolPlan, error) {
@@ -177,7 +177,7 @@ func (src LocalSource) redactResult(r *pluginsdk.ToolResult) *pluginsdk.ToolResu
 		src.redactValue(jsonParams(r.Undo.Params), &changed)
 		if changed || src.clean(r.Undo.Tool) != r.Undo.Tool {
 			out.Undo = nil
-			out.Warnings = append(out.Warnings, undoDroppedForSecret)
+			out.Warnings = append(out.Warnings, undoDroppedWarning)
 		} else {
 			// The rest of an undo is for whoever asks for it to fill in.
 			out.Undo = &pluginsdk.ToolRequest{Tool: r.Undo.Tool, Params: r.Undo.Params}
