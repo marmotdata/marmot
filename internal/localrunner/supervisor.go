@@ -23,6 +23,8 @@ const (
 	takeoverWait = 15 * time.Second
 	// changeDebounce lets a few changes in a row cause one restart.
 	changeDebounce = 2 * time.Second
+	// changeLimit is the longest a change waits for more of them. With pollInterval before it is seen, whatever was switched off or denied stops within ten seconds, however often something else changes.
+	changeLimit = 4 * time.Second
 	// stopGrace is what the child gets to finish, a little more than it gives its tools.
 	stopGrace = drainTimeout + 2*time.Second
 	// prepareTimeout bounds getting ready to start, which ends well before another replica could have taken over and started.
@@ -72,6 +74,15 @@ type State struct {
 	// Restarts counts how often the runner ended on its own since this replica last took the lock.
 	Restarts int       `json:"restarts"`
 	Problems []Problem `json:"problems,omitempty"`
+	// AuditFaults are the audit files that were found gone, changed or cut short. They stay here, and in the database, as evidence.
+	AuditFaults []AuditFault `json:"audit_faults,omitempty"`
+}
+
+// AuditFault is an audit file that no longer matches what the database recorded of it.
+type AuditFault struct {
+	File    string    `json:"file"`
+	Message string    `json:"message"`
+	Found   time.Time `json:"found"`
 }
 
 // wanted is what the local runner should be serving.
@@ -114,12 +125,13 @@ type supervisor struct {
 	logged []Problem
 
 	// The fields below belong to the loop.
-	changed   string
-	changedAt time.Time
-	retryAt   time.Time
-	backoff   time.Duration
-	refused   string
-	opened    bool
+	changed      string
+	changedAt    time.Time
+	changedSince time.Time
+	retryAt      time.Time
+	backoff      time.Duration
+	refused      string
+	opened       bool
 
 	mu       sync.Mutex
 	held     *held
@@ -271,7 +283,11 @@ func (s *supervisor) lead(ctx context.Context, w *wanted) bool {
 		}
 		return false
 	case err != nil:
-		if s.set(StatusWaiting, "could not ask the database for the lock; Marmot's log says why", w.problems) {
+		message := "could not ask the database for the lock; Marmot's log says why"
+		if errors.As(err, new(shownError)) {
+			message = shown(err)
+		}
+		if s.set(StatusWaiting, message, w.problems) {
 			log.Warn().Err(err).Msg("Could not take the local runner's lock")
 		}
 		return false
@@ -389,11 +405,13 @@ func (s *supervisor) supervise(ctx context.Context, w *wanted) time.Duration {
 		s.refresh(r, w.problems)
 		return pollInterval
 	}
+	if s.changed == "" {
+		s.changedSince = now
+	}
 	if s.changed != w.fingerprint {
 		s.changed, s.changedAt = w.fingerprint, now
-		return changeDebounce
 	}
-	if wait := changeDebounce - now.Sub(s.changedAt); wait > 0 {
+	if wait := min(changeDebounce-now.Sub(s.changedAt), changeLimit-now.Sub(s.changedSince)); wait > 0 {
 		return wait
 	}
 	log.Info().Msg("The pipelines with tools on changed; restarting the local runner")

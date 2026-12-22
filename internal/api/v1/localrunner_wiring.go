@@ -86,13 +86,13 @@ func (s *localRunnerSetup) open(ctx context.Context) (*localrunner.Serving, erro
 	if err != nil {
 		return nil, err
 	}
-	hubCfg := pluginserve.HubConfig{ListenAddress: "127.0.0.1:0"}
+	hubCfg := pluginserve.HubConfig{ListenAddress: "127.0.0.1:0", MayRunTool: s.runner.MayRunTool}
 	if s.cfg.Query.Serve.ReplicaAddress != "" {
 		_, port, err := net.SplitHostPort(s.cfg.Query.Serve.ListenAddress)
 		if err != nil {
 			return nil, fmt.Errorf("query.serve.listen_address is not valid: %w", err)
 		}
-		hubCfg = pluginserve.HubConfig{ListenAddress: s.cfg.Query.Serve.ListenAddress, ReplicaAddress: serveReplicaAddress(s.cfg, port)}
+		hubCfg = pluginserve.HubConfig{ListenAddress: s.cfg.Query.Serve.ListenAddress, ReplicaAddress: serveReplicaAddress(s.cfg, port), MayRunTool: s.runner.MayRunTool}
 	}
 	hub := pluginserve.NewHub(keyring, store, s.owners, s.principals, hubCfg)
 	if err := hub.Start(); err != nil {

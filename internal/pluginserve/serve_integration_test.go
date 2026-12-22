@@ -748,3 +748,29 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 		})
 	}
 }
+
+// A process that says it is connected can be reached at once, from the first moment.
+func TestConnectedMeansMarmotHasTheSession(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	for range 20 {
+		principal, source := servePrincipal(), newSourceName()
+		reached := make(chan bool, 1)
+		h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, &fakeQuerier{}, func(o *ServeOptions) {
+			o.OnConnection = func(connected bool) {
+				if connected {
+					select {
+					case reached <- hub.localSession(source, Owner{Type: string(principal.Type()), ID: principal.ID()}) != nil:
+					default:
+					}
+				}
+			}
+		})
+		select {
+		case ok := <-reached:
+			require.True(t, ok, "it said so before Marmot knew the session")
+		case <-time.After(10 * time.Second):
+			t.Fatal("it never said it was connected")
+		}
+	}
+}

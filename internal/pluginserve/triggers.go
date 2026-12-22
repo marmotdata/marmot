@@ -419,6 +419,9 @@ func (p *pluginService) WatchTriggers(signed *pb.SignedQuery, out grpc.ServerStr
 		p.record(AuditEntry{Event: AuditRefused, Operation: "watch_triggers", Reason: reason}, q)
 		return status.Error(codes.PermissionDenied, "refused by the serving process: "+reason)
 	}
+	if p.registered != nil {
+		p.registered()
+	}
 	if !p.tools || p.triggers == nil {
 		// Nothing runs, so the stream ends at once rather than idling.
 		return nil

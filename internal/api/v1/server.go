@@ -671,7 +671,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	servePrincipals := pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc}
 	localRunner := newLocalRunner(config, db, scheduleSvc, scheduleEncryptor, servePrincipals)
 	if config.Query.Enabled && config.Query.Serve.Enabled {
-		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, localRunner.owners)
+		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, localRunner.owners, localRunner.runner.MayRunTool)
 		localRunner.hub, localRunner.keyring = serveHub, serveKeyring
 	}
 	if config.Query.Enabled {
@@ -902,7 +902,7 @@ func newPluginVersions(cfg *config.Config, db *pgxpool.Pool, opts install.Option
 }
 
 // startServeHub starts accepting plugins that serve queries from outside Marmot. Serving was explicitly enabled, so a missing encryption key or an unusable listener stops startup rather than silently leaving served sources unreachable.
-func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, owners pluginserve.OwnerLookup) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
+func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, owners pluginserve.OwnerLookup, mayRunTool func(ctx context.Context, source, tool string) error) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
 	store := pluginserve.NewStore(db)
 	keyCfg := serveKeyConfig(cfg)
 	keyring, err := pluginserve.LoadKeyring(context.Background(), store, encryptor, keyCfg)
@@ -921,6 +921,7 @@ func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.S
 	hub := pluginserve.NewHub(keyring, store, owners, principals, pluginserve.HubConfig{
 		ListenAddress:  cfg.Query.Serve.ListenAddress,
 		ReplicaAddress: serveReplicaAddress(cfg, port),
+		MayRunTool:     mayRunTool,
 	})
 	if err := hub.Start(); err != nil {
 		log.Fatal().Err(err).Msg("Failed to start plugin serving")

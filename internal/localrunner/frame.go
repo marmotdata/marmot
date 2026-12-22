@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 )
@@ -16,7 +17,7 @@ const (
 	maxFrame = 16 << 20
 )
 
-// frame is everything the child is told, once, over the pipe that is its standard input. It holds the child's credential and the pipelines' decrypted configs, so it goes nowhere else: not to arguments, the environment, a log or disk.
+// frame is everything the child is told, once, over the pipe that is its standard input. It holds the child's credential and the pipelines' decrypted configs, so it is never put in arguments, the environment, a log or a file. On Linux sandbox.HideMemory keeps plugins, which run as the same user, from reading it out of either process.
 type frame struct {
 	Version int    `json:"version"`
 	APIKey  string `json:"api_key"`
@@ -42,12 +43,16 @@ type auditFrame struct {
 	PrevHead string `json:"prev_head"`
 	// SpentIn are earlier files on this disk that may hold approvals not yet expired.
 	SpentIn []string `json:"spent_in"`
+	// ApprovedAfter refuses approvals given before then, when an earlier file that could show they were used is damaged, gone or on another machine.
+	ApprovedAfter time.Time `json:"approved_after"`
 }
 
 // pipeline is one pipeline the child serves.
 type pipeline struct {
-	ID           string                           `json:"id"`
-	Name         string                           `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// FormerName is the name it was switched on under, when it has another now.
+	FormerName   string                           `json:"former_name,omitempty"`
 	PluginID     string                           `json:"plugin_id"`
 	PluginPath   string                           `json:"plugin_path"`
 	PluginSHA256 []byte                           `json:"plugin_sha256"`

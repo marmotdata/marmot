@@ -121,7 +121,7 @@ func (r *rig) server(replica string, takeover time.Duration) *Runner {
 					err = fmt.Errorf("%s is not served", source)
 				}
 				return owner, err
-			}, pluginserve.Principals{ServiceAccounts: sas}, pluginserve.HubConfig{ListenAddress: "127.0.0.1:0"})
+			}, pluginserve.Principals{ServiceAccounts: sas}, pluginserve.HubConfig{ListenAddress: "127.0.0.1:0", MayRunTool: runner.MayRunTool})
 			if err := hub.Start(); err != nil {
 				return nil, err
 			}
@@ -198,8 +198,8 @@ func notConnected(err error) bool {
 	return err != nil && strings.Contains(err.Error(), pluginserve.ErrNotConnected.Error())
 }
 
-// approved plans put_count on a pipeline and returns it approved for the pipeline and settings as they are now.
-func (r *rig) approved(runner *Runner, s *runs.Schedule) pluginserve.ToolCall {
+// planned plans put_count on a pipeline and returns it approved for the pipeline and settings as they are now.
+func (r *rig) planned(runner *Runner, s *runs.Schedule) pluginserve.ToolCall {
 	r.t.Helper()
 	entry, err := plugin.GetRegistry().Get("faketools")
 	require.NoError(r.t, err)
@@ -438,7 +438,7 @@ func TestTwoServersNeverRunTwoRunners(t *testing.T) {
 	require.Eventually(t, func() bool {
 		a, b := one.childPID(), two.childPID()
 		if a == first {
-			// It is known to be gone, and its server has only not noticed yet.
+			// Seen to be gone above; its server has yet to notice.
 			a = 0
 		}
 		require.False(t, a != 0 && b != 0, "two runners at once")
@@ -692,7 +692,7 @@ func TestAnApprovalHoldsOnlyForThePipelineItWasGivenFor(t *testing.T) {
 	}
 
 	// Saving the same settings again encrypts them anew, and says nothing new.
-	call := r.approved(runner, staging)
+	call := r.planned(runner, staging)
 	staging = save(staging, "staging", secretSetting, nil)
 	pid := r.settled(runner)
 	again, err := runner.Binding(r.ctx, staging.ID)
@@ -704,26 +704,26 @@ func TestAnApprovalHoldsOnlyForThePipelineItWasGivenFor(t *testing.T) {
 	require.NoError(t, os.Remove(r.state))
 
 	// The two swap names, so the approved name is now the other pipeline's.
-	call = r.approved(runner, staging)
+	call = r.planned(runner, staging)
 	staging = save(staging, "old", secretSetting, nil)
 	prod = save(prod, "staging", secretSetting, map[string]any{"note": "prod"})
 	pid = r.replaced(runner, pid)
 	refused(call)
 
 	// An edit in place.
-	call = r.approved(runner, prod)
+	call = r.planned(runner, prod)
 	prod = save(prod, "staging", secretSetting, map[string]any{"note": "elsewhere"})
 	pid = r.replaced(runner, pid)
 	refused(call)
 
 	// A rotated password.
-	call = r.approved(runner, prod)
+	call = r.planned(runner, prod)
 	prod = save(prod, "staging", "correct horse", map[string]any{"note": "elsewhere"})
 	r.replaced(runner, pid)
 	refused(call)
 
 	// Planned again, it runs.
-	_, receipt, err = runner.Hub().ExecuteTool(r.ctx, r.approved(runner, prod))
+	_, receipt, err = runner.Hub().ExecuteTool(r.ctx, r.planned(runner, prod))
 	require.NoError(t, err)
 	assert.True(t, receipt.Verified(), receipt.Problem)
 

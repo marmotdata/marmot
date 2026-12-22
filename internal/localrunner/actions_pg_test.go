@@ -208,7 +208,7 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 	assert.True(t, v.Valid, v.Problem)
 }
 
-// A runner reads spent approvals only from its own disk, so one started on another machine has never heard of this one. Marmot's record of the change is what stops it being sent again.
+// A runner reads spent approvals only from its own disk, so one started on another machine has never heard of this one. Marmot's record of the change stops it being sent again, and the new runner refuses it if it is.
 func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	r := newRig(t)
 	s := r.pipeline("p")
@@ -263,10 +263,10 @@ func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	assert.Empty(t, sent2.executes())
 	assert.Equal(t, "none", r.counter(), "it ran once and only once")
 
-	// The very same signed call, past the service, does run on the new runner: this is why the record has to hold.
+	// The very same signed call, past the service: the new runner cannot read what the last one spent, so it takes no approval from before.
 	require.Len(t, sent.executes(), 1)
 	_, receipt, err := second.Hub().ExecuteTool(r.ctx, sent.executes()[0])
-	require.NoError(t, err)
-	assert.True(t, receipt.Verified())
-	assert.Equal(t, "3", r.counter())
+	require.ErrorContains(t, err, "approve it again")
+	assert.Nil(t, receipt)
+	assert.Equal(t, "none", r.counter())
 }

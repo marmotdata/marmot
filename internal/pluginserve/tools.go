@@ -161,7 +161,7 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 			return refusal
 		}
 		read = isReadTool(specs, q.Tool)
-		if approval, refusal = p.checkApproval(q, ap, specs, digest, execute); refusal != nil {
+		if approval, refusal = p.checkApproval(q, sp, ap, specs, digest, read, execute); refusal != nil {
 			return refusal
 		}
 		// A read changes nothing, so like a plan it is audited after it ran, with no intent before it.
@@ -208,8 +208,7 @@ func isDestructiveTool(specs []pluginsdk.ToolSpec, tool string) bool {
 }
 
 // checkApproval is the approvals step of the gate, made once everything else about the request has passed. A read and a plan take no approval and are refused if they carry one, since nothing honest attaches one there. An execute of a write needs as many distinct approvers as its policy says, named in an approval signed by Marmot's pinned approval key over a digest computed from this very request; the approval is then claimed, so it can run once, before the intent is written. A claimed approval stays spent even when the intent cannot be written, which fails closed: a person approves again rather than an approval ever running twice.
-func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, specs []pluginsdk.ToolSpec, digest string, execute bool) (*verifiedApproval, *toolRefusal) {
-	read := isReadTool(specs, q.Tool)
+func (p *pluginService) checkApproval(q *pb.Query, sp SourcePolicy, ap ToolPolicy, specs []pluginsdk.ToolSpec, digest string, read, execute bool) (*verifiedApproval, *toolRefusal) {
 	if read || !execute {
 		if len(q.Approval) > 0 {
 			what := "a plan"
@@ -220,9 +219,10 @@ func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, specs []plugin
 		}
 		return nil, nil
 	}
-	need := ap.need()
+	need, former := ap.need(), sp.formerNeed(q.Tool)
 	need.destructive = isDestructiveTool(specs, q.Tool)
-	if need.required == 0 && len(q.Approval) == 0 {
+	former.destructive = need.destructive
+	if need.required == 0 && former.required == 0 && len(q.Approval) == 0 {
 		return nil, nil
 	}
 	approvals := p.policy.approvals()
@@ -235,6 +235,16 @@ func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, specs []plugin
 	verified, err := approvals.verifyApproval(q.Approval, subject, need, p.approvalKeys, now)
 	if err != nil {
 		return nil, &toolRefusal{reason: "approval refused: " + err.Error(), policy: true}
+	}
+	if sp.Former != nil {
+		if _, err := approvals.verifyApproval(q.Approval, subject, former, p.approvalKeys, now); err != nil {
+			return nil, &toolRefusal{reason: "approval refused by the rules for the pipeline's earlier name: " + err.Error(), policy: true}
+		}
+	}
+	for _, a := range verified.approvers {
+		if time.Unix(a.ApprovedAtUnix, 0).Before(p.approvedAfter) {
+			return nil, &toolRefusal{reason: "approval refused: it was given before this runner's earlier audit log was lost or damaged, so whether it was used already cannot be told; approve it again"}
+		}
 	}
 	if !p.spent.claim(verified.digest, verified.expiresAt, now) {
 		return nil, &toolRefusal{reason: "approval refused: it has already been used", policy: true}

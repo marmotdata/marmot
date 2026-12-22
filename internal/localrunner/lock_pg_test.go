@@ -63,7 +63,7 @@ func TestTheLockIsNotTakenThroughAPooler(t *testing.T) {
 	target := net.JoinHostPort(c.Host, fmt.Sprint(c.Port))
 	through := func(mangle bool) pgLocker {
 		host, port := poolerInFront(t, target, mangle)
-		return pgLocker{dsn: fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", c.User, c.Password, host, port, c.Database)}
+		return pgLocker{main: r.db, dsn: fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", c.User, c.Password, host, port, c.Database)}
 	}
 
 	_, err := through(true).TryLock(r.ctx)
@@ -75,7 +75,7 @@ func TestTheLockIsNotTakenThroughAPooler(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, held.Check(r.ctx))
 	assert.NotZero(t, r.lockHolder())
-	_, err = pgLocker{dsn: r.dsn()}.TryLock(r.ctx)
+	_, err = pgLocker{main: r.db, dsn: r.dsn()}.TryLock(r.ctx)
 	require.ErrorIs(t, err, errHeld)
 
 	var idle int

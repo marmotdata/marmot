@@ -2,6 +2,7 @@ package localrunner
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -165,31 +166,51 @@ func (p *process) Stop(grace time.Duration) {
 
 func (p *process) Done() <-chan struct{} { return p.done }
 
-func readReports(r io.Reader, onReport func(report)) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 4096), maxReportLine)
-	for scanner.Scan() {
-		var rep report
-		if err := json.Unmarshal(scanner.Bytes(), &rep); err != nil {
-			log.Warn().Str("component", "local-runner").Msg("The local runner wrote something that is not a report")
+// eachLine calls f with each line of r until it ends. A line over maxReportLine is dropped and the ones after it still read, so one of them never silences the rest.
+func eachLine(r io.Reader, f func(line []byte)) {
+	in := bufio.NewReaderSize(r, 4096)
+	var line []byte
+	tooLong := false
+	for {
+		part, err := in.ReadSlice('\n')
+		if !tooLong {
+			line = append(line, part...)
+			tooLong = len(line) > maxReportLine
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		onReport(rep)
+		switch text := bytes.TrimRight(line, "\r\n"); {
+		case tooLong:
+			log.Warn().Str("component", "local-runner").Msg("The local runner wrote a line too long to read; left it out")
+		case len(text) > 0:
+			f(text)
+		}
+		line, tooLong = line[:0], false
+		if err != nil {
+			return
+		}
 	}
-	_, _ = io.Copy(io.Discard, r)
+}
+
+func readReports(r io.Reader, onReport func(report)) {
+	eachLine(r, func(line []byte) {
+		var rep report
+		if err := json.Unmarshal(line, &rep); err != nil {
+			log.Warn().Str("component", "local-runner").Msg("The local runner wrote something that is not a report")
+			return
+		}
+		onReport(rep)
+	})
 }
 
 // relayLogs writes the child's log lines to the server's own log, keeping their level and fields.
 func relayLogs(r io.Reader) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 4096), maxReportLine)
-	for scanner.Scan() {
+	eachLine(r, func(line []byte) {
 		var fields map[string]any
-		if err := json.Unmarshal(scanner.Bytes(), &fields); err != nil || fields == nil {
-			if text := scanner.Text(); text != "" {
-				log.Info().Str("component", "local-runner").Msg(text)
-			}
-			continue
+		if err := json.Unmarshal(line, &fields); err != nil || fields == nil {
+			log.Info().Str("component", "local-runner").Msg(string(line))
+			return
 		}
 		name, _ := fields[zerolog.LevelFieldName].(string)
 		level, err := zerolog.ParseLevel(name)
@@ -201,6 +222,5 @@ func relayLogs(r io.Reader) {
 			delete(fields, own)
 		}
 		log.WithLevel(level).Str("component", "local-runner").Fields(fields).Msg(message)
-	}
-	_, _ = io.Copy(io.Discard, r)
+	})
 }

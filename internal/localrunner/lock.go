@@ -2,11 +2,14 @@ package localrunner
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/background"
 )
@@ -34,7 +37,14 @@ type locker interface {
 }
 
 // pgLocker holds the lock on a connection of its own, never one from the pool: the lock lives and dies with that connection, so nothing else may close it, reuse it or hand it on.
-type pgLocker struct{ dsn string }
+type pgLocker struct {
+	dsn string
+	// main is Marmot's own pool, which every lock is looked up through. A lock in another database than the one Marmot works in would keep nobody out.
+	main *pgxpool.Pool
+}
+
+// errOtherDatabase is returned when Marmot's own connections do not see the lock just taken.
+var errOtherDatabase = shownError{errors.New("database.direct_host is not the database Marmot uses, so the lock that keeps two local runners from running at once would hold nobody back")}
 
 func (l pgLocker) TryLock(ctx context.Context) (lease, error) {
 	cfg, err := pgx.ParseConfig(l.dsn)
@@ -71,7 +81,20 @@ func (l pgLocker) TryLock(ctx context.Context) (lease, error) {
 		closeConn(conn)
 		return nil, errHeld
 	}
-	return &pgLease{conn: conn, pid: pid}, nil
+	held := &pgLease{conn: conn, pid: pid, main: l.main, id: background.GenerateLockID(lockName)}
+	// A second lock nobody else can have taken, so what Marmot's own connections see is this very connection and not one like it in another database.
+	if err = binary.Read(rand.Reader, binary.BigEndian, &held.mark); err == nil {
+		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, held.mark)
+	}
+	if err != nil {
+		closeConn(conn)
+		return nil, fmt.Errorf("marking the local runner's lock: %w", err)
+	}
+	if err := held.seen(ctx); err != nil {
+		closeConn(conn)
+		return nil, err
+	}
+	return held, nil
 }
 
 // backendPID returns the process serving conn, or errPooler unless it is the same one for each transaction and the one the connection was opened to. Transactions alone do not show a pooler with little to do, which hands the same connection out again; the process named when the connection opened does, since a pooler makes that up.
@@ -92,6 +115,25 @@ func backendPID(ctx context.Context, conn *pgx.Conn) (uint32, error) {
 type pgLease struct {
 	conn *pgx.Conn
 	pid  uint32
+	main *pgxpool.Pool
+	id   int64
+	mark int64
+}
+
+// seen asks through Marmot's own pool whether this lease's connection holds the lock in the database Marmot uses.
+func (l *pgLease) seen(ctx context.Context) error {
+	var n int
+	if err := l.main.QueryRow(ctx, `
+		SELECT count(*) FROM pg_locks
+		WHERE locktype = 'advisory' AND granted AND pid = $1 AND objsubid = 1
+		  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		  AND ((classid::bigint << 32) | objid::bigint) IN ($2, $3)`, int64(l.pid), l.id, l.mark).Scan(&n); err != nil {
+		return fmt.Errorf("looking up the local runner's lock: %w", err)
+	}
+	if n != 2 {
+		return errOtherDatabase
+	}
+	return nil
 }
 
 func (l *pgLease) Check(ctx context.Context) error {
@@ -102,7 +144,8 @@ func (l *pgLease) Check(ctx context.Context) error {
 	if pid != l.pid {
 		return errPooler
 	}
-	return nil
+	// A lookup that fails stops the runner like a lock that is gone: not knowing is not holding it.
+	return l.seen(ctx)
 }
 
 // Release closes the connection, which frees the lock.

@@ -94,6 +94,8 @@ type Runner struct {
 	// auditFile is the file this replica's children write while it holds the lock, and auditLines how many lines earlier children wrote to it.
 	auditFile  string
 	auditLines int64
+	// faults are the harmed audit files the database lists, guarded by mu.
+	faults []AuditFault
 }
 
 // New returns a runner that does nothing until Start.
@@ -110,7 +112,7 @@ func New(opts Options) *Runner {
 		system: serviceaccount.NewSystem(opts.DB),
 	}
 	r.saves.save = r.saveAuditHead
-	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN}, startProcess(opts.Command))
+	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN, main: opts.DB}, startProcess(opts.Command))
 	if !opts.Enabled {
 		r.sup.state.Status = StatusDisabled
 	}
@@ -140,7 +142,13 @@ func (r *Runner) Stop() {
 }
 
 // State is what the local runner is doing on this replica.
-func (r *Runner) State() State { return r.sup.current() }
+func (r *Runner) State() State {
+	state := r.sup.current()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state.AuditFaults = slices.Clone(r.faults)
+	return state
+}
 
 // Tools is where what is switched on for each pipeline is kept.
 func (r *Runner) Tools() *pipelinetools.Store { return r.tools }
@@ -201,6 +209,13 @@ func (r *Runner) accountID(ctx context.Context) (string, error) {
 
 // want reads what is switched on, leaving out the pipelines that cannot be served with the reason for each.
 func (r *Runner) want(ctx context.Context) (*wanted, error) {
+	faults, err := auditFaults(ctx, r.opts.DB)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.faults = faults
+	r.mu.Unlock()
 	enabled, err := r.tools.ListEnabled(ctx)
 	if err != nil {
 		return nil, err
@@ -236,6 +251,9 @@ func (r *Runner) want(ctx context.Context) (*wanted, error) {
 	}
 
 	policy, err := os.ReadFile(r.policyFile())
+	if err == nil {
+		err = checkOwn(r.policyFile())
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// The child reads it too and says what is wrong.
 		policy = []byte(err.Error())
@@ -270,8 +288,12 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 		// Eligible leaves a connection here only beside an access token, which wins.
 		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
 	}
+	former := settings.SwitchedOnAs
+	if former == schedule.Name {
+		former = ""
+	}
 	return &pipeline{
-		ID: schedule.ID, Name: schedule.Name, PluginID: schedule.PluginID,
+		ID: schedule.ID, Name: schedule.Name, FormerName: former, PluginID: schedule.PluginID,
 		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
 		Config: schedule.Config, Tools: settings.Tools, Triggers: settings.Triggers,
 	}, nil
@@ -423,10 +445,34 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	return f, nil
 }
 
+// MayRunTool refuses a tool that is not switched on now, whatever the running child was told when it started. A pipeline served from outside Marmot is that runner's to decide.
+func (r *Runner) MayRunTool(ctx context.Context, source, tool string) error {
+	schedule, err := r.opts.Schedules.GetScheduleByName(ctx, source)
+	if err != nil {
+		return fmt.Errorf("pipeline %q was not found", source)
+	}
+	if schedule.Served() {
+		return nil
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(settings.Tools, tool) {
+		return fmt.Errorf("tool %q is switched off for pipeline %q", tool, source)
+	}
+	return nil
+}
+
 // ensurePolicyFile writes the default policy when there is none, and never touches one that is there.
 func (r *Runner) ensurePolicyFile() error {
 	if err := os.MkdirAll(r.auditDir(), 0o700); err != nil {
 		return shownError{fmt.Errorf("the local runner needs to write to %s: %w", r.opts.Dir, err)}
+	}
+	for _, dir := range []string{r.opts.Dir, r.auditDir()} {
+		if err := plugin.CheckOwnership(dir); err != nil {
+			return shownError{fmt.Errorf("the local runner's directory could be changed by others: %w; fix it with chmod go-w and make sure this user or root owns it", err)}
+		}
 	}
 	f, err := os.OpenFile(r.policyFile(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
@@ -446,50 +492,6 @@ func (r *Runner) ensurePolicyFile() error {
 
 // fileSafe is what may appear in an audit file's name.
 var fileSafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-
-// nextAudit is the file the next child writes. It is the one the last child wrote while this replica has had the lock, as long as its chain still holds, and otherwise a new file that names the last one.
-func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
-	_ = r.saves.flush(ctx)
-	if r.auditFile != "" {
-		n, err := pluginserve.VerifyAuditLog(filepath.Join(r.auditDir(), r.auditFile))
-		switch {
-		case errors.Is(err, fs.ErrNotExist) && r.auditLines == 0:
-			// The last child ended before it wrote anything.
-		case err != nil:
-			log.Error().Err(err).Str("file", r.auditFile).Msg("The local runner's audit log no longer verifies; keeping it and starting a new file")
-			r.auditFile = ""
-		default:
-			r.auditLines = int64(n)
-		}
-	}
-	a := &auditFrame{}
-	if r.auditFile == "" {
-		name := fmt.Sprintf("local-runner-%s-%s.jsonl", fileSafe.ReplaceAllString(r.opts.Replica, "_"), time.Now().UTC().Format("20060102T150405.000"))
-		if err := r.newAuditFile(ctx, name); err != nil {
-			return nil, err
-		}
-		r.auditFile, r.auditLines = name, 0
-	}
-	if err := r.opts.DB.QueryRow(ctx, `SELECT prev_file, prev_head FROM local_runner_audit WHERE file = $1`, r.auditFile).Scan(&a.PrevFile, &a.PrevHead); err != nil {
-		return nil, fmt.Errorf("reading the audit file's record: %w", err)
-	}
-	a.Path = filepath.Join(r.auditDir(), r.auditFile)
-
-	entries, err := os.ReadDir(r.auditDir())
-	if err != nil {
-		return nil, fmt.Errorf("listing audit files: %w", err)
-	}
-	for _, e := range entries {
-		if ok, _ := filepath.Match(pluginserve.LocalAuditPattern, e.Name()); !ok || e.Name() == r.auditFile {
-			continue
-		}
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) < spentWindow {
-			a.SpentIn = append(a.SpentIn, filepath.Join(r.auditDir(), e.Name()))
-		}
-	}
-	slices.Sort(a.SpentIn)
-	return a, nil
-}
 
 func (r *Runner) auditHead(path, head string, lines int64) {
 	r.saves.note(filepath.Base(path), head, lines+r.auditLines)

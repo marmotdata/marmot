@@ -2,6 +2,7 @@ package pluginserve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -599,4 +600,25 @@ func TestServeToolReceiptMustCoverTheOutput(t *testing.T) {
 
 	resp.Receipt = nil
 	assert.Equal(t, dataquery.ReceiptMissing, hub.verifyToolReceipt(h.ctx, resp, exp).Status)
+}
+
+func TestAToolSwitchedOffIsNotSent(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	a := h.serveTools(hub, true, scalePolicy)
+	var asked []string
+	hub.cfg.MayRunTool = func(_ context.Context, source, tool string) error {
+		asked = append(asked, source+"/"+tool)
+		return errors.New("switched off")
+	}
+	call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
+	_, _, err := hub.PlanTool(h.ctx, call)
+	require.ErrorContains(t, err, "switched off")
+	call.Request.Precondition = "generation 1"
+	call.Approval = approve(t, hub, call, 5*time.Minute, alice)
+	_, _, err = hub.ExecuteTool(h.ctx, call)
+	require.ErrorContains(t, err, "switched off")
+	assert.Equal(t, []string{a.source + "/scale", a.source + "/scale"}, asked)
+	plans, executes := a.runner.calls()
+	assert.Zero(t, plans+executes)
 }

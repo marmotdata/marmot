@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// CheckOwnership fails when someone other than this process's user or root owns path or could write to it, by the rule plugin binaries are held to. On Windows it checks nothing.
+func CheckOwnership(path string) error { return checkOwnership(path) }
+
 // checkBinaryTrust refuses a plugin binary that another user could have written or swapped. It applies the rule OpenSSH uses for authorized_keys under StrictModes: the file and each directory above it, up to and including the plugin directory it was found in, must be owned by root or by this process's user and must not be writable by anyone else. Symlinks are resolved first, so the rule holds for wherever the binary really lives.
 func checkBinaryTrust(path string) error {
 	resolved, err := filepath.EvalSymlinks(path)

@@ -119,6 +119,29 @@ func TestToolOn(t *testing.T) {
 	assert.True(t, on("one", "restart"), "its own runner says what is on")
 }
 
+func TestTheNameToolsWereSwitchedOnUnderIsKept(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	s, err := schedules.CreateSchedule(ctx, "one", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+	set := func(want string, tools ...string) {
+		t.Helper()
+		_, err := store.Set(ctx, s.ID, tools, nil, nil)
+		require.NoError(t, err)
+		got, err := store.Get(ctx, s.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.SwitchedOnAs)
+	}
+	set("one", "scale")
+	_, err = schedules.UpdateSchedule(ctx, s.ID, "two", s.PluginID, s.Config, s.CronExpression, s.Enabled, false, false)
+	require.NoError(t, err)
+	set("one", "scale", "restart")
+	set("one")
+	set("two", "scale")
+}
+
 func TestEligible(t *testing.T) {
 	owner := "someone"
 	for name, tc := range map[string]struct {

@@ -18,6 +18,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/yamux"
@@ -77,9 +78,11 @@ type ServeOptions struct {
 	Watcher TriggerWatcher
 	// SpentIn are earlier audit logs whose unexpired approvals stay spent, besides AuditLog's own, for a process that starts a new log now and then.
 	SpentIn []string
+	// ApprovedAfter, when set, refuses an approval any of whose approvers gave it before then. It is for a process whose earlier audit log is gone or damaged, so approvals from before could have been spent without a trace.
+	ApprovedAfter time.Time
 	// Drain, when set, is how long tools and queries already running may take to finish once ctx ends. Zero cuts them off.
 	Drain time.Duration
-	// OnConnection, when set, is told when the process connects to Marmot and when it loses the connection.
+	// OnConnection, when set, is told when Marmot has registered the process's connection, from when requests reach it, and when the connection is lost.
 	OnConnection func(connected bool)
 	// OnTriggerRefused, when set, is told of a trigger whose parameters the plugin cannot use, which is then left out. Without it such a trigger stops Serve.
 	OnTriggerRefused func(source, trigger string, err error)
@@ -305,9 +308,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		backoff = time.Second
 		log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
 
-		connected(true)
-
-		if !serveUntilDropped(ctx, opts, state, &pinned, conn) {
+		if !serveUntilDropped(ctx, opts, state, &pinned, conn, connected) {
 			return nil
 		}
 		connected(false)
@@ -315,10 +316,14 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 }
 
 // serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops (true) or ctx ends (false). A failed renewal keeps the current connection and tries again at half the remaining lifetime.
-func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn) bool {
+func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, connected func(bool)) bool {
+	registered := conn.registered
 	for {
 		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
 		select {
+		case <-registered:
+			registered = nil
+			connected(true)
 		case <-ctx.Done():
 			conn.finish(opts.Drain, state.triggers)
 			return false
@@ -334,7 +339,7 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 			}
 			// The new connection is up before the old one closes, so queries keep flowing; queries already running on the old one finish first.
 			conn.drainAndClose()
-			conn = next
+			conn, registered = next, next.registered
 		}
 	}
 }
@@ -344,6 +349,8 @@ type servingConn struct {
 	mux       *yamux.Session
 	server    *grpc.Server
 	expiresAt time.Time
+	// registered is closed once Marmot has opened the connection's trigger stream, which it does for every session it has registered. Until then the handshake is done but Marmot may not know the session yet, so a request could still find nobody.
+	registered chan struct{}
 }
 
 func (c *servingConn) close() {
@@ -444,6 +451,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		_ = mux.Close()
 		return nil, err
 	}
+	registered := make(chan struct{})
 	server := grpc.NewServer(append(requirePeer(isReplicaOf(res.InstanceID)), grpc.Creds(establishedTLS{state: &state}))...)
 	pb.RegisterPluginServer(server, &pluginService{
 		verifier:     NewVerifier(bundle.keys, res.InstanceID, audience, binding),
@@ -457,10 +465,13 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		tools:        opts.AllowTools,
 		spent:        process.spent,
 		triggers:     process.triggers,
+
+		approvedAfter: opts.ApprovedAfter,
+		registered:    sync.OnceFunc(func() { close(registered) }),
 	})
 	go func() { _ = server.Serve(mux) }()
 
-	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt}, nil
+	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt, registered: registered}, nil
 }
 
 func serveMuxConfig() *yamux.Config {
@@ -487,6 +498,10 @@ type pluginService struct {
 	spent *spentApprovals
 	// triggers hands this connection's WatchTriggers stream the process's trigger events.
 	triggers *triggerDispatcher
+	// approvedAfter is ServeOptions.ApprovedAfter.
+	approvedAfter time.Time
+	// registered notes that Marmot has registered this connection.
+	registered func()
 }
 
 // accept verifies a signed query, checks this process serves its source and applies the local policy, lowering the query's row limit when the policy says so. Every refusal is logged and audited.

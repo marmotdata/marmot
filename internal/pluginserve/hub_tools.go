@@ -83,6 +83,11 @@ func (h *Hub) runTool(ctx context.Context, op pb.Operation, call ToolCall) ([]by
 	if err != nil {
 		return nil, nil, err
 	}
+	if h.cfg.MayRunTool != nil {
+		if err := h.cfg.MayRunTool(ctx, call.Source, call.Request.Tool); err != nil {
+			return nil, nil, err
+		}
+	}
 	resp, s, err := h.tool(ctx, fq, owner, true)
 	if err != nil {
 		return nil, nil, err

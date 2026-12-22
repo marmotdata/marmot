@@ -74,10 +74,12 @@ type LocalSourcePolicy struct {
 
 // LocalPolicySource is one pipeline with what Marmot has switched on for it and what its plugin offers.
 type LocalPolicySource struct {
-	Name     string
-	Tools    []string
-	Triggers map[string]TriggerPolicy
-	Specs    []pluginsdk.ToolSpec
+	Name string
+	// FormerName is the name the pipeline had when its tools were switched on, when it has another now. The file's rules for either name apply, so renaming a pipeline loosens nothing.
+	FormerName string
+	Tools      []string
+	Triggers   map[string]TriggerPolicy
+	Specs      []pluginsdk.ToolSpec
 }
 
 // LoadLocalPolicy reads the local runner's policy file, refusing keys it does not know.
@@ -133,15 +135,16 @@ func (lp *LocalPolicy) Effective(tier3 int, sources []LocalPolicySource) (*Polic
 				}
 				tp.Approvals = &n
 			}
-			if slices.Contains(src.Tools, spec.Name) && !lp.denies(src.Name, spec.Name) {
+			if slices.Contains(src.Tools, spec.Name) && !lp.denies(src, spec.Name) {
 				sp.Tools[spec.Name] = tp
 			}
 		}
 		for name, tp := range src.Triggers {
-			if !lp.denies(src.Name, name) {
+			if !lp.denies(src, name) {
 				sp.Triggers[name] = tp
 			}
 		}
+		sp.Former = lp.former(src, tier3)
 		p.Sources[src.Name] = sp
 	}
 	effective, err := NewPolicy(lp.name, p)
@@ -178,6 +181,30 @@ func (lp *LocalPolicy) approvalsFor(spec pluginsdk.ToolSpec, tp ToolPolicy, tier
 	return max(n, floor), nil
 }
 
-func (lp *LocalPolicy) denies(source, tool string) bool {
-	return matchesAny(lp.Deny, source+"/"+tool)
+func (lp *LocalPolicy) denies(src LocalPolicySource, tool string) bool {
+	return matchesAny(lp.Deny, src.Name+"/"+tool) || src.FormerName != "" && matchesAny(lp.Deny, src.FormerName+"/"+tool)
+}
+
+// former is the file's rules for the name a pipeline had before, or nil. They may by now be meant for another pipeline with another plugin, so what does not fit this one's tools is left out or raised to what the tool calls for, rather than being a mistake in the file.
+func (lp *LocalPolicy) former(src LocalPolicySource, tier3 int) *SourcePolicy {
+	own, ok := lp.Sources[src.FormerName]
+	if !ok || src.FormerName == src.Name {
+		return nil
+	}
+	sp := &SourcePolicy{Actors: own.Actors, Origins: own.Origins, Manifest: own.Manifest, Tools: map[string]ToolPolicy{}}
+	for _, spec := range src.Specs {
+		tp := own.Tools[spec.Name]
+		if spec.ReadOnly() {
+			tp.Approvals, tp.Approvers = nil, nil
+		} else {
+			n, err := lp.approvalsFor(spec, tp, tier3)
+			if err != nil {
+				tp.Approvals = nil
+				n, _ = lp.approvalsFor(spec, tp, tier3)
+			}
+			tp.Approvals = &n
+		}
+		sp.Tools[spec.Name] = tp
+	}
+	return sp
 }

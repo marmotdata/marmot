@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -79,6 +80,9 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func() (ToolHost, pluginserve.Querier, func())) error {
 	plugin.TiePluginsToProcess()
 	plugin.SetFileGuard(pluginfiles.Policy{Allowed: f.AllowedFilePaths}.CheckConfig)
+	if err := checkOwn(f.PolicyFile); err != nil {
+		return fmt.Errorf("%w: %v", pluginserve.ErrLocalPolicy, err)
+	}
 	policyFile, err := pluginserve.LoadLocalPolicy(f.PolicyFile)
 	if err != nil {
 		return err
@@ -123,7 +127,7 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 				problem(fmt.Errorf("its plugin no longer has a tool called %q", tool))
 			}
 		}
-		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
+		enabled = append(enabled, pluginserve.LocalPolicySource{Name: p.Name, FormerName: p.FormerName, Tools: p.Tools, Triggers: triggersFor(p, entry.Meta.Triggers, problem), Specs: specs})
 		sources = append(sources, pluginserve.LocalSource{Name: p.Name, PluginID: p.PluginID, Config: p.Config, Binding: binding})
 	}
 	if len(sources) == 0 {
@@ -152,6 +156,7 @@ func serveFrame(ctx context.Context, f *frame, reports *reporter, newHost func()
 		PluginTools:    host,
 		Watcher:        host,
 		SpentIn:        f.Audit.SpentIn,
+		ApprovedAfter:  f.Audit.ApprovedAfter,
 		Drain:          drainTimeout,
 		OnConnection: func(connected bool) {
 			event := reportDisconnected
@@ -232,7 +237,13 @@ func newReporter(out io.Writer) *reporter {
 	return r
 }
 
+// maxReportText bounds the text of a report, which can quote a plugin or a file.
+const maxReportText = 4 << 10
+
 func (r *reporter) send(rep report) {
+	if len(rep.Message) > maxReportText {
+		rep.Message = strings.ToValidUTF8(rep.Message[:maxReportText], "") + "..."
+	}
 	data, err := json.Marshal(rep)
 	if err != nil {
 		return

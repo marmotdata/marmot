@@ -39,6 +39,29 @@ type auditFileState struct {
 	wanted map[string]string
 }
 
+// CheckAuditFile checks one file against what the database knows of it: its own chain holds, and the last line recorded is there where it was. It returns how many lines the file has and the hash of its last, which can be further on than the record when a runner ended before saving it. The error says what is wrong with the file, and wraps fs.ErrNotExist when it is gone.
+func CheckAuditFile(path string, known AuditFile) (lines int64, head string, err error) {
+	recorded := known.Lines == 0
+	n, err := walkAuditLog(path, func(n int, _ AuditEntry, hash string) {
+		head = hash
+		if int64(n) == known.Lines && hash == known.Head {
+			recorded = true
+		}
+	})
+	lines = int64(n)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return 0, "", err
+	case err != nil:
+		return lines, head, err
+	case lines < known.Lines:
+		return lines, head, fmt.Errorf("it was cut short: it has %d lines, and %d were recorded", lines, known.Lines)
+	case !recorded:
+		return lines, head, errors.New("it was changed: the last line recorded is not in it")
+	}
+	return lines, head, nil
+}
+
 // VerifyAuditChain checks every file the local runner wrote in dir and that each one follows from the file before it. known is the database's list, in the order the files were started: with it a file that is gone, changed or cut short is reported as far as the last hash the database holds. Without it only what the files say of each other is checked.
 //
 // Lines written after the last hash the database holds, which is usually none, can be cut from the end of the newest file unseen; Marmot's receipts show those.

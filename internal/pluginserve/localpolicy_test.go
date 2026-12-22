@@ -1,14 +1,18 @@
 package pluginserve
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
 var localSpecs = []pluginsdk.ToolSpec{
@@ -133,4 +137,46 @@ sources:
 	p, err = lp.Effective(2, []LocalPolicySource{{Name: "s", Tools: []string{"restart"}, Specs: localSpecs}})
 	require.NoError(t, err)
 	assert.Len(t, p.Sources["s"].Tools, 1)
+}
+
+func TestRulesForAnEarlierNameStillApply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+deny: ["old/restart", "new/drain"]
+sources:
+  old:
+    actors: ["user:*"]
+    tools:
+      scale: {approvals: 2, params: {replicas: {max: 5}}}
+      gone_since: {approvals: 1}
+      drop: {approvals: 1}
+  new:
+    origins: ["task_run:*"]
+    tools:
+      scale: {approvals: 1, params: {replicas: {min: 2}}}
+`), 0o600))
+	lp, err := LoadLocalPolicy(path)
+	require.NoError(t, err)
+	src := LocalPolicySource{Name: "new", FormerName: "old", Tools: []string{"scale", "restart", "drain", "drop"}, Specs: localSpecs, Triggers: map[string]TriggerPolicy{}}
+	p, err := lp.Effective(2, []LocalPolicySource{src})
+	require.NoError(t, err)
+	sp := p.Sources["new"]
+	assert.ElementsMatch(t, []string{"scale", "drop"}, slices.Collect(maps.Keys(sp.Tools)), "either name's deny counts")
+
+	allowed := func(actor, origin string, replicas int) error {
+		return sp.allowTool(sp.Tools["scale"], &pb.Query{Tool: "scale", Actor: actor, Origin: origin}, map[string]any{"replicas": replicas}, localSpecs, "")
+	}
+	require.NoError(t, allowed("user:a", "task_run:1", 4))
+	require.Error(t, allowed("task:a", "task_run:1", 4), "the old name's actors")
+	require.Error(t, allowed("user:a", "chat:1", 4), "the new name's origins")
+	require.Error(t, allowed("user:a", "task_run:1", 6), "the old name's limit")
+	require.Error(t, allowed("user:a", "task_run:1", 1), "the new name's limit")
+	assert.Equal(t, 2, sp.formerNeed("scale").required)
+	assert.Equal(t, 2, sp.formerNeed("drop").required, "what the tool calls for, where the old rules ask for less")
+
+	src.FormerName = ""
+	p, err = lp.Effective(2, []LocalPolicySource{src})
+	require.NoError(t, err)
+	assert.Nil(t, p.Sources["new"].Former)
+	assert.Contains(t, p.Sources["new"].Tools, "restart")
 }

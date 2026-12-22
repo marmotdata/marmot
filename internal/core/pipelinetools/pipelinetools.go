@@ -43,8 +43,10 @@ type Settings struct {
 	ScheduleID string
 	Tools      []string
 	Triggers   map[string]Trigger
-	UpdatedBy  *string
-	UpdatedAt  time.Time
+	// SwitchedOnAs is the name the pipeline had when something was first switched on, kept until everything is off again. Rules written for that name still apply after the pipeline is renamed.
+	SwitchedOnAs string
+	UpdatedBy    *string
+	UpdatedAt    time.Time
 }
 
 // On reports whether anything is switched on.
@@ -66,7 +68,7 @@ func NewStore(db *pgxpool.Pool, schedules Schedules) *Store {
 	return &Store{db: db, schedules: schedules}
 }
 
-const columns = `SELECT schedule_id::text, tools, triggers, updated_by::text, updated_at FROM pipeline_tools`
+const columns = `SELECT schedule_id::text, tools, triggers, switched_on_as, updated_by::text, updated_at FROM pipeline_tools`
 
 // Get returns what is switched on for a pipeline, which is nothing until someone sets it.
 func (s *Store) Get(ctx context.Context, scheduleID string) (*Settings, error) {
@@ -89,7 +91,7 @@ func (s *Store) ListEnabled(ctx context.Context) ([]*Settings, error) {
 func scan(row pgx.Row) (*Settings, error) {
 	var out Settings
 	var triggers []byte
-	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.UpdatedBy, &out.UpdatedAt); err != nil {
+	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.SwitchedOnAs, &out.UpdatedBy, &out.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -128,8 +130,11 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 		return nil, fmt.Errorf("%w: the triggers' parameters cannot be stored", ErrInvalid)
 	}
 	if _, err := s.db.Exec(ctx, `
-		INSERT INTO pipeline_tools (schedule_id, tools, triggers, updated_by, updated_at) VALUES ($1, $2, $3, $4, NOW())
-		ON CONFLICT (schedule_id) DO UPDATE SET tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+		INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, switched_on_as, updated_at)
+		SELECT id, $2, $3, $4, name, NOW() FROM ingestion_schedules WHERE id = $1
+		ON CONFLICT (schedule_id) DO UPDATE SET
+			switched_on_as = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.switched_on_as ELSE EXCLUDED.switched_on_as END,
+			tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
 		scheduleID, tools, data, updatedBy); err != nil {
 		return nil, fmt.Errorf("saving a pipeline's tools: %w", err)
 	}

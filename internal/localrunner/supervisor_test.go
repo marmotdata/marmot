@@ -1,13 +1,18 @@
 package localrunner
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -396,4 +401,44 @@ func TestStatesThatNeedSomeone(t *testing.T) {
 		assert.NotContains(t, s.current().Message, "db.internal", "what the database says is for the log")
 	})
 	assert.Equal(t, StatusDisabled, New(Options{}).State().Status)
+}
+
+func TestConstantChangesDoNotHoldOffARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{}
+		_, b, stop := w.replica(t)
+		defer stop()
+		b.turnOn("old")
+		time.Sleep(time.Minute)
+
+		// A deny is in force from here, while somebody edits a pipeline of their own once a second.
+		changed := time.Now()
+		for i := range 60 {
+			b.turnOn(fmt.Sprint("deny+", i))
+			time.Sleep(time.Second)
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		require.Greater(t, len(w.starts), 1, "the old rules are still in force")
+		assert.LessOrEqual(t, w.starts[1].Sub(changed), 10*time.Second)
+	})
+}
+
+func TestALongLineDoesNotSilenceTheOnesAfterIt(t *testing.T) {
+	long := strings.Repeat("x", maxReportLine+10)
+	var got []report
+	readReports(strings.NewReader(`{"event":"problem","message":"`+long+"\"}\n"+`{"event":"audit","head":"h","lines":9}`+"\n"), func(r report) { got = append(got, r) })
+	require.Len(t, got, 1)
+	assert.EqualValues(t, 9, got[0].Lines)
+
+	var out bytes.Buffer
+	newReporter(&out).send(report{Event: reportProblem, Message: long})
+	assert.Less(t, out.Len(), maxReportLine, "the child never writes such a line itself")
+
+	logs := &bytes.Buffer{}
+	before := log.Logger
+	log.Logger = zerolog.New(logs)
+	t.Cleanup(func() { log.Logger = before })
+	relayLogs(strings.NewReader(long + "\n" + `{"level":"error","message":"still heard"}` + "\n"))
+	assert.Contains(t, logs.String(), "still heard")
 }

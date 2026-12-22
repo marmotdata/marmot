@@ -45,6 +45,16 @@ type SourcePolicy struct {
 	Tools map[string]ToolPolicy `yaml:"tools"`
 	// Triggers names each trigger this process runs on the source, with its parameters. They come from here alone: Marmot never names a trigger, sends a parameter or an expression, it only receives the events. A trigger not named here never runs.
 	Triggers map[string]TriggerPolicy `yaml:"triggers"`
+	// Former, which no file can set, is the rules for a name the source had before. A tool must pass them as well as these, so renaming a source never loosens anything.
+	Former *SourcePolicy `yaml:"-"`
+}
+
+// formerNeed is what approvals the rules for the source's earlier name ask for tool, none when it has none.
+func (sp SourcePolicy) formerNeed(tool string) approvalNeed {
+	if sp.Former == nil {
+		return approvalNeed{}
+	}
+	return sp.Former.Tools[tool].need()
 }
 
 // TriggerPolicy is one trigger the process runs, and how often its events may repeat.
@@ -131,32 +141,50 @@ func (p *Policy) load() error {
 		}
 	}
 	for name, sp := range p.Sources {
-		if sp.MaxRows < 0 {
-			return fmt.Errorf("source %q: max_rows must be positive", name)
+		if err := p.loadSource(name, sp); err != nil {
+			return err
 		}
-		if err := checkPatterns(sp.Actors, sp.Origins); err != nil {
-			return fmt.Errorf("source %q: %w", name, err)
-		}
-		if sp.Manifest != "" && !manifestDigestPattern.MatchString(sp.Manifest) {
-			return fmt.Errorf("source %q: manifest must be sha256: followed by 64 lower case hex digits", name)
-		}
-		for tool, ap := range sp.Tools {
-			if err := ap.check(); err != nil {
-				return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
+		if sp.Former != nil {
+			// Whether its approvals can ever be met is left to each request, since these rules may be meant for another source by now.
+			if err := checkPatterns(sp.Former.Actors, sp.Former.Origins); err != nil {
+				return fmt.Errorf("source %q: its earlier name's rules: %w", name, err)
 			}
-			if err := ap.checkApprovers(p.Approvals); err != nil {
-				return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
+			for tool, ap := range sp.Former.Tools {
+				if err := ap.check(); err != nil {
+					return fmt.Errorf("source %q: its earlier name's rules: tool %q: %w", name, tool, err)
+				}
 			}
 		}
-		for trigger, tp := range sp.Triggers {
-			if tp.Cooldown == 0 {
-				tp.Cooldown = defaultTriggerCooldown
-			}
-			if tp.Cooldown < minTriggerCooldown || tp.Cooldown > maxTriggerCooldown {
-				return fmt.Errorf("source %q: trigger %q: cooldown must be from %s to %s", name, trigger, minTriggerCooldown, maxTriggerCooldown)
-			}
-			sp.Triggers[trigger] = tp
+	}
+	return nil
+}
+
+func (p *Policy) loadSource(name string, sp SourcePolicy) error {
+	if sp.MaxRows < 0 {
+		return fmt.Errorf("source %q: max_rows must be positive", name)
+	}
+	if err := checkPatterns(sp.Actors, sp.Origins); err != nil {
+		return fmt.Errorf("source %q: %w", name, err)
+	}
+	if sp.Manifest != "" && !manifestDigestPattern.MatchString(sp.Manifest) {
+		return fmt.Errorf("source %q: manifest must be sha256: followed by 64 lower case hex digits", name)
+	}
+	for tool, ap := range sp.Tools {
+		if err := ap.check(); err != nil {
+			return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
 		}
+		if err := ap.checkApprovers(p.Approvals); err != nil {
+			return fmt.Errorf("source %q: tool %q: %w", name, tool, err)
+		}
+	}
+	for trigger, tp := range sp.Triggers {
+		if tp.Cooldown == 0 {
+			tp.Cooldown = defaultTriggerCooldown
+		}
+		if tp.Cooldown < minTriggerCooldown || tp.Cooldown > maxTriggerCooldown {
+			return fmt.Errorf("source %q: trigger %q: cooldown must be from %s to %s", name, trigger, minTriggerCooldown, maxTriggerCooldown)
+		}
+		sp.Triggers[trigger] = tp
 	}
 	return nil
 }
@@ -410,6 +438,11 @@ var (
 
 // allowTool applies the rules that need the plugin's manifest: the manifest pin, then the actor and origin allow-lists, then the parameter constraints, which are checked against the manifest again because the plugin may have changed since the process started.
 func (sp SourcePolicy) allowTool(ap ToolPolicy, q *pb.Query, params map[string]any, specs []pluginsdk.ToolSpec, digest string) error {
+	if sp.Former != nil {
+		if err := sp.Former.allowTool(sp.Former.Tools[q.Tool], q, params, specs, digest); err != nil {
+			return fmt.Errorf("by the rules for the pipeline's earlier name: %w", err)
+		}
+	}
 	if sp.Manifest != "" && sp.Manifest != digest {
 		return fmt.Errorf("the plugin's manifest is %s, and the policy pins %s", digest, sp.Manifest)
 	}

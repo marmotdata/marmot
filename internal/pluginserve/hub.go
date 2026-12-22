@@ -69,6 +69,8 @@ type HubConfig struct {
 	ListenAddress string
 	// ReplicaAddress is the host:port other replicas dial to forward queries here.
 	ReplicaAddress string
+	// MayRunTool, when set, is asked about every tool just before it is sent to its source, and its error is returned instead. It is how a tool switched off a moment ago is stopped before the process serving it has heard.
+	MayRunTool func(ctx context.Context, source, tool string) error
 }
 
 // Hub is one replica's end of the serving connections: it accepts serving processes and other replicas on a mutual TLS listener and routes each query to a serving process connected here or to the replica that holds one.

@@ -3,6 +3,7 @@ package pluginserve
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,3 +143,42 @@ func TestApprovalsSpentInAnEarlierFileStaySpent(t *testing.T) {
 }
 
 type stubTools struct{ PluginTools }
+
+func TestCheckAuditFile(t *testing.T) {
+	dir := t.TempDir()
+	known := writeAudit(t, dir, "local-runner-a.jsonl", nil, 5)
+	path := filepath.Join(dir, known.File)
+	whole, err := os.ReadFile(path) //nolint:gosec // G304: the test's own directory
+	require.NoError(t, err)
+	lines, head, err := CheckAuditFile(path, known)
+	require.NoError(t, err)
+	assert.Equal(t, known.Head, head)
+	assert.Equal(t, known.Lines, lines)
+
+	// A record from before the last lines is no fault: the runner ended before they were reported.
+	early := known
+	var hashes []string
+	_, err = walkAuditLog(path, func(_ int, _ AuditEntry, hash string) { hashes = append(hashes, hash) })
+	require.NoError(t, err)
+	early.Lines, early.Head = 3, hashes[2]
+	lines, head, err = CheckAuditFile(path, early)
+	require.NoError(t, err)
+	assert.Equal(t, known.Lines, lines)
+	assert.Equal(t, known.Head, head)
+
+	// Another file as long, whose own chain holds.
+	other := writeAudit(t, t.TempDir(), "local-runner-b.jsonl", nil, 9)
+	other.File = known.File
+	_, _, err = CheckAuditFile(path, other)
+	require.ErrorContains(t, err, "cut short")
+	other.Lines = 4
+	_, _, err = CheckAuditFile(path, other)
+	require.ErrorContains(t, err, "was changed")
+
+	require.NoError(t, os.WriteFile(path, append(whole, "{"...), 0o600)) //nolint:gosec // G703: the test's own directory
+	_, _, err = CheckAuditFile(path, known)
+	require.Error(t, err)
+	require.NoError(t, os.Remove(path))
+	_, _, err = CheckAuditFile(path, known)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+}
