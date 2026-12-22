@@ -22,6 +22,7 @@
 		runners,
 		plugins,
 		models,
+		defaultModel = '',
 		sources,
 		canChangeUses,
 		canSetUpAlerts,
@@ -40,6 +41,8 @@
 		/** Each served source's plugin, for logos. */
 		plugins: Record<string, string>;
 		models: AgentModels;
+		/** The default model's name as the draft says it, for someone who may not list the models. */
+		defaultModel?: string;
 		sources: EventSource[] | null;
 		canChangeUses: boolean;
 		canSetUpAlerts: boolean;
@@ -104,7 +107,12 @@
 	>
 		<div class="mm-stack" style="--mm-gap: var(--space-4)">
 			<ReportsToField bind:value={draft.reportsTo} error={errors.reportsTo} />
-			<ModelField bind:value={draft.modelConnectionId} {models} error={errors.model} />
+			<ModelField
+				bind:value={draft.modelConnectionId}
+				{models}
+				defaultName={defaultModel}
+				error={errors.model}
+			/>
 		</div>
 	</mm-disclosure>
 </div>

@@ -75,7 +75,7 @@
 
 	type Proposed = Pick<
 		AgentDraftProposal,
-		'assumptions' | 'questions' | 'dropped' | 'model_warning'
+		'assumptions' | 'questions' | 'dropped' | 'model_warning' | 'runs_on'
 	>;
 
 	// A preset that says when is a whole agent already, so it opens on the proposal page
@@ -382,6 +382,7 @@
 			{runners}
 			plugins={sourcePlugins}
 			{models}
+			defaultModel={proposed?.runs_on?.default ? proposed.runs_on.name : ''}
 			sources={eventSources}
 			canChangeUses={canEditUses}
 			{canSetUpAlerts}

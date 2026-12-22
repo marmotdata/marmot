@@ -458,6 +458,8 @@ export interface AgentDraftProposal {
 	/** Why that model may struggle, such as a context window too small for the agent's tools. */
 	model_warning?: string;
 	reports_to?: ReportsTo;
+	/** The model connection the agent would run on; absent when none can be used. */
+	runs_on?: { id: string; name: string; default: boolean };
 	/** What has to be switched on before the agent can run. */
 	needs_switching_on: SwitchOn[];
 }
@@ -933,6 +935,7 @@ function wholeDraft(body: Partial<AgentDraftProposal>): AgentDraftProposal {
 		model_connection_id: body.model_connection_id,
 		model_warning: body.model_warning,
 		reports_to: body.reports_to,
+		runs_on: body.runs_on,
 		needs_switching_on: body.needs_switching_on ?? []
 	};
 }

@@ -55,6 +55,19 @@ export function pageContext(
 			ctx.kind = 'pipeline';
 			ctx.id = params.id;
 			break;
+		case '/agents':
+		case '/agents/new':
+			ctx.kind = 'agents';
+			break;
+		case '/agents/[id]':
+		case '/agents/[id]/edit':
+			ctx.kind = 'agent';
+			ctx.id = params.id;
+			break;
+		case '/agents/[id]/runs/[runId]':
+			ctx.kind = 'agent run';
+			ctx.id = params.runId;
+			break;
 		case '/insights':
 			ctx.kind = 'insights';
 			break;

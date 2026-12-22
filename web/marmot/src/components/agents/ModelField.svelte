@@ -7,8 +7,9 @@
 	let {
 		value = $bindable(),
 		models,
+		defaultName = '',
 		error = ''
-	}: { value: string; models: AgentModels; error?: string } = $props();
+	}: { value: string; models: AgentModels; defaultName?: string; error?: string } = $props();
 </script>
 
 <mm-select
@@ -19,7 +20,7 @@
 	style="inline-size: min(28rem, 100%)"
 	onmm-change={(e: CustomEvent<MmValueDetail>) => (value = e.detail.value)}
 >
-	<mm-option value="" label={modelLabel(models, '')}></mm-option>
+	<mm-option value="" label={modelLabel(models, '', defaultName)}></mm-option>
 	{#each models.connections as connection (connection.id)}
 		<mm-option value={connection.id} label={connection.name} description={connection.model}
 		></mm-option>
