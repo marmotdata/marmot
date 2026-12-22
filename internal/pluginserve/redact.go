@@ -26,7 +26,11 @@ import (
 //
 // Whoever asks must not be able to find a credential out by typing guesses and seeing which is taken out. So what they typed is never taken out for being a credential, and nor is a word from the plugin's own name or manifest, except where a credential belongs: the password of a URL, or beside a key that names one. There it is taken out whether it is the credential or not.
 //
-// One difference is left. When the plugin itself says the credential, or a word that is the same, with nothing to show what it is, someone who typed exactly that sees it where anyone else sees [redacted]: it cannot be told from an echo. It takes such a plugin and the right guess, and shows nothing that was not typed.
+// Two differences are left, and each takes the right guess.
+//
+// When the plugin itself says the credential, or a word that is the same, with nothing to show what it is, someone who typed that sees it where anyone else sees [redacted]: it cannot be told from an echo. In a target or an undo the same goes for a credential in its place: the plan is refused or the undo dropped for anyone else, and not for them. One long text can hold many guesses, and the credential is shown as it is written, whatever case it was typed in.
+//
+// And a guess is only known for one in the request it is typed in, as it is typed. One that was stored before and is read back, or that the plugin makes into something else, such as blue horse 7 into blue-horse-7, is taken out when it is right and left when it is wrong. Nothing here can tell it from the plugin's own words, and leaving those alone would show the credential to everyone.
 
 // credential is one credential in a source's settings.
 type credential struct {
