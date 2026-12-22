@@ -696,3 +696,13 @@ func TestAnEventCarriesOutsideText(t *testing.T) {
 		t.Errorf("one that is only counted: %+v", d)
 	}
 }
+
+// Metadata anyone who edits assets can write does not take an asset out of every agent's events.
+func TestReviewMetadataDoesNotHideAnAssetFromAgents(t *testing.T) {
+	mrn := "mrn://table/postgresql/customers"
+	a := &asset.Asset{MRN: &mrn, Metadata: map[string]any{asset.MarmotAgentKey: "x"}}
+	if id := asset.MarmotAgentID(a); id != "" {
+		t.Errorf("an ordinary table counts as the agent %q, so no agent hears that it changed or was deleted", id)
+	}
+}
+

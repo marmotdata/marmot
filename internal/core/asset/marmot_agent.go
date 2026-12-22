@@ -7,7 +7,7 @@ import (
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
-// MarmotAgentKey is the metadata key that marks the asset standing for an agent Marmot itself runs, and holds that agent's id. Agents that run elsewhere and report in never carry it.
+// MarmotAgentKey is the metadata key under which the asset standing for an agent Marmot itself runs shows that agent's id. It is for people and links: anyone who may edit assets can write it, so nothing is decided by it.
 const MarmotAgentKey = "marmot_agent_id"
 
 const marmotAgentPrefix = "agent-"
@@ -30,16 +30,10 @@ func MarmotAgentIDOf(m string) string {
 	return id
 }
 
-// MarmotAgentID returns the id of the agent a stands for, or empty when it is any other asset. The MRN is asked first, since anyone who may edit assets can change metadata.
+// MarmotAgentID returns the id of the agent a stands for, or empty when it is any other asset. Only its MRN says so.
 func MarmotAgentID(a *Asset) string {
-	if a == nil {
+	if a == nil || a.MRN == nil {
 		return ""
 	}
-	if a.MRN != nil {
-		if id := MarmotAgentIDOf(*a.MRN); id != "" {
-			return id
-		}
-	}
-	id, _ := a.Metadata[MarmotAgentKey].(string)
-	return id
+	return MarmotAgentIDOf(*a.MRN)
 }

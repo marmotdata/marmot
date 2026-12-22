@@ -31,7 +31,7 @@ func TestMarmotAgentAssetsAreToldApart(t *testing.T) {
 	}{
 		"no asset":             {nil, ""},
 		"an agent elsewhere":   {&Asset{MRN: &elsewhere, Metadata: map[string]any{"framework": "langchain"}}, ""},
-		"by metadata":          {&Asset{MRN: &elsewhere, Metadata: map[string]any{MarmotAgentKey: id}}, id},
+		"by metadata":          {&Asset{MRN: &elsewhere, Metadata: map[string]any{MarmotAgentKey: id}}, ""},
 		"with edited metadata": {&Asset{MRN: &m, Metadata: map[string]any{MarmotAgentKey: "someone-else"}}, id},
 	} {
 		if got := MarmotAgentID(c.a); got != c.want {

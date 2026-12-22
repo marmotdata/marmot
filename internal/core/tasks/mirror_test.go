@@ -208,7 +208,7 @@ func TestAnAgentElsewhereIsFoundBeforeATaskOfTheSameName(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, mrn := "orders bot", "mrn://asset/agent/langchain/orders-bot"
-	if _, err := assets.Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Agent", Providers: []string{"LangChain"}, CreatedBy: "sdk"}); err != nil {
+	if _, err := assets.Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Agent", Providers: []string{"LangChain"}, CreatedBy: "sdk", Metadata: map[string]any{asset.MarmotAgentKey: "x"}}); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := assets.GetByTypeAndName(ctx, "Agent", name); err != nil || *a.MRN != mrn {
