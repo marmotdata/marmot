@@ -77,7 +77,7 @@ func denied(format string, args ...any) error {
 	return &agent.ToolError{Denied: true, Message: fmt.Sprintf(format, args...)}
 }
 
-// actionContext is what observe and propose check first, afresh on every call: the task as saved now, its binding, the switches, the principal it runs as and that principal's sight of the source.
+// actionContext is what observe and propose check first, afresh on every call: the task as saved now and that it is on, its binding, the switches, the principal it runs as and that principal's sight of the source.
 func (g *governed) actionContext(ctx context.Context, source, action string, write bool) (*Task, ActionBinding, *servedAction, Identity, error) {
 	svc := g.svc
 	if svc.actions == nil {
@@ -89,6 +89,9 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	}
 	if t.RunAs != g.runAs {
 		return nil, ActionBinding{}, nil, nil, denied("The task was saved to run as someone else since this run started; nothing can be proposed from it.")
+	}
+	if !t.Enabled {
+		return nil, ActionBinding{}, nil, nil, denied("The agent was paused, so nothing more is done.")
 	}
 	if err := svc.actionsAllowed(ctx, t); err != nil {
 		if !isDecision(err) {

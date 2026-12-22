@@ -15,7 +15,7 @@ import (
 // Guard is what tasks add to the actions service's own checks on what a task run asks for. It has to be set for actions.OriginTaskRun, or everything task runs ask for is refused.
 func (s *Service) Guard() actions.Guard { return taskGuard{s} }
 
-// taskGuard holds a change to the task as it is now: a task that was deleted, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. Who a change that names people waits on is its Approvers.
+// taskGuard holds a change to the task as it is now: a task that was deleted, paused, stopped from acting, saved to run as someone else or no longer bound to the tool has no say left, whoever approves. Who a change that names people waits on is its Approvers.
 type taskGuard struct{ svc *Service }
 
 var (
@@ -43,6 +43,8 @@ func (g taskGuard) Allowed(ctx context.Context, p *actions.Proposal) error {
 		return fmt.Errorf("reading the agent that asked for it: %w", err)
 	}
 	switch {
+	case !t.Enabled:
+		return guardRefusal("the agent is paused: resume it first")
 	case t.ActionsPaused:
 		return guardRefusal("%v", ErrTaskActionsPaused)
 	case t.RunAs.Type != p.RunAs.Type || t.RunAs.ID != p.RunAs.ID:

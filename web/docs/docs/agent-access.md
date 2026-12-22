@@ -68,6 +68,8 @@ Pausing or renaming someone else's agent doesn't take it over.
 
 An agent's page says why it's paused. It stays paused until someone resumes it, and until then nothing starts it, not even running it by hand. Runs that were waiting to start are cancelled.
 
+Pausing also stops a run that is under way. A change already sent to the other system is finished and recorded, and nothing after it is sent. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
+
 | Reason | What to do |
 | --- | --- |
 | `It uses tools or events that are switched off.` | Someone who manages the pipeline switches them on. Then resume the agent. Saving an agent never switches anything on. |

@@ -841,7 +841,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	return nil
 }
 
-// Pause stops a task from running and cancels its runs that have not started.
+// Pause stops a task from running: its runs that have not started are cancelled, and one under way stops before it does anything more. A change its runner already has is let finish and recorded, since stopping half way could leave worse.
 func (s *Service) Pause(ctx context.Context, actor Actor, id string) (*Task, error) {
 	if _, err := s.toChange(ctx, actor, id); err != nil {
 		return nil, err

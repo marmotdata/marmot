@@ -40,14 +40,24 @@ type governed struct {
 }
 
 func (g *governed) identity(ctx context.Context) (Identity, context.Context, error) {
+	if g.stop != nil {
+		why, err := g.svc.store.stopping(ctx, g.runID)
+		if err != nil {
+			return nil, ctx, err
+		}
+		if why != nil {
+			g.stop(why)
+			return nil, ctx, &agent.ToolError{Denied: true, Message: "This run was stopped, so nothing was done."}
+		}
+	}
 	id, err := g.svc.actsAs(ctx, g.owner, g.runAs)
 	if err != nil {
 		if errors.Is(err, ErrRunAsUnavailable) {
 			if g.stop != nil {
 				// It would only be refused again, so the run ends here and the task waits for someone to look at it
 				msg := cannotAct(g.runAs, err)
-				g.svc.pauseBroken(context.WithoutCancel(ctx), &Task{ID: g.taskID, RunAs: g.runAs, Owner: g.owner}, msg)
 				g.stop(&errAccessLost{msg})
+				g.svc.pauseBroken(context.WithoutCancel(ctx), &Task{ID: g.taskID, RunAs: g.runAs, Owner: g.owner}, msg)
 			}
 			return nil, ctx, &agent.ToolError{Denied: true, Message: "The principal this task runs as can no longer act."}
 		}

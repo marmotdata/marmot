@@ -335,7 +335,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 
 // pause stops an agent from running
 // @Summary Pause an agent
-// @Description Stop an agent from running and drop its runs that have not started. Only its owner and administrators can.
+// @Description Stop an agent from running. Its runs that have not started are dropped and one under way stops before it does anything more, though a change already sent is finished and recorded. Changes it asked for cannot be approved until it is resumed. Only its owner and administrators can.
 // @Tags tasks
 // @Produce json
 // @Security ApiKeyAuth

@@ -264,6 +264,9 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 	case !updated.Enabled:
 		err = cancelPending(ctx, tx, updated.ID, reasonPausedFirst)
 	}
+	if err == nil && !updated.Enabled {
+		err = stopRunning(ctx, tx, updated.ID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +494,7 @@ func (s *store) deleteTask(ctx context.Context, id, actor string, now time.Time)
 // errTaskTakenOver is a task that no longer has the owner or runs as whom it did when it was read.
 var errTaskTakenOver = errors.New("the task was taken over")
 
-// setEnabled pauses or resumes a task. Pausing cancels the runs that had not started. nextRunAt replaces the schedule position when setNext. When was is given, only a task that still has its owner and runs as it does is changed, and any other is errTaskTakenOver.
+// setEnabled pauses or resumes a task. Pausing cancels the runs that had not started and asks one under way to stop. nextRunAt replaces the schedule position when setNext. When was is given, only a task that still has its owner and runs as it does is changed, and any other is errTaskTakenOver.
 func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason string, nextRunAt *time.Time, setNext bool, was *Task) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -527,8 +530,48 @@ func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason 
 		if err := cancelPending(ctx, tx, id, reasonPausedFirst); err != nil {
 			return err
 		}
+		if err := stopRunning(ctx, tx, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
+}
+
+// reasonPausedDuring is why a run ended that was under way when its task was paused. The run carries it from then on, which tells it from one somebody asked to stop.
+const reasonPausedDuring = "Stopped because the agent was paused."
+
+// stopRunning asks a task's run under way to stop.
+func stopRunning(ctx context.Context, tx pgx.Tx, taskID string) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE task_runs SET cancel_requested = true, error = $2
+		WHERE task_id = $1 AND status = 'running'`, taskID, reasonPausedDuring); err != nil {
+		return fmt.Errorf("stopping the run under way: %w", err)
+	}
+	return nil
+}
+
+// stopping returns why a run has to stop: errPausedDuring, errCancelRequested or nothing. A task paused and resumed again within its run still stops it.
+func (s *store) stopping(ctx context.Context, runID string) (error, error) {
+	var (
+		requested, enabled bool
+		why                string
+	)
+	if err := s.db.QueryRow(ctx, `
+		SELECT r.cancel_requested, r.error, t.enabled FROM task_runs r JOIN tasks t ON t.id = r.task_id
+		WHERE r.id = $1`, runID).Scan(&requested, &why, &enabled); err != nil {
+		return nil, fmt.Errorf("reading whether the run may go on: %w", err)
+	}
+	return stopCause(requested, why, enabled), nil
+}
+
+func stopCause(requested bool, why string, enabled bool) error {
+	switch {
+	case !enabled, requested && why == reasonPausedDuring:
+		return errPausedDuring
+	case requested:
+		return errCancelRequested
+	}
+	return nil
 }
 
 // Why a run was cancelled before it started.
@@ -883,16 +926,20 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 	return s.getRun(ctx, id, false)
 }
 
-// heartbeat marks a run alive. cancel is whether its cancellation was asked for; lost is whether the run is no longer this replica's to run.
-func (s *store) heartbeat(ctx context.Context, runID, replica string) (cancel, lost bool, err error) {
+// heartbeat marks a run alive. stop is why it has to stop, if it has to; lost is whether the run is no longer this replica's to run.
+func (s *store) heartbeat(ctx context.Context, runID, replica string) (stop error, lost bool, err error) {
+	var (
+		requested bool
+		why       string
+	)
 	err = s.db.QueryRow(ctx, `
 		UPDATE task_runs SET heartbeat_at = NOW()
 		WHERE id = $1 AND status = 'running' AND claimed_by = $2
-		RETURNING cancel_requested`, runID, replica).Scan(&cancel)
+		RETURNING cancel_requested, error`, runID, replica).Scan(&requested, &why)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, true, nil
+		return nil, true, nil
 	}
-	return cancel, false, err
+	return stopCause(requested, why, true), false, err
 }
 
 // maxModelRunes is how much of a model's name a run keeps.

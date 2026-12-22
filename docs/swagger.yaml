@@ -21076,8 +21076,10 @@ paths:
       - tasks
   /api/v1/tasks/{id}/pause:
     post:
-      description: Stop an agent from running and drop its runs that have not started.
-        Only its owner and administrators can.
+      description: Stop an agent from running. Its runs that have not started are
+        dropped and one under way stops before it does anything more, though a change
+        already sent is finished and recorded. Changes it asked for cannot be approved
+        until it is resumed. Only its owner and administrators can.
       operationId: pauseTask
       parameters:
       - description: Agent ID

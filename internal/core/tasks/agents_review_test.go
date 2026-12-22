@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
 const reviewBoss = "6f1c1c1e-0000-4000-8000-00000000000c"
@@ -406,5 +410,193 @@ func TestATakeoverCancelsWaitingRunsOfAnAgentThatStaysOn(t *testing.T) {
 	}
 	if err := h.svc.store.setEnabled(ctx, task.ID, true, "", nil, false, &stale); !errors.Is(err, errTaskTakenOver) {
 		t.Errorf("resumed as it was taken over: %v", err)
+	}
+}
+
+// unattended is an agent whose scaling needs no approval.
+func unattended(t *testing.T, a *actionHarness) *Task {
+	t.Helper()
+	a.hub.mu.Lock()
+	a.hub.unapproved = true
+	// A small change that can be undone is what may run without approval
+	a.hub.served.Manifest[0].Risk = pluginsdk.RiskBounded
+	a.hub.served.ManifestDigest = pluginsdk.ManifestDigest(a.hub.served.Manifest)
+	for i := range a.hub.served.Policy.Tools {
+		if a.hub.served.Policy.Tools[i].Name == "scale" {
+			a.hub.served.Policy.Tools[i].Approvals = 0
+		}
+	}
+	a.hub.mu.Unlock()
+	// Its query reads nothing sensitive
+	name := "queue_depth"
+	a.catalog.assets = map[string]*asset.Asset{"mrn://table/postgresql/queue_depth": {Name: &name, Schema: map[string]string{"columns": `[{"column_name":"depth","data_type":"int"}]`}}}
+	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "depth"}}, Rows: [][]any{{int64(7)}}, ReferencedMRNs: []string{"mrn://table/postgresql/queue_depth"}}
+	b := scaleBinding()
+	b.Approvers, b.AnyTarget = only(a.bob.ID), true
+	task, err := a.svc.Create(t.Context(), a.alice, writeTask(b, ActionBinding{Source: servedSource, Action: "workload_status"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range task.Actions {
+		if b.Approvals != 0 {
+			t.Fatalf("it was to need no approval: %+v", b)
+		}
+	}
+	return task
+}
+
+func scaleReplies() []func(llm.Turn) *llm.Reply {
+	return []func(llm.Turn) *llm.Reply{
+		reply(toolCall("c1", "run_query", map[string]any{"source": "warehouse", "statement": "SELECT depth FROM queue_depth"})),
+		reply(toolCall("c2", "propose_action", map[string]any{"source": servedSource, "action": "scale", "reason": "as the alert says", "evidence": []string{"q1"},
+			"params": map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": 5}})),
+		done("Done as asked."),
+	}
+}
+
+// An agent paused during its run makes no more changes.
+func TestReviewAnAgentPausedDuringItsRunChangesNothingMore(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	task := unattended(t, a)
+	if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r := scaleReplies()
+	second := r[1]
+	r[1] = func(turn llm.Turn) *llm.Reply {
+		if _, err := a.svc.Pause(ctx, a.alice, task.ID); err != nil {
+			t.Error(err)
+		}
+		return second(turn)
+	}
+	a.model.replies = r
+	run := a.runOne(t)
+	list, _, err := a.actions.ListForTask(ctx, task.ID, actions.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d changes, run %s %s", len(list), run.Status, run.Error)
+	for _, p := range list {
+		t.Logf("%s because %q", p.Status, p.ApprovalReason)
+		if p.Status == actions.StatusSucceeded {
+			t.Errorf("a paused agent changed %s with nobody asked; its run ended %s", p.Target, run.Status)
+		}
+	}
+}
+
+// pausedRun runs an agent whose changes need no approval, with replies and pause, which one of them calls.
+func pausedRun(t *testing.T, a *actionHarness, script func(pause func()) []func(llm.Turn) *llm.Reply) (*Run, []*actions.Proposal) {
+	t.Helper()
+	ctx := t.Context()
+	task := unattended(t, a)
+	if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.model.replies = script(func() {
+		if _, err := a.svc.Pause(ctx, a.alice, task.ID); err != nil {
+			t.Error(err)
+		}
+	})
+	run := a.runOne(t)
+	list, _, err := a.actions.ListForTask(ctx, task.ID, actions.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run, list
+}
+
+func stoppedByPause(t *testing.T, run *Run) {
+	t.Helper()
+	if run.Status != StatusCancelled || run.ErrorCode != agent.CodeCancelled || run.Error != reasonPausedDuring || run.Result != nil {
+		t.Errorf("the run: %s %s %q %+v", run.Status, run.ErrorCode, run.Error, run.Result)
+	}
+}
+
+func TestAChangeSentBeforeThePauseIsFinishedAndNothingAfterItIs(t *testing.T) {
+	a := newActionHarness(t)
+	run, list := pausedRun(t, a, func(pause func()) []func(llm.Turn) *llm.Reply {
+		a.hub.sending = pause
+		r := scaleReplies()
+		again := reply(toolCall("c3", "propose_action", map[string]any{"source": servedSource, "action": "scale", "reason": "once more", "evidence": []string{"q1"},
+			"params": map[string]any{"kind": "deployment", "namespace": "payments", "name": "web", "replicas": 5}}))
+		return []func(llm.Turn) *llm.Reply{r[0], r[1], again, r[2]}
+	})
+	stoppedByPause(t, run)
+	if len(list) != 1 || list[0].Status != actions.StatusSucceeded {
+		t.Errorf("the change its runner had already is finished and recorded, and it is the only one: %d %+v", len(list), list)
+	}
+}
+
+func TestARunPausedAsItFinishesIsAStoppedRun(t *testing.T) {
+	a := newActionHarness(t)
+	run, _ := pausedRun(t, a, func(pause func()) []func(llm.Turn) *llm.Reply {
+		last := done("All is well.")
+		return []func(llm.Turn) *llm.Reply{func(turn llm.Turn) *llm.Reply { pause(); return last(turn) }}
+	})
+	stoppedByPause(t, run)
+}
+
+// Resuming straight away does not hand the agent back to a run someone wanted stopped.
+func TestPausingAndResumingStillStopsTheRunUnderWay(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	run, list := pausedRun(t, a, func(pause func()) []func(llm.Turn) *llm.Reply {
+		r := scaleReplies()
+		change := r[1]
+		r[1] = func(turn llm.Turn) *llm.Reply {
+			pause()
+			if _, err := a.svc.store.db.Exec(ctx, `UPDATE tasks SET enabled = true`); err != nil {
+				t.Error(err)
+			}
+			return change(turn)
+		}
+		return r
+	})
+	stoppedByPause(t, run)
+	if len(list) != 0 {
+		t.Errorf("it asked for %+v", list)
+	}
+}
+
+func TestSavingAsPausedStopsTheRunUnderWay(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	task, err := h.svc.Create(ctx, h.alice, ordersTask())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.RunNow(ctx, h.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r := claimable(t, h)
+	in, off := ordersTask(), false
+	in.Enabled = &off
+	if _, err := h.svc.Update(ctx, h.alice, task.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if stop, lost, err := h.svc.store.heartbeat(ctx, r.ID, h.svc.replica); err != nil || lost || !errors.Is(stop, errPausedDuring) {
+		t.Errorf("its next heartbeat: %v %v %v", stop, lost, err)
+	}
+}
+
+func TestAChangeOfAPausedAgentIsNotApproved(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	b := scaleBinding()
+	b.Approvers = only(a.bob.ID)
+	task := a.mustCreate(t, writeTask(b))
+	p := a.propose(t, task, scaleCall("api", 4))
+	if _, err := a.svc.Pause(ctx, a.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.approve(t, a.bob, p.ID); err == nil || !strings.Contains(err.Error(), "the agent is paused") || len(a.hub.executes) != 0 {
+		t.Fatalf("approved while paused: %v, %d sent", err, len(a.hub.executes))
+	}
+	if _, err := a.svc.Resume(ctx, a.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.approve(t, a.bob, p.ID); err != nil || got.Status != actions.StatusSucceeded {
+		t.Errorf("and once it is on again: %+v %v", got, err)
 	}
 }

@@ -29,6 +29,7 @@ const (
 
 var (
 	errCancelRequested = errors.New("cancel requested")
+	errPausedDuring    = errors.New("the task was paused")
 	errRunLost         = errors.New("run no longer claimed by this replica")
 )
 
@@ -234,7 +235,19 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 	f := finish{usage: &outcome.Usage, connection: &model.Connection}
 	var lost *errAccessLost
+	if outcome.Failure == nil && cause == nil {
+		// Paused after its last tool call, it is a stopped run all the same
+		if stop, err := s.store.stopping(bg, r.ID); err != nil {
+			logger.Warn().Err(err).Msg("Reading whether a run was stopped failed")
+		} else if errors.Is(stop, errPausedDuring) {
+			cause = stop
+		}
+	}
 	switch {
+	case errors.As(cause, &lost):
+		f.status, f.code, f.msg = StatusFailed, CodeRunAsUnavailable, lost.msg
+	case errors.Is(cause, errPausedDuring):
+		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, reasonPausedDuring
 	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted:
 		// An explanation of why there is no answer is not a success; the explanation is kept as the result.
 		f.status, f.code, f.result = StatusFailed, CodeNotCompleted, outcome.Result
@@ -247,8 +260,6 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	case errors.Is(cause, errRunLost):
 		logger.Warn().Msg("A run was taken from this replica; leaving it as it is")
 		return
-	case errors.As(cause, &lost):
-		f.status, f.code, f.msg = StatusFailed, CodeRunAsUnavailable, lost.msg
 	case errors.Is(cause, errCancelRequested):
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, "Cancelled while running."
 	case parent.Err() != nil:
@@ -308,15 +319,15 @@ func (s *Service) heartbeat(ctx context.Context, runID string, cancel context.Ca
 			return
 		case <-ticker.C:
 		}
-		requested, lost, err := s.store.heartbeat(context.WithoutCancel(ctx), runID, s.replica)
+		stop, lost, err := s.store.heartbeat(context.WithoutCancel(ctx), runID, s.replica)
 		switch {
 		case err != nil:
 			log.Warn().Err(err).Str("run_id", runID).Msg("Task run heartbeat failed")
 		case lost:
 			cancel(errRunLost)
 			return
-		case requested:
-			cancel(errCancelRequested)
+		case stop != nil:
+			cancel(stop)
 			return
 		}
 	}
