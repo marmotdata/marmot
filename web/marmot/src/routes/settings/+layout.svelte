@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { myAccess, loadMyAccess } from '#lib/iam/myAccess.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { mmIcon, setCrumbs } from '#lib/mm/index.ts';
 	import {
 		canSee,
@@ -64,7 +65,7 @@
 	</mm-list-item>
 {/snippet}
 
-<div class="mm-split mm-split--sidebar">
+<div class="mm-split mm-split--sidebar" class:beside-assistant={assistant.open}>
 	<nav aria-label={m.settings_nav_aria()} class="settings-nav mm-stack">
 		<mm-search-field
 			label={m.settings_search_placeholder()}
@@ -134,6 +135,15 @@
 		.settings-nav {
 			position: sticky;
 			top: 0;
+		}
+	}
+	/* Beside the open Ask Marmot panel a window narrower than 1280px leaves the page under 300px next to the sub-navigation, so the split stacks as it does at 960px */
+	@media (max-width: 1279px) {
+		.beside-assistant {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.beside-assistant > .settings-nav {
+			position: static;
 		}
 	}
 </style>
