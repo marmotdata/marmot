@@ -523,6 +523,8 @@ type triggerDetail struct {
 	// Alert is how a run recorded before coalescing carried its one alert.
 	Alert   *AlertEvent `json:"alert,omitempty"`
 	Dropped int         `json:"dropped,omitempty"`
+	// Webhook is set once any event came to a webhook, one the run keeps no more of than its count included.
+	Webhook bool `json:"webhook,omitempty"`
 	// Filtered marks events already reduced to what the run-as principal may see. Unfiltered events are never returned, only counted.
 	Filtered bool `json:"filtered,omitempty"`
 }

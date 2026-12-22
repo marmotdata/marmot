@@ -44,7 +44,7 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 		// Having no model to run on is not about this draft: Capabilities says so
 		return nil //nolint:nilerr // see above
 	}
-	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now(), Actions: s.actionTools(ctx, t)}
+	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now(), Actions: s.actionTools(ctx, t, "")}
 	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
 		d.ModelWarning = capitalize(err.Error()) + "."
 	}

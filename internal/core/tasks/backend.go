@@ -26,6 +26,8 @@ type governed struct {
 	taskID string
 	// alertTargets are the objects the cluster problems and alerts that started the run are about. A proposal must act on one of them unless its binding allows any target.
 	alertTargets []*agent.AlertTarget
+	// webhook is set when anything that started the run came to a webhook, held and coalesced events included.
+	webhook bool
 	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
 	proposed []string
 	// reads are what the run read that returned data, which decide whether a write may run without approval.

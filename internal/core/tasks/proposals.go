@@ -17,8 +17,8 @@ import (
 
 // A run's side of its actions. A run asks and is told; it decides nothing.
 
-// actionTools builds what a run may observe and propose: every binding the runner still reports with the same risk, narrowed. A binding that no longer resolves is left out, so the model is never offered what would be refused, and the refusal behind it still holds if it asks anyway.
-func (s *Service) actionTools(ctx context.Context, t *Task) *agent.ActionsConfig {
+// actionTools builds what a run may observe and propose: every binding the runner still reports with the same risk, narrowed. because, when set, is why each of its changes waits for approval, whatever its binding says. A binding that no longer resolves is left out, so the model is never offered what would be refused, and the refusal behind it still holds if it asks anyway.
+func (s *Service) actionTools(ctx context.Context, t *Task, because string) *agent.ActionsConfig {
 	if s.actions == nil || len(t.Actions) == 0 || s.actionsAllowed(ctx, t) != nil {
 		return nil
 	}
@@ -37,6 +37,9 @@ func (s *Service) actionTools(ctx context.Context, t *Task) *agent.ActionsConfig
 			continue
 		}
 		tool := toolFor(b, sa.spec)
+		if because != "" && !sa.spec.ReadOnly() {
+			tool.Approvals = max(tool.Approvals, 1)
+		}
 		if sa.spec.ReadOnly() {
 			cfg.Reads = append(cfg.Reads, tool)
 		} else {
@@ -214,8 +217,22 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 	return &change, nil
 }
 
+// reasonWebhook is why every change of a run a webhook started waits for a person.
+const reasonWebhook = "Its run was started by a request to a webhook"
+
+// mustWait is why every change of the run waits for approval, whatever its task's bindings say, or nothing. Whoever can send to a webhook chooses what such a run reads first.
+func (g *governed) mustWait() string {
+	if g.webhook {
+		return reasonWebhook
+	}
+	return ""
+}
+
 // approvalReason is why a write waits for approval even where its binding and the runner's policy need none, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
 func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) (string, error) {
+	if why := g.mustWait(); why != "" {
+		return why, nil
+	}
 	if max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals)) > 0 {
 		return "", nil
 	}

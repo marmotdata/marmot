@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -177,12 +178,13 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 		contexts = append(contexts, a.context())
 	}
+	g.webhook = fromWebhook(r.TriggerDetail)
 	cfg := agent.Config{
 		TaskName:       t.Name,
 		Goal:           t.Prompt,
 		TriggerContext: triggerContext(visible),
 		Alerts:         contexts,
-		Actions:        s.actionTools(bg, t),
+		Actions:        s.actionTools(bg, t, g.mustWait()),
 		Now:            s.now(),
 		Limits:         limits,
 	}
@@ -396,7 +398,7 @@ func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMe
 		ok, err := id.SeesAsset(ctx, "view", mrn)
 		return err == nil && ok
 	}
-	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Filtered: true}
+	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Webhook: fromWebhook(raw), Filtered: true}
 	for _, a := range alerts {
 		// An alert read from a connected source is what reading that source shows, so it needs the same access.
 		if a.Origin == AlertOriginWatch && !id.MayUseSource(ctx, a.Source) {
@@ -460,6 +462,18 @@ func alertsOf(raw json.RawMessage) []*AlertEvent {
 		return []*AlertEvent{d.Alert}
 	}
 	return d.Alerts
+}
+
+// fromWebhook reports whether anything that started a run came to a webhook: a request, or an alert an alerting system sent to one. A detail that cannot be read is taken to have, since it cannot be shown not to.
+func fromWebhook(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var d triggerDetail
+	if json.Unmarshal(raw, &d) != nil {
+		return true
+	}
+	return d.Webhook || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).fromWebhook)
 }
 
 // filteredDetail reports whether a trigger detail holds only events the run-as principal may see.

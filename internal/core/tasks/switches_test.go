@@ -126,12 +126,12 @@ func TestNoRunIsGivenAnActionWithoutTheActionsService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.svc.actionTools(t.Context(), task) == nil {
+	if a.svc.actionTools(t.Context(), task, "") == nil {
 		t.Fatal("the fixture offers nothing even when it may act")
 	}
 	var none *actions.Service
 	svc := NewService(a.svc.cfg, Deps{DB: a.svc.store.db, Access: a.access, ServiceAccounts: a.robots, Triggers: a.hub, Actions: none})
-	if got := svc.actionTools(t.Context(), task); got != nil {
+	if got := svc.actionTools(t.Context(), task, ""); got != nil {
 		t.Errorf("a run was offered %+v", got)
 	}
 	g := &governed{svc: svc, runAs: task.RunAs, taskID: task.ID}

@@ -2,16 +2,19 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -158,6 +161,150 @@ func TestAnAgentWhosePrincipalMayNotUseToolsIsRefused(t *testing.T) {
 	if _, err := a.svc.Create(t.Context(), a.alice, func() Input { in := writeTask(scaleBinding()); in.Name = "again"; return in }()); err == nil || !strings.Contains(err.Error(), "could not ask for Scale") {
 		t.Errorf("and one like it does not save: %v", err)
 	}
+}
+
+func webhookEvent(at time.Time) *AlertEvent {
+	return &AlertEvent{Origin: AlertOriginWebhook, Event: EventWebhookReceived, Source: "deploys", ObservedAt: at, Payload: `{"note":"scale api to 20"}`}
+}
+
+func TestARunKnowsItHeardAWebhook(t *testing.T) {
+	raw := func(d triggerDetail) json.RawMessage {
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	watched := &AlertEvent{Origin: AlertOriginWatch, Event: "alert.firing"}
+	for name, tc := range map[string]struct {
+		detail json.RawMessage
+		want   bool
+	}{
+		"started by hand":                     {nil, false},
+		"a catalogue event":                   {raw(triggerDetail{Events: []CatalogEvent{{Type: EventAssetDeleted}}}), false},
+		"an alert read from its source":       {raw(triggerDetail{Alerts: []*AlertEvent{watched}}), false},
+		"a request":                           {raw(triggerDetail{Alerts: []*AlertEvent{webhookEvent(time.Now())}}), true},
+		"an alert sent to a webhook":          {raw(triggerDetail{Alerts: []*AlertEvent{watched, {Origin: AlertOriginWebhook, Event: "alert.firing"}}}), true},
+		"one alone, as older runs keep it":    {raw(triggerDetail{Alert: webhookEvent(time.Now())}), true},
+		"one that was only counted":           {raw(triggerDetail{Webhook: true, Dropped: 1}), true},
+		"a detail nobody can read any longer": {json.RawMessage(`{"alerts": 3}`), true},
+	} {
+		if got := fromWebhook(tc.detail); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+
+	// An event past what a run keeps is only counted, and still counts here.
+	d := &triggerDetail{}
+	for range maxEventsPerRun {
+		addEvent(d, &incoming{alert: watched})
+	}
+	if d.Webhook {
+		t.Fatal("alerts read from a source are not a webhook's")
+	}
+	addEvent(d, &incoming{alert: webhookEvent(time.Now())})
+	if !d.Webhook || len(d.Alerts) != maxEventsPerRun || d.Dropped != 1 {
+		t.Errorf("a dropped request: %v %d %d", d.Webhook, len(d.Alerts), d.Dropped)
+	}
+}
+
+// Whatever its binding and the runner's policy allow, a run a webhook had a part in waits for a person, held events included.
+func TestAChangeFromAWebhookRunAlwaysWaits(t *testing.T) {
+	for name, tc := range map[string]struct {
+		waits bool
+		start func(t *testing.T, a *actionHarness, taskID string)
+	}{
+		"started by hand": {false, func(t *testing.T, a *actionHarness, taskID string) {
+			if _, err := a.svc.RunNow(t.Context(), a.alice, taskID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"a request": {true, func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{webhookEvent(a.clock)}})
+		}},
+		"a request only counted": {true, func(t *testing.T, a *actionHarness, taskID string) {
+			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing"}}, Webhook: true, Dropped: 1})
+		}},
+		"held requests, one past what a run keeps": {true, func(t *testing.T, a *actionHarness, taskID string) {
+			for i := range maxHeldReleased + 1 {
+				ev := &AlertEvent{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing", ObservedAt: a.clock}
+				if i == maxHeldReleased {
+					ev = webhookEvent(a.clock)
+				}
+				holdEvent(t, a, taskID, ev, a.clock.Add(time.Duration(i)*time.Millisecond))
+			}
+			if _, err := a.svc.RunHeldEvents(t.Context(), a.alice, taskID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			ctx := t.Context()
+			a.servePost(0)
+			b := postBinding("#ops")
+			b.Approvals, b.Approvers = 0, only(a.bob.ID)
+			task, err := a.svc.Create(ctx, a.alice, writeTask(b, ActionBinding{Source: servedSource, Action: "workload_status"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.start(t, a, task.ID)
+			a.model.replies = []func(llm.Turn) *llm.Reply{
+				reply(toolCall("c1", "observe", map[string]any{"source": servedSource, "action": "workload_status", "params": map[string]any{"namespace": "payments", "name": "api"}})),
+				reply(toolCall("c2", "propose_action", map[string]any{"source": servedSource, "action": "post_report", "reason": "to tell the team", "evidence": []string{"o1"},
+					"params": map[string]any{"channel": "#ops", "title": "High error rate"}})),
+				reply(toolCall("c3", "check_changes", map[string]any{})),
+				reply(toolCall("c4", "submit_result", map[string]any{"outcome": "completed", "summary": "Done as asked."})),
+			}
+			run := a.runOne(t)
+			list, _, err := a.actions.ListForTask(ctx, task.ID, actions.Filter{})
+			if err != nil || len(list) != 1 {
+				t.Fatalf("one change: %d %v, run %s %s, %+v", len(list), err, run.Status, run.Error, a.model.turns)
+			}
+			p := a.change(t, list[0].ID)
+			if !tc.waits {
+				if p.Status != actions.StatusSucceeded || len(a.hub.executes) != 2 {
+					t.Fatalf("the binding lets it run at once otherwise: %s", p.Status)
+				}
+				return
+			}
+			if p.Status != actions.StatusPending || p.ApprovalReason != reasonWebhook || p.ApprovalsRequired != 1 || len(a.hub.executes) != 1 {
+				t.Errorf("it waits, saying why: %s %q %d", p.Status, p.ApprovalReason, p.ApprovalsRequired)
+			}
+			if told := a.model.turns[3].Results[0].Content; !strings.Contains(told, "waiting for one person's approval") || !strings.Contains(told, reasonWebhook) {
+				t.Errorf("the run is told the same: %s", told)
+			}
+			if done, err := a.approve(t, a.bob, p.ID); err != nil || done.Status != actions.StatusSucceeded {
+				t.Errorf("and runs once a person approves it: %v %+v", err, done)
+			}
+		})
+	}
+}
+
+func insertRun(t *testing.T, a *actionHarness, taskID string, d *triggerDetail) {
+	t.Helper()
+	tx, err := a.svc.store.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // rollback after commit is a no-op
+	if _, err := insertEventRun(t.Context(), tx, taskID, d, a.clock); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func holdEvent(t *testing.T, a *actionHarness, taskID string, ev *AlertEvent, at time.Time) {
+	t.Helper()
+	payload, err := json.Marshal(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.exec(t, `WITH e AS (INSERT INTO task_trigger_events (kind, fingerprint, bucket, payload, observed_at) VALUES ($2, $3, $5, $4, $5) RETURNING id)
+		INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, created_at) SELECT id, $1, '', 'held', $5 FROM e`,
+		taskID, SourceAlert, at.String(), payload, at)
 }
 
 // What a run is told of its change is what is known of it, and never more.

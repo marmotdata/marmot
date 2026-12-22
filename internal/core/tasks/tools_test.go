@@ -607,7 +607,7 @@ func TestKillSwitchesBlockPlanAndExecute(t *testing.T) {
 		if _, err := a.gov(t, task, nil).Observe(ctx, agent.ObserveCall{Source: servedSource, Action: "workload_status", Params: map[string]any{"namespace": "payments", "name": "api"}}); !strings.Contains(denial(err), "not allowed now") {
 			t.Errorf("%s: observing: %v", name, err)
 		}
-		if a.svc.actionTools(ctx, task) != nil {
+		if a.svc.actionTools(ctx, task, "") != nil {
 			t.Errorf("%s: a run is still offered its tools", name)
 		}
 		if _, err := a.approve(t, a.bob, p.ID); err == nil || !strings.Contains(err.Error(), want) {

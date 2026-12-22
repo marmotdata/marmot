@@ -75,6 +75,11 @@ type AlertEvent struct {
 	PayloadCut bool   `json:"payload_cut,omitempty"`
 } // @name TaskAlertEvent
 
+// fromWebhook reports whether whoever can send to a webhook wrote the event. e may be nil.
+func (e *AlertEvent) fromWebhook() bool {
+	return e != nil && (e.Origin == AlertOriginWebhook || e.Event == EventWebhookReceived)
+}
+
 func (e *AlertEvent) context() *agent.AlertContext {
 	if e == nil {
 		return nil
@@ -346,6 +351,7 @@ func pendingEventRuns(ctx context.Context, tx pgx.Tx, taskID string) ([]string, 
 
 // addEvent puts an event into a run's detail, or counts it once the run keeps as many as it may.
 func addEvent(d *triggerDetail, ev *incoming) {
+	d.Webhook = d.Webhook || ev.alert.fromWebhook()
 	if len(d.Events)+len(d.Alerts) >= maxEventsPerRun {
 		d.Dropped++
 		return
@@ -611,6 +617,8 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 			err = json.Unmarshal(payload, ev.catalog)
 		}
 		if err != nil || n > maxHeldReleased {
+			// One only counted still says what the run was started by, and an alert nobody can read may have come to a webhook.
+			d.Webhook = d.Webhook || ev.alert.fromWebhook() || (err != nil && kind == SourceAlert)
 			d.Dropped++
 			continue
 		}
