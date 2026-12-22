@@ -1,0 +1,287 @@
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { eventSentence, sourceName } from './events';
+import { unescapeBreaks } from './template';
+import { describeCron as describeScheduleEn } from '@marmotdata/elements/classes/cron-field.js';
+import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
+import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api';
+
+// Words for the values the Agents API returns. Anything the server adds later that this file does not know is shown as the server sent it.
+
+/**
+ * A cron schedule in words. The design system's describer says it the way the schedule editor
+ * does ("Every Monday at 09:00 UTC") but only in English; other locales get the translated
+ * describer with UTC added.
+ */
+export function scheduleInWords(cron: string): string {
+	if (getLocale() === 'en') {
+		const words = describeScheduleEn(cron);
+		if (words) return words;
+	}
+	return m.agents_trigger_schedule_utc({ schedule: describeCron(cron) });
+}
+
+/** One line saying when an agent runs: once, a schedule in words, or the events it waits for. */
+export function triggerSummary(trigger: AgentTrigger | undefined): string {
+	switch (trigger?.type) {
+		case 'once':
+			return trigger.run_at
+				? m.agents_trigger_once_at({ date: formatUtc(trigger.run_at) })
+				: m.agents_trigger_once();
+		case 'schedule':
+			return trigger.cron ? scheduleInWords(trigger.cron) : m.agents_trigger_type_schedule();
+		case 'manual':
+			return m.agents_trigger_manual();
+		case 'event': {
+			const on = trigger.on;
+			if (!on?.events?.length) return m.agents_when_event();
+			let what = on.events.map((e) => eventSentence(e)).join(', ');
+			try {
+				what = new Intl.ListFormat(getLocale(), { style: 'long', type: 'disjunction' }).format(
+					on.events.map((e) => eventSentence(e))
+				);
+			} catch {
+				// The comma-separated list stands
+			}
+			return m.agents_sum_event({ what, from: sourceName(on.source_kind, on.plugin) });
+		}
+		default:
+			return '';
+	}
+}
+
+/** What started a run. */
+export function runTriggerLabel(trigger: string | undefined): string {
+	switch (trigger) {
+		case 'once':
+			return m.agents_run_trigger_once();
+		case 'schedule':
+			return m.agents_run_trigger_schedule();
+		case 'event':
+			return m.agents_run_trigger_event();
+		case 'manual':
+			return m.agents_run_trigger_manual();
+		case 'alert':
+			return m.agents_run_trigger_event();
+		default:
+			return trigger ?? '';
+	}
+}
+
+/** True while a run can still change: the page keeps polling and Cancel is offered. */
+export function isActive(status: RunStatus | string | undefined): boolean {
+	return status === 'pending' || status === 'running';
+}
+
+/** How long a run took, or has been going. Empty until it starts. */
+export function runDuration(run: Pick<AgentRun, 'started_at' | 'finished_at'>): string {
+	if (!run.started_at) return '';
+	const end = run.finished_at ? new Date(run.finished_at).getTime() : Date.now();
+	return formatRunDuration(Math.max(0, end - new Date(run.started_at).getTime()));
+}
+
+/** Why a run failed, in words. The server's own message is shown next to it. */
+export function errorCodeLabel(code: string | undefined): string {
+	switch (code) {
+		case 'step_limit':
+			return m.agents_error_step_limit();
+		case 'query_limit':
+			return m.agents_error_query_limit();
+		case 'token_limit':
+			return m.agents_error_token_limit();
+		case 'timeout':
+			return m.agents_error_timeout();
+		case 'untraceable_result':
+			return m.agents_error_untraceable_result();
+		case 'no_result':
+			return m.agents_error_no_result();
+		case 'model_refused':
+			return m.agents_error_model_refused();
+		case 'model_busy':
+			return m.agents_error_model_busy();
+		case 'model_unavailable':
+			return m.agents_error_model_unavailable();
+		case 'no_model':
+			return m.agents_error_no_model();
+		case 'context_too_small':
+			return m.agents_error_context_too_small();
+		case 'model_error':
+			return m.agents_error_model_error();
+		case 'run_as_unavailable':
+			return m.agents_error_run_as_unavailable();
+		case 'interrupted':
+			return m.agents_error_interrupted();
+		case 'limit_exceeded':
+			return m.agents_error_limit_exceeded();
+		case 'internal':
+			return m.agents_error_internal();
+		case 'cancelled':
+			return m.agents_error_cancelled();
+		case 'not_completed':
+			return m.agents_outcome_not_completed();
+		case 'declined':
+			return m.agents_outcome_declined();
+		default:
+			return code ?? '';
+	}
+}
+
+export type OutcomeState = 'succeeded' | 'partial' | 'failed' | 'running' | 'queued' | 'cancelled';
+
+export interface OutcomeBadge {
+	/** The status pill state, which picks its tone and glyph. */
+	state: OutcomeState;
+	label: string;
+	/** For a run that failed without handing anything in: why, in words. */
+	detail: string;
+}
+
+/**
+ * What a run came to, as one badge. The agent's own outcome wins over the run status, so a run the
+ * agent declined or could not finish never reads as a success. Runs from before outcomes existed
+ * fall back to their status.
+ */
+export function outcomeBadge(
+	run: Pick<AgentRun, 'status' | 'outcome' | 'error_code'> | undefined
+): OutcomeBadge {
+	const none = { detail: '' };
+	switch (run?.status) {
+		case 'pending':
+			return { ...none, state: 'queued', label: m.agents_outcome_queued() };
+		case 'running':
+			return { ...none, state: 'running', label: m.agents_outcome_running() };
+		case 'cancelled':
+			return { ...none, state: 'cancelled', label: m.agents_outcome_cancelled() };
+	}
+	switch (run?.outcome) {
+		case 'completed':
+			return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };
+		case 'partial':
+			return { ...none, state: 'partial', label: m.agents_outcome_partial() };
+		case 'not_completed':
+			return { ...none, state: 'failed', label: m.agents_outcome_not_completed() };
+		case 'declined':
+			return { ...none, state: 'failed', label: m.agents_outcome_declined() };
+	}
+	if (run?.status === 'succeeded') {
+		return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };
+	}
+	return {
+		state: 'failed',
+		label: m.agents_outcome_failed(),
+		detail: errorCodeLabel(run?.error_code)
+	};
+}
+
+/** True when the agent answered, even if it said it could not do the agent or would not. */
+export function isRefusal(run: Pick<AgentRun, 'outcome'> | undefined): boolean {
+	return run?.outcome === 'not_completed' || run?.outcome === 'declined';
+}
+
+/** An excerpt as one line of plain text: markdown markers the model wrote are dropped, never interpreted. */
+export function excerptLine(text: string | undefined): string {
+	return unescapeBreaks(text ?? '')
+		.replace(/\*\*|__|`/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+/** A UTC time with the weekday, for "Latest result, Monday Nov 23, 09:00 UTC". */
+export function formatUtcDay(iso: string | undefined): string {
+	if (!iso) return '';
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	const time = date.toLocaleString(getLocale(), {
+		weekday: 'long',
+		month: 'short',
+		day: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+		timeZone: 'UTC'
+	});
+	return m.agents_time_utc({ time });
+}
+
+/** A UTC date without the year when it is this year, for "next Nov 30". */
+export function formatUtcShort(iso: string | undefined): string {
+	if (!iso) return '';
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+	const time = date.toLocaleString(getLocale(), {
+		...(sameYear ? {} : { year: 'numeric' }),
+		month: 'short',
+		day: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+		timeZone: 'UTC'
+	});
+	return m.agents_time_utc({ time });
+}
+
+export function limitLabel(key: LimitKey): string {
+	switch (key) {
+		case 'max_steps':
+			return m.agents_limit_max_steps();
+		case 'max_queries':
+			return m.agents_limit_max_queries();
+		case 'max_rows':
+			return m.agents_limit_max_rows();
+		case 'max_tokens':
+			return m.agents_limit_max_tokens();
+		case 'timeout_seconds':
+			return m.agents_limit_timeout_seconds();
+	}
+}
+
+/** The name an agent or run works as, with the id as a last resort. */
+export function runAsName(runAs: RunAs | undefined): string {
+	return runAs?.name || runAs?.id || '';
+}
+
+/** A time as UTC, the zone every agent time is kept and scheduled in. */
+export function formatUtc(iso: string | undefined): string {
+	if (!iso) return '';
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	const time = date.toLocaleString(getLocale(), {
+		year: 'numeric',
+		month: 'short',
+		day: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+		timeZone: 'UTC'
+	});
+	return m.agents_time_utc({ time });
+}
+
+/** An ISO time as the value of a datetime-local input, read as UTC. */
+export function toUtcInput(iso: string | undefined): string {
+	if (!iso) return '';
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return '';
+	return date.toISOString().slice(0, 16);
+}
+
+/** The value of a datetime-local input, read as UTC, as an ISO time, or null when it is not a date. */
+export function fromUtcInput(value: string): string | null {
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+	const date = new Date(`${value}:00Z`);
+	return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** A time still to come, relative while it is within a week ("in 3 hours"), as a UTC date after that. */
+export function formatAhead(iso: string | undefined): string {
+	if (!iso) return '';
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	const mins = Math.max(0, Math.round((date.getTime() - Date.now()) / 60000));
+	const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' });
+	if (mins < 60) return rtf.format(Math.max(1, mins), 'minute');
+	if (mins < 60 * 24) return rtf.format(Math.round(mins / 60), 'hour');
+	if (mins < 60 * 24 * 7) return rtf.format(Math.round(mins / (60 * 24)), 'day');
+	return formatUtcShort(iso);
+}
