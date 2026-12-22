@@ -327,7 +327,7 @@ func (a *actionHarness) rebuild(hub runner, box SecretBox) *Service {
 	a.actions = nil
 	if hub != nil {
 		a.actions = actions.NewService(a.config, actions.Deps{
-			DB: db, Hub: hub, Switches: a.switches, Tokens: a.tokens, Bindings: dbBindings{db}, Announcer: a.told,
+			DB: db, Hub: hub, Switches: a.switches, Tokens: a.tokens, Bindings: dbBindings{db}, Announcer: NewAnnouncer(a.told, db, a.report),
 			OnBehalf: func(context.Context) bool { return false },
 		})
 		deps.Actions, deps.Triggers, deps.AlertWatch = a.actions, hub, &AlertWatch{Reader: hub, Bindings: dbBindings{db}}

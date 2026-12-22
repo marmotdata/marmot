@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -239,5 +242,66 @@ func TestTheRunHearsWhyItsChangeCannotBeUndone(t *testing.T) {
 		if err != nil || len(got) != 1 || got[0].State != agent.ChangeSucceeded || strings.Contains(got[0].NoUndo, "is not the one it declares") != other || (got[0].NoUndo == "") == other {
 			t.Errorf("an undo dropped = %v: %v %+v", other, err, got)
 		}
+	}
+}
+
+// Owning the task gives its owner no say, so they are told what it asked for and how it ended, once.
+func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	titles := func() []string {
+		a.report.mu.Lock()
+		defer a.report.mu.Unlock()
+		out := a.report.titles
+		a.report.titles = nil
+		return out
+	}
+	b := scaleBinding()
+	b.Approvers = only(a.bob.ID)
+	task, err := a.svc.Create(ctx, a.alice, writeTask(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := a.propose(t, task, scaleCall("api", 4))
+	if got := titles(); !slices.Equal(got, []string{"A change waits for approval"}) {
+		t.Errorf("alice is told it waits on bob: %q", got)
+	}
+	if got, err := a.actions.Get(ctx, auth.NewUserPrincipal(a.aliceU), p.ID); err != nil || got.CanApprove {
+		t.Errorf("and may not approve it herself: %v %+v", err, got)
+	}
+	if _, err := a.approve(t, a.aliceU, p.ID); !errors.Is(err, actions.ErrNotAllowed) {
+		t.Errorf("nor by trying: %v", err)
+	}
+	// It ran as her, so whoever tells who a change was made as already told her.
+	a.hub.executeErr = status.Error(codes.PermissionDenied, "not here")
+	if _, err := a.approve(t, a.bob, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(); len(got) != 0 || !slices.Contains(a.told.ended, p.ID) {
+		t.Errorf("she is told once that it did not run: %q", got)
+	}
+
+	in := writeTask(scaleBinding())
+	in.Name = "hers to approve"
+	hers, err := a.svc.Create(ctx, a.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.propose(t, hers, scaleCall("api", 4))
+	if got := titles(); len(got) != 0 {
+		t.Errorf("one of the approvers is not told twice: %q", got)
+	}
+
+	// A task that acts as a service account is still somebody's.
+	robot := &serviceaccount.ServiceAccount{ID: "7f1c1c1e-0000-4000-8000-000000000001", Name: "deployer", Active: true}
+	a.addAccount(t, robot)
+	ann := NewAnnouncer(nil, a.svc.store.db, a.report)
+	ann.Ended(ctx, &actions.Proposal{ID: p.ID, TaskID: hers.ID, Source: servedSource, Action: "scale", RunAs: actions.RunAs{Type: RunAsServiceAccount, ID: robot.ID}, Error: "It was refused."})
+	if got := titles(); !slices.Equal(got, []string{"A change did not run as planned"}) {
+		t.Errorf("alice is told what her agent's change came to: %q", got)
+	}
+	ann.Waiting(context.Background(), &actions.Proposal{ID: p.ID, Source: servedSource, Action: "scale"}, nil)
+	if got := titles(); len(got) != 0 {
+		t.Errorf("a change no task asked for is nobody's here: %q", got)
 	}
 }
