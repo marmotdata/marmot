@@ -1,0 +1,477 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+)
+
+const (
+	pollInterval      = 2 * time.Second
+	heartbeatInterval = 5 * time.Second
+	// staleAfter is how long a running run may go without a heartbeat before it is failed as interrupted.
+	staleAfter = time.Minute
+	// finishTimeout bounds the writes that end a run.
+	finishTimeout = 30 * time.Second
+)
+
+var (
+	errCancelRequested = errors.New("cancel requested")
+	errRunLost         = errors.New("run no longer claimed by this replica")
+)
+
+// runLoop claims due runs and runs them until ctx ends.
+func (s *Service) runLoop(ctx context.Context) {
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+	for {
+		for {
+			r, err := s.store.claimRun(ctx, s.replica, s.cfg.MaxConcurrentRuns)
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Error().Err(err).Msg("Claiming a task run failed")
+				}
+				break
+			}
+			if r == nil {
+				break
+			}
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				s.execute(ctx, r)
+			}()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// execute runs one claimed run to its end. parent ending means the replica is shutting down.
+func (s *Service) execute(parent context.Context, r *Run) {
+	logger := log.With().Str("task_id", r.TaskID).Str("run_id", r.ID).Logger()
+	bg := context.WithoutCancel(parent)
+
+	end := func(f finish) {
+		ctx, cancel := context.WithTimeout(bg, finishTimeout)
+		defer cancel()
+		s.finish(ctx, r, f)
+	}
+
+	t, err := s.store.getTask(bg, r.TaskID)
+	if err != nil {
+		logger.Error().Err(err).Msg("Reading the task of a run failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The task could not be read."})
+		return
+	}
+
+	limits := agent.Limits{
+		MaxSteps:   t.Limits.MaxSteps,
+		MaxQueries: t.Limits.MaxQueries,
+		MaxRows:    t.Limits.MaxRows,
+		MaxTokens:  t.Limits.MaxTokens,
+	}
+	if err := s.checkPlanForRun(bg, &limits); err != nil {
+		var le *limitspkg.ErrLimitExceeded
+		if errors.As(err, &le) {
+			end(finish{status: StatusFailed, code: CodeLimitExceeded, msg: le.Message + "."})
+			return
+		}
+		logger.Error().Err(err).Msg("Checking plan limits failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "This instance's limits could not be checked."})
+		return
+	}
+
+	// Limits are bounded by today's ceilings, so lowering a ceiling takes effect on existing tasks without anyone saving them.
+	limits.MaxSteps = min(limits.MaxSteps, s.cfg.Ceilings.MaxSteps)
+	limits.MaxQueries = min(limits.MaxQueries, s.cfg.Ceilings.MaxQueries)
+	limits.MaxRows = min(limits.MaxRows, s.cfg.Ceilings.MaxRows)
+	limits.MaxTokens = min(limits.MaxTokens, s.cfg.Ceilings.MaxTokens)
+	timeout := min(t.Limits.TimeoutSeconds, s.cfg.Ceilings.TimeoutSeconds)
+
+	id, err := s.access.Resolve(bg, t.RunAs)
+	if err != nil {
+		if errors.Is(err, ErrRunAsUnavailable) {
+			msg := fmt.Sprintf("This task runs as %s, who can no longer act. Save the task to make it run as you, then resume it.", t.RunAs.Name)
+			s.pauseBroken(bg, t.ID, msg)
+			end(finish{status: StatusFailed, code: CodeRunAsUnavailable, msg: msg})
+			return
+		}
+		logger.Error().Err(err).Msg("Resolving the run-as principal failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The principal this task runs as could not be resolved."})
+		return
+	}
+	if err := s.store.setRunIdentity(bg, r.ID, t.RunAs); err != nil {
+		// Who may read a run's result depends on whose access it used, so a run nobody could place does not start
+		logger.Error().Err(err).Msg("Recording a run's identity failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The run could not be recorded."})
+		return
+	}
+
+	model, err := s.resolveModel(bg, t.ModelConnectionID)
+	switch {
+	case errors.Is(err, ErrModelRemoved):
+		// Never another model instead: it could send the task's data somewhere its owner chose to avoid
+		s.pauseBroken(bg, t.ID, msgModelRemoved)
+		end(finish{status: StatusFailed, code: CodeModelUnavailable, msg: msgModelRemoved})
+		return
+	case errors.Is(err, ErrNoDefaultModel):
+		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No default model is chosen for tasks. Choose one and this task runs again on its own."})
+		return
+	case errors.Is(err, ErrNoModel):
+		end(finish{status: StatusFailed, code: CodeNoModel, msg: "No model is connected for tasks. Connect one and this task runs again on its own."})
+		return
+	case err != nil:
+		logger.Error().Str("error", llm.RedactSecrets(err.Error())).Msg("Setting up a run's model failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "The model this task uses could not be set up. Test it in the model settings."})
+		return
+	}
+	asked := model.Model.Name()
+	if err := s.store.setRunConnection(bg, r.ID, asked, model.Connection.ID, model.Connection.Name); err != nil {
+		logger.Warn().Err(err).Msg("Recording a run's model failed")
+	}
+
+	runCtx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	runCtx, cancelTimeout := context.WithTimeout(runCtx, time.Duration(timeout)*time.Second)
+	defer cancelTimeout()
+
+	hbDone := make(chan struct{})
+	go func() {
+		defer close(hbDone)
+		s.heartbeat(runCtx, r.ID, cancel)
+	}()
+
+	// What started the run is kept only as far as the run-as principal may see it: that is what the model is shown and what readers get back.
+	visible := s.visibleEvents(bg, id, r.TriggerDetail)
+	if visible != nil {
+		if err := s.store.setTriggerDetail(bg, r.ID, visible); err != nil {
+			logger.Warn().Err(err).Msg("Recording a run's visible trigger events failed")
+		}
+	}
+
+	alerts := alertsOf(r.TriggerDetail)
+	if err := s.withBindings(bg, []*Task{t}); err != nil {
+		logger.Warn().Err(err).Msg("Reading a task's action bindings failed; the run will not act")
+		t.Actions = nil
+	}
+	g := &governed{svc: s, runAs: t.RunAs, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID}
+	contexts := make([]*agent.AlertContext, 0, len(alerts))
+	for _, a := range alerts {
+		if a.Target != nil {
+			g.alertTargets = append(g.alertTargets, a.Target)
+		}
+		contexts = append(contexts, a.context())
+	}
+	cfg := agent.Config{
+		TaskName:       t.Name,
+		Goal:           t.Prompt,
+		TriggerContext: triggerContext(visible),
+		Alerts:         contexts,
+		Actions:        s.actionTools(bg, t),
+		Now:            s.now(),
+		Limits:         limits,
+	}
+	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
+		cancel(nil)
+		<-hbDone
+		end(finish{status: StatusFailed, code: CodeContextTooSmall, msg: capitalize(err.Error()) + "."})
+		return
+	}
+	rec := &recorder{store: s.store, runID: r.ID}
+	outcome := agent.Run(runCtx, model.Model, g, rec, cfg)
+	cause := context.Cause(runCtx)
+	cancel(nil)
+	<-hbDone
+	// The run was recorded with the model asked for; its server may answer with another, which the replies name
+	if outcome.Model != "" && outcome.Model != asked {
+		if err := s.store.setRunModel(bg, r.ID, outcome.Model); err != nil {
+			logger.Warn().Err(err).Msg("Recording the model a run used failed")
+		}
+	}
+
+	f := finish{usage: &outcome.Usage}
+	switch {
+	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted:
+		// An explanation of why there is no answer is not a success; the explanation is kept as the result.
+		f.status, f.code, f.result = StatusFailed, CodeNotCompleted, outcome.Result
+		f.msg = "The agent could not complete the task. Its result explains why."
+	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeDeclined:
+		f.status, f.code, f.result = StatusFailed, CodeDeclined, outcome.Result
+		f.msg = "The agent declined the task. Its result explains why."
+	case outcome.Failure == nil:
+		f.status, f.result = StatusSucceeded, outcome.Result
+	case errors.Is(cause, errRunLost):
+		logger.Warn().Msg("A run was taken from this replica; leaving it as it is")
+		return
+	case errors.Is(cause, errCancelRequested):
+		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, "Cancelled while running."
+	case parent.Err() != nil:
+		f.status, f.code, f.msg = StatusFailed, CodeInterrupted, "Marmot restarted while this run was in progress."
+	default:
+		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
+	}
+	end(f)
+}
+
+// msgModelRemoved is why a task whose own model connection is gone is paused.
+const msgModelRemoved = "Its model was removed. Choose another, then resume."
+
+// pauseBroken pauses a task that cannot run until someone changes it, with why.
+func (s *Service) pauseBroken(ctx context.Context, taskID, reason string) {
+	if err := s.store.setEnabled(ctx, taskID, false, reason, nil, false); err != nil {
+		log.Error().Err(err).Str("task_id", taskID).Msg("Pausing a task that cannot run failed")
+		return
+	}
+	s.events.invalidate()
+	if t, err := s.taskWithBindings(ctx, taskID); err == nil {
+		s.published(ctx, t)
+	}
+}
+
+// heartbeat keeps a run claimed and turns a cancel request or a lost claim into the run's cancellation.
+func (s *Service) heartbeat(ctx context.Context, runID string, cancel context.CancelCauseFunc) {
+	ticker := time.NewTicker(heartbeatInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		requested, lost, err := s.store.heartbeat(context.WithoutCancel(ctx), runID, s.replica)
+		switch {
+		case err != nil:
+			log.Warn().Err(err).Str("run_id", runID).Msg("Task run heartbeat failed")
+		case lost:
+			cancel(errRunLost)
+			return
+		case requested:
+			cancel(errCancelRequested)
+			return
+		}
+	}
+}
+
+// checkPlanForRun checks the instance's caps for a run that has been claimed, and so is already counted, and bounds its tokens by what the month has left.
+func (s *Service) checkPlanForRun(ctx context.Context, limits *agent.Limits) error {
+	now := s.now()
+	if limit := s.cfg.Plan.RunsPerDay; limit > 0 {
+		n, err := s.store.runsStartedSince(ctx, now.Add(-24*time.Hour), false)
+		if err != nil {
+			return err
+		}
+		if n > limit {
+			return &limitspkg.ErrLimitExceeded{
+				Resource: limitspkg.Resource("task_runs_per_day"), Current: n - 1, Limit: limit,
+				Message: fmt.Sprintf("This instance allows %d task runs a day", limit),
+			}
+		}
+	}
+	if limit := s.cfg.Plan.TokensPerMonth; limit > 0 {
+		used, err := s.store.tokensSince(ctx, monthStart(now))
+		if err != nil {
+			return err
+		}
+		left := limit - used
+		if left <= 0 {
+			return &limitspkg.ErrLimitExceeded{
+				Resource: limitspkg.Resource("task_tokens_per_month"), Current: used, Limit: limit,
+				Message: fmt.Sprintf("This instance allows %d task tokens a month", limit),
+			}
+		}
+		limits.MaxTokens = min(limits.MaxTokens, left)
+	}
+	return nil
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// finish ends a run.
+func (s *Service) finish(ctx context.Context, r *Run, f finish) {
+	done, err := s.store.finishRun(ctx, r.ID, f)
+	if err != nil {
+		log.Error().Err(err).Str("run_id", r.ID).Msg("Finishing a task run failed")
+		return
+	}
+	if !done || s.reporter == nil {
+		return
+	}
+	// Read as they are now: the run has its result, and its task may have been saved or paused since it was claimed
+	ended, err := s.store.getRun(ctx, r.ID, true)
+	if err != nil {
+		log.Warn().Err(err).Str("run_id", r.ID).Msg("Reading a finished run to report it failed")
+		return
+	}
+	t, err := s.taskWithBindings(ctx, ended.TaskID)
+	if err != nil {
+		log.Warn().Err(err).Str("run_id", r.ID).Msg("Reading a finished run's task to report it failed")
+		return
+	}
+	s.reporter.RunFinished(ctx, t, ended)
+}
+
+// recorder writes the record of a run as it happens.
+type recorder struct {
+	store *store
+	runID string
+	mu    sync.Mutex
+	seq   int
+}
+
+func (r *recorder) Record(ctx context.Context, step agent.Step) {
+	r.RecordSeq(ctx, step)
+}
+
+// RecordSeq records a step and returns its sequence number, which a proposal cites as evidence.
+func (r *recorder) RecordSeq(ctx context.Context, step agent.Step) int {
+	r.mu.Lock()
+	r.seq++
+	seq := r.seq
+	r.mu.Unlock()
+	if err := r.store.insertStep(context.WithoutCancel(ctx), r.runID, seq, step); err != nil {
+		log.Warn().Err(err).Str("run_id", r.runID).Msg("Recording a task run step failed")
+	}
+	return seq
+}
+
+func (r *recorder) RecordUsage(ctx context.Context, u agent.Usage) {
+	if err := r.store.recordUsage(context.WithoutCancel(ctx), r.runID, u); err != nil {
+		log.Warn().Err(err).Str("run_id", r.runID).Msg("Recording task run usage failed")
+	}
+}
+
+// visibleEvents is the trigger detail of a run reduced to the events the run-as principal may see, the rest counted as dropped. Nil when the run was not started by events.
+func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMessage) *triggerDetail {
+	if len(raw) == 0 {
+		return nil
+	}
+	var d triggerDetail
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil
+	}
+	alerts := d.Alerts
+	if len(alerts) == 0 && d.Alert != nil {
+		alerts = []*AlertEvent{d.Alert}
+	}
+	if len(d.Events) == 0 && len(alerts) == 0 {
+		return nil
+	}
+	seesAll := id.SeesEveryAsset("view")
+	seeAsset := func(mrn string) bool {
+		switch {
+		case mrn == "":
+			return false
+		case seesAll:
+			return true
+		}
+		ok, err := id.SeesAsset(ctx, "view", mrn)
+		return err == nil && ok
+	}
+	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Filtered: true}
+	for _, a := range alerts {
+		// An alert read from a connected source is what reading that source shows, so it needs the same access.
+		if a.Origin == AlertOriginWatch && !id.MayUseSource(ctx, a.Source) {
+			out.Dropped++
+			continue
+		}
+		out.Alerts = append(out.Alerts, a)
+	}
+	for _, ev := range d.Events {
+		var visible bool
+		switch {
+		case ev.Type == EventIngestionFinished || strings.HasPrefix(ev.Type, "ingestion."):
+			// As the ingestion run APIs: every run or none, and the error's connection detail only for a principal that may manage ingestion.
+			visible = id.Can("ingestion", "view")
+			if !id.Can("ingestion", "manage") {
+				ev.Detail = ev.ViewerDetail
+			}
+		case ev.Type == EventAssetDeleted:
+			// A deleted asset can no longer be checked one by one.
+			visible = seesAll
+		case ev.Type == EventLineageChanged:
+			// As the lineage API: both ends must be visible.
+			visible = seeAsset(ev.MRN) && seeAsset(ev.SourceMRN)
+		default:
+			visible = seeAsset(ev.MRN)
+		}
+		ev.ViewerDetail = ""
+		if visible {
+			out.Events = append(out.Events, ev)
+		} else {
+			out.Dropped++
+		}
+	}
+	return out
+}
+
+// triggerContext describes the events that started a run, for the model.
+func triggerContext(d *triggerDetail) string {
+	if d == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, ev := range d.Events {
+		line, _ := json.Marshal(ev)
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	if d.Dropped > 0 {
+		fmt.Fprintf(&b, "%d more event(s) not shown.\n", d.Dropped)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// alertsOf returns the cluster problems and alerts that started a run.
+func alertsOf(raw json.RawMessage) []*AlertEvent {
+	var d triggerDetail
+	if len(raw) == 0 || json.Unmarshal(raw, &d) != nil {
+		return nil
+	}
+	if len(d.Alerts) == 0 && d.Alert != nil {
+		return []*AlertEvent{d.Alert}
+	}
+	return d.Alerts
+}
+
+// filteredDetail reports whether a trigger detail holds only events the run-as principal may see.
+func filteredDetail(raw json.RawMessage) bool {
+	var d triggerDetail
+	return len(raw) > 0 && json.Unmarshal(raw, &d) == nil && d.Filtered
+}
+
+// eventCountOnly replaces the events in a trigger detail with their number, for callers who may not see what the events name.
+func eventCountOnly(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	var d triggerDetail
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil
+	}
+	n := len(d.Events) + len(d.Alerts) + d.Dropped
+	if len(d.Alerts) == 0 && d.Alert != nil {
+		n++
+	}
+	out, _ := json.Marshal(map[string]int{"event_count": n})
+	return out
+}

@@ -6,8 +6,11 @@ package tasks
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -20,6 +23,12 @@ const (
 	TriggerSchedule = "schedule"
 	TriggerEvent    = "event"
 	TriggerManual   = "manual"
+)
+
+// Pipeline events from before one event carried how the run ended. Deprecated: accepted on input and mapped onto EventIngestionFinished.
+const (
+	legacyIngestionCompleted = "ingestion.completed"
+	legacyIngestionFailed    = "ingestion.failed"
 )
 
 // Run statuses.
@@ -70,6 +79,14 @@ var (
 	ErrRunAsUnavailable = errors.New("run-as principal unavailable")
 	// ErrSecretRefused is wrapped by the ValidationError for a name, description or prompt that looks like it holds a credential. Nothing of the task is stored.
 	ErrSecretRefused = errors.New("the text looks like it holds a credential")
+	// ErrNoModel is returned when someone asks for a run and no model is connected for tasks. A run that starts on its own fails with CodeNoModel instead.
+	ErrNoModel = errors.New("no model is connected for tasks: connect one, then try again")
+	// ErrNoDefaultModel is ErrNoModel where models are connected and none is chosen for tasks, which takes choosing one rather than connecting one.
+	ErrNoDefaultModel = fmt.Errorf("%w (models are connected, and none is chosen as the default)", ErrNoModel)
+	// ErrNeedsSwitchingOn is returned when someone asks to run or resume a task that uses a pipeline's tool or event which is switched off. Task.NeedsSwitchingOn lists them.
+	ErrNeedsSwitchingOn = errors.New("this task uses tools or events that are switched off: switch them on for their pipelines, then resume it")
+	// ErrModelRemoved is returned when someone asks to run or resume a task whose own model connection is gone.
+	ErrModelRemoved = errors.New("the model this task uses was removed: choose another for it first")
 )
 
 // Task list states.
@@ -115,8 +132,8 @@ type ListFilter struct {
 	Offset  int
 	// Repeating keeps tasks that run on their own (a schedule or catalog events) when true, and tasks that run once or when asked when false.
 	Repeating *bool
-	// WithResults adds each task's latest result as an excerpt, for callers who may read results, so a list can show answers without opening every task.
-	WithResults bool
+	// Viewer adds the latest result, as an excerpt, of each task whose results they may read, so a list can show answers without opening every task. Nil leaves results out.
+	Viewer auth.Principal
 }
 
 // Run list kinds.
@@ -165,6 +182,10 @@ func (e *ValidationError) Error() string {
 }
 
 func (e *ValidationError) Unwrap() error { return e.Err }
+
+func invalid(field, message string) error {
+	return &ValidationError{Field: field, Message: message}
+}
 
 // Trigger is what starts a task.
 type Trigger struct {
@@ -221,6 +242,12 @@ type Task struct {
 	RunAs          RunAs   `json:"run_as"`
 	// OwnerUserID is the person who last saved the task, who hears about it and may read its results. Empty when a service account saved it or the person's account was removed.
 	OwnerUserID string `json:"owner_user_id,omitempty"`
+	// OwnerName is that person's name now, to show people. Read only.
+	OwnerName string `json:"owner_name,omitempty"`
+	// ReportsTo is the person or team told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account or team was removed.
+	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
+	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
+	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
 	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.
@@ -263,14 +290,40 @@ type Input struct {
 	// RunAsServiceAccountID makes the task run as a service account instead of the caller.
 	RunAsServiceAccountID string `json:"run_as_service_account_id"`
 	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
-	ModelConnectionID string   `json:"model_connection_id,omitempty"`
-	Sources           []string `json:"sources"`
-	Limits            Limits   `json:"limits"`
+	ModelConnectionID string `json:"model_connection_id,omitempty"`
+	// ReportsTo picks the person or team told when a run finishes. Left out, it is the task's owner.
+	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
+	Sources   []string   `json:"sources"`
+	Limits    Limits     `json:"limits"`
 	// Actions replaces the task's action bindings; leaving it out removes them, so saving a task never keeps actions the saver did not see.
 	Actions []ActionBinding `json:"actions"`
 	// DraftID names the draft a new task was made from, for the action log. It changes nothing about the task, which is checked like any other.
 	DraftID string `json:"draft_id,omitempty"`
 } // @name TaskInput
+
+// ReportsTo is the one person or team a task's results are sent to. Being told that a run finished does not let anyone open the run in full.
+type ReportsTo struct {
+	Type string `json:"type" enums:"user,team"`
+	ID   string `json:"id"`
+	// Name is the person's or team's name now. Read only.
+	Name string `json:"name,omitempty"`
+} // @name TaskReportsTo
+
+// Kinds of SwitchOn.
+const (
+	SwitchTool    = "tool"
+	SwitchTrigger = "trigger"
+)
+
+// SwitchOn is a pipeline's tool or trigger that a task uses and that is switched off. Saving a task never switches one on.
+type SwitchOn struct {
+	// Pipeline is the pipeline's name, as bindings and event triggers name it, and PipelineID its id.
+	Pipeline   string `json:"pipeline"`
+	PipelineID string `json:"pipeline_id"`
+	Kind       string `json:"kind" enums:"tool,trigger"`
+	Name       string `json:"name"`
+	Title      string `json:"title,omitempty"`
+} // @name TaskSwitchOn
 
 // Run is one run of a task.
 type Run struct {
@@ -303,6 +356,8 @@ type Run struct {
 	// Result and Steps carry data the task read, so they are only returned to callers who may read task results.
 	Result *agent.Result `json:"result,omitempty"`
 	Steps  []Step        `json:"steps,omitempty"`
+
+	cancelRequested bool
 } // @name TaskRun
 
 // Step is one entry in the record of what the agent did.
@@ -320,14 +375,21 @@ type Step struct {
 	Output string `json:"output,omitempty"`
 } // @name TaskRunStep
 
-// ReasonNoModel is the Capabilities reason for an instance with no model connected for tasks.
-const ReasonNoModel = "no_model"
+// Reasons a Capabilities is not enabled.
+const (
+	// ReasonNoModel is an instance with no model connected for tasks.
+	ReasonNoModel = "no_model"
+	// ReasonNoDefault is an instance with models connected and none chosen for tasks.
+	ReasonNoDefault = "no_default"
+	// ReasonModelUnavailable is an instance whose default model is connected but cannot be used, such as one whose stored key can no longer be read.
+	ReasonModelUnavailable = "model_unavailable"
+)
 
 // Capabilities is what this instance's tasks can do.
 type Capabilities struct {
 	// Enabled is true when a task could run now. Reason says why when it is false.
 	Enabled bool   `json:"enabled"`
-	Reason  string `json:"reason,omitempty"`
+	Reason  string `json:"reason,omitempty" enums:"no_model,no_default,model_unavailable"`
 	// Model is the name of the default model connection for tasks.
 	Model  string   `json:"model"`
 	Events []string `json:"events"`
@@ -437,4 +499,33 @@ type LabelMatcher struct {
 	Name  string `json:"name"`
 	Op    string `json:"op"`
 	Value string `json:"value"`
+
+	re *regexp.Regexp
 } // @name TaskAlertLabelMatcher
+
+// triggerDetail is what started an event run, as stored.
+type triggerDetail struct {
+	Events []CatalogEvent `json:"events"`
+	Alerts []*AlertEvent  `json:"alerts,omitempty"`
+	// Alert is how a run recorded before coalescing carried its one alert.
+	Alert   *AlertEvent `json:"alert,omitempty"`
+	Dropped int         `json:"dropped,omitempty"`
+	// Filtered marks events already reduced to what the run-as principal may see. Unfiltered events are never returned, only counted.
+	Filtered bool `json:"filtered,omitempty"`
+}
+
+// CatalogEvent is one catalog event that triggered a run.
+type CatalogEvent struct {
+	Type string `json:"type"`
+	MRN  string `json:"mrn,omitempty"`
+	// SourceMRN is the upstream end of a lineage edge; MRN is the downstream end.
+	SourceMRN string `json:"source_mrn,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Pipeline  string `json:"pipeline,omitempty"`
+	// Result is how a pipeline run ended: succeeded or failed.
+	Result string `json:"result,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// ViewerDetail is a pipeline run's error without its connection detail, which replaces Detail for a run-as principal that may view ingestion but not manage it. It never leaves the stored trigger: visibleEvents clears it.
+	ViewerDetail string    `json:"viewer_detail,omitempty"`
+	At           time.Time `json:"at"`
+}

@@ -1,0 +1,234 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+)
+
+// governed is the agent's backend for one run. It holds no access of its own: every call re-resolves the run-as principal, so a grant revoked mid-run applies to the next tool call, and every call goes through the same services, checks and audit a request from that principal would.
+type governed struct {
+	svc      *Service
+	runAs    RunAs
+	sources  []string
+	taskName string
+	// runID marks every query the run makes with its origin, task_run:<id>, so the query log, and a serving plugin's audit for a served source, can be traced back to the run.
+	runID  string
+	taskID string
+	// alertTargets are the objects the cluster problems and alerts that started the run are about. A proposal must act on one of them unless its binding allows any target.
+	alertTargets []*agent.AlertTarget
+	// reads are what the run read that returned data, which decide whether a write may run without approval.
+	readsMu sync.Mutex
+	reads   []runRead
+}
+
+func (g *governed) identity(ctx context.Context) (Identity, context.Context, error) {
+	id, err := g.svc.access.Resolve(ctx, g.runAs)
+	if err != nil {
+		if errors.Is(err, ErrRunAsUnavailable) {
+			return nil, ctx, &agent.ToolError{Denied: true, Message: "The principal this task runs as can no longer act."}
+		}
+		return nil, ctx, err
+	}
+	return id, id.Context(ctx), nil
+}
+
+// inScope reports whether the task may use a source. An empty list means every source the principal may query.
+func (g *governed) inScope(source string) bool {
+	return len(g.sources) == 0 || slices.Contains(g.sources, source)
+}
+
+func (g *governed) outOfScope(source string) error {
+	return &agent.ToolError{
+		Denied:  true,
+		Message: fmt.Sprintf("Source %q is not one this task may use. Its sources are: %s.", source, strings.Join(g.sources, ", ")),
+	}
+}
+
+func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*agent.CatalogPage, error) {
+	id, ctx, err := g.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := in.Limit
+	if limit <= 0 || limit > 25 {
+		limit = 10
+	}
+	filter := asset.SearchFilter{Query: in.Query, Types: in.Types, Limit: limit}
+	if !id.NarrowSearch(&filter) {
+		return &agent.CatalogPage{Assets: []agent.AssetSummary{}}, nil
+	}
+	assets, total, _, err := g.svc.catalog.Search(ctx, filter, false)
+	if err != nil {
+		return nil, fmt.Errorf("searching the catalog: %w", err)
+	}
+	page := &agent.CatalogPage{Assets: make([]agent.AssetSummary, 0, len(assets)), Total: total}
+	for _, a := range assets {
+		page.Assets = append(page.Assets, summarize(a))
+	}
+	return page, nil
+}
+
+func summarize(a *asset.Asset) agent.AssetSummary {
+	out := agent.AssetSummary{Type: a.Type, Providers: a.Providers, Tags: a.Tags}
+	if a.MRN != nil {
+		out.MRN = *a.MRN
+	}
+	if a.Name != nil {
+		out.Name = *a.Name
+	}
+	switch {
+	case a.UserDescription != nil && *a.UserDescription != "":
+		out.Description = *a.UserDescription
+	case a.Description != nil:
+		out.Description = *a.Description
+	}
+	return out
+}
+
+func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail, error) {
+	id, ctx, err := g.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	notFound := &agent.ToolError{Message: fmt.Sprintf("No asset %q.", mrn)}
+	if !id.SeesEveryAsset("view") {
+		ok, err := id.SeesAsset(ctx, "view", mrn)
+		if err != nil {
+			return nil, fmt.Errorf("checking access: %w", err)
+		}
+		if !ok {
+			// The same answer as a missing asset: whether an asset the principal cannot see exists is not the agent's to learn.
+			return nil, notFound
+		}
+	}
+	a, err := g.svc.catalog.GetByMRN(ctx, mrn)
+	if errors.Is(err, asset.ErrAssetNotFound) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading asset: %w", err)
+	}
+	detail := &agent.AssetDetail{AssetSummary: summarize(a)}
+	names := make([]string, 0, len(a.Schema))
+	for name := range a.Schema {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		detail.Columns = append(detail.Columns, agent.AssetColumn{Name: name, Type: a.Schema[name]})
+	}
+	if len(a.Metadata) > 0 {
+		detail.Metadata = map[string]string{}
+		for k, v := range a.Metadata {
+			switch v.(type) {
+			case string, bool, int, int64, float64:
+				detail.Metadata[k] = fmt.Sprint(v)
+			}
+		}
+	}
+	return detail, nil
+}
+
+func (g *governed) ListSources(ctx context.Context) ([]agent.Source, error) {
+	id, ctx, err := g.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sources, _, err := g.svc.queries.ListSources(ctx, dataquery.SourceFilter{Limit: 200, Principal: id.Principal()})
+	if err != nil {
+		return nil, fmt.Errorf("listing sources: %w", err)
+	}
+	out := make([]agent.Source, 0, len(sources))
+	for _, src := range sources {
+		if !g.inScope(src.Name) {
+			continue
+		}
+		out = append(out, agent.Source{Name: src.Name, Type: src.PluginID})
+	}
+	return out, nil
+}
+
+func (g *governed) ListTables(ctx context.Context, source, search string) ([]agent.SourceTable, error) {
+	if !g.inScope(source) {
+		return nil, g.outOfScope(source)
+	}
+	id, ctx, err := g.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tables, err := g.svc.queries.ListSourceTables(ctx, id.Principal(), source, search, 50)
+	if err != nil {
+		if errors.Is(err, dataquery.ErrSourceNotFound) {
+			return nil, &agent.ToolError{Message: fmt.Sprintf("No source %q that this task can query.", source)}
+		}
+		return nil, fmt.Errorf("listing tables: %w", err)
+	}
+	out := make([]agent.SourceTable, 0, len(tables))
+	for _, t := range tables {
+		out = append(out, agent.SourceTable{
+			MRN: t.MRN, Name: t.Name, Schema: t.Schema, Description: t.Description,
+			SampleStatement: t.SampleStatement, RowCount: t.RowCount,
+		})
+	}
+	return out, nil
+}
+
+func (g *governed) Query(ctx context.Context, source, statement string, maxRows int) (*agent.QueryData, error) {
+	if !g.inScope(source) {
+		return nil, g.outOfScope(source)
+	}
+	id, ctx, err := g.identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := g.svc.queries.Query(ctx, id.Principal(), dataquery.QueryInput{
+		Source:    source,
+		Statement: statement,
+		MaxRows:   int64(maxRows),
+		Agent:     truncate("task:"+g.taskName, 100),
+		Origin:    g.origin(),
+	}, ClientTask)
+	if err != nil {
+		var denied *dataquery.DeniedError
+		switch {
+		case errors.As(err, &denied):
+			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, Message: denied.Refusal.Reason}
+		case errors.Is(err, dataquery.ErrQueryFailed), errors.Is(err, dataquery.ErrInvalidInput),
+			errors.Is(err, dataquery.ErrQueryUnsupported), errors.Is(err, dataquery.ErrPluginsLoading):
+			return nil, &agent.ToolError{Message: err.Error()}
+		case errors.Is(err, dataquery.ErrSourceNotFound):
+			return nil, &agent.ToolError{Message: fmt.Sprintf("No source %q that this task can query.", source)}
+		}
+		return nil, err
+	}
+	g.recordRead(queryReadOf(source, statement, res))
+	out := &agent.QueryData{QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
+	for _, c := range res.Columns {
+		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
+	}
+	return out, nil
+}
+
+func (g *governed) origin() string {
+	if g.runID == "" {
+		return ""
+	}
+	return "task_run:" + g.runID
+}
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}

@@ -37,9 +37,31 @@ type Reporter interface {
 // Mirror keeps an Agent asset in the catalog for each task, so tasks are found, owned and tagged as other agents are. It is optional. The asset never holds the task's prompt or results, which fewer people may read than may read the catalog. The task is what counts and the asset follows it: a failure here never undoes or refuses a change to a task, and the scheduler makes good what failed. Every method may be called again for the same task with the same effect.
 type Mirror interface {
 	// Ensure makes the task's asset, or brings its name and state up to date, and returns the asset's id for Task.AssetID. It is called after the task is saved and leaves alone the tags, owners and documentation people added. It must refuse to take over an asset that is not this task's.
-	Ensure(ctx context.Context, t *Task) (assetID string, err error)
+	Ensure(ctx context.Context, a AgentAsset) (assetID string, err error)
 	// Remove takes away the asset of the task with this id, which is usually gone by then. It must not remove an asset it did not make, and none being there is not an error.
 	Remove(ctx context.Context, taskID string) error
 	// TaskIDs lists the tasks that have an asset, so the scheduler can remove those whose task is gone. The caller reads it before it reads the tasks, so one saved in between is never taken for gone.
 	TaskIDs(ctx context.Context) ([]string, error)
+}
+
+// AgentAsset is all that a task's asset may show. Anyone who may view assets can read it, which is more people than may see the task, so it never holds the task's instructions or description, what its tools are given or anything a run produced.
+type AgentAsset struct {
+	TaskID string `json:"task_id"`
+	Name   string `json:"name"`
+	// Trigger is the kind of trigger, such as schedule, without its settings.
+	Trigger string `json:"trigger"`
+	Enabled bool   `json:"enabled"`
+	// RunsAs is the name of the person or service account the task runs as.
+	RunsAs string `json:"runs_as"`
+}
+
+// agentAsset is the asset that stands for t.
+func agentAsset(t *Task) AgentAsset {
+	return AgentAsset{TaskID: t.ID, Name: t.Name, Trigger: t.Trigger.Type, Enabled: t.Enabled, RunsAs: t.RunAs.Name}
+}
+
+// SearchObserver hears of each task that was saved or deleted, so an index outside Postgres follows. Postgres keeps its own search entries up to date.
+type SearchObserver interface {
+	OnEntityChanged(ctx context.Context, entityType, entityID string)
+	OnEntityDeleted(ctx context.Context, entityType, entityID string)
 }
