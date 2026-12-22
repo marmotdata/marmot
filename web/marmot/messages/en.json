@@ -2554,6 +2554,8 @@
 	"models_from_config": "From configuration",
 	"models_input_price_label": "Input price",
 	"models_list_error": "Models could not be loaded. Try again.",
+	"models_managed": "Models are managed in Marmot's configuration, so they can't be added, changed or deleted here. To change one, change the configuration and restart Marmot.",
+	"models_managed_empty_hint": "Add a model to Marmot's configuration to use the assistant and agents, then restart Marmot.",
 	"models_max_output_help": "Leave empty for Marmot's default.",
 	"models_max_output_label": "Maximum output tokens",
 	"models_model_help": "The model's name as the server knows it, such as gpt-oss:20b.",

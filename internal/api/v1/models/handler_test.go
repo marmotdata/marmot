@@ -269,3 +269,34 @@ func TestConfiguredModelsAndDefaultsAreReadOnly(t *testing.T) {
 	assert.JSONEq(t, `{"chat_model_id":"config:gateway","tasks_model_id":"config:gateway","chat_from_config":true,"chat_in_use_id":"config:gateway","tasks_in_use_id":"config:gateway"}`,
 		call(http.MethodPut, "/defaults", "/defaults", `{"chat_model_id":"config:gateway","tasks_model_id":"config:gateway"}`, http.StatusOK))
 }
+
+func TestManagedModelsAreListedAndRefuseChanges(t *testing.T) {
+	f := newFixture(t)
+	body := inputJSON(t, "http://127.0.0.1:1/v1", nil)
+	rec := f.call(t, f.admin, http.MethodPost, "/api/v1/models", "/api/v1/models", body)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body)
+	var c modelconn.Connection
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &c))
+	list := func() (out ListModelsResponse) {
+		rec := f.call(t, f.user, http.MethodGet, "/api/v1/models", "/api/v1/models", "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	assert.False(t, list().Managed)
+
+	f.h.service.SetManaged(true)
+	for _, r := range []struct{ method, pattern, path, body string }{
+		{http.MethodPost, "/api/v1/models", "/api/v1/models", body},
+		{http.MethodPost, "/api/v1/models/test", "/api/v1/models/test", body},
+		{http.MethodPut, "/api/v1/models/{id}", "/api/v1/models/" + c.ID, body},
+		{http.MethodDelete, "/api/v1/models/{id}", "/api/v1/models/" + c.ID, ""},
+	} {
+		rec := f.call(t, f.admin, r.method, r.pattern, r.path, r.body)
+		assert.Equal(t, http.StatusConflict, rec.Code, "%s %s", r.method, r.pattern)
+		assert.Contains(t, rec.Body.String(), modelconn.ErrManaged.Error())
+	}
+	got := list()
+	assert.True(t, got.Managed)
+	assert.Len(t, got.Models, 1)
+}

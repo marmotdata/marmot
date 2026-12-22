@@ -33,6 +33,7 @@ class TestListModelsResponse(unittest.TestCase):
         model = ListModelsResponse()
         if include_optional:
             return ListModelsResponse(
+                managed = True,
                 models = [
                     marmot.generated.models.model_connection.ModelConnection(
                         api_key_source = marmot.generated.models.model_api_key_source.ModelAPIKeySource(

@@ -26,11 +26,12 @@ const (
 type ConfigModels struct {
 	provided []Provided
 	defaults Defaults
+	managed  bool
 }
 
 // FromConfig checks the models section with the rules the API uses. An error names the entry and the field and never repeats a value that may be an API key, including one written where a file or variable name belongs.
 func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
-	var out ConfigModels
+	out := ConfigModels{managed: cfg.Managed}
 	add := func(where string, m config.ModelConfig) error {
 		if name := strings.TrimSpace(m.Name); name != "" {
 			where = fmt.Sprintf("%s (%s)", where, name)
@@ -154,13 +155,14 @@ func configKey(m config.ModelConfig) (string, *APIKeySource, error) {
 	return "", nil, nil
 }
 
-// UseConfig lists the configuration's connections and applies its defaults. Both live only in memory, so a restart with another configuration leaves nothing of this one behind. When a stored connection already has the name of one of them, both stay connected and the log says so.
+// UseConfig lists the configuration's connections and applies its defaults and whether it alone may add models. All of it lives only in memory, so a restart with another configuration leaves nothing of this one behind. When a stored connection already has the name of one of them, both stay connected and the log says so.
 func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 	if err := s.AddProvided(c.provided...); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	s.fixed = c.defaults
+	s.managed = s.managed || c.managed
 	s.mu.Unlock()
 	all, err := s.List(ctx)
 	if err != nil {

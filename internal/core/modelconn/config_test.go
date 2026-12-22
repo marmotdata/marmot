@@ -503,3 +503,58 @@ func TestAddingAModelKeepsTheOneThatAnswers(t *testing.T) {
 		answers(t, empty, d.ChatModelID)
 	})
 }
+
+func TestOnlyTheConfigurationAddsManagedModels(t *testing.T) {
+	s := newService(t, true)
+	ctx := t.Context()
+	stored, err := s.Create(ctx, ollamaInput("Added here"), "")
+	require.NoError(t, err)
+	assert.False(t, s.Managed())
+	cfg := modelsConfig(configured("Claude"))
+	cfg.Managed = true
+	use(t, s, cfg)
+	assert.True(t, s.Managed())
+
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	t.Cleanup(srv.Close)
+	in := ollamaInput("Another")
+	in.BaseURL = srv.URL
+	_, err = s.Create(ctx, in, "")
+	require.ErrorIs(t, err, ErrManaged)
+	_, err = s.TestInput(ctx, in, "")
+	require.ErrorIs(t, err, ErrManaged)
+	assert.False(t, called, "nothing is sent to an address typed in Marmot")
+	all, err := s.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	for _, c := range all {
+		_, err = s.Update(ctx, c.ID, in)
+		require.ErrorIs(t, err, ErrManaged, c.Name)
+		require.ErrorIs(t, s.Delete(ctx, c.ID, ""), ErrManaged, c.Name)
+	}
+	after, err := s.List(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, all, after)
+
+	// Those connected still answer, and choosing among them stays open
+	for _, id := range []string{stored.ID, all[0].ID} {
+		_, err = s.SetDefaults(ctx, Defaults{ChatModelID: id, TasksModelID: id}, "")
+		require.NoError(t, err)
+		r, err := s.Resolve(ctx, PurposeChat, "")
+		require.NoError(t, err)
+		assert.Equal(t, id, r.Connection.ID)
+	}
+}
+
+// Whatever starts the server may decide that models are managed, before or after it reads a configuration that does not say so.
+func TestAConfigurationDoesNotClearManaged(t *testing.T) {
+	s := newService(t, false)
+	s.SetManaged(true)
+	use(t, s, modelsConfig(configured("Claude")))
+	_, err := s.Create(t.Context(), ollamaInput("Another"), "")
+	require.ErrorIs(t, err, ErrManaged)
+	s.SetManaged(false)
+	_, err = s.Create(t.Context(), ollamaInput("Another"), "")
+	require.NoError(t, err)
+}

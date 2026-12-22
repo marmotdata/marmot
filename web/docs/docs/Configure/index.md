@@ -219,6 +219,12 @@ These settings choose the default models:
 | `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 
+This setting keeps the list of models to the configuration:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
+
 An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
 
 See [connect language models](./models.md) for examples with Docker, Helm and each provider.

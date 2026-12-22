@@ -383,7 +383,7 @@ func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDe
 
 // ListModels lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -402,7 +402,7 @@ func (a *Client) ListModels(params *ListModelsParams, authInfo runtime.ClientAut
 
 // ListModelsContext lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
 //
 // Do not use the deprecated [ListModelsParams.Context] with this method: it would be ignored.
 func (a *Client) ListModelsContext(ctx context.Context, params *ListModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListModelsOK, error) {

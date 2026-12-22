@@ -19,6 +19,9 @@ import (
 // swagger:model ListModelsResponse
 type ListModelsResponse struct {
 
+	// Managed is set when only the server's configuration may add models, so none can be added, changed or deleted here.
+	Managed bool `json:"managed,omitempty"`
+
 	// models
 	Models []*ModelConnection `json:"models"`
 }

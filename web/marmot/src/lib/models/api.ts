@@ -95,9 +95,15 @@ async function send<T>(path: string, init: RequestInit, fallback: string): Promi
 	return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-export async function listModels(fallback: string): Promise<ModelConnection[]> {
-	const data = await send<{ models: ModelConnection[] }>('/models', {}, fallback);
-	return data.models ?? [];
+export interface ModelList {
+	models: ModelConnection[];
+	/** Set when only the server's configuration may add models, so none can be added, changed or deleted here. */
+	managed: boolean;
+}
+
+export async function listModels(fallback: string): Promise<ModelList> {
+	const data = await send<Partial<ModelList>>('/models', {}, fallback);
+	return { models: data.models ?? [], managed: data.managed ?? false };
 }
 
 export const createModel = (input: ModelConnectionInput, fallback: string) =>

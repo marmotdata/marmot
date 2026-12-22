@@ -1317,7 +1317,7 @@ class ModelsApi:
     ) -> ListModelsResponse:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1374,7 +1374,7 @@ class ModelsApi:
     ) -> ApiResponse[ListModelsResponse]:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1431,7 +1431,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

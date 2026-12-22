@@ -25,6 +25,9 @@
 	let canManage = $derived(holdsAtRoot($myAccess, 'models:manage'));
 
 	let models = $state<ModelConnection[]>([]);
+	// Only the server's configuration may add models, so this page shows them and offers no change to them
+	let managed = $state(false);
+	let canEdit = $derived(canManage && !managed);
 	let defaults = $state<ModelDefaults>({ chat_model_id: '', tasks_model_id: '' });
 	let loading = $state(true);
 	let error = $state('');
@@ -38,7 +41,7 @@
 		loading = true;
 		error = '';
 		try {
-			[models, defaults] = await Promise.all([
+			[{ models, managed }, defaults] = await Promise.all([
 				listModels(m.models_list_error()),
 				getModelDefaults(m.models_list_error())
 			]);
@@ -54,7 +57,7 @@
 	// A change to one model can change which one answers and whether a name is shared, which the server decides
 	async function refresh() {
 		try {
-			[models, defaults] = await Promise.all([
+			[{ models, managed }, defaults] = await Promise.all([
 				listModels(m.models_list_error()),
 				getModelDefaults(m.models_list_error())
 			]);
@@ -108,7 +111,7 @@
 			const result = await testModel(conn.id, m.models_test_error());
 			rowTest = { name: conn.name, result };
 			// The server records the outcome on the connection, so reload it to show the new last result
-			models = await listModels(m.models_list_error());
+			({ models, managed } = await listModels(m.models_list_error()));
 		} catch (err) {
 			toasts.error(err instanceof Error ? err.message : m.models_test_error());
 		} finally {
@@ -239,21 +242,25 @@
 										>`
 									: nothing
 							}
-							${rowMenu(
-								m.models_actions_for({ name: c.name }),
-								c.read_only
-									? [{ value: 'view', label: m.models_view_button(), icon: 'visibility' }]
-									: [
-											{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
-											{
-												value: 'delete',
-												label: m.models_delete_button(),
-												icon: 'delete',
-												danger: true
-											}
-										],
-								(value) => onRowMenu(c, value)
-							)}
+							${
+								canEdit || c.read_only
+									? rowMenu(
+											m.models_actions_for({ name: c.name }),
+											c.read_only
+												? [{ value: 'view', label: m.models_view_button(), icon: 'visibility' }]
+												: [
+														{ value: 'edit', label: m.models_edit_button(), icon: 'edit' },
+														{
+															value: 'delete',
+															label: m.models_delete_button(),
+															icon: 'delete',
+															danger: true
+														}
+													],
+											(value) => onRowMenu(c, value)
+										)
+									: nothing
+							}
 						</span>`
 					: nothing
 		}
@@ -271,14 +278,16 @@
 		count={loading || error ? undefined : models.length}
 		description={m.models_page_description()}
 	>
-		{#if canManage}
+		{#if canEdit}
 			<mm-button slot="actions" variant="primary" icon="add" onclick={() => dialog?.open(null)}>
 				{m.models_add_button()}
 			</mm-button>
 		{/if}
 	</mm-page-header>
 
-	{#if $myAccess.checked && !canManage}
+	{#if managed}
+		<mm-callout tone="info" compact>{m.models_managed()}</mm-callout>
+	{:else if $myAccess.checked && !canManage}
 		<mm-callout tone="info" compact>{m.models_read_only()}</mm-callout>
 	{/if}
 
@@ -289,7 +298,10 @@
 	{/each}
 
 	{#if !loading && !error && models.length === 0}
-		<mm-empty-state heading={m.models_none_yet()} description={m.models_empty_hint()} seed={4}
+		<mm-empty-state
+			heading={m.models_none_yet()}
+			description={managed ? m.models_managed_empty_hint() : m.models_empty_hint()}
+			seed={4}
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
@@ -359,7 +371,7 @@
 </div>
 
 <ConfiguredModelDialog bind:this={configDialog} {canManage} onTested={refresh} />
-{#if canManage}
+{#if canEdit}
 	<ModelDialog bind:this={dialog} onSaved={saved} />
 {/if}
 

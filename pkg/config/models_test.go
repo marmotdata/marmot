@@ -132,3 +132,17 @@ func TestAPIKeyEnvNamesIncludeEntriesThatAreNotValid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"FLAT_KEY", "NOTHING_ELSE_SET", "BESIDE_A_PATH"}, m.APIKeyEnvNames())
 }
+
+func TestModelsAreManagedFromTheFileOrTheEnvironment(t *testing.T) {
+	m, err := loadModels(t, "logging:\n  level: info\n")
+	require.NoError(t, err)
+	assert.False(t, m.Managed)
+	m, err = loadModels(t, "models:\n  managed: true\n")
+	require.NoError(t, err)
+	assert.True(t, m.Managed)
+	assert.Equal(t, ModelConfig{}, m.ModelConfig)
+	t.Setenv("MARMOT_MODELS_MANAGED", "true")
+	m, err = loadModels(t, "logging:\n  level: info\n")
+	require.NoError(t, err)
+	assert.True(t, m.Managed)
+}

@@ -32,6 +32,8 @@ type ModelConfig struct {
 type ModelsConfig struct {
 	ModelConfig `mapstructure:",squash"`
 	Connections []ModelConfig `mapstructure:"connections"`
+	// Managed lets only the configuration add models: the console and the API list them and refuse to add, change or delete any.
+	Managed bool `mapstructure:"managed"`
 	// Defaults name connections of this section; one that is set wins over the choice made in the console.
 	Defaults struct {
 		Chat   string `mapstructure:"chat"`
@@ -56,6 +58,7 @@ func bindModelsEnv(v *viper.Viper) {
 	for i := range t.NumField() {
 		_ = v.BindEnv("models." + t.Field(i).Tag.Get("mapstructure"))
 	}
+	_ = v.BindEnv("models.managed")
 	_ = v.BindEnv("models.defaults.chat")
 	_ = v.BindEnv("models.defaults.agents")
 }

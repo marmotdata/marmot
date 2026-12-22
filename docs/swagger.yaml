@@ -3372,6 +3372,10 @@ definitions:
     type: object
   ListModelsResponse:
     properties:
+      managed:
+        description: Managed is set when only the server's configuration may add models,
+          so none can be added, changed or deleted here.
+        type: boolean
       models:
         items:
           $ref: '#/definitions/ModelConnection'
@@ -14006,7 +14010,8 @@ paths:
         comes from the server's configuration and cannot be changed or deleted here;
         api_key_source, shown only to callers who may manage models, says where its
         key comes from. name_conflict marks a connection whose name the configuration
-        also uses.
+        also uses. managed is set when only the configuration may add models, and
+        creating, updating, deleting or testing unsaved settings then answers 409.
       operationId: listModels
       produces:
       - application/json

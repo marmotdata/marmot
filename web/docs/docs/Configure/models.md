@@ -310,6 +310,19 @@ Prefer the first two, so the configuration file holds no secret. After you chang
 
 Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
 
+## Keep models to the configuration
+
+To stop anyone adding, changing or deleting a model in Marmot, set `models.managed`:
+
+```yaml
+models:
+  managed: true
+```
+
+`MARMOT_MODELS_MANAGED=true` does the same. **Settings → Models** then lists the models and says why they can't be changed. You can still test them and choose the defaults that the configuration leaves out.
+
+A model added in Marmot before stays connected and keeps answering. Delete the ones you don't want before you turn this on.
+
 ## Set up one model with environment variables
 
 `MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.
@@ -429,6 +442,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
 | `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
 | `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
+| `models are managed in Marmot's configuration` | `models.managed` is on. Change the model in the configuration and restart Marmot, see [keep models to the configuration](#keep-models-to-the-configuration) |
 | **Rename or delete** beside a model | The configuration uses the same name. Rename or delete the model added in Marmot |
 | A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
 

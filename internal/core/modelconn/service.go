@@ -28,6 +28,8 @@ type Service struct {
 	provided []Provided
 	// fixed holds the defaults the configuration sets; an empty id leaves that default to the console.
 	fixed Defaults
+	// managed refuses every change to the connections, which then come only from AddProvided.
+	managed bool
 }
 
 // NewService keeps connections in db. encryptor may be nil, in which case connections without an API key still work and saving a key is refused.
@@ -49,6 +51,20 @@ func (s *Service) AddProvided(p ...Provided) error {
 		s.provided = append(s.provided, c)
 	}
 	return nil
+}
+
+// SetManaged says whether only provided connections may be added: creating, changing, deleting and trying out any other is then refused with ErrManaged. Connections already there still answer and can be tested, and the defaults can still be chosen among them. Once set, a configuration that leaves models.managed out does not clear it.
+func (s *Service) SetManaged(managed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.managed = managed
+}
+
+// Managed reports whether only provided connections may be added.
+func (s *Service) Managed() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.managed
 }
 
 func (s *Service) providedByID(id string) (Provided, bool) {
@@ -210,6 +226,9 @@ func (s *Service) keepInUse(ctx context.Context, tx pgx.Tx, stored *Defaults, ad
 
 // Create stores a new connection. A default that is not set is saved as the model in use until then, so adding a model never changes or stops what answers.
 func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Connection, error) {
+	if s.Managed() {
+		return nil, ErrManaged
+	}
 	if err := normalise(&in); err != nil {
 		return nil, err
 	}
@@ -247,6 +266,9 @@ func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Conn
 
 // Update changes a connection. A change to where it points, or to its protocol, keeps the stored key only when the change carries no new one and does not clear it, so a key is never sent somewhere it was not set for: with a new base URL the key must be given again.
 func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection, error) {
+	if s.Managed() {
+		return nil, ErrManaged
+	}
 	if _, ok := s.providedByID(id); ok {
 		return nil, ErrReadOnly
 	}
@@ -294,6 +316,9 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 
 // Delete removes a connection. A default that named it then has no model until someone chooses another.
 func (s *Service) Delete(ctx context.Context, id string, by string) error {
+	if s.Managed() {
+		return ErrManaged
+	}
 	if _, ok := s.providedByID(id); ok {
 		return ErrReadOnly
 	}
@@ -556,8 +581,11 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	return &res, nil
 }
 
-// TestInput checks a connection before it is saved. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did.
+// TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did.
 func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResult, error) {
+	if s.Managed() {
+		return nil, ErrManaged
+	}
 	if err := normalise(&in); err != nil {
 		return nil, err
 	}

@@ -56,6 +56,8 @@ var (
 	ErrNameTaken = errors.New("another model connection has that name")
 	// ErrReadOnly is returned for a change to a connection Marmot's configuration provides.
 	ErrReadOnly = errors.New("this model connection comes from Marmot's configuration and cannot be changed here")
+	// ErrManaged is returned for adding, changing, deleting or trying out a connection when only Marmot's configuration may add them.
+	ErrManaged = errors.New("models are managed in Marmot's configuration and cannot be added, changed or deleted here")
 	// ErrNoEncryption is returned when an API key is given but the server has no encryption key to store it with.
 	ErrNoEncryption = errors.New("an API key can only be stored once server.encryption_key is set")
 )

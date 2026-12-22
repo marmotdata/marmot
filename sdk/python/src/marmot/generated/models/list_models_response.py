@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,8 +28,12 @@ class ListModelsResponse(BaseModel):
     ListModelsResponse
     """
 
+    managed: StrictBool | None = Field(
+        default=None,
+        description="Managed is set when only the server's configuration may add models, so none can be added, changed or deleted here.",
+    )
     models: list[ModelConnection] | None = None
-    __properties: ClassVar[list[str]] = ["models"]
+    __properties: ClassVar[list[str]] = ["managed", "models"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -87,8 +91,9 @@ class ListModelsResponse(BaseModel):
 
         return cls.model_validate(
             {
+                "managed": obj.get("managed"),
                 "models": [ModelConnection.from_dict(_item) for _item in obj["models"]]
                 if obj.get("models") is not None
-                else None
+                else None,
             }
         )

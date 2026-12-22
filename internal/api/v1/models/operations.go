@@ -14,6 +14,8 @@ import (
 // ListModelsResponse is every connected model.
 type ListModelsResponse struct {
 	Models []modelconn.Connection `json:"models"`
+	// Managed is set when only the server's configuration may add models, so none can be added, changed or deleted here.
+	Managed bool `json:"managed,omitempty"`
 } // @name ListModelsResponse
 
 // TestModelRequest is a connection to test before it is saved. ID names a stored connection whose API key is used when the request carries none, as long as the connection still points where it did.
@@ -43,6 +45,8 @@ func respondServiceError(w http.ResponseWriter, err error, action string) {
 		common.RespondError(w, http.StatusConflict, "Another model connection has that name")
 	case errors.Is(err, modelconn.ErrReadOnly):
 		common.RespondError(w, http.StatusConflict, modelconn.ErrReadOnly.Error())
+	case errors.Is(err, modelconn.ErrManaged):
+		common.RespondError(w, http.StatusConflict, modelconn.ErrManaged.Error())
 	case errors.As(err, &fixed):
 		common.RespondError(w, http.StatusConflict, fixed.Error())
 	case errors.Is(err, modelconn.ErrNoEncryption):
@@ -62,7 +66,7 @@ func hideKeySource(r *http.Request, c *modelconn.Connection) {
 
 // list returns every connected model
 // @Summary List model connections
-// @Description List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses.
+// @Description List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 // @Tags models
 // @Produce json
 // @Security ApiKeyAuth
@@ -82,7 +86,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for i := range all {
 		hideKeySource(r, &all[i])
 	}
-	common.RespondJSON(w, http.StatusOK, ListModelsResponse{Models: all})
+	common.RespondJSON(w, http.StatusOK, ListModelsResponse{Models: all, Managed: h.service.Managed()})
 }
 
 // get returns one connection
