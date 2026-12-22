@@ -23,6 +23,8 @@ const (
 	RuleTwoPeople = "two_people"
 	// RuleSoleAdmin is a destructive change where nobody but one admin may approve: they may alone, freshly signed in and typing the target's name.
 	RuleSoleAdmin = "sole_admin"
+	// RuleEarlier marks a change that ran without approval before only risk 1 could. Nothing new has it.
+	RuleEarlier = "earlier"
 )
 
 // soleAdminReplaces is the number of approvers a sole admin stands in for. A rule or policy that asks for more is never met by one person.
@@ -190,17 +192,13 @@ func reachable(p *Proposal, pool []Member, sa *servedTool) error {
 	return nil
 }
 
-// confirmName is the target's name a sole admin types: the last part of the target the plan names, or the tool's name parameter when the plan names none. Both were checked against what the plugin declares; nothing else a model wrote is used.
+// confirmName is the target's name a sole admin types: the last part of the target the plugin's plan names. It is empty when the plan names none, and then nobody can approve it alone: a parameter is what a model chose, so typing one back would confirm nothing.
 func confirmName(p *Proposal) string {
 	target := cleanLine(p.Target, 512)
 	if i := strings.LastIndex(target, "/"); i >= 0 && i < len(target)-1 {
 		target = target[i+1:]
 	}
-	if target = strings.TrimSpace(target); target != "" {
-		return target
-	}
-	name, _ := p.Params["name"].(string)
-	return cleanLine(name, 512)
+	return strings.TrimSpace(target)
 }
 
 // changed says whether the tool is no longer the one that was planned.

@@ -396,6 +396,25 @@ func (h *harness) propose(req Request) *Proposal {
 	return out.Proposal
 }
 
+// Approve is the service's, by someone who has just read the change as it stands. A test about reading an older one calls h.Service.Approve.
+func (h *harness) Approve(ctx context.Context, who Person, id, typed string) (*Proposal, error) {
+	return h.Service.Approve(ctx, who, id, h.version(id), typed)
+}
+
+func (h *harness) version(id string) string {
+	h.t.Helper()
+	p, err := h.load(context.Background(), id)
+	require.NoError(h.t, err)
+	return p.Version
+}
+
+// sending puts a change where start leaves it, as when the server that took the last approval has yet to send it.
+func (h *harness) sending(id string) {
+	h.t.Helper()
+	h.exec(`UPDATE task_action_proposals SET status = 'executing', executed_at = $2 WHERE id = $1`, id, h.clock)
+	require.NoError(h.t, h.logEvent(context.Background(), Entry{ProposalID: id, Kind: EventExecuting, Actor: byMarmot}))
+}
+
 func (h *harness) approve(name, id string) (*Proposal, error) {
 	h.t.Helper()
 	return h.Approve(h.t.Context(), h.person(name), id, "")
@@ -440,7 +459,7 @@ func (h *harness) executes() int {
 
 func (h *harness) logVerifies() {
 	h.t.Helper()
-	v, err := h.VerifyLog(h.t.Context())
+	v, err := h.VerifyLog(h.t.Context(), LogHead{})
 	require.NoError(h.t, err)
 	require.True(h.t, v.Valid, v.Problem)
 }

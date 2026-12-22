@@ -16,15 +16,21 @@ import (
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// Approve records a person's approval of a change and, once enough different people have approved, sends it and returns how it ended. typed is what a sole admin typed for Proposal.ConfirmName, and is ignored otherwise.
+// Approve records a person's approval of a change and, once enough different people have approved, sends it and returns how it ended. version is the Proposal.Version the person was shown, and ErrPlanChanged says it has been planned again since. typed is what a sole admin typed for Proposal.ConfirmName, and is ignored otherwise.
 //
 // The first approval fixes the digest and the window, so everyone approves exactly the same thing. How many must approve is worked out again on each approval, in the same transaction, from who may approve at that moment.
-func (s *Service) Approve(ctx context.Context, who Person, id, typed string) (*Proposal, error) {
+func (s *Service) Approve(ctx context.Context, who Person, id, version, typed string) (*Proposal, error) {
 	if err := s.deciding(ctx, who); err != nil {
 		return nil, err
 	}
 	p, err := s.load(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.known(ctx, s.db, p, who); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			_ = s.refuseApproval(ctx, p, who, errors.New("they did not ask for it and may not approve it"))
+		}
 		return nil, err
 	}
 	if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
@@ -45,7 +51,7 @@ func (s *Service) Approve(ctx context.Context, who Person, id, typed string) (*P
 			refusal = err
 			return nil
 		}
-		ready, err = s.approve(ctx, tx, p, sa, who, typed, now)
+		ready, err = s.approve(ctx, tx, p, sa, who, version, typed, now)
 		var r *approvalRefusal
 		if errors.As(err, &r) {
 			refusal = r.error
@@ -104,11 +110,15 @@ func (s *Service) refuseApproval(ctx context.Context, p *Proposal, who Person, w
 }
 
 // approve is Approve's transaction, with p locked. It reports whether p may now be sent.
-func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, typed string, now time.Time) (bool, error) {
+func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, version, typed string, now time.Time) (bool, error) {
 	no := func(err error) (bool, error) { return false, &approvalRefusal{error: err} }
 	ask := func(err error) (bool, error) { return false, &approvalRefusal{error: err, silent: true} }
 	if !isOpen(p.Status) || !p.ExpiresAt.After(now) {
 		return no(ErrClosed)
+	}
+	// A change planned before plans had a version has none, and is planned again to get one.
+	if version == "" || version != p.Version {
+		return no(ErrPlanChanged)
 	}
 	destructive := p.Risk >= int(pluginsdk.RiskDestructive)
 	if destructive {
@@ -187,10 +197,14 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 		"user_id": who.userID, "authenticated_at": who.authenticatedAt.UTC().Format(time.RFC3339), "digest": hex.EncodeToString(p.approvalDigest),
 		"rule": rule, "given": given, "needed": need, "may_approve": usernames(pool),
 	}
-	if rule == RuleSoleAdmin {
-		if err := aloneBecause(ctx, tx, p, all, detail); err != nil {
+	if destructive {
+		if p.ApproverRecord, err = approverRecord(ctx, tx, p, all); err != nil {
 			return false, err
 		}
+		detail["approvers"] = p.ApproverRecord
+	}
+	if rule == RuleSoleAdmin {
+		detail["typed_target"] = true
 	}
 	events = append(events, p.entry(EventApproved, who.subject(), detail))
 	ready := given >= need
@@ -245,47 +259,15 @@ func clearApprovals(ctx context.Context, tx pgx.Tx, p *Proposal) error {
 // saveApproval saves a proposal still collecting approvals. A transaction writes a proposal once, here or in start: Postgres checks a row's foreign keys again when it is written twice, which would make an approval wait for a task that is being deleted while the deletion waits for the approval.
 func saveApproval(ctx context.Context, tx pgx.Tx, p *Proposal, now time.Time) error {
 	if _, err := tx.Exec(ctx, `
-		UPDATE task_action_proposals SET status = 'approving', approval_expires_at = $2, approval_digest = $3, approvals_required = $4, approval_rule = $5, updated_at = $6
-		WHERE id = $1`, p.ID, p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule, now); err != nil {
+		UPDATE task_action_proposals SET status = 'approving', approval_expires_at = $2, approval_digest = $3, approvals_required = $4, approval_rule = $5, updated_at = $6, approver_record = $7
+		WHERE id = $1`, p.ID, p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule, now, p.ApproverRecord); err != nil {
 		return fmt.Errorf("saving the approval: %w", err)
 	}
 	return nil
 }
 
-// aloneBecause records why one person was enough, so an admin who made themselves the only approver leaves that in the log: who could approve when it was planned and no longer can, and which deactivated accounts would count if they were active.
-func aloneBecause(ctx context.Context, tx pgx.Tx, p *Proposal, all []Member, detail map[string]any) error {
-	gone, off := []string{}, []map[string]any{}
-	pool := active(all)
-	for _, r := range p.planned {
-		if _, ok := find(pool, r.ID); !ok {
-			gone = append(gone, r.Name)
-		}
-	}
-	for _, m := range all {
-		if !m.Active {
-			off = append(off, map[string]any{"user": m.Username, "changed_at": m.ChangedAt.UTC().Format(time.RFC3339)})
-		}
-	}
-	var others int
-	if err := tx.QueryRow(ctx, `
-		SELECT COUNT(*) FROM users u WHERE u.active AND u.username <> ALL($1) AND NOT (u.id::text = ANY($2))
-			AND NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = u.id)`, reservedUsernames, memberIDs(pool)).Scan(&others); err != nil {
-		return fmt.Errorf("counting other people: %w", err)
-	}
-	detail["could_approve_when_planned"], detail["deactivated_approvers"], detail["other_active_people"], detail["typed_target"] = gone, off, others, true
-	return nil
-}
-
-func memberIDs(ms []Member) []string {
-	out := make([]string, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, m.ID)
-	}
-	return out
-}
-
-// mayActOn checks that who may approve p or asked for it, which is what turning one down, planning it again and undoing it take.
-func (s *Service) mayActOn(ctx context.Context, q Queryer, p *Proposal, who Person) error {
+// known checks that who asked for p or may approve it, which is what turning it down, planning it again and undoing it take, and ErrNotFound otherwise: anyone else learns nothing about a change, not even that it exists. It comes before anything that depends on p.
+func (s *Service) known(ctx context.Context, q Queryer, p *Proposal, who Person) error {
 	all, err := s.deps.People.Members(ctx, q, p.PipelineID, p.Approvers)
 	if err != nil {
 		return err
@@ -293,16 +275,45 @@ func (s *Service) mayActOn(ctx context.Context, q Queryer, p *Proposal, who Pers
 	if m, ok := find(active(all), who.userID); ok && (len(p.Approvers) == 0 || m.Named || m.Admin) {
 		return nil
 	}
+	if (p.RunAs.Type != ApproverUser || p.RunAs.ID != who.userID) && p.undoAskedBy != who.userID {
+		return ErrNotFound
+	}
 	var isActive bool
-	if p.RunAs.Type == ApproverUser && p.RunAs.ID == who.userID {
-		if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT active FROM users WHERE id = $1), false)`, who.userID).Scan(&isActive); err != nil {
-			return fmt.Errorf("reading the person's account: %w", err)
-		}
+	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT active FROM users WHERE id = $1), false)`, who.userID).Scan(&isActive); err != nil {
+		return fmt.Errorf("reading the person's account: %w", err)
 	}
 	if !isActive {
-		return ErrNotAllowed
+		return ErrNotFound
 	}
 	return nil
+}
+
+// mayStillUse is mayUse for an account as it stands now, rather than as it stood when its request was authenticated.
+func (s *Service) mayStillUse(ctx context.Context, kind, id string) error {
+	for _, need := range [][2]string{{"tool", "use"}, {"assets", "view"}} {
+		ok, err := s.deps.People.Holds(ctx, s.db, kind, id, need[0], need[1])
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return denied("You need permission to use tools and to view assets.")
+		}
+	}
+	return nil
+}
+
+// askerMayStill checks whoever asked for p: the person who asked for an undo, so a change can be undone after whoever made it has left, and otherwise who it acts as.
+func (s *Service) askerMayStill(ctx context.Context, p *Proposal) error {
+	kind, id := p.RunAs.Type, p.RunAs.ID
+	if p.undoAskedBy != "" {
+		kind, id = ApproverUser, p.undoAskedBy
+	}
+	err := s.mayStillUse(ctx, kind, id)
+	var r *Refusal
+	if errors.As(err, &r) {
+		return denied("whoever asked for it is no longer active or may no longer use tools")
+	}
+	return err
 }
 
 // Reject closes a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it.
@@ -313,7 +324,7 @@ func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*P
 	now := s.now().UTC()
 	reason = cleanLine(reason, 1000)
 	err := s.locked(ctx, id, func(tx pgx.Tx, p *Proposal) error {
-		if err := s.mayActOn(ctx, tx, p, who); err != nil {
+		if err := s.known(ctx, tx, p, who); err != nil {
 			return err
 		}
 		if !isOpen(p.Status) {
@@ -342,7 +353,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		return nil, err
 	}
 	plannable := func(p *Proposal) bool { return p.Status == StatusStale || isOpen(p.Status) }
-	if err := s.mayActOn(ctx, s.db, p, who); err != nil {
+	if err := s.known(ctx, s.db, p, who); err != nil {
+		return nil, err
+	}
+	if err := s.mayStillUse(ctx, ApproverUser, who.userID); err != nil {
 		return nil, err
 	}
 	if !plannable(p) {
@@ -353,6 +367,9 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 	}
 	if err := s.mayRun(ctx, p); err != nil {
 		return nil, err
+	}
+	if err := s.askerMayStill(ctx, p); err != nil {
+		return nil, refused("It cannot be planned again: %v.", err)
 	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
 	if err != nil {
@@ -374,7 +391,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 	if risk >= int(pluginsdk.RiskDestructive) {
 		p.approvalsFloor = max(p.approvalsFloor, 2)
 	}
-	receipt, err := s.plan(ctx, p, sa)
+	receipt, may, err := s.plan(ctx, p, sa)
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +399,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 	if err != nil {
 		return nil, err
 	}
-	planned, err := refsJSON(p.planned, true)
+	planned, err := jsonOf(p.planned)
 	if err != nil {
 		return nil, err
 	}
@@ -397,10 +414,10 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE task_action_proposals SET status = 'pending', approval_expires_at = NULL, approval_digest = NULL, updated_at = $14, params = $2, plan = $3, target = $4, target_kind = $5, manifest_digest = $6, plan_receipt = $7,
-				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, planned_approvers = $12, expires_at = $13, source = $15, config_hash = $16,
+				risk = $8, reversibility = $9, approvals_required = $10, approval_rule = $11, version = $12, approver_record = NULL, planned_approvers = $15, expires_at = $13, source = $16, config_hash = $17,
 				error_code = '', error = '', execute_receipt = NULL, result = NULL, executed_at = NULL, finished_at = NULL, decided_by = '', decided_at = NULL
 			WHERE id = $1`, id, p.Params, plan, p.Target, p.TargetKind, p.ManifestDigest, receiptJSON(receipt),
-			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, planned, now.Add(s.cfg.ProposalTTL), now, p.Source, configHash(p))
+			p.Risk, p.Reversibility, p.approvalsFloor, p.ApprovalRule, p.Version, now.Add(s.cfg.ProposalTTL), now, planned, p.Source, configHash(p))
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}
@@ -408,7 +425,7 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 			return fmt.Errorf("saving the new plan: %w", err)
 		}
 		return Append(ctx, tx, now, cur.entry(EventReplanned, who.subject(), map[string]any{
-			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule}))
+			"source": p.Source, "summary": p.Plan.Summary, "target": p.Target, "was": was, "approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may}))
 	})
 	if err != nil {
 		return nil, err
@@ -437,7 +454,10 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	if err != nil {
 		return nil, err
 	}
-	if err := s.mayActOn(ctx, s.db, orig, who); err != nil {
+	if err := s.known(ctx, s.db, orig, who); err != nil {
+		return nil, err
+	}
+	if err := s.mayStillUse(ctx, ApproverUser, who.userID); err != nil {
 		return nil, err
 	}
 	if err := undoable(orig); err != nil {
@@ -450,13 +470,16 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	undo := orig.Result.Undo
 	p := &Proposal{
 		ID: uuid.NewString(), TaskID: orig.TaskID, TaskName: orig.TaskName, RunID: orig.RunID, Origin: orig.Origin, PipelineID: orig.PipelineID, Source: orig.Source, binding: orig.binding, Action: undo.Action, Params: undo.Params,
-		RunAs: orig.RunAs, actor: orig.actor, Approvers: orig.Approvers, TriggerTarget: orig.TriggerTarget, UndoOf: orig.ID,
+		RunAs: orig.RunAs, actor: orig.actor, Approvers: orig.Approvers, TriggerTarget: orig.TriggerTarget, UndoOf: orig.ID, undoAskedBy: who.userID,
 		Reason: Reason{Text: cleanLine("Undo of "+orig.Action+" on "+orig.Target+", asked for by "+who.username+".", 1000), WrittenBy: AuthorMarmot},
 	}
 	if err := s.follow(ctx, p); err != nil {
 		return nil, err
 	}
 	if err := s.mayRun(ctx, p); err != nil {
+		return nil, err
+	}
+	if err := s.isInverse(ctx, orig, undo.Action); err != nil {
 		return nil, err
 	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
@@ -472,24 +495,36 @@ func (s *Service) Undo(ctx context.Context, who Person, id string) (*Proposal, e
 	}
 	p.Risk, p.Reversibility, p.ManifestDigest = max(int(sa.spec.Risk), orig.Risk), string(sa.spec.Reversibility), sa.digest
 	p.approvalsFloor = max(orig.approvalsFloor, minApprovals(sa.spec, sa.policy.Approvals))
-	receipt, err := s.plan(ctx, p, sa)
+	receipt, may, err := s.plan(ctx, p, sa)
 	if err != nil {
 		return nil, err
-	}
-	if name, bad := hasHidden(p.Params); bad {
-		p.Plan.Warnings = append(p.Plan.Warnings, "The "+name+" it puts back holds characters that cannot be seen.")
 	}
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	if err := s.insert(ctx, p, receipt, 0, p.entry(EventUndoProposed, who.subject(), map[string]any{
 		"undo_of": orig.ID, "source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary,
-		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule})); err != nil {
+		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "may_approve": may})); err != nil {
 		return nil, err
 	}
 	return s.settleFor(ctx, who, p)
 }
 
+// isInverse checks that tool is what the plugin declares undoes orig's, so what a plugin returned in an answer cannot be some other change under the name of an undo.
+func (s *Service) isInverse(ctx context.Context, orig *Proposal, tool string) error {
+	served, _, err := s.report(ctx, orig.Source)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(served.Manifest, func(t pluginsdk.ToolSpec) bool { return t.Name == orig.Action })
+	if i < 0 || served.Manifest[i].Inverse != tool {
+		return fmt.Errorf("%w: its plugin does not say that %s undoes %s", ErrNotUndoable, tool, orig.Action)
+	}
+	return nil
+}
+
 func undoable(p *Proposal) error {
 	switch {
+	case p.undoUnknown:
+		return fmt.Errorf("%w: an undo of it may already have run, and nobody can say. Look at the target", ErrNotUndoable)
 	case p.Status != StatusSucceeded || p.UndoneBy != "":
 		return fmt.Errorf("%w: only a change that ran and has not been undone can be", ErrNotUndoable)
 	case p.Reversibility == string(pluginsdk.ReversibilityIrreversible):

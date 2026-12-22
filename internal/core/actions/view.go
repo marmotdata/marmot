@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
@@ -62,7 +63,7 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 		}
 	}
 	if !v.admin && v.task == "" {
-		conds = append(conds, `((p.run_as_type = $2 AND p.run_as_id = $1) OR `+approvable+`)`)
+		conds = append(conds, `((p.run_as_type = $2 AND p.run_as_id = $1) OR (`+approvable+`))`)
 	}
 	if f.TaskID != "" {
 		conds = append(conds, `p.task_id::text = `+arg(f.TaskID))
@@ -78,7 +79,7 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 		conds = append(conds, `$2 = 'user' AND p.status IN ('pending', 'approving') AND p.expires_at > NOW()
 			AND NOT EXISTS (SELECT 1 FROM task_action_approvals ap WHERE ap.proposal_id = p.id AND ap.user_id::text = $1)
 			AND NOT (p.approval_rule = 'two_people' AND p.origin LIKE 'task\_run:%' AND p.run_as_type = 'user' AND p.run_as_id = $1)
-			AND `+approvable)
+			AND (`+approvable+`)`)
 	}
 	return `WHERE ` + strings.Join(conds, ` AND `), args, nil
 }
@@ -216,14 +217,18 @@ func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
 		if err != nil {
 			return err
 		}
-		pool, ok := pools[string(key)]
+		all, ok := pools[string(key)]
 		if !ok {
-			all, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
-			if err != nil {
+			if all, err = s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers); err != nil {
 				return err
 			}
-			pool = active(all)
-			pools[string(key)] = pool
+			pools[string(key)] = all
+		}
+		pool := active(all)
+		if p.Risk >= int(pluginsdk.RiskDestructive) {
+			if p.ApproverRecord, err = approverRecord(ctx, s.db, p, all); err != nil {
+				return err
+			}
 		}
 		// More people than when it was planned means two of them. Fewer changes nothing until it is planned again.
 		if p.ApprovalRule == RuleSoleAdmin && len(pool) >= 2 {

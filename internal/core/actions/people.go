@@ -39,7 +39,17 @@ type Member struct {
 	Named bool
 	// Active is false for a deactivated account, which never counts and is only recorded.
 	Active    bool
+	CreatedAt time.Time
 	ChangedAt time.Time
+}
+
+func (m Member) account() Account {
+	a := Account{ID: m.ID, Username: m.Username, CreatedAt: m.CreatedAt.UTC()}
+	if !m.Active {
+		at := m.ChangedAt.UTC()
+		a.ChangedAt = &at
+	}
+	return a
 }
 
 // People answers who may approve what. The service does the counting: an implementation says who is there and never how many are needed.
@@ -48,9 +58,11 @@ type People interface {
 	Lock(ctx context.Context, tx pgx.Tx) error
 	// Members lists everyone who may approve a change to the pipeline with an id: those who may anyway and those named, each once. It leaves out service accounts and anyone who cannot sign in, and marks deactivated accounts. It reads through q, which is the transaction Lock was called in when the answer decides something.
 	Members(ctx context.Context, q Queryer, pipelineID string, named []ApproverRef) ([]Member, error)
+	// Holds reports whether an account, a user or a service account by kind, is active and holds a permission now. A request's own principal is a copy that can be older than a change to its roles.
+	Holds(ctx context.Context, q Queryer, kind, id, resource, action string) (bool, error)
 	// SeesAll reports whether by sees every change, whoever asked for it.
 	SeesAll(by auth.Principal) bool
-	// Approvable returns the SQL condition that matches the rows of task_action_proposals, as p, userID is one of the people for. arg adds a value to the query and returns its placeholder. It decides what is listed and never what may be approved.
+	// Approvable returns one SQL condition, which the caller brackets, that matches the rows of task_action_proposals, as p, userID is one of the people for. arg adds a value to the query and returns its placeholder. It decides what is listed and never what may be approved.
 	Approvable(ctx context.Context, userID string, arg func(any) string) (string, error)
 }
 
@@ -58,6 +70,26 @@ type People interface {
 type rolePeople struct{}
 
 func (rolePeople) SeesAll(by auth.Principal) bool { return by.IsAdmin() }
+
+func (rolePeople) Holds(ctx context.Context, q Queryer, kind, id, resource, action string) (bool, error) {
+	var from string
+	switch kind {
+	case string(auth.PrincipalTypeUser):
+		from = `users a JOIN user_roles ar ON ar.user_id = a.id WHERE NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = a.id)`
+	case string(auth.PrincipalTypeServiceAccount):
+		from = `service_accounts a JOIN service_account_roles ar ON ar.service_account_id = a.id WHERE a.deleted_at IS NULL`
+	default:
+		return false, nil
+	}
+	var ok bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM `+from+` AND a.id::text = $1 AND a.active AND EXISTS (SELECT 1 FROM roles r
+			WHERE r.id = ar.role_id AND r.deleted_at IS NULL AND (r.name = $2 OR EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+				WHERE rp.role_id = r.id AND p.resource_type = $3 AND p.action = $4))))`, id, auth.AdminRoleName, resource, action).Scan(&ok); err != nil {
+		return false, fmt.Errorf("reading an account's permissions: %w", err)
+	}
+	return ok, nil
+}
 
 // Approvable is what Members works out, read from the change's side.
 func (rolePeople) Approvable(_ context.Context, userID string, arg func(any) string) (string, error) {
@@ -73,7 +105,7 @@ func (rolePeople) Members(ctx context.Context, q Queryer, pipelineID string, nam
 	users, teams := splitRefs(named)
 	rows, err := q.Query(ctx, `
 		WITH src AS (SELECT owner_user_id, owner_team_id FROM ingestion_schedules WHERE id::text = $1)
-		SELECT u.id::text, u.username, f.admin, f.named, u.active, u.updated_at
+		SELECT u.id::text, u.username, f.admin, f.named, u.active, u.created_at, u.updated_at
 		FROM users u CROSS JOIN LATERAL (SELECT
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id AND r.deleted_at IS NULL AND r.name = $4) AS admin,
@@ -90,7 +122,7 @@ func (rolePeople) Members(ctx context.Context, q Queryer, pipelineID string, nam
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Member, error) {
 		var m Member
-		err := r.Scan(&m.ID, &m.Username, &m.Admin, &m.Named, &m.Active, &m.ChangedAt)
+		err := r.Scan(&m.ID, &m.Username, &m.Admin, &m.Named, &m.Active, &m.CreatedAt, &m.ChangedAt)
 		return m, err
 	})
 }
@@ -111,6 +143,58 @@ func (rolePeople) Lock(ctx context.Context, tx pgx.Tx) error {
 	// Only this wait is cut short: the log's own lock is worth waiting for.
 	_, err = tx.Exec(ctx, `SET LOCAL lock_timeout TO DEFAULT`)
 	return err
+}
+
+// maxOthers bounds the people an ApproverRecord lists who may not approve.
+const maxOthers = 50
+
+// approverRecord sets who could approve p when it was first planned against everyone who may now, which all lists with deactivated accounts marked.
+func approverRecord(ctx context.Context, q Queryer, p *Proposal, all []Member) (*ApproverRecord, error) {
+	pool := active(all)
+	rec := &ApproverRecord{WhenPlanned: append([]Account{}, p.planned...), Now: accounts(pool), Joined: []Account{}, Left: []Account{}, Deactivated: []Account{}, Others: []Account{}}
+	for _, a := range rec.Now {
+		if !slices.ContainsFunc(p.planned, func(b Account) bool { return b.ID == a.ID }) {
+			rec.Joined = append(rec.Joined, a)
+		}
+	}
+	for _, a := range p.planned {
+		if _, ok := find(pool, a.ID); !ok {
+			rec.Left = append(rec.Left, a)
+		}
+	}
+	ids := make([]string, 0, len(pool))
+	for _, m := range all {
+		if m.Active {
+			ids = append(ids, m.ID)
+		} else {
+			rec.Deactivated = append(rec.Deactivated, m.account())
+		}
+	}
+	rows, err := q.Query(ctx, `
+		SELECT u.id::text, u.username, u.created_at, COUNT(*) OVER () FROM users u WHERE u.active AND u.username <> ALL($1) AND NOT (u.id::text = ANY($2))
+			AND NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = u.id)
+		ORDER BY u.created_at DESC, u.id LIMIT $3`, reservedUsernames, ids, maxOthers)
+	if err != nil {
+		return nil, fmt.Errorf("reading who may not approve: %w", err)
+	}
+	var a Account
+	if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Username, &a.CreatedAt, &rec.OtherCount}, func() error {
+		got := a
+		got.CreatedAt = got.CreatedAt.UTC()
+		rec.Others = append(rec.Others, got)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading who may not approve: %w", err)
+	}
+	return rec, nil
+}
+
+func accounts(ms []Member) []Account {
+	out := make([]Account, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, m.account())
+	}
+	return out
 }
 
 func splitRefs(refs []ApproverRef) (users, teams []string) {

@@ -19,7 +19,7 @@ func TestActionLogTamperingIsDetected(t *testing.T) {
 		s.now = func() time.Time { return at.Add(time.Duration(i) * time.Second) }
 		require.NoError(t, s.logEvent(ctx, Entry{Kind: EventRead, Actor: "user:alice", Detail: map[string]any{"n": i}}))
 	}
-	v, err := s.VerifyLog(ctx)
+	v, err := s.VerifyLog(ctx, LogHead{})
 	require.NoError(t, err)
 	require.True(t, v.Valid, v.Problem)
 	assert.EqualValues(t, 5, v.Entries)
@@ -40,7 +40,7 @@ func TestActionLogTamperingIsDetected(t *testing.T) {
 				_, err := tx.Exec(ctx, q)
 				require.NoError(t, err)
 			}
-			v, err := verifyLog(ctx, tx)
+			v, err := verifyLog(ctx, tx, LogHead{})
 			require.NoError(t, err)
 			assert.False(t, v.Valid)
 			require.NotNil(t, v.BrokenAt)
@@ -48,7 +48,7 @@ func TestActionLogTamperingIsDetected(t *testing.T) {
 			assert.LessOrEqual(t, *v.BrokenAt, int64(4))
 		})
 	}
-	v, err = s.VerifyLog(ctx)
+	v, err = s.VerifyLog(ctx, LogHead{})
 	require.NoError(t, err)
 	assert.True(t, v.Valid, "the log verifies again once the tampering is undone")
 }

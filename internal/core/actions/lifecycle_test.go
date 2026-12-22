@@ -222,7 +222,7 @@ func TestUndoIsANewChangeApprovedLikeAnyOther(t *testing.T) {
 	assert.True(t, orig.Undoable)
 
 	_, err = h.Undo(ctx, h.person("carol"), p.ID)
-	require.ErrorIs(t, err, ErrNotAllowed, "carol neither asked for it nor may approve it")
+	require.ErrorIs(t, err, ErrNotFound, "carol neither asked for it nor may approve it")
 	undo, err := h.Undo(ctx, h.person("bob"), p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, p.ID, undo.UndoOf)
@@ -257,7 +257,12 @@ func TestEverySwitchStopsReadsPlansApprovalsAndExecutes(t *testing.T) {
 	p := h.propose(h.request("bob", "scale"))
 	plans, executes := h.hub.sent()
 	pause := func(on bool) {
-		_, err := h.SetPaused(ctx, h.principal("admin"), on, "incident")
+		var err error
+		if on {
+			_, err = h.Pause(ctx, h.principal("admin"), "incident")
+		} else {
+			_, err = h.Resume(ctx, h.person("admin"), "over")
+		}
 		require.NoError(t, err)
 	}
 	for name, tc := range map[string]struct {
@@ -290,17 +295,13 @@ func TestEverySwitchStopsReadsPlansApprovalsAndExecutes(t *testing.T) {
 	}
 
 	t.Run("thrown between the last approval and the send", func(t *testing.T) {
-		h.exec(`UPDATE task_action_proposals SET status = 'executing', approval_expires_at = $2 WHERE id = $1`, p.ID, h.clock.Add(10*time.Minute))
+		h.sending(p.ID)
 		pause(true)
 		defer pause(false)
 		h.execute(ctx, p.ID)
 		assert.Equal(t, StatusRefused, h.reload(p.ID).Status)
 		assert.Equal(t, executes, h.executes())
 	})
-	_, err := h.SetPaused(ctx, h.principal("alice"), true, "")
-	require.ErrorIs(t, err, ErrNotAllowed)
-	_, err = h.SetPaused(asAssistant(ctx), h.principal("admin"), false, "")
-	require.ErrorIs(t, err, ErrNotAllowed)
 	h.logVerifies()
 }
 
@@ -451,7 +452,11 @@ func TestHowAnAnswerIsRead(t *testing.T) {
 		"receipt that does not verify":    {&pluginserve.ToolReceipt{Status: "invalid"}, pluginserve.ErrReceiptNotVerified, StatusFailed, CodeReceiptUnverified},
 		"stale, but not vouched for":      {&pluginserve.ToolReceipt{Status: "invalid"}, status.Error(codes.FailedPrecondition, "x"), StatusFailed, CodeReceiptUnverified},
 		"plugin says stale":               {verified("x"), status.Error(codes.FailedPrecondition, "x"), StatusStale, CodeStale},
-		"plugin failed":                   {verified("x"), status.Error(codes.Unavailable, "x"), StatusFailed, CodeFailed},
+		"plugin failed":                   {verified("x"), status.Error(codes.NotFound, "x"), StatusFailed, CodeFailed},
+		"plugin died":                     {verified("error reading from server: EOF"), status.Error(codes.Unavailable, "error reading from server: EOF"), StatusFailed, CodeOutcomeUnknown},
+		"plugin panicked":                 {verified("x"), status.Error(codes.Internal, "x"), StatusFailed, CodeOutcomeUnknown},
+		"plugin gave no better reason":    {verified("x"), status.Error(codes.Unknown, "x"), StatusFailed, CodeOutcomeUnknown},
+		"old plugin's words in a failure": {verified("x"), status.Error(codes.Internal, `patched 2 of 3; last said "tools are only run by tasks"`), StatusFailed, CodeOutcomeUnknown},
 		"plugin ran out of time":          {verified("x"), status.Error(codes.DeadlineExceeded, "x"), StatusFailed, CodeOutcomeUnknown},
 		"answer that could not be read":   {receipt, errors.New("decoding tool result"), StatusFailed, CodeOutcomeUnknown},
 		"plugin too old":                  {verified("x"), status.Error(codes.InvalidArgument, "tools are only run by tasks, as task_run:<id>"), StatusRefused, CodePluginOutdated},
@@ -496,7 +501,7 @@ func TestAnUnknownOutcomeIsNeverSentAgain(t *testing.T) {
 	// The server that sent it went away.
 	h.hub.onExecute = nil
 	lost := h.propose(h.request("bob", "scale"))
-	h.exec(`UPDATE task_action_proposals SET status = 'executing', executed_at = $2 WHERE id = $1`, lost.ID, h.clock)
+	h.sending(lost.ID)
 	h.clock = h.clock.Add(executingStale - time.Second)
 	require.NoError(t, h.Sweep(ctx))
 	assert.Equal(t, StatusExecuting, h.reload(lost.ID).Status)

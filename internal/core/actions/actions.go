@@ -199,14 +199,23 @@ var (
 	// ErrConfirmTarget means a sole admin must type the target's name, Proposal.ConfirmName, exactly.
 	ErrConfirmTarget = errors.New("type the target's name exactly as shown to approve this on your own")
 	// ErrPlanAgain means what was planned no longer stands and the change must be planned again before anyone approves it.
-	ErrPlanAgain       = errors.New("this change must be planned again before it can be approved")
-	ErrNotPlannable    = errors.New("only a waiting change, or one whose target moved on, can be planned again")
-	ErrNotUndoable     = errors.New("this change cannot be undone")
-	ErrBusy            = errors.New("people's access is being changed right now: try again in a moment")
-	ErrRunnerOffline   = errors.New("the runner for this pipeline is not connected, so nothing was approved: try again once it is back")
-	ErrMissingAsset    = errors.New("asset not found")
-	errSettingsMissing = errors.New("the action settings row is missing")
+	ErrPlanAgain = errors.New("this change must be planned again before it can be approved")
+	// ErrPlanChanged means it was planned again after the person read it, so what they decided on is not what would run. It is an ErrPlanAgain: read it again, then decide.
+	ErrPlanChanged     error = planChanged{}
+	ErrNotPlannable          = errors.New("only a waiting change, or one whose target moved on, can be planned again")
+	ErrNotUndoable           = errors.New("this change cannot be undone")
+	ErrBusy                  = errors.New("people's access is being changed right now: try again in a moment")
+	ErrRunnerOffline         = errors.New("the runner for this pipeline is not connected, so nothing was approved: try again once it is back")
+	ErrMissingAsset          = errors.New("asset not found")
+	errSettingsMissing       = errors.New("the action settings row is missing")
 )
+
+type planChanged struct{}
+
+func (planChanged) Error() string {
+	return "this change was planned again since you read it: read it again before you decide"
+}
+func (planChanged) Unwrap() error { return ErrPlanAgain }
 
 // Refusal is why a tool was not run or a change not made, in words that may be shown to the person and the model. Denied is set when asking again would be refused too.
 type Refusal struct {
@@ -299,6 +308,30 @@ type Approval struct {
 	digest []byte
 }
 
+// Account is a person's account as it stood when something was recorded.
+type Account struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	// CreatedAt is when the account was made, so one made to give an approval stands out.
+	CreatedAt time.Time `json:"created_at"`
+	// ChangedAt is when a deactivated account last changed, which is when it was deactivated unless it was edited since.
+	ChangedAt *time.Time `json:"changed_at,omitempty"`
+}
+
+// ApproverRecord is who could approve a destructive change and how that moved between it first being planned and the last approval. Nothing here stops anyone: an admin can add or remove approvers, and this is where a reader sees that they did.
+type ApproverRecord struct {
+	WhenPlanned []Account `json:"when_planned"`
+	Now         []Account `json:"now"`
+	// Joined could not approve when it was first planned and can now. Left is the other way round.
+	Joined []Account `json:"joined"`
+	Left   []Account `json:"left"`
+	// Deactivated would be approvers if their accounts were active.
+	Deactivated []Account `json:"deactivated"`
+	// Others are the active accounts that may not approve it, which is where someone who lost the role shows. It lists maxOthers of them, the newest first, and OtherCount counts them all.
+	Others     []Account `json:"others"`
+	OtherCount int       `json:"other_count"`
+}
+
 // Proposal is one write someone asked for: the record of the plan, the decisions and the outcome.
 type Proposal struct {
 	ID string `json:"id"`
@@ -328,10 +361,14 @@ type Proposal struct {
 	Status        string          `json:"status"`
 	// ApprovalsRequired is how many different people must approve under ApprovalRule.
 	ApprovalsRequired int `json:"approvals_required"`
-	// ApprovalRule is none, approvers, two_people or sole_admin.
+	// ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.
 	ApprovalRule string `json:"approval_rule"`
 	// Approvers are the people and teams named to approve. Empty means the pipeline's owner and the admins.
 	Approvers []ApproverRef `json:"approvers"`
+	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
+	Version string `json:"version"`
+	// ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.
+	ApproverRecord *ApproverRecord `json:"approver_record,omitempty"`
 	// ApprovalReason says why a change that could have run without approval waited for one.
 	ApprovalReason    string          `json:"approval_reason,omitempty"`
 	Approvals         []Approval      `json:"approvals"`
@@ -356,17 +393,21 @@ type Proposal struct {
 	NeedsRecentSignIn bool `json:"needs_recent_sign_in"`
 	// CanApprove says whether whoever is looking may approve it now.
 	CanApprove bool `json:"can_approve"`
-	// ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plan or the checked parameters, never from what a model said.
+	// ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.
 	ConfirmName string `json:"confirm_name,omitempty"`
 
 	// approvalsFloor is approvals_required as stored, which a sole admin's approval does not lower.
 	approvalsFloor int
-	planned        []ApproverRef
+	planned        []Account
 	approvalDigest []byte
 	precondition   string
 	actor          string
 	// binding is what the pipeline pointed at when it was planned. Its hash goes to the runner and the database and nowhere else.
 	binding *pluginserve.Binding
+	// undoAskedBy is the user who asked for an undo, who need not be who the change acts as.
+	undoAskedBy string
+	// undoUnknown is set when an undo of it may have run and nobody can say.
+	undoUnknown bool
 }
 
 // OriginKind is the kind of what asked for p.
@@ -405,12 +446,30 @@ func (s *Service) Settings(ctx context.Context) (*Settings, error) {
 	return set, nil
 }
 
-// SetPaused pauses or resumes every action. Waiting changes keep waiting, and nothing runs until it is resumed.
-func (s *Service) SetPaused(ctx context.Context, by auth.Principal, paused bool, reason string) (*Settings, error) {
+// Pause stops every action. Waiting changes keep waiting. Stopping is always the safe way round, so whatever holds tool:manage may do it, a script with an API key included.
+func (s *Service) Pause(ctx context.Context, by auth.Principal, reason string) (*Settings, error) {
 	if by == nil || !by.HasPermission("tool", "manage") || s.assistantAsks(ctx) {
 		return nil, ErrNotAllowed
 	}
-	if err := s.setPaused(ctx, paused, cleanLine(reason, 500), by.AuditSubject(), s.now()); err != nil {
+	if err := s.setPaused(ctx, true, cleanLine(reason, 500), by.AuditSubject(), s.now()); err != nil {
+		return nil, err
+	}
+	return s.Settings(ctx)
+}
+
+// Resume lets actions run again. It takes a person signed in as themselves who may manage tools now, as an approval does.
+func (s *Service) Resume(ctx context.Context, who Person, reason string) (*Settings, error) {
+	if err := s.deciding(ctx, who); err != nil {
+		return nil, err
+	}
+	ok, err := s.deps.People.Holds(ctx, s.db, ApproverUser, who.userID, "tool", "manage")
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotAllowed
+	}
+	if err := s.setPaused(ctx, false, cleanLine(reason, 500), who.subject(), s.now()); err != nil {
 		return nil, err
 	}
 	return s.Settings(ctx)

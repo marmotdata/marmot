@@ -170,7 +170,7 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 	assert.Equal(t, actions.StatusPending, p.Status)
 	assert.Equal(t, s.ID, p.PipelineID)
 	assert.Equal(t, "5", r.counter(), "nothing runs before someone approves")
-	p, err = svc.Approve(r.ctx, who, p.ID, "")
+	p, err = svc.Approve(r.ctx, who, p.ID, p.Version, "")
 	require.NoError(t, err)
 	require.Equal(t, actions.StatusSucceeded, p.Status, p.Error)
 	assert.Equal(t, "3", r.counter())
@@ -180,7 +180,7 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 	undo, err := svc.Undo(r.ctx, who, p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "3", r.counter(), "an undo waits for approval too")
-	undo, err = svc.Approve(r.ctx, who, undo.ID, "")
+	undo, err = svc.Approve(r.ctx, who, undo.ID, undo.Version, "")
 	require.NoError(t, err)
 	require.Equal(t, actions.StatusSucceeded, undo.Status, undo.Error)
 	assert.Equal(t, "5", r.counter())
@@ -193,17 +193,17 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 	// One admin is all there is, so they may approve the highest risk alone, and say so by typing its target.
 	drop := r.ask(svc, "p", "drop_counter", nil)
 	assert.Equal(t, actions.RuleSoleAdmin, drop.ApprovalRule)
-	_, err = svc.Approve(r.ctx, who, drop.ID, "")
+	_, err = svc.Approve(r.ctx, who, drop.ID, drop.Version, "")
 	require.ErrorIs(t, err, actions.ErrConfirmTarget)
 	assert.Equal(t, "5", r.counter())
-	drop, err = svc.Approve(r.ctx, who, drop.ID, "counter")
+	drop, err = svc.Approve(r.ctx, who, drop.ID, drop.Version, "counter")
 	require.NoError(t, err)
 	require.Equal(t, actions.StatusSucceeded, drop.Status, drop.Error)
 	assert.Equal(t, "none", r.counter())
 	assert.Equal(t, pluginserve.ApprovalRuleSoleAdmin, receipt(drop).ApprovalRule)
 	logged(drop, pluginserve.ApprovalRuleSoleAdmin)
 
-	v, err := svc.VerifyLog(r.ctx)
+	v, err := svc.VerifyLog(r.ctx, actions.LogHead{})
 	require.NoError(t, err)
 	assert.True(t, v.Valid, v.Problem)
 }
@@ -226,7 +226,7 @@ func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	svc, sent, who := r.actions(first)
 	done := r.ask(svc, "p", "set_count", map[string]any{"count": 3})
 	lost := r.ask(svc, "p", "set_count", map[string]any{"count": 4})
-	done, err = svc.Approve(r.ctx, who, done.ID, "")
+	done, err = svc.Approve(r.ctx, who, done.ID, done.Version, "")
 	require.NoError(t, err)
 	require.Equal(t, actions.StatusSucceeded, done.Status, done.Error)
 	require.Equal(t, "3", r.counter())
@@ -242,11 +242,11 @@ func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	svc2, sent2, who := r.actions(second)
 	var wg sync.WaitGroup
 	for range 4 {
-		for _, id := range []string{done.ID, lost.ID} {
+		for _, p := range []*actions.Proposal{done, lost} {
 			wg.Go(func() {
-				_, err := svc2.Approve(r.ctx, who, id, "")
+				_, err := svc2.Approve(r.ctx, who, p.ID, p.Version, "")
 				assert.ErrorIs(t, err, actions.ErrClosed)
-				_, err = svc2.Replan(r.ctx, who, id)
+				_, err = svc2.Replan(r.ctx, who, p.ID)
 				assert.ErrorIs(t, err, actions.ErrNotPlannable)
 			})
 		}
@@ -258,7 +258,7 @@ func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
 	got, err := svc2.Get(r.ctx, auth.NewUserPrincipal(r.admin()), lost.ID)
 	require.NoError(t, err)
 	assert.True(t, got.OutcomeUnknown, "%+v", got.Status)
-	_, err = svc2.Approve(r.ctx, who, lost.ID, "")
+	_, err = svc2.Approve(r.ctx, who, lost.ID, lost.Version, "")
 	require.ErrorIs(t, err, actions.ErrClosed)
 	assert.Empty(t, sent2.executes())
 	assert.Equal(t, "none", r.counter(), "it ran once and only once")

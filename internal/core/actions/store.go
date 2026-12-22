@@ -61,7 +61,8 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	p.reason, p.reason_by, p.plan, p.target, p.target_kind, p.trigger_target, p.evidence, p.status, p.approvals_required,
 	p.proposed_at, p.expires_at, p.approval_expires_at, p.approval_digest, p.plan_receipt, p.execute_receipt,
 	p.result, p.error_code, p.error, COALESCE(p.undo_of::text, ''), COALESCE(p.undone_by::text, ''),
-	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers,
+	p.decided_by, p.decided_at, p.executed_at, p.finished_at, p.approvers, p.approval_reason, p.approval_rule, p.planned_approvers, p.version, p.approver_record, p.undo_asked_by,
+	EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status = 'failed' AND u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted')),
 	COALESCE(p.pipeline_id::text, ''), p.config_hash`
 
 func scanProposal(row pgx.Row) (*Proposal, error) {
@@ -72,13 +73,14 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		planReceipt, execReceipt   []byte
 		approvers, whenPlannedJSON []byte
 		configHash                 []byte
+		record                     []byte
 	)
 	err := row.Scan(&p.ID, &p.TaskID, &p.TaskName, &p.RunID, &p.Source, &p.Action, &params,
 		&p.Risk, &p.Reversibility, &p.ManifestDigest, &p.RunAs.Type, &p.RunAs.ID, &p.RunAs.Name, &p.actor, &p.Origin,
 		&p.Reason.Text, &p.Reason.WrittenBy, &plan, &p.Target, &p.TargetKind, &trig, &evidence, &p.Status, &p.approvalsFloor,
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
-		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON,
+		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.undoAskedBy, &p.undoUnknown,
 		&p.PipelineID, &configHash)
 	if err != nil {
 		return nil, err
@@ -92,7 +94,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 	for _, f := range []struct {
 		data []byte
 		into any
-	}{{plan, &p.Plan}, {result, &p.Result}, {approvers, &p.Approvers}, {whenPlannedJSON, &p.planned}} {
+	}{{plan, &p.Plan}, {result, &p.Result}, {approvers, &p.Approvers}, {whenPlannedJSON, &p.planned}, {record, &p.ApproverRecord}} {
 		if len(f.data) == 0 {
 			continue
 		}
@@ -197,11 +199,11 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 	if err != nil {
 		return err
 	}
-	approvers, err := refsJSON(p.Approvers, false)
+	approvers, err := refsJSON(p.Approvers)
 	if err != nil {
 		return err
 	}
-	planned, err := refsJSON(p.planned, true)
+	planned, err := json.Marshal(p.planned)
 	if err != nil {
 		return err
 	}
@@ -226,13 +228,13 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 			INSERT INTO task_action_proposals (id, task_id, run_id, source, action, params, risk, reversibility,
 				manifest_digest, run_as_type, run_as_id, run_as_name, actor, origin, reason, reason_by, plan, target, target_kind,
 				trigger_target, evidence, status, approvals_required, approval_rule, approval_reason, approvers, planned_approvers,
-				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name, pipeline_id, config_hash)
+				proposed_at, updated_at, expires_at, plan_receipt, undo_of, task_name, version, undo_asked_by, pipeline_id, config_hash)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31, $32, $33)`,
+				'pending', $22, $23, $24, $25, $26, $27, $27, $28, $29, $30, $31, $32, $33, $34, $35)`,
 			p.ID, nullUUID(p.TaskID), nullUUID(p.RunID), p.Source, p.Action, params, p.Risk, p.Reversibility,
 			p.ManifestDigest, p.RunAs.Type, p.RunAs.ID, cleanLine(p.RunAs.Name, 255), p.actor, p.Origin, p.Reason.Text, p.Reason.WrittenBy, plan, p.Target, p.TargetKind,
 			cleanJSON(p.TriggerTarget), evidence, p.approvalsFloor, p.ApprovalRule, p.ApprovalReason, approvers, planned,
-			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, nullUUID(p.PipelineID), configHash(p))
+			p.ProposedAt, p.ExpiresAt, receiptJSON(receipt), nullUUID(p.UndoOf), p.TaskName, p.Version, p.undoAskedBy, nullUUID(p.PipelineID), configHash(p))
 		if isUndoTaken(err) {
 			return fmt.Errorf("%w: an undo of it is already waiting or done", ErrNotUndoable)
 		}
@@ -256,12 +258,11 @@ func isUndoTaken(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.ConstraintName == "task_action_proposals_undo_key"
 }
 
-func refsJSON(refs []ApproverRef, names bool) ([]byte, error) {
+// refsJSON is refs as they are saved, without the names that are filled in on read.
+func refsJSON(refs []ApproverRef) ([]byte, error) {
 	out := make([]ApproverRef, 0, len(refs))
 	for _, r := range refs {
-		if !names {
-			r.Name = ""
-		}
+		r.Name = ""
 		out = append(out, r)
 	}
 	return json.Marshal(out)

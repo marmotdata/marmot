@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,7 +17,9 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// The action log is every state change, approval and refusal, in one chain per instance. Each entry's hash covers the hash before it and the entry's body, which is stored exactly as it was hashed, so editing, removing or reordering an entry breaks every hash after it. The database refuses updates and deletes too, and the chain shows it when that is bypassed. Someone who can rewrite the whole table can rebuild the chain, so a head kept elsewhere is what catches that.
+// The action log is every state change, approval and refusal, in one chain per instance. Each entry's hash covers the hash before it and the entry's body, which is stored exactly as it was hashed, so editing, reordering or removing an entry breaks the chain from there on. Removing the last entries leaves a chain that still holds, which is why VerifyLog also compares every change with its last entry and takes a head noted earlier. The database refuses updates, deletes and TRUNCATE too, until someone who owns the table lifts that.
+//
+// The hashes have no key, so whoever can write to the table can add an entry that verifies, or rebuild the whole chain and the changes with it. Only a head kept outside the database catches a rebuilt chain, and nothing here catches a forged entry at its end.
 
 // actionLogLockID serialises appends, so the chain never forks. Arbitrary, fixed.
 const actionLogLockID int64 = 0x6d61726d74616c
@@ -157,17 +161,29 @@ type LogVerification struct {
 	Valid   bool   `json:"valid"`
 	Entries int64  `json:"entries"`
 	Head    string `json:"head,omitempty"`
-	// BrokenAt is the first entry that does not verify, and Problem why.
+	// BrokenAt is the first entry that does not verify, unset when the entries hold and it is what they should cover that does not. Problem says why.
 	BrokenAt *int64 `json:"broken_at,omitempty"`
 	Problem  string `json:"problem,omitempty"`
 }
 
-// VerifyLog checks every entry of the action log: no gaps, each previous hash the hash before it, each hash over its body and each body saying what its row says.
-func (s *Service) VerifyLog(ctx context.Context) (*LogVerification, error) {
-	return verifyLog(ctx, s.db)
+// LogHead is the length and last hash of the log at some moment, as LogVerification gave them then, kept somewhere other than this database.
+type LogHead struct {
+	Entries int64
+	Head    string
 }
 
-func verifyLog(ctx context.Context, q Queryer) (*LogVerification, error) {
+// VerifyLog checks every entry of the action log: no gaps, each previous hash the hash before it, each hash over its body and each body saying what its row says. It then checks that every change stands where its last entry left it, which shows entries removed from the end, and that the log still holds the entry noted ends with, unless noted is zero. The package's comment on the log says what this does not show.
+func (s *Service) VerifyLog(ctx context.Context, noted LogHead) (*LogVerification, error) {
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nothing was written
+	return verifyLog(ctx, tx, noted)
+}
+
+// verifyLog reads through q, which must see one moment throughout.
+func verifyLog(ctx context.Context, q Queryer, noted LogHead) (*LogVerification, error) {
 	rows, err := q.Query(ctx, `
 		SELECT seq, COALESCE(proposal_id::text, ''), COALESCE(task_id::text, ''), kind, actor, body, prev_hash, hash, created_at
 		FROM task_action_events ORDER BY seq`)
@@ -176,6 +192,11 @@ func verifyLog(ctx context.Context, q Queryer) (*LogVerification, error) {
 	}
 	defer rows.Close()
 	out := &LogVerification{Valid: true}
+	fail := func(at *int64, problem string) {
+		if out.Valid {
+			out.Valid, out.BrokenAt, out.Problem = false, at, problem
+		}
+	}
 	prev := genesisHash
 	var want int64 = 1
 	for rows.Next() {
@@ -189,11 +210,13 @@ func verifyLog(ctx context.Context, q Queryer) (*LogVerification, error) {
 			return nil, fmt.Errorf("reading an action log entry: %w", err)
 		}
 		out.Entries++
-		if out.Valid {
-			if problem := checkEntry(row, body, at, want, prev, prevHash, hash); problem != "" {
-				seq := row.Seq
-				out.Valid, out.BrokenAt, out.Problem = false, &seq, problem
-			}
+		if problem := checkEntry(row, body, at, want, prev, prevHash, hash); problem != "" {
+			seq := row.Seq
+			fail(&seq, problem)
+		}
+		if row.Seq == noted.Entries && hex.EncodeToString(hash) != noted.Head {
+			seq := row.Seq
+			fail(&seq, "it is not the entry that was noted there: the log was rebuilt")
 		}
 		prev, want = hash, row.Seq+1
 	}
@@ -203,7 +226,54 @@ func verifyLog(ctx context.Context, q Queryer) (*LogVerification, error) {
 	if out.Entries > 0 {
 		out.Head = hex.EncodeToString(prev)
 	}
+	if out.Entries < noted.Entries {
+		fail(nil, fmt.Sprintf("the log has %d entries and had %d: entries were removed from its end", out.Entries, noted.Entries))
+	}
+	if !out.Valid {
+		return out, nil
+	}
+	problem, err := unlogged(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if problem != "" {
+		fail(nil, problem)
+	}
 	return out, nil
+}
+
+// leftAt is the status each entry leaves its change in. An entry that is not here changes no status.
+var leftAt = map[string]string{
+	EventProposed: StatusPending, EventUndoProposed: StatusPending, EventReplanned: StatusPending, EventApprovalWindowClosed: StatusPending,
+	EventApprovalOpened: StatusApproving, EventApproved: StatusApproving,
+	EventExecuting: StatusExecuting, EventRanWithoutApproval: StatusExecuting,
+	EventSucceeded: StatusSucceeded, EventFailed: StatusFailed, EventStale: StatusStale, EventRefused: StatusRefused,
+	EventRejected: StatusRejected, EventExpired: StatusExpired, EventUndone: StatusUndone,
+}
+
+// unlogged describes a change whose status its last entry does not account for, or returns nothing.
+func unlogged(ctx context.Context, q Queryer) (string, error) {
+	var id, st, last string
+	kinds := slices.Sorted(maps.Keys(leftAt))
+	left := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		left = append(left, leftAt[k])
+	}
+	err := q.QueryRow(ctx, `
+		WITH kinds AS (SELECT * FROM unnest($1::text[], $2::text[]) k(kind, status)),
+			last AS (SELECT DISTINCT ON (e.proposal_id) e.proposal_id, e.kind, k.status FROM task_action_events e JOIN kinds k ON k.kind = e.kind
+				WHERE e.proposal_id IS NOT NULL ORDER BY e.proposal_id, e.seq DESC)
+		SELECT p.id::text, p.status, COALESCE(l.kind, '') FROM task_action_proposals p LEFT JOIN last l ON l.proposal_id = p.id
+		WHERE l.status IS DISTINCT FROM p.status ORDER BY p.proposed_at, p.id LIMIT 1`, kinds, left).Scan(&id, &st, &last)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("comparing changes with their log entries: %w", err)
+	case last == "":
+		return fmt.Sprintf("change %s is %s and the log has nothing about it: entries are missing", id, st), nil
+	}
+	return fmt.Sprintf("change %s is %s and its last entry is %s: entries are missing or it was changed outside Marmot", id, st, last), nil
 }
 
 func checkEntry(row eventBody, body string, at time.Time, want int64, prev, prevHash, hash []byte) string {

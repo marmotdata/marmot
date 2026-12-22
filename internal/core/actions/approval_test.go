@@ -64,7 +64,7 @@ func TestOnlyAPersonsOwnSignInDecides(t *testing.T) {
 	p := h.propose(h.request("bob", "scale"))
 	decide := map[string]func(context.Context, *Service, Person) error{
 		"approve": func(ctx context.Context, s *Service, who Person) error {
-			_, err := s.Approve(ctx, who, p.ID, "")
+			_, err := s.Approve(ctx, who, p.ID, p.Version, "")
 			return err
 		},
 		"reject": func(ctx context.Context, s *Service, who Person) error {
@@ -93,10 +93,10 @@ func TestWhoMayApprove(t *testing.T) {
 
 	t.Run("the owner and admins, and nobody else", func(t *testing.T) {
 		p := h.propose(h.request("bob", "scale"))
-		for _, name := range []string{"bob", "carol"} {
-			_, err := h.approve(name, p.ID)
-			require.ErrorIs(t, err, ErrNotAllowed, name)
-		}
+		_, err := h.approve("bob", p.ID)
+		require.ErrorIs(t, err, ErrNotAllowed, "bob asked for it")
+		_, err = h.approve("carol", p.ID)
+		require.ErrorIs(t, err, ErrNotFound, "it is none of carol's business")
 		got, err := h.approve("admin", p.ID)
 		require.NoError(t, err)
 		assert.Equal(t, StatusSucceeded, got.Status)
@@ -114,7 +114,7 @@ func TestWhoMayApprove(t *testing.T) {
 		defer h.exec(`UPDATE ingestion_schedules SET owner_user_id = $1, owner_team_id = NULL`, h.users["alice"].ID)
 		p := h.propose(h.request("bob", "scale"))
 		_, err := h.approve("alice", p.ID)
-		require.ErrorIs(t, err, ErrNotAllowed)
+		require.ErrorIs(t, err, ErrNotFound, "she owns it no longer")
 		got, err := h.approve("carol", p.ID)
 		require.NoError(t, err)
 		assert.Equal(t, StatusSucceeded, got.Status)
@@ -129,9 +129,9 @@ func TestWhoMayApprove(t *testing.T) {
 		p := h.propose(req)
 		assert.Equal(t, "Platform", p.Approvers[0].Name)
 		assert.Equal(t, []notice{{"waiting", p.ID, []string{h.users["carol"].ID}}}, h.announcer.take())
-		for _, name := range []string{"alice", "admin", "bob"} {
+		for name, want := range map[string]error{"alice": ErrNotAllowed, "admin": ErrNotAllowed, "bob": ErrNotFound} {
 			_, err := h.approve(name, p.ID)
-			require.ErrorIs(t, err, ErrNotAllowed, name)
+			require.ErrorIs(t, err, want, name)
 		}
 		_, n, err := h.List(ctx, h.principal("carol"), Filter{Waiting: true})
 		require.NoError(t, err)
@@ -153,11 +153,11 @@ func TestWhoMayApprove(t *testing.T) {
 		p := h.propose(h.request("bob", "scale"))
 		h.exec(`DELETE FROM user_roles WHERE user_id = $1`, h.users["alice"].ID)
 		_, err := h.approve("alice", p.ID)
-		require.ErrorIs(t, err, ErrNotAllowed)
+		require.ErrorIs(t, err, ErrNotFound)
 		h.exec(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = 'admin'`, h.users["alice"].ID)
 		h.deactivate("alice")
 		_, err = h.approve("alice", p.ID)
-		require.ErrorIs(t, err, ErrNotAllowed)
+		require.ErrorIs(t, err, ErrNotFound)
 	})
 	t.Run("nothing nobody could approve is left waiting", func(t *testing.T) {
 		req := h.request("bob", "scale")
@@ -174,7 +174,7 @@ func TestARejectionWins(t *testing.T) {
 	_, err := h.approve("alice", p.ID)
 	require.NoError(t, err)
 	_, err = h.Reject(ctx, h.person("carol"), p.ID, "")
-	require.ErrorIs(t, err, ErrNotAllowed)
+	require.ErrorIs(t, err, ErrNotFound)
 	got, err := h.Reject(ctx, h.person("bob"), p.ID, "changed my mind")
 	require.NoError(t, err)
 	assert.Equal(t, StatusRejected, got.Status)
@@ -254,8 +254,11 @@ func TestASoleAdminApprovesDestructiveAlone(t *testing.T) {
 	d := h.detail(p.ID, EventApproved)
 	assert.Equal(t, RuleSoleAdmin, d["rule"])
 	assert.Equal(t, []any{"admin"}, d["may_approve"])
-	assert.EqualValues(t, 3, d["other_active_people"])
-	assert.Equal(t, []any{}, d["could_approve_when_planned"])
+	assert.Equal(t, true, d["typed_target"])
+	rec := h.record(p.ID)
+	assert.Equal(t, []string{"admin"}, names(rec.WhenPlanned))
+	assert.Equal(t, 3, rec.OtherCount)
+	assert.ElementsMatch(t, []string{"alice", "bob", "carol"}, names(rec.Others))
 	h.logVerifies()
 
 	t.Run("a runner that asks for one gets an ordinary approval", func(t *testing.T) {
@@ -335,12 +338,14 @@ func TestDeactivatingTheOthersIsSeenAndLowersNothingAlreadyPlanned(t *testing.T)
 	got, err := h.Approve(ctx, h.person("admin"), p.ID, "api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status)
-	es := h.events(p.ID)
-	slices.Reverse(es)
-	i := slices.IndexFunc(es, func(e Event) bool { return e.Kind == EventApproved })
-	assert.Contains(t, string(es[i].Detail), `"could_approve_when_planned":["alice","dave"]`)
-	assert.Contains(t, string(es[i].Detail), `"user":"alice"`)
-	assert.Contains(t, string(es[i].Detail), `"user":"dave"`)
+	rec := h.record(p.ID)
+	assert.ElementsMatch(t, []string{"admin", "alice", "dave"}, names(rec.WhenPlanned), "from when it was first planned, not when it was planned again")
+	assert.Equal(t, []string{"admin"}, names(rec.Now))
+	assert.ElementsMatch(t, []string{"alice", "dave"}, names(rec.Left))
+	assert.ElementsMatch(t, []string{"alice", "dave"}, names(rec.Deactivated))
+	for _, a := range rec.Deactivated {
+		assert.NotNil(t, a.ChangedAt)
+	}
 	h.logVerifies()
 }
 
@@ -426,7 +431,7 @@ func TestAnApprovalIsSpentOnceAcrossServers(t *testing.T) {
 				if i%2 == 1 {
 					s = other
 				}
-				wg.Go(func() { _, errs[i] = s.Approve(ctx, who, p.ID, "") })
+				wg.Go(func() { _, errs[i] = s.Approve(ctx, who, p.ID, p.Version, "") })
 			}
 			wg.Wait()
 			assert.Equal(t, before+1, h.executes(), "%s: %v", tool, errs)
@@ -490,11 +495,17 @@ func TestATokenAheadOfTheClockIsNotRecent(t *testing.T) {
 	require.ErrorIs(t, err, ErrReauthRequired)
 }
 
-func TestTheNameToTypeComesFromThePlanOrTheCheckedParameters(t *testing.T) {
+func TestTheNameToTypeComesFromThePlanAndNothingAModelChose(t *testing.T) {
 	for target, want := range map[string]string{
-		"deployment/payments/api": "api", "#general": "#general", "orders": "orders", "a/": "a/", "": "from-params", "  ": "from-params",
+		"deployment/payments/api": "api", "#general": "#general", "orders": "orders", "a/": "a/", "": "", "  ": "",
 	} {
 		assert.Equal(t, want, confirmName(&Proposal{Target: target, Params: map[string]any{"name": "from-params"}, Reason: Reason{Text: "x"}, Summary: "y"}), "%q", target)
 	}
-	assert.Empty(t, confirmName(&Proposal{Reason: Reason{Text: "x"}, Summary: "y"}))
+
+	h := newHarness(t)
+	onlyAdmin(h)
+	h.hub.served.Policy.SoleAdmin = true
+	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Target = "" }
+	_, err := h.Propose(t.Context(), h.request("bob", "delete_deployment"))
+	require.ErrorContains(t, err, "no name to type")
 }

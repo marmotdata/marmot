@@ -156,12 +156,12 @@ func TestAReusedPipelineNamePassesNothingOn(t *testing.T) {
 	_, n, err := h.List(t.Context(), h.principal("carol"), Filter{})
 	require.NoError(t, err)
 	assert.Zero(t, n)
-	for _, who := range []string{"carol", "admin"} {
-		_, err = h.approve(who, p.ID)
-		require.ErrorIs(t, err, ErrPipelineDeleted, who)
-	}
+	_, err = h.approve("carol", p.ID)
+	require.ErrorIs(t, err, ErrNotFound, "the new pipeline's owner learns nothing of it")
+	_, err = h.approve("admin", p.ID)
+	require.ErrorIs(t, err, ErrPipelineDeleted)
 	_, err = h.Reject(t.Context(), h.person("carol"), p.ID, "no")
-	require.ErrorIs(t, err, ErrNotAllowed)
+	require.ErrorIs(t, err, ErrNotFound)
 	assert.False(t, h.reload(p.ID).CanApprove)
 
 	require.NoError(t, h.Sweep(t.Context()))

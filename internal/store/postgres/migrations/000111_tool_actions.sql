@@ -67,14 +67,20 @@ ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS approval_rule VARCHAR
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS planned_approvers JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS reason_by VARCHAR(20) NOT NULL DEFAULT 'model';
 
+-- version names the plan an approver is shown, a hash worked out each time it is planned. approver_record is who could approve a destructive change at its last approval against when it was planned. undo_asked_by is the user who asked for an undo.
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT '';
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS approver_record JSONB;
+ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS undo_asked_by TEXT NOT NULL DEFAULT '';
+
 ALTER TABLE task_action_proposals ALTER COLUMN task_id DROP NOT NULL;
 ALTER TABLE task_action_proposals DROP CONSTRAINT IF EXISTS task_action_proposals_task_id_fkey;
 ALTER TABLE task_action_proposals DROP CONSTRAINT IF EXISTS task_action_proposals_run_id_fkey;
 
--- The backstop that survives a bug in the service, which allows less: no approval only at risk 1. approvals_required stays at two for risk 3 even when a sole admin approves alone, which approval_rule records.
+-- The backstop that survives a bug in the service: no approval only at risk 1, for a change that can be undone. Changes that already ran without approval at risk 2 keep their record under a rule of their own, earlier, which the service gives to nothing new. approvals_required stays at two for risk 3 even when a sole admin approves alone, which approval_rule records.
 ALTER TABLE task_action_proposals DROP CONSTRAINT IF EXISTS task_action_proposals_approvals_check;
+UPDATE task_action_proposals SET approval_rule = 'earlier' WHERE approvals_required < 1 AND risk = 2 AND reversibility = 'reversible' AND approval_rule = '';
 ALTER TABLE task_action_proposals ADD CONSTRAINT task_action_proposals_approvals_check CHECK (
-    (approvals_required >= 1 OR (risk < 3 AND reversibility = 'reversible'))
+    (approvals_required >= 1 OR (reversibility = 'reversible' AND (risk = 1 OR (risk = 2 AND approval_rule = 'earlier'))))
     AND (risk < 3 OR approvals_required >= 2));
 
 CREATE INDEX IF NOT EXISTS task_action_proposals_task_idx ON task_action_proposals (task_id, proposed_at DESC);
@@ -86,12 +92,18 @@ CREATE INDEX IF NOT EXISTS task_action_proposals_open_idx ON task_action_proposa
 CREATE INDEX IF NOT EXISTS task_action_proposals_status_idx ON task_action_proposals (status, proposed_at DESC);
 CREATE INDEX IF NOT EXISTS task_action_proposals_target_idx ON task_action_proposals (task_id, target_kind, target, executed_at DESC)
     WHERE status = 'succeeded';
--- An action is undone at most once.
-CREATE UNIQUE INDEX IF NOT EXISTS task_action_proposals_undo_key ON task_action_proposals (undo_of)
-    WHERE undo_of IS NOT NULL AND status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused');
-
 -- Marmot words the reason of an undo itself.
 UPDATE task_action_proposals SET reason_by = 'marmot' WHERE undo_of IS NOT NULL AND reason_by = 'model';
+
+-- An action is undone at most once, and an undo that may have run counts as one that did. The index that was here before let a second undo follow one of those, so where that happened only one keeps its link: one that ran or waits, else the latest. The log still says what each undid.
+WITH taken AS (
+    SELECT id, row_number() OVER (PARTITION BY undo_of ORDER BY status = 'failed', proposed_at DESC, id) AS n FROM task_action_proposals
+     WHERE undo_of IS NOT NULL AND (status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted'))
+)
+UPDATE task_action_proposals p SET undo_of = NULL FROM taken WHERE taken.id = p.id AND taken.n > 1;
+DROP INDEX IF EXISTS task_action_proposals_undo_key;
+CREATE UNIQUE INDEX task_action_proposals_undo_key ON task_action_proposals (undo_of)
+    WHERE undo_of IS NOT NULL AND (status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted'));
 
 -- What the task was called when it asked, so its changes can still be read once it is gone. Where tasks are already kept, the changes they made take their names from them.
 ALTER TABLE task_action_proposals ADD COLUMN IF NOT EXISTS task_name VARCHAR(255) NOT NULL DEFAULT '';
@@ -146,6 +158,11 @@ DROP TRIGGER IF EXISTS task_action_events_append_only ON task_action_events;
 CREATE TRIGGER task_action_events_append_only
 BEFORE UPDATE OR DELETE ON task_action_events
 FOR EACH ROW EXECUTE FUNCTION task_action_events_append_only();
+-- A row trigger does not see TRUNCATE.
+DROP TRIGGER IF EXISTS task_action_events_no_truncate ON task_action_events;
+CREATE TRIGGER task_action_events_no_truncate
+BEFORE TRUNCATE ON task_action_events
+FOR EACH STATEMENT EXECUTE FUNCTION task_action_events_append_only();
 
 -- Everyone may use tools and approve, which the service narrows to the pipeline's owner, the admins and anyone named. Roles are granted a permission only by the run that creates it, so a grant an admin has removed stays removed.
 WITH added AS (

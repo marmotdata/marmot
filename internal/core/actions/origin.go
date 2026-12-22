@@ -3,6 +3,9 @@ package actions
 import (
 	"errors"
 	"strings"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // OriginKind is the kind of thing that asks for a tool. An origin is otherwise an opaque string here.
@@ -35,11 +38,12 @@ func parseOrigin(s string) (OriginKind, error) {
 	return "", errOrigin
 }
 
-// oldPluginSentence is what a plugin built before chat and MCP could run tools says to any origin but a task run, and nothing newer says.
+// oldPluginSentence is what a plugin built before chat and MCP could run tools says to any origin but a task run, as an invalid argument or, when the serving process asks first, a refusal. Either way nothing ran. A newer plugin can repeat it in the text of some other failure, which says nothing about its age.
 const oldPluginSentence = "tools are only run by tasks"
 
 const oldPluginMessage = "This plugin's installed version only runs tools for agents. Update the plugin to use it from chat or MCP."
 
 func isOldPlugin(err error) bool {
-	return err != nil && strings.Contains(err.Error(), oldPluginSentence)
+	code := status.Code(err)
+	return (code == codes.InvalidArgument || code == codes.PermissionDenied) && strings.Contains(err.Error(), oldPluginSentence)
 }

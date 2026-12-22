@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestAnOriginWithNoGuardIsRefused(t *testing.T) {
 		}
 	}
 	p := h.propose(h.request("bob", "scale"))
-	_, err := s.Approve(ctx, h.person("alice"), p.ID, "")
+	_, err := s.Approve(ctx, h.person("alice"), p.ID, p.Version, "")
 	require.ErrorIs(t, err, ErrNotAllowed, "what another server took is not sent by one that has no guard for it")
 	assert.Zero(t, h.executes())
 
@@ -59,7 +60,7 @@ func TestAnOriginWithNoGuardIsRefused(t *testing.T) {
 	require.Error(t, s.SetGuard(OriginChatTurn, &fakeGuard{}), "a guard is never replaced")
 	require.Error(t, s.SetGuard(OriginMCPCall, nil))
 	require.Error(t, s.SetGuard("webhook", Unguarded{}))
-	got, err := s.Approve(ctx, h.person("alice"), p.ID, "")
+	got, err := s.Approve(ctx, h.person("alice"), p.ID, p.Version, "")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
 	req := h.request("bob", "scale")
@@ -99,6 +100,10 @@ func (l *listedPeople) Members(_ context.Context, q Queryer, _ string, _ []Appro
 	return out, nil
 }
 
+func (l *listedPeople) Holds(_ context.Context, _ Queryer, _, id, _, _ string) (bool, error) {
+	return slices.ContainsFunc(l.names, func(n string) bool { return l.h.users[n].ID == id }) || id == l.h.users["bob"].ID, nil
+}
+
 func (l *listedPeople) SeesAll(by auth.Principal) bool { return by.ID() == l.h.users[l.admin].ID }
 
 func (l *listedPeople) Approvable(_ context.Context, userID string, arg func(any) string) (string, error) {
@@ -118,7 +123,7 @@ func TestAnotherAccessSystemSaysWhoMayApprove(t *testing.T) {
 	p := h.propose(h.request("bob", "scale"))
 	for _, name := range []string{"admin", "alice"} {
 		_, err := h.approve(name, p.ID)
-		require.ErrorIs(t, err, ErrNotAllowed, "%s is an admin or owner by role only", name)
+		require.ErrorIs(t, err, ErrNotFound, "%s is an admin or owner by role only", name)
 		_, n, err := h.List(ctx, h.principal(name), Filter{})
 		require.NoError(t, err)
 		assert.Zero(t, n, name)
@@ -142,8 +147,8 @@ func TestAnotherAccessSystemSaysWhoMayApprove(t *testing.T) {
 	got, err = h.Approve(ctx, h.person("carol"), p.ID, "api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
-	require.GreaterOrEqual(t, len(who.calls), 2)
-	assert.Equal(t, []string{"lock in tx", "members in tx"}, who.calls[:2], "the count is taken in the approving transaction, after the lock")
+	require.GreaterOrEqual(t, len(who.calls), 3)
+	assert.Equal(t, []string{"members", "lock in tx", "members in tx"}, who.calls[:3], "the first only says whether carol may know of it, and the count is taken in the approving transaction, after the lock")
 }
 
 func TestReachable(t *testing.T) {
@@ -323,7 +328,7 @@ func TestDeletingATaskWhileItsChangeIsApproved(t *testing.T) {
 		alice := h.person("alice")
 		var wg sync.WaitGroup
 		var approveErr, closeErr error
-		wg.Go(func() { _, approveErr = h.Approve(ctx, alice, p.ID, "") })
+		wg.Go(func() { _, approveErr = h.Service.Approve(ctx, alice, p.ID, p.Version, "") })
 		wg.Go(func() {
 			closeErr = h.inTx(ctx, func(tx pgx.Tx) error {
 				if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, task); err != nil {

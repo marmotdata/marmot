@@ -276,7 +276,7 @@ func TestRealRunnerRefusesAnApprovalUsedAgain(t *testing.T) {
 	// Another server, as after the leader changes, finds the row spent.
 	next := r.server(r.real)
 	next.now = time.Now
-	_, err = next.Approve(t.Context(), r.person("admin"), p.ID, "")
+	_, err = next.Approve(t.Context(), r.person("admin"), p.ID, p.Version, "")
 	require.ErrorIs(t, err, ErrClosed)
 	next.execute(t.Context(), p.ID)
 	assert.Equal(t, 1, r.tools.ran())

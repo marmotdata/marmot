@@ -2,10 +2,11 @@ package actions
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -106,7 +107,11 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return &Outcome{Read: read}, nil
 	}
 	p.approvalsFloor = req.Rule.floor(sa)
-	receipt, err := s.plan(ctx, p, sa)
+	// Asked again of the account itself, since the change is only run if that still holds.
+	if err := s.askerMayStill(ctx, p); err != nil {
+		return nil, refused("Nothing was changed: %v.", err)
+	}
+	receipt, may, err := s.plan(ctx, p, sa)
 	if err != nil {
 		s.logRefusal(ctx, EventProposalRefused, p, err)
 		return nil, err
@@ -115,7 +120,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
 	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{
 		"source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
-		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "run_id": p.RunID, "task_name": p.TaskName,
+		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
 	}))
 	if errors.Is(err, errOriginCap) {
 		return nil, denied("It has already asked for %d changes, the most it may.", s.cfg.MaxPerOrigin)
@@ -142,34 +147,32 @@ func (s *Service) settle(ctx context.Context, by auth.Principal, p *Proposal, ac
 	return &Outcome{Proposal: out}, nil
 }
 
-// plan asks the plugin what p would change, fills in p's plan, rule and who could approve it, and refuses one nobody could approve.
-func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*pluginserve.ToolReceipt, error) {
+// plan asks the plugin what p would change, fills in p's plan, rule and version and refuses one nobody could approve. It also returns who may approve it now, for the log. Who could when it was first planned is kept through every later plan, so planning again hides nobody who joined.
+func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*pluginserve.ToolReceipt, []Account, error) {
 	call := p.call()
 	call.ManifestDigest, call.Request.Precondition = sa.digest, ""
 	hctx, cancel := context.WithTimeout(ctx, executeTimeout)
 	defer cancel()
 	planned, receipt, err := s.deps.Hub.PlanTool(hctx, call)
 	if err != nil {
-		return nil, hubRefusal("The plan", err)
+		return nil, nil, hubRefusal("The plan", err)
 	}
 	p.Plan = planOf(planned)
 	if p.Plan.Precondition == "" {
-		return nil, refused("Nothing was changed: %v.", errNoPrecondition)
+		return nil, nil, refused("Nothing was changed: %v.", errNoPrecondition)
 	}
 	if err := s.checkPlan(ctx, p, p.Plan); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
 	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
 	members, err := s.deps.People.Members(ctx, s.db, p.PipelineID, p.Approvers)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pool := active(members)
-	for _, m := range pool {
-		if ref := (ApproverRef{Type: ApproverUser, ID: m.ID, Name: m.Username}); !slices.ContainsFunc(p.planned, func(r ApproverRef) bool { return r.ID == ref.ID }) {
-			p.planned = append(p.planned, ref)
-		}
+	if len(p.planned) == 0 {
+		p.planned = accounts(pool)
 	}
 	p.ApprovalRule = ruleFor(p.Risk, p.approvalsFloor, pool)
 	err = reachable(p, pool, sa)
@@ -177,9 +180,26 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 		err = errors.New("its target has no name to type, so one person alone cannot approve it")
 	}
 	if err != nil {
-		return nil, denied("Nothing was changed, since nobody could approve it: %s.", strings.TrimPrefix(err.Error(), ErrNotAllowed.Error()+": "))
+		return nil, nil, denied("Nothing was changed, since nobody could approve it: %s.", strings.TrimPrefix(err.Error(), ErrNotAllowed.Error()+": "))
 	}
-	return receipt, nil
+	p.Plan.Warnings = append(p.Plan.Warnings, readingWarnings(p)...)
+	if p.Version, err = versionOf(p); err != nil {
+		return nil, nil, err
+	}
+	return receipt, accounts(pool), nil
+}
+
+// versionOf hashes everything an approver is shown of a plan and everything that runs, under the change's own id. The approver record and the number of approvals already given are left out: they move without the change moving.
+func versionOf(p *Proposal) (string, error) {
+	data, err := json.Marshal([]any{
+		p.ID, p.Source, p.Action, p.Params, p.actor, p.Origin, p.RunAs, p.Reason, p.TaskName, p.Risk, p.Reversibility, p.ManifestDigest, p.Plan,
+		p.Approvers, p.ApprovalReason, p.ApprovalRule, p.approvalsFloor, p.UndoOf,
+	})
+	if err != nil {
+		return "", fmt.Errorf("hashing a plan: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // read runs a tool that only reads.
@@ -270,8 +290,8 @@ func (s *Service) runWithoutApproval(ctx context.Context, id, actor string) erro
 func (s *Service) start(ctx context.Context, tx pgx.Tx, p *Proposal, by string, now time.Time) error {
 	tag, err := tx.Exec(ctx, `
 		UPDATE task_action_proposals SET status = 'executing', executed_at = $2, decided_by = $3, decided_at = $2, updated_at = $2,
-			approval_expires_at = $4, approval_digest = $5, approvals_required = $6, approval_rule = $7
-		WHERE id = $1 AND status IN ('pending', 'approving')`, p.ID, now, cleanLine(by, 255), p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule)
+			approval_expires_at = $4, approval_digest = $5, approvals_required = $6, approval_rule = $7, approver_record = $8
+		WHERE id = $1 AND status IN ('pending', 'approving')`, p.ID, now, cleanLine(by, 255), p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule, p.ApproverRecord)
 	if err != nil {
 		return fmt.Errorf("starting the change: %w", err)
 	}

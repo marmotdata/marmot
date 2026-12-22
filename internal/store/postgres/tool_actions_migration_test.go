@@ -91,13 +91,34 @@ func TestToolActionsMigrationKeepsWhatADatabaseHolds(t *testing.T) {
 	assert.True(t, paused, "a pause outlives the upgrade")
 	assert.Equal(t, 1, approvals)
 	assert.Equal(t, 1, events)
-	assert.Equal(t, `10000000-0000-0000-0000-000000000001 model  [] [{"id": "t", "type": "team"}]`, first)
+	assert.Equal(t, `10000000-0000-0000-0000-000000000001 model earlier [] [{"id": "t", "type": "team"}]`, first)
 	assert.Equal(t, `10000000-0000-0000-0000-000000000001 marmot On-call`, second)
 
 	exec(t, pool, `DELETE FROM tasks`)
 	var left int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM task_action_proposals`).Scan(&left))
 	assert.Equal(t, 2, left, "the record outlives its task")
+}
+
+// The index a database had before let an undo follow one that may have run. Bringing it up to date keeps one of them linked and does not fail.
+func TestToolActionsMigrationTakesADatabaseThatUndidTwice(t *testing.T) {
+	pool := priorToolActionsDB(t)
+	exec(t, pool, `INSERT INTO tasks (id, name) VALUES ('10000000-0000-0000-0000-000000000001', 'On-call')`)
+	for i, status := range []string{"undone", "failed", "failed", "succeeded"} {
+		undoOf := "NULL"
+		if i > 0 {
+			undoOf = "'" + actionID(1) + "'"
+		}
+		exec(t, pool, strings.Replace(strings.Replace(fmt.Sprintf(insertAction, actionID(i+1), 1, "reversible", 1, status, undoOf), "(id,", "(task_id, error_code, id,", 1),
+			"VALUES (", "VALUES ('10000000-0000-0000-0000-000000000001', 'outcome_unknown', ", 1))
+	}
+	migrateTo(t, pool, toolActionsMigration(t))
+	var linked string
+	var marmots int
+	require.NoError(t, pool.QueryRow(context.Background(), `
+		SELECT (SELECT string_agg(id::text, ',') FROM task_action_proposals WHERE undo_of IS NOT NULL), (SELECT count(*) FROM task_action_proposals WHERE reason_by = 'marmot')`).Scan(&linked, &marmots))
+	assert.Equal(t, actionID(4), linked, "the one that ran")
+	assert.Equal(t, 3, marmots)
 }
 
 // The equivalence test compares two databases that both ran this migration, so what it creates in both is checked here.
@@ -118,6 +139,7 @@ func TestToolActionsMigrationRules(t *testing.T) {
 			}
 			exec(t, pool, insert(1, "reversible", 0, "pending", "NULL"))
 			exec(t, pool, insert(3, "irreversible", 2, "pending", "NULL"))
+			refused("approvals_check", insert(2, "reversible", 0, "pending", "NULL"))
 			refused("approvals_check", insert(1, "irreversible", 0, "pending", "NULL"))
 			refused("approvals_check", insert(1, "self_healing", 0, "pending", "NULL"))
 			refused("approvals_check", insert(3, "reversible", 0, "pending", "NULL"))
@@ -128,10 +150,17 @@ func TestToolActionsMigrationRules(t *testing.T) {
 			exec(t, pool, insert(1, "reversible", 1, "rejected", of))
 			exec(t, pool, insert(1, "reversible", 1, "pending", of))
 			refused("undo_key", insert(1, "reversible", 1, "pending", of))
+			for _, code := range []string{"outcome_unknown", "receipt_unverified", "interrupted"} {
+				exec(t, pool, `UPDATE task_action_proposals SET status = 'failed', error_code = '`+code+`' WHERE undo_of IS NOT NULL AND status <> 'rejected'`)
+				refused("undo_key", insert(1, "reversible", 1, "pending", of))
+			}
+			exec(t, pool, `UPDATE task_action_proposals SET error_code = 'failed' WHERE undo_of IS NOT NULL`)
+			exec(t, pool, insert(1, "reversible", 1, "pending", of))
 
 			exec(t, pool, `INSERT INTO task_action_events (seq, kind, body, prev_hash, hash, created_at) VALUES (1, 'x', '{}', 'a', 'b', NOW())`)
 			refused("append-only", `UPDATE task_action_events SET kind = 'y'`)
 			refused("append-only", `DELETE FROM task_action_events`)
+			refused("append-only", `TRUNCATE task_action_events`)
 			refused("task_action_settings_single", `INSERT INTO task_action_settings (id) VALUES (false)`)
 
 			var settings int

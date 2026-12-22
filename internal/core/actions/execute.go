@@ -74,6 +74,9 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 	case err != nil:
 		return notSent(CodeUnavailable, err)
 	}
+	if err := s.askerMayStill(ctx, p); err != nil {
+		return notSent(CodeRefused, err)
+	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
 	if err != nil {
 		return notSent(CodeUnavailable, err)
@@ -94,7 +97,7 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 		call.Approval = approval
 	}
 	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, call)
-	return ended(resultOf(result), receipt, err)
+	return ended(resultOf(result, sa.spec.Inverse), receipt, err)
 }
 
 // approval builds the approval to sign from what was saved, checking that every person approved exactly what is about to be sent and that there are enough of them.
@@ -155,6 +158,9 @@ func ended(result *Result, receipt *pluginserve.ToolReceipt, err error) ending {
 		return set(StatusRefused, CodeRefused, "It was refused: "+msg)
 	case receipt != nil && (code == codes.DeadlineExceeded || code == codes.Canceled):
 		return set(StatusFailed, CodeOutcomeUnknown, "The plugin ran out of time, so it may or may not have run. Check the target.")
+	case receipt != nil && (code == codes.Unavailable || code == codes.Unknown || code == codes.Internal):
+		// A plugin that dies half way answers like this, and so does one that names no better reason.
+		return set(StatusFailed, CodeOutcomeUnknown, "The plugin failed, so it may have run, in part or in full. Check the target. It said: "+msg)
 	case receipt != nil && receipt.Error == "":
 		return set(StatusFailed, CodeOutcomeUnknown, "The plugin answered, but its answer could not be read. Check the target.")
 	case receipt != nil:
