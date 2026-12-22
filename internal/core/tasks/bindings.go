@@ -12,6 +12,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -34,10 +35,10 @@ type servedAction struct {
 
 // lookupServed finds an action in what the source's runner reports. The report is informative, and the runner enforces its own policy whatever it says, but Marmot refuses early anything the report already rules out.
 func (s *Service) lookupServed(ctx context.Context, source, action string) (*servedAction, error) {
-	if s.hub == nil {
+	if s.triggers == nil {
 		return nil, ErrActionsUnavailable
 	}
-	served, _, err := s.hub.ServedTools(ctx, source)
+	served, _, err := s.triggers.ServedTools(ctx, source)
 	if errors.Is(err, pluginserve.ErrNotConnected) {
 		return nil, fmt.Errorf("nothing runs actions for source %q: switch its tools on or connect a runner", source)
 	}
@@ -78,7 +79,7 @@ func (s *Service) checkBindings(ctx context.Context, in []ActionBinding) ([]Acti
 	if len(in) > maxBindings {
 		return nil, invalid("actions", fmt.Sprintf("must have at most %d entries", maxBindings))
 	}
-	if s.hub == nil {
+	if s.triggers == nil || s.actions == nil {
 		return nil, invalid("actions", ErrActionsUnavailable.Error())
 	}
 	out := make([]ActionBinding, 0, len(in))
@@ -250,29 +251,34 @@ func checkCallParams(spec pluginsdk.ToolSpec, b ActionBinding, params map[string
 	if err := pluginsdk.ValidateParams(spec, norm); err != nil {
 		return nil, err
 	}
+	return norm, withinBinding(b, norm)
+}
+
+// withinBinding checks parameters, whole numbers as int64, against what the binding narrows them to.
+func withinBinding(b ActionBinding, params map[string]any) error {
 	for name, n := range b.Params {
-		v, ok := norm[name]
+		v, ok := params[name]
 		if !ok {
-			return nil, fmt.Errorf("%s must be given: this task's binding narrows it", name)
+			return fmt.Errorf("%s must be given: this task's binding narrows it", name)
 		}
 		str, _ := paramString(v)
 		if len(n.Values) > 0 && !slices.Contains(n.Values, str) {
-			return nil, fmt.Errorf("%s must be one of %s for this task", name, strings.Join(n.Values, ", "))
+			return fmt.Errorf("%s must be one of %s for this task", name, strings.Join(n.Values, ", "))
 		}
 		if n.Min != nil || n.Max != nil {
 			i, ok := v.(int64)
 			if !ok {
-				return nil, fmt.Errorf("%s must be a whole number", name)
+				return fmt.Errorf("%s must be a whole number", name)
 			}
 			if n.Min != nil && i < *n.Min {
-				return nil, fmt.Errorf("%s must be at least %d for this task", name, *n.Min)
+				return fmt.Errorf("%s must be at least %d for this task", name, *n.Min)
 			}
 			if n.Max != nil && i > *n.Max {
-				return nil, fmt.Errorf("%s must be at most %d for this task", name, *n.Max)
+				return fmt.Errorf("%s must be at most %d for this task", name, *n.Max)
 			}
 		}
 	}
-	return norm, nil
+	return nil
 }
 
 // checkParamsTarget refuses parameters that do not name the alert's target. Before anything is planned the action's own parameters must say the same object: name, and namespace and kind where the action takes them. An action whose parameters cannot name an object cannot be held to a target, so it is refused rather than trusted.
@@ -299,7 +305,7 @@ func checkParamsTarget(spec pluginsdk.ToolSpec, params map[string]any, target *a
 }
 
 // checkPlanTarget refuses a plan for any object but the alert's, whatever the parameters said: the runner names what it would change, and that is the last word on it.
-func checkPlanTarget(plan *ProposalPlan, target *agent.AlertTarget) error {
+func checkPlanTarget(plan *actions.Plan, target *agent.AlertTarget) error {
 	if plan.TargetKind == "" || plan.TargetKind != target.Kind {
 		return fmt.Errorf("the plan acts on a %s, not the alert's %s", plan.TargetKind, target.Kind)
 	}
@@ -416,10 +422,10 @@ type TriggerSpec struct {
 
 // SourceActions returns what source's runner last reported.
 func (s *Service) SourceActions(ctx context.Context, source string) (*SourceActions, error) {
-	if s.hub == nil {
+	if s.triggers == nil {
 		return nil, ErrActionsUnavailable
 	}
-	report, connected, err := s.hub.ServedTools(ctx, source)
+	report, connected, err := s.triggers.ServedTools(ctx, source)
 	if errors.Is(err, pluginserve.ErrNotConnected) {
 		return nil, ErrSourceNotServed
 	}

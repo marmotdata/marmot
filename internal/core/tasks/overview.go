@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
 // Overview is what is happening with one person's tasks right now: the runs in progress, what runs next and how much of the instance's limits is used. It is what the Tasks page shows beside the answers, so it carries only what someone acts on.
 type Overview struct {
-	// Waiting is the proposals the caller may approve now, oldest first. Empty for a caller who may not approve.
+	// Waiting is the changes that wait for the caller's approval, oldest first. Empty for a caller who may not approve.
 	Waiting  []OverviewWaiting `json:"waiting"`
 	Running  []OverviewRun     `json:"running"`
 	Upcoming []OverviewNext    `json:"upcoming"`
@@ -26,7 +27,6 @@ type OverviewWaiting struct {
 	Target            string    `json:"target"`
 	Source            string    `json:"source"`
 	Action            string    `json:"action"`
-	Provider          string    `json:"provider,omitempty"`
 	Risk              int       `json:"risk"`
 	Status            string    `json:"status"`
 	Approvals         int       `json:"approvals"`
@@ -73,20 +73,23 @@ const (
 	upcomingWindow   = 7 * 24 * time.Hour
 )
 
-// Overview returns what is happening with the tasks owner owns. Usage is the instance's, since the caps are. Each running run whose results viewer may read carries its last step. approver, set for a caller who may approve, fills Waiting with the proposals they may approve, on any task: approving is not limited to one's own.
-func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Principal, approver *Approver) (*Overview, error) {
+// Overview returns what is happening with the tasks owner owns. Usage is the instance's, since the caps are. Each running run whose results viewer may read carries its last step. approver, set for a caller who may approve, fills Waiting with the changes of any task that wait for them: approving is not limited to one's own.
+func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Principal, approver auth.Principal) (*Overview, error) {
 	now := s.now().UTC()
 	out := &Overview{Waiting: []OverviewWaiting{}, Running: []OverviewRun{}, Upcoming: []OverviewNext{}}
-	if approver != nil {
-		list, _, err := s.store.listProposals(ctx, ProposalFilter{WaitingFor: approver, Limit: overviewWaiting})
+	if approver != nil && s.actions != nil {
+		list, _, err := s.actions.List(ctx, approver, actions.Filter{Waiting: true, Limit: 100})
 		if err != nil {
 			return nil, err
 		}
-		for i := len(list) - 1; i >= 0; i-- {
+		for i := len(list) - 1; i >= 0 && len(out.Waiting) < overviewWaiting; i-- {
 			p := list[i]
+			if p.OriginKind() != actions.OriginTaskRun {
+				continue
+			}
 			out.Waiting = append(out.Waiting, OverviewWaiting{
 				ID: p.ID, TaskID: p.TaskID, TaskName: p.TaskName, Summary: p.Summary, Target: p.Target,
-				Source: p.Source, Action: p.Action, Provider: p.Provider, Risk: p.Risk, Status: p.Status,
+				Source: p.Source, Action: p.Action, Risk: p.Risk, Status: p.Status,
 				Approvals: len(p.Approvals), ApprovalsRequired: p.ApprovalsRequired,
 				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt,
 			})

@@ -371,7 +371,8 @@ func TestDraftDoesNotAskTheModelToFixWhatOnlyThePersonCan(t *testing.T) {
 
 func TestDraftRepairUsesTheSaveCheck(t *testing.T) {
 	a := newActionHarness(t)
-	del := map[string]any{"source": servedSource, "action": "delete_deployment", "reason": "to delete it"}
+	del := map[string]any{"source": servedSource, "action": "delete_deployment", "reason": "to delete it",
+		"approvers": []map[string]any{{"type": "user", "name": "alice"}, {"type": "user", "name": "bob"}}}
 	named := map[string]any{"source": servedSource, "action": "delete_deployment", "reason": "to delete it",
 		"approvers": []map[string]any{{"type": "user", "name": "bob"}, {"type": "user", "name": "carol"}}}
 	a.model.replies = []func(llm.Turn) *llm.Reply{draftProposal("0 9 * * *", del), draftProposal("0 9 * * *", named)}
@@ -399,7 +400,7 @@ func TestDraftRepairUsesTheSaveCheck(t *testing.T) {
 func withFakeDrafts(a *actionHarness) *Service {
 	svc := NewService(a.svc.cfg, Deps{
 		DB: a.svc.store.db, Models: &fakeModels{model: NewFakeDraftModel(), contextTokens: 200000}, Queries: a.queries, Catalog: a.catalog, Access: a.access,
-		ServiceAccounts: a.robots, Hub: a.hub, Notifier: a.notes, Secrets: fakeBox{},
+		ServiceAccounts: a.robots, Actions: a.actions, Triggers: a.hub, Secrets: fakeBox{},
 	})
 	svc.now = func() time.Time { return a.clock }
 	a.svc = svc

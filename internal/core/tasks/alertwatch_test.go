@@ -80,7 +80,7 @@ func newWatchHarness(t *testing.T) (*actionHarness, *fakeGrafana) {
 		INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'grafana', '')`, grafanaSource); err != nil {
 		t.Fatal(err)
 	}
-	a.rebuild(a.svc.store.db, g, fakeBox{})
+	a.rebuild(g, fakeBox{})
 	return a, g
 }
 
@@ -188,7 +188,7 @@ func TestAGrafanaSourceStartsTasksWithNoAlertSource(t *testing.T) {
 	}
 
 	// A replica taking over reads the same record and starts nothing again.
-	a.rebuild(a.svc.store.db, g, fakeBox{})
+	a.rebuild(g, fakeBox{})
 	a.poll(t)
 	if got := a.firedEvents(t, task.ID); got[EventAlertFiring] != 2 {
 		t.Errorf("another replica starts nothing for alerts already seen: %v", got)

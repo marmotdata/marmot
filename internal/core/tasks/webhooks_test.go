@@ -210,7 +210,7 @@ func TestAReplayIsRefusedByEveryReplica(t *testing.T) {
 	src, ep := a.webhook(t, "deploys")
 	task := a.mustCreate(t, webhookTask("on deploys"))
 	first := a.svc
-	second := a.rebuild(nil, a.hub, fakeBox{})
+	second := a.rebuild(a.hub, fakeBox{})
 	body := []byte("deployed")
 	h := signWebhook(src.Secret, a.clock, body)
 	var (
@@ -272,7 +272,7 @@ func TestAWebhooksSecretIsShownOnceAndKeptEncrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.rebuild(nil, a.hub, box)
+	a.rebuild(a.hub, box)
 	src, ep := a.webhook(t, "deploys")
 	if len(src.Secret) < 40 || len(ep) < 40 {
 		t.Fatalf("too short to be unguessable: %d %d", len(src.Secret), len(ep))
@@ -346,7 +346,7 @@ func TestAWebhookNeedsAnEncryptionKeyAndAnAdministrator(t *testing.T) {
 	body := []byte("x")
 	// The server holds a nil *crypto.Encryptor when it has no key
 	for name, box := range map[string]SecretBox{"none": nil, "the server's": (*crypto.Encryptor)(nil)} {
-		noKey := a.rebuild(nil, a.hub, box)
+		noKey := a.rebuild(a.hub, box)
 		_, err := noKey.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "keyless", Provider: ProviderGeneric})
 		if !errors.Is(err, ErrWebhookNeedsKey) || !strings.Contains(err.Error(), "server.encryption_key") {
 			t.Errorf("%s: %v", name, err)

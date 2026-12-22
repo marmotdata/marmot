@@ -47,11 +47,6 @@ func (s *Service) tick(ctx context.Context) error {
 	if err := s.failStale(ctx, now.Add(-staleAfter)); err != nil {
 		errs = append(errs, err)
 	}
-	if s.mayAct {
-		if err := s.expireProposals(ctx, now); err != nil {
-			errs = append(errs, err)
-		}
-	}
 	if err := s.reconcileMirror(ctx, now); err != nil {
 		errs = append(errs, err)
 	}

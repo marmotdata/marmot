@@ -1,0 +1,243 @@
+package tasks
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+func (a *actionHarness) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := a.svc.store.db.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A change waits while its task goes on changing, so what the task may do is asked again when someone approves.
+func TestAnApprovalIsHeldToTheTaskAsItIsNow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, a *actionHarness, task *Task)
+		want   string
+	}{
+		"nothing changed": {func(*testing.T, *actionHarness, *Task) {}, ""},
+		"its actions are paused": {func(t *testing.T, a *actionHarness, task *Task) {
+			if _, err := a.svc.PauseTaskActions(t.Context(), a.alice, task.ID, "wait"); err != nil {
+				t.Fatal(err)
+			}
+		}, "paused"},
+		"it is no longer bound to the tool": {func(t *testing.T, a *actionHarness, task *Task) {
+			a.exec(t, `DELETE FROM task_action_bindings WHERE task_id = $1`, task.ID)
+		}, "may not use scale"},
+		"its binding was narrowed": {func(t *testing.T, a *actionHarness, task *Task) {
+			a.exec(t, `UPDATE task_action_bindings SET params = '{"replicas": {"max": 2}}' WHERE task_id = $1`, task.ID)
+		}, "at most 2"},
+		"it runs as someone else": {func(t *testing.T, a *actionHarness, task *Task) {
+			a.exec(t, `UPDATE tasks SET run_as_id = $2 WHERE id = $1`, task.ID, a.carol.ID)
+		}, "run as someone else"},
+		"who it runs as lost the source": {func(_ *testing.T, a *actionHarness, _ *Task) {
+			a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "assets:query" })
+		}, "can no longer use k8s"},
+		"who it runs as was deactivated": {func(t *testing.T, a *actionHarness, _ *Task) {
+			a.exec(t, `UPDATE users SET active = false WHERE id = $1`, a.aliceU.ID)
+			a.aliceU.Active = false
+		}, "no longer"},
+		"who it runs as may no longer use tools": {func(t *testing.T, a *actionHarness, _ *Task) {
+			a.exec(t, `DELETE FROM user_roles WHERE user_id = $1`, a.aliceU.ID)
+		}, "no longer"},
+		"it was deleted": {func(t *testing.T, a *actionHarness, task *Task) {
+			if err := a.svc.Delete(t.Context(), a.alice, task.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, "closed"},
+		"it was saved again": {func(t *testing.T, a *actionHarness, task *Task) {
+			if _, err := a.svc.Update(t.Context(), a.alice, task.ID, writeTask(scaleBinding())); err != nil {
+				t.Fatal(err)
+			}
+		}, "closed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := a.propose(t, task, scaleCall("api", 4))
+			tc.change(t, a, task)
+			done, err := a.approve(t, a.bob, p.ID)
+			if tc.want == "" {
+				if err != nil || done.Status != actions.StatusSucceeded || len(a.hub.executes) != 1 {
+					t.Fatalf("approved: %v %+v", err, done)
+				}
+				return
+			}
+			var said string
+			if err != nil {
+				said = err.Error()
+			} else {
+				said = done.Status + ": " + done.Error
+			}
+			if (err == nil && done.Status == actions.StatusSucceeded) || !strings.Contains(said, tc.want) && !(tc.want == "closed" && errors.Is(err, actions.ErrClosed)) {
+				t.Errorf("want %q, got %q", tc.want, said)
+			}
+			if len(a.hub.executes) != 0 {
+				t.Error("it ran")
+			}
+		})
+	}
+}
+
+// The record outlives the task, and so does the way back from what it did.
+func TestChangesStayOnRecordAndUndoableWithoutTheirTask(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	task, err := a.svc.Create(ctx, a.alice, writeTask(scaleBinding()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := a.propose(t, task, scaleCall("api", 4))
+	if _, err := a.approve(t, a.bob, ran.ID); err != nil {
+		t.Fatal(err)
+	}
+	open := a.propose(t, task, scaleCall("api", 5))
+	if _, err := a.svc.PauseTaskActions(ctx, a.alice, task.ID, "it went wrong"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.svc.Delete(ctx, a.alice, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.change(t, open.ID); got.Status != actions.StatusRefused || !strings.Contains(got.Error, "deleted") {
+		t.Errorf("one still waiting is refused, saying why: %s %q", got.Status, got.Error)
+	}
+	// Alice owns the pipeline. Bob was only named, by an agent that is gone.
+	if _, err := a.actions.Undo(ctx, a.person(t, a.bob), ran.ID); err == nil {
+		t.Error("bob has no say left in it")
+	}
+	undo, err := a.actions.Undo(ctx, a.person(t, a.aliceU), ran.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := a.approve(t, a.aliceU, undo.ID); err != nil || done.Status != actions.StatusSucceeded {
+		t.Fatalf("undone: %v %+v", err, done)
+	}
+	if got := a.change(t, ran.ID); got.Status != actions.StatusUndone || got.TaskName != task.Name {
+		t.Errorf("the change says it was undone, and what asked for it: %+v", got)
+	}
+	if v, err := a.actions.VerifyLog(ctx, actions.LogHead{}); err != nil || !v.Valid {
+		t.Errorf("the log still verifies: %+v %v", v, err)
+	}
+}
+
+func TestAnAgentWhosePrincipalMayNotUseToolsIsRefused(t *testing.T) {
+	a := newActionHarness(t)
+	task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding(), ActionBinding{Source: servedSource, Action: "workload_status"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.access.perms = []string{"assets:view", "assets:query"}
+	g := a.gov(t, task, nil)
+	if _, err := g.ProposeAction(t.Context(), scaleCall("api", 4)); !strings.Contains(denial(err), "permission to use tools") {
+		t.Errorf("proposing: %v", err)
+	}
+	if _, err := g.Observe(t.Context(), agent.ObserveCall{Source: servedSource, Action: "workload_status", Params: map[string]any{"namespace": "payments", "name": "api"}}); !strings.Contains(denial(err), "permission to use tools") {
+		t.Errorf("reading: %v", err)
+	}
+	if len(a.hub.plans)+len(a.hub.executes) != 0 {
+		t.Error("the runner was reached")
+	}
+	if _, err := a.svc.Create(t.Context(), a.alice, func() Input { in := writeTask(scaleBinding()); in.Name = "again"; return in }()); err == nil || !strings.Contains(err.Error(), "could not ask for Scale") {
+		t.Errorf("and one like it does not save: %v", err)
+	}
+}
+
+// What a run is told of its change is what is known of it, and never more.
+func TestTheRunHearsHonestlyWhatBecameOfItsChanges(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end      error
+		answered bool
+		decide   func(t *testing.T, a *actionHarness, id string)
+		want     agent.ChangeState
+	}{
+		"waiting":                 {decide: func(*testing.T, *actionHarness, string) {}, want: agent.ChangeWaiting},
+		"succeeded":               {want: agent.ChangeSucceeded},
+		"no answer came back":     {end: status.Error(codes.Unavailable, "transport is closing"), want: agent.ChangeUnknown},
+		"the plugin ran too long": {end: status.Error(codes.DeadlineExceeded, "too slow"), answered: true, want: agent.ChangeUnknown},
+		"no runner to send it to": {end: pluginserve.ErrNotConnected, want: agent.ChangeNotSent},
+		"the plugin failed":       {end: status.Error(codes.ResourceExhausted, "quota"), answered: true, want: agent.ChangeFailed},
+		"the runner refused it":   {end: status.Error(codes.PermissionDenied, "not here"), want: agent.ChangeRefused},
+		"the target moved on":     {end: status.Error(codes.FailedPrecondition, "rv2"), answered: true, want: agent.ChangeOutdated},
+		"turned down": {decide: func(t *testing.T, a *actionHarness, id string) {
+			if _, err := a.actions.Reject(t.Context(), a.person(t, a.bob), id, "not today"); err != nil {
+				t.Fatal(err)
+			}
+		}, want: agent.ChangeDeclined},
+		"left too long": {decide: func(t *testing.T, a *actionHarness, id string) {
+			a.exec(t, `UPDATE task_action_proposals SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, id)
+			if err := a.actions.Sweep(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}, want: agent.ChangeExpired},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			ctx := t.Context()
+			task, err := a.svc.Create(ctx, a.alice, writeTask(scaleBinding()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := a.gov(t, task, nil)
+			if none, err := g.Changes(ctx); err != nil || len(none) != 0 {
+				t.Fatalf("before it asked for any: %v %v", none, err)
+			}
+			change, err := g.ProposeAction(ctx, scaleCall("api", 4))
+			if err != nil || change.State != agent.ChangeWaiting {
+				t.Fatalf("%v %+v", err, change)
+			}
+			// Another run's change is not this one's to hear of.
+			a.propose(t, task, scaleCall("api", 5))
+			a.hub.executeErr, a.hub.answered = tc.end, tc.answered
+			if tc.decide != nil {
+				tc.decide(t, a, change.ID)
+			} else if _, err := a.approve(t, a.bob, change.ID); err != nil {
+				t.Fatal(err)
+			}
+			got, err := g.Changes(ctx)
+			if err != nil || len(got) != 1 || got[0].ID != change.ID || got[0].State != tc.want {
+				t.Fatalf("want %s: %v %+v", tc.want, err, got)
+			}
+		})
+	}
+	if s := changeState(&actions.Proposal{Status: "something new"}); s != agent.ChangeUnknown {
+		t.Errorf("a status nobody here knows is %s", s)
+	}
+}
+
+func TestTheRunHearsWhyItsChangeCannotBeUndone(t *testing.T) {
+	a := newActionHarness(t)
+	task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []bool{false, true} {
+		a.hub.undoOther = other
+		g := a.gov(t, task, nil)
+		change, err := g.ProposeAction(t.Context(), scaleCall("api", 4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.approve(t, a.bob, change.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, err := g.Changes(t.Context())
+		if err != nil || len(got) != 1 || got[0].State != agent.ChangeSucceeded || strings.Contains(got[0].NoUndo, "is not the one it declares") != other || (got[0].NoUndo == "") == other {
+			t.Errorf("an undo dropped = %v: %v %+v", other, err, got)
+		}
+	}
+}

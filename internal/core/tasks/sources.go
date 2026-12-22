@@ -128,7 +128,7 @@ func (s *Service) ListEventSources(ctx context.Context, withPipelines bool) (*Ev
 	}
 	out.Sources = append(out.Sources, cat, pipes)
 
-	if s.hub != nil {
+	if s.triggers != nil {
 		plugins, err := s.pluginSources(ctx)
 		if err != nil {
 			return nil, err
@@ -194,7 +194,7 @@ func (s *Service) pluginSources(ctx context.Context) ([]EventSource, error) {
 	byPlugin := map[string]*EventSource{}
 	var order []string
 	for _, src := range served {
-		report, connected, err := s.hub.ServedTools(ctx, src.name)
+		report, connected, err := s.triggers.ServedTools(ctx, src.name)
 		if errors.Is(err, pluginserve.ErrNotConnected) {
 			continue
 		}
@@ -291,7 +291,7 @@ func (s *Service) checkEventSources(ctx context.Context, tr Trigger) error {
 	on := tr.On
 	switch on.SourceKind {
 	case SourcePlugin:
-		if s.hub == nil {
+		if s.triggers == nil {
 			return invalid("trigger.on", ErrActionsUnavailable.Error())
 		}
 		served, err := s.store.servedSources(ctx)
@@ -341,7 +341,7 @@ func (s *Service) checkEventSources(ctx context.Context, tr Trigger) error {
 func (s *Service) someRunnerSends(ctx context.Context, sources []string, event string) bool {
 	trigger, condition, _ := strings.Cut(event, "/")
 	for _, name := range sources {
-		report, _, err := s.hub.ServedTools(ctx, name)
+		report, _, err := s.triggers.ServedTools(ctx, name)
 		if err != nil {
 			continue
 		}

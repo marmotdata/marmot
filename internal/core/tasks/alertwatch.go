@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -41,7 +42,8 @@ const (
 	maxWatchedSources = 20
 	// alertWatchIdentity is who the reads are made as, in the source's audit: Marmot itself, since the alerts serve every task listening.
 	alertWatchIdentity = "marmot:alert-watch"
-	alertWatchOrigin   = "alert_watch"
+	// alertWatchOrigin is what the reads say they were made for. Plugins run tools for task runs only, so it has the form of one.
+	alertWatchOrigin = "task_run:alert-watch"
 )
 
 // Action log kinds for the watcher.
@@ -54,42 +56,62 @@ const (
 // watchTools maps each alerting system Marmot can watch through a connected source to the read that lists its firing alerts. The source's plugin has the system's name.
 var watchTools = map[string]string{ProviderGrafana: "list_alerts"}
 
+// AlertReader runs the one read that lists a source's firing alerts.
+type AlertReader interface {
+	ExecuteTool(ctx context.Context, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error)
+}
+
+// AlertWatch is how the watcher reads alerts. The read is Marmot's own, made on a timer for every task that listens and as nobody, so it has no place in the actions service, which acts for someone. It only ever runs a tool in watchTools that its plugin says only reads.
+type AlertWatch struct {
+	Reader AlertReader
+	// Bindings says what a pipeline Marmot's own runner serves points at now, which that runner needs to be told. Without it only sources served by a runner elsewhere are watched.
+	Bindings actions.Bindings
+}
+
 // watchedSource is a connected source whose firing alerts can be read.
 type watchedSource struct {
-	name   string
-	tool   string
-	digest string
-	spec   pluginsdk.ToolSpec
+	name string
+	tool string
+	// pipelineID is set for a source Marmot's own runner serves, which has to be told which pipeline it is.
+	pipelineID string
+	digest     string
+	spec       pluginsdk.ToolSpec
 }
 
 // watchableSources lists the sources whose firing alerts Marmot can read for an alerting system: those of its plugin whose tools a runner runs, with the alerts read allowed by its policy. There are none while Deps.AlertWatch is off.
 func (s *Service) watchableSources(ctx context.Context, provider string) ([]watchedSource, error) {
 	tool, ok := watchTools[provider]
-	if !ok || !s.alertWatch || s.hub == nil || s.store.db == nil {
+	if !ok || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
 		return nil, nil
 	}
 	rows, err := s.store.db.Query(ctx, `
-		SELECT name FROM ingestion_schedules WHERE plugin_id = $1 ORDER BY name LIMIT $2`, provider, maxWatchedSources)
+		SELECT name, CASE WHEN served_by_id IS NULL THEN id::text ELSE '' END FROM ingestion_schedules WHERE plugin_id = $1 ORDER BY name LIMIT $2`, provider, maxWatchedSources)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (src watchedSource, err error) {
+		return src, row.Scan(&src.name, &src.pipelineID)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
 	var out []watchedSource
-	for _, name := range names {
-		sa, err := s.lookupServed(ctx, name, tool)
+	for _, src := range candidates {
+		if src.pipelineID != "" && s.alertWatch.Bindings == nil {
+			continue
+		}
+		sa, err := s.lookupServed(ctx, src.name, tool)
 		if err != nil || !sa.spec.ReadOnly() {
 			continue
 		}
-		out = append(out, watchedSource{name: name, tool: tool, digest: sa.digest, spec: sa.spec})
+		src.tool, src.digest, src.spec = tool, sa.digest, sa.spec
+		out = append(out, src)
 	}
 	return out, nil
 }
 
 func (s *Service) startAlertWatch(ctx context.Context) {
-	if !s.alertWatch || s.hub == nil || s.store.db == nil {
+	if s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
 		return
 	}
 	task := background.NewSingletonTask(background.SingletonConfig{
@@ -203,6 +225,22 @@ func alertWatchParams(spec pluginsdk.ToolSpec) map[string]any {
 	return map[string]any{"limit": spec.Params[i].Max}
 }
 
+// readAlerts asks a source's runner for the alerts firing on it now.
+func (s *Service) readAlerts(ctx context.Context, src watchedSource) (*pluginsdk.ToolResult, error) {
+	call := pluginserve.ToolCall{
+		Source: src.name, ID: uuid.NewString(), ManifestDigest: src.digest,
+		Request: pluginsdk.ToolRequest{Tool: src.tool, Params: alertWatchParams(src.spec), Identity: alertWatchIdentity, Origin: alertWatchOrigin},
+	}
+	if src.pipelineID != "" {
+		var err error
+		if call.Binding, err = s.alertWatch.Bindings.Binding(ctx, src.pipelineID); err != nil {
+			return nil, fmt.Errorf("reading the source's settings: %w", err)
+		}
+	}
+	result, _, err := s.alertWatch.Reader.ExecuteTool(ctx, call)
+	return result, err
+}
+
 // pollSource reads one source if it is due and delivers what changed.
 func (s *Service) pollSource(ctx context.Context, provider string, src watchedSource, listeners []*Task) error {
 	now := s.now().UTC()
@@ -211,10 +249,7 @@ func (s *Service) pollSource(ctx context.Context, provider string, src watchedSo
 		return err
 	}
 	rctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
-	result, _, err := s.hub.ExecuteTool(rctx, pluginserve.ToolCall{
-		Source: src.name, ID: uuid.NewString(), ManifestDigest: src.digest,
-		Request: pluginsdk.ToolRequest{Tool: src.tool, Params: alertWatchParams(src.spec), Identity: alertWatchIdentity, Origin: alertWatchOrigin},
-	})
+	result, err := s.readAlerts(rctx, src)
 	cancel()
 	var read watchedAlerts
 	if err == nil {
@@ -255,14 +290,14 @@ func (s *Service) pollSource(ctx context.Context, provider string, src watchedSo
 	}
 	if st.polled && len(started)+len(resolved) > 0 {
 		s.deliverWatched(ctx, src.name, listeners, append(started, resolved...))
-		if err := s.store.logEvent(ctx, now, logEntry{Kind: EventAlertWatchChanged, Actor: alertWatchIdentity, Detail: map[string]any{
+		if err := s.store.logEvent(ctx, now, actions.Entry{Kind: EventAlertWatchChanged, Actor: alertWatchIdentity, Detail: map[string]any{
 			"source": src.name, "provider": provider, "firing": len(started), "resolved": len(resolved),
 		}}); err != nil {
 			log.Warn().Err(err).Str("source", src.name).Msg("Recording watched alerts failed")
 		}
 	}
 	if st.failures > 0 {
-		if err := s.store.logEvent(ctx, now, logEntry{Kind: EventAlertWatchRecovered, Actor: alertWatchIdentity,
+		if err := s.store.logEvent(ctx, now, actions.Entry{Kind: EventAlertWatchRecovered, Actor: alertWatchIdentity,
 			Detail: map[string]any{"source": src.name, "provider": provider}}); err != nil {
 			log.Warn().Err(err).Str("source", src.name).Msg("Recording a watched source recovering failed")
 		}
@@ -338,7 +373,7 @@ func (s *Service) watchFailed(ctx context.Context, provider, source string, st w
 		return fmt.Errorf("recording a failed alerts read: %w", err)
 	}
 	if st.failures == 0 {
-		if err := s.store.logEvent(ctx, now, logEntry{Kind: EventAlertWatchFailed, Actor: alertWatchIdentity,
+		if err := s.store.logEvent(ctx, now, actions.Entry{Kind: EventAlertWatchFailed, Actor: alertWatchIdentity,
 			Detail: map[string]any{"source": source, "provider": provider, "error": msg}}); err != nil {
 			log.Warn().Err(err).Str("source", source).Msg("Recording a failed alerts read failed")
 		}

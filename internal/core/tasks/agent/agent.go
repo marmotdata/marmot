@@ -530,13 +530,17 @@ func (r *run) dispatch(ctx context.Context, call llm.ToolCall, step *Step) (stri
 		if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
 			return r.proposeAction(ctx, call.Input, step)
 		}
+	case toolCheckChanges:
+		if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
+			return r.checkChanges(ctx, step)
+		}
 	}
 	names := "search_catalog, get_asset, search_knowledge, read_knowledge, list_sources, list_tables, run_query, recent_pipeline_runs"
 	if r.cfg.Actions.any() && len(r.cfg.Actions.Reads) > 0 {
 		names += ", " + toolObserve
 	}
 	if r.cfg.Actions.any() && len(r.cfg.Actions.Writes) > 0 {
-		names += ", " + toolProposeAction
+		names += ", " + toolProposeAction + ", " + toolCheckChanges
 	}
 	return "", reject("There is no tool named %q. The tools are: %s, submit_result.", truncateRunes(call.Name, 60), names)
 }

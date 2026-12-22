@@ -87,17 +87,17 @@ func TestADeliveryPostsWithoutAskingAfterReadingMetricsAndLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := a.gov(task, nil)
+	g := a.gov(t, task, nil)
 	readStatus(t, g)
 	ack, err := g.ProposeAction(ctx, postCall("#ops"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ack.Ran || ack.Status != ProposalSucceeded || ack.Approvals != 0 {
+	if ack.State != agent.ChangeSucceeded || ack.Approvals != 0 {
 		t.Fatalf("what a bound read returned does not hold a delivery back: %+v", ack)
 	}
-	if len(a.notes.sent) != 0 {
-		t.Errorf("nobody is asked: %+v", a.notes.sent)
+	if len(a.told.waiting) != 0 {
+		t.Errorf("nobody is asked: %+v", a.told.waiting)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestADeliveryWaitsWhenTheRunReadSensitiveCatalogueData(t *testing.T) {
 		Schema: map[string]string{"columns": `[{"column_name":"id","data_type":"int"},{"column_name":"email","data_type":"text"}]`}}}
 	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "email"}}, Rows: [][]any{{"x@example.com"}},
 		ReferencedMRNs: []string{"mrn://table/postgresql/customers"}}
-	g := a.gov(task, nil)
+	g := a.gov(t, task, nil)
 	if _, err := g.Query(ctx, "warehouse", "SELECT email FROM customers", 10); err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +123,12 @@ func TestADeliveryWaitsWhenTheRunReadSensitiveCatalogueData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ack.Ran || ack.Approvals != 1 {
+	if ack.State != agent.ChangeWaiting || ack.Approvals != 1 {
 		t.Fatalf("it waits for one approval: %+v", ack)
 	}
-	p, _ := a.svc.GetProposal(ctx, ack.ID, true, nil)
-	if p.ApprovalReason != "Read customers.email" || p.WaitingOn() != "bob" {
-		t.Errorf("it waits on bob, saying why: %q %q", p.ApprovalReason, p.WaitingOn())
+	p := a.change(t, ack.ID)
+	if p.ApprovalReason != "Read customers.email" || len(p.Approvers) != 1 || p.Approvers[0].Name != "bob" {
+		t.Errorf("it waits on bob, saying why: %q %+v", p.ApprovalReason, p.Approvers)
 	}
 }
 
@@ -143,16 +143,16 @@ func TestOtherWritesStillWaitAfterReadingToolOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := a.gov(task, nil)
+	g := a.gov(t, task, nil)
 	readStatus(t, g)
 	ack, err := g.ProposeAction(ctx, postCall("#ops"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ack.Ran || ack.Approvals != 1 {
+	if ack.State != agent.ChangeWaiting || ack.Approvals != 1 {
 		t.Fatalf("an unpinned post waits as before: %+v", ack)
 	}
-	p, _ := a.svc.GetProposal(ctx, ack.ID, true, nil)
+	p := a.change(t, ack.ID)
 	if p.ApprovalReason != "Used what Status on k8s returned" {
 		t.Errorf("with the same reason as before: %q", p.ApprovalReason)
 	}
@@ -171,11 +171,11 @@ func TestAPolicyThatRequiresApprovalWinsOverADelivery(t *testing.T) {
 	if task.Actions[0].Approvals != 1 {
 		t.Fatalf("the policy's one approval stands: %+v", task.Actions[0])
 	}
-	ack, err := a.gov(task, nil).ProposeAction(ctx, postCall("#ops"))
+	ack, err := a.gov(t, task, nil).ProposeAction(ctx, postCall("#ops"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ack.Ran || ack.Approvals != 1 {
+	if ack.State != agent.ChangeWaiting || ack.Approvals != 1 {
 		t.Errorf("it waits for approval: %+v", ack)
 	}
 }

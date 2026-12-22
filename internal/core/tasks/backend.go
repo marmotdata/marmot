@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -25,6 +26,8 @@ type governed struct {
 	taskID string
 	// alertTargets are the objects the cluster problems and alerts that started the run are about. A proposal must act on one of them unless its binding allows any target.
 	alertTargets []*agent.AlertTarget
+	// proposed are the changes the run asked for, in order. A run makes its calls one at a time.
+	proposed []string
 	// reads are what the run read that returned data, which decide whether a write may run without approval.
 	readsMu sync.Mutex
 	reads   []runRead
@@ -231,7 +234,7 @@ func (g *governed) origin() string {
 	if g.runID == "" {
 		return ""
 	}
-	return "task_run:" + g.runID
+	return actions.Origin(actions.OriginTaskRun, g.runID)
 }
 
 func truncate(s string, n int) string {

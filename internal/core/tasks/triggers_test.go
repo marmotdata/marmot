@@ -169,14 +169,14 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 		if n, err := a.svc.HandleWebhook(ctx, ep, sign(src.Secret, a.clock.Add(-time.Minute), body), body); err != nil || n != 1 {
 			t.Errorf("a signed alert: %d %v", n, err)
 		}
-		noKey := a.rebuild(nil, a.hub, nil)
+		noKey := a.rebuild(a.hub, nil)
 		if _, err := noKey.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Grafana two", Provider: ProviderGrafana}); !errors.Is(err, ErrWebhookNeedsKey) {
 			t.Errorf("Grafana without a server key: %v", err)
 		}
 		if _, err := noKey.HandleWebhook(ctx, ep, sign(src.Secret, a.clock, body), body); !errors.Is(err, ErrWebhookUnauthorised) {
 			t.Errorf("a Grafana secret that cannot be read fails closed: %v", err)
 		}
-		a.rebuild(nil, a.hub, fakeBox{})
+		a.rebuild(a.hub, fakeBox{})
 	})
 
 	t.Run("datadog", func(t *testing.T) {
@@ -557,7 +557,7 @@ func TestTwoServicesOnEitherSideOfAnEdgeStartOneRun(t *testing.T) {
 	}
 	edge := a.edge()
 	before := a.svc
-	after := a.rebuild(nil, a.hub, fakeBox{})
+	after := a.rebuild(a.hub, fakeBox{})
 	if before == after {
 		t.Fatal("one service, not two")
 	}

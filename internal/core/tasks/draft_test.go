@@ -332,9 +332,9 @@ func TestDraftWithAFakeModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the draft saves as it stands: %v", err)
 	}
-	taskEvents, err := a.svc.ListActionEvents(ctx, "", task.ID, 10)
-	if err != nil || len(taskEvents) != 1 || taskEvents[0].Kind != EventTaskCreatedFromDraft || !strings.Contains(string(taskEvents[0].Detail), d.ID) {
-		t.Fatalf("the task's log names the draft: %+v %v", taskEvents, err)
+	taskEvents := a.taskEvents(t, task.ID)
+	if len(taskEvents) != 1 || taskEvents[0].Kind != EventTaskCreatedFromDraft || !strings.Contains(string(taskEvents[0].Detail), d.ID) {
+		t.Fatalf("the task's log names the draft: %+v", taskEvents)
 	}
 }
 

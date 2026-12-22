@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -103,10 +104,10 @@ func (e *AlertEvent) incoming(kind string) *incoming {
 
 // startTriggers subscribes to the runners' trigger events, when this instance serves plugins. Events reach only the replica holding a runner's session; deduplication across replicas is in the database.
 func (s *Service) startTriggers(ctx context.Context) {
-	if s.hub == nil || s.store.db == nil {
+	if s.triggers == nil || s.store.db == nil {
 		return
 	}
-	s.unsubscribe = s.hub.SubscribeTriggers(func(_ context.Context, ev pluginserve.VerifiedTriggerEvent) {
+	s.unsubscribe = s.triggers.SubscribeTriggers(func(_ context.Context, ev pluginserve.VerifiedTriggerEvent) {
 		// The handler's context ends with the hub; the service's with Stop.
 		hctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
@@ -298,19 +299,9 @@ func gatherFor(kind, concurrency string) time.Duration {
 
 // checkBreaker is the circuit breaker: the target fired again within the window after an action on it succeeded. That action did not fix it, and doing it again is unlikely to; after enough of those the task's actions pause until a person looks. It reports whether this event tripped it.
 func (s *Service) checkBreaker(ctx context.Context, tx pgx.Tx, cur *Task, ev *incoming, window time.Duration, now time.Time) (bool, error) {
-	tag, err := tx.Exec(ctx, `
-		UPDATE task_action_proposals SET refired_at = $5::timestamptz
-		WHERE id = (SELECT id FROM task_action_proposals
-			WHERE task_id = $1 AND status = 'succeeded' AND target_kind = $2
-			  AND split_part(target, '/', array_length(string_to_array(target, '/'), 1)) = $3
-			  AND executed_at >= $5::timestamptz - make_interval(secs => $4) AND refired_at IS NULL
-			ORDER BY executed_at DESC LIMIT 1)`,
-		cur.ID, ev.target.Kind, ev.target.Name, window.Seconds(), now)
-	if err != nil {
-		return false, fmt.Errorf("marking a refired action: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return false, nil
+	refired, err := actions.MarkRefired(ctx, tx, cur.ID, ev.target.Kind, ev.target.Name, window, now)
+	if err != nil || !refired {
+		return false, err
 	}
 	var refires int
 	err = tx.QueryRow(ctx, `
@@ -336,7 +327,7 @@ func (s *Service) checkBreaker(ctx context.Context, tx pgx.Tx, cur *Task, ev *in
 	if ev.alert != nil {
 		detail["event_id"] = ev.alert.EventID
 	}
-	if err := appendEvent(ctx, tx, now, logEntry{TaskID: cur.ID, Kind: EventBreakerTripped, Actor: "marmot", Detail: detail}); err != nil {
+	if err := actions.Append(ctx, tx, now, actions.Entry{TaskID: cur.ID, Kind: EventBreakerTripped, Actor: "marmot", Detail: detail}); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -611,10 +602,6 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 			return nil, 0, err
 		}
 		n++
-		if n > maxHeldReleased || len(payload) == 0 {
-			d.Dropped++
-			continue
-		}
 		ev := &incoming{kind: kind}
 		if kind == SourcePlugin || kind == SourceAlert {
 			ev.alert = &AlertEvent{}
@@ -623,7 +610,7 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 			ev.catalog = &CatalogEvent{}
 			err = json.Unmarshal(payload, ev.catalog)
 		}
-		if err != nil {
+		if err != nil || n > maxHeldReleased {
 			d.Dropped++
 			continue
 		}

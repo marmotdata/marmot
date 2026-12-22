@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -206,7 +207,7 @@ func (s *Service) CreateAlertSource(ctx context.Context, actor Actor, in AlertSo
 	if err != nil {
 		return nil, fmt.Errorf("saving the alert source: %w", err)
 	}
-	if err := appendEvent(ctx, tx, now, logEntry{Kind: EventAlertSourceCreated, Actor: actor.name(),
+	if err := actions.Append(ctx, tx, now, actions.Entry{Kind: EventAlertSourceCreated, Actor: actor.name(),
 		Detail: map[string]any{"alert_source": name, "provider": in.Provider}}); err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func (s *Service) RotateAlertSource(ctx context.Context, actor Actor, id string)
 		WHERE id = $1`, id, endpoint, sum[:], sealed, now); err != nil {
 		return nil, fmt.Errorf("rotating the alert source: %w", err)
 	}
-	if err := appendEvent(ctx, tx, now, logEntry{Kind: EventAlertSourceRotated, Actor: actor.name(),
+	if err := actions.Append(ctx, tx, now, actions.Entry{Kind: EventAlertSourceRotated, Actor: actor.name(),
 		Detail: map[string]any{"alert_source": src.Name, "provider": src.Provider}}); err != nil {
 		return nil, err
 	}
@@ -322,7 +323,7 @@ func (s *Service) DeleteAlertSource(ctx context.Context, actor Actor, id string)
 	if _, err := tx.Exec(ctx, `DELETE FROM task_alert_sources WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("deleting the alert source: %w", err)
 	}
-	if err := appendEvent(ctx, tx, s.now(), logEntry{Kind: EventAlertSourceDeleted, Actor: actor.name(),
+	if err := actions.Append(ctx, tx, s.now(), actions.Entry{Kind: EventAlertSourceDeleted, Actor: actor.name(),
 		Detail: map[string]any{"alert_source": src.Name, "provider": src.Provider}}); err != nil {
 		return err
 	}
@@ -371,7 +372,7 @@ func (s *Service) HandleWebhook(ctx context.Context, endpoint string, header htt
 		return 0, fmt.Errorf("reading the alert source: %w", err)
 	}
 	rejected := func(why error) {
-		if err := s.store.logEvent(ctx, now, logEntry{Kind: EventWebhookRejected, Actor: "webhook",
+		if err := s.store.logEvent(ctx, now, actions.Entry{Kind: EventWebhookRejected, Actor: "webhook",
 			Detail: map[string]any{"alert_source": name, "provider": provider, "reason": why.Error()}}); err != nil {
 			log.Warn().Err(err).Msg("Recording a rejected webhook failed")
 		}

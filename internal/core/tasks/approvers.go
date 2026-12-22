@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,9 +12,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// Who approves. Every write that needs approval names the people and teams who may approve it; nobody else is told of it or may approve it, and they still need tool:approve. A team is resolved to its members when it matters (on notifying and on approving), so joining or leaving a team takes effect at once. The count stays how many distinct people from that set approve.
+// Who approves. A binding may name the people and teams who may approve its changes; with none named it is the pipeline's owner and the administrators. The actions service decides who that is each time it matters. Owning the task gives nobody a say.
 
 // maxApprovers bounds the people and teams one binding may name.
 const maxApprovers = 20
@@ -107,31 +111,6 @@ func approverNames(ctx context.Context, q queryer, refs []ApproverRef) (map[stri
 	return out, rows.Err()
 }
 
-// approverMembers lists the active people refs names, directly or as members of the teams it names, each once.
-func approverMembers(ctx context.Context, q queryer, refs []ApproverRef) ([]string, error) {
-	var users, teams []string
-	for _, a := range refs {
-		switch a.Type {
-		case ApproverUser:
-			users = append(users, a.ID)
-		case ApproverTeam:
-			teams = append(teams, a.ID)
-		}
-	}
-	if len(users)+len(teams) == 0 {
-		return nil, nil
-	}
-	rows, err := q.Query(ctx, `
-		SELECT u.id::text FROM users u
-		WHERE u.active AND (u.id::text = ANY($1)
-			OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.user_id = u.id AND tm.team_id::text = ANY($2)))
-		ORDER BY u.id`, users, teams)
-	if err != nil {
-		return nil, fmt.Errorf("reading who may approve: %w", err)
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
 // fillApproverNames fills in the names of every approver in lists, in one lookup. One that no longer resolves keeps its id, with no name.
 func (s *store) fillApproverNames(ctx context.Context, lists ...[]ApproverRef) error {
 	var all []ApproverRef
@@ -152,26 +131,15 @@ func (s *store) fillApproverNames(ctx context.Context, lists ...[]ApproverRef) e
 	return nil
 }
 
-// holdsApprove reports whether the user can act now and may approve changes.
-func (s *Service) holdsApprove(ctx context.Context, userID string) bool {
-	if s.access == nil {
-		return false
-	}
-	id, err := s.access.Resolve(ctx, RunAs{Type: RunAsUser, ID: userID})
-	return err == nil && id.Can("tool", "approve")
-}
-
-// checkApprovers holds each write binding's approvers to who is there: every write names someone (a write that runs without approval still falls back to them when its run read sensitive data), everyone it names exists, and enough of them could approve (they hold the permission and, for a destructive write, are not the person the task acts as). It fills in their names. It runs once the task's run-as is known.
+// checkApprovers checks that everyone a write binding names to approve exists, fills in their names and asks the actions service whether enough people could approve what the task would ask for. It runs once who the task runs as is known. When that cannot be told, because no runner has reported the tool yet, the task is saved: it is worked out again for every change.
 func (s *Service) checkApprovers(ctx context.Context, bs []ActionBinding, runAs RunAs) error {
+	var by auth.Principal
 	for i := range bs {
 		b := &bs[i]
-		field := fmt.Sprintf("actions[%d].approvers", i)
+		field := fmt.Sprintf("actions[%d]", i)
 		if b.Risk == int(pluginsdk.RiskRead) {
 			b.Approvers = []ApproverRef{}
 			continue
-		}
-		if len(b.Approvers) == 0 {
-			return invalid(field, fmt.Sprintf("name who approves %s", bindingTitle(b)))
 		}
 		names, err := approverNames(ctx, s.store.db, b.Approvers)
 		if err != nil {
@@ -184,54 +152,41 @@ func (s *Service) checkApprovers(ctx context.Context, bs []ActionBinding, runAs 
 				if a.Type == ApproverTeam {
 					what = "team"
 				}
-				return invalid(fmt.Sprintf("%s[%d]", field, j), fmt.Sprintf("no %s here has id %s", what, a.ID))
+				return invalid(fmt.Sprintf("%s.approvers[%d]", field, j), fmt.Sprintf("no %s here has id %s", what, a.ID))
 			}
 			b.Approvers[j] = n
 		}
-		members, err := approverMembers(ctx, s.store.db, b.Approvers)
-		if err != nil {
-			return err
+		if s.actions == nil {
+			continue
 		}
-		available := 0
-		for _, id := range members {
-			if b.Risk >= int(pluginsdk.RiskDestructive) && runAs.Type == RunAsUser && runAs.ID == id {
-				continue
+		if by == nil {
+			id, err := s.access.Resolve(ctx, runAs)
+			if err != nil {
+				return fmt.Errorf("resolving who the task runs as: %w", err)
 			}
-			if s.holdsApprove(ctx, id) {
-				available++
-			}
+			by = id.Principal()
 		}
-		if need := max(1, b.Approvals); available < need {
-			return invalid(field, fmt.Sprintf("%s needs %d approvals, and only %d of the people named can approve it", bindingTitle(b), need, available))
+		// Asked as if a reason held it back, since any change may meet one: a binding that needs no approval still needs someone who could give it.
+		err = s.actions.Reachable(ctx, by, b.Source, b.Action, b.rule("Its run read something sensitive"))
+		var refusal *actions.Refusal
+		switch {
+		case errors.Is(err, actions.ErrNotAllowed):
+			why := strings.TrimPrefix(err.Error(), actions.ErrNotAllowed.Error()+": ")
+			return invalid(field+".approvers", fmt.Sprintf("nobody could approve %s: %s", bindingTitle(b), why))
+		case errors.As(err, &refusal) && refusal.Denied:
+			return invalid(field, fmt.Sprintf("%s could not ask for %s: %s", runAs.Name, bindingTitle(b), strings.TrimSuffix(refusal.Message, ".")))
 		}
 	}
 	return nil
 }
 
+// rule is what the binding asks of an approval, with why a change that could have run without one waits.
+func (b *ActionBinding) rule(because string) actions.Rule {
+	r := actions.Rule{Approvals: b.Approvals, Because: because}
+	for _, a := range b.Approvers {
+		r.Approvers = append(r.Approvers, actions.ApproverRef{Type: a.Type, ID: a.ID})
+	}
+	return r
+}
+
 func bindingTitle(b *ActionBinding) string { return cmp.Or(b.Title, b.Action) }
-
-// isNamedApprover reports whether the user is one of the people p waits on, directly or through a team.
-func isNamedApprover(ctx context.Context, q queryer, p *Proposal, userID string) (bool, error) {
-	members, err := approverMembers(ctx, q, p.Approvers)
-	if err != nil {
-		return false, err
-	}
-	return slices.Contains(members, userID), nil
-}
-
-// namedApproverSQL is true when the user in parameter $n is one of the people proposal p waits on, directly or through a team.
-func namedApproverSQL(n int) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM jsonb_array_elements(p.approvers) ap WHERE
-		(ap->>'type' = 'user' AND ap->>'id' = $%[1]d)
-		OR (ap->>'type' = 'team' AND EXISTS (SELECT 1 FROM team_members tm
-			WHERE tm.team_id::text = ap->>'id' AND tm.user_id::text = $%[1]d)))`, n)
-}
-
-// WaitingOn names who a proposal waits on, for a message: "DevEx, Alice".
-func (p *Proposal) WaitingOn() string {
-	names := make([]string, 0, len(p.Approvers))
-	for _, a := range p.Approvers {
-		names = append(names, cmp.Or(a.Name, a.Username, a.ID))
-	}
-	return strings.Join(names, ", ")
-}

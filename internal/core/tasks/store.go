@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -214,7 +215,7 @@ func (s *store) createTask(ctx context.Context, t *Task, actor string, maxTasks 
 }
 
 // updateTask replaces a task's definition. The reason the task was disabled for goes with the old definition: a saved one is a fresh start, disabled only for what t says.
-func (s *store) updateTask(ctx context.Context, t *Task, actor string) (*Task, error) {
+func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.Time) (*Task, error) {
 	args, err := taskArgs(t)
 	if err != nil {
 		return nil, err
@@ -247,8 +248,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string) (*Task, e
 	if err := replaceBindings(ctx, tx, updated.ID, t.Actions); err != nil {
 		return nil, err
 	}
-	// A saved definition is a new one: proposals made under the old one are refused rather than left for someone to approve against bindings or a principal that no longer apply.
-	if err := closeOpenProposals(ctx, tx, updated.ID, "The task was saved after this was proposed.", actor); err != nil {
+	// A saved definition is a new one: changes asked for under the old one are refused rather than left for someone to approve against bindings or a principal that no longer apply. Closing them comes last, as it takes the log's lock.
+	if err := actions.CloseOpen(ctx, tx, updated.ID, "The agent was saved after this was asked for.", actor, now); err != nil {
 		return nil, err
 	}
 	updated.Actions, updated.Reach = t.Actions, reachOf(t.Actions)
@@ -439,18 +440,30 @@ func (s *store) listResults(ctx context.Context, f ResultFilter, withResult bool
 	return out, total, rows.Err()
 }
 
-func (s *store) deleteTask(ctx context.Context, id string) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM tasks WHERE id = $1`, id)
+// deleteTask removes a task and its runs. The changes it asked for stay on record, and those still waiting are refused. The row is locked first, so none is added meanwhile.
+func (s *store) deleteTask(ctx context.Context, id, actor string, now time.Time) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, id)
 	if invalidUUID(err) {
 		return ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("deleting task: %w", err)
+		return fmt.Errorf("locking task: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if err := actions.CloseOpen(ctx, tx, id, "The agent was deleted.", actor, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM tasks WHERE id = $1`, id); err != nil {
+		return fmt.Errorf("deleting task: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // setEnabled pauses or resumes a task. Pausing cancels the runs that had not started. nextRunAt replaces the schedule position when setNext.

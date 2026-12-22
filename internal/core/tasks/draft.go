@@ -20,7 +20,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 
-	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -237,9 +237,8 @@ type draftCatalogue struct {
 	tools  map[string]draftTool
 	loc    *time.Location
 	now    time.Time
-	// approvers resolves a lower case name (a person's name or username, or a team's name) to who it names; drafter is the person drafting.
+	// approvers resolves a lower case name (a person's name or username, or a team's name) to who it names.
 	approvers map[string][]ApproverRef
-	drafter   *ApproverRef
 	// said is the person's own words in lower case: a value they named themselves is not the model's to change.
 	said string
 }
@@ -308,9 +307,6 @@ func (s *Service) draftPeople(ctx context.Context, cat *draftCatalogue) error {
 		cat.People = append(cat.People, draftPerson{Name: a.Name, Username: a.Username})
 		add(a.Name, a)
 		add(a.Username, a)
-		if cat.drafter != nil && cat.drafter.ID == a.ID {
-			cat.drafter = &a
-		}
 	}
 	return rows.Err()
 }
@@ -398,9 +394,6 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err != nil {
 		return nil, err
 	}
-	if p := actor.Principal; p != nil && p.Type() == auth.PrincipalTypeUser {
-		cat.drafter = &ApproverRef{Type: ApproverUser, ID: p.ID()}
-	}
 	if err := s.draftPeople(ctx, cat); err != nil {
 		return nil, err
 	}
@@ -476,7 +469,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	for _, a := range append(slices.Clone(d.Reads), d.Writes...) {
 		tools = append(tools, a.Binding.Source+"/"+a.Binding.Action)
 	}
-	if err := s.store.logEvent(ctx, s.now(), logEntry{Kind: EventTaskDrafted, Actor: actor.name(), Detail: map[string]any{
+	if err := s.store.logEvent(ctx, s.now(), actions.Entry{Kind: EventTaskDrafted, Actor: actor.name(), Detail: map[string]any{
 		"draft_id": d.ID, "model": d.Model, "prompt_sha256": hex.EncodeToString(sum[:]),
 		"tools": tools, "dropped": len(d.Dropped), "trigger": d.Trigger.Type,
 		"repairs": rounds, "unresolved": append(best.codes(true), best.codes(false)...),
@@ -554,7 +547,7 @@ func (s *Service) draftCatalogue(ctx context.Context, id Identity, withPipelines
 		TimeZone: loc.String(), Now: now.In(loc).Format("Monday 2006-01-02 15:04 MST"),
 		Sources: []draftSource{}, Events: []draftEventSource{}, tools: map[string]draftTool{}, loc: loc, now: now,
 	}
-	if s.hub != nil && !s.cfg.Actions.Disabled {
+	if s.triggers != nil && s.mayAct(ctx) {
 		sources, err := s.store.draftSources(ctx)
 		if err != nil {
 			return nil, err
@@ -605,7 +598,7 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 	if !id.MayUseSource(ctx, src.name) {
 		return draftSource{}, false
 	}
-	served, _, err := s.hub.ServedTools(ctx, src.name)
+	served, _, err := s.triggers.ServedTools(ctx, src.name)
 	if err != nil || served == nil || !served.Policy.ToolsAllowed || len(served.Manifest) == 0 {
 		return draftSource{}, false
 	}
@@ -613,7 +606,7 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 		return draftSource{}, false
 	}
 	var allowed map[string]map[string][]string
-	if al, ok := s.hub.(allowLister); ok {
+	if al, ok := s.triggers.(allowLister); ok {
 		if allowed, err = al.AllowedValues(ctx, src.name); err != nil {
 			log.Warn().Err(err).Str("source", src.name).Msg("Drafting a task: reading a source's allowed values")
 			return draftSource{}, false
@@ -785,7 +778,7 @@ func (c *draftCatalogue) checkReportsTo(name string, drop dropFunc) *ReportsTo {
 	return nil
 }
 
-// checkApprovers resolves the people and teams the model named by name. A name that matches nobody, or more than one person, is dropped with a note; when nobody is left, the person drafting approves.
+// checkApprovers resolves the people and teams the model named by name. A name that matches nobody, or more than one person, is dropped with a note. With nobody left, the pipeline's owner and the administrators approve.
 func (c *draftCatalogue) checkApprovers(in []proposedApprover, what string, drop dropFunc) []ApproverRef {
 	out := []ApproverRef{}
 	for _, pa := range in {
@@ -816,9 +809,6 @@ func (c *draftCatalogue) checkApprovers(in []proposedApprover, what string, drop
 			drop("approver_ambiguous", fmt.Sprintf("More than one in the catalogue is called %s: name who approves %s by username.", name, what),
 				"More than one here is called %s, so pick who approves %s.", name, what)
 		}
-	}
-	if len(out) == 0 && c.drafter != nil {
-		out = append(out, *c.drafter)
 	}
 	return out
 }

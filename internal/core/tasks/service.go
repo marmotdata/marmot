@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
@@ -23,11 +24,13 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 // ResourceTasks is the limit on the number of tasks.
@@ -95,14 +98,16 @@ type Deps struct {
 	Docs      Docs
 	// PipelineRuns is optional; without it the agent is told it cannot see pipeline runs.
 	PipelineRuns PipelineRuns
-	// Hub is where tools run, through runners; nil when plugin serving is off, and then no task acts.
-	Hub ActionHub
-	// Notifier sends in-app notifications; optional.
-	Notifier Notifier
+	// Actions runs every read and asks for every change a task makes; nil when nothing on this instance runs tools, and then no task acts. Whoever builds it hands it Service.Guard for the changes of task runs, without which it refuses them all.
+	Actions Actions
+	// Triggers says what the runners serve and delivers their events; nil when plugin serving is off.
+	Triggers Triggers
+	// Pipelines reads the pipelines Marmot's own runner could serve, so that a task can name a tool or an event that is still switched off. Optional: without it only what a runner reports can be named.
+	Pipelines pipelinetools.Schedules
 	// Secrets encrypts the webhook secrets Marmot must keep, those a sender signs with (Grafana and generic webhooks). Optional: without it those are refused. It must encrypt: a box that keeps text as it is would store the secrets readable.
 	Secrets SecretBox
-	// AlertWatch reads the alerts firing on connected sources on a timer, so a task can start on them without a webhook. Off, alerts arrive by webhook only.
-	AlertWatch bool
+	// AlertWatch reads the alerts firing on connected sources on a timer, so a task can start on them without a webhook. Nil, alerts arrive by webhook only.
+	AlertWatch *AlertWatch
 	// Reporter tells people about finished runs and tasks that wait for them; optional.
 	Reporter Reporter
 	// Mirror keeps each task's asset in the catalog; optional.
@@ -134,8 +139,8 @@ type Service struct {
 	know     Knowledge
 	docs     Docs
 	runs     PipelineRuns
-	hub      ActionHub
-	notifier Notifier
+	actions  Actions
+	triggers Triggers
 	secrets  SecretBox
 	reporter Reporter
 	mirror   Mirror
@@ -143,9 +148,8 @@ type Service struct {
 	replica  string
 	now      func() time.Time
 
-	alertWatch bool
-	// mayAct lets runs observe and propose through the bindings of their task. Only the tests of that code set it: changes are to be proposed, approved and carried out by the shared actions service, and until they are no run is given an action.
-	mayAct bool
+	pipelines  pipelinetools.Schedules
+	alertWatch *AlertWatch
 	// mirroredAt is when the scheduler last compared the tasks with their assets.
 	mirroredAt time.Time
 
@@ -171,9 +175,6 @@ func NewService(cfg Config, deps Deps) *Service {
 	if cfg.Actions.MaxProposalsPerRun <= 0 {
 		cfg.Actions.MaxProposalsPerRun = defaultMaxProposalsPerRun
 	}
-	if cfg.Actions.ProposalTTL <= 0 {
-		cfg.Actions.ProposalTTL = defaultProposalTTL
-	}
 	if cfg.Actions.BreakerThreshold <= 0 {
 		cfg.Actions.BreakerThreshold = defaultBreakerThreshold
 	}
@@ -181,6 +182,12 @@ func NewService(cfg Config, deps Deps) *Service {
 	// A server without a key has a nil *crypto.Encryptor, which is not a nil SecretBox until it is made one
 	if e, ok := deps.Secrets.(*crypto.Encryptor); ok && e == nil {
 		deps.Secrets = nil
+	}
+	if a, ok := deps.Actions.(*actions.Service); ok && a == nil {
+		deps.Actions = nil
+	}
+	if h, ok := deps.Triggers.(*pluginserve.Hub); ok && h == nil {
+		deps.Triggers = nil
 	}
 
 	host, _ := os.Hostname()
@@ -195,8 +202,9 @@ func NewService(cfg Config, deps Deps) *Service {
 		know:       deps.Knowledge,
 		docs:       deps.Docs,
 		runs:       deps.PipelineRuns,
-		hub:        deps.Hub,
-		notifier:   deps.Notifier,
+		actions:    deps.Actions,
+		triggers:   deps.Triggers,
+		pipelines:  deps.Pipelines,
 		secrets:    deps.Secrets,
 		reporter:   deps.Reporter,
 		mirror:     deps.Mirror,
@@ -227,7 +235,7 @@ func (a Actor) name() string {
 func (s *Service) Capabilities(ctx context.Context) Capabilities {
 	c := Capabilities{
 		Events:         Events,
-		Actions:        s.hub != nil && !s.cfg.Actions.Disabled,
+		Actions:        s.mayAct(ctx),
 		AlertProviders: AlertProviders,
 		Defaults:       s.cfg.Defaults,
 		Ceilings:       s.cfg.Ceilings,
@@ -245,6 +253,15 @@ func (s *Service) Capabilities(ctx context.Context) Capabilities {
 		c.Reason = ReasonModelUnavailable
 	}
 	return c
+}
+
+// mayAct reports whether tasks can act here at all, whether or not someone has paused it for now.
+func (s *Service) mayAct(ctx context.Context) bool {
+	if s.actions == nil {
+		return false
+	}
+	set, err := s.actions.Settings(ctx)
+	return err == nil && set.Available
 }
 
 // resolveModel is the model connection a task that names id would run on now. It returns ErrNoModel when there is none and ErrModelRemoved when id names one that is gone.
@@ -634,7 +651,7 @@ func (s *Service) logCreatedFromDraft(ctx context.Context, actor Actor, t *Task,
 	if _, err := uuid.Parse(draftID); err != nil {
 		return
 	}
-	if err := s.store.logEvent(ctx, s.now(), logEntry{TaskID: t.ID, Kind: EventTaskCreatedFromDraft, Actor: actor.name(),
+	if err := s.store.logEvent(ctx, s.now(), actions.Entry{TaskID: t.ID, Kind: EventTaskCreatedFromDraft, Actor: actor.name(),
 		Detail: map[string]any{"draft_id": draftID}}); err != nil {
 		log.Error().Err(err).Str("task", t.ID).Msg("Recording the draft a task was made from")
 	}
@@ -739,7 +756,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 		}
 		t.NextRunAt = &at
 	}
-	updated, err := s.store.updateTask(ctx, t, actor.name())
+	updated, err := s.store.updateTask(ctx, t, actor.name(), now)
 	if err != nil {
 		return nil, err
 	}
@@ -755,12 +772,12 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	return updated, nil
 }
 
-// Delete removes a task and its runs.
+// Delete removes a task and its runs. The changes it asked for stay on record.
 func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	if _, err := s.toChange(ctx, actor, id); err != nil {
 		return err
 	}
-	if err := s.store.deleteTask(ctx, id); err != nil {
+	if err := s.store.deleteTask(ctx, id, actor.name(), s.now()); err != nil {
 		return err
 	}
 	s.events.invalidate()

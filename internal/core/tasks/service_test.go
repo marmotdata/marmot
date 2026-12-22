@@ -254,7 +254,7 @@ func newHarness(t *testing.T) *harness {
 		t.Cleanup(func() { <-slots })
 	}
 	pool := pgtest.TempDB(t)
-	alice := &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000001", Username: "alice", Active: true}
+	alice := &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000001", Username: "alice", Active: true, Roles: asRole("user")}
 	users := &fakeUsers{byID: map[string]*user.User{alice.ID: alice}}
 	robots := &fakeAccounts{byID: map[string]*serviceaccount.ServiceAccount{}}
 	h := &harness{
@@ -296,10 +296,25 @@ func (h *harness) addAccount(t *testing.T, sa *serviceaccount.ServiceAccount) {
 	}
 }
 
+// asRole is the built-in user or admin role, as a signed-in person's principal carries it.
+func asRole(name string) []user.Role {
+	r := user.Role{Name: name}
+	if name == "user" {
+		r.Permissions = []user.Permission{{ResourceType: "tool", Action: "use"}, {ResourceType: "tool", Action: "approve"}, {ResourceType: "assets", Action: "view"}}
+	}
+	return []user.Role{r}
+}
+
+// insertUser adds u with the roles it carries.
 func insertUser(t *testing.T, db *pgxpool.Pool, u *user.User) {
 	t.Helper()
 	if _, err := db.Exec(t.Context(), `INSERT INTO users (id, username, name) VALUES ($1, $2, $2)`, u.ID, u.Username); err != nil {
 		t.Fatal(err)
+	}
+	for _, r := range u.Roles {
+		if _, err := db.Exec(t.Context(), `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = $2`, u.ID, r.Name); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

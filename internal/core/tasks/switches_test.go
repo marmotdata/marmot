@@ -2,8 +2,11 @@ package tasks
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/actions"
 )
 
 func switchOn(t *testing.T, h *harness, pipelineID, tools, triggers string) {
@@ -116,8 +119,8 @@ func TestATaskWaitsForItsToolsToBeSwitchedOn(t *testing.T) {
 	}
 }
 
-// Until changes go through the shared approvals no run is given an action, whatever its task is bound to.
-func TestNoRunIsGivenAnActionByDefault(t *testing.T) {
+// Without the actions service nothing plans, approves or records a change, so no run is given one, whatever its task is bound to.
+func TestNoRunIsGivenAnActionWithoutTheActionsService(t *testing.T) {
 	a := newActionHarness(t)
 	task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
 	if err != nil {
@@ -126,7 +129,8 @@ func TestNoRunIsGivenAnActionByDefault(t *testing.T) {
 	if a.svc.actionTools(t.Context(), task) == nil {
 		t.Fatal("the fixture offers nothing even when it may act")
 	}
-	svc := NewService(a.svc.cfg, Deps{DB: a.svc.store.db, Access: a.access, ServiceAccounts: a.robots, Hub: a.hub})
+	var none *actions.Service
+	svc := NewService(a.svc.cfg, Deps{DB: a.svc.store.db, Access: a.access, ServiceAccounts: a.robots, Triggers: a.hub, Actions: none})
 	if got := svc.actionTools(t.Context(), task); got != nil {
 		t.Errorf("a run was offered %+v", got)
 	}
@@ -134,7 +138,17 @@ func TestNoRunIsGivenAnActionByDefault(t *testing.T) {
 	if _, err := g.ProposeAction(t.Context(), scaleCall("api", 4)); denial(err) != "Actions are not available to this task." {
 		t.Errorf("proposing anyway: %v", err)
 	}
-	if _, err := svc.Approve(t.Context(), a.approver(a.bob), task.ID); !errors.Is(err, ErrActionsDisabled) {
-		t.Errorf("approving: %v", err)
+	if svc.Capabilities(t.Context()).Actions {
+		t.Error("the instance says its agents can act")
+	}
+}
+
+// Nothing a run has can decide anything: its half of the actions service has no such method.
+func TestARunCannotApproveUndoOrResume(t *testing.T) {
+	typ := reflect.TypeFor[Actions]()
+	for i := range typ.NumMethod() {
+		if name := typ.Method(i).Name; !slices.Contains([]string{"Propose", "Get", "List", "Settings", "Reachable"}, name) {
+			t.Errorf("tasks can reach %s", name)
+		}
 	}
 }
