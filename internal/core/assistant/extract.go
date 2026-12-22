@@ -34,7 +34,7 @@ var attentionLine = regexp.MustCompile(`(?m)^- \[(?:\\.|[^\]\\])*\]\(([^)\s]+)\)
 
 // attentionStates are the words get_my_attention gives a thing's state in, with that state.
 var attentionStates = []struct{ words, status string }{
-	{"last run failed", "failed"}, {"review overdue", "overdue"}, {"due a review", "review_due"}, {"in review", "in_review"}, {"draft", "draft"},
+	{"last run failed", "failed"}, {"review overdue", "overdue"}, {"due a review", "review_due"}, {"in review", "in_review"}, {"proposed", "proposed"}, {"draft", "draft"},
 }
 
 // attentionRefs reads what get_my_attention lists from the page each line links to. A line with no link, on an instance that does not know its own address, lists nothing.
