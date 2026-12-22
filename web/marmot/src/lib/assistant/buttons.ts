@@ -1,5 +1,7 @@
 // Buttons Marmot offers to a page: an icon that says where they go, and the plugin whose logo they carry when the page is about one.
 
+import { addedPageIcons } from './registry.ts';
+
 /** The plugin a page is about, from a new pipeline's ?plugin=, or the one the server named. */
 export function buttonProvider(path: string, provider?: string): string {
 	if (provider) return provider.toLowerCase();
@@ -36,7 +38,7 @@ const PAGE_ICONS: [string, string][] = [
 /** The design-system icon for a button to this page: arrow-forward when nothing fits better. */
 export function pageIcon(path: string): string {
 	const bare = path.split(/[?#]/)[0];
-	for (const [prefix, icon] of PAGE_ICONS) {
+	for (const [prefix, icon] of [...addedPageIcons(), ...PAGE_ICONS]) {
 		if (
 			prefix.endsWith('/')
 				? bare.startsWith(prefix)

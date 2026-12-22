@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
+	import { addedSuggestions, type AskSuggestion } from '#lib/assistant/registry.ts';
 	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
@@ -15,7 +16,7 @@
 
 	let value = $state('');
 
-	const suggestions = $derived(
+	const usual = $derived<AskSuggestion[]>(
 		gettingStarted
 			? [
 					{ text: m.assistant_suggest_warehouse(), icon: 'database' },
@@ -28,6 +29,18 @@
 					{ text: m.assistant_suggest_find(), icon: 'search' }
 				]
 	);
+
+	// A build may offer questions of its own, asked for once Marmot can answer them. Until they come, or when there are none, the usual ones stand.
+	let added = $state<AskSuggestion[]>([]);
+	const suggestions = $derived(added.length > 0 ? added : usual);
+	$effect(() => {
+		if (!assistant.ready) return;
+		let current = true;
+		addedSuggestions({ gettingStarted }).then((found) => {
+			if (current) added = found;
+		});
+		return () => (current = false);
+	});
 
 	onMount(() => {
 		// Coming back from connecting a model shows the box without a reload
@@ -68,7 +81,12 @@
 			onmm-suggest={onSuggest}
 		>
 			{#each suggestions as suggestion (suggestion.text)}
-				<mm-suggestion slot="suggestions" variant="row" icon={suggestion.icon}>
+				<mm-suggestion
+					slot="suggestions"
+					variant="row"
+					icon={suggestion.icon}
+					provider={suggestion.provider}
+				>
 					{suggestion.text}
 				</mm-suggestion>
 			{/each}

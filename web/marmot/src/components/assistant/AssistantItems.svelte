@@ -3,6 +3,7 @@
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import type { AssistantItem } from '#lib/assistant/api.ts';
+	import { addedItemIcon } from '#lib/assistant/registry.ts';
 
 	// Things Marmot looked up, as rows the way Home's panels show them: a logo or kind icon, the name, one quiet line and a pill only when something needs attention. The server built every row from what the person may read, and each links to its page.
 	let { items }: { items: AssistantItem[] } = $props();
@@ -30,7 +31,12 @@
 	});
 
 	function icon(item: AssistantItem): string {
-		return kindOfType(item.type, $knowledgeKinds)?.icon ?? KIND_ICONS[item.kind] ?? 'flag';
+		return (
+			kindOfType(item.type, $knowledgeKinds)?.icon ??
+			KIND_ICONS[item.kind] ??
+			addedItemIcon(item.kind) ??
+			'flag'
+		);
 	}
 
 	// A knowledge entry has Marmot as its provider, so it shows its kind's icon instead of a logo

@@ -1,4 +1,5 @@
 import type { PageContext } from './api.ts';
+import { addedPage } from './registry.ts';
 
 /** What a page adds about itself, such as the SQL in its editor, set with setPageDetail. */
 let detail: { path: string; text: string } | null = null;
@@ -24,7 +25,9 @@ export function pageContext(
 		path: url.pathname + (query ? `?${query}` : ''),
 		title: title || undefined
 	};
-	switch (routeId) {
+	const added = addedPage(routeId, params);
+	if (added) Object.assign(ctx, added);
+	switch (added ? null : routeId) {
 		case '/discover/[type]/[service]/[name]':
 			// Looked up with getAssetsLookupTypeServiceName
 			ctx.kind = 'asset';

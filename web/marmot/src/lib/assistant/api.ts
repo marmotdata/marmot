@@ -76,7 +76,8 @@ export interface Chart {
 
 /** What Marmot shows as a row: built on the server from what the person may read. */
 export interface AssistantItem {
-	kind: 'pipeline' | 'asset' | 'run' | 'glossary_term' | 'data_product' | 'team' | 'knowledge';
+	/** One of itemKinds in internal/core/assistant/items.go, to which a build may add. */
+	kind: string;
 	name: string;
 	/** An asset's type, which also says which kind of knowledge an entry is. */
 	type?: string;
