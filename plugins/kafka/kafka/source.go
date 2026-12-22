@@ -30,7 +30,7 @@ type Config struct {
 	IncludePartitionInfo bool `json:"include_partition_info" group:"Discovery" description:"Whether to include partition information in metadata" default:"true"`
 	IncludeTopicConfig   bool `json:"include_topic_config" group:"Discovery" description:"Whether to include topic configuration in metadata" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics, consumer groups and Schema Registry subjects tools may change. Tools run only in a runner that allows them, and reads need no entry"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics, consumer groups and Schema Registry subjects tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Reads need no entry"`
 }
 
 // AuthConfig defines Kafka client authentication.

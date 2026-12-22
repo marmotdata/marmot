@@ -62,7 +62,7 @@ type Config struct {
 	DiscoverTables    bool `json:"discover_tables" group:"Discovery" description:"Whether to discover Glue tables" default:"true"`
 	DiscoverCrawlers  bool `json:"discover_crawlers" group:"Discovery" description:"Whether to discover Glue crawlers" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs and crawlers tools may start and stop. Tools run only in a runner that allows them, and discovery never uses these settings." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs and crawlers tools may start and stop. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Discovery never uses these settings." hidden:"true"`
 }
 
 // Example configuration for the plugin

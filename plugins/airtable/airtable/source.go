@@ -44,7 +44,7 @@ type Config struct {
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Record preview" description:"Let people preview ten records of a table. Needs the data.records:read scope; discovery never reads records either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

@@ -36,7 +36,7 @@ type Config struct {
 	MaxLineageLinks   int    `json:"max_lineage_links,omitempty" group:"Advanced" label:"Most Data Lineage links" description:"Stop reading Data Lineage links after this many in one run, with a warning in the log." default:"1000" validate:"omitempty,min=1,max=10000"`
 	BigQueryZone      string `json:"bigquery_zone,omitempty" group:"Advanced" label:"BigQuery zone" description:"Zone of the BigQuery pipeline that catalogs the same tables, so both describe one asset. Leave empty when that pipeline has no zone."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which workflow configs tools may run and cancel. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which workflow configs tools may run and cancel. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

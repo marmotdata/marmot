@@ -61,7 +61,7 @@ type Config struct {
 	IncludeTicketTypes            bool     `json:"include_ticket_types" group:"Discovery" label:"Ticket types" description:"Catalog ticket types, with their attributes as columns." default:"true"`
 	IncludeArchived               bool     `json:"include_archived" group:"Discovery" label:"Archived items" description:"Also catalog archived ticket types, ticket type attributes and conversation data attributes." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

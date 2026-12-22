@@ -92,7 +92,7 @@ type Config struct {
 	Namespaces     []string `json:"namespaces,omitempty" group:"Discovery" label:"Namespaces" description:"Names of the namespaces to catalog. Leave empty to catalog every namespace in the resource groups."`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the identity may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

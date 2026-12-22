@@ -71,7 +71,7 @@ type Config struct {
 	MaxBytesBilled int64 `json:"max_bytes_billed,omitempty" group:"Advanced" label:"Max Bytes Billed" description:"Caps the bytes any query the plugin runs may bill for: data queries, previews of views and external tables, job lineage and materialized view refreshes. BigQuery fails a query rather than exceed it, and a data query whose dry run already estimates more is refused before it runs. Defaults to 10GiB (10737418240); 0 also means the default" default:"10737418240" validate:"omitempty,min=0"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets tools may change. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig bounds what the write tools may change, on top of what the service account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

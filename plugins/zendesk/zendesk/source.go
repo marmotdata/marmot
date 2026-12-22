@@ -64,7 +64,7 @@ type Config struct {
 	IncludeViews       bool     `json:"include_views" group:"Discovery" label:"Views" description:"Catalog shared views by name, without their conditions." default:"true"`
 	IncludeInactive    bool     `json:"include_inactive" group:"Discovery" label:"Inactive items" description:"Also catalog inactive ticket fields, forms, macros, triggers, automations and views." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

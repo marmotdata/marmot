@@ -62,7 +62,7 @@ type Config struct {
 	KnowledgeBases              []string `json:"knowledge_bases,omitempty" group:"Discovery" label:"Knowledge bases" description:"sys_ids of the knowledge bases to read articles from. Empty reads every knowledge base the user can see."`
 	CIQuery                     string   `json:"ci_query,omitempty" group:"Advanced" label:"CI filter" description:"Encoded query added to every CI read, such as operational_status=1, to narrow what is catalogued."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

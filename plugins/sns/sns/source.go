@@ -43,7 +43,7 @@ type Config struct {
 
 	DiscoverSubscriptions bool `json:"discover_subscriptions,omitempty" group:"Discovery" description:"Draw lineage from each topic to the SQS queues and Lambda functions subscribed to it" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics tools may read. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics tools may read. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // Example configuration for the plugin

@@ -66,7 +66,7 @@ type Config struct {
 	IncludeAutomations  bool     `json:"include_automations" group:"Discovery" label:"Automation rules" description:"Catalog automation rules by name and the events they run on, without their conditions or actions." default:"true"`
 	IncludeInactive     bool     `json:"include_inactive" group:"Discovery" label:"Inactive items" description:"Also catalog inactive SLA policies and automation rules." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

@@ -52,7 +52,7 @@ type Config struct {
 	JiraSite string `json:"jira_site,omitempty" group:"Jira links" label:"Jira site" description:"Host name of the Atlassian site your Productboard Jira integration connects to, such as acme.atlassian.net. When set, each feature points at the Jira issues connected to it, as the Atlassian plugin names them."`
 	JiraZone string `json:"jira_zone,omitempty" group:"Jira links" label:"Jira zone" description:"Zone of the Atlassian pipeline that catalogs that site, so the links land on its issues. Leave empty when it has no zone."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

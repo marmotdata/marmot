@@ -44,7 +44,7 @@ type Config struct {
 	RepoZones   map[string]string `json:"repo_zones,omitempty" group:"Advanced" label:"Repository zones" description:"Marmot zone of the GitHub or GitLab pipeline that catalogs each host's repositories, as host to zone."`
 	MaxDepth    int               `json:"max_depth,omitempty" group:"Advanced" label:"Folder depth" description:"How many levels of folders to read." default:"10" validate:"omitempty,min=1,max=50"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which jobs tools may build, abort, enable and disable. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which jobs tools may build, abort, enable and disable. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

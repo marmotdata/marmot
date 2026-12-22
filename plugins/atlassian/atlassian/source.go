@@ -73,7 +73,7 @@ type Config struct {
 	MaxIssues int `json:"max_issues_per_project,omitempty" group:"Advanced" label:"Most issues per project" description:"Stop reading a project's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=100000"`
 	MaxPages  int `json:"max_pages_per_space,omitempty" group:"Advanced" label:"Most pages per space" description:"Stop reading a space's pages after this many." default:"2000" validate:"omitempty,min=1,max=100000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them, and discovery never uses these settings."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Discovery never uses these settings."`
 }
 
 // Example configuration for the plugin

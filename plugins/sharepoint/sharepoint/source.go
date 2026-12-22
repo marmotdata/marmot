@@ -108,7 +108,7 @@ type Config struct {
 	MaxFiles int `json:"max_files,omitempty" group:"Advanced" label:"Most files" description:"Stop listing folders and files after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the app registration or the signed-in person may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

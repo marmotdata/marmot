@@ -47,7 +47,7 @@ type Config struct {
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Task preview" description:"Let people preview ten tasks of a list, with their status and custom field text. Discovery never reads tasks either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

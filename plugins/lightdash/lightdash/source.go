@@ -51,7 +51,7 @@ type Config struct {
 	DBTZone       string `json:"dbt_zone,omitempty" group:"Advanced" label:"dbt zone" description:"Zone set on the dbt plugin that catalogs the same dbt project, so explores link to its models."`
 	WarehouseZone string `json:"warehouse_zone,omitempty" group:"Advanced" label:"Warehouse zone" description:"Zone set on the plugin that catalogs the warehouse. Without it, warehouses reached by host carry the host as a hint."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig lists the write tools a runner allows, on top of what the token may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

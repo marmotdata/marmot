@@ -16,7 +16,7 @@ On a Marmot with an Atlassian connection, select **Connect to Atlassian** and ch
 
 Jira user names arrive with each issue and project, so no Jira user scope is needed for discovery.
 
-Tools and triggers need more than discovery, and only a runner that allows them uses these:
+Tools and triggers need more than discovery. Add these when you switch some of them on:
 
 | Scope | Needed for |
 | --- | --- |

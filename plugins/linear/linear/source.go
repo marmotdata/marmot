@@ -55,7 +55,7 @@ type Config struct {
 
 	MaxIssues int `json:"max_issues_per_team,omitempty" group:"Advanced" label:"Most issues per team" description:"Stop reading a team's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

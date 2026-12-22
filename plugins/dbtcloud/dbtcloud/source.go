@@ -69,7 +69,7 @@ type Config struct {
 	TargetZone string `json:"target_zone,omitempty" group:"Advanced" description:"Marmot zone of the warehouse pipeline dbt builds into, such as prod-snowflake, so the tables merge with the ones that pipeline catalogs"`
 
 	// Tools bounds what the job tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the jobs tools may act on. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the jobs tools may act on. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 
 	// Parsed forms of the ID lists, set by parseConfig.
 	projectIDs     []int64

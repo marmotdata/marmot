@@ -38,7 +38,7 @@ type Config struct {
 	PageSize   int    `json:"page_size" group:"Advanced" description:"Objects per page of the REST and Metadata APIs. Lower it when a run fails because the Metadata API returned partial results over its node limit" default:"100" validate:"min=1,max=1000"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them" hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner" hidden:"true"`
 }
 
 var apiVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)

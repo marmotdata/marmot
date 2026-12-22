@@ -43,7 +43,7 @@ type Config struct {
 
 	DiscoverDLQ bool `json:"discover_dlq,omitempty" group:"Discovery" description:"Discover Dead Letter Queue relationships"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which queues tools may read, redrive and purge. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which queues tools may read, redrive and purge. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // Example configuration for the plugin

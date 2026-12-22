@@ -44,7 +44,7 @@ type Config struct {
 	IncludeSubscriptions bool     `json:"include_subscriptions" group:"Discovery" label:"Subscriptions" description:"Record the names of each persistent topic's subscriptions." default:"true"`
 	IncludeFunctions     bool     `json:"include_functions" group:"Discovery" label:"Functions and connectors" description:"Catalog Pulsar Functions and IO sources and sinks, with their lineage." default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics and namespaces tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics and namespaces tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

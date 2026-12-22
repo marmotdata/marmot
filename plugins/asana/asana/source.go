@@ -51,7 +51,7 @@ type Config struct {
 
 	MaxTasks int `json:"max_tasks_per_project,omitempty" group:"Advanced" label:"Most tasks per project" description:"Stop reading a project's tasks after this many, in the project's own order." default:"1000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

@@ -52,7 +52,7 @@ type Config struct {
 
 	SourceZones map[string]string `json:"source_zones,omitempty" group:"Discovery" label:"Zones of the systems behind sources" description:"For each Dremio source, by name, the zone of the Marmot pipeline that catalogues the system behind it, so tables link to its assets. A source left out is matched by its host."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets and sources tools may change. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets and sources tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 
 	QueryTimeout int `json:"query_timeout_seconds,omitempty" group:"Advanced" label:"Query timeout in seconds" description:"How long a query, preview or tool statement may run before Marmot cancels it." default:"300" validate:"omitempty,min=1,max=3600"`
 	Concurrency  int `json:"concurrency,omitempty" group:"Advanced" label:"Parallel requests" description:"How many datasets to read at once during discovery." default:"8" validate:"omitempty,min=1,max=32"`

@@ -45,7 +45,7 @@ type Config struct {
 
 	CodeLocations []string `json:"code_locations,omitempty" group:"Discovery" description:"Only discover these code locations. Empty means all of them"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs tools may launch, re-execute and terminate runs of, and whose schedules and sensors they may start and stop. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs tools may launch, re-execute and terminate runs of, and whose schedules and sensors they may start and stop. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Example configuration for the plugin

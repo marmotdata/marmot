@@ -62,7 +62,7 @@ type Config struct {
 	RunHistoryLimit int `json:"run_history_limit,omitempty" group:"Advanced" description:"Recent runs recorded for each job" default:"25" validate:"omitempty,min=1,max=25"`
 	PageSize        int `json:"page_size,omitempty" group:"Advanced" description:"Objects requested per API page" default:"100" validate:"omitempty,min=1,max=100"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs, pipelines and warehouses tools may change. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs, pipelines and warehouses tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Example configuration for the plugin

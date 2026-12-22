@@ -67,7 +67,7 @@ type Config struct {
 
 	QueryDatabase string `json:"query_database,omitempty" label:"Query database" description:"Database that data queries run against when this source answers queries. Defaults to the database the plugin connects to"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

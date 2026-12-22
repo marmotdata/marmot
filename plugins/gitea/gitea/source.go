@@ -78,7 +78,7 @@ type Config struct {
 	IncludePackages     bool   `json:"include_packages" group:"What to include" label:"Packages" description:"Discover the owner's packages, linked to their repositories." default:"false"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it; it stays in the spec so its fields are known.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // Example configuration for the plugin

@@ -42,7 +42,7 @@ type Config struct {
 
 	DiscoverLineage bool `json:"discover_lineage,omitempty" group:"Discovery" description:"Draw lineage from each function's event sources (SQS, Kinesis, DynamoDB streams, Kafka) and to its dead letter queue and destinations" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which functions tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which functions tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // Example configuration for the plugin

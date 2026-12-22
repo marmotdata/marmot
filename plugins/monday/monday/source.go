@@ -41,7 +41,7 @@ type Config struct {
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Item preview" description:"Let people preview ten items of a board, with the text of each column. Discovery never reads items either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

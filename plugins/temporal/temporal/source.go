@@ -51,7 +51,7 @@ type Config struct {
 
 	MaxWorkflowTypes int `json:"max_workflow_types,omitempty" group:"Advanced" label:"Most workflow types per namespace" description:"The run fails when a namespace has more workflow types than this, rather than catalog only some of them." default:"500" validate:"omitempty,min=1,max=5000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

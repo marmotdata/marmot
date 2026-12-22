@@ -64,7 +64,7 @@ type Config struct {
 	MaxWikiPages             int  `json:"max_wiki_pages,omitempty" group:"Advanced" label:"Pages per wiki" description:"The most pages catalogued from one wiki, from 1 to 2000." default:"200"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // Example configuration for the plugin

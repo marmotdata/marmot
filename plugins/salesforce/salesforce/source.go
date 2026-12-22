@@ -76,7 +76,7 @@ type Config struct {
 	APIVersion        string `json:"api_version,omitempty" group:"Advanced" label:"API version" description:"REST API version to call." default:"62.0"`
 	MaxPicklistValues int    `json:"max_picklist_values,omitempty" group:"Advanced" label:"Most picklist values" description:"Picklist values kept for each field." default:"50" validate:"omitempty,min=1,max=500"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"What tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"What tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

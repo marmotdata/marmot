@@ -42,7 +42,7 @@ type Config struct {
 	DiscoverLineage    bool `json:"discover_lineage" group:"Discovery" description:"Link charts, dashboards and alert rules to the tables their queries read, or to their data source when a query names no table" default:"true"`
 	PageSize           int  `json:"page_size" group:"Advanced" description:"Dashboards per search request" default:"100" validate:"min=1,max=5000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what the tools read, and the folders the alerting tools act in. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what the tools read, and the folders the alerting tools act in. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // loadConfig decodes, defaults and checks a raw config without calling

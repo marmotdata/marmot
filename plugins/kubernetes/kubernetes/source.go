@@ -570,7 +570,7 @@ type Config struct {
 	// Tools lives here rather than in DiscoveryConfig so the cloud
 	// plugins, which embed that, gain no tool settings until they
 	// implement tools themselves.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Example configuration for the plugin

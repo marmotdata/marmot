@@ -48,7 +48,7 @@ type Config struct {
 	IncludeIntegrations       bool `json:"include_integrations" group:"Discovery" label:"Integrations" description:"Catalog the integrations that send events to each service." default:"true"`
 	IncludeDependencies       bool `json:"include_dependencies" group:"Discovery" label:"Service dependencies" description:"Read service dependencies as lineage between services. This costs one request per service and business service." default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

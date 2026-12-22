@@ -53,7 +53,7 @@ type Config struct {
 	RepositoryHosts map[string]string `json:"repository_hosts,omitempty" group:"Advanced" label:"Self-hosted repository hosts" description:"Hosts of self-hosted GitHub Enterprise or GitLab instances, as host to github or gitlab, so dev resources on them link to repositories. github.com and gitlab.com are known."`
 	RepositoryZones map[string]string `json:"repository_zones,omitempty" group:"Advanced" label:"Repository zones" description:"Marmot zone of the GitHub or GitLab plugin that catalogs each repository host, as host to zone. Without an entry, repositories are linked with no zone."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

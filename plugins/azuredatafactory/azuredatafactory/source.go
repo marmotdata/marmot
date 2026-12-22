@@ -89,7 +89,7 @@ type Config struct {
 	LinkedServiceZones map[string]string `json:"linked_service_zones,omitempty" group:"Advanced" label:"Linked service zones" description:"Marmot zone of the system each linked service connects to, as a linked service name, or factory/linked service, to a zone. Without it, lineage to a server carries its host as a hint."`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the identity may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

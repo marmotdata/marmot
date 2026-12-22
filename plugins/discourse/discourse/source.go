@@ -74,7 +74,7 @@ type Config struct {
 	MaxTopics       int `json:"max_topics,omitempty" group:"Advanced" label:"Most topics" description:"Stop after this many topics in one run." default:"5000" validate:"omitempty,min=1,max=100000"`
 
 	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the categories tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the categories tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner." hidden:"true"`
 }
 
 // ToolsConfig bounds the topics the plugin's tools may read and change, on top of what the API key may do. It is the runner's own config, so a caller choosing a tool cannot widen it.

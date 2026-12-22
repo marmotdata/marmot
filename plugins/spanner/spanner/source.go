@@ -45,7 +45,7 @@ type Config struct {
 	DatabaseRole string `json:"database_role,omitempty" group:"Advanced" label:"Database role" description:"Fine-grained access control role to read schemas and data as. Leave empty to use the database-level IAM permissions of the credentials."`
 	EmulatorHost string `json:"emulator_host,omitempty" group:"Advanced" label:"Emulator host" description:"host:port of a Spanner emulator's gRPC endpoint. Connects without TLS or credentials."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which databases tools may back up. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which databases tools may back up. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

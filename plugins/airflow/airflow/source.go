@@ -35,7 +35,7 @@ type Config struct {
 
 	OnlyActive bool `json:"only_active" group:"Discovery" description:"Only discover active (unpaused) DAGs" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which DAGs tools may trigger, pause and unpause, and whose failed tasks they may clear. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which DAGs tools may trigger, pause and unpause, and whose failed tasks they may clear. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Meta describes the plugin to the Marmot host.
