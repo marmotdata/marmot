@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	frameVersion = 3
+	frameVersion = 4
 	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
 	maxFrame = 16 << 20
 )
@@ -31,7 +31,10 @@ type frame struct {
 	Tier3Approvals   int        `json:"tier3_approvals"`
 	Audit            auditFrame `json:"audit"`
 	AllowedFilePaths []string   `json:"allowed_file_paths"`
-	LogLevel         string     `json:"log_level"`
+	// PluginsDir and PluginCacheDir are the server's. The child is not handed the MARMOT_ variables that set them.
+	PluginsDir     string `json:"plugins_dir"`
+	PluginCacheDir string `json:"plugin_cache_dir"`
+	LogLevel       string `json:"log_level"`
 	// BindingKey hashes the pipelines' configs, so the child can tell whether a tool was planned against the ones it holds.
 	BindingKey []byte     `json:"binding_key"`
 	Pipelines  []pipeline `json:"pipelines"`

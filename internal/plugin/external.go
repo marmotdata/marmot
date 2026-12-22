@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/marmotdata/plugin-sdk"
@@ -34,9 +35,20 @@ func DefaultPluginsDir() string {
 	return filepath.Join(home, ".marmot", "plugins")
 }
 
+// dirs are what UseDirs named.
+var dirs atomic.Pointer[pluginDirs]
+
+type pluginDirs struct{ plugins, cache string }
+
+// UseDirs names the plugins and cache directories for a process that is not handed the variables they come from. The local runner is told where the server's are, since how far up a binary's ownership is checked depends on them.
+func UseDirs(plugins, cache string) { dirs.Store(&pluginDirs{plugins, cache}) }
+
 // PluginsDir resolves the local plugins directory from the environment,
 // falling back to the default.
 func PluginsDir() string {
+	if d := dirs.Load(); d != nil {
+		return d.plugins
+	}
 	if dir := os.Getenv(PluginsDirEnvVar); dir != "" {
 		return dir
 	}
@@ -46,6 +58,9 @@ func PluginsDir() string {
 // CacheDir resolves the plugin cache directory. Downloaded plugins are
 // stored under <registry>/<name>/<version>/<os>_<arch>/ inside it.
 func CacheDir() string {
+	if d := dirs.Load(); d != nil {
+		return d.cache
+	}
 	if dir := os.Getenv(CacheDirEnvVar); dir != "" {
 		return dir
 	}

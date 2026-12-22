@@ -427,6 +427,15 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Absolute, so what the child compares them with does not depend on where it runs.
+	pluginsDir, err := filepath.Abs(plugin.PluginsDir())
+	if err != nil {
+		return nil, err
+	}
+	cacheDir, err := filepath.Abs(plugin.CacheDir())
+	if err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.account = account
@@ -439,6 +448,8 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 		Tier3Approvals:   r.opts.Tier3Approvals,
 		Audit:            *audit,
 		AllowedFilePaths: r.opts.AllowedFilePaths,
+		PluginsDir:       pluginsDir,
+		PluginCacheDir:   cacheDir,
 		LogLevel:         zerolog.GlobalLevel().String(),
 		Pipelines:        w.pipelines,
 		BindingKey:       bindingKey,
@@ -481,8 +492,11 @@ func (r *Runner) ensurePolicyFile() error {
 	}
 	for _, dir := range []string{r.opts.Dir, r.auditDir()} {
 		if err := plugin.CheckOwnership(dir); err != nil {
-			return shownError{fmt.Errorf("the local runner's directory could be changed by others: %w; fix it with chmod go-w and make sure this user or root owns it", err)}
+			return shownError{fmt.Errorf("the local runner's directory could be changed by others: %w; fix it with chmod go-w and make sure this user or root owns it, or, when it is the root of a volume, set %s to a directory inside the volume and let Marmot create it", err, plugin.PluginsDirEnvVar)}
 		}
+	}
+	if err := checkAbove(r.opts.Dir); err != nil {
+		return shownError{err}
 	}
 	f, err := os.OpenFile(r.policyFile(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {

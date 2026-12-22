@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +31,9 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	case len(os.Args) == 2 && os.Args[1] == showSettings:
+		showItsSettings()
+		os.Exit(0)
 	case len(os.Args) == 2 && os.Args[1] == holdRunner:
 		holdARunner()
 	}
@@ -37,6 +43,9 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(code)
 }
+
+// showSettings has this binary read a frame as the runner does and print what it then goes by.
+const showSettings = "show-settings"
 
 // holdRunner has this binary read a frame as JSON from its standard input, start a runner on it, say its pid and wait to be killed.
 const holdRunner = "hold-runner"
@@ -68,4 +77,36 @@ func testCommand() (*exec.Cmd, error) {
 		return nil, err
 	}
 	return exec.Command(self, "ingest", CommandName), nil
+}
+
+type settings struct {
+	Plugins, Cache string
+	Proxy          string
+	Env            []string
+	FileAllowed    map[string]bool
+}
+
+func settingsHere(paths []string) settings {
+	s := settings{FileAllowed: map[string]bool{}, Env: plugin.EnvForPlugins(os.Environ())}
+	s.Plugins, _ = filepath.Abs(plugin.PluginsDir())
+	s.Cache, _ = filepath.Abs(plugin.CacheDir())
+	req, _ := http.NewRequest(http.MethodGet, "https://example.com", nil)
+	if u, err := http.ProxyFromEnvironment(req); err == nil && u != nil {
+		s.Proxy = u.String()
+	}
+	for _, path := range paths {
+		s.FileAllowed[path] = plugin.CheckConfigFiles("faketools", map[string]any{"state_file": path}) == nil
+	}
+	return s
+}
+
+func showItsSettings() {
+	f, err := readFrame(os.Stdin)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	f.applySettings()
+	_ = plugin.LoadPinnedBinary(f.Pipelines[0].PluginID, plugin.Binary{Path: f.Pipelines[0].PluginPath, SHA256: f.Pipelines[0].PluginSHA256})
+	_ = json.NewEncoder(os.Stdout).Encode(settingsHere(strings.Split(os.Getenv("SHOW_PATHS"), ":")))
 }
