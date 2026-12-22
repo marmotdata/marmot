@@ -562,6 +562,8 @@
 					<QueryCard card={queryCard(msg)} />
 				{:else if msg.role === 'items' && msg.body.items?.length}
 					<AssistantItems items={msg.body.items} />
+				{:else if msg.role === 'error' && msg.body.code === 'stopped'}
+					<mm-text variant="caption" tone="secondary" block>{m.assistant_stopped()}</mm-text>
 				{:else if msg.role === 'error'}
 					<mm-callout tone="warning" compact>
 						{errorText(msg.body.code, msg.body.retry_after, msg.body.text)}

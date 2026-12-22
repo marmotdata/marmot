@@ -821,6 +821,7 @@
 	"assistant_steps_search_docs": "Searched the docs {count} times",
 	"assistant_steps_search_knowledge": "Searched knowledge {count} times",
 	"assistant_stop": "Stop",
+	"assistant_stopped": "This answer was stopped.",
 	"assistant_suggest_agents": "How do I let my AI agents use Marmot?",
 	"assistant_suggest_attention": "What needs my attention today?",
 	"assistant_suggest_capabilities": "What can Marmot do?",

@@ -4,6 +4,7 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -681,6 +682,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	model, conn := sess.res.Model.Name(), sess.res.Connection
 	// owed is what the turn started with, to hold again if a conversation carried over is never answered
 	owed, carried, before := turn.Results, false, ""
+	if string(bytes.TrimSpace(state.history)) == "[]" {
+		// A conversation starts with an empty history, which is no other model's
+		state.history = nil
+	}
 	chat, err := sess.res.Model.Chat(cacheScope(state.nonce), sess.system, tools, state.history)
 	foreign := errors.Is(err, llm.ErrForeignHistory)
 	told, merr := s.store.movedConnection(saveCtx, convID, conn)
@@ -699,6 +704,16 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	if err != nil {
 		s.releaseQuietly(saveCtx, convID, state)
 		return err
+	}
+	if q != nil && !carried {
+		// A turn that was stopped or failed is not in the history its model kept
+		missed, uerr := s.unanswered(saveCtx, convID, q.messageID)
+		if uerr != nil {
+			log.Warn().Err(uerr).Str("conversation", convID).Msg("Could not read what went unanswered")
+		} else if missed != "" {
+			before = llm.WrapData(state.nonce, missed)
+			turn.Text = unansweredNote + before + "\n\n" + turn.Text
+		}
 	}
 	// Another model of the same protocol reads the history as it is. A server that will not take what another model wrote in it is tried once more from what the person can see
 	moved := !carried && s.store.movedModel(saveCtx, convID, conn.ID, model)
@@ -755,8 +770,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		// Until a tool has been called, the answer may yet be asked for again
 		hold := check != nil && !called && !nudged
 		trimResults(chat, state.nonce, wholeResultsInHistory)
+		var shown strings.Builder
 		reply, err := chat.SendStream(ctx, turn, func(t string) {
 			if !hold {
+				shown.WriteString(t)
 				sink.Event("text", map[string]string{"text": t})
 			}
 		})
@@ -782,9 +799,18 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				// Nothing was answered, so the history the last model kept stays for the next message to carry over
 				chat, pending = nil, heldFrom(owed)
 			}
-			if errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil {
+			switch {
+			case errors.Is(ctx.Err(), context.Canceled):
+				// The person stopped it, so what they had read of it stays and nothing went wrong
+				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(shown.String(), s.address)), s.address)); text != "" && !leakedToolCall(shown.String()) {
+					if _, serr := s.store.addMessage(saveCtx, convID, "assistant", said(text), s.now()); serr != nil {
+						log.Warn().Err(serr).Str("conversation", convID).Msg("Could not keep a stopped answer")
+					}
+				}
+				s.errorMessage(saveCtx, convID, codeStopped, sink)
+			case errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil:
 				s.busyMessage(saveCtx, convID, err, sink)
-			} else {
+			default:
 				s.errorMessage(saveCtx, convID, "model_failed", sink)
 			}
 			break
@@ -968,6 +994,11 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		if ctx.Err() != nil {
 			status = "cancelled"
 			pending = heldFrom(results)
+			if errors.Is(ctx.Err(), context.Canceled) {
+				s.errorMessage(saveCtx, convID, codeStopped, sink)
+			} else {
+				s.errorMessage(saveCtx, convID, "model_failed", sink)
+			}
 			break
 		}
 		for _, r := range results {

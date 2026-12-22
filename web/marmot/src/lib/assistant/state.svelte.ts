@@ -273,7 +273,10 @@ class AssistantState {
 				if (current()) this.apply(e);
 			}, controller.signal);
 		} catch (err) {
-			if (current() && !(err instanceof DOMException && err.name === 'AbortError')) this.fail(err);
+			if (current()) {
+				if (err instanceof DOMException && err.name === 'AbortError') this.keepStopped();
+				else this.fail(err);
+			}
 		}
 		if (!current()) return false;
 		// A refused message never reached the conversation
@@ -283,6 +286,24 @@ class AssistantState {
 		this.controller = null;
 		this.save();
 		return true;
+	}
+
+	/** Keeps what was written of a stopped answer. The server keeps the same, but the stream that would bring it is closed; ids between two of the server's hold its place until the conversation is next loaded. */
+	private keepStopped(): void {
+		const last = this.messages.at(-1);
+		if (!last || last.id < 0) return;
+		const created_at = new Date().toISOString();
+		const kept: Message[] = [
+			{ id: last.id + 0.5, role: 'error', body: { code: 'stopped' }, created_at }
+		];
+		if (this.streaming.trim())
+			kept.unshift({
+				id: last.id + 0.25,
+				role: 'assistant',
+				body: { text: this.streaming, model: this.model, connection: this.connection },
+				created_at
+			});
+		this.messages = [...this.messages, ...kept];
 	}
 
 	private clearError(): void {
