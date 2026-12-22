@@ -88,9 +88,9 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	if err != nil {
 		return nil, ActionBinding{}, nil, nil, err
 	}
-	// Acting on a source takes access to all of it, as querying anything in it does. Being able to query some of its tables is not enough. Decided on the source itself rather than the queryable listing, because a source a runner serves only for actions is not queryable, and a principal who loses the source loses its actions too.
+	// The same as using the tool from chat takes. Decided on the pipeline itself rather than the queryable listing, because one a runner serves only for actions is not queryable, and a principal who loses it loses its actions too.
 	if !id.MayUseSource(idCtx, source) {
-		return nil, ActionBinding{}, nil, nil, denied("The principal this task runs as cannot use source %s.", source)
+		return nil, ActionBinding{}, nil, nil, denied("The principal this task runs as has no permission to use tools on %s.", source)
 	}
 	return t, b, sa, id, nil
 }

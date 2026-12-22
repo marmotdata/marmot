@@ -350,7 +350,7 @@ func TestDraftOffersNothingOnSourcesThePersonCannotActOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(d.Reads) != 0 || len(d.Dropped) != 1 {
-		t.Fatalf("without assets:query on the source its tools are not grantable: %+v", d)
+		t.Fatalf("without tool:use its tools are not grantable: %+v", d)
 	}
 	if strings.Contains(a.model.turns[0].Text, `"workload_status"`) {
 		t.Error("the model is not even told about the source")

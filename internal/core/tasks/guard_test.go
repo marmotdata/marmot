@@ -468,7 +468,7 @@ func TestARunIsNotToldOfAlertsItsPrincipalMayNotSee(t *testing.T) {
 		{Origin: AlertOriginWatch, Source: "grafana-secret", Event: "alert.firing", Detail: "the acquisition closes on friday", ObservedAt: a.clock},
 		{Origin: AlertOriginWebhook, Source: "alerts", Event: "alert.firing", Detail: "disk is full", ObservedAt: a.clock},
 	}})
-	a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "assets:query" })
+	a.access.perms = slices.DeleteFunc(slices.Clone(a.access.perms), func(p string) bool { return p == "tool:use" })
 	a.model.replies = []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "submit_result", map[string]any{"outcome": "completed", "summary": "Looked."}))}
 	a.runOne(t)
 	opening := a.model.turns[0].Text

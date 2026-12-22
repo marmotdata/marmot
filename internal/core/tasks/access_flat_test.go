@@ -239,24 +239,26 @@ func TestMayRead(t *testing.T) {
 
 func TestFlatIdentity(t *testing.T) {
 	const mrn = "mrn://asset/table/postgres/orders"
-	type answers struct{ can, sees, every, search, source bool }
+	type answers struct{ can, sees, every, search, source, query bool }
 	for name, c := range map[string]struct {
 		principal auth.Principal
 		want      answers
 	}{
-		"an admin":       {asUser(admin("root")), answers{true, true, true, true, true}},
-		"assets:view":    {asUser(person("v", [2]string{"assets", "view"})), answers{sees: true, every: true, search: true}},
-		"assets:query":   {asUser(person("q", [2]string{"assets", "query"})), answers{source: true}},
-		"ingestion:view": {asUser(person("i", [2]string{"ingestion", "view"})), answers{can: true}},
-		"no permission":  {asUser(person("n")), answers{}},
-		"nobody":         {nil, answers{}},
+		"an admin":         {asUser(admin("root")), answers{true, true, true, true, true, true}},
+		"assets:view":      {asUser(person("v", [2]string{"assets", "view"})), answers{sees: true, every: true, search: true}},
+		"assets:query":     {asUser(person("q", [2]string{"assets", "query"})), answers{query: true}},
+		"tool:use":         {asUser(person("t", [2]string{"tool", "use"})), answers{}},
+		"an ordinary user": {asUser(person("u", [2]string{"tool", "use"}, [2]string{"assets", "view"})), answers{sees: true, every: true, search: true, source: true}},
+		"ingestion:view":   {asUser(person("i", [2]string{"ingestion", "view"})), answers{can: true}},
+		"no permission":    {asUser(person("n")), answers{}},
+		"nobody":           {nil, answers{}},
 	} {
 		id := flatIdentity{principal: c.principal}
 		sees, err := id.SeesAsset(t.Context(), "view", mrn)
 		if err != nil {
 			t.Errorf("%s: SeesAsset: %v", name, err)
 		}
-		got := answers{id.Can("ingestion", "view"), sees, id.SeesEveryAsset("view"), id.NarrowSearch(&asset.SearchFilter{}), id.MayUseSource(t.Context(), "warehouse")}
+		got := answers{id.Can("ingestion", "view"), sees, id.SeesEveryAsset("view"), id.NarrowSearch(&asset.SearchFilter{}), id.MayUseSource(t.Context(), "warehouse"), id.MayQuery(t.Context(), "warehouse")}
 		if got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}

@@ -34,6 +34,8 @@ type Identity interface {
 	SeesEveryAsset(action string) bool
 	// NarrowSearch limits f to the assets the principal may view and reports whether there can be any. On false the caller returns nothing without searching, because f is then not narrowed. An empty filter asks only whether the principal may view any asset at all.
 	NarrowSearch(f *asset.SearchFilter) bool
-	// MayUseSource reports whether the principal may query everything in the source with this name, which is also what reading its alerts, running its tools and proposing changes to it take. Access to only some of a source's tables is not enough, and nor is a source that cannot be found.
+	// MayUseSource reports whether the principal may use the tools of the pipeline with this name, which is what reading through them, reading its alerts and proposing changes to it take. It is what using them from chat takes and no more: querying the source's data is MayQuery's to decide. The actions service makes its own checks besides. A pipeline with no name is false.
 	MayUseSource(ctx context.Context, source string) bool
+	// MayQuery reports whether the principal may query anything in the source with this name, or in any source at all when the name is empty. It is asked when a task is saved, to say early that its queries would be refused; each query is decided on its own.
+	MayQuery(ctx context.Context, source string) bool
 }

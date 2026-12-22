@@ -169,5 +169,7 @@ func (i flatIdentity) SeesEveryAsset(action string) bool { return i.Can("assets"
 func (i flatIdentity) NarrowSearch(*asset.SearchFilter) bool { return i.SeesEveryAsset("view") }
 
 func (i flatIdentity) MayUseSource(_ context.Context, source string) bool {
-	return source != "" && i.SeesEveryAsset("query")
+	return source != "" && i.Can("tool", "use") && i.SeesEveryAsset("view")
 }
+
+func (i flatIdentity) MayQuery(context.Context, string) bool { return i.SeesEveryAsset("query") }
