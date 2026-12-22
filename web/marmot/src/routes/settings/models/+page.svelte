@@ -5,6 +5,7 @@
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { rowMenu } from '#lib/users/cells.ts';
 	import {
@@ -27,7 +28,6 @@
 	let defaults = $state<ModelDefaults>({ chat_model_id: '', tasks_model_id: '' });
 	let loading = $state(true);
 	let error = $state('');
-	let savingDefaults = $state(false);
 	let dialog = $state<ModelDialog>();
 	let configDialog = $state<ConfiguredModelDialog>();
 	// The latest row test, shown under the table so its message and any warning can be read in full
@@ -61,6 +61,8 @@
 		} catch {
 			// The change was made, and the page is right again on the next load
 		}
+		// An open Ask Marmot panel answers with the new choice
+		void assistant.refresh();
 	}
 
 	const nameOf = (id: string | undefined) => models.find((c) => c.id === id)?.name ?? '';
@@ -135,18 +137,17 @@
 		}
 	}
 
+	// The choices stay open while one is saved: each save sends both, so the last one stands
 	async function chooseDefault(key: 'chat_model_id' | 'tasks_model_id', id: string) {
 		const previous = defaults;
 		defaults = { ...defaults, [key]: id };
-		savingDefaults = true;
 		try {
 			defaults = await setModelDefaults(defaults, m.models_defaults_error());
 			toasts.success(m.models_defaults_saved());
+			void assistant.refresh();
 		} catch (err) {
 			defaults = previous;
 			toasts.error(err instanceof Error ? err.message : m.models_defaults_error());
-		} finally {
-			savingDefaults = false;
 		}
 	}
 
@@ -156,11 +157,12 @@
 		else if (value === 'delete') remove(conn);
 	}
 
+	// The least widths together fit the page at 1280px with the assistant closed
 	let columns = $derived<DataTableColumn<ModelConnection>[]>([
 		{
 			key: 'name',
 			header: m.common_name(),
-			minWidth: 180,
+			minWidth: 120,
 			render: (c) =>
 				c.read_only || c.name_conflict
 					? html`<span
@@ -178,26 +180,26 @@
 		{
 			key: 'protocol',
 			header: m.models_col_protocol(),
-			width: 104,
-			minWidth: 104,
+			width: 96,
+			minWidth: 96,
 			value: (c) =>
 				c.protocol === 'anthropic'
 					? m.models_protocol_anthropic_short()
 					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 200 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 170 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
-			width: 90,
-			minWidth: 90,
+			width: 88,
+			minWidth: 88,
 			align: 'end',
 			value: (c) => c.context_tokens.toLocaleString()
 		},
 		{
 			key: 'last_test_at',
 			header: m.models_col_last_test(),
-			width: 110,
+			width: 100,
 			minWidth: 100,
 			value: (c) =>
 				c.last_test_ok == null
@@ -321,7 +323,7 @@
 						)}
 						value={defaults.chat_model_id}
 						error={defaultError(defaults.chat_removed, defaults.chat_in_use_id)}
-						disabled={!canManage || savingDefaults || defaults.chat_from_config}
+						disabled={!canManage || !!defaults.chat_from_config}
 						onmm-change={(e: CustomEvent<{ value: string }>) =>
 							chooseDefault('chat_model_id', e.detail.value)}
 					>
@@ -341,7 +343,7 @@
 						)}
 						value={defaults.tasks_model_id}
 						error={defaultError(defaults.tasks_removed, defaults.tasks_in_use_id)}
-						disabled={!canManage || savingDefaults || defaults.tasks_from_config}
+						disabled={!canManage || !!defaults.tasks_from_config}
 						onmm-change={(e: CustomEvent<{ value: string }>) =>
 							chooseDefault('tasks_model_id', e.detail.value)}
 					>
