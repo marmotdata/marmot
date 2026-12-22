@@ -29,14 +29,30 @@ type store struct {
 	db *pgxpool.Pool
 }
 
+// ownerColumns are who owns a task: type, id and name now, each empty when nobody does. A removed service account keeps its row, marked as deleted, and owns nothing.
+const ownerColumns = `
+	CASE WHEN t.owner_user_id IS NOT NULL THEN 'user'
+		WHEN EXISTS (SELECT 1 FROM service_accounts sa WHERE sa.id = t.owner_service_account_id AND sa.deleted_at IS NULL) THEN 'service_account'
+		ELSE '' END,
+	COALESCE(t.owner_user_id, t.owner_service_account_id)::text,
+	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.owner_user_id),
+		(SELECT sa.name FROM service_accounts sa WHERE sa.id = t.owner_service_account_id), '')`
+
+// scannedOwner is the TaskOwner ownerColumns read as.
+func scannedOwner(kind string, id *string, name string) *TaskOwner {
+	if kind == "" || id == nil {
+		return nil
+	}
+	return &TaskOwner{Type: kind, ID: *id, Name: name}
+}
+
 const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disabled_reason,
 	t.trigger_type, t.run_at, t.cron, t.cooldown_seconds, t.concurrency, t.queue_limit,
 	t.run_as_type, t.run_as_id, t.run_as_name, t.sources,
 	t.max_steps, t.max_queries, t.max_rows, t.max_tokens, t.timeout_seconds,
 	t.next_run_at, t.created_by, t.updated_by, t.created_at, t.updated_at,
 	t.actions_paused, t.actions_paused_reason, t.actions_paused_by, t.actions_paused_at, t.on_event,
-	t.model_connection_id, COALESCE(t.owner_user_id::text, ''), COALESCE(t.asset_id, ''),
-	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.owner_user_id), ''),
+	t.model_connection_id, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
 	CASE WHEN t.reports_to_user_id IS NOT NULL THEN 'user' WHEN t.reports_to_team_id IS NOT NULL THEN 'team' ELSE '' END,
 	COALESCE(t.reports_to_user_id, t.reports_to_team_id)::text,
 	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.reports_to_user_id),
@@ -50,6 +66,8 @@ func scanTask(row pgx.Row) (*Task, error) {
 		limit int16
 		to    ReportsTo
 		toID  *string
+		owner TaskOwner
+		ownID *string
 	)
 	err := row.Scan(
 		&t.ID, &t.Name, &t.Description, &t.Prompt, &t.Enabled, &t.DisabledReason,
@@ -58,13 +76,14 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.Limits.MaxSteps, &t.Limits.MaxQueries, &t.Limits.MaxRows, &t.Limits.MaxTokens, &t.Limits.TimeoutSeconds,
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
-		&t.ModelConnectionID, &t.OwnerUserID, &t.AssetID,
-		&t.OwnerName, &to.Type, &toID, &to.Name, &t.HeldEvents,
+		&t.ModelConnectionID, &t.AssetID, &owner.Type, &ownID, &owner.Name,
+		&to.Type, &toID, &to.Name, &t.HeldEvents,
 	)
 	if err != nil {
 		return nil, err
 	}
 	utc(t.Trigger.RunAt, t.NextRunAt, &t.CreatedAt, &t.UpdatedAt, t.ActionsPausedAt)
+	t.Owner = scannedOwner(owner.Type, ownID, owner.Name)
 	if toID != nil {
 		to.ID = *toID
 		t.ReportsTo = &to
@@ -118,12 +137,22 @@ func taskArgs(t *Task) ([]any, error) {
 	} else if to != nil {
 		toUser = to.ID
 	}
+	var ownerUser, ownerAccount string
+	switch o := t.Owner; {
+	case o == nil:
+	case o.Type == RunAsUser:
+		ownerUser = o.ID
+	case o.Type == RunAsServiceAccount:
+		ownerAccount = o.ID
+	default:
+		return nil, fmt.Errorf("unknown owner type %q", o.Type)
+	}
 	return []any{
 		t.Name, t.Description, t.Prompt, t.Enabled,
 		t.Trigger.Type, t.Trigger.RunAt, t.Trigger.Cron, t.Trigger.CooldownSeconds, concurrency, limit,
 		t.RunAs.Type, t.RunAs.ID, t.RunAs.Name, sources,
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
-		t.NextRunAt, on, t.ModelConnectionID, nullUUID(t.OwnerUserID),
+		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
 		nullUUID(toUser), nullUUID(toTeam), t.DisabledReason,
 	}, nil
 }
@@ -165,9 +194,9 @@ func (s *store) createTask(ctx context.Context, t *Task, actor string, maxTasks 
 			trigger_type, run_at, cron, cooldown_seconds, concurrency, queue_limit,
 			run_as_type, run_as_id, run_as_name, sources,
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
-			next_run_at, on_event, model_connection_id, owner_user_id,
+			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
 			reports_to_user_id, reports_to_team_id, disabled_reason, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $27)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $28)
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {
@@ -201,9 +230,9 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string) (*Task, e
 			trigger_type = $5, run_at = $6, cron = $7, cooldown_seconds = $8, concurrency = $9, queue_limit = $10,
 			run_as_type = $11, run_as_id = $12, run_as_name = $13, sources = $14,
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
-			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23,
-			reports_to_user_id = $24, reports_to_team_id = $25, disabled_reason = $26, updated_by = $27, updated_at = NOW()
-		WHERE t.id = $28
+			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
+			reports_to_user_id = $25, reports_to_team_id = $26, disabled_reason = $27, updated_by = $28, updated_at = NOW()
+		WHERE t.id = $29
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
 	if nameTaken(err) {
@@ -278,7 +307,7 @@ const runningCond = `EXISTS (SELECT 1 FROM task_runs rr WHERE rr.task_id = t.id 
 
 // ownerCond is true for a task the principal ($n, $n+1, $n+2: type, id, audit subject) owns: it runs as them, or they last saved it.
 func ownerCond(n int) string {
-	return fmt.Sprintf(`((t.run_as_type = $%[1]d AND t.run_as_id = $%[2]d) OR ($%[1]d = 'user' AND t.owner_user_id::text = $%[2]d) OR t.updated_by = $%[3]d)`, n, n+1, n+2)
+	return fmt.Sprintf(`((t.run_as_type = $%[1]d AND t.run_as_id = $%[2]d) OR ($%[1]d = 'user' AND t.owner_user_id::text = $%[2]d) OR ($%[1]d = 'service_account' AND t.owner_service_account_id::text = $%[2]d) OR t.updated_by = $%[3]d)`, n, n+1, n+2)
 }
 
 // taskWhere builds the WHERE clause for a list filter. withState leaves the state filter out, for counting across states.

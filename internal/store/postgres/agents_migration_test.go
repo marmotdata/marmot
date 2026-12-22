@@ -86,7 +86,15 @@ func TestAgentsMigrationKeepsWhatADatabaseHolds(t *testing.T) {
 		taskSQL("2", "20000000-0000-0000-0000-000000000001", "user:team%3Abob", "user:carol")+
 		taskSQL("3", "20000000-0000-0000-0000-000000000001", "user:gone", "user:carol")+
 		taskSQL("4", "gone", "user:gone", "user:carol")+
-		taskSQL("5", "gone", "user:gone", "user:gone")+`
+		taskSQL("5", "gone", "user:gone", "user:gone")+
+		// Saved by automation: 6 by the account it runs as, 7 by one whose name was taken again since, 8 by one that was removed and 9 by a person
+		taskSQL("6", "50000000-0000-0000-0000-000000000001", "service_account:ci%3Adeploy", "service_account:ci%3Adeploy")+
+		taskSQL("7", "50000000-0000-0000-0000-000000000009", "service_account:ci%3Adeploy", "service_account:ci%3Adeploy")+
+		taskSQL("8", "50000000-0000-0000-0000-000000000002", "service_account:old", "service_account:old")+
+		taskSQL("9", "50000000-0000-0000-0000-000000000001", "service_account:ci%3Adeploy", "user:carol")+`
+		INSERT INTO service_accounts (id, name, deleted_at) VALUES
+			('50000000-0000-0000-0000-000000000001', 'ci:deploy', NULL), ('50000000-0000-0000-0000-000000000002', 'old', NOW());
+		UPDATE tasks SET run_as_type = 'service_account' WHERE name IN ('Agent 6', 'Agent 7', 'Agent 8', 'Agent 9');
 		INSERT INTO task_runs (id, task_id, triggered_by, status, result) VALUES ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'manual', 'succeeded', '{"summary": "kept"}');
 		INSERT INTO task_run_steps (run_id, seq, kind, output) VALUES ('30000000-0000-0000-0000-000000000001', 1, 'observe', 'kept');
 		INSERT INTO task_action_bindings (task_id, source, action, approvals, risk, reversibility, manifest_digest, approvers) VALUES ('10000000-0000-0000-0000-000000000001', 's', 'scale', 0, 2, 'reversible', 'd', '[{"type":"team","id":"t"}]');
@@ -101,12 +109,12 @@ func TestAgentsMigrationKeepsWhatADatabaseHolds(t *testing.T) {
 		INSERT INTO permissions (name, description, resource_type, action) VALUES ('view_tasks', 'Theirs', 'task', 'view'), ('read_tasks', 'Theirs', 'task', 'read'), ('manage_tasks', 'Theirs', 'task', 'manage');
 		INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = 'admin' AND p.name = 'view_tasks';`)
 
-	owners := `SELECT format('%s %s', t.name, u.username) FROM tasks t LEFT JOIN users u ON u.id = t.owner_user_id ORDER BY t.name`
+	owners := `SELECT format('%s %s%s', t.name, u.username, sa.name) FROM tasks t LEFT JOIN users u ON u.id = t.owner_user_id LEFT JOIN service_accounts sa ON sa.id = t.owner_service_account_id ORDER BY t.name`
 	names := `SELECT task_name FROM task_action_proposals ORDER BY id`
 	links := `SELECT format('%s %s', task_id, run_id) FROM task_action_proposals ORDER BY id`
 	up := migrateTo(t, pool, number)[number-1].UpSQL
 
-	assert.Equal(t, []string{"Agent 1 alice", "Agent 2 team:bob", "Agent 3 alice", "Agent 4 carol", "Agent 5 "}, lines(t, pool, owners), "the creator, else who it runs as, else who last saved it")
+	assert.Equal(t, []string{"Agent 1 alice", "Agent 2 team:bob", "Agent 3 alice", "Agent 4 carol", "Agent 5 ", "Agent 6 ci:deploy", "Agent 7 ", "Agent 8 ", "Agent 9 carol"}, lines(t, pool, owners), "the creator, else who it runs as, else who last saved it, and an account only where it saved what runs as it")
 	assert.Equal(t, []string{
 		"10000000-0000-0000-0000-000000000001 30000000-0000-0000-0000-000000000001",
 		" ",
@@ -121,14 +129,15 @@ func TestAgentsMigrationKeepsWhatADatabaseHolds(t *testing.T) {
 		SELECT format('%s %s %s %s', r.result, s.output, b.approvers, m.outcome)
 		  FROM task_runs r JOIN task_run_steps s ON s.run_id = r.id JOIN task_action_bindings b ON b.task_id = r.task_id JOIN task_trigger_matches m ON m.run_id = r.id
 		 WHERE r.connection_id IS NULL AND r.connection_name = ''`))
-	assert.Equal(t, []string{"/agents/", "5"}, append(
+	assert.Equal(t, []string{"/agents/", "9"}, append(
 		lines(t, pool, `SELECT DISTINCT left(url_path, 8) FROM search_index WHERE type = 'task'`),
 		lines(t, pool, `SELECT count::text FROM summary_counts WHERE dimension = 'entity_type' AND key = 'task'`)...), "search links to the agent's page")
 
 	// A second run neither hands an agent whose owner is gone to someone else nor grants anything
 	exec(t, pool, `DELETE FROM users WHERE username = 'alice'`)
+	exec(t, pool, `UPDATE tasks SET owner_service_account_id = NULL`)
 	exec(t, pool, up)
-	assert.Equal(t, []string{"Agent 1 ", "Agent 2 team:bob", "Agent 3 ", "Agent 4 carol", "Agent 5 "}, lines(t, pool, owners))
+	assert.Equal(t, []string{"Agent 1 ", "Agent 2 team:bob", "Agent 3 ", "Agent 4 carol", "Agent 5 ", "Agent 6 ", "Agent 7 ", "Agent 8 ", "Agent 9 carol"}, lines(t, pool, owners))
 	assert.Equal(t, []string{"1"}, lines(t, pool, `SELECT count(*)::text FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name LIKE '%\_tasks'`))
 
 	exec(t, pool, `DELETE FROM task_runs`)
@@ -242,6 +251,13 @@ func TestAgentsMigrationRules(t *testing.T) {
 			exec(t, pool, `INSERT INTO task_drafts (user_id, input, expires_at) SELECT id, '{}', NOW() FROM users WHERE username = 'dora'`)
 			exec(t, pool, `DELETE FROM users WHERE username = 'dora'`)
 			assert.Equal(t, []string{"2 0"}, lines(t, pool, `SELECT format('%s %s', (SELECT count(*) FROM tasks WHERE owner_user_id IS NULL), (SELECT count(*) FROM task_drafts))`), "an agent outlives its owner and a draft does not")
+
+			exec(t, pool, `INSERT INTO service_accounts (name) VALUES ('ci'); INSERT INTO users (username, name) VALUES ('fay', 'Fay')`)
+			exec(t, pool, `UPDATE tasks SET owner_service_account_id = (SELECT id FROM service_accounts WHERE name = 'ci')`)
+			refused("tasks_owner_check", `UPDATE tasks SET owner_user_id = (SELECT id FROM users WHERE username = 'fay') WHERE id = `+first)
+			refused("tasks_owner_service_account_id_fkey", `UPDATE tasks SET owner_service_account_id = '99999999-0000-0000-0000-000000000009' WHERE id = `+first)
+			exec(t, pool, `DELETE FROM service_accounts WHERE name = 'ci'`)
+			assert.Equal(t, []string{"2"}, lines(t, pool, `SELECT count(*)::text FROM tasks WHERE owner_service_account_id IS NULL`), "an agent outlives the account that owned it")
 
 			exec(t, pool, `INSERT INTO users (username, name) VALUES ('erin', 'Erin'); INSERT INTO teams (name) VALUES ('On call')`)
 			exec(t, pool, `UPDATE tasks SET reports_to_user_id = (SELECT id FROM users WHERE username = 'erin') WHERE id = `+first)

@@ -487,7 +487,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err := s.completeDraft(ctx, d); err != nil {
 		return nil, err
 	}
-	if userID := actor.owner(); userID != "" {
+	if userID := actor.userID(); userID != "" {
 		if err := s.store.saveDraft(ctx, userID, d, s.now()); err != nil {
 			return nil, err
 		}

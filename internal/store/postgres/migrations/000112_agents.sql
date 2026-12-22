@@ -374,6 +374,21 @@ BEGIN
     END IF;
 END $$;
 
+-- The service account that last saved it, when no person did: automation manages the agents it creates. An agent saved before this gets the account it runs as when that account also last saved it, matched by both id and name because a removed account's name can be taken again. Accounts are removed by marking them, so the reference is only cleared when the row itself goes.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'tasks'::regclass AND attname = 'owner_service_account_id' AND NOT attisdropped) THEN
+        ALTER TABLE tasks ADD COLUMN owner_service_account_id UUID REFERENCES service_accounts(id) ON DELETE SET NULL;
+        UPDATE tasks t SET owner_service_account_id = sa.id
+          FROM service_accounts sa
+         WHERE t.owner_user_id IS NULL AND sa.deleted_at IS NULL
+           AND t.run_as_type = 'service_account' AND t.run_as_id = sa.id::text
+           AND t.updated_by = 'service_account:' || replace(sa.name, ':', '%3A');
+    END IF;
+END $$;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_owner_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_owner_check CHECK (num_nonnulls(owner_user_id, owner_service_account_id) <= 1);
+
 -- Who the agent reports to: one user or one team, or nobody. Deleting them leaves the agent reporting to nobody, and gives nobody else the place.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reports_to_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reports_to_team_id UUID REFERENCES teams(id) ON DELETE SET NULL;

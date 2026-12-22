@@ -32,7 +32,7 @@ func newReport() (*NotificationReporter, *fakeNotifier, map[string]*user.User) {
 
 func reportedRun(status string) (*Task, *Run) {
 	runAs := RunAs{Type: RunAsUser, ID: reportOwner}
-	t := &Task{ID: "t1", Name: "Orders", Enabled: true, OwnerUserID: reportOwner, RunAs: runAs}
+	t := &Task{ID: "t1", Name: "Orders", Enabled: true, Owner: userOwner(reportOwner), RunAs: runAs}
 	r := &Run{ID: "r1", TaskID: "t1", Status: status, RunAs: runAs}
 	if status == StatusSucceeded {
 		r.Outcome = agent.OutcomeCompleted
@@ -84,7 +84,7 @@ func TestOnlyThoseWhoMayReadAResultAreToldWhatItSays(t *testing.T) {
 func TestARunIsReportedByTheAccessItHad(t *testing.T) {
 	n, sent, _ := newReport()
 	task, run := reportedRun(StatusSucceeded)
-	task.OwnerUserID, task.RunAs.ID = bobID, bobID
+	task.Owner, task.RunAs.ID = userOwner(bobID), bobID
 	n.RunFinished(t.Context(), task, run)
 	if len(sent.sent) != 1 || sent.sent[0].Recipients[0].ID != bobID || strings.Contains(sent.sent[0].Message, "canary") {
 		t.Errorf("sent %+v", sent.sent)
@@ -133,7 +133,7 @@ func TestNobodyIsToldOfWhatIsNotNews(t *testing.T) {
 	n.RunFinished(t.Context(), task, run)
 	delete(people, reportOwner)
 	n.RunFinished(t.Context(), task, run)
-	task.OwnerUserID = ""
+	task.Owner = nil
 	n.RunFinished(t.Context(), task, run)
 	n.NeedsYou(t.Context(), task, "Task events held", "Many.", nil)
 	if len(sent.sent) != 0 {
@@ -146,7 +146,7 @@ func TestADecisionIsAskedOfTheOwnerAndThenOfWhoItReportsTo(t *testing.T) {
 	task, _ := reportedRun(StatusSucceeded)
 	task.ReportsTo = to(ApproverTeam, reportTeam)
 	n.NeedsYou(t.Context(), task, "Task events held", "Many.", map[string]any{"link": "/agents/t1"})
-	task.OwnerUserID = ""
+	task.Owner = nil
 	n.NeedsYou(t.Context(), task, "Task events held", "Many.", map[string]any{"link": "/agents/t1"})
 	if len(sent.sent) != 2 || sent.sent[0].Recipients[0].ID != reportOwner || sent.sent[1].Recipients[0].ID != reportTeam {
 		t.Fatalf("sent %+v", sent.sent)

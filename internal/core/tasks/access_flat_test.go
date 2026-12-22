@@ -71,6 +71,10 @@ func account(id, createdBy string, permissions ...[2]string) *serviceaccount.Ser
 	return sa
 }
 
+func userOwner(id string) *TaskOwner { return &TaskOwner{Type: RunAsUser, ID: id} }
+
+func accountOwner(id string) *TaskOwner { return &TaskOwner{Type: RunAsServiceAccount, ID: id} }
+
 func asUser(u *user.User) auth.Principal { return auth.NewUserPrincipal(u) }
 
 func TestResolveIsAfreshOnEveryCall(t *testing.T) {
@@ -203,8 +207,8 @@ func TestWithoutASystemCheckNoServiceAccountIsUsed(t *testing.T) {
 }
 
 func TestMayRead(t *testing.T) {
-	task := &Task{OwnerUserID: "alice", RunAs: RunAs{Type: RunAsUser, ID: "bob"}}
-	asAccount := &Task{OwnerUserID: "alice", RunAs: RunAs{Type: RunAsServiceAccount, ID: "sa"}}
+	task := &Task{Owner: userOwner("alice"), RunAs: RunAs{Type: RunAsUser, ID: "bob"}}
+	asAccount := &Task{Owner: userOwner("alice"), RunAs: RunAs{Type: RunAsServiceAccount, ID: "sa"}}
 	ownerless := &Task{RunAs: RunAs{Type: RunAsServiceAccount, ID: "sa"}}
 
 	for name, c := range map[string]struct {

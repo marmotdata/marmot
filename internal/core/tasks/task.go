@@ -223,6 +223,19 @@ type RunAs struct {
 	Name string `json:"name"`
 } // @name TaskRunAs
 
+// TaskOwner is the person or service account a task belongs to.
+type TaskOwner struct {
+	Type string `json:"type" enums:"user,service_account"`
+	ID   string `json:"id"`
+	// Name is the person's or account's name now. Read only.
+	Name string `json:"name,omitempty"`
+} // @name TaskOwner
+
+// is reports whether o is the owner with this type and id. No owner is nobody, and neither is an empty type or id.
+func (o *TaskOwner) is(kind, id string) bool {
+	return o != nil && kind != "" && id != "" && o.Type == kind && o.ID == id
+}
+
 // Limits bound one run.
 type Limits struct {
 	MaxSteps       int   `json:"max_steps"`
@@ -242,10 +255,8 @@ type Task struct {
 	DisabledReason string  `json:"disabled_reason"`
 	Trigger        Trigger `json:"trigger"`
 	RunAs          RunAs   `json:"run_as"`
-	// OwnerUserID is the person who last saved the task, who hears about it and may read its results. Empty when a service account saved it or the person's account was removed.
-	OwnerUserID string `json:"owner_user_id,omitempty"`
-	// OwnerName is that person's name now, to show people. Read only.
-	OwnerName string `json:"owner_name,omitempty"`
+	// Owner is the person or service account that last saved the task, who may change it and read its results. A person also hears about it. Absent when their account was removed.
+	Owner *TaskOwner `json:"owner,omitempty"`
 	// ReportsTo is the person or team told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account or team was removed.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.

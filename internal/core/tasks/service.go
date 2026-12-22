@@ -448,7 +448,7 @@ func asRun(t *Task, ran RunAs) *Task {
 		return t
 	}
 	was := *t
-	was.RunAs, was.OwnerUserID = ran, ""
+	was.RunAs, was.Owner = ran, nil
 	return &was
 }
 
@@ -530,12 +530,26 @@ func (s *Service) runAsAccount(ctx context.Context, actor Actor, id string) (Run
 	return RunAs{Type: RunAsServiceAccount, ID: sa.ID, Name: sa.Name}, nil
 }
 
-// owner is who owns a task actor saves: the person themselves, or nobody when a service account saves it.
-func (a Actor) owner() string {
-	if a.Principal == nil || a.Principal.Type() != auth.PrincipalTypeUser {
-		return ""
+// owner is who owns a task actor saves: the person or the service account that saves it.
+func (a Actor) owner() *TaskOwner {
+	if a.Principal == nil || a.Principal.ID() == "" {
+		return nil
 	}
-	return a.Principal.ID()
+	switch a.Principal.Type() {
+	case auth.PrincipalTypeUser:
+		return &TaskOwner{Type: RunAsUser, ID: a.Principal.ID()}
+	case auth.PrincipalTypeServiceAccount:
+		return &TaskOwner{Type: RunAsServiceAccount, ID: a.Principal.ID()}
+	}
+	return nil
+}
+
+// userID is the person acting, or empty when it is not one. Drafts are kept for people only.
+func (a Actor) userID() string {
+	if o := a.owner(); o != nil && o.Type == RunAsUser {
+		return o.ID
+	}
+	return ""
 }
 
 // Create saves a new task that runs as the caller, or as the service account the caller names.
@@ -599,7 +613,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {
 		return nil, err
 	}
-	t.OwnerUserID = actor.owner()
+	t.Owner = actor.owner()
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, nil); err != nil {
 		return nil, err
 	}
@@ -678,7 +692,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {
 		return nil, err
 	}
-	t.OwnerUserID = actor.owner()
+	t.Owner = actor.owner()
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, existing.ReportsTo); err != nil {
 		return nil, err
 	}

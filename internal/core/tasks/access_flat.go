@@ -109,7 +109,18 @@ func (a *FlatAccess) MayRunAs(_ context.Context, saver auth.Principal, sa *servi
 	return fmt.Errorf("%w: only an administrator or the person who created it may", ErrServiceAccountForbidden)
 }
 
-// MayRead implements Access. Results are for the task's owner, the person it runs as, admins and holders of tasks:read.
+// ownerType is how a task names an owner of p's type, or empty for a principal that owns nothing.
+func ownerType(p auth.Principal) string {
+	switch p.Type() {
+	case auth.PrincipalTypeUser:
+		return RunAsUser
+	case auth.PrincipalTypeServiceAccount:
+		return RunAsServiceAccount
+	}
+	return ""
+}
+
+// MayRead implements Access. Results are for the task's owner, the person it runs as, admins and holders of tasks:read. A service account reads what its own tasks found, and not what others found with its access.
 func (a *FlatAccess) MayRead(_ context.Context, viewer auth.Principal, t *Task) bool {
 	if viewer == nil || t == nil {
 		return false
@@ -117,19 +128,24 @@ func (a *FlatAccess) MayRead(_ context.Context, viewer auth.Principal, t *Task) 
 	if viewer.IsAdmin() || viewer.HasPermission("tasks", "read") {
 		return true
 	}
-	// A task without an owner has an empty OwnerUserID, which must not match a principal without an id.
-	if viewer.Type() != auth.PrincipalTypeUser || viewer.ID() == "" {
-		return false
+	if t.Owner.is(ownerType(viewer), viewer.ID()) {
+		return true
 	}
-	return viewer.ID() == t.OwnerUserID || (t.RunAs.Type == RunAsUser && viewer.ID() == t.RunAs.ID)
+	return viewer.Type() == auth.PrincipalTypeUser && viewer.ID() != "" && t.RunAs.Type == RunAsUser && viewer.ID() == t.RunAs.ID
 }
 
-// MayChange implements Access. A task is changed by its owner and admins, and by admins alone once its owner is gone or when a service account saved it.
+// MayChange implements Access. A task is changed by its owner and admins, and by admins alone once its owner is gone. A service account that owns it must also hold tasks:manage, asked here as well as by the API.
 func (a *FlatAccess) MayChange(_ context.Context, p auth.Principal, t *Task) bool {
 	if p == nil || t == nil {
 		return false
 	}
-	return p.IsAdmin() || (p.Type() == auth.PrincipalTypeUser && p.ID() != "" && p.ID() == t.OwnerUserID)
+	if p.IsAdmin() {
+		return true
+	}
+	if p.Type() == auth.PrincipalTypeServiceAccount && !p.HasPermission("tasks", "manage") {
+		return false
+	}
+	return t.Owner.is(ownerType(p), p.ID())
 }
 
 // flatIdentity is a principal whose roles, loaded with it, are all it may do.

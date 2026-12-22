@@ -39,7 +39,7 @@ func (n *NotificationReporter) RunFinished(ctx context.Context, t *Task, r *Run)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reportTimeout)
 	defer cancel()
 
-	owner := ReportsTo{Type: ApproverUser, ID: t.OwnerUserID}
+	owner := ownerToTell(t)
 	told := []ReportsTo{owner}
 	if t.ReportsTo != nil {
 		told = []ReportsTo{*t.ReportsTo}
@@ -60,11 +60,20 @@ func (n *NotificationReporter) RunFinished(ctx context.Context, t *Task, r *Run)
 	}
 }
 
-// NeedsYou implements Reporter. A task without an owner tells who it reports to instead.
+// ownerToTell is the person who owns t, or nobody: a service account reads no notifications.
+func ownerToTell(t *Task) ReportsTo {
+	to := ReportsTo{Type: ApproverUser}
+	if t.Owner != nil && t.Owner.Type == RunAsUser {
+		to.ID = t.Owner.ID
+	}
+	return to
+}
+
+// NeedsYou implements Reporter. A task no person owns tells who it reports to instead.
 func (n *NotificationReporter) NeedsYou(ctx context.Context, t *Task, title, message string, data map[string]any) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reportTimeout)
 	defer cancel()
-	to := ReportsTo{Type: ApproverUser, ID: t.OwnerUserID}
+	to := ownerToTell(t)
 	if _, ok := n.reaches(ctx, to); !ok {
 		if t.ReportsTo == nil {
 			return

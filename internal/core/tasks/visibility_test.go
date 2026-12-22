@@ -30,8 +30,8 @@ func TestSavingSomeonesTaskDoesNotOpenItsOldResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.OwnerUserID != asAlice.ID() || task.OwnerName != "alice" {
-		t.Errorf("owner: %q %q", task.OwnerUserID, task.OwnerName)
+	if task.Owner == nil || *task.Owner != (TaskOwner{Type: RunAsUser, ID: asAlice.ID(), Name: "alice"}) {
+		t.Errorf("owner: %+v", task.Owner)
 	}
 	h.model.replies = []func(llm.Turn) *llm.Reply{done("Alice's answer."), done("Bob's answer.")}
 	if _, err := h.svc.RunNow(ctx, h.alice, task.ID); err != nil {
@@ -113,7 +113,7 @@ func TestWhoMayRunATaskAsAServiceAccount(t *testing.T) {
 	h.addUser(t, bob)
 	boss := admin("6f1c1c1e-0000-4000-8000-00000000000c")
 	h.addUser(t, boss)
-	h.robots.byID[robotID] = account(robotID, h.alice.Principal.ID())
+	h.addAccount(t, account(robotID, h.alice.Principal.ID()))
 	h.robots.byID[otherID] = account(otherID, bobID)
 	h.robots.byID[systemAccountID] = account(systemAccountID, h.alice.Principal.ID())
 	asBob, asBoss := Actor{Principal: asUser(bob)}, Actor{Principal: asUser(boss)}
@@ -127,7 +127,7 @@ func TestWhoMayRunATaskAsAServiceAccount(t *testing.T) {
 	}
 
 	task, err := create(h.alice, robotID)
-	if err != nil || task.RunAs.ID != robotID || task.OwnerUserID != h.alice.Principal.ID() {
+	if err != nil || task.RunAs.ID != robotID || !task.Owner.is(RunAsUser, h.alice.Principal.ID()) {
 		t.Fatalf("alice made the account: %+v %v", task, err)
 	}
 	// Someone who may not use an account cannot tell whether it exists
@@ -142,8 +142,8 @@ func TestWhoMayRunATaskAsAServiceAccount(t *testing.T) {
 	_, err = create(asBoss, uuid.NewString())
 	wantInvalid(t, err, "run_as_service_account_id")
 	own, err := create(asRobot, "")
-	if err != nil || own.RunAs.ID != robotID || own.OwnerUserID != "" {
-		t.Errorf("a service account's task runs as itself and has no owner: %+v %v", own, err)
+	if err != nil || own.RunAs.ID != robotID || !own.Owner.is(RunAsServiceAccount, robotID) {
+		t.Errorf("a service account's task runs as itself and is its own: %+v %v", own, err)
 	}
 	if _, err := create(asRobot, otherID); !errors.Is(err, ErrServiceAccountForbidden) {
 		t.Errorf("an account names another: %v", err)

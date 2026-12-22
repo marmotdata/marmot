@@ -138,7 +138,7 @@ func (s *store) activeRuns(ctx context.Context, owner *Owner, limit int) ([]Over
 		SELECT r.id, r.task_id, t.name, r.status, r.started_at,
 			COALESCE((SELECT s.summary FROM task_run_steps s
 				WHERE s.run_id = r.id AND s.kind = 'tool' ORDER BY s.seq DESC LIMIT 1), ''),
-			COALESCE(t.owner_user_id::text, ''), t.run_as_type, t.run_as_id, r.run_as_type, r.run_as_id
+			`+ownerColumns+`, t.run_as_type, t.run_as_id, r.run_as_type, r.run_as_id
 		FROM task_runs r JOIN tasks t ON t.id = r.task_id
 		WHERE r.status IN ('pending', 'running') AND `+ownerCond(1)+`
 		ORDER BY r.created_at, r.id
@@ -154,13 +154,15 @@ func (s *store) activeRuns(ctx context.Context, owner *Owner, limit int) ([]Over
 			r   OverviewRun
 			t   Task
 			ran RunAs
+			own TaskOwner
+			oid *string
 		)
 		if err := rows.Scan(&r.ID, &r.TaskID, &r.TaskName, &r.Status, &r.StartedAt, &r.Step,
-			&t.OwnerUserID, &t.RunAs.Type, &t.RunAs.ID, &ran.Type, &ran.ID); err != nil {
+			&own.Type, &oid, &own.Name, &t.RunAs.Type, &t.RunAs.ID, &ran.Type, &ran.ID); err != nil {
 			return nil, nil, fmt.Errorf("reading active run: %w", err)
 		}
 		utc(r.StartedAt)
-		t.ID = r.TaskID
+		t.ID, t.Owner = r.TaskID, scannedOwner(own.Type, oid, own.Name)
 		out, tasks = append(out, r), append(tasks, asRun(&t, ran))
 	}
 	return out, tasks, rows.Err()

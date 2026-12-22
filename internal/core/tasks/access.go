@@ -14,9 +14,9 @@ type Access interface {
 	Resolve(ctx context.Context, runAs RunAs) (Identity, error)
 	// MayRunAs returns nil when saver may have a task run as sa, and ErrServiceAccountForbidden, wrapped with why, when not. It is asked when a task is saved to run as sa and again when someone asks to run or resume a task that already does, since each uses the account's access. One of Marmot's own accounts is refused whoever asks. It does not say whether sa is active: Resolve does, each time the task runs.
 	MayRunAs(ctx context.Context, saver auth.Principal, sa *serviceaccount.ServiceAccount) error
-	// MayRead reports whether viewer may read what t's runs produced: results, excerpts, steps and what the events that started them name. Whether a run failed and why is for anyone who may see the task. It reads only t's OwnerUserID and RunAs, so a list may ask it for each row, and implementations should answer from what is already loaded. A failure is false.
+	// MayRead reports whether viewer may read what t's runs produced: results, excerpts, steps and what the events that started them name. Whether a run failed and why is for anyone who may see the task. It reads only t's Owner and RunAs, so a list may ask it for each row, and implementations should answer from what is already loaded. A failure is false.
 	MayRead(ctx context.Context, viewer auth.Principal, t *Task) bool
-	// MayChange reports whether p may change t: edit, rename, pause, resume, run or delete it, stop its runs or decide about its events and actions. It is asked on top of the permission to manage tasks, which lets people make tasks and says nothing about anyone else's. It reads only t's OwnerUserID, never who the task runs as or reports to. A failure is false.
+	// MayChange reports whether p may change t: edit, rename, pause, resume, run or delete it, stop its runs or decide about its events and actions. It is asked on top of the permission to manage tasks, which lets people make tasks and says nothing about anyone else's. It reads only t's Owner, never who the task runs as or reports to. A failure is false.
 	MayChange(ctx context.Context, p auth.Principal, t *Task) bool
 }
 

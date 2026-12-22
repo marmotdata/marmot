@@ -62,7 +62,7 @@ func (s *Service) TakeDraft(ctx context.Context, actor Actor, id string) (*Draft
 }
 
 func (s *Service) readDraft(ctx context.Context, actor Actor, id, query string) (*Draft, error) {
-	userID := actor.owner()
+	userID := actor.userID()
 	if userID == "" {
 		return nil, ErrDraftNotFound
 	}

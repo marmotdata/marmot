@@ -106,7 +106,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	id, err := s.access.Resolve(bg, t.RunAs)
 	if err != nil {
 		if errors.Is(err, ErrRunAsUnavailable) {
-			msg := fmt.Sprintf("This task runs as %s, who can no longer act. Save the task to make it run as you, then resume it.", t.RunAs.Name)
+			msg := cannotAct(t.RunAs, err)
 			s.pauseBroken(bg, t.ID, msg)
 			end(finish{status: StatusFailed, code: CodeRunAsUnavailable, msg: msg})
 			return
@@ -226,6 +226,15 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
 	}
 	end(f)
+}
+
+// cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.
+func cannotAct(runAs RunAs, err error) string {
+	if runAs.Type != RunAsServiceAccount {
+		return fmt.Sprintf("This task runs as %s, who can no longer act. Save the task to make it run as you, then resume it.", runAs.Name)
+	}
+	why := strings.TrimPrefix(err.Error(), ErrRunAsUnavailable.Error()+": ")
+	return capitalize(why) + ", and this task runs as it. Save the task to make it run as you, then resume it."
 }
 
 // msgModelRemoved is why a task whose own model connection is gone is paused.

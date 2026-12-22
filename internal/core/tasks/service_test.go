@@ -287,6 +287,15 @@ func (h *harness) addUser(t *testing.T, u *user.User) {
 	insertUser(t, h.svc.store.db, u)
 }
 
+// addAccount adds a service account, to the database too since tasks name their owner.
+func (h *harness) addAccount(t *testing.T, sa *serviceaccount.ServiceAccount) {
+	t.Helper()
+	h.robots.byID[sa.ID] = sa
+	if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO service_accounts (id, name) VALUES ($1, $2)`, sa.ID, sa.Name); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func insertUser(t *testing.T, db *pgxpool.Pool, u *user.User) {
 	t.Helper()
 	if _, err := db.Exec(t.Context(), `INSERT INTO users (id, username, name) VALUES ($1, $2, $2)`, u.ID, u.Username); err != nil {
