@@ -19,7 +19,7 @@ Add models in the console or with the CLI, or define them in the server's config
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
-- The model's API is reachable from the machine or container Marmot runs in. With Docker in rootless mode, a container can't reach its own machine through `host.docker.internal`, so use the machine's address on your network, such as `http://192.168.1.20:11434/v1`.
+- The model's API is reachable from the machine or container Marmot runs in. In a container, `localhost` is the container itself, so a model on the same machine needs [another address](#set-up-one-model-with-environment-variables).
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ## Connect a model
@@ -354,13 +354,42 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
-On Linux, Ollama accepts connections only from the machine itself, so the container can't reach it. Start Ollama so that it listens on every address:
+On Linux, Ollama listens only on `127.0.0.1`, which a container can't reach. Make it listen on every address. Where Ollama runs as a systemd service, as its installer sets it up:
+
+1. Open the service's settings:
+
+   ```shell
+   sudo systemctl edit ollama.service
+   ```
+
+2. Add these lines and save:
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_HOST=0.0.0.0:11434"
+   Environment="OLLAMA_CONTEXT_LENGTH=32768"
+   ```
+
+3. Restart Ollama:
+
+   ```shell
+   sudo systemctl daemon-reload
+   sudo systemctl restart ollama
+   ```
+
+If you start Ollama yourself, set the same variables on the command:
 
 ```shell
-OLLAMA_HOST=0.0.0.0 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
+OLLAMA_HOST=0.0.0.0:11434 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
 ```
 
 Ollama asks for no key, so use a firewall to keep other machines away from port 11434.
+
+#### Docker in rootless mode
+
+A rootless container can't reach its own machine through `host.docker.internal`, even when Ollama listens on every address. Leave out `--add-host` and set `MARMOT_MODELS_BASE_URL` to the machine's address on your network, such as `http://192.0.2.20:11434/v1`. The command `ip -4 address` lists the machine's addresses.
+
+Ollama still has to listen on every address. To see whether Docker runs in rootless mode, run `docker info` and look for `rootless` under **Security Options**.
 
 In Docker Compose, add the variables to the Marmot service. This connects a Claude model and passes its key from the shell or the `.env` file:
 
@@ -439,7 +468,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | --- | --- |
 | `an API key can only be stored once server.encryption_key is set` | Set `server.encryption_key` and restart Marmot, or leave the key empty for a server that needs none |
 | `Marmot needs a context window of at least 32768 tokens` | Raise the context window the server runs the model with, then enter the new number |
-| `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#set-up-one-model-with-environment-variables) |
+| `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#set-up-one-model-with-environment-variables). With [Docker in rootless mode](#docker-in-rootless-mode), use the machine's address on your network instead |
 | `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
 | `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it as the base URL with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
