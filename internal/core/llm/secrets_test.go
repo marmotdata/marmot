@@ -1,0 +1,71 @@
+package llm
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestCheckNoSecretsRefusesCredentials(t *testing.T) {
+	for kind, text := range map[string]string{
+		"a private key":        "here it is\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n",
+		"an AWS access key":    "use AKIAIOSFODNN7EXAMPL3 for the bucket",
+		"a GitHub token":       "token ghp_" + strings.Repeat("a1B2", 9),
+		"a GitLab token":       "glpat-" + strings.Repeat("x9", 11),
+		"a Slack token":        "xoxb-1234567890-abcdefghij",
+		"an Anthropic API key": "sk-ant-api03-" + strings.Repeat("Ab3_", 6),
+		"an API key":           "my key is sk-proj-" + strings.Repeat("Q7w", 12),
+		"a Google API key":     "AIza" + strings.Repeat("S", 35),
+		"a Stripe key":         "sk_live_" + strings.Repeat("4eC39HqLyjWDarjtT1zdp7dc", 1),
+		"a signed token (JWT)": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+		"a password in a URL":  "connect to postgres://app:Hunter2pass@db.internal:5432/orders",
+		"a password or secret": `set password=Tr0ub4dor&3 on the replica`,
+	} {
+		err := CheckNoSecrets(text)
+		var se *SecretError
+		if assert.ErrorAs(t, err, &se, kind) {
+			assert.Equal(t, kind, se.Kind)
+			assert.True(t, errors.Is(err, ErrLooksLikeSecret))
+			assert.NotContains(t, err.Error(), "Hunter2pass", "the message never repeats the value")
+		}
+	}
+}
+
+func TestCheckNoSecretsLeavesOrdinaryTextAlone(t *testing.T) {
+	for _, text := range []string{
+		"How many orders did we take last week?",
+		"Who owns the password reset service?",
+		"The token field on the sessions table is a UUID.",
+		"Rotate the API key for the warehouse connection every 90 days.",
+		"Use postgres://user:<password>@db.example.com/orders as the DSN.",
+		"Set password=${PG_PASSWORD} in the environment.",
+		"password: changeme",
+		"api_key = your_api_key",
+		"secret: ********",
+		"The skeleton key metaphor in our docs is confusing.",
+		"Visit https://marmot.example.com/assets?id=1 to see it.",
+		"task-runner sk-learn pipelines",
+	} {
+		assert.NoError(t, CheckNoSecrets(text), text)
+	}
+}
+
+func TestRedactSecretsKeepsTheRest(t *testing.T) {
+	in := "owner: sales\nAKIAIOSFODNN7EXAMPL3 leaked in the description\nDSN postgres://app:Hunter2pass@db:5432/x\nnotes: password: changeme"
+	out := RedactSecrets(in)
+	assert.NotContains(t, out, "AKIAIOSFODNN7EXAMPL3")
+	assert.NotContains(t, out, "Hunter2pass")
+	assert.Contains(t, out, "owner: sales")
+	assert.Contains(t, out, "[redacted credential] leaked in the description")
+	assert.Contains(t, out, "postgres://app:[redacted]@db:5432/x")
+	assert.Contains(t, out, "password: changeme", "placeholders stay")
+	assert.Equal(t, "plain text", RedactSecrets("plain text"))
+}
+
+func TestWrapDataRedactsCredentials(t *testing.T) {
+	out := WrapData("n1", "column comment: AKIAIOSFODNN7EXAMPL3")
+	assert.NotContains(t, out, "AKIAIOSFODNN7EXAMPL3")
+	assert.Contains(t, out, "[redacted credential]")
+}

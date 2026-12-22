@@ -1,0 +1,592 @@
+package llm
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+)
+
+// ErrForeignHistory is returned when a stored conversation was written by a model that speaks the other protocol, so it cannot be continued on this one; the caller starts a new conversation instead.
+var ErrForeignHistory = errors.New("the conversation was held with a model that speaks another protocol")
+
+// openAIHistoryProtocol marks a history written by the OpenAI-compatible client. An Anthropic history is a JSON array, so the two can never be mistaken for each other.
+const openAIHistoryProtocol = "openai-chat"
+
+// maxErrorDetail bounds how much of a model server's error message is kept, which is shown to the person who set the model up and logged.
+const maxErrorDetail = 300
+
+// maxStreamLine bounds one line of a streamed reply.
+const maxStreamLine = 4 << 20
+
+// OpenAIConfig configures a model reached through an OpenAI-compatible chat completions API, such as Ollama, vLLM, LM Studio or LiteLLM.
+type OpenAIConfig struct {
+	// BaseURL is the API root, ending in /v1 for most servers, for example http://localhost:11434/v1.
+	BaseURL string
+	// APIKey is sent as a bearer token when set; local servers often need none.
+	APIKey string
+	// Model is the model name the server knows, for example gpt-oss:20b.
+	Model string
+	// MaxOutputTokens bounds one reply. Zero means DefaultMaxOutputTokens.
+	MaxOutputTokens int64
+	// Effort is low, medium or high, sent as reasoning_effort to models that reason. Empty sends none.
+	Effort string
+	// HTTPClient makes the requests. Nil means a client with no timeout of its own, since every call carries modelRequestTimeout.
+	HTTPClient *http.Client
+}
+
+type openAIModel struct {
+	cfg       OpenAIConfig
+	endpoint  string
+	maxOutput int64
+	client    *http.Client
+}
+
+// NewOpenAIModel returns a ChatModel backed by an OpenAI-compatible chat completions API. Nothing is read from the environment.
+func NewOpenAIModel(cfg OpenAIConfig) (ChatModel, error) {
+	if strings.TrimSpace(cfg.Model) == "" {
+		return nil, errors.New("a model is required")
+	}
+	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+		return nil, errors.New("a base URL starting with http:// or https:// is required")
+	}
+	switch cfg.Effort {
+	case "", "low", "medium", "high":
+	default:
+		return nil, fmt.Errorf("unknown effort %q", cfg.Effort)
+	}
+	maxOutput := cfg.MaxOutputTokens
+	if maxOutput <= 0 {
+		maxOutput = DefaultMaxOutputTokens
+	}
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{}
+	}
+	return &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", maxOutput: maxOutput, client: client}, nil
+}
+
+func (m *openAIModel) Name() string { return m.cfg.Model }
+
+func (m *openAIModel) Start(system string, tools []ToolDef) Conversation {
+	c, _ := m.Chat(uuid.NewString(), system, tools, nil) //nolint:errcheck // with no history there is nothing that can fail
+	return c
+}
+
+func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.RawMessage) (Chat, error) {
+	if strings.TrimSpace(scope) == "" {
+		return nil, errors.New("a conversation needs a scope")
+	}
+	c := &openAIConversation{model: m, system: system, scope: scope}
+	if trimmed := bytes.TrimSpace(history); len(trimmed) > 0 {
+		if trimmed[0] != '{' {
+			return nil, ErrForeignHistory
+		}
+		var stored openAIHistory
+		if err := json.Unmarshal(trimmed, &stored); err != nil {
+			return nil, fmt.Errorf("reading the conversation's history: %w", err)
+		}
+		if stored.Protocol != openAIHistoryProtocol {
+			return nil, ErrForeignHistory
+		}
+		c.messages = stored.Messages
+	}
+	for _, t := range tools {
+		params := map[string]any{"type": "object", "properties": t.Schema}
+		if params["properties"] == nil {
+			params["properties"] = map[string]any{}
+		}
+		if len(t.Required) > 0 {
+			params["required"] = t.Required
+		}
+		c.tools = append(c.tools, openAITool{Type: "function", Function: openAIFunction{Name: t.Name, Description: t.Description, Parameters: params}})
+		c.names = append(c.names, t.Name)
+	}
+	return c, nil
+}
+
+type openAIHistory struct {
+	Protocol string          `json:"protocol"`
+	Messages []openAIMessage `json:"messages"`
+}
+
+type openAIMessage struct {
+	Role       string           `json:"role"`
+	Content    *string          `json:"content"`
+	ToolCalls  []openAIToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
+	// IsError is kept in the stored history only, so TrimResults can report it; it is never sent.
+	IsError bool `json:"is_error,omitempty"`
+}
+
+// wire is the message as the API takes it, without the fields only the stored history keeps.
+func (m openAIMessage) wire() openAIMessage {
+	m.IsError = false
+	return m
+}
+
+type openAIToolCall struct {
+	// Index orders the parts of a streamed call; it is never sent.
+	Index    *int               `json:"index,omitempty"`
+	ID       string             `json:"id,omitempty"`
+	Type     string             `json:"type,omitempty"`
+	Function openAIFunctionCall `json:"function"`
+}
+
+type openAIFunctionCall struct {
+	Name      string `json:"name,omitempty"`
+	Arguments string `json:"arguments"`
+}
+
+type openAITool struct {
+	Type     string         `json:"type"`
+	Function openAIFunction `json:"function"`
+}
+
+type openAIFunction struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+type openAIRequest struct {
+	Model           string          `json:"model"`
+	Messages        []openAIMessage `json:"messages"`
+	Tools           []openAITool    `json:"tools,omitempty"`
+	MaxTokens       int64           `json:"max_tokens"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	Stream          bool            `json:"stream,omitempty"`
+	StreamOptions   *struct {
+		IncludeUsage bool `json:"include_usage"`
+	} `json:"stream_options,omitempty"`
+}
+
+type openAIUsage struct {
+	PromptTokens        int64 `json:"prompt_tokens"`
+	CompletionTokens    int64 `json:"completion_tokens"`
+	PromptTokensDetails *struct {
+		CachedTokens int64 `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+type openAIChoiceMessage struct {
+	Content   string           `json:"content"`
+	ToolCalls []openAIToolCall `json:"tool_calls"`
+	// Reasoning arrives as reasoning_content (vLLM, DeepSeek) or reasoning (Ollama, OpenRouter); it is never part of the answer and never sent back.
+	ReasoningContent string `json:"reasoning_content"`
+	Reasoning        string `json:"reasoning"`
+}
+
+type openAIResponse struct {
+	Model   string `json:"model"`
+	Choices []struct {
+		Message      openAIChoiceMessage `json:"message"`
+		Delta        openAIChoiceMessage `json:"delta"`
+		FinishReason *string             `json:"finish_reason"`
+	} `json:"choices"`
+	Usage *openAIUsage `json:"usage"`
+}
+
+type openAIConversation struct {
+	model  *openAIModel
+	system string
+	// scope is unique to this conversation and leads the system prompt, so a prompt cache shared between conversations never matches across them.
+	scope    string
+	tools    []openAITool
+	names    []string
+	messages []openAIMessage
+}
+
+func (c *openAIConversation) History() (json.RawMessage, error) {
+	raw, err := json.Marshal(openAIHistory{Protocol: openAIHistoryProtocol, Messages: c.messages})
+	if err != nil {
+		return nil, fmt.Errorf("writing the conversation's history: %w", err)
+	}
+	return raw, nil
+}
+
+func (c *openAIConversation) TrimResults(trim func(PastResult) (string, bool)) {
+	tools := map[string]string{}
+	for _, m := range c.messages {
+		for _, call := range m.ToolCalls {
+			tools[call.ID] = call.Function.Name
+		}
+	}
+	age := 0
+	inGroup := false
+	for i := len(c.messages) - 1; i >= 0; i-- {
+		m := &c.messages[i]
+		if m.Role != "tool" {
+			if inGroup {
+				age++
+				inGroup = false
+			}
+			continue
+		}
+		inGroup = true
+		content := ""
+		if m.Content != nil {
+			content = *m.Content
+		}
+		if next, change := trim(PastResult{CallID: m.ToolCallID, Tool: tools[m.ToolCallID], Content: content, IsError: m.IsError, Age: age}); change {
+			m.Content = &next
+		}
+	}
+}
+
+// next is the history with turn appended, not yet kept.
+func (c *openAIConversation) next(turn Turn) ([]openAIMessage, error) {
+	if len(turn.Results) == 0 && turn.Text == "" {
+		return nil, errors.New("empty turn")
+	}
+	messages := make([]openAIMessage, 0, len(c.messages)+len(turn.Results)+1)
+	messages = append(messages, c.messages...)
+	for _, r := range turn.Results {
+		content := r.Content
+		messages = append(messages, openAIMessage{Role: "tool", Content: &content, ToolCallID: r.CallID, IsError: r.IsError})
+	}
+	if turn.Text != "" {
+		text := turn.Text
+		messages = append(messages, openAIMessage{Role: "user", Content: &text})
+	}
+	return messages, nil
+}
+
+func (c *openAIConversation) request(messages []openAIMessage, stream bool) openAIRequest {
+	system := "Conversation " + c.scope + ".\n\n" + c.system
+	wire := make([]openAIMessage, 0, len(messages)+1)
+	wire = append(wire, openAIMessage{Role: "system", Content: &system})
+	for _, m := range messages {
+		wire = append(wire, m.wire())
+	}
+	req := openAIRequest{
+		Model:           c.model.cfg.Model,
+		Messages:        wire,
+		Tools:           c.tools,
+		MaxTokens:       c.model.maxOutput,
+		ReasoningEffort: c.model.cfg.Effort,
+		Stream:          stream,
+	}
+	if stream {
+		req.StreamOptions = &struct {
+			IncludeUsage bool `json:"include_usage"`
+		}{IncludeUsage: true}
+	}
+	return req
+}
+
+func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error) {
+	messages, err := c.next(turn)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.model.post(ctx, c.request(messages, false))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close() //nolint:errcheck // read in full below
+	var out openAIResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxStreamLine)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("chat completions api: reading the reply: %w", err)
+	}
+	if len(out.Choices) == 0 {
+		return nil, errors.New("chat completions api: the reply has no choices")
+	}
+	choice := out.Choices[0]
+	finish := ""
+	if choice.FinishReason != nil {
+		finish = *choice.FinishReason
+	}
+	return c.keep(messages, out.Model, choice.Message.Content, choice.Message.ToolCalls, finish, out.Usage), nil
+}
+
+func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
+	messages, err := c.next(turn)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.model.post(ctx, c.request(messages, true))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close() //nolint:errcheck // read to the end below
+
+	var (
+		text   strings.Builder
+		calls  []openAIToolCall
+		finish string
+		model  string
+		usage  *openAIUsage
+	)
+	var visible ReasoningFilter
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64<<10), maxStreamLine)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		data, ok := strings.CutPrefix(line, "data:")
+		if !ok {
+			continue
+		}
+		data = strings.TrimSpace(data)
+		if data == "[DONE]" {
+			break
+		}
+		var chunk openAIResponse
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return nil, fmt.Errorf("chat completions api: reading the streamed reply: %w", err)
+		}
+		if chunk.Model != "" {
+			model = chunk.Model
+		}
+		if chunk.Usage != nil {
+			usage = chunk.Usage
+		}
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		choice := chunk.Choices[0]
+		if choice.FinishReason != nil && *choice.FinishReason != "" {
+			finish = *choice.FinishReason
+		}
+		if d := choice.Delta.Content; d != "" {
+			text.WriteString(d)
+			if onText != nil {
+				if s := visible.Write(d); s != "" {
+					onText(s)
+				}
+			}
+		}
+		calls = mergeCallDeltas(calls, choice.Delta.ToolCalls)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("chat completions api: reading the streamed reply: %w", err)
+	}
+	if rest, _ := visible.Close(); rest != "" && onText != nil {
+		onText(rest)
+	}
+	return c.keep(messages, model, text.String(), calls, finish, usage), nil
+}
+
+// mergeCallDeltas adds the parts of tool calls in one streamed chunk to those already read. A part names its call by index; servers that leave the index out send each call whole, so a part with no index and a new id starts a call of its own.
+func mergeCallDeltas(calls []openAIToolCall, deltas []openAIToolCall) []openAIToolCall {
+	for _, d := range deltas {
+		i := -1
+		switch {
+		case d.Index != nil:
+			for j := range calls {
+				if calls[j].Index != nil && *calls[j].Index == *d.Index {
+					i = j
+					break
+				}
+			}
+		case d.ID == "" && len(calls) > 0:
+			i = len(calls) - 1
+		}
+		if i < 0 {
+			calls = append(calls, d)
+			continue
+		}
+		if d.ID != "" {
+			calls[i].ID = d.ID
+		}
+		calls[i].Function.Name += d.Function.Name
+		calls[i].Function.Arguments += d.Function.Arguments
+	}
+	return calls
+}
+
+// keep adds an answered turn and its reply to the history and builds the Reply. Reasoning is never kept: replayed, it leads models such as gpt-oss to write their next reasoning into the answer.
+func (c *openAIConversation) keep(messages []openAIMessage, model, content string, raw []openAIToolCall, finish string, usage *openAIUsage) *Reply {
+	answer, unclosed := StripReasoning(content)
+	if unclosed {
+		log.Debug().Str("model", c.model.cfg.Model).Msg("Dropped reasoning the model left unclosed at the end of its reply")
+	}
+	reply := &Reply{Text: answer, Model: model}
+	kept := make([]openAIToolCall, 0, len(raw))
+	for _, call := range raw {
+		id := call.ID
+		if id == "" {
+			id = "call_" + uuid.NewString()
+		}
+		name := toolName(call.Function.Name, c.names)
+		input := callInput(call.Function.Arguments)
+		reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: name, Input: input})
+		kept = append(kept, openAIToolCall{ID: id, Type: "function", Function: openAIFunctionCall{Name: name, Arguments: string(input)}})
+	}
+	assistant := openAIMessage{Role: "assistant", ToolCalls: kept}
+	if answer != "" || len(kept) == 0 {
+		assistant.Content = &answer
+	}
+	c.messages = append(messages, assistant) //nolint:gocritic // messages is c.messages plus this turn, kept only now that it was answered
+
+	if usage != nil {
+		reply.Usage = TokenUsage{Input: usage.PromptTokens, Output: usage.CompletionTokens}
+		if usage.PromptTokensDetails != nil {
+			reply.Usage.CacheRead = usage.PromptTokensDetails.CachedTokens
+		}
+	}
+	switch finish {
+	case "stop", "":
+		reply.Stop = StopEnd
+		if len(reply.Calls) > 0 {
+			reply.Stop = StopToolUse
+		}
+	case "tool_calls", "function_call":
+		reply.Stop = StopToolUse
+	case "length":
+		reply.Stop = StopMaxTokens
+	case "content_filter":
+		reply.Stop = StopRefusal
+		reply.Detail = finish
+	default:
+		reply.Stop = StopOther
+		reply.Detail = finish
+	}
+	return reply
+}
+
+// callInput is a tool call's arguments as JSON. Empty arguments are an empty object; arguments that are not JSON are kept as a JSON string, so the call fails the tool's schema and the model is told why rather than the call being guessed at.
+func callInput(arguments string) json.RawMessage {
+	arguments = strings.TrimSpace(arguments)
+	if arguments == "" {
+		return json.RawMessage(`{}`)
+	}
+	if !json.Valid([]byte(arguments)) {
+		quoted, _ := json.Marshal(arguments) //nolint:errcheck // a string always marshals
+		return quoted
+	}
+	return withoutNulls(json.RawMessage(arguments))
+}
+
+// post sends one request, retrying after a connection error, a 5xx, a 429 or a 529 as the Anthropic client does, and waiting no longer than the server asks or maxRetryWait allows.
+func (m *openAIModel) post(ctx context.Context, body openAIRequest) (*http.Response, error) {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("writing the request: %w", err)
+	}
+	var lastErr error
+	for attempt := 0; attempt <= modelMaxRetries; attempt++ {
+		if attempt > 0 {
+			wait := time.Duration(attempt) * 500 * time.Millisecond
+			var busy *RateLimitError
+			if errors.As(lastErr, &busy) && busy.RetryAfter > 0 {
+				if busy.RetryAfter > maxRetryWait {
+					return nil, lastErr
+				}
+				wait = busy.RetryAfter
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(wait):
+			}
+		}
+		resp, err := m.once(ctx, payload)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		var status *statusError
+		if errors.As(err, &status) && !retryable(status.code) {
+			return nil, err
+		}
+		if ctx.Err() != nil {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+type statusError struct {
+	code int
+	err  error
+}
+
+func (e *statusError) Error() string { return e.err.Error() }
+func (e *statusError) Unwrap() error { return e.err }
+
+func retryable(code int) bool { return code >= 500 || busyStatus(code) }
+
+func (m *openAIModel) once(ctx context.Context, payload []byte) (*http.Response, error) {
+	// The timeout covers the whole call, the body included, so it is cancelled only once the caller has read the body.
+	callCtx, cancel := context.WithTimeout(ctx, modelRequestTimeout)
+	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, m.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("building the request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if m.cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+m.cfg.APIKey)
+	}
+	resp, err := m.client.Do(req)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("chat completions api: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer cancel()
+		defer resp.Body.Close() //nolint:errcheck // only the error message is read
+		detail := errorDetail(resp.Body)
+		wrapped := fmt.Errorf("chat completions api: status %d: %s", resp.StatusCode, detail)
+		if busyStatus(resp.StatusCode) {
+			busy := &RateLimitError{StatusCode: resp.StatusCode, Err: wrapped}
+			busy.RetryAfter, _ = suggestedWait(resp.Header, time.Now())
+			return nil, &statusError{code: resp.StatusCode, err: busy}
+		}
+		return nil, &statusError{code: resp.StatusCode, err: wrapped}
+	}
+	resp.Body = cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+	return resp, nil
+}
+
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
+}
+
+// errorDetail is the message in an error reply, as the OpenAI API and most compatible servers write it ({"error": {"message": ...}} or {"error": "..."}), cut to maxErrorDetail with invisible characters dropped.
+func errorDetail(body io.Reader) string {
+	raw, _ := io.ReadAll(io.LimitReader(body, 16<<10)) //nolint:errcheck // a short read still says something
+	var parsed struct {
+		Error json.RawMessage `json:"error"`
+	}
+	detail := strings.TrimSpace(string(raw))
+	if json.Unmarshal(raw, &parsed) == nil && len(parsed.Error) > 0 {
+		var obj struct {
+			Message string `json:"message"`
+		}
+		var s string
+		switch {
+		case json.Unmarshal(parsed.Error, &obj) == nil && obj.Message != "":
+			detail = obj.Message
+		case json.Unmarshal(parsed.Error, &s) == nil && s != "":
+			detail = s
+		}
+	}
+	detail = Scrub(strings.Join(strings.Fields(detail), " "))
+	if r := []rune(detail); len(r) > maxErrorDetail {
+		detail = string(r[:maxErrorDetail]) + "…"
+	}
+	if detail == "" {
+		detail = "no message"
+	}
+	return detail
+}
