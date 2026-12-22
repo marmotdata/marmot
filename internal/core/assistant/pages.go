@@ -72,31 +72,26 @@ var pagePatterns = []string{
 	"/users/new",
 }
 
-var (
-	// pageRoutes are pagePatterns split into segments.
-	pageRoutes [][]string
-	// routeWords are the fixed parts of Marmot's routes, such as settings and api-keys.
-	routeWords = map[string]bool{}
-)
+// pageRoutes are pagePatterns split into segments, one for one, and routeWords the fixed parts of them, such as settings and api-keys. They are set with the package's variables, before any init function can call RegisterPages.
+var pageRoutes, routeWords = indexPages(pagePatterns, nil, map[string]bool{})
 
-func init() { indexPages(pagePatterns) }
-
-func indexPages(patterns []string) {
+func indexPages(patterns []string, routes [][]string, words map[string]bool) ([][]string, map[string]bool) {
 	for _, p := range patterns {
 		route := pathSegments(p)
-		pageRoutes = append(pageRoutes, route)
+		routes = append(routes, route)
 		for _, seg := range route {
 			if !strings.HasPrefix(seg, "[") {
-				routeWords[seg] = true
+				words[seg] = true
 			}
 		}
 	}
+	return routes, words
 }
 
 // RegisterPages adds pages a distribution's console has beside Marmot's own, in the same form as pagePatterns, so the assistant may link to them. Call it from an init function: the list is read without a lock once the server runs.
 func RegisterPages(patterns ...string) {
 	pagePatterns = append(pagePatterns, patterns...)
-	indexPages(patterns)
+	pageRoutes, routeWords = indexPages(patterns, pageRoutes, routeWords)
 }
 
 func pathSegments(p string) []string {
