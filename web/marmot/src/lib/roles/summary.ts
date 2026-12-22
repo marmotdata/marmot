@@ -8,6 +8,8 @@ export interface MatrixRow {
 	id: string;
 	label: string;
 	cells: Record<string, Permission | undefined>;
+	/** What each cell allows, for a screen reader or a tooltip, such as "Use secrets" in the secret stores row. */
+	cellLabels: Record<string, string>;
 }
 
 export interface MatrixColumn {
@@ -75,6 +77,8 @@ const areas: Record<string, AreaDef> = {
 		label: m.roles_area_agent,
 		category: 'platform'
 	},
+	assistant: { label: m.roles_area_assistant, category: 'platform' },
+	model: { label: m.roles_area_model, category: 'platform' },
 	secretstore: {
 		label: m.roles_area_secret_store,
 		category: 'platform'
@@ -110,6 +114,12 @@ const actionOrder = [
 	'manage'
 ];
 
+// An action several areas offer can mean something different in each, so these cells say it in full
+const cellLabels: Record<string, () => string> = {
+	'secretstore:use': m.roles_action_use_secret_stores,
+	'assistant:use': m.roles_action_use_assistant
+};
+
 function actionLabel(action: string): string {
 	return actionLabels[action.toLowerCase()]?.() ?? action;
 }
@@ -122,8 +132,15 @@ export function permissionMatrix(all: Permission[]): PermissionMatrix {
 		const id = normaliseResource(p.resource_type);
 		const action = p.action.toLowerCase();
 		actions.add(action);
-		rows[id] ??= { id, label: areas[id]?.label() ?? p.resource_type, cells: {} };
+		rows[id] ??= {
+			id,
+			label: areas[id]?.label() ?? p.resource_type,
+			cells: {},
+			cellLabels: {}
+		};
 		rows[id].cells[action] = p;
+		rows[id].cellLabels[action] =
+			cellLabels[`${id}:${action}`]?.() ?? `${actionLabel(action)} ${rows[id].label}`;
 	}
 	const rank = (action: string) => {
 		const i = actionOrder.indexOf(action);
