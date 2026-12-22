@@ -34,7 +34,7 @@ type PolicySummary struct {
 	ApprovalTrust string `json:"approval_trust,omitempty"`
 	// ApprovalMaxAge is the longest an approval may run before it expires.
 	ApprovalMaxAge string `json:"approval_max_age,omitempty"`
-	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.
+	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.
 	SoleAdmin bool `json:"sole_admin,omitempty"`
 }
 
@@ -68,6 +68,7 @@ func (p *Policy) summarise(source string, allowTools bool, specs []pluginsdk.Too
 	if p.Approvals != nil {
 		out.ApprovalTrust = p.Approvals.Trust
 		out.ApprovalMaxAge = p.Approvals.MaxAge.String()
+		out.SoleAdmin = p.Approvals.SoleAdmin
 	}
 	sp := p.Sources[source]
 	out.PinnedManifest = sp.Manifest

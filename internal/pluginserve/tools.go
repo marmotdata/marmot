@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -157,7 +158,7 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 			return refusal
 		}
 		read = isReadTool(specs, q.Tool)
-		if approval, refusal = p.checkApproval(q, ap, digest, read, execute); refusal != nil {
+		if approval, refusal = p.checkApproval(q, ap, specs, digest, execute); refusal != nil {
 			return refusal
 		}
 		// A read changes nothing, so like a plan it is audited after it ran, with no intent before it.
@@ -198,8 +199,14 @@ func isReadTool(specs []pluginsdk.ToolSpec, tool string) bool {
 	return false
 }
 
+// isDestructiveTool reports whether the plugin itself gives tool the highest risk.
+func isDestructiveTool(specs []pluginsdk.ToolSpec, tool string) bool {
+	return slices.ContainsFunc(specs, func(s pluginsdk.ToolSpec) bool { return s.Name == tool && s.Risk >= pluginsdk.RiskDestructive })
+}
+
 // checkApproval is the approvals step of the gate, made once everything else about the request has passed. A read and a plan take no approval and are refused if they carry one, since nothing honest attaches one there. An execute of a write needs as many distinct approvers as its policy says, named in an approval signed by Marmot's pinned approval key over a digest computed from this very request; the approval is then claimed, so it can run once, before the intent is written. A claimed approval stays spent even when the intent cannot be written, which fails closed: a person approves again rather than an approval ever running twice.
-func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, digest string, read, execute bool) (*verifiedApproval, *toolRefusal) {
+func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, specs []pluginsdk.ToolSpec, digest string, execute bool) (*verifiedApproval, *toolRefusal) {
+	read := isReadTool(specs, q.Tool)
 	if read || !execute {
 		if len(q.Approval) > 0 {
 			what := "a plan"
@@ -211,6 +218,7 @@ func (p *pluginService) checkApproval(q *pb.Query, ap ToolPolicy, digest string,
 		return nil, nil
 	}
 	need := ap.need()
+	need.destructive = isDestructiveTool(specs, q.Tool)
 	if need.required == 0 && len(q.Approval) == 0 {
 		return nil, nil
 	}
@@ -267,7 +275,7 @@ func withApproval(e AuditEntry, approval *verifiedApproval) AuditEntry {
 		return e
 	}
 	expires := approval.expiresAt.UTC()
-	e.ApprovalDigest, e.ApprovalExpiresAt, e.Approvers = hex.EncodeToString(approval.digest), &expires, approval.names()
+	e.ApprovalDigest, e.ApprovalExpiresAt, e.Approvers, e.ApprovalRule = hex.EncodeToString(approval.digest), &expires, approval.names(), approval.rule
 	return e
 }
 
@@ -326,6 +334,7 @@ func (p *pluginService) answerTool(op pb.Operation, q *pb.Query, digest string, 
 	}
 	if approval != nil {
 		receipt.ApprovalDigest, receipt.Approvers, receipt.ApprovalTrust = approval.digest, approval.approvers, ApprovalTrustMarmot
+		receipt.ApprovalRule = approval.rule
 	}
 	resp := &pb.ToolResponse{OutputJson: outputJSON}
 	if callErr != nil {

@@ -56,6 +56,7 @@ func TestTheDefaultLocalPolicyAsksForEveryChange(t *testing.T) {
 	assert.Equal(t, map[string]int{"scale": 1, "restart": 1, "drain": 1, "purge": 1, "drop": 2, "failover": 2}, approvalsOf(t, p))
 	assert.False(t, *p.Sources["prod cluster"].Query, "queries are never the local runner's")
 	assert.Equal(t, 15*time.Minute, p.Approvals.MaxAge)
+	assert.True(t, p.Approvals.SoleAdmin, "one admin is enough on an instance with nobody else, without lowering the two above")
 	assert.Equal(t, defaultTriggerCooldown, p.Sources["prod cluster"].Triggers["unhealthy"].Cooldown)
 
 	// An empty file means the same, and how many people the highest risk needs is the caller's.
@@ -78,6 +79,12 @@ func TestTheLocalPolicyFileCannotTakeApprovalAway(t *testing.T) {
 		_, err := effective(t, 2, "sources: {prod cluster: {tools: {"+tool+": {approvals: "+approvals+"}}}}")
 		require.ErrorIs(t, err, ErrLocalPolicy, tool)
 		assert.Contains(t, err.Error(), tool)
+	}
+	// A file that does not say a sole admin will do asks for two people.
+	for _, file := range []string{"", "approvals: {trust: marmot}", "approvals: {trust: marmot, sole_admin: false}"} {
+		p, err = effective(t, 2, file)
+		require.NoError(t, err)
+		assert.False(t, p.Approvals.SoleAdmin, file)
 	}
 	// Nor by removing the approvals section, or trusting something else.
 	p, err = effective(t, 2, "deny: []")

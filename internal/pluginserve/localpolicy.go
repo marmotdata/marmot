@@ -24,6 +24,8 @@ const DefaultLocalPolicy = `# What the local runner may do. The local runner is 
 approvals:
   trust: marmot        # approvals are given in Marmot and signed by it
   max_age: 15m         # how long an approval lasts, at most 1h
+  sole_admin: true     # a tool of the highest risk needs two people. With true, one admin is
+                       # enough when nobody else in Marmot may approve it. Remove it to always need two
 
 defaults:
   approvals: 1         # people who must approve each change, 0 to 2

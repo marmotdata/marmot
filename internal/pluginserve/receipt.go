@@ -192,9 +192,11 @@ type ToolReceipt struct {
 	ApprovalDigest string            `json:"approval_digest,omitempty"`
 	Approvers      []ReceiptApprover `json:"approvers,omitempty"`
 	ApprovalTrust  string            `json:"approval_trust,omitempty"`
-	Signed         []byte            `json:"signed,omitempty"`
-	Signature      []byte            `json:"signature,omitempty"`
-	Certificate    []byte            `json:"certificate,omitempty"`
+	// ApprovalRule is the exception the approval was accepted under, sole_admin, and is empty for none.
+	ApprovalRule string `json:"approval_rule,omitempty"`
+	Signed       []byte `json:"signed,omitempty"`
+	Signature    []byte `json:"signature,omitempty"`
+	Certificate  []byte `json:"certificate,omitempty"`
 }
 
 // ReceiptApprover is one person the approval named.
@@ -266,7 +268,7 @@ func checkToolReceipt(r *pb.ToolReceipt, resp *pb.ToolResponse, fq *pb.Forwarded
 // checkReceiptApproval checks the receipt names the approval this replica sent, by the digest it computes itself, or none when it sent none.
 func checkReceiptApproval(r *pb.ToolReceipt, fq *pb.ForwardedQuery) error {
 	if len(fq.Approval) == 0 {
-		if len(r.ApprovalDigest) > 0 || len(r.Approvers) > 0 || r.ApprovalTrust != "" {
+		if len(r.ApprovalDigest) > 0 || len(r.Approvers) > 0 || r.ApprovalTrust != "" || r.ApprovalRule != "" {
 			return errors.New("it names an approval the request did not carry")
 		}
 		return nil
@@ -289,6 +291,9 @@ func checkReceiptApproval(r *pb.ToolReceipt, fq *pb.ForwardedQuery) error {
 	}
 	if r.ApprovalTrust != ApprovalTrustMarmot {
 		return fmt.Errorf("it trusted the approval as %q, not as Marmot-signed", r.ApprovalTrust)
+	}
+	if r.ApprovalRule != a.Rule {
+		return errors.New("it names another approval rule than the one sent")
 	}
 	// The receipt must name exactly the people the approval named, so the record of who approved is the runner's as well as Marmot's.
 	if len(r.Approvers) != len(a.Approvers) {
@@ -328,5 +333,5 @@ func fillToolReceipt(out *ToolReceipt, r *pb.ToolReceipt) {
 	for _, a := range r.Approvers {
 		out.Approvers = append(out.Approvers, ReceiptApprover{UserID: a.UserId, Name: a.Name, ApprovedAt: time.Unix(a.ApprovedAtUnix, 0).UTC()})
 	}
-	out.ApprovalTrust = r.ApprovalTrust
+	out.ApprovalTrust, out.ApprovalRule = r.ApprovalTrust, r.ApprovalRule
 }

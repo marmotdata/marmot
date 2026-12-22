@@ -155,6 +155,9 @@ func soleAdminAccepted(floor int, sa *servedTool) error {
 	if floor > soleAdminReplaces {
 		return fmt.Errorf("%w: it needs %d approvals and only one person can approve it", ErrNotAllowed, floor)
 	}
+	if sa.policy.Approvals >= soleAdminReplaces && sa.spec.Risk < pluginsdk.RiskDestructive {
+		return fmt.Errorf("%w: the runner's own policy asks for two approvers", ErrNotAllowed)
+	}
 	if sa.policy.Approvals >= soleAdminReplaces && !sa.soleAdmin {
 		return fmt.Errorf("%w: the runner's own policy asks for two approvers and does not accept a sole admin", ErrNotAllowed)
 	}

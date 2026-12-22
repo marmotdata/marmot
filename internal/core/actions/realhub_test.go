@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -138,6 +139,12 @@ type realHarness struct {
 
 func newRealHarness(t *testing.T) *realHarness {
 	t.Helper()
+	return newRealHarnessWith(t, realPolicy)
+}
+
+// newRealHarnessWith is newRealHarness for a runner with another policy file.
+func newRealHarnessWith(t *testing.T, policyFile string) *realHarness {
+	t.Helper()
 	h := newHarness(t)
 	ctx := t.Context()
 	if _, err := plugin.GetRegistry().Get("actionstest"); err != nil {
@@ -161,7 +168,7 @@ func newRealHarness(t *testing.T) *realHarness {
 
 	r := &realHarness{harness: h, real: &meddlingHub{Hub: hub}, tools: &countingTools{}, audit: filepath.Join(t.TempDir(), "audit.log")}
 	policyPath := filepath.Join(t.TempDir(), "policy.yaml")
-	require.NoError(t, os.WriteFile(policyPath, []byte(realPolicy), 0o600))
+	require.NoError(t, os.WriteFile(policyPath, []byte(policyFile), 0o600))
 	policy, err := pluginserve.LoadPolicy(policyPath)
 	require.NoError(t, err)
 	audit, err := pluginserve.OpenAuditLog(r.audit)
@@ -307,7 +314,7 @@ func TestRealRunnerRefusesAnythingButWhatWasApproved(t *testing.T) {
 	}
 }
 
-// The runner's policy says two. Marmot cannot talk it into one, whatever it claims, until the runner's own policy accepts a sole admin.
+// The runner's policy says two. Marmot cannot talk it into one, whatever it claims, unless the runner's own policy accepts a sole admin.
 func TestRealRunnerHoldsItsOwnCount(t *testing.T) {
 	r := newRealHarness(t)
 	ctx := t.Context()
@@ -321,7 +328,7 @@ func TestRealRunnerHoldsItsOwnCount(t *testing.T) {
 		sign  func(*pluginserve.Approval)
 		want  string
 	}{
-		"a report that says it accepts one":    {serve: claim, want: "not signed"},
+		"a report that says it accepts one":    {serve: claim, want: "does not accept a sole admin"},
 		"one approval sent as an ordinary one": {serve: claim, sign: func(a *pluginserve.Approval) { a.Rule = "" }, want: "needs 2 distinct approvers"},
 		"a report that says one approval suffices": {serve: func(s *pluginserve.ServedTools) {
 			for i := range s.Policy.Tools {
@@ -340,4 +347,31 @@ func TestRealRunnerHoldsItsOwnCount(t *testing.T) {
 			assert.Zero(t, r.tools.ran())
 		})
 	}
+}
+
+// The whole of the sole admin's rule: the runner accepts one, one admin is all there is, and they typed the target's name.
+func TestRealRunnerRunsWhatASoleAdminApproved(t *testing.T) {
+	r := newRealHarnessWith(t, strings.Replace(realPolicy, "max_age: 15m", "max_age: 15m\n  sole_admin: true", 1))
+	onlyAdmin(r.harness)
+	p := r.propose(r.ask("delete_deployment"))
+	assert.Equal(t, RuleSoleAdmin, p.ApprovalRule)
+	_, err := r.approve("admin", p.ID)
+	require.ErrorIs(t, err, ErrConfirmTarget)
+	assert.Zero(t, r.tools.ran())
+	got, err := r.Approve(t.Context(), r.person("admin"), p.ID, "api")
+	require.NoError(t, err)
+	require.Equal(t, StatusSucceeded, got.Status, got.Error)
+	var receipt pluginserve.ToolReceipt
+	require.NoError(t, json.Unmarshal(got.ExecuteReceipt, &receipt))
+	assert.True(t, receipt.Verified())
+	assert.Equal(t, pluginserve.ApprovalRuleSoleAdmin, receipt.ApprovalRule)
+
+	// An ordinary approval by the same one person still does not do.
+	r.real.sign = func(a *pluginserve.Approval) { a.Rule = "" }
+	p = r.propose(r.ask("delete_deployment"))
+	got, err = r.Approve(t.Context(), r.person("admin"), p.ID, "api")
+	require.NoError(t, err)
+	assert.Equal(t, StatusRefused, got.Status)
+	assert.Contains(t, got.Error, "needs 2 distinct approvers")
+	assert.Equal(t, 1, r.tools.ran())
 }

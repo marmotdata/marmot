@@ -66,6 +66,8 @@ type AuditEntry struct {
 	ApprovalDigest    string     `json:"approval_digest,omitempty"`
 	ApprovalExpiresAt *time.Time `json:"approval_expires_at,omitempty"`
 	Approvers         []string   `json:"approvers,omitempty"`
+	// ApprovalRule names the exception the approval was accepted under, sole_admin, and is empty for none.
+	ApprovalRule string `json:"approval_rule,omitempty"`
 	// The trigger fields are set on trigger events and drops. Count is how many events a drop line sums.
 	Trigger     string `json:"trigger,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`

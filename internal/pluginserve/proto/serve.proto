@@ -161,6 +161,8 @@ message ToolReceipt {
   repeated Approver approvers = 19;
   // approval_trust is how the serving process verified the approval: "marmot" for an approval Marmot signed. Empty when there was none. It is stated on every receipt so nobody mistakes a Marmot-signed approval for stronger protection.
   string approval_trust = 20;
+  // approval_rule is the rule the serving process accepted the approval under, as the approval names it, and is empty for none.
+  string approval_rule = 21;
 }
 
 // Approver is one person who approved, as Marmot identifies them.

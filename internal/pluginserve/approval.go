@@ -297,6 +297,8 @@ type ApprovalsPolicy struct {
 	MaxAge time.Duration `yaml:"max_age"`
 	// KeyFingerprint, when set, is the only approval key accepted: sha256:<hex> of its SubjectPublicKeyInfo, as `marmot admin serve-keys` shows it. Without it any approval key pinned from enrolment is.
 	KeyFingerprint string `yaml:"key_fingerprint"`
+	// SoleAdmin accepts one approver in place of two for a tool of the highest risk, when Marmot signed that nobody else may approve it and that the one who did is an admin: ApprovalRuleSoleAdmin. False when unset, so two people are always needed. It changes nothing else about an approval.
+	SoleAdmin bool `yaml:"sole_admin"`
 }
 
 // load checks the approvals section, so a mistake fails at start rather than refusing the first approval.
@@ -331,12 +333,17 @@ func (ap *ApprovalsPolicy) Describe() string {
 	if ap == nil {
 		return "none: every write that needs approval is refused"
 	}
+	if ap.SoleAdmin {
+		return "Marmot-signed, and one admin may approve a tool of the highest risk when nobody else can"
+	}
 	return "Marmot-signed"
 }
 
 // approvalNeed is how many distinct people a tool needs and which of them count.
 type approvalNeed struct {
 	required int
+	// destructive is set for a tool of the highest risk, the only kind a sole admin may approve alone.
+	destructive bool
 	// approvers narrows who counts, by user id or name; empty means anyone Marmot names.
 	approvers []string
 }
@@ -344,6 +351,7 @@ type approvalNeed struct {
 // verifiedApproval is an approval that passed every check, ready to be claimed and recorded.
 type verifiedApproval struct {
 	digest    []byte
+	rule      string
 	expiresAt time.Time
 	approvers []*pb.Approver
 }
@@ -368,7 +376,24 @@ func ApprovalKeyFingerprint(pub *ecdsa.PublicKey) string {
 	return CAFingerprint(der)
 }
 
-// verifyApproval checks an approval against the approval keys this process pinned and a digest computed from the request itself: the signature, the expiry and the policy's max_age, and enough distinct approvers that the tool's own narrowing admits.
+// requiredUnder is how many approvers need asks for once the rule Marmot signed is applied. It is the only place one person is taken for two, and only for a tool of the highest risk, where this process's own policy says so.
+func (ap *ApprovalsPolicy) requiredUnder(rule string, need approvalNeed, approvers int) (int, error) {
+	switch {
+	case rule == "":
+		return need.required, nil
+	case rule != ApprovalRuleSoleAdmin:
+		return 0, fmt.Errorf("it was made under the rule %q, which this process does not know", rule)
+	case !ap.SoleAdmin:
+		return 0, errors.New("it is a sole admin's, and the policy does not accept a sole admin")
+	case !need.destructive:
+		return 0, errors.New("it is a sole admin's, which only a tool of the highest risk may run on")
+	case approvers != 1:
+		return 0, errors.New("a sole admin's approval names exactly one approver")
+	}
+	return min(need.required, 1), nil
+}
+
+// verifyApproval checks an approval against the approval keys this process pinned and a digest computed from the request itself: the signature, which covers the rule it was made under, the expiry and the policy's max_age, and enough distinct approvers that the tool's own narrowing admits.
 func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, need approvalNeed, keys []*ecdsa.PublicKey, now time.Time) (*verifiedApproval, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the tool needs an approval and carries none")
@@ -418,9 +443,13 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 		return nil, errors.New("no approval key is pinned that the policy accepts")
 	}
 	if len(msg.Signature) == 0 || len(msg.Signature) > maxApprovalSig ||
-		!signedByAny(trusted, nil, ApprovalSignedMessage(digest, approvers), msg.Signature) {
-		// A signature over another digest is an approval of something else, or not Marmot's approval key at all.
+		!signedByAny(trusted, nil, ApprovalSignedMessageUnder(msg.Rule, digest, approvers), msg.Signature) {
+		// A signature over another digest or rule is an approval of something else, or not Marmot's approval key at all.
 		return nil, errors.New("it is not signed by Marmot's approval key for this tool")
+	}
+	required, err := ap.requiredUnder(msg.Rule, need, len(approvers))
+	if err != nil {
+		return nil, err
 	}
 	counted := 0
 	for _, a := range approvers {
@@ -431,10 +460,10 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 			counted++
 		}
 	}
-	if counted < need.required {
-		return nil, fmt.Errorf("the tool needs %d distinct approvers the policy admits and the approval has %d", need.required, counted)
+	if counted < required {
+		return nil, fmt.Errorf("the tool needs %d distinct approvers the policy admits and the approval has %d", required, counted)
 	}
-	out := &verifiedApproval{digest: digest, expiresAt: expires}
+	out := &verifiedApproval{digest: digest, rule: msg.Rule, expiresAt: expires}
 	for _, a := range msg.Approvers {
 		out.approvers = append(out.approvers, &pb.Approver{UserId: a.UserId, Name: a.Name, ApprovedAtUnix: a.ApprovedAtUnix})
 	}

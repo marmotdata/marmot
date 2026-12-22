@@ -66,6 +66,7 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `approvals.trust` | How the runner trusts approvals. `marmot` is the only value. Required when any write needs approval |
 | `approvals.max_age` | The longest an approval stays valid, at most `1h` |
 | `approvals.key_fingerprint` | Accept only the approval key with this fingerprint, from `marmot admin serve-keys` |
+| `approvals.sole_admin` | With `true`, 1 admin can approve a tool of the highest risk in place of 2 people when nobody else in Marmot may approve it. `false` when unset |
 | `sources.<name>` | A source the runner serves, by its pipeline name |
 
 ### Sources

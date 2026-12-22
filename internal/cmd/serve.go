@@ -89,7 +89,8 @@ this process logs at start and states on every receipt:
   approvals:
     trust: marmot          # the only mode today; oidc is planned
     max_age: 15m
-    key_fingerprint: sha256:<from marmot admin serve-keys>   # optional`
+    key_fingerprint: sha256:<from marmot admin serve-keys>   # optional
+    sole_admin: false      # true lets one admin approve a tool of the highest risk when nobody else may`
 
 // serveSettings reads the serving flags before anything is ingested, so a bad fingerprint, policy or audit log path fails at once rather than after a long ingestion.
 type serveSettings struct {

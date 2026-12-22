@@ -846,6 +846,8 @@ type ToolReceipt struct {
 	Approvers []*Approver `protobuf:"bytes,19,rep,name=approvers,proto3" json:"approvers,omitempty"`
 	// approval_trust is how the serving process verified the approval: "marmot" for an approval Marmot signed. Empty when there was none. It is stated on every receipt so nobody mistakes a Marmot-signed approval for stronger protection.
 	ApprovalTrust string `protobuf:"bytes,20,opt,name=approval_trust,json=approvalTrust,proto3" json:"approval_trust,omitempty"`
+	// approval_rule is the rule the serving process accepted the approval under, as the approval names it, and is empty for none.
+	ApprovalRule  string `protobuf:"bytes,21,opt,name=approval_rule,json=approvalRule,proto3" json:"approval_rule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1016,6 +1018,13 @@ func (x *ToolReceipt) GetApprovers() []*Approver {
 func (x *ToolReceipt) GetApprovalTrust() string {
 	if x != nil {
 		return x.ApprovalTrust
+	}
+	return ""
+}
+
+func (x *ToolReceipt) GetApprovalRule() string {
+	if x != nil {
+		return x.ApprovalRule
 	}
 	return ""
 }
@@ -1566,7 +1575,7 @@ const file_serve_proto_rawDesc = "" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\x12 \n" +
 	"\vcertificate\x18\x03 \x01(\fR\vcertificate\"0\n" +
 	"\x11PlanQueryResponse\x12\x1b\n" +
-	"\tplan_json\x18\x01 \x01(\fR\bplanJson\"\x94\x05\n" +
+	"\tplan_json\x18\x01 \x01(\fR\bplanJson\"\xb9\x05\n" +
 	"\vToolReceipt\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x128\n" +
 	"\toperation\x18\x02 \x01(\x0e2\x1a.marmot.serve.v1.OperationR\toperation\x12\x0e\n" +
@@ -1589,7 +1598,8 @@ const file_serve_proto_rawDesc = "" +
 	"\x10finished_at_unix\x18\x11 \x01(\x03R\x0efinishedAtUnix\x12'\n" +
 	"\x0fapproval_digest\x18\x12 \x01(\fR\x0eapprovalDigest\x127\n" +
 	"\tapprovers\x18\x13 \x03(\v2\x19.marmot.serve.v1.ApproverR\tapprovers\x12%\n" +
-	"\x0eapproval_trust\x18\x14 \x01(\tR\rapprovalTrust\"a\n" +
+	"\x0eapproval_trust\x18\x14 \x01(\tR\rapprovalTrust\x12#\n" +
+	"\rapproval_rule\x18\x15 \x01(\tR\fapprovalRule\"a\n" +
 	"\bApprover\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +

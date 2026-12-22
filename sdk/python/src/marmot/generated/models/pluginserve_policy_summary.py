@@ -43,7 +43,7 @@ class PluginservePolicySummary(BaseModel):
     )
     sole_admin: StrictBool | None = Field(
         default=None,
-        description="SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.",
+        description="SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.",
     )
     tools: list[PluginserveToolSummary] | None = None
     tools_allowed: StrictBool | None = Field(
