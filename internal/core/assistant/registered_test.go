@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
 // early is what the page index held when a page was registered before any of the package's init functions ran, as it is from an init function of a file sorted before pages.go.
@@ -133,5 +135,49 @@ func TestAddedGuidanceIsInTheInstructionsBeforeTheLastReminder(t *testing.T) {
 	}
 	if strings.Replace(got, added, "", 1) != before {
 		t.Error("the rest of the instructions changed")
+	}
+}
+
+// A build whose console lists pipelines on another page: every link and instruction names that page, and none the usual one.
+func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
+	docs, err := marmotdocs.Bundled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	usual := systemPrompt(nil, docs, "", DocsSelfHosted)
+	patterns, routes, page := pagePatterns, pageRoutes, pipelinesPage
+	t.Cleanup(func() {
+		pagePatterns, pageRoutes, pipelinesPage = patterns, routes, page
+		delete(routeWords, "flows")
+	})
+	RegisterPages("/flows", "/flows/[id]")
+	pipelinesPage = "/flows"
+	const id = "66f51745-c0f2-4579-a873-b53f4e8f975b"
+	for in, want := range map[string]string{"/plugins": "/flows", "/pipelines/" + id + "?tab=runs": "/flows/" + id + "?tab=runs"} {
+		if got, ok := cleanPath(in); !ok || got != want {
+			t.Errorf("%s: got %q (%v), want %s", in, got, ok, want)
+		}
+	}
+	tr := &transport{token: "t", api: readsAPI{
+		"/api/v1/ingestion/schedules/s1": `{"id":"s1","name":"Nightly","plugin_id":"Snowflake"}`,
+		"/api/v1/ingestion/runs/r1":      `{"schedule_id":"s1","pipeline_name":"Nightly","status":"failed"}`,
+		"/api/v1/ingestion/runs/r2":      `{"pipeline_name":"By hand","status":"failed"}`,
+		"/api/v1/runs/r3":                `{"pipeline_name":"Reported","status":"failed"}`,
+		"/api/v1/runs/r4":                `{"pipeline_name":"Nightly","status":"failed"}`,
+		"/api/v1/ingestion/schedules":    `{"schedules":[{"id":"s1","name":"Nightly","plugin_id":"Snowflake"}]}`,
+	}}
+	shown, _ := showItems(t.Context(), tr, []itemRef{{Kind: "pipeline", ID: "s1"}, {Kind: "run", ID: "r1"}, {Kind: "run", ID: "r2"}, {Kind: "run", ID: "r3"}, {Kind: "run", ID: "r4"}})
+	var hrefs []string
+	for _, it := range shown {
+		hrefs = append(hrefs, it.Href)
+	}
+	if got, want := strings.Join(hrefs, " "), "/flows/s1 /flows/s1 /flows /flows /flows/s1"; got != want {
+		t.Errorf("rows link to %s, want %s", got, want)
+	}
+	if got := pluginOfPath(t.Context(), tr, "/flows/s1"); got != "snowflake" {
+		t.Errorf("a button to the pipeline shows the logo of %q", got)
+	}
+	if got := systemPrompt(nil, docs, "", DocsSelfHosted); strings.Count(got, "/flows") != 3 || got != strings.ReplaceAll(usual, "/runs", "/flows") {
+		t.Errorf("the instructions name /flows %d times, or still name /runs", strings.Count(got, "/flows"))
 	}
 }

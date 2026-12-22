@@ -202,7 +202,7 @@ func pluginOfPath(ctx context.Context, tr *transport, path string) string {
 		}
 		return ""
 	}
-	if id, ok := strings.CutPrefix(u.Path, "/runs/"); ok && id != "" && !strings.Contains(id, "/") {
+	if id, ok := strings.CutPrefix(u.Path, pipelinesPage+"/"); ok && id != "" && !strings.Contains(id, "/") {
 		var s pipelineRecord
 		if getJSON(ctx, tr, "/api/v1/ingestion/schedules/"+url.PathEscape(id), &s) {
 			return strings.ToLower(s.PluginID)

@@ -120,7 +120,7 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 		if !getJSON(ctx, tr, "/api/v1/ingestion/schedules/"+id, &s) || s.ID == "" {
 			return Item{}, false
 		}
-		return Item{Name: s.Name, Provider: s.PluginID, State: jobState(deref(s.LastRunStatus)), At: s.LastRunAt, Href: "/runs/" + url.PathEscape(s.ID)}, true
+		return Item{Name: s.Name, Provider: s.PluginID, State: jobState(deref(s.LastRunStatus)), At: s.LastRunAt, Href: pipelineHref(s.ID)}, true
 
 	case "run":
 		return resolveRun(ctx, tr, id)
@@ -240,13 +240,13 @@ func resolveRun(ctx context.Context, tr *transport, id string) (Item, bool) {
 		CreatedAt    time.Time  `json:"created_at"`
 	}
 	if getJSON(ctx, tr, "/api/v1/ingestion/runs/"+id, &job) && job.PipelineName != "" {
-		it := Item{Name: job.PipelineName, State: jobState(job.Status), At: firstTime(job.FinishedAt, job.StartedAt, &job.CreatedAt), Href: "/runs"}
+		it := Item{Name: job.PipelineName, State: jobState(job.Status), At: firstTime(job.FinishedAt, job.StartedAt, &job.CreatedAt), Href: pipelinesPage}
 		if sid := deref(job.ScheduleID); sid != "" {
 			var s pipelineRecord
 			if getJSON(ctx, tr, "/api/v1/ingestion/schedules/"+url.PathEscape(sid), &s) {
 				it.Provider = s.PluginID
 			}
-			it.Href = "/runs/" + url.PathEscape(sid)
+			it.Href = pipelineHref(sid)
 		}
 		return it, true
 	}
@@ -259,14 +259,14 @@ func resolveRun(ctx context.Context, tr *transport, id string) (Item, bool) {
 	if !getJSON(ctx, tr, "/api/v1/runs/"+id, &run) || run.PipelineName == "" {
 		return Item{}, false
 	}
-	it := Item{Name: run.PipelineName, State: pillState(run.Status), At: firstTime(run.CompletedAt, &run.StartedAt), Href: "/runs"}
+	it := Item{Name: run.PipelineName, State: pillState(run.Status), At: firstTime(run.CompletedAt, &run.StartedAt), Href: pipelinesPage}
 	var list struct {
 		Schedules []pipelineRecord `json:"schedules"`
 	}
 	if getJSON(ctx, tr, "/api/v1/ingestion/schedules?"+url.Values{"search": {run.PipelineName}, "limit": {"10"}}.Encode(), &list) {
 		for _, s := range list.Schedules {
 			if s.Name == run.PipelineName {
-				it.Provider, it.Href = s.PluginID, "/runs/"+url.PathEscape(s.ID)
+				it.Provider, it.Href = s.PluginID, pipelineHref(s.ID)
 				break
 			}
 		}

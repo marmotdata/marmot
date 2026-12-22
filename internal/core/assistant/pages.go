@@ -72,6 +72,11 @@ var pagePatterns = []string{
 	"/users/new",
 }
 
+// pipelinesPage is the page that lists pipelines, with one pipeline's own page under it by its id. A build whose console has them elsewhere sets it from an init function and registers both pages.
+var pipelinesPage = "/runs"
+
+func pipelineHref(id string) string { return pipelinesPage + "/" + url.PathEscape(id) }
+
 // pageRoutes are pagePatterns split into segments, one for one, and routeWords the fixed parts of them, such as settings and api-keys. They are set with the package's variables, before any init function can call RegisterPages.
 var pageRoutes, routeWords = indexPages(pagePatterns, nil, map[string]bool{})
 
@@ -146,11 +151,11 @@ func pageFor(p string) (string, bool) {
 	}
 	path, rest := pathOnly(p), p[len(pathOnly(p)):]
 	if m := pipelinePage.FindStringSubmatch(path); m != nil {
-		return "/runs/" + strings.ToLower(m[1]) + rest, true
+		return pipelineHref(strings.ToLower(m[1])) + rest, true
 	}
-	// The page titled Plugins is at /runs
+	// The page titled Plugins is where pipelines are listed
 	if strings.TrimSuffix(path, "/") == "/plugins" {
-		return "/runs" + rest, true
+		return pipelinesPage + rest, true
 	}
 	if ref, ok := strings.CutPrefix(path, "/assets/"); ok {
 		if dp := assetPage(ref); dp != "" {
