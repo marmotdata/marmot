@@ -9,6 +9,7 @@ import (
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
 
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/actions"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/admin"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/agents"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/asset_rules"
@@ -84,6 +85,7 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 
 	cli := new(Marmot)
 	cli.Transport = transport
+	cli.Actions = actions.New(transport, formats)
 	cli.Admin = admin.New(transport, formats)
 	cli.Agents = agents.New(transport, formats)
 	cli.AssetRules = asset_rules.New(transport, formats)
@@ -173,6 +175,8 @@ func (cfg *TransportConfig) WithConsumers(consumers map[string]runtime.Consumer)
 
 // Marmot is a client for marmot.
 type Marmot struct {
+	Actions actions.ClientService
+
 	Admin admin.ClientService
 
 	Agents agents.ClientService
@@ -239,6 +243,7 @@ type Marmot struct {
 // SetTransport changes the transport on the client and all its subresources.
 func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Transport = transport
+	c.Actions.SetTransport(transport)
 	c.Admin.SetTransport(transport)
 	c.Agents.SetTransport(transport)
 	c.AssetRules.SetTransport(transport)

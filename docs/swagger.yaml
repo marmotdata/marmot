@@ -178,6 +178,17 @@ definitions:
           image with the repository that signs it.'
         type: string
     type: object
+  ApproveToolActionRequest:
+    properties:
+      typed:
+        description: 'Typed is what the person typed when can.approve needs confirm_name:
+          the change''s confirm_name, exactly.'
+        type: string
+      version:
+        description: Version is the version of the plan the person was shown, from
+          the change. If it has been planned again since, the answer is plan_changed.
+        type: string
+    type: object
   Asset:
     properties:
       attach_only:
@@ -542,6 +553,13 @@ definitions:
         type: string
       source:
         type: string
+    type: object
+  AssetToolList:
+    properties:
+      tools:
+        items:
+          $ref: '#/definitions/actions.Tool'
+        type: array
     type: object
   AssetTypeSummary:
     properties:
@@ -4877,6 +4895,11 @@ definitions:
       running:
         type: boolean
     type: object
+  RejectToolActionRequest:
+    properties:
+      reason:
+        type: string
+    type: object
   RelatedTermsResponse:
     properties:
       related_terms:
@@ -6010,6 +6033,187 @@ definitions:
       token_type:
         type: string
     type: object
+  ToolAction:
+    properties:
+      action:
+        type: string
+      approval_expires_at:
+        type: string
+      approval_reason:
+        description: ApprovalReason says why a change that could have run without
+          approval waited for one.
+        type: string
+      approval_rule:
+        description: ApprovalRule is none, approvers, two_people or sole_admin, or
+          earlier for a change that ran before these rules.
+        type: string
+      approvals:
+        items:
+          $ref: '#/definitions/actions.Approval'
+        type: array
+      approvals_required:
+        description: ApprovalsRequired is how many different people must approve under
+          ApprovalRule.
+        type: integer
+      approver_record:
+        allOf:
+        - $ref: '#/definitions/actions.ApproverRecord'
+        description: 'ApproverRecord is set for a destructive change: as things are
+          now while it waits, and as they were at the last approval once it does not.'
+      approvers:
+        description: Approvers are the people and teams named to approve or, while
+          it waits, those of them who still count. Empty means the pipeline's owner
+          and the admins.
+        items:
+          $ref: '#/definitions/actions.ApproverRef'
+        type: array
+      can:
+        $ref: '#/definitions/ToolActionOptions'
+      can_approve:
+        description: CanApprove says whether whoever is looking may approve it now.
+        type: boolean
+      confirm_name:
+        description: ConfirmName is what a sole admin must type to approve it, set
+          only while that is what it waits for. It comes from the plugin's plan, never
+          from what a model said.
+        type: string
+      decided_at:
+        type: string
+      decided_by:
+        type: string
+      error:
+        type: string
+      error_code:
+        type: string
+      evidence:
+        items:
+          type: object
+        type: array
+      execute_receipt:
+        type: object
+      executed_at:
+        type: string
+      expires_at:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      manifest_digest:
+        type: string
+      needs_recent_sign_in:
+        description: NeedsRecentSignIn says approving it, or undoing it, needs a sign-in
+          within the last hour.
+        type: boolean
+      origin:
+        description: 'Origin is what asked: chat_turn:<id>, mcp_call:<id> or task_run:<id>.'
+        type: string
+      outcome_unknown:
+        description: 'OutcomeUnknown is set when it may have run and nobody can say:
+          look at the target.'
+        type: boolean
+      params:
+        type: object
+      pipeline_id:
+        description: PipelineID is the pipeline, Source its name when the change was
+          planned and Action the tool.
+        type: string
+      plan:
+        $ref: '#/definitions/actions.Plan'
+      plan_receipt:
+        type: object
+      proposed_at:
+        type: string
+      reason:
+        allOf:
+        - $ref: '#/definitions/actions.Reason'
+        description: 'Reason is marked with who wrote it: a model''s words are shown
+          as such and decide nothing.'
+      result:
+        $ref: '#/definitions/actions.Result'
+      reversibility:
+        type: string
+      risk:
+        type: integer
+      run_as:
+        $ref: '#/definitions/actions.RunAs'
+      run_id:
+        type: string
+      source:
+        type: string
+      status:
+        type: string
+      summary:
+        type: string
+      target:
+        type: string
+      target_kind:
+        type: string
+      task_id:
+        description: TaskID and RunID are links only. Both are empty once the task
+          or the run is gone, and TaskName is what the task was called when it asked.
+        type: string
+      task_name:
+        type: string
+      trigger_target:
+        type: object
+      undo_of:
+        type: string
+      undo_waiting:
+        description: UndoWaiting is the change that would undo this one, while it
+          waits or runs.
+        type: string
+      undoable:
+        description: Undoable says whether there is something to undo and no undo
+          of it already. Can says whether whoever is looking may.
+        type: boolean
+      undone_by:
+        type: string
+      version:
+        description: Version names the plan someone is looking at. Approve takes it
+          back, so nobody approves a plan they have not seen.
+        type: string
+    type: object
+  ToolActionEventList:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/actions.Event'
+        type: array
+    type: object
+  ToolActionList:
+    properties:
+      actions:
+        items:
+          $ref: '#/definitions/ToolAction'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  ToolActionOptions:
+    properties:
+      approve:
+        $ref: '#/definitions/AllowedOption'
+      reject:
+        $ref: '#/definitions/AllowedOption'
+      replan:
+        $ref: '#/definitions/AllowedOption'
+      undo:
+        $ref: '#/definitions/AllowedOption'
+    type: object
+  ToolActionSettingsRequest:
+    properties:
+      paused:
+        type: boolean
+      reason:
+        type: string
+    required:
+    - paused
+    type: object
   ToolCall:
     properties:
       detail:
@@ -6566,6 +6770,243 @@ definitions:
         type: string
       zone:
         type: string
+    type: object
+  actions.Account:
+    properties:
+      changed_at:
+        description: ChangedAt is when a deactivated account last changed, which is
+          when it was deactivated unless it was edited since.
+        type: string
+      created_at:
+        description: CreatedAt is when the account was made, so one made to give an
+          approval stands out.
+        type: string
+      id:
+        type: string
+      username:
+        type: string
+    type: object
+  actions.Approval:
+    properties:
+      approved_at:
+        type: string
+      authenticated_at:
+        type: string
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
+  actions.ApproverRecord:
+    properties:
+      deactivated:
+        description: Deactivated would be approvers if their accounts were active.
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+      joined:
+        description: Joined could not approve when it was first planned and can now.
+          Left is the other way round.
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+      left:
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+      now:
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+      other_count:
+        type: integer
+      others:
+        description: Others are the active accounts that may not approve it, which
+          is where someone who lost the role shows. It lists maxOthers of them, the
+          newest first, and OtherCount counts them all.
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+      when_planned:
+        items:
+          $ref: '#/definitions/actions.Account'
+        type: array
+    type: object
+  actions.ApproverRef:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      type:
+        enum:
+        - user
+        - team
+        type: string
+    type: object
+  actions.Author:
+    enum:
+    - model
+    - marmot
+    type: string
+    x-enum-varnames:
+    - AuthorModel
+    - AuthorMarmot
+  actions.Event:
+    properties:
+      actor:
+        type: string
+      created_at:
+        type: string
+      detail:
+        type: object
+      hash:
+        description: Hash is the entry's hash in hex, which the next entry chains
+          to.
+        type: string
+      kind:
+        type: string
+      proposal_id:
+        type: string
+      seq:
+        type: integer
+      task_id:
+        type: string
+    type: object
+  actions.LogVerification:
+    properties:
+      broken_at:
+        description: BrokenAt is the first entry that does not verify, unset when
+          the entries hold and it is what they should cover that does not. Problem
+          says why.
+        type: integer
+      entries:
+        type: integer
+      head:
+        type: string
+      problem:
+        type: string
+      valid:
+        type: boolean
+    type: object
+  actions.Plan:
+    properties:
+      after:
+        type: object
+      before:
+        type: object
+      diff:
+        type: string
+      precondition:
+        type: string
+      summary:
+        type: string
+      target:
+        type: string
+      target_kind:
+        type: string
+      warnings:
+        items:
+          type: string
+        type: array
+    type: object
+  actions.Reason:
+    properties:
+      text:
+        type: string
+      written_by:
+        $ref: '#/definitions/actions.Author'
+    type: object
+  actions.Result:
+    properties:
+      after:
+        type: object
+      before:
+        type: object
+      summary:
+        type: string
+      target:
+        type: string
+      target_kind:
+        type: string
+      undo:
+        allOf:
+        - $ref: '#/definitions/actions.UndoCall'
+        description: Undo is the request that reverses the action, when the plugin
+          returned one.
+      undo_dropped:
+        description: UndoDropped is why an undo the plugin did return is not kept.
+        type: string
+      warnings:
+        items:
+          type: string
+        type: array
+    type: object
+  actions.RunAs:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+    type: object
+  actions.Settings:
+    properties:
+      available:
+        description: Available is false when nothing on this instance can run tools.
+        type: boolean
+      disabled_by_config:
+        description: DisabledByConfig is the configuration switch, which wins.
+        type: boolean
+      paused:
+        type: boolean
+      reason:
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+    type: object
+  actions.Tool:
+    properties:
+      approvals:
+        description: Approvals is how many people must approve it, before anything
+          a task's rule adds. For a destructive tool one admin alone may do when nobody
+          else can.
+        type: integer
+      connected:
+        description: Connected is whether the runner is connected now.
+        type: boolean
+      description:
+        type: string
+      name:
+        type: string
+      params:
+        items:
+          $ref: '#/definitions/pluginsdk.ToolParam'
+        type: array
+      pipeline:
+        type: string
+      read_only:
+        type: boolean
+      reversibility:
+        type: string
+      risk:
+        type: integer
+      targets:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+    type: object
+  actions.UndoCall:
+    properties:
+      action:
+        type: string
+      params:
+        type: object
     type: object
   asset.ContributionFields:
     properties:
@@ -7604,6 +8045,490 @@ paths:
       summary: OpenID provider configuration for workload identity tokens
       tags:
       - workload_identity
+  /api/v1/actions:
+    get:
+      description: 'List the changes asked for through plugin tools, newest first.
+        An admin sees every change and anyone else those they asked for or may approve.
+        Each says in can what the person asking may do about it now. The runner''s
+        signed receipts are left out: get one change to read them.'
+      operationId: listToolActions
+      parameters:
+      - description: 'Only these statuses, separated by commas: pending, approving,
+          executing, succeeded, failed, stale, rejected, expired, refused or undone'
+        in: query
+        name: status
+        type: string
+      - description: Only changes to the pipeline with this ID
+        in: query
+        name: pipeline
+        type: string
+      - description: Only changes that wait for the approval of the person asking
+        in: query
+        name: waiting
+        type: boolean
+      - description: Only changes with this in their summary or target
+        in: query
+        name: search
+        type: string
+      - default: 25
+        description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolActionList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List changes
+      tags:
+      - actions
+  /api/v1/actions/{id}:
+    get:
+      description: Get a change with its plan, approvals and outcome, and what the
+        person asking may do about it now. A change that is not for the person asking
+        is answered as one that does not exist.
+      operationId: getToolAction
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get a change
+      tags:
+      - actions
+  /api/v1/actions/{id}/approve:
+    post:
+      consumes:
+      - application/json
+      description: 'Approve a change as it was shown. The last approval it needs runs
+        it, and the answer then says how it ended, which can take up to two minutes:
+        a 200 means the approval counted and not that the change worked. Only a person
+        signed in to Marmot can approve, so an API key, a service account, a connected
+        app and the assistant are refused with not_signed_in.'
+      operationId: approveToolAction
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The plan that was shown
+        in: body
+        name: approval
+        required: true
+        schema:
+          $ref: '#/definitions/ApproveToolActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - BearerAuth: []
+      summary: Approve a change
+      tags:
+      - actions
+  /api/v1/actions/{id}/events:
+    get:
+      description: 'List a change''s entries in the action log, oldest first: when
+        it was asked for, approved, refused and run, and by whom.'
+      operationId: listToolActionEvents
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolActionEventList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List what happened to a change
+      tags:
+      - actions
+  /api/v1/actions/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      description: Close a change without running it, however many people have approved
+        it. Whoever may approve it can, and so can whoever asked for it, who needs
+        no permission to. Only a person signed in to Marmot can.
+      operationId: rejectToolAction
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Why
+        in: body
+        name: rejection
+        schema:
+          $ref: '#/definitions/RejectToolActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - BearerAuth: []
+      summary: Reject a change
+      tags:
+      - actions
+  /api/v1/actions/{id}/replan:
+    post:
+      description: Plan a waiting change, or one whose target moved on, against the
+        target as it is now. Its approvals are cleared, since people approved the
+        old plan. Only a person signed in to Marmot can.
+      operationId: replanToolAction
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - BearerAuth: []
+      summary: Plan a change again
+      tags:
+      - actions
+  /api/v1/actions/{id}/undo:
+    post:
+      description: Plan the opposite of a change that ran and return it as a new change,
+        which waits for approval like any other. Only a person signed in to Marmot
+        can.
+      operationId: undoToolAction
+      parameters:
+      - description: ID of the change to undo
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - BearerAuth: []
+      summary: Undo a change
+      tags:
+      - actions
+  /api/v1/actions/log/verify:
+    get:
+      description: Check that every entry of the action log follows from the one before
+        it and that every change stands where its last entry left it. Give entries
+        and head as an earlier check returned them, kept somewhere other than Marmot's
+        database, to also find a log that was rebuilt or cut short since.
+      operationId: verifyToolActionLog
+      parameters:
+      - description: How many entries an earlier check found
+        in: query
+        name: entries
+        type: integer
+      - description: The head it returned
+        in: query
+        name: head
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/actions.LogVerification'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check the action log
+      tags:
+      - actions
+  /api/v1/actions/settings:
+    get:
+      description: Get whether changes through tools are paused, by whom and why,
+        and whether anything here can run them.
+      operationId: getToolActionSettings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/actions.Settings'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the settings of changes
+      tags:
+      - actions
+    put:
+      consumes:
+      - application/json
+      description: Pause every change through tools, or let them run again. Waiting
+        changes keep waiting while paused. Anything that may manage tools can pause,
+        an API key included. Only a person signed in to Marmot can resume.
+      operationId: setToolActionSettings
+      parameters:
+      - description: Whether to pause and why
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/ToolActionSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/actions.Settings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Pause or resume changes
+      tags:
+      - actions
   /api/v1/admin/auth/providers:
     get:
       description: Every provider configured in the server config, whether it is switched
@@ -9718,6 +10643,55 @@ paths:
       summary: Add glossary terms to asset
       tags:
       - assets
+  /api/v1/assets/tools/{id}:
+    get:
+      description: 'List the plugin tools that can act on an asset: those switched
+        on for the pipelines that catalog it and made for its type. This reads what
+        is available and asks for nothing.'
+      operationId: listAssetTools
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssetToolList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the tools for an asset
+      tags:
+      - actions
   /api/v1/assistant/actions/{id}/approve:
     post:
       description: Runs the change exactly as it was shown, as you, and streams the

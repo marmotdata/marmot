@@ -61,6 +61,727 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/actions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the changes asked for through plugin tools, newest first. An admin sees every change and anyone else those they asked for or may approve. Each says in can what the person asking may do about it now. The runner's signed receipts are left out: get one change to read them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "List changes",
+                "operationId": "listToolActions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only changes to the pipeline with this ID",
+                        "name": "pipeline",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only changes that wait for the approval of the person asking",
+                        "name": "waiting",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only changes with this in their summary or target",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 25,
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolActionList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/log/verify": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Check that every entry of the action log follows from the one before it and that every change stands where its last entry left it. Give entries and head as an earlier check returned them, kept somewhere other than Marmot's database, to also find a log that was rebuilt or cut short since.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Check the action log",
+                "operationId": "verifyToolActionLog",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "How many entries an earlier check found",
+                        "name": "entries",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The head it returned",
+                        "name": "head",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/actions.LogVerification"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/settings": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get whether changes through tools are paused, by whom and why, and whether anything here can run them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Get the settings of changes",
+                "operationId": "getToolActionSettings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/actions.Settings"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Pause or resume changes",
+                "operationId": "setToolActionSettings",
+                "parameters": [
+                    {
+                        "description": "Whether to pause and why",
+                        "name": "settings",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ToolActionSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/actions.Settings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get a change with its plan, approvals and outcome, and what the person asking may do about it now. A change that is not for the person asking is answered as one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Get a change",
+                "operationId": "getToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approve a change as it was shown. The last approval it needs runs it, and the answer then says how it ended, which can take up to two minutes: a 200 means the approval counted and not that the change worked. Only a person signed in to Marmot can approve, so an API key, a service account, a connected app and the assistant are refused with not_signed_in.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Approve a change",
+                "operationId": "approveToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The plan that was shown",
+                        "name": "approval",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApproveToolActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/events": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List a change's entries in the action log, oldest first: when it was asked for, approved, refused and run, and by whom.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "List what happened to a change",
+                "operationId": "listToolActionEvents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolActionEventList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Reject a change",
+                "operationId": "rejectToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "rejection",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/RejectToolActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/replan": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Plan a waiting change, or one whose target moved on, against the target as it is now. Its approvals are cleared, since people approved the old plan. Only a person signed in to Marmot can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Plan a change again",
+                "operationId": "replanToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/undo": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Plan the opposite of a change that ran and return it as a new change, which waits for approval like any other. Only a person signed in to Marmot can.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Undo a change",
+                "operationId": "undoToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID of the change to undo",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/auth/providers": {
             "get": {
                 "security": [
@@ -3158,6 +3879,80 @@ const docTemplate = `{
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assets/tools/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the plugin tools that can act on an asset: those switched on for the pipelines that catalog it and made for its type. This reads what is available and asks for nothing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "List the tools for an asset",
+                "operationId": "listAssetTools",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssetToolList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
                         }
                     }
                 }
@@ -18326,6 +19121,19 @@ const docTemplate = `{
                 }
             }
         },
+        "ApproveToolActionRequest": {
+            "type": "object",
+            "properties": {
+                "typed": {
+                    "description": "Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the version of the plan the person was shown, from the change. If it has been planned again since, the answer is plan_changed.",
+                    "type": "string"
+                }
+            }
+        },
         "Asset": {
             "type": "object",
             "properties": {
@@ -18861,6 +19669,17 @@ const docTemplate = `{
                 },
                 "source": {
                     "type": "string"
+                }
+            }
+        },
+        "AssetToolList": {
+            "type": "object",
+            "properties": {
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Tool"
+                    }
                 }
             }
         },
@@ -25111,6 +25930,14 @@ const docTemplate = `{
                 }
             }
         },
+        "RejectToolActionRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "RelatedTermsResponse": {
             "type": "object",
             "properties": {
@@ -26715,6 +27542,253 @@ const docTemplate = `{
                 }
             }
         },
+        "ToolAction": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "approval_expires_at": {
+                    "type": "string"
+                },
+                "approval_reason": {
+                    "description": "ApprovalReason says why a change that could have run without approval waited for one.",
+                    "type": "string"
+                },
+                "approval_rule": {
+                    "description": "ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.",
+                    "type": "string"
+                },
+                "approvals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Approval"
+                    }
+                },
+                "approvals_required": {
+                    "description": "ApprovalsRequired is how many different people must approve under ApprovalRule.",
+                    "type": "integer"
+                },
+                "approver_record": {
+                    "description": "ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.ApproverRecord"
+                        }
+                    ]
+                },
+                "approvers": {
+                    "description": "Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.ApproverRef"
+                    }
+                },
+                "can": {
+                    "$ref": "#/definitions/ToolActionOptions"
+                },
+                "can_approve": {
+                    "description": "CanApprove says whether whoever is looking may approve it now.",
+                    "type": "boolean"
+                },
+                "confirm_name": {
+                    "description": "ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "decided_by": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "execute_receipt": {
+                    "type": "object"
+                },
+                "executed_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "manifest_digest": {
+                    "type": "string"
+                },
+                "needs_recent_sign_in": {
+                    "description": "NeedsRecentSignIn says approving it, or undoing it, needs a sign-in within the last hour.",
+                    "type": "boolean"
+                },
+                "origin": {
+                    "description": "Origin is what asked: chat_turn:\u003cid\u003e, mcp_call:\u003cid\u003e or task_run:\u003cid\u003e.",
+                    "type": "string"
+                },
+                "outcome_unknown": {
+                    "description": "OutcomeUnknown is set when it may have run and nobody can say: look at the target.",
+                    "type": "boolean"
+                },
+                "params": {
+                    "type": "object"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID is the pipeline, Source its name when the change was planned and Action the tool.",
+                    "type": "string"
+                },
+                "plan": {
+                    "$ref": "#/definitions/actions.Plan"
+                },
+                "plan_receipt": {
+                    "type": "object"
+                },
+                "proposed_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is marked with who wrote it: a model's words are shown as such and decide nothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.Reason"
+                        }
+                    ]
+                },
+                "result": {
+                    "$ref": "#/definitions/actions.Result"
+                },
+                "reversibility": {
+                    "type": "string"
+                },
+                "risk": {
+                    "type": "integer"
+                },
+                "run_as": {
+                    "$ref": "#/definitions/actions.RunAs"
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_kind": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "description": "TaskID and RunID are links only. Both are empty once the task or the run is gone, and TaskName is what the task was called when it asked.",
+                    "type": "string"
+                },
+                "task_name": {
+                    "type": "string"
+                },
+                "trigger_target": {
+                    "type": "object"
+                },
+                "undo_of": {
+                    "type": "string"
+                },
+                "undo_waiting": {
+                    "description": "UndoWaiting is the change that would undo this one, while it waits or runs.",
+                    "type": "string"
+                },
+                "undoable": {
+                    "description": "Undoable says whether there is something to undo and no undo of it already. Can says whether whoever is looking may.",
+                    "type": "boolean"
+                },
+                "undone_by": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.",
+                    "type": "string"
+                }
+            }
+        },
+        "ToolActionEventList": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Event"
+                    }
+                }
+            }
+        },
+        "ToolActionList": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ToolAction"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "ToolActionOptions": {
+            "type": "object",
+            "properties": {
+                "approve": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "reject": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "replan": {
+                    "$ref": "#/definitions/AllowedOption"
+                },
+                "undo": {
+                    "$ref": "#/definitions/AllowedOption"
+                }
+            }
+        },
+        "ToolActionSettingsRequest": {
+            "type": "object",
+            "required": [
+                "paused"
+            ],
+            "properties": {
+                "paused": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "ToolCall": {
             "type": "object",
             "properties": {
@@ -27499,6 +28573,346 @@ const docTemplate = `{
                 },
                 "zone": {
                     "type": "string"
+                }
+            }
+        },
+        "actions.Account": {
+            "type": "object",
+            "properties": {
+                "changed_at": {
+                    "description": "ChangedAt is when a deactivated account last changed, which is when it was deactivated unless it was edited since.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "CreatedAt is when the account was made, so one made to give an approval stands out.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.Approval": {
+            "type": "object",
+            "properties": {
+                "approved_at": {
+                    "type": "string"
+                },
+                "authenticated_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.ApproverRecord": {
+            "type": "object",
+            "properties": {
+                "deactivated": {
+                    "description": "Deactivated would be approvers if their accounts were active.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                },
+                "joined": {
+                    "description": "Joined could not approve when it was first planned and can now. Left is the other way round.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                },
+                "left": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                },
+                "now": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                },
+                "other_count": {
+                    "type": "integer"
+                },
+                "others": {
+                    "description": "Others are the active accounts that may not approve it, which is where someone who lost the role shows. It lists maxOthers of them, the newest first, and OtherCount counts them all.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                },
+                "when_planned": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Account"
+                    }
+                }
+            }
+        },
+        "actions.ApproverRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "team"
+                    ]
+                }
+            }
+        },
+        "actions.Author": {
+            "type": "string",
+            "enum": [
+                "model",
+                "marmot"
+            ],
+            "x-enum-varnames": [
+                "AuthorModel",
+                "AuthorMarmot"
+            ]
+        },
+        "actions.Event": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "object"
+                },
+                "hash": {
+                    "description": "Hash is the entry's hash in hex, which the next entry chains to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "proposal_id": {
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "task_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.LogVerification": {
+            "type": "object",
+            "properties": {
+                "broken_at": {
+                    "description": "BrokenAt is the first entry that does not verify, unset when the entries hold and it is what they should cover that does not. Problem says why.",
+                    "type": "integer"
+                },
+                "entries": {
+                    "type": "integer"
+                },
+                "head": {
+                    "type": "string"
+                },
+                "problem": {
+                    "type": "string"
+                },
+                "valid": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "actions.Plan": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "type": "object"
+                },
+                "before": {
+                    "type": "object"
+                },
+                "diff": {
+                    "type": "string"
+                },
+                "precondition": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_kind": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "actions.Reason": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string"
+                },
+                "written_by": {
+                    "$ref": "#/definitions/actions.Author"
+                }
+            }
+        },
+        "actions.Result": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "type": "object"
+                },
+                "before": {
+                    "type": "object"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_kind": {
+                    "type": "string"
+                },
+                "undo": {
+                    "description": "Undo is the request that reverses the action, when the plugin returned one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/actions.UndoCall"
+                        }
+                    ]
+                },
+                "undo_dropped": {
+                    "description": "UndoDropped is why an undo the plugin did return is not kept.",
+                    "type": "string"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "actions.RunAs": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.Settings": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is false when nothing on this instance can run tools.",
+                    "type": "boolean"
+                },
+                "disabled_by_config": {
+                    "description": "DisabledByConfig is the configuration switch, which wins.",
+                    "type": "boolean"
+                },
+                "paused": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.Tool": {
+            "type": "object",
+            "properties": {
+                "approvals": {
+                    "description": "Approvals is how many people must approve it, before anything a task's rule adds. For a destructive tool one admin alone may do when nobody else can.",
+                    "type": "integer"
+                },
+                "connected": {
+                    "description": "Connected is whether the runner is connected now.",
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.ToolParam"
+                    }
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "read_only": {
+                    "type": "boolean"
+                },
+                "reversibility": {
+                    "type": "string"
+                },
+                "risk": {
+                    "type": "integer"
+                },
+                "targets": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "actions.UndoCall": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object"
                 }
             }
         },

@@ -1,6 +1,7 @@
 # flake8: noqa
 
 __all__ = [
+    "ActionsApi",
     "AdminApi",
     "AgentsApi",
     "AssetRulesApi",
@@ -37,6 +38,7 @@ import typing as _typing
 
 if _typing.TYPE_CHECKING:
     # import apis into api package
+    from marmot.generated.api.actions_api import ActionsApi
     from marmot.generated.api.admin_api import AdminApi
     from marmot.generated.api.agents_api import AgentsApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi
@@ -72,6 +74,7 @@ else:
     from importlib import import_module
 
     _exports = {
+        "ActionsApi": ".actions_api",
         "AdminApi": ".admin_api",
         "AgentsApi": ".agents_api",
         "AssetRulesApi": ".asset_rules_api",

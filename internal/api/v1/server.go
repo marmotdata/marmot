@@ -22,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/integrations/signin"
 
 	"github.com/marmotdata/marmot/internal/api/auth"
+	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	agentsAPI "github.com/marmotdata/marmot/internal/api/v1/agents"
 	assetrulesAPI "github.com/marmotdata/marmot/internal/api/v1/assetrules"
@@ -779,6 +780,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
 		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
+		actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config),
 		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),
 	}
 	if querySvc != nil {

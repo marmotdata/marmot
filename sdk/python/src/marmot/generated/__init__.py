@@ -17,6 +17,7 @@ __version__ = "1.0.0"
 
 # Define package exports
 __all__ = [
+    "ActionsApi",
     "AdminApi",
     "AgentsApi",
     "AssetRulesApi",
@@ -59,6 +60,20 @@ __all__ = [
     "APIKey",
     "AWSCredentialStatus",
     "AcceptInviteRequest",
+    "ActionsAccount",
+    "ActionsApproval",
+    "ActionsApproverRecord",
+    "ActionsApproverRef",
+    "ActionsAuthor",
+    "ActionsEvent",
+    "ActionsLogVerification",
+    "ActionsPlan",
+    "ActionsReason",
+    "ActionsResult",
+    "ActionsRunAs",
+    "ActionsSettings",
+    "ActionsTool",
+    "ActionsUndoCall",
     "ActivityResponse",
     "AddAssetOwnerRequest",
     "AddDataProductAssetsRequest",
@@ -69,6 +84,7 @@ __all__ = [
     "AggregatedMetric",
     "AllowedOption",
     "ApproveCommunityPluginRequest",
+    "ApproveToolActionRequest",
     "Asset",
     "AssetContribution",
     "AssetContributionFields",
@@ -90,6 +106,7 @@ __all__ = [
     "AssetTermLink",
     "AssetTermLinkField",
     "AssetTermLinkGroup",
+    "AssetToolList",
     "AssetTypeSummary",
     "AssetWriterInfo",
     "AssetsByOwnerResponse",
@@ -386,6 +403,7 @@ __all__ = [
     "RecordRunRequest",
     "ReindexAcceptedResponse",
     "ReindexStatusResponse",
+    "RejectToolActionRequest",
     "RelatedTermsResponse",
     "RemoveTermRequest",
     "ReorderDataProductRulesRequest",
@@ -456,6 +474,11 @@ __all__ = [
     "TestModelRequest",
     "TokenExchangeResponse",
     "TokenResponse",
+    "ToolAction",
+    "ToolActionEventList",
+    "ToolActionList",
+    "ToolActionOptions",
+    "ToolActionSettingsRequest",
     "ToolCall",
     "ToolCallPayload",
     "TotalAssetsResponse",
@@ -503,6 +526,7 @@ import typing as _typing
 
 if _typing.TYPE_CHECKING:
     # import apis into sdk package
+    from marmot.generated.api.actions_api import ActionsApi as ActionsApi
     from marmot.generated.api.admin_api import AdminApi as AdminApi
     from marmot.generated.api.agents_api import AgentsApi as AgentsApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi as AssetRulesApi
@@ -555,6 +579,26 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.accept_invite_request import (
         AcceptInviteRequest as AcceptInviteRequest,
     )
+    from marmot.generated.models.actions_account import ActionsAccount as ActionsAccount
+    from marmot.generated.models.actions_approval import ActionsApproval as ActionsApproval
+    from marmot.generated.models.actions_approver_record import (
+        ActionsApproverRecord as ActionsApproverRecord,
+    )
+    from marmot.generated.models.actions_approver_ref import (
+        ActionsApproverRef as ActionsApproverRef,
+    )
+    from marmot.generated.models.actions_author import ActionsAuthor as ActionsAuthor
+    from marmot.generated.models.actions_event import ActionsEvent as ActionsEvent
+    from marmot.generated.models.actions_log_verification import (
+        ActionsLogVerification as ActionsLogVerification,
+    )
+    from marmot.generated.models.actions_plan import ActionsPlan as ActionsPlan
+    from marmot.generated.models.actions_reason import ActionsReason as ActionsReason
+    from marmot.generated.models.actions_result import ActionsResult as ActionsResult
+    from marmot.generated.models.actions_run_as import ActionsRunAs as ActionsRunAs
+    from marmot.generated.models.actions_settings import ActionsSettings as ActionsSettings
+    from marmot.generated.models.actions_tool import ActionsTool as ActionsTool
+    from marmot.generated.models.actions_undo_call import ActionsUndoCall as ActionsUndoCall
     from marmot.generated.models.activity_response import ActivityResponse as ActivityResponse
     from marmot.generated.models.add_asset_owner_request import (
         AddAssetOwnerRequest as AddAssetOwnerRequest,
@@ -572,6 +616,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.allowed_option import AllowedOption as AllowedOption
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest as ApproveCommunityPluginRequest,
+    )
+    from marmot.generated.models.approve_tool_action_request import (
+        ApproveToolActionRequest as ApproveToolActionRequest,
     )
     from marmot.generated.models.asset import Asset as Asset
     from marmot.generated.models.asset_contribution import AssetContribution as AssetContribution
@@ -616,6 +663,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_term_link_group import (
         AssetTermLinkGroup as AssetTermLinkGroup,
     )
+    from marmot.generated.models.asset_tool_list import AssetToolList as AssetToolList
     from marmot.generated.models.asset_type_summary import AssetTypeSummary as AssetTypeSummary
     from marmot.generated.models.asset_writer_info import AssetWriterInfo as AssetWriterInfo
     from marmot.generated.models.assets_by_owner_response import (
@@ -1252,6 +1300,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reindex_status_response import (
         ReindexStatusResponse as ReindexStatusResponse,
     )
+    from marmot.generated.models.reject_tool_action_request import (
+        RejectToolActionRequest as RejectToolActionRequest,
+    )
     from marmot.generated.models.related_terms_response import (
         RelatedTermsResponse as RelatedTermsResponse,
     )
@@ -1374,6 +1425,15 @@ if _typing.TYPE_CHECKING:
         TokenExchangeResponse as TokenExchangeResponse,
     )
     from marmot.generated.models.token_response import TokenResponse as TokenResponse
+    from marmot.generated.models.tool_action import ToolAction as ToolAction
+    from marmot.generated.models.tool_action_event_list import (
+        ToolActionEventList as ToolActionEventList,
+    )
+    from marmot.generated.models.tool_action_list import ToolActionList as ToolActionList
+    from marmot.generated.models.tool_action_options import ToolActionOptions as ToolActionOptions
+    from marmot.generated.models.tool_action_settings_request import (
+        ToolActionSettingsRequest as ToolActionSettingsRequest,
+    )
     from marmot.generated.models.tool_call import ToolCall as ToolCall
     from marmot.generated.models.tool_call_payload import ToolCallPayload as ToolCallPayload
     from marmot.generated.models.total_assets_response import (
@@ -1480,6 +1540,7 @@ else:
     from importlib import import_module
 
     _exports = {
+        "ActionsApi": ".api.actions_api",
         "AdminApi": ".api.admin_api",
         "AgentsApi": ".api.agents_api",
         "AssetRulesApi": ".api.asset_rules_api",
@@ -1522,6 +1583,20 @@ else:
         "APIKey": ".models.api_key",
         "AWSCredentialStatus": ".models.aws_credential_status",
         "AcceptInviteRequest": ".models.accept_invite_request",
+        "ActionsAccount": ".models.actions_account",
+        "ActionsApproval": ".models.actions_approval",
+        "ActionsApproverRecord": ".models.actions_approver_record",
+        "ActionsApproverRef": ".models.actions_approver_ref",
+        "ActionsAuthor": ".models.actions_author",
+        "ActionsEvent": ".models.actions_event",
+        "ActionsLogVerification": ".models.actions_log_verification",
+        "ActionsPlan": ".models.actions_plan",
+        "ActionsReason": ".models.actions_reason",
+        "ActionsResult": ".models.actions_result",
+        "ActionsRunAs": ".models.actions_run_as",
+        "ActionsSettings": ".models.actions_settings",
+        "ActionsTool": ".models.actions_tool",
+        "ActionsUndoCall": ".models.actions_undo_call",
         "ActivityResponse": ".models.activity_response",
         "AddAssetOwnerRequest": ".models.add_asset_owner_request",
         "AddDataProductAssetsRequest": ".models.add_data_product_assets_request",
@@ -1532,6 +1607,7 @@ else:
         "AggregatedMetric": ".models.aggregated_metric",
         "AllowedOption": ".models.allowed_option",
         "ApproveCommunityPluginRequest": ".models.approve_community_plugin_request",
+        "ApproveToolActionRequest": ".models.approve_tool_action_request",
         "Asset": ".models.asset",
         "AssetContribution": ".models.asset_contribution",
         "AssetContributionFields": ".models.asset_contribution_fields",
@@ -1553,6 +1629,7 @@ else:
         "AssetTermLink": ".models.asset_term_link",
         "AssetTermLinkField": ".models.asset_term_link_field",
         "AssetTermLinkGroup": ".models.asset_term_link_group",
+        "AssetToolList": ".models.asset_tool_list",
         "AssetTypeSummary": ".models.asset_type_summary",
         "AssetWriterInfo": ".models.asset_writer_info",
         "AssetsByOwnerResponse": ".models.assets_by_owner_response",
@@ -1849,6 +1926,7 @@ else:
         "RecordRunRequest": ".models.record_run_request",
         "ReindexAcceptedResponse": ".models.reindex_accepted_response",
         "ReindexStatusResponse": ".models.reindex_status_response",
+        "RejectToolActionRequest": ".models.reject_tool_action_request",
         "RelatedTermsResponse": ".models.related_terms_response",
         "RemoveTermRequest": ".models.remove_term_request",
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
@@ -1919,6 +1997,11 @@ else:
         "TestModelRequest": ".models.test_model_request",
         "TokenExchangeResponse": ".models.token_exchange_response",
         "TokenResponse": ".models.token_response",
+        "ToolAction": ".models.tool_action",
+        "ToolActionEventList": ".models.tool_action_event_list",
+        "ToolActionList": ".models.tool_action_list",
+        "ToolActionOptions": ".models.tool_action_options",
+        "ToolActionSettingsRequest": ".models.tool_action_settings_request",
         "ToolCall": ".models.tool_call",
         "ToolCallPayload": ".models.tool_call_payload",
         "TotalAssetsResponse": ".models.total_assets_response",
