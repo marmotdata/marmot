@@ -162,14 +162,14 @@
 		{
 			key: 'name',
 			header: m.common_name(),
-			minWidth: 120,
+			minWidth: 132,
 			render: (c) =>
 				c.read_only || c.name_conflict
 					? html`<span
 							style="display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)"
 							><span>${c.name}</span>${
 								c.read_only
-									? html`<mm-tag>${m.models_from_config()}</mm-tag>`
+									? html`<span class="mm-caption">${m.models_from_config()}</span>`
 									: html`<mm-status-pill status="warning" icon="warning"
 											>${m.models_name_conflict()}</mm-status-pill
 										>`
@@ -187,7 +187,7 @@
 					? m.models_protocol_anthropic_short()
 					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 170 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 158 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
