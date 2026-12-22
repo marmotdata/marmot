@@ -33,6 +33,7 @@ const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
 const { proposalPill } = await import('./tools.ts');
+const { shortTools } = await import('./steps.ts');
 const { startEvents } = await import('./trigger.ts');
 
 const ada = { type: 'user', id: 'b', name: 'Ada' } as const;
@@ -158,4 +159,24 @@ test('a cost is an estimate, a free model costs nothing and no price says nothin
 	assert.equal(costWords(0.0002), 'Under $0.01');
 	assert.equal(costWords(0), 'About $0.00');
 	assert.equal(costWords(undefined), '');
+});
+
+test('a short card names what runs without asking before anything it leaves out', () => {
+	const tool = (source: string, title: string, risk: number, approvals: number) => ({
+		...{ source, title, risk, approvals, action: title.toLowerCase(), reversibility: 'reversible' },
+		...{ approvers: [], anyTarget: false, params: {} }
+	});
+	const small = shortTools([tool('prod', 'Status', 0, 0), tool('prod', 'Scale', 2, 1)]);
+	assert.equal(small.uses, 'prod · 1 tool');
+	assert.deepEqual(
+		small.changes.map((c) => [c.title, c.asks]),
+		[['Scale', true]]
+	);
+	assert.equal(small.more, 0);
+
+	const free = ['Post', 'Tag', 'Note', 'Pin'].map((t) => tool('chat', t, 1, 0));
+	const large = shortTools([tool('prod', 'Scale', 2, 1), tool('prod', 'Restart', 2, 1), ...free]);
+	assert.equal(large.changes.filter((c) => !c.asks).length, 4);
+	assert.equal(large.changes[0].title, 'Post on chat');
+	assert.equal(large.more, 2);
 });

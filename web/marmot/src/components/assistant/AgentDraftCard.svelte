@@ -6,17 +6,25 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { wholeDraft } from '#lib/agents/api.ts';
 	import { draftFromProposal } from '#lib/agents/draft.ts';
-	import { alertStarted } from '#lib/agents/steps.ts';
+	import { pipelineHref } from '#lib/agents/links.ts';
+	import { bySource } from '#lib/agents/review.ts';
+	import {
+		alertStarted,
+		andList,
+		asksWords,
+		isDelivery,
+		scopeWords,
+		shortTools,
+		startsDetails,
+		startsLead
+	} from '#lib/agents/steps.ts';
 	import { AssistantError, type Action } from '#lib/assistant/api.ts';
 	import { draftState, type DraftDetails, type DraftState } from '#lib/assistant/held.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { visible } from '#lib/changes/view.ts';
-	import AgentSteps from '#components/agents/AgentSteps.svelte';
-	import DraftNotes from '#components/agents/DraftNotes.svelte';
-	import SwitchOnNote from '#components/agents/SwitchOnNote.svelte';
 	import LongText from '#components/changes/LongText.svelte';
 
-	// An agent Marmot drafted in chat, with what New agent shows of one before it is saved: what wakes it, what it may use, what it may change with who approves that, and whose access it uses. Nothing is saved until the person saves it here or on New agent, which Edit first opens. The words are the draft's and the server's, never the model's account of them.
+	// An agent Marmot drafted in chat, short enough to read at a glance: what wakes it, what it may use and change, whose access it uses and what would keep it paused. The rest is under Details and on New agent, which Edit first opens. Nothing is saved until the person saves it. The words are the draft's and the server's, never the model's account of them.
 	let { action }: { action: Action } = $props();
 
 	let details = $derived((action.details ?? {}) as DraftDetails);
@@ -27,6 +35,9 @@
 
 	let doing = $state<'' | 'save' | 'decline'>('');
 	let refused = $state('');
+	let busy = $derived(!!doing || assistant.running);
+	let detailsOpen = $state(false);
+	let more = $state<HTMLElement | null>(null);
 	let card = $state<HTMLElement | null>(null);
 
 	const SHOWN: Record<DraftState, ChangeRequestState> = {
@@ -40,6 +51,23 @@
 	let heading = $derived(
 		visible(agent?.name || proposal?.name || action.display?.title || action.summary)
 	);
+	let short = $derived(shortTools(draft?.actions ?? []));
+	let reads = $derived(bySource((draft?.actions ?? []).filter((b) => b.risk === 0)));
+	let writes = $derived((draft?.actions ?? []).filter((b) => b.risk > 0));
+	let waitsFor = $derived(
+		details.saves_paused
+			? bySource((proposal?.needs_switching_on ?? []).map((n) => ({ ...n, source: n.pipeline })))
+			: []
+	);
+	let waitsForNames = $derived(
+		waitsFor.flatMap((g) => g.items.map((n) => visible(n.title || n.name)))
+	);
+	let notes = $derived(
+		[
+			...(proposal?.dropped ?? []),
+			...(proposal?.model_warning ? [proposal.model_warning] : [])
+		].map(visible)
+	);
 	let model = $derived(proposal?.runs_on?.name ?? '');
 	let reportsTo = $derived(proposal?.reports_to?.name ?? '');
 
@@ -48,6 +76,12 @@
 		await tick();
 		const at = document.activeElement;
 		if (!at || at === document.body) card?.focus({ preventScroll: true });
+	}
+
+	async function showAll() {
+		detailsOpen = true;
+		await tick();
+		more?.focus();
 	}
 
 	async function decide(what: 'save' | 'decline') {
@@ -84,65 +118,173 @@
 			: m.assistant_draft_kicker()}
 		{heading}
 		state={SHOWN[stands]}
-		busy={!!doing || assistant.running}
-		approve-label={doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
-		decline-label={m.assistant_change_decline()}
-		onmm-approve={() => decide('save')}
-		onmm-decline={() => decide('decline')}
+		{busy}
+		class:open={stands === 'open'}
 	>
 		{#if stands === 'open' && proposal && draft}
 			<div class="draft">
 				{#if proposal.summary}<LongText text={proposal.summary} />{/if}
-				<AgentSteps
-					readonly
-					{draft}
-					plugins={{}}
-					alertStarted={alertStarted(draft)}
-					access={m.agents_access_yours()}
-				/>
-				<mm-disclosure summary={m.assistant_change_details()} flush>
-					<mm-description-list>
-						<mm-description term={m.agents_part_what()}>
-							<LongText text={proposal.prompt} limit={1000} />
-						</mm-description>
-						<mm-description term={m.agents_reports_label()}>
-							{reportsTo ? visible(reportsTo) : m.assistant_draft_you()}
-						</mm-description>
-						{#if model}
-							<mm-description term={m.agents_model_label()}>{visible(model)}</mm-description>
+				<mm-description-list>
+					<mm-description term={m.agents_steps_starts()}>
+						{visible(startsLead(draft))}
+					</mm-description>
+					<mm-description term={m.agents_steps_looks()}>
+						{visible(short.uses) || m.assistant_draft_uses_none()}
+					</mm-description>
+					<mm-description term={m.agents_steps_may()}>
+						{#each short.changes as change (change.key)}
+							<div>
+								{visible(change.title)} ·
+								{#if change.asks}{m.assistant_draft_asks()}{:else}<strong>
+										{m.assistant_draft_free()}
+									</strong>{/if}
+							</div>
+						{:else}
+							{m.assistant_draft_nothing()}
+						{/each}
+						{#if short.more}
+							<mm-button size="sm" variant="text" onclick={showAll}>
+								{m.assistant_draft_more({ count: short.more })}
+							</mm-button>
 						{/if}
-					</mm-description-list>
-				</mm-disclosure>
-				{#if proposal.questions.length}
-					<div class="open">
-						<mm-text variant="label" block>{m.agents_part_questions()}</mm-text>
-						<ul>
-							{#each proposal.questions as q (q.question)}<li>{visible(q.question)}</li>{/each}
-						</ul>
-					</div>
+					</mm-description>
+					<mm-description term={m.assistant_draft_access()}>
+						{m.assistant_draft_access_yours()}
+					</mm-description>
+				</mm-description-list>
+
+				{#if waitsFor.length}
+					<p class="holds">
+						<mm-icon name="pause" aria-hidden="true"></mm-icon>
+						<span>
+							{m.assistant_draft_switch_on({
+								count: waitsForNames.length,
+								tools: andList(waitsForNames)
+							})}
+							{#each waitsFor as group (group.source)}
+								·
+								<mm-link href={pipelineHref(group.items[0].pipeline_id)}>
+									{visible(group.source)}
+								</mm-link>
+							{/each}
+						</span>
+					</p>
 				{/if}
-				<DraftNotes
-					assumptions={proposal.assumptions.map(visible)}
-					dropped={[
-						...proposal.dropped,
-						...(proposal.model_warning ? [proposal.model_warning] : [])
-					].map(visible)}
-				/>
 				{#if !model}
-					<mm-callout tone="warning" compact heading={m.assistant_draft_no_model()}></mm-callout>
+					<p class="holds">
+						<mm-icon name="warning" aria-hidden="true"></mm-icon>
+						<span>{m.assistant_draft_no_model()}</span>
+					</p>
 				{/if}
-				{#if details.saves_paused}
-					<SwitchOnNote needs={proposal.needs_switching_on} paused />
-				{/if}
+
+				<mm-disclosure
+					summary={m.assistant_change_details()}
+					flush
+					open={detailsOpen}
+					onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (detailsOpen = e.detail.open)}
+				>
+					<div class="more" tabindex="-1" bind:this={more}>
+						<mm-description-list>
+							<mm-description term={m.agents_part_what()}>
+								<LongText text={proposal.prompt} limit={1000} />
+							</mm-description>
+							{#each startsDetails(draft) as row (row.term)}
+								<mm-description term={row.term}>{visible(row.value)}</mm-description>
+							{/each}
+							<mm-description term={m.agents_steps_looks()}>
+								<div class="lines">
+									{#each reads as group (group.source)}
+										<div>
+											{visible(group.source)}: {group.items
+												.map((b) => visible(b.title || b.action))
+												.join(', ')}
+										</div>
+									{/each}
+									<div>
+										{draft.sources.length
+											? m.agents_tools_marmot_sources({
+													sources: draft.sources.map(visible).join(', ')
+												})
+											: m.agents_tools_marmot()}
+									</div>
+								</div>
+							</mm-description>
+							{#if writes.length}
+								<mm-description term={m.agents_steps_may()}>
+									<div class="lines">
+										{#each writes as binding (`${binding.source}/${binding.action}`)}
+											<div>
+												{visible(
+													[
+														m.assistant_draft_tool_on({
+															tool: binding.title || binding.action,
+															source: binding.source
+														}),
+														scopeWords(binding, alertStarted(draft)),
+														asksWords([binding]) ||
+															(isDelivery(binding)
+																? m.agents_steps_posts_freely()
+																: m.agents_approvals_none())
+													]
+														.filter(Boolean)
+														.join(' · ')
+												)}
+											</div>
+										{/each}
+									</div>
+								</mm-description>
+							{/if}
+							<mm-description term={m.assistant_draft_access()}>
+								{m.agents_access_yours()}
+							</mm-description>
+							{#if waitsFor.length}
+								<mm-description term={m.assistant_draft_switch_term()}>
+									{m.agents_switch_body_saved()}
+								</mm-description>
+							{/if}
+							<mm-description term={m.agents_reports_label()}>
+								{reportsTo ? visible(reportsTo) : m.assistant_draft_you()}
+							</mm-description>
+							{#if model}
+								<mm-description term={m.agents_model_label()}>{visible(model)}</mm-description>
+							{/if}
+							{#if proposal.assumptions.length}
+								<mm-description term={m.agents_part_assumed()}>
+									<div class="lines">
+										{#each proposal.assumptions as line (line)}<div>{visible(line)}</div>{/each}
+									</div>
+								</mm-description>
+							{/if}
+							{#if notes.length}
+								<mm-description term={m.agents_part_dropped()}>
+									<div class="lines">
+										{#each notes as line (line)}<div>{line}</div>{/each}
+									</div>
+								</mm-description>
+							{/if}
+						</mm-description-list>
+					</div>
+				</mm-disclosure>
 			</div>
 		{/if}
 		{#if refused}
 			<mm-callout slot="meta" tone="warning" compact urgent>{visible(refused)}</mm-callout>
 		{/if}
-		{#if stands === 'open' && details.edit_url}
-			<mm-button slot="meta" size="sm" variant="secondary" href={details.edit_url}>
-				{m.assistant_draft_edit()}
-			</mm-button>
+		{#if stands === 'open'}
+			<!-- The element's own row has room for two buttons, so all three are here in the order they matter -->
+			<div slot="meta" class="choices">
+				<mm-button size="sm" variant="primary" disabled={busy} onclick={() => decide('save')}>
+					{doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
+				</mm-button>
+				{#if details.edit_url}
+					<mm-button size="sm" variant="secondary" href={details.edit_url}>
+						{m.assistant_draft_edit()}
+					</mm-button>
+				{/if}
+				<mm-button size="sm" variant="ghost" disabled={busy} onclick={() => decide('decline')}>
+					{m.assistant_change_decline()}
+				</mm-button>
+			</div>
 		{:else if agent}
 			{#if !agent.enabled}
 				<mm-text slot="meta" variant="dense" block>{m.assistant_draft_paused()}</mm-text>
@@ -170,22 +312,36 @@
 	mm-change-request > mm-callout[slot='meta'] {
 		margin: 0 0 var(--space-2);
 	}
-	.card:focus {
+	mm-change-request.open::part(actions) {
+		display: none;
+	}
+	.card:focus,
+	.more:focus {
 		outline: none;
 	}
 	.draft {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-4);
+		gap: var(--space-3);
 		overflow-wrap: anywhere;
 	}
-	.open {
+	.holds {
+		display: flex;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--mm-warning-text);
+	}
+	.holds mm-icon {
+		--mm-icon-size: 18px;
+		flex: none;
+	}
+	.lines {
 		display: grid;
 		gap: var(--space-1);
 	}
-	.open ul {
-		margin: 0;
-		padding-inline-start: var(--space-4);
-		list-style: disc;
+	.choices {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
 	}
 </style>

@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { DEFAULT_COOLDOWN, inputFromDraft, type DraftBinding, type AgentDraft } from './draft.ts';
+import { bySource } from './review.ts';
 import { anyInstanceLabel, isGenericWebhook, sourceName } from './events.ts';
 import { durationWords, eventsWords, fromWords, onlyWords, whenPhrase } from './summary.ts';
 
@@ -15,7 +16,7 @@ export type StepPart = 'when' | 'reads' | 'changes';
 const STEP_PARTS: StepPart[] = ['when', 'reads', 'changes'];
 
 /** "a, b and c" without the serial comma, as British English writes it. */
-function andList(items: string[]): string {
+export function andList(items: string[]): string {
 	const locale = getLocale() === 'en' ? 'en-GB' : getLocale();
 	try {
 		return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items);
@@ -161,4 +162,41 @@ export function changedSteps(before: AgentDraft, after: AgentDraft): StepPart[] 
 	const was = stepKeys(before);
 	const now = stepKeys(after);
 	return STEP_PARTS.filter((part) => was[part] !== now[part]);
+}
+
+/** The most changes the short form names before it says how many more there are. */
+const SHORT_CHANGES = 3;
+
+/** An agent's tools in a few words each, for its card in chat. */
+export interface ShortTools {
+	/** "prod · 1 tool" for each pipeline it may only look at. */
+	uses: string;
+	/** What it may change, with those that run without asking first. */
+	changes: { key: string; title: string; asks: boolean }[];
+	/** How many changes are not among them. Never one that runs without asking. */
+	more: number;
+}
+
+/** Says which pipeline a change is on only where the line above does not already. */
+export function shortTools(bindings: DraftBinding[]): ShortTools {
+	const reads = bySource(bindings.filter((b) => b.risk === 0));
+	const writes = bindings.filter((b) => b.risk > 0);
+	const onlyOne = reads.length === 1 && writes.every((b) => b.source === reads[0].source);
+	const free = writes.filter((b) => b.approvals === 0);
+	const ordered = [...free, ...writes.filter((b) => b.approvals > 0)];
+	const shown = ordered.slice(0, Math.max(SHORT_CHANGES, free.length));
+	return {
+		uses: reads
+			.map((g) => m.assistant_draft_uses({ source: g.source, count: g.items.length }))
+			.join(', '),
+		changes: shown.map((b) => {
+			const tool = b.title || b.action;
+			return {
+				key: `${b.source}/${b.action}`,
+				title: onlyOne ? tool : m.assistant_draft_tool_on({ tool, source: b.source }),
+				asks: b.approvals > 0
+			};
+		}),
+		more: ordered.length - shown.length
+	};
 }

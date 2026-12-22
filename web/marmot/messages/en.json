@@ -702,7 +702,6 @@
 	"agents_switch_body": "Saving the agent does not switch them on. Whoever looks after the pipeline can, on its Tools tab.",
 	"agents_switch_body_saved": "Whoever looks after the pipeline can switch them on, on its Tools tab. Then resume the agent.",
 	"agents_switch_heading": "Switch these on before it can run",
-	"agents_switch_heading_paused": "It is saved paused until these are switched on",
 	"agents_switch_heading_saved": "This agent waits for these to be switched on",
 	"agents_switched_off": "Switched off",
 	"agents_table_caption": "Result of query {query}",
@@ -1416,15 +1415,44 @@
 	"assistant_composer_placeholder": "Ask a question, or ask Marmot to do something",
 	"assistant_confirm_approve": "To approve {name}",
 	"assistant_delete": "Delete conversation",
+	"assistant_draft_access": "Access",
+	"assistant_draft_access_yours": "Yours",
+	"assistant_draft_asks": "asks first",
 	"assistant_draft_edit": "Edit first",
+	"assistant_draft_free": "without asking",
 	"assistant_draft_kicker": "Drafted an agent",
 	"assistant_draft_kicker_saved": "Saved an agent",
 	"assistant_draft_lapsed": "This draft is no longer kept. Ask Marmot for it again.",
 	"assistant_draft_lost": "The connection dropped, so it is not known whether the agent was saved. Look under Agents before you save it again.",
+	"assistant_draft_more": "and {count} more",
 	"assistant_draft_no_model": "No model is connected for agents, so it cannot run yet",
+	"assistant_draft_nothing": "Nothing",
 	"assistant_draft_open_agent": "Open agent",
 	"assistant_draft_paused": "It is paused. Its page says why.",
 	"assistant_draft_saving": "Saving…",
+	"assistant_draft_switch_on": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Saved paused until {tools} is switched on",
+				"countPlural=other": "Saved paused until {tools} are switched on"
+			}
+		}
+	],
+	"assistant_draft_switch_term": "Switch on",
+	"assistant_draft_tool_on": "{tool} on {source}",
+	"assistant_draft_uses": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{source} · {count} tool",
+				"countPlural=other": "{source} · {count} tools"
+			}
+		}
+	],
+	"assistant_draft_uses_none": "No pipeline tools",
 	"assistant_draft_you": "You",
 	"assistant_empty_body": "Ask about your data, or ask me to do something for you.",
 	"assistant_empty_heading": "What can I help with?",

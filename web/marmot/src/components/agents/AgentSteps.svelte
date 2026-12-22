@@ -24,10 +24,9 @@
 		draft,
 		plugins,
 		alertStarted,
-		canChangeUses = false,
-		open = [],
-		ontoggle = () => {},
-		readonly = false,
+		canChangeUses,
+		open,
+		ontoggle,
 		updated = [],
 		access,
 		editor
@@ -37,18 +36,16 @@
 		plugins: Record<string, string>;
 		alertStarted: boolean;
 		/** What it reads or changes can be changed here. */
-		canChangeUses?: boolean;
+		canChangeUses: boolean;
 		/** The steps whose editors are open. */
-		open?: StepPart[];
-		ontoggle?: (part: StepPart) => void;
-		/** Says the same without panels or a way to change it, for a card in Ask Marmot, which has one frame already. */
-		readonly?: boolean;
+		open: StepPart[];
+		ontoggle: (part: StepPart) => void;
 		/** The steps the last Update changed. */
 		updated?: StepPart[];
 		/** Whose access the agent uses, in a sentence. */
 		access: string;
 		/** A step's editor, shown in its panel while it is open. */
-		editor?: Snippet<[StepPart]>;
+		editor: Snippet<[StepPart]>;
 	} = $props();
 
 	const STEPS: { part: StepPart; icon: string }[] = [
@@ -106,131 +103,113 @@
 	}
 </script>
 
-{#if readonly}
-	<ul class="told" role="list">
-		{#each STEPS as { part, icon } (part)}
-			<li>
-				<p class="told-heading {part}">
-					<mm-icon name={icon} aria-hidden="true"></mm-icon>
-					<span>{heading(part)}</span>
-				</p>
-				{@render said(part)}
-			</li>
-		{/each}
-	</ul>
-{:else}
-	<ol class="steps" role="list">
-		{#each STEPS as { part, icon } (part)}
-			{@const isOpen = open.includes(part)}
-			<li class="step">
-				<div class="rail" aria-hidden="true">
-					<span class="dot {part}"><mm-icon name={icon}></mm-icon></span>
-					<span class="line"></span>
+<ol class="steps" role="list">
+	{#each STEPS as { part, icon } (part)}
+		{@const isOpen = open.includes(part)}
+		<li class="step">
+			<div class="rail" aria-hidden="true">
+				<span class="dot {part}"><mm-icon name={icon}></mm-icon></span>
+				<span class="line"></span>
+			</div>
+			<mm-panel
+				heading={heading(part)}
+				padding="default"
+				tone={part === 'changes' && writes.length ? 'attention' : 'default'}
+			>
+				{#if updated.includes(part)}
+					<mm-tag slot="actions">{m.agents_steps_updated()}</mm-tag>
+				{/if}
+				{#if changeable(part)}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="ghost"
+						aria-expanded={isOpen}
+						bind:this={buttons[part]}
+						onclick={() => (isOpen ? close(part) : ontoggle(part))}
+					>
+						{isOpen ? m.agents_steps_close() : m.agents_steps_change()}
+					</mm-button>
+				{/if}
+				<div class="body">
+					{#if part === 'when'}
+						<p class="lead">
+							{#if startPlugin}
+								<mm-provider-logo provider={startPlugin} size="20" decorative></mm-provider-logo>
+							{/if}
+							{startsLead(draft)}
+						</p>
+						{#if draft.when === 'manual'}
+							<mm-text variant="dense" tone="secondary" block>
+								{m.agents_when_manual_hint()}
+							</mm-text>
+						{/if}
+						{#if details.length}
+							<mm-description-list>
+								{#each details as row (row.term)}
+									<mm-description term={row.term}>{row.value}</mm-description>
+								{/each}
+							</mm-description-list>
+						{/if}
+					{:else if part === 'reads'}
+						{#each reads as group (group.source)}
+							{@const plugin = pluginOf(group.items[0], plugins)}
+							<div class="source">
+								<p class="lead">
+									{#if plugin}
+										<mm-provider-logo provider={plugin} size="20" decorative></mm-provider-logo>
+									{/if}
+									{group.source}
+								</p>
+								<div class="chips">
+									{#each group.items as binding (binding.action)}
+										<mm-tag>{title(binding)}</mm-tag>
+									{/each}
+								</div>
+							</div>
+						{/each}
+						<mm-text variant="dense" tone="secondary" block>
+							{draft.sources.length
+								? m.agents_tools_marmot_sources({ sources: draft.sources.join(', ') })
+								: m.agents_tools_marmot()}
+						</mm-text>
+					{:else}
+						{#each writes as binding (`${binding.source}/${binding.action}`)}
+							{@const plugin = pluginOf(binding, plugins)}
+							{@const scope = scopeWords(binding, alertStarted)}
+							<div class="change">
+								<p class="lead">
+									{#if plugin}
+										<mm-provider-logo provider={plugin} size="20" decorative></mm-provider-logo>
+									{/if}
+									{title(binding)}
+								</p>
+								<mm-text variant="dense" tone="secondary" block>
+									{[binding.source, scope].filter(Boolean).join(' · ')}
+								</mm-text>
+								{@render approval(binding)}
+							</div>
+						{:else}
+							<mm-text variant="dense" tone="secondary" block>
+								{m.agents_steps_nothing()}
+							</mm-text>
+						{/each}
+					{/if}
 				</div>
-				<mm-panel
-					heading={heading(part)}
-					padding="default"
-					tone={part === 'changes' && writes.length ? 'attention' : 'default'}
-				>
-					{#if updated.includes(part)}
-						<mm-tag slot="actions">{m.agents_steps_updated()}</mm-tag>
-					{/if}
-					{#if changeable(part)}
-						<mm-button
-							slot="actions"
-							size="sm"
-							variant="ghost"
-							aria-expanded={isOpen}
-							bind:this={buttons[part]}
-							onclick={() => (isOpen ? close(part) : ontoggle(part))}
-						>
-							{isOpen ? m.agents_steps_close() : m.agents_steps_change()}
-						</mm-button>
-					{/if}
-					{@render said(part)}
-					{#if isOpen}
-						<div class="editor" role="group" aria-label={heading(part)} use:closesOnEscape={part}>
-							{@render editor?.(part)}
-						</div>
-					{/if}
-				</mm-panel>
-			</li>
-		{/each}
-	</ol>
-{/if}
+				{#if isOpen}
+					<div class="editor" role="group" aria-label={heading(part)} use:closesOnEscape={part}>
+						{@render editor(part)}
+					</div>
+				{/if}
+			</mm-panel>
+		</li>
+	{/each}
+</ol>
 
 <p class="access">
 	<mm-icon name="key" aria-hidden="true"></mm-icon>
 	<span>{access}</span>
 </p>
-
-{#snippet said(part: StepPart)}
-	<div class="body">
-		{#if part === 'when'}
-			<p class="lead">
-				{#if startPlugin}
-					<mm-provider-logo provider={startPlugin} size="20" decorative></mm-provider-logo>
-				{/if}
-				{startsLead(draft)}
-			</p>
-			{#if draft.when === 'manual'}
-				<mm-text variant="dense" tone="secondary" block>
-					{m.agents_when_manual_hint()}
-				</mm-text>
-			{/if}
-			{#if details.length}
-				<mm-description-list>
-					{#each details as row (row.term)}
-						<mm-description term={row.term}>{row.value}</mm-description>
-					{/each}
-				</mm-description-list>
-			{/if}
-		{:else if part === 'reads'}
-			{#each reads as group (group.source)}
-				{@const plugin = pluginOf(group.items[0], plugins)}
-				<div class="source">
-					<p class="lead">
-						{#if plugin}
-							<mm-provider-logo provider={plugin} size="20" decorative></mm-provider-logo>
-						{/if}
-						{group.source}
-					</p>
-					<div class="chips">
-						{#each group.items as binding (binding.action)}
-							<mm-tag>{title(binding)}</mm-tag>
-						{/each}
-					</div>
-				</div>
-			{/each}
-			<mm-text variant="dense" tone="secondary" block>
-				{draft.sources.length
-					? m.agents_tools_marmot_sources({ sources: draft.sources.join(', ') })
-					: m.agents_tools_marmot()}
-			</mm-text>
-		{:else}
-			{#each writes as binding (`${binding.source}/${binding.action}`)}
-				{@const plugin = pluginOf(binding, plugins)}
-				{@const scope = scopeWords(binding, alertStarted)}
-				<div class="change">
-					<p class="lead">
-						{#if plugin}
-							<mm-provider-logo provider={plugin} size="20" decorative></mm-provider-logo>
-						{/if}
-						{title(binding)}
-					</p>
-					<mm-text variant="dense" tone="secondary" block>
-						{[binding.source, scope].filter(Boolean).join(' · ')}
-					</mm-text>
-					{@render approval(binding)}
-				</div>
-			{:else}
-				<mm-text variant="dense" tone="secondary" block>
-					{m.agents_steps_nothing()}
-				</mm-text>
-			{/each}
-		{/if}
-	</div>
-{/snippet}
 
 <!-- A line and not a pill, which would cut off who approves on a narrow screen -->
 {#snippet approval(binding: DraftBinding)}
@@ -249,33 +228,6 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-	.told {
-		display: grid;
-		gap: var(--space-4);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.told > li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-2);
-	}
-	.told-heading {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin: 0;
-		color: var(--mm-text-2);
-		font: var(--text-label);
-	}
-	.told-heading mm-icon {
-		--mm-icon-size: 18px;
-		flex: none;
-	}
-	.told-heading.changes mm-icon {
-		color: var(--mm-warning-text);
 	}
 	/* One rail down the left joins the steps in the order they happen */
 	.step {
