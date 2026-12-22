@@ -13,5 +13,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("MARMOT_SANDBOX_DEBUG") != "" {
 		debugOutput = os.Stderr
 	}
+	// Marmot hides its memory before it starts any plugin, which changes what the kernel lets it do to the processes it starts, so the tests run as it does.
+	if err := HideMemory(); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }

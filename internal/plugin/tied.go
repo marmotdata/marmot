@@ -32,7 +32,7 @@ func (b Binary) tiedCommand() (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// WithoutMarmotEnv drops MARMOT_ variables from env: they configure the server, such as its encryption key and database password, and nothing it starts has any business reading them.
+// WithoutMarmotEnv drops MARMOT_ variables from env: they configure the server, such as its encryption key and database password, and nothing it starts has any business reading them. This only keeps them from being handed over: what stops a plugin looking for them in the server itself is sandbox.HideMemory, on Linux.
 func WithoutMarmotEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {

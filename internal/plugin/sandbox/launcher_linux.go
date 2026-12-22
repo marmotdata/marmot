@@ -94,6 +94,9 @@ func launch() error {
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0o600)
 
 	if cfg.Level == LevelNamespaces {
+		if err := mapUser(cfg.UID, cfg.GID); err != nil {
+			return err
+		}
 		if err := buildRoot(cfg); err != nil {
 			return err
 		}
@@ -126,6 +129,20 @@ func launch() error {
 
 	args := append([]string{cfg.Name}, cfg.Args...)
 	return execFD(binaryFD, args, filterEnv(os.Environ()))
+}
+
+// mapUser gives this process's new user namespace its one user and group, the ones it already runs as. Setting groups is given up first, without which the kernel takes no group map from an unprivileged process.
+func mapUser(uid, gid int) error {
+	for _, step := range []struct{ file, content string }{
+		{"uid_map", fmt.Sprintf("%d %d 1\n", uid, uid)},
+		{"setgroups", "deny"},
+		{"gid_map", fmt.Sprintf("%d %d 1\n", gid, gid)},
+	} {
+		if err := os.WriteFile("/proc/self/"+step.file, []byte(step.content), 0); err != nil {
+			return fmt.Errorf("mapping the plugin's user: %w", err)
+		}
+	}
+	return nil
 }
 
 // execFD replaces this process with the program open on fd. Running the descriptor and not a path means the bytes that run are the ones the host hashed.

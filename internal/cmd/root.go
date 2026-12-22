@@ -17,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/cmd/output"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -175,6 +176,10 @@ func corePluginsAmong(sources []string) []string {
 // Execute runs the CLI; pass its error to ExitCode for the process exit code.
 func Execute() error {
 	runSandboxLauncher()
+	// Before anything is read or started, so no plugin ever runs beside a Marmot whose memory it could read.
+	if err := sandbox.HideMemory(); err != nil {
+		return err
+	}
 	if isLocalRunner(os.Args) {
 		return runLocalRunner()
 	}

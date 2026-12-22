@@ -177,11 +177,9 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	attr := &syscall.SysProcAttr{Setsid: true}
 	switch {
 	case level == LevelNamespaces:
-		uid, gid := os.Getuid(), os.Getgid()
+		cfg.UID, cfg.GID = os.Getuid(), os.Getgid()
 		attr.Cloneflags = syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWNET | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS
-		attr.UidMappings = []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}}
-		attr.GidMappings = []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}}
-		// The launcher needs these two, in its own namespace only, to build the plugin's filesystem; it drops them before the plugin starts.
+		// The launcher needs these two, in its own namespace only, to map its user and build the plugin's filesystem; it drops them before the plugin starts. It maps its user itself because this process, which hides its memory from others, may not write the map of a copy of itself.
 		attr.AmbientCaps = []uintptr{unix.CAP_SYS_ADMIN, unix.CAP_SETPCAP}
 	case os.Geteuid() == 0:
 		// Root is exempt from the process limit and owns too much; the plugin runs as nobody.

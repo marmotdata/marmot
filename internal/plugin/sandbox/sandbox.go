@@ -491,6 +491,9 @@ type launcherConfig struct {
 	Check   bool        `json:"check,omitempty"`
 	// JoinCgroup tells the launcher to move itself into its cgroup through cgroupFD before anything else, where it could not be started there.
 	JoinCgroup bool `json:"join_cgroup,omitempty"`
+	// UID and GID are the user and group the launcher maps into its user namespace.
+	UID int `json:"uid,omitempty"`
+	GID int `json:"gid,omitempty"`
 }
 
 // Descriptors the launcher is started with, after the three standard ones.
