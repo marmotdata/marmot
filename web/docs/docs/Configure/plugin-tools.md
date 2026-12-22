@@ -32,7 +32,7 @@ The runner serves up to 100 pipelines.
 
 ## Limit what tools may do
 
-The policy file is `local-runner-policy.yaml` in the plugins folder, `/var/lib/marmot/plugins` in the container. Marmot writes it the first time the runner starts and never changes it afterwards. The file can only narrow what is switched on in Marmot.
+The policy file is `local-runner-policy.yaml` in the plugins folder, `/var/lib/marmot/plugins` in the container. Marmot writes it the first time the runner starts and never changes it afterwards. The file can only narrow what is switched on in Marmot. If you set `MARMOT_PLUGIN_CACHE_DIR`, the policy file and the audit log are in the folder that holds the cache folder.
 
 This one refuses every delete tool and limits scaling on one pipeline:
 
