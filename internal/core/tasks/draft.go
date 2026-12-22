@@ -66,7 +66,9 @@ var (
 	// ErrDraftBusy means the model was too busy to draft. The error wraps the model's, so llm.RetryAfter says how long it asked to wait.
 	ErrDraftBusy = errors.New("the model is busy: try again in a minute, or set the task up yourself")
 	// ErrDraftUnavailable means this instance has no model to draft with.
-	ErrDraftUnavailable = errors.New("drafting needs a language model, and none is connected for chat")
+	ErrDraftUnavailable = errors.New("drafting needs a language model for chat")
+	// ErrDraftNoDefault is ErrDraftUnavailable where models are connected and none is chosen for chat.
+	ErrDraftNoDefault = fmt.Errorf("%w (models are connected, and none is chosen for chat)", ErrDraftUnavailable)
 	// ErrDraftModelTooSmall means the catalogue and the description do not fit the drafting model's context window. The error wraps what to change.
 	ErrDraftModelTooSmall = errors.New("the model for chat is too small to draft a task")
 	// ErrDraftNotFound means the draft was taken, lapsed or is someone else's.
@@ -376,6 +378,9 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, err
 	}
 	model, err := s.models.Resolve(ctx, modelconn.PurposeChat, "")
+	if errors.Is(err, modelconn.ErrNoDefault) {
+		return nil, ErrDraftNoDefault
+	}
 	if errors.Is(err, modelconn.ErrNoModel) || errors.Is(err, modelconn.ErrNotFound) {
 		return nil, ErrDraftUnavailable
 	}

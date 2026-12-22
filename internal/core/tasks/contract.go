@@ -20,7 +20,7 @@ type ServiceAccounts interface {
 
 // Models finds the language model a run or a draft uses. The model connection service implements it. It is asked for every run, so a changed connection or default applies to the next one.
 type Models interface {
-	// Resolve returns the model connection id names, or the default for p when id is empty. It returns modelconn.ErrNotFound when id names a connection that is gone and must never answer with another one instead. It returns modelconn.ErrNoModel when id is empty and there is no default to use.
+	// Resolve returns the model connection id names, or the default for p when id is empty. It returns modelconn.ErrNotFound when id names a connection that is gone and must never answer with another one instead. With an empty id it returns modelconn.ErrNoModel when nothing is connected and modelconn.ErrNoDefault when models are and none is chosen for p.
 	Resolve(ctx context.Context, p modelconn.Purpose, id string) (*modelconn.Resolved, error)
 }
 

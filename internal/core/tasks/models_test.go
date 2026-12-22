@@ -99,8 +99,15 @@ func TestNoModelFailsTheRunAndKeepsTheTaskOn(t *testing.T) {
 	if c := h.svc.Capabilities(ctx); !c.Enabled || c.Reason != "" || c.Model != "Default model" {
 		t.Errorf("capabilities: %+v", c)
 	}
-	if !errors.Is(ErrNoDefaultModel, ErrNoModel) {
-		t.Error("having no default is a way of having no model")
+	h.models.err = modelconn.ErrNoDefault
+	if c := h.svc.Capabilities(ctx); c.Enabled || c.Reason != ReasonNoDefault || c.Model != "" {
+		t.Errorf("capabilities: %+v", c)
+	}
+	if _, err := h.svc.RunNow(ctx, h.alice, task.ID); !errors.Is(err, ErrNoDefaultModel) || !errors.Is(err, ErrNoModel) {
+		t.Errorf("run now: %v", err)
+	}
+	if _, err := h.svc.Draft(ctx, h.alice, DraftInput{Description: "Count orders"}); !errors.Is(err, ErrDraftNoDefault) || !errors.Is(err, ErrDraftUnavailable) {
+		t.Errorf("draft: %v", err)
 	}
 }
 

@@ -250,7 +250,8 @@ func (s *Service) resolveModel(ctx context.Context, id string) (*modelconn.Resol
 	switch {
 	case errors.Is(err, modelconn.ErrNotFound) && id != "":
 		return nil, ErrModelRemoved
-	// TODO: map modelconn.ErrNoDefault to ErrNoDefaultModel here, and only here, once modelconn has it
+	case errors.Is(err, modelconn.ErrNoDefault):
+		return nil, ErrNoDefaultModel
 	case errors.Is(err, modelconn.ErrNoModel), errors.Is(err, modelconn.ErrNotFound):
 		return nil, ErrNoModel
 	case err != nil:
