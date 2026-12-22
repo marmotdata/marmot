@@ -97,3 +97,9 @@ func (h *Handler) Routes() []common.Route {
 		},
 	}
 }
+
+// WithTasks passes the agents Marmot runs, and the changes they ask for, through to the MCP tools. Either may be nil on an instance without them.
+func (h *Handler) WithTasks(svc mcp.TaskService, changes mcp.TaskChanges) *Handler {
+	h.mcpServer.WithTasks(svc, changes)
+	return h
+}

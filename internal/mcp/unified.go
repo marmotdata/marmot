@@ -680,7 +680,7 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 	kindHint := ""
 	if i := strings.Index(ref, ":"); i > 0 && !strings.Contains(ref, "://") {
 		switch ref[:i] {
-		case kindTerm, kindDataProduct, kindTeam, kindAsset, kindKnowledge:
+		case kindTerm, kindDataProduct, kindTeam, kindAsset, kindKnowledge, kindAgent:
 			kindHint, ref = ref[:i], ref[i+1:]
 		}
 	}
@@ -711,6 +711,11 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 	if isUUID && (kindHint == "" || kindHint == kindTeam) && tc.teamService != nil {
 		if t, err := tc.teamService.GetTeam(ctx, ref); err == nil && t != nil {
 			return tc.teamItem(ctx, t), nil, nil
+		}
+	}
+	if isUUID && (kindHint == "" || kindHint == kindAgent) {
+		if item, err := tc.agentItem(ctx, ref); err != nil || item != nil {
+			return item, nil, err
 		}
 	}
 	if isUUID || strings.Contains(ref, "://") {
@@ -748,6 +753,9 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 			return tc.teamItem(ctx, t), nil, nil
 		}
 	}
+	if item, err := tc.agentItem(ctx, ref); err != nil || item != nil {
+		return item, nil, err
+	}
 	var hints []string
 	for _, c := range candidates {
 		hints = append(hints, idFor(c))
@@ -781,6 +789,8 @@ func fromMarmotURL(ref string) string {
 		return kindDataProduct + ":" + parts[1]
 	case len(parts) == 2 && parts[0] == "teams":
 		return kindTeam + ":" + parts[1]
+	case len(parts) == 2 && parts[0] == "agents":
+		return kindAgent + ":" + parts[1]
 	}
 	return ref
 }

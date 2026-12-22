@@ -87,7 +87,9 @@ type Server struct {
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
 	activity   Activity
-	// toolSets are tools a build adds beyond these, such as Cloud's Tasks; each returns what this caller may use and a line for the instructions.
+	// tasks reads the agents Marmot runs, for fetch. Nil where they are switched off.
+	tasks TaskService
+	// toolSets are tools that depend on how this instance is set up, such as those for agents; each returns what this caller may use and a line for the instructions.
 	toolSets []func(ctx context.Context, tc *ToolContext) ([]toolEntry, string)
 }
 
@@ -186,6 +188,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,
+		tasks:              s.tasks,
 		rootURL:            strings.TrimRight(rootURL, "/"),
 	}
 }
@@ -239,8 +242,12 @@ const queryDataDescription = `Read the data itself as well as its metadata: run 
 Give source (a name from list_queryable_sources), statement (one read-only statement in the source's own dialect; for Trino, qualify tables as catalog.schema.table) and optionally max_rows. Find the right tables with search first. If you may not query any one table, the whole query is refused with the reason; don't rewrite it to get around that. Prefer LIMIT on exploratory queries.`
 
 func (s *Server) registerTools(server *mcpsdk.Server, tc *ToolContext, canWrite, canQuery bool) {
+	fetchText := fetchDescription
+	if s.tasks != nil {
+		fetchText += " An agent comes back with what it is told to do, when it runs and what its latest runs found."
+	}
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "search", Title: "Search Marmot", Description: searchDescription, Annotations: readOnlyTool, InputSchema: flatSchema[SearchInput]()}, tc.search)
-	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "fetch", Title: "Read from Marmot", Description: fetchDescription, Annotations: readOnlyTool, InputSchema: flatSchema[FetchInput]()}, tc.fetch)
+	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "fetch", Title: "Read from Marmot", Description: fetchText, Annotations: readOnlyTool, InputSchema: flatSchema[FetchInput]()}, tc.fetch)
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "get_lineage", Title: "Trace lineage", Description: getLineageDescription, Annotations: readOnlyTool, InputSchema: flatSchema[GetLineageInput]()}, tc.getLineage)
 	s.registerKnowledgeTools(server, tc)
 	if canWrite {

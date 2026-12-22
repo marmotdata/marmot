@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -405,8 +406,8 @@ func urgency(state string) int {
 // attentionPath is where an item is dealt with, as Home links it.
 func attentionPath(it AttentionItem) string {
 	switch {
-	case it.Kind == "proposal" && it.TaskID != "":
-		return "/tasks/" + url.PathEscape(it.TaskID) + "/proposals/" + url.PathEscape(it.ID)
+	case it.Kind == "proposal" && it.ID != "":
+		return actions.Path(it.ID)
 	case it.Kind == "knowledge" && it.AssetID != "":
 		return "/knowledge/" + url.PathEscape(it.AssetID)
 	case it.Kind == "pipeline" && it.ScheduleID != "":
@@ -414,7 +415,7 @@ func attentionPath(it AttentionItem) string {
 	case it.Kind == "connection" && it.ConnectionID != "":
 		return "/settings/connections/" + url.PathEscape(it.ConnectionID)
 	case it.Kind == "chat_routing":
-		return "/tasks"
+		return "/agents"
 	}
 	return ""
 }

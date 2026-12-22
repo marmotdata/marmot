@@ -216,7 +216,7 @@ func TestAttentionUsesTheBuildsInboxAndLinksEachItem(t *testing.T) {
 	out := must(t)(tc.getMyAttention(context.Background(), nil, AttentionInput{Limit: 2}))
 	assert.Contains(t, out, "6 things need you")
 	assert.Contains(t, out, "- [warehouse](https://m.example/runs/s1): pipeline, last run failed, since 2 hours ago")
-	assert.Contains(t, out, "[Tidy tags](https://m.example/tasks/t1/proposals/p1): proposed change by task, waiting for your approval, expires")
+	assert.Contains(t, out, "[Tidy tags](https://m.example/actions/p1): proposed change by task, waiting for your approval, expires")
 	assert.NotContains(t, out, "acme", "the limit holds")
 	assert.Contains(t, out, "4 more are on Home: https://m.example/.")
 }

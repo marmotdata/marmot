@@ -46,6 +46,7 @@ type ToolContext struct {
 	activity           Activity
 	// rootURL is the address people open Marmot at, from config or else from the request, so links work without a configured root URL.
 	rootURL string
+	tasks   TaskService
 }
 
 // recordLookup counts a lookup with source=mcp; safe to call without a recorder.
