@@ -2814,6 +2814,7 @@
 	"models_managed_empty_hint": "Add a model to Marmot's configuration to use the assistant and agents, then restart Marmot.",
 	"models_max_output_help": "Leave empty for Marmot's default.",
 	"models_max_output_label": "Maximum output tokens",
+	"models_model_anthropic_help": "The model ID from Anthropic's documentation, or the name your gateway gives it.",
 	"models_model_help": "The model's name as the server knows it, such as gpt-oss:20b.",
 	"models_model_label": "Model",
 	"models_name_added_here": "{name} (added here)",

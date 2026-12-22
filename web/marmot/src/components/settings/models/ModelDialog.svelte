@@ -210,7 +210,7 @@
 		></mm-text-field>
 		<mm-text-field
 			label={m.models_model_label()}
-			help={m.models_model_help()}
+			help={protocol === 'openai' ? m.models_model_help() : m.models_model_anthropic_help()}
 			mono
 			required
 			autocomplete="off"
