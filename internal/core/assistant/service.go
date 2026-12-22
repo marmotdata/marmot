@@ -369,16 +369,18 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	var results []llm.ToolResult
 	undone := s.undoneNote(ctx, id, state.nonce)
 	staying, stayNote := s.stayed(ctx, c, id, state)
+	dismissed := s.dismissExtras(ctx, c, id, state.nonce, now)
 	for _, h := range state.held {
 		content, isErr := h.Content, h.IsError
 		if told, ok := staying[h.ActionID]; ok && h.Pending {
+			content, isErr = told.Content, told.IsError
+		} else if told, ok := dismissed[h.ActionID]; ok && h.Pending {
 			content, isErr = told.Content, told.IsError
 		} else if h.Pending {
 			content, isErr = "The person did not decide on this change and wrote a new message instead. It was not made.", true
 		}
 		results = append(results, llm.ToolResult{CallID: h.CallID, Content: content, IsError: isErr})
 	}
-	s.dismissExtras(ctx, c, id)
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
@@ -459,8 +461,10 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 		content, isErr = s.execute(ctx, c, a, state.nonce)
 	default:
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_rejected", map[string]any{"operation": a.Operation})
-		a.Status = ActionRejected
-		content, isErr = declined, true
+		if content == "" {
+			a.Status = ActionRejected
+			content, isErr = declined, true
+		}
 	}
 	return s.carryOn(ctx, c, a, state, content, isErr, approve, sink)
 }

@@ -20,6 +20,8 @@ type fakeTools struct {
 	callers []Caller
 	err     error
 	fail    bool
+	// already is how the change stands when it is turned down too late.
+	already string
 }
 
 func (f *fakeTools) Defs(context.Context, Caller) []llm.ToolDef {
@@ -51,7 +53,12 @@ func (f *fakeTools) Decide(_ context.Context, c Caller, ref string, d Decision) 
 	}
 	f.decided = append(f.decided, word+ref)
 	st := &ActionState{Status: ActionDone, Result: "web restarted", CanUndo: true}
-	if f.fail {
+	switch {
+	case !d.Approve && f.already == "":
+		return &ActionState{Status: ActionRejected}, nil
+	case !d.Approve:
+		st.Status = f.already
+	case f.fail:
 		st.Status = ActionFailed
 	}
 	return st, nil
@@ -196,6 +203,66 @@ func TestRejectingOrMovingOnIsPassedToTheToolsService(t *testing.T) {
 	h.svc.WithTools(nil)
 	if err := h.svc.Decide(t.Context(), h.alice, pendingAction(t, e).ID, true, &events{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("without the tools = %v", err)
+	}
+}
+
+// A change can be decided on its own page while its card is still open in chat, so what the model hears comes from where the change is kept.
+func TestTheModelHearsWhatBecameOfAChangeThatWasNotApprovedInChat(t *testing.T) {
+	const notMade = "was not made"
+	for name, tc := range map[string]struct {
+		already string
+		err     error
+		says    []string
+		never   string
+		failed  bool
+		// card is the card's status once the person wrote on, turned what it is once they declined it.
+		card, turned string
+	}{
+		"rejected":     {says: []string{notMade}, failed: true, card: ActionDismissed, turned: ActionRejected},
+		"already done": {already: ActionDone, says: []string{"already gone ahead", "web restarted"}, never: notMade, card: ActionDone, turned: ActionDone},
+		"running":      {already: ActionRunning, says: []string{"already gone ahead"}, never: notMade, card: ActionRunning, turned: ActionRunning},
+		"failed":       {already: ActionFailed, says: []string{"already gone ahead"}, never: notMade, failed: true, card: ActionFailed, turned: ActionFailed},
+		"not known":    {err: errors.New("dial tcp 10.0.0.7"), says: []string{"not known"}, never: notMade, failed: true, card: ActionDismissed},
+		"closed":       {err: ErrActionClosed, says: []string{"not known"}, never: notMade, failed: true, card: ActionDismissed},
+	} {
+		for _, decline := range []bool{false, true} {
+			if decline && tc.err != nil {
+				continue // A decision that fails leaves the card open, which another test covers
+			}
+			t.Run(name+map[bool]string{false: "/moved on", true: "/declined"}[decline], func(t *testing.T) {
+				h := newHarness(t, PlanLimits{}, calls(call("c1", "restart_container", map[string]any{"name": "web"})), answer("OK."))
+				tools := &fakeTools{already: tc.already, err: tc.err}
+				h.svc.WithTools(tools)
+				e := &events{}
+				if err := h.svc.Send(t.Context(), h.alice, "", "restart web", nil, e); err != nil {
+					t.Fatal(err)
+				}
+				a, want := pendingAction(t, e), tc.card
+				var err error
+				if decline {
+					want = tc.turned
+					err = h.svc.Decide(t.Context(), h.alice, a.ID, false, &events{})
+				} else {
+					err = h.svc.Send(t.Context(), h.alice, a.ConversationID, "what else?", nil, &events{})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := h.model.Turns[1].Results[0]
+				for _, says := range tc.says {
+					if !strings.Contains(got.Content, says) {
+						t.Errorf("the model heard %q, want %q in it", got.Content, says)
+					}
+				}
+				if tc.never != "" && strings.Contains(got.Content, tc.never) || strings.Contains(got.Content, "10.0.0.7") || got.IsError != tc.failed {
+					t.Errorf("the model heard %q, error %v", got.Content, got.IsError)
+				}
+				detail, err := h.svc.Conversation(t.Context(), h.alice.UserID, a.ConversationID)
+				if err != nil || detail.Actions[0].Status != want {
+					t.Errorf("the card = %+v, %v, want %s", detail.Actions[0], err, want)
+				}
+			})
+		}
 	}
 }
 

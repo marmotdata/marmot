@@ -174,7 +174,11 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decisi
 		return "", false, extraError(err, a, ErrUnavailable, ErrActionClosed, ErrReauthRequired, ErrNotFound)
 	}
 	if !d.Approve {
-		return "", true, nil
+		if !wentAhead(st) {
+			return "", true, nil
+		}
+		s.settle(ctx, a, st)
+		return tooLate + extraResult(st, nonce), st.Status == ActionFailed, nil
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_approved", map[string]any{"operation": a.Operation, "digest": a.digest})
 	if st == nil {
@@ -198,6 +202,25 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decisi
 	}
 	s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_"+a.Status, map[string]any{"operation": a.Operation, "ref": a.Ref})
 	return extraResult(st, nonce), failed, nil
+}
+
+// tooLate begins what the model hears of an action the person turned down or moved on from after it had gone ahead where it is kept.
+const tooLate = "The person did not approve this change here, but it had already gone ahead from its own page. This is how it stands:\n"
+
+// notKnown is what the model hears of an action the person moved on from when ExtraTools could not say what became of it.
+const notKnown = "The person did not decide on this change here and wrote a new message instead. Whether it was made is not known: say so if it matters, and do not ask for it again unless they do."
+
+// wentAhead reports whether an action that was turned down had been approved elsewhere before.
+func wentAhead(st *ActionState) bool {
+	return st != nil && (st.Status == ActionRunning || st.Status == ActionDone || st.Status == ActionFailed)
+}
+
+// settle records how an action that went ahead elsewhere stands, so its card says so too.
+func (s *Service) settle(ctx context.Context, a *Action, st *ActionState) {
+	a.Status, a.Details = st.Status, st.Details
+	if err := s.store.finishAction(ctx, a.ID, a.Status, 0); err != nil {
+		log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
+	}
 }
 
 func extraResult(st *ActionState, nonce string) string {
@@ -344,24 +367,35 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 	return answers, note
 }
 
-// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there after the model was told it was not made. One that Stays is left as it is.
-func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string) {
-	if s.extras == nil {
-		return
-	}
+// dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there. It returns what the model hears, by action, of each that was not simply rejected: one that had gone ahead by then, and one whose outcome is not known. One that Stays is left as it is.
+func (s *Service) dismissExtras(ctx context.Context, c Caller, convID, nonce string, now time.Time) map[string]held {
 	actions, err := s.store.actions(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undecided changes")
-		return
+		return nil
 	}
+	told := map[string]held{}
 	for _, a := range actions {
 		if a.Status != ActionPending || a.Ref == "" || a.Stays {
 			continue
 		}
-		if _, err := s.extras.Decide(ctx, c, a.Ref, Decision{}); err != nil && !errors.Is(err, ErrActionClosed) {
+		var st *ActionState
+		err := ErrUnavailable
+		if s.extras != nil {
+			st, err = s.extras.Decide(ctx, c, a.Ref, Decision{})
+		}
+		switch {
+		case err != nil:
 			log.Warn().Err(err).Str("action", a.ID).Msg("Could not dismiss a change where it is kept")
+			told[a.ID] = held{Content: notKnown, IsError: true}
+		case wentAhead(st):
+			if ok, err := s.store.decide(ctx, a.ID, st.Status, now); err != nil || !ok {
+				log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
+			}
+			told[a.ID] = held{Content: tooLate + extraResult(st, nonce), IsError: st.Status == ActionFailed}
 		}
 	}
+	return told
 }
 
 // undoStaying puts back an action that Stays, which is ExtraTools' to allow. When that waits for approval too, it is added to the conversation as a card of its own.
