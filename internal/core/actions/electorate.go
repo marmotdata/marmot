@@ -110,8 +110,8 @@ func (s *Service) namedFor(ctx context.Context, userID string, f Filter) ([]stri
 		SELECT array_agg(p.id::text), split_part(p.origin, ':', 1) || ':any', COALESCE(p.task_id::text, ''), COALESCE(p.pipeline_id::text, ''), p.source, p.action, p.risk, p.approvals_required,
 			p.run_as_type, p.run_as_id, p.approvers, CASE WHEN p.undo_of IS NULL THEN '' ELSE 'yes' END
 		FROM task_action_proposals p
-		WHERE jsonb_array_length(p.approvers) > 0 AND ($1 = '' OR p.id::text = $1) AND ($2 = '' OR p.task_id::text = $2) AND (NOT $3 OR (p.status IN ('pending', 'approving') AND p.expires_at > NOW()))
-		GROUP BY 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12`, f.id, f.TaskID, f.Waiting)
+		WHERE jsonb_array_length(p.approvers) > 0 AND ($1 = '' OR p.id::text = $1) AND ($2 = '' OR p.task_id::text = $2) AND ($4 = '' OR p.pipeline_id::text = $4) AND (NOT $3 OR (p.status IN ('pending', 'approving') AND p.expires_at > NOW()))
+		GROUP BY 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12`, f.id, f.TaskID, f.Waiting, f.PipelineID)
 	if err != nil {
 		return nil, fmt.Errorf("reading who changes wait on: %w", err)
 	}

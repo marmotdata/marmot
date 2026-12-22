@@ -17,6 +17,8 @@ import (
 type Filter struct {
 	Status []string
 	TaskID string
+	// PipelineID keeps the changes of one pipeline, whatever it was called when they were asked for.
+	PipelineID string
 	// Search looks in the summary and the target.
 	Search string
 	// Waiting keeps only what the person looking may still approve.
@@ -77,6 +79,9 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	}
 	if f.TaskID != "" {
 		conds = append(conds, `p.task_id::text = `+arg(f.TaskID))
+	}
+	if f.PipelineID != "" {
+		conds = append(conds, `p.pipeline_id::text = `+arg(f.PipelineID))
 	}
 	if len(f.Status) > 0 {
 		conds = append(conds, `p.status = ANY(`+arg(f.Status)+`)`)

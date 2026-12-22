@@ -137,6 +137,44 @@ func TestAnUndoStaysWithTheSettingsItsChangeRanOn(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotUndoable)
 }
 
+func TestAListOfOnePipelinesChanges(t *testing.T) {
+	h := newHarness(t)
+	var id string
+	require.NoError(t, h.pool.QueryRow(t.Context(), `SELECT id::text FROM ingestion_schedules WHERE name = $1`, pipeline).Scan(&id))
+	mine := h.propose(h.request("bob", "scale"))
+	named := h.request("bob", "scale")
+	named.Rule.Approvers = []ApproverRef{{Type: ApproverUser, ID: h.users["alice"].ID}}
+	named.Rule.Approvals = 1
+	other := h.propose(named)
+	// The name passes to another pipeline, which has a change of its own.
+	h.exec(`UPDATE ingestion_schedules SET name = 'renamed' WHERE id = $1`, id)
+	h.exec(insertOther, pipeline, h.users["alice"].ID)
+	theirs := h.propose(h.request("bob", "scale"))
+
+	for _, who := range []string{"admin", "alice", "bob"} {
+		for _, f := range []Filter{{PipelineID: id}, {PipelineID: id, Status: []string{StatusPending}}} {
+			ps, n, err := h.List(t.Context(), h.principal(who), f)
+			require.NoError(t, err)
+			assert.Equal(t, 2, n, who)
+			var ids []string
+			for _, p := range ps {
+				ids = append(ids, p.ID)
+			}
+			assert.ElementsMatch(t, []string{mine.ID, other.ID}, ids, who)
+		}
+		counts, err := h.Counts(t.Context(), h.principal(who), Filter{PipelineID: theirs.PipelineID})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{StatusPending: 1}, counts, who)
+	}
+	ps, n, err := h.List(t.Context(), h.principal("alice"), Filter{PipelineID: id, Waiting: true})
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	assert.Len(t, ps, 2)
+	_, n, err = h.List(t.Context(), h.principal("carol"), Filter{PipelineID: id})
+	require.NoError(t, err)
+	assert.Zero(t, n, "it narrows and never widens")
+}
+
 func TestAReusedPipelineNamePassesNothingOn(t *testing.T) {
 	h := newHarness(t)
 	done := h.propose(h.request("bob", "scale"))
