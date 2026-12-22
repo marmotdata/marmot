@@ -6,7 +6,7 @@
 #   stack.sh status  print the env file if the stack answers
 #
 # Env (optional):
-#   E2E_PLUGINS        comma-separated plugin ids to build into the plugins dir (default: none)
+#   E2E_PLUGINS        comma-separated plugin ids to build into the plugins dir (default: none); faketools is the test plugin in internal/plugin/testdata
 #   E2E_PORT           Marmot HTTP port (18080)
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
 #   E2E_DB_PORT        Marmot database port (55460)
@@ -62,6 +62,10 @@ build_plugins() {
   [[ -z "$ids" ]] && return 0
   IFS=',' read -r -a list <<< "$ids"
   for id in "${list[@]}"; do
+    if [[ "$id" == faketools ]]; then
+      (cd "$repo" && GOWORK=off go build -o "$stack/plugins/marmot-plugin-$id" "./internal/plugin/testdata/$id") || { log "building plugin $id failed"; return 1; }
+      continue
+    fi
     [[ -d "$repo/plugins/$id" ]] || { log "no plugin directory plugins/$id"; return 1; }
     # Each plugin pins its own plugin SDK, so it builds outside any workspace.
     (cd "$repo/plugins/$id" && GOWORK=off go build -o "$stack/plugins/marmot-plugin-$id" .) || { log "building plugin $id failed"; return 1; }

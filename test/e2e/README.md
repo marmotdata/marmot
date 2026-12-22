@@ -29,6 +29,9 @@ when a download or image pull fails, which the test reports as SKIP-INFRA. Each 
 OpenLineage namespace of its own and writes its outputs to a temporary directory, so on a reused stack a run whose
 events never arrive finds none of its jobs and fails.
 
+`agents` (gate) takes agents through a running Marmot on models that answer by script. It changes the instance's
+default models and puts them back, so no other suite may change them while it runs.
+
 The runner's own rules have a fast test that needs no stack: `GOWORK=off go test ./cmd/e2e/`.
 
 ## Results
@@ -89,6 +92,15 @@ Point it at another env file to run the same tests against another instance.
 JavaScript regular expression written without quotes. Leave it unset for the default, `^Welcome to Marmot`; set
 it when the instance under test shows a different home page. Some tools read the env file through a shell, so keep
 the pattern free of characters the shell treats specially, such as `(`, `|` and spaces; use `.` or `\s` instead.
+
+## A model for tests
+
+`fakes/model` is a server that speaks the OpenAI chat completions protocol, streamed or not, for tests of anything in
+Marmot that asks a model. `model.Start(t)` runs one until the test ends, `Model(name)` names a model on it, and
+`Script` says what that model answers, one step for each request. Connect it with `POST /api/v1/models`, with the
+server's `URL` as `base_url`. `Sent` returns every request, so a test can check what the model was told and which tools it
+was offered. A request past the end of a script, or for a model nobody named, fails the test. Give each test models of its
+own name and pin them where Marmot allows it. Its own tests need no stack: `GOWORK=off go test -tags e2e ./fakes/model/`.
 
 ## Adding a plugin test
 

@@ -1931,6 +1931,19 @@
     }
   },
   "suites": {
+    "agents": {
+      "group": "agents",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "needs_plugins": [
+        "postgresql",
+        "faketools"
+      ],
+      "notes": "agents from a drafted sentence to an undone change, a signed webhook, a paused agent and results a member may not read, on scripted models (fakes/model); faketools is the test plugin in internal/plugin/testdata; about four minutes, most of it waiting for a schedule and for events to gather"
+    },
     "sdk-go": {
       "group": "sdk",
       "gate": true,
