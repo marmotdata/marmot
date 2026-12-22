@@ -1,0 +1,250 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+)
+
+// Filter narrows a list.
+type Filter struct {
+	Status []string
+	TaskID string
+	// Search looks in the summary and the target.
+	Search string
+	// Waiting keeps only what the person looking may still approve.
+	Waiting bool
+	Limit   int
+	Offset  int
+}
+
+// viewer is who is looking: an admin sees every change and anyone else the ones they asked for or may approve.
+type viewer struct {
+	kind  string
+	id    string
+	admin bool
+	// task limits what is seen to one task's changes, for a caller that is nobody in particular.
+	task string
+}
+
+func (s *Service) viewerOf(by auth.Principal) (viewer, error) {
+	if by == nil || !by.HasPermission("tool", "use") {
+		return viewer{}, denied("You need permission to use tools.")
+	}
+	return viewer{kind: string(by.Type()), id: by.ID(), admin: s.deps.People.SeesAll(by)}, nil
+}
+
+func (v viewer) isPerson() bool { return v.kind == string(auth.PrincipalTypeUser) }
+
+func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any, error) {
+	args := []any{v.id, v.kind}
+	arg := func(a any) string {
+		args = append(args, a)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	conds := []string{`($1 <> '' AND $2 <> '')`}
+	if v.task != "" {
+		// Whoever asked has checked access to the task already. $1 and $2 are named so that Postgres knows their type.
+		conds = []string{`$1 = '' AND $2 = ''`, `p.task_id::text = ` + arg(v.task)}
+	}
+	approvable := "false"
+	if v.isPerson() && (!v.admin || f.Waiting) {
+		var err error
+		if approvable, err = s.deps.People.Approvable(ctx, v.id, arg); err != nil {
+			return "", nil, fmt.Errorf("working out which changes someone may approve: %w", err)
+		}
+	}
+	if !v.admin && v.task == "" {
+		conds = append(conds, `((p.run_as_type = $2 AND p.run_as_id = $1) OR `+approvable+`)`)
+	}
+	if f.TaskID != "" {
+		conds = append(conds, `p.task_id::text = `+arg(f.TaskID))
+	}
+	if len(f.Status) > 0 {
+		conds = append(conds, `p.status = ANY(`+arg(f.Status)+`)`)
+	}
+	if search := strings.TrimSpace(f.Search); search != "" {
+		n := arg("%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%")
+		conds = append(conds, `(p.plan->>'summary' ILIKE `+n+` OR p.target ILIKE `+n+`)`)
+	}
+	if f.Waiting {
+		conds = append(conds, `$2 = 'user' AND p.status IN ('pending', 'approving') AND p.expires_at > NOW()
+			AND NOT EXISTS (SELECT 1 FROM task_action_approvals ap WHERE ap.proposal_id = p.id AND ap.user_id::text = $1)
+			AND NOT (p.approval_rule = 'two_people' AND p.origin LIKE 'task\_run:%' AND p.run_as_type = 'user' AND p.run_as_id = $1)
+			AND `+approvable)
+	}
+	return `WHERE ` + strings.Join(conds, ` AND `), args, nil
+}
+
+// Get returns a change to someone who asked for it, may approve it or is an admin, and ErrNotFound to anyone else.
+func (s *Service) Get(ctx context.Context, by auth.Principal, id string) (*Proposal, error) {
+	v, err := s.viewerOf(by)
+	if err != nil {
+		return nil, err
+	}
+	return s.get(ctx, v, id)
+}
+
+func (s *Service) get(ctx context.Context, v viewer, id string) (*Proposal, error) {
+	where, args, err := s.where(ctx, v, Filter{})
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, id)
+	p, err := scanProposal(s.db.QueryRow(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p `+where+fmt.Sprintf(` AND p.id::text = $%d`, len(args)), args...))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading a change: %w", err)
+	}
+	return p, s.present(ctx, v, []*Proposal{p})
+}
+
+// viewed returns a change to a person who has just acted on it.
+func (s *Service) viewed(ctx context.Context, who Person, id string) (*Proposal, error) {
+	p, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return p, s.present(ctx, viewer{kind: string(auth.PrincipalTypeUser), id: who.userID}, []*Proposal{p})
+}
+
+// List returns the changes someone may see, newest first, and how many there are.
+func (s *Service) List(ctx context.Context, by auth.Principal, f Filter) ([]*Proposal, int, error) {
+	v, err := s.viewerOf(by)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.list(ctx, v, f)
+}
+
+// ListForTask returns a task's changes, newest first, and how many there are. It does no check of its own: call it only for someone already found to have access to the task. Nothing in it says what a person may approve, so CanApprove is never set and f.Waiting is refused; List with Filter.TaskID answers that.
+func (s *Service) ListForTask(ctx context.Context, taskID string, f Filter) ([]*Proposal, int, error) {
+	if taskID == "" {
+		return nil, 0, errors.New("a task's changes need the task's id")
+	}
+	if f.Waiting {
+		return nil, 0, errors.New("what waits for someone needs to know who is looking")
+	}
+	return s.list(ctx, viewer{task: taskID}, f)
+}
+
+func (s *Service) list(ctx context.Context, v viewer, f Filter) ([]*Proposal, int, error) {
+	for _, st := range f.Status {
+		if !slices.Contains(Statuses, st) {
+			return nil, 0, refused("The status must be one of %s.", strings.Join(Statuses, ", "))
+		}
+	}
+	if f.Limit <= 0 || f.Limit > 100 {
+		f.Limit = 25
+	}
+	where, args, err := s.where(ctx, v, f)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM task_action_proposals p `+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("counting changes: %w", err)
+	}
+	n := len(args)
+	rows, err := s.db.Query(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p `+where+fmt.Sprintf(` ORDER BY p.proposed_at DESC, p.id LIMIT $%d OFFSET $%d`, n+1, n+2), append(args, f.Limit, max(f.Offset, 0))...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing changes: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Proposal, error) { return scanProposal(r) })
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing changes: %w", err)
+	}
+	return out, total, s.present(ctx, v, out)
+}
+
+// Counts returns how many of the changes someone may see are in each status, whatever f's own status.
+func (s *Service) Counts(ctx context.Context, by auth.Principal, f Filter) (map[string]int, error) {
+	v, err := s.viewerOf(by)
+	if err != nil {
+		return nil, err
+	}
+	f.Status = nil
+	where, args, err := s.where(ctx, v, f)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT p.status, COUNT(*) FROM task_action_proposals p `+where+` GROUP BY p.status`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("counting changes: %w", err)
+	}
+	out := map[string]int{}
+	var (
+		st string
+		n  int
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&st, &n}, func() error { out[st] = n; return nil }); err != nil {
+		return nil, fmt.Errorf("counting changes: %w", err)
+	}
+	return out, nil
+}
+
+// present fills in what depends on who is looking and on how things are now. It only advises: Approve works everything out again.
+func (s *Service) present(ctx context.Context, v viewer, ps []*Proposal) error {
+	if err := loadApprovals(ctx, s.db, ps); err != nil {
+		return err
+	}
+	if err := nameApprovers(ctx, s.db, ps); err != nil {
+		return err
+	}
+	pools := map[string][]Member{}
+	tools := map[string]*servedTool{}
+	for _, p := range ps {
+		p.Undoable = undoable(p) == nil
+		p.NeedsRecentSignIn = NeedsRecentSignIn(p.Risk, p.Reversibility)
+		if !isOpen(p.Status) || !p.ExpiresAt.After(s.now()) {
+			continue
+		}
+		key, err := json.Marshal([]any{p.Source, p.Approvers})
+		if err != nil {
+			return err
+		}
+		pool, ok := pools[string(key)]
+		if !ok {
+			all, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+			if err != nil {
+				return err
+			}
+			pool = active(all)
+			pools[string(key)] = pool
+		}
+		// More people than when it was planned means two of them. Fewer changes nothing until it is planned again.
+		if p.ApprovalRule == RuleSoleAdmin && len(pool) >= 2 {
+			p.ApprovalRule = RuleTwoPeople
+		}
+		p.ApprovalsRequired = needed(p.ApprovalRule, p.approvalsFloor)
+		me, ok := find(pool, v.id)
+		if !ok || !v.isPerson() || slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.UserID == v.id }) {
+			continue
+		}
+		key2 := p.Source + "\x00" + p.Action
+		sa, ok := tools[key2]
+		if !ok {
+			// Without a runner's report nothing can be approved now.
+			sa, _ = s.lookup(ctx, p.Source, p.Action)
+			tools[key2] = sa
+		}
+		if sa == nil || changed(p, sa) != nil || decider(p, me, p.ApprovalRule, sa.policy) != nil {
+			continue
+		}
+		p.CanApprove = true
+		if p.ApprovalRule == RuleSoleAdmin {
+			p.ConfirmName = confirmName(p)
+			p.CanApprove = soleAdminAccepted(p.approvalsFloor, sa) == nil && p.ConfirmName != ""
+		}
+	}
+	return nil
+}

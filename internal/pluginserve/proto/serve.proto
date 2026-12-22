@@ -177,6 +177,8 @@ message Approval {
   repeated Approver approvers = 3;
   // signature is ASN.1 ECDSA P-256 over the SHA-256 of ApprovalSignedMessage.
   bytes signature = 4;
+  // rule names an exception to the number of approvers a policy asks for that Marmot applied, such as sole_admin, and is empty for none. It is signed with the approval, so a serving process that does not know the field refuses the approval.
+  string rule = 5;
 }
 
 // TriggerEvent is one event a trigger in the serving process found, signed like a receipt with the connection's key, under a domain of its own.

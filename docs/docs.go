@@ -27903,6 +27903,10 @@ const docTemplate = `{
                     "description": "PinnedManifest is the manifest digest the policy pins, when it pins one.",
                     "type": "string"
                 },
+                "sole_admin": {
+                    "description": "SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.",
+                    "type": "boolean"
+                },
                 "tools": {
                     "type": "array",
                     "items": {

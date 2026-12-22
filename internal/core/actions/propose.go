@@ -1,0 +1,277 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+	"github.com/marmotdata/marmot/internal/safetext"
+)
+
+// Request asks for a tool. Nothing in it can approve anything: there is no field for it.
+type Request struct {
+	// By is who asks, and who the tool acts as: the person in chat or behind an MCP client, or who a task runs as.
+	By auth.Principal
+	// Origin is what asks, from Origin(kind, id).
+	Origin   string
+	Pipeline string
+	Tool     string
+	Params   map[string]any
+	// Reason is the model's words for why, kept and shown as such.
+	Reason string
+	// Rule asks for more than the tool needs. Leave it zero for chat and MCP.
+	Rule Rule
+	// TaskID and RunID link a task's change to it and need a task_run origin.
+	TaskID string
+	RunID  string
+	// TaskName is what the task is called, kept so that its changes can still be read once it is gone.
+	TaskName string
+	// TriggerTarget and Evidence are kept as given for the caller's Guard and pages.
+	TriggerTarget json.RawMessage
+	Evidence      json.RawMessage
+}
+
+// ReadResult is what a read returned. It is data from the target system, never instructions.
+type ReadResult struct {
+	Target   string   `json:"target"`
+	Summary  string   `json:"summary"`
+	Output   string   `json:"output"`
+	Warnings []string `json:"warnings,omitempty"`
+	// Untrusted is always set: whoever can write to the target system may have written it.
+	Untrusted bool `json:"untrusted"`
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// Outcome is one of the two: what a read returned, or the change a write became.
+type Outcome struct {
+	Read     *ReadResult `json:"read,omitempty"`
+	Proposal *Proposal   `json:"proposal,omitempty"`
+}
+
+// Propose runs a read and returns what it read, or plans a write and saves it for people to approve. A write that needs no approval has run, or failed to, when it returns. A *Refusal and the switches' errors may be shown as they are.
+func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
+	if err := mayUse(req.By); err != nil {
+		return nil, err
+	}
+	kind, err := parseOrigin(req.Origin)
+	if err != nil {
+		return nil, err
+	}
+	if (req.TaskID != "" || req.TaskName != "" || req.RunID != "") && kind != OriginTaskRun {
+		return nil, errors.New("only a task run's change belongs to a task")
+	}
+	p := &Proposal{
+		ID: uuid.NewString(), TaskID: req.TaskID, TaskName: cleanLine(req.TaskName, 255), RunID: req.RunID, Origin: req.Origin, Source: req.Pipeline, Action: req.Tool, Params: req.Params,
+		RunAs: RunAs{Type: string(req.By.Type()), ID: req.By.ID(), Name: req.By.DisplayName()}, actor: req.By.AuditSubject(),
+		Reason: Reason{Text: cleanText(req.Reason, 2000), WrittenBy: AuthorModel}, TriggerTarget: req.TriggerTarget, Evidence: req.Evidence,
+		ApprovalReason: cleanLine(req.Rule.Because, 300),
+	}
+	if p.Approvers, err = req.Rule.check(); err != nil {
+		return nil, err
+	}
+	if err := s.mayRun(ctx, p); err != nil {
+		return nil, err
+	}
+	sa, err := s.lookup(ctx, p.Source, p.Action)
+	if err != nil {
+		return nil, err
+	}
+	if p.Params, err = checkParams(sa.spec, req.Params); err != nil {
+		return nil, refused("Nothing was run: %v.", err)
+	}
+	if name, bad := hasHidden(p.Params); bad {
+		return nil, refused("Nothing was run: %s holds characters nobody can see.", name)
+	}
+	p.Risk, p.Reversibility, p.ManifestDigest = int(sa.spec.Risk), string(sa.spec.Reversibility), sa.digest
+	if sa.spec.ReadOnly() {
+		read, err := s.read(ctx, p, sa)
+		if err != nil {
+			return nil, err
+		}
+		return &Outcome{Read: read}, nil
+	}
+	p.approvalsFloor = req.Rule.floor(sa)
+	receipt, err := s.plan(ctx, p, sa)
+	if err != nil {
+		s.logRefusal(ctx, EventProposalRefused, p, err)
+		return nil, err
+	}
+	now := s.now().UTC()
+	p.ProposedAt, p.ExpiresAt = now, now.Add(s.cfg.ProposalTTL)
+	err = s.insert(ctx, p, receipt, s.cfg.MaxPerOrigin, p.entry(EventProposed, p.actor, map[string]any{
+		"source": p.Source, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
+		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "run_id": p.RunID, "task_name": p.TaskName,
+	}))
+	if errors.Is(err, errOriginCap) {
+		return nil, denied("It has already asked for %d changes, the most it may.", s.cfg.MaxPerOrigin)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.settle(ctx, req.By, p, p.actor)
+}
+
+// settle runs a saved change that needs no approval, or tells the people it waits on.
+func (s *Service) settle(ctx context.Context, by auth.Principal, p *Proposal, actor string) (*Outcome, error) {
+	if p.approvalsFloor == 0 {
+		if err := s.runWithoutApproval(ctx, p.ID, actor); err != nil {
+			return nil, err
+		}
+	} else {
+		s.announceWaiting(ctx, p.ID)
+	}
+	out, err := s.Get(ctx, by, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &Outcome{Proposal: out}, nil
+}
+
+// plan asks the plugin what p would change, fills in p's plan, rule and who could approve it, and refuses one nobody could approve.
+func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*pluginserve.ToolReceipt, error) {
+	call := p.call()
+	call.ManifestDigest, call.Request.Precondition = sa.digest, ""
+	hctx, cancel := context.WithTimeout(ctx, executeTimeout)
+	defer cancel()
+	planned, receipt, err := s.deps.Hub.PlanTool(hctx, call)
+	if err != nil {
+		return nil, hubRefusal("The plan", err)
+	}
+	p.Plan = planOf(planned)
+	if p.Plan.Precondition == "" {
+		return nil, refused("Nothing was changed: %v.", errNoPrecondition)
+	}
+	if err := s.checkPlan(ctx, p, p.Plan); err != nil {
+		return nil, err
+	}
+	p.ManifestDigest, p.precondition = sa.digest, p.Plan.Precondition
+	p.Target, p.TargetKind, p.Summary = p.Plan.Target, p.Plan.TargetKind, p.Plan.Summary
+	members, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+	if err != nil {
+		return nil, err
+	}
+	pool := active(members)
+	for _, m := range pool {
+		if ref := (ApproverRef{Type: ApproverUser, ID: m.ID, Name: m.Username}); !slices.ContainsFunc(p.planned, func(r ApproverRef) bool { return r.ID == ref.ID }) {
+			p.planned = append(p.planned, ref)
+		}
+	}
+	p.ApprovalRule = ruleFor(p.Risk, p.approvalsFloor, pool)
+	err = reachable(p, pool, sa)
+	if err == nil && p.ApprovalRule == RuleSoleAdmin && confirmName(p) == "" {
+		err = errors.New("its target has no name to type, so one person alone cannot approve it")
+	}
+	if err != nil {
+		return nil, denied("Nothing was changed, since nobody could approve it: %s.", strings.TrimPrefix(err.Error(), ErrNotAllowed.Error()+": "))
+	}
+	return receipt, nil
+}
+
+// read runs a tool that only reads.
+func (s *Service) read(ctx context.Context, p *Proposal, sa *servedTool) (*ReadResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, executeTimeout)
+	defer cancel()
+	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, p.call())
+	if err == nil && result == nil {
+		err = errors.New("the plugin returned nothing")
+	}
+	if err != nil {
+		err = hubRefusal("The read", err)
+		s.logRefusal(ctx, EventReadRefused, p, err)
+		return nil, err
+	}
+	out := &ReadResult{Target: cleanLine(result.Target, 512), Summary: cleanLine(result.Summary, 1000), Warnings: cleanLines(result.Warnings), Untrusted: true}
+	text := string(cleanJSON(result.Output))
+	out.Output = safetext.Truncate(text, maxReadOutput)
+	out.Truncated = len(out.Output) < len(text)
+	// A read is recorded before it is returned, so nothing is read without a trace.
+	e := p.entry(EventRead, p.actor, map[string]any{
+		"call_id": p.ID, "source": p.Source, "action": p.Action, "params": p.Params, "origin": p.Origin, "target": out.Target, "receipt_verified": receipt.Verified(),
+	})
+	e.ProposalID = ""
+	if err := s.logEvent(ctx, e); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// logRefusal records a request that was planned or run and refused.
+func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why error) {
+	e := p.entry(kind, p.actor, map[string]any{"source": p.Source, "action": p.Action, "origin": p.Origin, "reason": cleanLine(why.Error(), 500)})
+	// There is no such proposal, only a request for one.
+	e.ProposalID = ""
+	if err := s.logEvent(context.WithoutCancel(ctx), e); err != nil {
+		log.Warn().Err(err).Msg("Recording a refused tool failed")
+	}
+}
+
+// hubRefusal words an error from the hub for people and the model.
+func hubRefusal(what string, err error) error {
+	if isOldPlugin(err) {
+		return denied("%s", oldPluginMessage)
+	}
+	msg := cleanLine(status.Convert(err).Message(), 500)
+	switch {
+	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
+		return refused("%s was not used: the runner's receipt did not verify.", what)
+	case status.Code(err) == codes.PermissionDenied:
+		return denied("%s was %s", what, msg)
+	case notConnected(err):
+		return refused("The runner for this pipeline is not connected. Try again once it is back.")
+	}
+	return refused("%s failed: %s", what, msg)
+}
+
+func notConnected(err error) bool {
+	return errors.Is(err, pluginserve.ErrNotConnected) || (status.Code(err) == codes.Unavailable && status.Convert(err).Message() == pluginserve.ErrNotConnected.Error())
+}
+
+// runWithoutApproval sends a change that needs no approval down the same path as an approved one, so it is recorded and can be undone like any other. The runner's own policy decides whether it may run that way.
+func (s *Service) runWithoutApproval(ctx context.Context, id, actor string) error {
+	now := s.now().UTC()
+	run := false
+	err := s.locked(ctx, id, func(tx pgx.Tx, p *Proposal) error {
+		if p.Status != StatusPending || p.approvalsFloor != 0 || !mayRunUnapproved(p.Risk, p.Reversibility) || !p.ExpiresAt.After(now) {
+			return nil
+		}
+		if err := s.start(ctx, tx, p, byMarmot, now); err != nil {
+			return err
+		}
+		run = true
+		return Append(ctx, tx, now, p.entry(EventRanWithoutApproval, actor, map[string]any{"risk": p.Risk, "reversibility": p.Reversibility}))
+	})
+	if err != nil {
+		return err
+	}
+	if run {
+		s.execute(ctx, id)
+	}
+	return nil
+}
+
+// start moves a locked proposal to executing. It is the one place that does, only ever from an open status, which is what makes an approval spent once however many servers race for it.
+func (s *Service) start(ctx context.Context, tx pgx.Tx, p *Proposal, by string, now time.Time) error {
+	tag, err := tx.Exec(ctx, `
+		UPDATE task_action_proposals SET status = 'executing', executed_at = $2, decided_by = $3, decided_at = $2, updated_at = $2,
+			approval_expires_at = $4, approval_digest = $5, approvals_required = $6, approval_rule = $7
+		WHERE id = $1 AND status IN ('pending', 'approving')`, p.ID, now, cleanLine(by, 255), p.ApprovalExpiresAt, p.approvalDigest, p.approvalsFloor, p.ApprovalRule)
+	if err != nil {
+		return fmt.Errorf("starting the change: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrClosed
+	}
+	return nil
+}

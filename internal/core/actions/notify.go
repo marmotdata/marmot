@@ -1,0 +1,117 @@
+package actions
+
+import (
+	"context"
+	"strings"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/safetext"
+)
+
+// announceWaiting tells the people a change waits on, apart from whoever asked when their own approval is all it needs: they are already looking at it.
+func (s *Service) announceWaiting(ctx context.Context, id string) {
+	if s.deps.Announcer == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	ids, p, err := s.waitingOn(ctx, id)
+	if err != nil {
+		log.Warn().Err(err).Str("proposal_id", id).Msg("Working out who to tell about a waiting change failed")
+		return
+	}
+	if len(ids) > 0 {
+		s.deps.Announcer.Waiting(ctx, p, ids)
+	}
+}
+
+func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal, error) {
+	p, err := s.load(ctx, id)
+	if err != nil || !isOpen(p.Status) {
+		return nil, p, err
+	}
+	sa, err := s.lookup(ctx, p.Source, p.Action)
+	if err != nil {
+		return nil, p, err
+	}
+	all, err := s.deps.People.Members(ctx, s.db, p.Source, p.Approvers)
+	if err != nil {
+		return nil, p, err
+	}
+	var ids []string
+	for _, m := range active(all) {
+		if decider(p, m, p.ApprovalRule, sa.policy) != nil {
+			continue
+		}
+		if p.ApprovalsRequired <= 1 && p.OriginKind() != OriginTaskRun && p.RunAs.Type == ApproverUser && p.RunAs.ID == m.ID {
+			return nil, p, nil
+		}
+		ids = append(ids, m.ID)
+	}
+	return ids, p, nil
+}
+
+// Path is a change's page in Marmot, where it is approved.
+func Path(id string) string { return "/actions/" + id }
+
+// Notifier is the part of notification.Service the announcer uses.
+type Notifier interface {
+	Create(ctx context.Context, input notification.CreateNotificationInput) error
+}
+
+// NewAnnouncer tells people about changes in Marmot's own notifications.
+func NewAnnouncer(n Notifier) Announcer { return inApp{n} }
+
+type inApp struct{ n Notifier }
+
+func (a inApp) Waiting(ctx context.Context, p *Proposal, userIDs []string) {
+	a.send(ctx, p, userIDs, "Approval needed", ApprovalSentence(p))
+}
+
+func (a inApp) Ended(ctx context.Context, p *Proposal) {
+	ids := []string{}
+	if p.RunAs.Type == ApproverUser {
+		ids = append(ids, p.RunAs.ID)
+	}
+	what := phrase(p)
+	a.send(ctx, p, ids, "A change did not run as planned", strings.ToUpper(what[:1])+what[1:]+" on "+p.Source+": "+p.Error)
+}
+
+func (a inApp) send(ctx context.Context, p *Proposal, userIDs []string, title, message string) {
+	if len(userIDs) == 0 {
+		return
+	}
+	to := make([]notification.Recipient, 0, len(userIDs))
+	for _, id := range userIDs {
+		to = append(to, notification.Recipient{Type: notification.RecipientTypeUser, ID: id})
+	}
+	if err := a.n.Create(ctx, notification.CreateNotificationInput{
+		Recipients: to, Type: notification.TypeSystem, Title: title, Message: safetext.Truncate(message, 1000),
+		Data: map[string]any{"kind": "tool_action", "proposal_id": p.ID, "status": p.Status, "link": Path(p.ID)},
+	}); err != nil {
+		log.Warn().Err(err).Str("proposal_id", p.ID).Msg("Telling people about a change failed")
+	}
+}
+
+// phrase is the tool and its target as they read inside a sentence. The tool's name is never empty: the plugin SDK requires one.
+func phrase(p *Proposal) string {
+	what := strings.ReplaceAll(p.Action, "_", " ")
+	if p.Target != "" {
+		what += " (" + p.Target + ")"
+	}
+	return what
+}
+
+// ApprovalSentence says in plain words what waits for approval. It uses the plan and never the model's reason.
+func ApprovalSentence(p *Proposal) string {
+	who := p.RunAs.Name
+	if who == "" {
+		who = "Someone"
+	}
+	out := who + " wants to run " + phrase(p) + " on " + p.Source + "."
+	if p.ApprovalReason != "" {
+		out += " It needs approval because: " + strings.TrimSuffix(p.ApprovalReason, ".") + "."
+	}
+	return out + " Approve or decline it in Marmot."
+}

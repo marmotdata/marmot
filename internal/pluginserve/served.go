@@ -34,6 +34,8 @@ type PolicySummary struct {
 	ApprovalTrust string `json:"approval_trust,omitempty"`
 	// ApprovalMaxAge is the longest an approval may run before it expires.
 	ApprovalMaxAge string `json:"approval_max_age,omitempty"`
+	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.
+	SoleAdmin bool `json:"sole_admin,omitempty"`
 }
 
 // ToolSummary is one tool the policy names on the source.

@@ -16,7 +16,7 @@ import (
 // maxToolOutputBytes caps a plan or result from a serving process. Both describe one change to one object, so this is generous.
 const maxToolOutputBytes = 1 << 20
 
-// ToolRunner plans and executes plugin tools on served sources. Implemented by Hub, which only ever sends them to a serving process over its signed connection: Marmot never runs a plugin's tools itself, and whatever it asks for, the serving process acts only within its own policy. Nothing calls it yet; approvals and the API that will are still to come.
+// ToolRunner plans and executes plugin tools on served sources. Implemented by Hub, which only ever sends them to a serving process over its signed connection: Marmot never runs a plugin's tools itself, and whatever it asks for, the serving process acts only within its own policy.
 type ToolRunner interface {
 	PlanTool(ctx context.Context, call ToolCall) (*pluginsdk.ToolPlan, *ToolReceipt, error)
 	ExecuteTool(ctx context.Context, call ToolCall) (*pluginsdk.ToolResult, *ToolReceipt, error)

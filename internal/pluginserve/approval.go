@@ -150,7 +150,25 @@ const (
 type Approval struct {
 	ExpiresAt time.Time  `json:"expires_at"`
 	Approvers []Approver `json:"approvers"`
-	Signature []byte     `json:"signature"`
+	// Rule names the exception Marmot applied to the number of approvers, ApprovalRuleSoleAdmin, or is empty for none. It is signed with the rest.
+	Rule      string `json:"rule,omitempty"`
+	Signature []byte `json:"signature"`
+}
+
+// ApprovalRuleSoleAdmin marks a destructive tool approved by one person because Marmot found nobody else who may approve it: an admin, freshly signed in, who typed the target's name. It is a claim, not a permission: a serving process whose policy asks for two approvers runs it only if that policy itself accepts a sole admin, which PolicySummary.SoleAdmin reports.
+const ApprovalRuleSoleAdmin = "sole_admin"
+
+// checkRule refuses a rule nothing defines, and a sole admin's approval by any number but one.
+func (a *Approval) checkRule() error {
+	switch {
+	case a.Rule == "":
+		return nil
+	case a.Rule != ApprovalRuleSoleAdmin:
+		return fmt.Errorf("approval rule %q is not known", a.Rule)
+	case len(a.Approvers) != 1:
+		return errors.New("a sole admin's approval names exactly one approver")
+	}
+	return nil
 }
 
 // Approver is one person who approved, as Marmot identifies them.
@@ -174,6 +192,16 @@ func ApprovalSignedMessage(digest []byte, approvers []Approver) []byte {
 		_ = binary.Write(&b, binary.BigEndian, a.ApprovedAt.Unix())
 	}
 	return b.Bytes()
+}
+
+// ApprovalSignedMessageUnder is ApprovalSignedMessage for an approval made under rule: the same bytes, then the rule as a big-endian uint32 length and its bytes. With no rule it is ApprovalSignedMessage unchanged. The number of approvers comes before them, so the rule can never be read as part of one.
+func ApprovalSignedMessageUnder(rule string, digest []byte, approvers []Approver) []byte {
+	msg := ApprovalSignedMessage(digest, approvers)
+	if rule == "" {
+		return msg
+	}
+	msg = binary.BigEndian.AppendUint32(msg, uint32(len(rule))) //nolint:gosec // G115: checkRule admits one short constant
+	return append(msg, rule...)
 }
 
 // checkApprovers bounds an approval's approvers: a few, each with a printable id and name, no person twice.
@@ -214,6 +242,9 @@ func (h *Hub) SignApproval(call ToolCall, approval *Approval) error {
 	if err := checkApprovers(approval.Approvers); err != nil {
 		return err
 	}
+	if err := approval.checkRule(); err != nil {
+		return err
+	}
 	subject, err := ApprovalSubjectFor(call, approval.ExpiresAt)
 	if err != nil {
 		return err
@@ -222,7 +253,7 @@ func (h *Hub) SignApproval(call ToolCall, approval *Approval) error {
 	if err != nil {
 		return err
 	}
-	sig, err := h.keyring.SignApproval(ApprovalSignedMessage(digest, approval.Approvers))
+	sig, err := h.keyring.SignApproval(ApprovalSignedMessageUnder(approval.Rule, digest, approval.Approvers))
 	if err != nil {
 		return fmt.Errorf("signing the approval: %w", err)
 	}
@@ -238,10 +269,13 @@ func encodeApproval(a *Approval) ([]byte, error) {
 	if err := checkApprovers(a.Approvers); err != nil {
 		return nil, err
 	}
+	if err := a.checkRule(); err != nil {
+		return nil, err
+	}
 	if len(a.Signature) == 0 || len(a.Signature) > maxApprovalSig {
 		return nil, errors.New("the approval is not signed")
 	}
-	msg := &pb.Approval{Version: ApprovalDigestVersion, ExpiresAtUnix: a.ExpiresAt.Unix(), Signature: a.Signature}
+	msg := &pb.Approval{Version: ApprovalDigestVersion, ExpiresAtUnix: a.ExpiresAt.Unix(), Signature: a.Signature, Rule: a.Rule}
 	for _, ap := range a.Approvers {
 		msg.Approvers = append(msg.Approvers, &pb.Approver{UserId: ap.UserID, Name: ap.Name, ApprovedAtUnix: ap.ApprovedAt.Unix()})
 	}

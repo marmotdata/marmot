@@ -28,6 +28,9 @@ type PluginservePolicySummary struct {
 	// PinnedManifest is the manifest digest the policy pins, when it pins one.
 	PinnedManifest string `json:"pinned_manifest,omitempty"`
 
+	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.
+	SoleAdmin bool `json:"sole_admin,omitempty"`
+
 	// tools
 	Tools []*PluginserveToolSummary `json:"tools"`
 

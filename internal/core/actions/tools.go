@@ -1,0 +1,238 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+// servedTool is one tool as the runner of its pipeline reported it.
+type servedTool struct {
+	spec      pluginsdk.ToolSpec
+	digest    string
+	policy    pluginserve.ToolSummary
+	soleAdmin bool
+	// maxAge is the longest the runner lets an approval run.
+	maxAge    time.Duration
+	connected bool
+}
+
+// window is how long approvals are collected for: approvalWindow, or less when the runner's policy says so, with a little to spare so a runner whose clock is behind does not find it too long.
+func (sa *servedTool) window() time.Duration {
+	age := approvalWindow
+	if sa.maxAge > 0 && sa.maxAge < age {
+		age = sa.maxAge
+	}
+	return age - min(30*time.Second, age/10)
+}
+
+// report reads what the runner of a pipeline last said it serves and checks it, since it is read back from the database.
+func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.ServedTools, bool, error) {
+	if s.deps.Hub == nil {
+		return nil, false, ErrUnavailable
+	}
+	served, connected, err := s.deps.Hub.ServedTools(ctx, pipeline)
+	if errors.Is(err, pluginserve.ErrNotConnected) {
+		return nil, false, refused("Nothing runs tools for pipeline %q yet. Switch its tools on, or connect a runner that allows them.", pipeline)
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
+	}
+	if served.ManifestDigest == "" || len(served.Manifest) == 0 {
+		return nil, false, refused("The runner for pipeline %q reported no tools.", pipeline)
+	}
+	if pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest {
+		return nil, false, refused("The tools reported for pipeline %q do not match their digest.", pipeline)
+	}
+	if !served.Policy.ToolsAllowed {
+		return nil, false, refused("The runner for pipeline %q does not allow tools.", pipeline)
+	}
+	return served, connected, nil
+}
+
+func pick(served *pluginserve.ServedTools, connected bool, pipeline, tool string) (*servedTool, error) {
+	i := slices.IndexFunc(served.Manifest, func(a pluginsdk.ToolSpec) bool { return a.Name == tool })
+	if i < 0 {
+		return nil, denied("Pipeline %q has no tool %q.", pipeline, tool)
+	}
+	j := slices.IndexFunc(served.Policy.Tools, func(a pluginserve.ToolSummary) bool { return a.Name == tool })
+	if j < 0 {
+		return nil, denied("The runner's policy for pipeline %q does not allow %s.", pipeline, tool)
+	}
+	spec, policy := served.Manifest[i], served.Policy.Tools[j]
+	if policy.Read != spec.ReadOnly() {
+		return nil, denied("The runner's policy and the plugin disagree on whether %s only reads.", tool)
+	}
+	if !spec.ReadOnly() && policy.Approvals > 0 && served.Policy.ApprovalTrust == "" {
+		return nil, denied("The runner's policy for pipeline %q has no approvals section, so it refuses every change that needs one.", pipeline)
+	}
+	maxAge, err := time.ParseDuration(served.Policy.ApprovalMaxAge)
+	if err != nil {
+		maxAge = 0
+	}
+	return &servedTool{spec: spec, digest: served.ManifestDigest, policy: policy, soleAdmin: served.Policy.SoleAdmin, maxAge: maxAge, connected: connected}, nil
+}
+
+func (s *Service) lookup(ctx context.Context, pipeline, tool string) (*servedTool, error) {
+	served, connected, err := s.report(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	return pick(served, connected, pipeline, tool)
+}
+
+// Tool is a tool a person or a model may ask for.
+type Tool struct {
+	Pipeline      string   `json:"pipeline"`
+	Name          string   `json:"name"`
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	Targets       []string `json:"targets"`
+	ReadOnly      bool     `json:"read_only"`
+	Risk          int      `json:"risk"`
+	Reversibility string   `json:"reversibility"`
+	// Approvals is how many people must approve it, before anything a task's rule adds. For a destructive tool one admin alone may do when nobody else can.
+	Approvals int                   `json:"approvals"`
+	Params    []pluginsdk.ToolParam `json:"params"`
+	// Connected is whether the runner is connected now.
+	Connected bool `json:"connected"`
+}
+
+func toolOf(pipeline string, sa *servedTool) Tool {
+	t := Tool{
+		Pipeline: pipeline, Name: sa.spec.Name, Title: cleanLine(sa.spec.Title, 200), Description: cleanText(sa.spec.Description, 4000),
+		Targets: []string{}, ReadOnly: sa.spec.ReadOnly(), Risk: int(sa.spec.Risk), Reversibility: string(sa.spec.Reversibility),
+		Params: slices.Clone(sa.spec.Params), Connected: sa.connected,
+	}
+	for _, k := range sa.spec.Targets {
+		t.Targets = append(t.Targets, string(k))
+	}
+	if t.Params == nil {
+		t.Params = []pluginsdk.ToolParam{}
+	}
+	if !t.ReadOnly {
+		t.Approvals = minApprovals(sa.spec, sa.policy.Approvals)
+	}
+	return t
+}
+
+// mayUse checks that by may use tools at all.
+func mayUse(by auth.Principal) error {
+	if by == nil || !by.HasPermission("tool", "use") || !by.HasPermission("assets", "view") {
+		return denied("You need permission to use tools and to view assets.")
+	}
+	return nil
+}
+
+// ForPipeline lists the tools of a pipeline that are switched on and that its runner allows.
+func (s *Service) ForPipeline(ctx context.Context, by auth.Principal, pipeline string) ([]Tool, error) {
+	if err := mayUse(by); err != nil {
+		return nil, err
+	}
+	if err := s.allowed(ctx); err != nil {
+		return nil, err
+	}
+	served, connected, err := s.report(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	out := []Tool{}
+	for _, spec := range served.Manifest {
+		on, err := s.deps.Switches.ToolOn(ctx, pipeline, spec.Name)
+		if err != nil {
+			return nil, fmt.Errorf("reading which tools are switched on: %w", err)
+		}
+		if !on {
+			continue
+		}
+		if sa, err := pick(served, connected, pipeline, spec.Name); err == nil {
+			out = append(out, toolOf(pipeline, sa))
+		}
+	}
+	return out, nil
+}
+
+// ForAsset lists the tools that suit an asset: those of the pipelines that catalogue it with a target of the asset's own type. ForPipeline has the rest.
+func (s *Service) ForAsset(ctx context.Context, by auth.Principal, assetID string) ([]Tool, error) {
+	if err := mayUse(by); err != nil {
+		return nil, err
+	}
+	if err := s.allowed(ctx); err != nil {
+		return nil, err
+	}
+	var kind string
+	err := s.db.QueryRow(ctx, `SELECT type FROM assets WHERE id = $1`, assetID).Scan(&kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrMissingAsset
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset: %w", err)
+	}
+	rows, err := s.db.Query(ctx, `SELECT sc.name FROM asset_schedules l JOIN ingestion_schedules sc ON sc.id = l.schedule_id WHERE l.asset_id = $1 ORDER BY sc.name`, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
+	}
+	pipelines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
+	}
+	out := []Tool{}
+	for _, name := range pipelines {
+		tools, err := s.ForPipeline(ctx, by, name)
+		if err != nil {
+			// One pipeline without a runner does not hide the others' tools.
+			var r *Refusal
+			if !errors.As(err, &r) {
+				log.Warn().Err(err).Str("pipeline", name).Msg("Could not read a pipeline's tools")
+			}
+			continue
+		}
+		for _, t := range tools {
+			if slices.ContainsFunc(t.Targets, func(target string) bool { return suits(target, kind) }) {
+				out = append(out, t)
+			}
+		}
+	}
+	return out, nil
+}
+
+// suits reports whether a tool's target kind, such as kubernetes/deployment, is an asset's type, such as Deployment.
+func suits(target, assetType string) bool {
+	plain := func(s string) string {
+		return strings.NewReplacer(" ", "", "_", "", "-", "").Replace(strings.ToLower(s))
+	}
+	return plain(target[strings.LastIndex(target, "/")+1:]) == plain(assetType)
+}
+
+// Describe returns one tool that is switched on, with its parameters and their bounds.
+func (s *Service) Describe(ctx context.Context, by auth.Principal, pipeline, tool string) (*Tool, error) {
+	if err := mayUse(by); err != nil {
+		return nil, err
+	}
+	if err := s.allowed(ctx); err != nil {
+		return nil, err
+	}
+	on, err := s.deps.Switches.ToolOn(ctx, pipeline, tool)
+	if err != nil {
+		return nil, fmt.Errorf("reading which tools are switched on: %w", err)
+	}
+	if !on {
+		return nil, ErrToolOff
+	}
+	sa, err := s.lookup(ctx, pipeline, tool)
+	if err != nil {
+		return nil, err
+	}
+	t := toolOf(pipeline, sa)
+	return &t, nil
+}

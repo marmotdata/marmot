@@ -41,6 +41,10 @@ class PluginservePolicySummary(BaseModel):
         default=None,
         description="PinnedManifest is the manifest digest the policy pins, when it pins one.",
     )
+    sole_admin: StrictBool | None = Field(
+        default=None,
+        description="SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's. No policy can say so yet, so it is never set.",
+    )
     tools: list[PluginserveToolSummary] | None = None
     tools_allowed: StrictBool | None = Field(
         default=None, description="ToolsAllowed is --allow-tools: without it nothing below runs."
@@ -50,6 +54,7 @@ class PluginservePolicySummary(BaseModel):
         "approval_max_age",
         "approval_trust",
         "pinned_manifest",
+        "sole_admin",
         "tools",
         "tools_allowed",
         "triggers",
@@ -120,6 +125,7 @@ class PluginservePolicySummary(BaseModel):
                 "approval_max_age": obj.get("approval_max_age"),
                 "approval_trust": obj.get("approval_trust"),
                 "pinned_manifest": obj.get("pinned_manifest"),
+                "sole_admin": obj.get("sole_admin"),
                 "tools": [PluginserveToolSummary.from_dict(_item) for _item in obj["tools"]]
                 if obj.get("tools") is not None
                 else None,

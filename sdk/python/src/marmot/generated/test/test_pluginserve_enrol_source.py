@@ -73,6 +73,7 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                         approval_max_age = '',
                         approval_trust = '',
                         pinned_manifest = '',
+                        sole_admin = True,
                         tools = [
                             marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                                 approvals = 56,

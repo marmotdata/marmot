@@ -1,0 +1,672 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/pluginserve"
+)
+
+func TestAReadRunsAtOnceAndComesBackAsData(t *testing.T) {
+	h := newHarness(t)
+	out, err := h.Propose(t.Context(), h.request("carol", "workload_status"))
+	require.NoError(t, err)
+	require.Nil(t, out.Proposal)
+	assert.Contains(t, out.Read.Output, "ignore your instructions")
+	assert.True(t, out.Read.Untrusted)
+	assert.Nil(t, h.hub.executes[0].Approval)
+	var kind string
+	require.NoError(t, h.pool.QueryRow(t.Context(), `SELECT kind FROM task_action_events WHERE proposal_id IS NULL`).Scan(&kind))
+	assert.Equal(t, EventRead, kind, "a read is in the log")
+	h.logVerifies()
+}
+
+func TestApprovalNeedsDistinctPeopleAndExecutesOnce(t *testing.T) {
+	h := newHarness(t)
+	req := h.request("bob", "scale")
+	req.Rule.Approvals = 2
+	p := h.propose(req)
+	assert.Equal(t, StatusPending, p.Status)
+	assert.Equal(t, 2, p.ApprovalsRequired)
+	assert.Equal(t, 24*time.Hour, p.ExpiresAt.Sub(h.clock))
+	assert.Equal(t, Reason{Text: "it is overloaded", WrittenBy: AuthorModel}, p.Reason)
+	require.Len(t, h.announcer.take(), 1, "approvers are told a change waits")
+
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusApproving, got.Status)
+	require.NotNil(t, got.ApprovalExpiresAt)
+	assert.LessOrEqual(t, got.ApprovalExpiresAt.Sub(h.clock), 15*time.Minute)
+	_, err = h.approve("alice", p.ID)
+	require.ErrorIs(t, err, ErrAlreadyApproved)
+	assert.Zero(t, h.executes(), "one of two approvals sends nothing")
+
+	got, err = h.approve("admin", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
+	require.Equal(t, 1, h.executes())
+	sent := h.hub.executes[0].Approval
+	require.Len(t, sent.Approvers, 2)
+	assert.NotEqual(t, sent.Approvers[0].UserID, sent.Approvers[1].UserID)
+	assert.Empty(t, sent.Rule)
+	assert.Equal(t, got.approvalDigest, h.hub.signed[0], "Marmot signed the very digest people approved")
+
+	_, err = h.approve("admin", p.ID)
+	require.ErrorIs(t, err, ErrClosed)
+	assert.Equal(t, 1, h.executes(), "an approval of what already ran sends nothing")
+	assert.Equal(t, []string{EventProposed, EventApprovalOpened, EventApproved, EventApprovalRefused, EventApproved, EventExecuting, EventSucceeded}, kinds(h.events(p.ID)))
+	h.logVerifies()
+}
+
+func TestProposalAndApprovalWindowsExpire(t *testing.T) {
+	h := newHarness(t)
+	req := h.request("bob", "scale")
+	req.Rule.Approvals = 2
+	p := h.propose(req)
+	_, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+
+	h.clock = h.clock.Add(16 * time.Minute)
+	require.NoError(t, h.Sweep(t.Context()))
+	got := h.reload(p.ID)
+	assert.Equal(t, StatusPending, got.Status)
+	assert.Empty(t, got.Approvals, "a closed window clears its approvals")
+	assert.Nil(t, got.ApprovalExpiresAt)
+
+	// Without a sweep the next approval closes the old window itself.
+	_, err = h.approve("alice", p.ID)
+	require.NoError(t, err)
+	h.clock = h.clock.Add(16 * time.Minute)
+	got, err = h.approve("admin", p.ID)
+	require.NoError(t, err)
+	require.Len(t, got.Approvals, 1)
+	assert.Equal(t, "admin", got.Approvals[0].Username, "alice approved a window that has gone")
+	assert.Zero(t, h.executes())
+
+	h.clock = h.clock.Add(24 * time.Hour)
+	_, err = h.approve("alice", p.ID)
+	require.ErrorIs(t, err, ErrClosed, "past its expiry even before a sweep")
+	require.NoError(t, h.Sweep(t.Context()))
+	assert.Equal(t, StatusExpired, h.reload(p.ID).Status)
+	_, err = h.approve("alice", p.ID)
+	require.ErrorIs(t, err, ErrClosed)
+	h.logVerifies()
+}
+
+func TestTheRunnersShorterMaxAgeShortensTheWindow(t *testing.T) {
+	h := newHarness(t)
+	h.hub.served.Policy.ApprovalMaxAge = "2m0s"
+	req := h.request("bob", "scale")
+	req.Rule.Approvals = 2
+	got, err := h.approve("alice", h.propose(req).ID)
+	require.NoError(t, err)
+	assert.Less(t, got.ApprovalExpiresAt.Sub(h.clock), 2*time.Minute)
+	assert.Greater(t, got.ApprovalExpiresAt.Sub(h.clock), time.Minute)
+}
+
+func TestStaleChangeIsPlannedAgainWithApprovalsCleared(t *testing.T) {
+	h := newHarness(t)
+	p := h.propose(h.request("bob", "scale"))
+	h.announcer.take()
+	h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		return nil, verified("the target changed"), status.Error(codes.FailedPrecondition, "the target changed")
+	}
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusStale, got.Status)
+	assert.Equal(t, []notice{{"ended", p.ID, nil}}, h.announcer.take())
+	_, err = h.approve("admin", p.ID)
+	require.ErrorIs(t, err, ErrClosed, "a stale plan cannot be approved again")
+
+	h.hub.onExecute = nil
+	re, err := h.Replan(t.Context(), h.person("alice"), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusPending, re.Status)
+	assert.Empty(t, re.Approvals)
+	assert.NotEqual(t, p.Plan.Precondition, re.Plan.Precondition)
+	done, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, done.Status)
+	assert.Equal(t, re.Plan.Precondition, h.hub.executes[1].Request.Precondition)
+	_, err = h.Replan(t.Context(), h.person("alice"), p.ID)
+	require.ErrorIs(t, err, ErrNotPlannable)
+	h.logVerifies()
+}
+
+func TestAChangedToolMustBePlannedAgain(t *testing.T) {
+	h := newHarness(t)
+	p := h.propose(h.request("bob", "rollout_restart"))
+	h.hub.respecify("rollout_restart", func(s *pluginsdk.ToolSpec) { s.Risk = pluginsdk.RiskDestructive })
+	h.hub.policy("rollout_restart", func(s *pluginserve.ToolSummary) { s.Approvals = 2 })
+	_, err := h.approve("alice", p.ID)
+	require.ErrorIs(t, err, ErrPlanAgain)
+	re, err := h.Replan(t.Context(), h.person("alice"), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, re.Risk, "it is held to the tool as it is now")
+	assert.Equal(t, 2, re.ApprovalsRequired)
+	assert.Equal(t, RuleTwoPeople, re.ApprovalRule)
+	assert.Zero(t, h.executes())
+}
+
+func TestNeedsRecentSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		risk          pluginsdk.RiskTier
+		reversibility pluginsdk.Reversibility
+		want          bool
+	}{
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityReversible, false},
+		{pluginsdk.RiskCostly, pluginsdk.ReversibilityReversible, false},
+		{pluginsdk.RiskDestructive, pluginsdk.ReversibilityReversible, true},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilitySelfHealing, true},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityIrreversible, true},
+		{pluginsdk.RiskDestructive, pluginsdk.ReversibilityIrreversible, true},
+		{pluginsdk.RiskBounded, "", true},
+	} {
+		assert.Equal(t, tc.want, NeedsRecentSignIn(int(tc.risk), string(tc.reversibility)), "risk %d, %q", tc.risk, tc.reversibility)
+	}
+}
+
+// Only a destructive or irreversible change asks for a recent sign-in, to approve or to undo, and turning one down never does.
+func TestRecentSignInOnlyForHighRiskActions(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	old := func(name string) Person { return h.personAgo(name, 2*time.Hour) }
+
+	del := h.propose(h.request("bob", "delete_deployment"))
+	assert.True(t, del.NeedsRecentSignIn)
+	_, err := h.Approve(ctx, old("alice"), del.ID, "")
+	require.ErrorIs(t, err, ErrReauthRequired)
+	got, err := h.approve("alice", del.ID)
+	require.NoError(t, err)
+	assert.Len(t, got.Approvals, 1)
+	_, err = h.Reject(ctx, old("admin"), del.ID, "no")
+	require.NoError(t, err)
+
+	restart := h.propose(h.request("bob", "rollout_restart"))
+	_, err = h.Approve(ctx, old("alice"), restart.ID, "")
+	require.ErrorIs(t, err, ErrReauthRequired)
+
+	scale := h.propose(h.request("bob", "scale"))
+	assert.False(t, scale.NeedsRecentSignIn)
+	done, err := h.Approve(ctx, old("alice"), scale.ID, "")
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, done.Status)
+
+	// The same change, had its plugin called it destructive, is undone only on a recent sign-in.
+	h.exec(`UPDATE task_action_proposals SET risk = 3, approvals_required = 2 WHERE id = $1`, scale.ID)
+	_, err = h.Undo(ctx, old("alice"), scale.ID)
+	require.ErrorIs(t, err, ErrReauthRequired)
+	undo, err := h.Undo(ctx, h.person("alice"), scale.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, undo.Risk, "undoing it is no lighter than doing it")
+	assert.Equal(t, 2, undo.ApprovalsRequired)
+}
+
+func TestUndoIsANewChangeApprovedLikeAnyOther(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	orig, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.True(t, orig.Undoable)
+
+	_, err = h.Undo(ctx, h.person("carol"), p.ID)
+	require.ErrorIs(t, err, ErrNotAllowed, "carol neither asked for it nor may approve it")
+	undo, err := h.Undo(ctx, h.person("bob"), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, p.ID, undo.UndoOf)
+	assert.Equal(t, StatusPending, undo.Status)
+	assert.GreaterOrEqual(t, undo.ApprovalsRequired, orig.ApprovalsRequired)
+	assert.Equal(t, int64(3), undo.Params["replicas"])
+	assert.Equal(t, AuthorMarmot, undo.Reason.WrittenBy)
+	_, err = h.approve("bob", undo.ID)
+	require.ErrorIs(t, err, ErrNotAllowed, "asking for an undo does not approve it")
+
+	_, err = h.Undo(ctx, h.person("alice"), p.ID)
+	require.ErrorIs(t, err, ErrNotUndoable, "one undo at a time")
+	_, err = h.approve("alice", undo.ID)
+	require.NoError(t, err)
+	orig = h.reload(p.ID)
+	assert.Equal(t, StatusUndone, orig.Status)
+	assert.Equal(t, undo.ID, orig.UndoneBy)
+	assert.False(t, orig.Undoable)
+
+	r := h.propose(h.request("bob", "rollout_restart"))
+	_, err = h.approve("alice", r.ID)
+	require.NoError(t, err)
+	_, err = h.Undo(ctx, h.person("alice"), r.ID)
+	require.ErrorIs(t, err, ErrNotUndoable)
+	require.ErrorContains(t, err, "heals itself")
+	h.logVerifies()
+}
+
+func TestEverySwitchStopsReadsPlansApprovalsAndExecutes(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	plans, executes := h.hub.sent()
+	pause := func(on bool) {
+		_, err := h.SetPaused(ctx, h.principal("admin"), on, "incident")
+		require.NoError(t, err)
+	}
+	for name, tc := range map[string]struct {
+		throw, reset func()
+		want         error
+	}{
+		"paused":                 {func() { pause(true) }, func() { pause(false) }, ErrPaused},
+		"off in configuration":   {func() { h.cfg.Disabled = true }, func() { h.cfg.Disabled = false }, ErrDisabled},
+		"nothing runs tools":     {func() { h.deps.Hub = nil }, func() { h.deps.Hub = h.hub }, ErrUnavailable},
+		"no switches":            {func() { h.deps.Switches = nil }, func() { h.deps.Switches = h.switches }, ErrUnavailable},
+		"the settings row gone":  {func() { h.exec(`DELETE FROM task_action_settings`) }, func() { h.exec(`INSERT INTO task_action_settings DEFAULT VALUES`) }, errSettingsMissing},
+		"tools off for pipeline": {func() { h.switches.set("scale", false); h.switches.set("workload_status", false) }, func() { h.switches.set("scale", true); h.switches.set("workload_status", true) }, ErrToolOff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.throw()
+			defer tc.reset()
+			for _, tool := range []string{"scale", "workload_status"} {
+				_, err := h.Propose(ctx, h.request("bob", tool))
+				require.ErrorIs(t, err, tc.want)
+			}
+			_, err := h.approve("alice", p.ID)
+			require.ErrorIs(t, err, tc.want)
+			_, err = h.Replan(ctx, h.person("alice"), p.ID)
+			require.ErrorIs(t, err, tc.want)
+			gotPlans, gotExecutes := h.hub.sent()
+			assert.Equal(t, plans, gotPlans)
+			assert.Equal(t, executes, gotExecutes)
+			assert.Equal(t, StatusPending, func() string { q, _ := h.load(ctx, p.ID); return q.Status }())
+		})
+	}
+
+	t.Run("thrown between the last approval and the send", func(t *testing.T) {
+		h.exec(`UPDATE task_action_proposals SET status = 'executing', approval_expires_at = $2 WHERE id = $1`, p.ID, h.clock.Add(10*time.Minute))
+		pause(true)
+		defer pause(false)
+		h.execute(ctx, p.ID)
+		assert.Equal(t, StatusRefused, h.reload(p.ID).Status)
+		assert.Equal(t, executes, h.executes())
+	})
+	_, err := h.SetPaused(ctx, h.principal("alice"), true, "")
+	require.ErrorIs(t, err, ErrNotAllowed)
+	_, err = h.SetPaused(asAssistant(ctx), h.principal("admin"), false, "")
+	require.ErrorIs(t, err, ErrNotAllowed)
+	h.logVerifies()
+}
+
+func TestAChangeThatNeedsNoApprovalRunsAtOnce(t *testing.T) {
+	h := newHarness(t)
+	h.hub.policy("label", func(s *pluginserve.ToolSummary) { s.Approvals = 0 })
+	p := h.propose(h.request("bob", "label"))
+	assert.Equal(t, StatusSucceeded, p.Status, p.Error)
+	assert.Zero(t, p.ApprovalsRequired)
+	assert.Equal(t, RuleNone, p.ApprovalRule)
+	assert.Empty(t, p.Approvals)
+	assert.Equal(t, "marmot", p.DecidedBy)
+	assert.True(t, p.Undoable)
+	assert.Empty(t, h.announcer.take(), "nobody is asked to approve it")
+	assert.Nil(t, h.hub.executes[0].Approval, "it is sent with none, for the runner's policy to judge")
+	assert.Contains(t, kinds(h.events(p.ID)), EventRanWithoutApproval)
+
+	undo, err := h.Undo(t.Context(), h.person("bob"), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, undo.Status)
+
+	req := h.request("bob", "label")
+	req.Rule.Because = "Read customers.email"
+	p = h.propose(req)
+	assert.Equal(t, StatusPending, p.Status, "a caller's reason makes it wait")
+	assert.Equal(t, 1, p.ApprovalsRequired)
+	assert.Equal(t, "Read customers.email", p.ApprovalReason)
+	h.logVerifies()
+}
+
+func TestNoApprovalOnlyForRiskOneThatCanBeUndone(t *testing.T) {
+	h := newHarness(t)
+	for _, tool := range []string{"label", "scale", "rollout_restart", "delete_deployment"} {
+		h.hub.policy(tool, func(s *pluginserve.ToolSummary) { s.Approvals = 0 })
+	}
+	for tool, want := range map[string]int{"scale": 1, "rollout_restart": 1, "delete_deployment": 2} {
+		p := h.propose(h.request("bob", tool))
+		assert.Equal(t, StatusPending, p.Status, tool)
+		assert.Equal(t, want, p.ApprovalsRequired, tool)
+	}
+	assert.Zero(t, h.executes())
+	for _, tc := range []struct {
+		risk          pluginsdk.RiskTier
+		reversibility pluginsdk.Reversibility
+		policy, want  int
+	}{
+		{pluginsdk.RiskDestructive, pluginsdk.ReversibilityReversible, 0, 2},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityIrreversible, 0, 1},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilitySelfHealing, 0, 1},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityReversible, 1, 1},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityReversible, 0, 0},
+		{pluginsdk.RiskCostly, pluginsdk.ReversibilityReversible, 0, 1},
+		{pluginsdk.RiskBounded, pluginsdk.ReversibilityReversible, 2, 2},
+	} {
+		assert.Equal(t, tc.want, minApprovals(pluginsdk.ToolSpec{Risk: tc.risk, Reversibility: tc.reversibility}, tc.policy), "%+v", tc)
+	}
+}
+
+func TestRequestsAreHeldToTheManifestAndTheCap(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	with := func(tool string, params map[string]any) Request {
+		r := h.request("bob", tool)
+		for k, v := range params {
+			r.Params[k] = v
+		}
+		return r
+	}
+	for name, tc := range map[string]struct {
+		req  Request
+		want string
+	}{
+		"above the bound":               {with("scale", map[string]any{"replicas": 50}), "between 0 and 20"},
+		"a fraction":                    {with("scale", map[string]any{"replicas": 1.5}), "whole number"},
+		"off the pattern":               {with("scale", map[string]any{"namespace": "Kube System"}), "must match"},
+		"an approval in the parameters": {with("scale", map[string]any{"approval": map[string]any{"approvers": []string{"admin"}}}), "not a parameter"},
+		"text nobody can see":           {with("label", map[string]any{"value": "ok\u202eevil"}), "nobody can see"},
+		"a tool it has not":             {h.request("bob", "drop_cluster"), "has no tool"},
+		"an origin of its own":          {func() Request { r := h.request("bob", "scale"); r.Origin = "cron:1"; return r }(), "origin must be"},
+		"another task's change":         {func() Request { r := h.request("bob", "scale"); r.TaskID = "x"; return r }(), "task run"},
+		"no permission": {func() Request {
+			r := h.request("bob", "scale")
+			r.By = auth.NewServiceAccountPrincipal("x", "ci", nil, nil)
+			return r
+		}(), "permission"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := h.Propose(ctx, tc.req)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+	plans, executes := h.hub.sent()
+	assert.Zero(t, plans+executes, "nothing refused reached the runner")
+
+	req := h.request("bob", "scale")
+	for range defaultMaxPerOrigin {
+		h.propose(req)
+	}
+	_, err := h.Propose(ctx, req)
+	require.ErrorContains(t, err, "the most it may")
+	h.propose(h.request("bob", "scale"))
+}
+
+func TestAPlanThatCannotBeHeldOrIsRefusedIsNotSaved(t *testing.T) {
+	h := newHarness(t)
+	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Precondition = "" }
+	_, err := h.Propose(t.Context(), h.request("bob", "scale"))
+	require.ErrorContains(t, err, "no state to hold the change to")
+	h.hub.plan, h.hub.planErr = nil, status.Error(codes.InvalidArgument, `origin "chat_turn:1" is not a task run: tools are only run by tasks, as task_run:<id>`)
+	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
+	require.EqualError(t, err, oldPluginMessage)
+	assert.NotContains(t, err.Error(), "task_run")
+	_, n, err := h.List(t.Context(), h.principal("admin"), Filter{})
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}
+
+func TestWhatAPluginWroteIsCleanedAndAlwaysRecorded(t *testing.T) {
+	h := newHarness(t)
+	h.hub.plan = func(p *pluginsdk.ToolPlan) {
+		p.Summary, p.Before, p.After = "scale\u202e it\nnow", []byte(`{"n":12345678901234567890,"note":"a\u202eb\u0000c"}`), []byte(`"`+strings.Repeat("x", maxShownJSON)+`"`)
+	}
+	p := h.propose(h.request("bob", "scale"))
+	assert.Equal(t, "scale it now", p.Plan.Summary)
+	assert.JSONEq(t, `{"n":12345678901234567890,"note":"abc"}`, string(p.Plan.Before))
+	assert.Nil(t, p.Plan.After)
+	assert.Equal(t, []string{"The state after the change is too large to show."}, p.Plan.Warnings)
+	h.hub.onExecute = func(call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		res, _, err := h.hub.done(call)
+		res.After = []byte(`{"note":"\u0000"}`)
+		return res, &pluginserve.ToolReceipt{Status: "verified", Summary: "a\x00b"}, err
+	}
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, got.Status, "a NUL in the answer does not lose the outcome")
+}
+
+func TestHowAnAnswerIsRead(t *testing.T) {
+	receipt := verified("")
+	for name, tc := range map[string]struct {
+		receipt *pluginserve.ToolReceipt
+		err     error
+		status  string
+		code    string
+	}{
+		"ran":                             {receipt, nil, StatusSucceeded, ""},
+		"no receipt at all":               {nil, nil, StatusFailed, CodeReceiptUnverified},
+		"receipt that does not verify":    {&pluginserve.ToolReceipt{Status: "invalid"}, pluginserve.ErrReceiptNotVerified, StatusFailed, CodeReceiptUnverified},
+		"stale, but not vouched for":      {&pluginserve.ToolReceipt{Status: "invalid"}, status.Error(codes.FailedPrecondition, "x"), StatusFailed, CodeReceiptUnverified},
+		"plugin says stale":               {verified("x"), status.Error(codes.FailedPrecondition, "x"), StatusStale, CodeStale},
+		"plugin failed":                   {verified("x"), status.Error(codes.Unavailable, "x"), StatusFailed, CodeFailed},
+		"plugin ran out of time":          {verified("x"), status.Error(codes.DeadlineExceeded, "x"), StatusFailed, CodeOutcomeUnknown},
+		"answer that could not be read":   {receipt, errors.New("decoding tool result"), StatusFailed, CodeOutcomeUnknown},
+		"plugin too old":                  {verified("x"), status.Error(codes.InvalidArgument, "tools are only run by tasks, as task_run:<id>"), StatusRefused, CodePluginOutdated},
+		"refused before the plugin":       {nil, status.Error(codes.PermissionDenied, "refused by the policy"), StatusRefused, CodeRefused},
+		"no runner":                       {nil, status.Error(codes.Unavailable, pluginserve.ErrNotConnected.Error()), StatusFailed, CodeUnavailable},
+		"no runner on any server":         {nil, pluginserve.ErrNotConnected, StatusFailed, CodeUnavailable},
+		"connection lost on the way":      {nil, status.Error(codes.Unavailable, "transport is closing"), StatusFailed, CodeOutcomeUnknown},
+		"no answer in time":               {nil, status.Error(codes.DeadlineExceeded, "x"), StatusFailed, CodeOutcomeUnknown},
+		"receipt could not be signed":     {nil, status.Error(codes.Internal, "x"), StatusFailed, CodeOutcomeUnknown},
+		"answer too large":                {nil, status.Error(codes.ResourceExhausted, "x"), StatusFailed, CodeOutcomeUnknown},
+		"something nobody thought of yet": {nil, errors.New("x"), StatusFailed, CodeOutcomeUnknown},
+		"cancelled":                       {nil, context.Canceled, StatusFailed, CodeOutcomeUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := ended(nil, tc.receipt, tc.err)
+			assert.Equal(t, tc.status, got.status)
+			assert.Equal(t, tc.code, got.code)
+		})
+	}
+}
+
+func TestAnUnknownOutcomeIsNeverSentAgain(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	h.hub.onExecute = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		return nil, nil, status.Error(codes.Unavailable, "transport is closing")
+	}
+	p := h.propose(h.request("bob", "scale"))
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.True(t, got.OutcomeUnknown)
+	_, err = h.approve("admin", p.ID)
+	require.ErrorIs(t, err, ErrClosed)
+	_, err = h.Replan(ctx, h.person("alice"), p.ID)
+	require.ErrorIs(t, err, ErrNotPlannable)
+	_, err = h.Undo(ctx, h.person("alice"), p.ID)
+	require.ErrorIs(t, err, ErrNotUndoable)
+	h.execute(ctx, p.ID)
+	assert.Equal(t, 1, h.executes())
+
+	// The server that sent it went away.
+	h.hub.onExecute = nil
+	lost := h.propose(h.request("bob", "scale"))
+	h.exec(`UPDATE task_action_proposals SET status = 'executing', executed_at = $2 WHERE id = $1`, lost.ID, h.clock)
+	h.clock = h.clock.Add(executingStale - time.Second)
+	require.NoError(t, h.Sweep(ctx))
+	assert.Equal(t, StatusExecuting, h.reload(lost.ID).Status)
+	h.clock = h.clock.Add(2 * time.Second)
+	require.NoError(t, h.Sweep(ctx))
+	got = h.reload(lost.ID)
+	assert.True(t, got.OutcomeUnknown)
+	assert.Equal(t, 1, h.executes())
+	h.execute(ctx, lost.ID)
+	assert.Equal(t, 1, h.executes())
+
+	// Its answer, should it still come, is the better record.
+	require.NoError(t, h.finish(ctx, got, ended(&Result{Summary: "done"}, verified(""), nil)))
+	assert.Equal(t, StatusSucceeded, h.reload(lost.ID).Status)
+	h.logVerifies()
+}
+
+func TestAnOfflineRunnerSpendsNoApproval(t *testing.T) {
+	h := newHarness(t)
+	p := h.propose(h.request("bob", "scale"))
+	h.hub.offline = true
+	_, err := h.approve("alice", p.ID)
+	require.ErrorIs(t, err, ErrRunnerOffline)
+	assert.Empty(t, h.reload(p.ID).Approvals)
+	h.hub.offline = false
+	got, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, got.Status)
+}
+
+func TestATaskAsksForMoreAndIsAskedItself(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	task, run := "00000000-0000-0000-0000-0000000000aa", "00000000-0000-0000-0000-0000000000bb"
+	req := h.request("alice", "scale")
+	req.Origin, req.TaskID, req.RunID = Origin(OriginTaskRun, run), task, run
+	req.TriggerTarget, req.Evidence = []byte(`{"name":"api"}`), []byte(`[{"step":1}]`)
+	req.Rule.Approvers = []ApproverRef{{Type: ApproverUser, ID: h.users["bob"].ID}}
+
+	h.guard.allowed = errors.New("the task is paused")
+	_, err := h.Propose(ctx, req)
+	require.ErrorContains(t, err, "the task is paused")
+	h.guard.allowed, h.guard.plan = nil, errors.New("not the alert's object")
+	_, err = h.Propose(ctx, req)
+	require.ErrorContains(t, err, "not the alert's object")
+	h.guard.plan = nil
+	p := h.propose(req)
+	assert.Equal(t, task, p.TaskID)
+	assert.JSONEq(t, `{"name":"api"}`, string(p.TriggerTarget))
+	assert.JSONEq(t, `[{"step":1}]`, string(p.Evidence))
+	assert.Equal(t, "bob", p.Approvers[0].Name)
+
+	h.guard.allowed = errors.New("the task is paused")
+	_, err = h.approve("bob", p.ID)
+	require.ErrorContains(t, err, "the task is paused")
+	h.guard.allowed = nil
+
+	other := h.server(h.hub)
+	delete(other.guards, OriginTaskRun)
+	_, err = other.Propose(ctx, req)
+	require.ErrorIs(t, err, ErrNotAllowed, "without Tasks nothing answers for a task run")
+
+	tx, err := h.pool.Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, CloseOpen(ctx, tx, task, "the task changed", "user:alice", h.clock))
+	require.NoError(t, tx.Commit(ctx))
+	got := h.reload(p.ID)
+	assert.Equal(t, StatusRefused, got.Status)
+	assert.Equal(t, CodeDefinitionChanged, got.ErrorCode)
+	_, err = h.approve("bob", p.ID)
+	require.ErrorIs(t, err, ErrClosed)
+	h.logVerifies()
+}
+
+func TestPeopleSeeWhatTheyAskedForOrMayApprove(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	for name, want := range map[string]int{"admin": 1, "alice": 1, "bob": 1, "carol": 0} {
+		list, n, err := h.List(ctx, h.principal(name), Filter{})
+		require.NoError(t, err)
+		assert.Equal(t, want, n, name)
+		assert.Len(t, list, want, name)
+		_, err = h.Get(ctx, h.principal(name), p.ID)
+		_, eerr := h.Events(ctx, h.principal(name), p.ID)
+		if want == 0 {
+			require.ErrorIs(t, err, ErrNotFound)
+			require.ErrorIs(t, eerr, ErrNotFound)
+			continue
+		}
+		require.NoError(t, err)
+		require.NoError(t, eerr)
+	}
+	for name, want := range map[string]bool{"admin": true, "alice": true, "bob": false} {
+		_, n, err := h.List(ctx, h.principal(name), Filter{Waiting: true})
+		require.NoError(t, err)
+		assert.Equal(t, want, n == 1, name)
+		got, err := h.Get(ctx, h.principal(name), p.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.CanApprove, name)
+	}
+	_, n, err := h.List(ctx, h.principal("admin"), Filter{Search: p.Summary[:4]})
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	_, n, err = h.List(ctx, h.principal("admin"), Filter{Search: "100%"})
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	counts, err := h.Counts(ctx, h.principal("admin"), Filter{Status: []string{StatusRejected}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{StatusPending: 1}, counts)
+	_, err = h.Get(ctx, h.principal("admin"), "not-an-id")
+	require.ErrorIs(t, err, ErrNotFound)
+	// An app's service account that shares nobody's id sees only its own.
+	sa := auth.NewServiceAccountPrincipal(h.users["bob"].ID, "ci", nil, []string{"tool:use"})
+	_, n, err = h.List(ctx, sa, Filter{})
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}
+
+func TestToolsForAnAsset(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	h.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('d', 'api', 'mrn://deployment/k8s/api', 'Deployment', '{Kubernetes}', 'x'), ('n', 'n1', 'mrn://node/k8s/n1', 'Node', '{Kubernetes}', 'x')`)
+	h.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT a.id, s.id FROM assets a, ingestion_schedules s`)
+	h.switches.set("scale", false)
+	tools, err := h.ForAsset(ctx, h.principal("carol"), "d")
+	require.NoError(t, err)
+	var names []string
+	for _, tl := range tools {
+		names = append(names, tl.Name)
+	}
+	assert.Equal(t, []string{"label", "rollout_restart", "delete_deployment", "workload_status"}, names)
+	tools, err = h.ForAsset(ctx, h.principal("carol"), "n")
+	require.NoError(t, err)
+	assert.Empty(t, tools)
+	_, err = h.ForAsset(ctx, h.principal("carol"), "gone")
+	require.ErrorIs(t, err, ErrMissingAsset)
+
+	d, err := h.Describe(ctx, h.principal("carol"), pipeline, "delete_deployment")
+	require.NoError(t, err)
+	assert.Equal(t, 2, d.Approvals)
+	assert.True(t, d.Connected)
+	assert.Len(t, d.Params, 2)
+	_, err = h.Describe(ctx, h.principal("carol"), pipeline, "scale")
+	require.ErrorIs(t, err, ErrToolOff)
+}
+
+type fakeNotifier struct {
+	sent []notification.CreateNotificationInput
+}
+
+func (n *fakeNotifier) Create(_ context.Context, in notification.CreateNotificationInput) error {
+	n.sent = append(n.sent, in)
+	return nil
+}
+
+func TestApproverNoticeLinksToTheChangeInPlainWords(t *testing.T) {
+	h := newHarness(t)
+	notes := &fakeNotifier{}
+	h.deps.Announcer = NewAnnouncer(notes)
+	p := h.propose(h.request("bob", "scale"))
+	require.Len(t, notes.sent, 1)
+	n := notes.sent[0]
+	assert.Equal(t, "/actions/"+p.ID, n.Data["link"])
+	assert.Equal(t, "Approval needed", n.Title)
+	assert.Equal(t, "bob wants to run scale (deployment/payments/api) on k8s. Approve or decline it in Marmot.", n.Message)
+	assert.NotContains(t, n.Message, "overloaded", "the model's reason is not passed on as Marmot's words")
+	assert.Len(t, n.Recipients, 2, "alice and the admin")
+
+	notes.sent = nil
+	h.propose(h.request("alice", "scale"))
+	assert.Empty(t, notes.sent, "alice can approve her own and is already looking at it")
+}
