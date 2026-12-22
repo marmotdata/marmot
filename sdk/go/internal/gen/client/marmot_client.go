@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/agents"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/asset_rules"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/assets"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/assistant"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/auth"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/docs"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/glossary"
@@ -86,6 +87,7 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 	cli.Agents = agents.New(transport, formats)
 	cli.AssetRules = asset_rules.New(transport, formats)
 	cli.Assets = assets.New(transport, formats)
+	cli.Assistant = assistant.New(transport, formats)
 	cli.Auth = auth.New(transport, formats)
 	cli.Docs = docs.New(transport, formats)
 	cli.Glossary = glossary.New(transport, formats)
@@ -177,6 +179,8 @@ type Marmot struct {
 
 	Assets assets.ClientService
 
+	Assistant assistant.ClientService
+
 	Auth auth.ClientService
 
 	Docs docs.ClientService
@@ -235,6 +239,7 @@ func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Agents.SetTransport(transport)
 	c.AssetRules.SetTransport(transport)
 	c.Assets.SetTransport(transport)
+	c.Assistant.SetTransport(transport)
 	c.Auth.SetTransport(transport)
 	c.Docs.SetTransport(transport)
 	c.Glossary.SetTransport(transport)

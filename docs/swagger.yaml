@@ -611,6 +611,219 @@ definitions:
       total:
         type: integer
     type: object
+  AssistantAction:
+    properties:
+      body:
+        type: object
+      conversation_id:
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      destructive:
+        type: boolean
+      display:
+        allOf:
+        - $ref: '#/definitions/AssistantChangeDisplay'
+        description: Display is what the card says, built from the request and what
+          the person could read when it was asked for. Absent on older changes.
+      expires_at:
+        type: string
+      id:
+        type: string
+      method:
+        type: string
+      operation:
+        type: string
+      path:
+        type: string
+      reason:
+        description: Reason is what the model said the change is for. It is the model's
+          words, not a fact, and is kept for the record but not shown.
+        type: string
+      ref:
+        description: Ref is what the change is known by outside Marmot's API, when
+          it came from a tool beside it. Its method is then TOOL.
+        type: string
+      response_status:
+        type: integer
+      status:
+        type: string
+      summary:
+        description: Summary is the operation's own description, from the API's spec.
+        type: string
+      undo:
+        allOf:
+        - $ref: '#/definitions/AssistantUndoRequest'
+        description: Undo is the request that puts the change back, when one allowed
+          request can and the change has run.
+      undone_at:
+        description: UndoneAt is when the person undid the change.
+        type: string
+    type: object
+  AssistantChangeDisplay:
+    properties:
+      changes:
+        items:
+          $ref: '#/definitions/AssistantFieldChange'
+        type: array
+      done_title:
+        description: DoneTitle is the title once the change has run, such as "Switched
+          to dark mode". Empty keeps Title.
+        type: string
+      title:
+        type: string
+      verb:
+        type: string
+    type: object
+  AssistantClearResult:
+    properties:
+      deleted:
+        type: integer
+    type: object
+  AssistantConversation:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  AssistantConversationDetail:
+    properties:
+      actions:
+        items:
+          $ref: '#/definitions/AssistantAction'
+        type: array
+      created_at:
+        type: string
+      id:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/AssistantMessage'
+        type: array
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  AssistantConversationList:
+    properties:
+      conversations:
+        items:
+          $ref: '#/definitions/AssistantConversation'
+        type: array
+      total:
+        type: integer
+    type: object
+  AssistantErrorResponse:
+    properties:
+      code:
+        description: Code is no_model, secret_refused, context_too_small, busy, limit_reached,
+          rate_limited, reauth_required, action_closed, undo_closed, undo_failed,
+          not_found, invalid, unavailable or own_sign_in_required.
+        type: string
+      error:
+        type: string
+    type: object
+  AssistantFieldChange:
+    properties:
+      after:
+        type: string
+      before:
+        type: string
+      field:
+        type: string
+    type: object
+  AssistantMessage:
+    properties:
+      body:
+        type: object
+      created_at:
+        type: string
+      id:
+        type: integer
+      role:
+        type: string
+    type: object
+  AssistantPageContext:
+    properties:
+      detail:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      path:
+        type: string
+      title:
+        type: string
+    type: object
+  AssistantRenameRequest:
+    properties:
+      title:
+        type: string
+    type: object
+  AssistantSendRequest:
+    properties:
+      conversation_id:
+        description: ConversationID continues a conversation; empty starts one.
+        type: string
+      page:
+        $ref: '#/definitions/AssistantPageContext'
+      text:
+        type: string
+    type: object
+  AssistantSettings:
+    properties:
+      retention_days:
+        description: RetentionDays is how many days a conversation is kept after it
+          was last written in. Continuing one starts its count again.
+        maximum: 365
+        minimum: 1
+        type: integer
+    type: object
+  AssistantStatus:
+    properties:
+      available:
+        description: 'Available is false when no message can be answered, and Reason
+          says why: no_model when no language model is connected, otherwise unavailable.'
+        type: boolean
+      connection:
+        type: string
+      limit_reached:
+        type: boolean
+      model:
+        description: Model and Connection name the model that answers and the connection
+          it comes from, empty when there is none.
+        type: string
+      reason:
+        type: string
+      tokens_per_month:
+        type: integer
+      tokens_this_month:
+        type: integer
+      turns_per_day:
+        type: integer
+      turns_today:
+        type: integer
+    type: object
+  AssistantUndoRequest:
+    properties:
+      body:
+        type: object
+      operation:
+        type: string
+      path_params:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
   AuthConfig:
     properties:
       enabled_providers:
@@ -9213,6 +9426,373 @@ paths:
       summary: Add glossary terms to asset
       tags:
       - assets
+  /api/v1/assistant/actions/{id}/approve:
+    post:
+      description: Runs the change exactly as it was shown, as you, and streams the
+        rest of Marmot's turn. A removal needs a recent sign-in.
+      operationId: approveAssistantAction
+      parameters:
+      - description: Action ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: An event stream
+          schema:
+            type: string
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve a change Marmot asked for
+      tags:
+      - assistant
+  /api/v1/assistant/actions/{id}/reject:
+    post:
+      operationId: rejectAssistantAction
+      parameters:
+      - description: Action ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: An event stream
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Decline a change Marmot asked for
+      tags:
+      - assistant
+  /api/v1/assistant/actions/{id}/undo:
+    post:
+      description: Puts back a change you approved, by the one request that reverses
+        it, as you. Only a change that offers an undo, within an hour of running and
+        once. Undoing it with a removal needs a recent sign-in.
+      operationId: undoAssistantAction
+      parameters:
+      - description: Action ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantAction'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Undo a change Marmot made
+      tags:
+      - assistant
+  /api/v1/assistant/conversations:
+    delete:
+      description: Deletes every one of your conversations, except one Marmot is answering
+        in at that moment. The record of what Marmot did in them is kept.
+      operationId: deleteAllAssistantConversations
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantClearResult'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete all your conversations with Marmot
+      tags:
+      - assistant
+    get:
+      operationId: listAssistantConversations
+      parameters:
+      - description: At most this many, up to 100
+        in: query
+        name: limit
+        type: integer
+      - description: Skip this many
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantConversationList'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List your conversations with Marmot
+      tags:
+      - assistant
+  /api/v1/assistant/conversations/{id}:
+    delete:
+      description: The record of what Marmot did in it is kept.
+      operationId: deleteAssistantConversation
+      parameters:
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete one of your conversations with Marmot
+      tags:
+      - assistant
+    get:
+      operationId: getAssistantConversation
+      parameters:
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantConversationDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read one of your conversations with Marmot
+      tags:
+      - assistant
+    patch:
+      consumes:
+      - application/json
+      operationId: renameAssistantConversation
+      parameters:
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The new title
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AssistantRenameRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rename one of your conversations with Marmot
+      tags:
+      - assistant
+  /api/v1/assistant/messages:
+    post:
+      consumes:
+      - application/json
+      description: 'Sends a message, starting a conversation when none is named, and
+        streams Marmot''s turn as server-sent events: conversation, message, turn
+        (its id, model and connection), text, retract (drop the text streamed so far:
+        it was written beside a lookup and is not part of the reply), action and done,
+        or error. A message that is refused is answered with an error instead and
+        is not stored: no_model when no language model is connected, secret_refused
+        when it looks like it holds a credential, context_too_small when the model''s
+        context window cannot hold the assistant''s instructions.'
+      operationId: sendAssistantMessage
+      parameters:
+      - description: The message
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AssistantSendRequest'
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: An event stream
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ask Marmot
+      tags:
+      - assistant
+  /api/v1/assistant/settings:
+    get:
+      description: How long conversations with Marmot are kept. Needs assistant:manage.
+      operationId: getAssistantSettings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantSettings'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Marmot's settings
+      tags:
+      - assistant
+    put:
+      consumes:
+      - application/json
+      description: Sets how many days a conversation is kept after it was last written
+        in, from 1 to 365. Needs assistant:manage.
+      operationId: putAssistantSettings
+      parameters:
+      - description: The settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AssistantSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantSettings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change Marmot's settings
+      tags:
+      - assistant
+  /api/v1/assistant/status:
+    get:
+      description: Whether the assistant can answer, on which model, and how much
+        of the instance's limit is used. With no language model connected, available
+        is false and reason is no_model.
+      operationId: getAssistantStatus
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssistantStatus'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/AssistantErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Marmot's status
+      tags:
+      - assistant
   /api/v1/auth/step-up/methods:
     get:
       description: 'Lists the ways the signed-in person can confirm it''s them before

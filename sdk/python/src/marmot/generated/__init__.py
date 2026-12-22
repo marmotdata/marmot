@@ -21,6 +21,7 @@ __all__ = [
     "AgentsApi",
     "AssetRulesApi",
     "AssetsApi",
+    "AssistantApi",
     "AuthApi",
     "DocsApi",
     "GlossaryApi",
@@ -95,6 +96,21 @@ __all__ = [
     "AssetsByTypeResponse",
     "AssetsOwnedResponse",
     "AssetsWithSchemasResponse",
+    "AssistantAction",
+    "AssistantChangeDisplay",
+    "AssistantClearResult",
+    "AssistantConversation",
+    "AssistantConversationDetail",
+    "AssistantConversationList",
+    "AssistantErrorResponse",
+    "AssistantFieldChange",
+    "AssistantMessage",
+    "AssistantPageContext",
+    "AssistantRenameRequest",
+    "AssistantSendRequest",
+    "AssistantSettings",
+    "AssistantStatus",
+    "AssistantUndoRequest",
     "AuthConfig",
     "AvailableFilters",
     "BannerResponse",
@@ -477,6 +493,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.agents_api import AgentsApi as AgentsApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi as AssetRulesApi
     from marmot.generated.api.assets_api import AssetsApi as AssetsApi
+    from marmot.generated.api.assistant_api import AssistantApi as AssistantApi
     from marmot.generated.api.auth_api import AuthApi as AuthApi
     from marmot.generated.api.docs_api import DocsApi as DocsApi
     from marmot.generated.api.glossary_api import GlossaryApi as GlossaryApi
@@ -602,6 +619,43 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.assets_with_schemas_response import (
         AssetsWithSchemasResponse as AssetsWithSchemasResponse,
+    )
+    from marmot.generated.models.assistant_action import AssistantAction as AssistantAction
+    from marmot.generated.models.assistant_change_display import (
+        AssistantChangeDisplay as AssistantChangeDisplay,
+    )
+    from marmot.generated.models.assistant_clear_result import (
+        AssistantClearResult as AssistantClearResult,
+    )
+    from marmot.generated.models.assistant_conversation import (
+        AssistantConversation as AssistantConversation,
+    )
+    from marmot.generated.models.assistant_conversation_detail import (
+        AssistantConversationDetail as AssistantConversationDetail,
+    )
+    from marmot.generated.models.assistant_conversation_list import (
+        AssistantConversationList as AssistantConversationList,
+    )
+    from marmot.generated.models.assistant_error_response import (
+        AssistantErrorResponse as AssistantErrorResponse,
+    )
+    from marmot.generated.models.assistant_field_change import (
+        AssistantFieldChange as AssistantFieldChange,
+    )
+    from marmot.generated.models.assistant_message import AssistantMessage as AssistantMessage
+    from marmot.generated.models.assistant_page_context import (
+        AssistantPageContext as AssistantPageContext,
+    )
+    from marmot.generated.models.assistant_rename_request import (
+        AssistantRenameRequest as AssistantRenameRequest,
+    )
+    from marmot.generated.models.assistant_send_request import (
+        AssistantSendRequest as AssistantSendRequest,
+    )
+    from marmot.generated.models.assistant_settings import AssistantSettings as AssistantSettings
+    from marmot.generated.models.assistant_status import AssistantStatus as AssistantStatus
+    from marmot.generated.models.assistant_undo_request import (
+        AssistantUndoRequest as AssistantUndoRequest,
     )
     from marmot.generated.models.auth_config import AuthConfig as AuthConfig
     from marmot.generated.models.available_filters import AvailableFilters as AvailableFilters
@@ -1394,6 +1448,7 @@ else:
         "AgentsApi": ".api.agents_api",
         "AssetRulesApi": ".api.asset_rules_api",
         "AssetsApi": ".api.assets_api",
+        "AssistantApi": ".api.assistant_api",
         "AuthApi": ".api.auth_api",
         "DocsApi": ".api.docs_api",
         "GlossaryApi": ".api.glossary_api",
@@ -1468,6 +1523,21 @@ else:
         "AssetsByTypeResponse": ".models.assets_by_type_response",
         "AssetsOwnedResponse": ".models.assets_owned_response",
         "AssetsWithSchemasResponse": ".models.assets_with_schemas_response",
+        "AssistantAction": ".models.assistant_action",
+        "AssistantChangeDisplay": ".models.assistant_change_display",
+        "AssistantClearResult": ".models.assistant_clear_result",
+        "AssistantConversation": ".models.assistant_conversation",
+        "AssistantConversationDetail": ".models.assistant_conversation_detail",
+        "AssistantConversationList": ".models.assistant_conversation_list",
+        "AssistantErrorResponse": ".models.assistant_error_response",
+        "AssistantFieldChange": ".models.assistant_field_change",
+        "AssistantMessage": ".models.assistant_message",
+        "AssistantPageContext": ".models.assistant_page_context",
+        "AssistantRenameRequest": ".models.assistant_rename_request",
+        "AssistantSendRequest": ".models.assistant_send_request",
+        "AssistantSettings": ".models.assistant_settings",
+        "AssistantStatus": ".models.assistant_status",
+        "AssistantUndoRequest": ".models.assistant_undo_request",
         "AuthConfig": ".models.auth_config",
         "AvailableFilters": ".models.available_filters",
         "BannerResponse": ".models.banner_response",

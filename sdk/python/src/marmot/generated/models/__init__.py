@@ -54,6 +54,21 @@ __all__ = [
     "AssetsByTypeResponse",
     "AssetsOwnedResponse",
     "AssetsWithSchemasResponse",
+    "AssistantAction",
+    "AssistantChangeDisplay",
+    "AssistantClearResult",
+    "AssistantConversation",
+    "AssistantConversationDetail",
+    "AssistantConversationList",
+    "AssistantErrorResponse",
+    "AssistantFieldChange",
+    "AssistantMessage",
+    "AssistantPageContext",
+    "AssistantRenameRequest",
+    "AssistantSendRequest",
+    "AssistantSettings",
+    "AssistantStatus",
+    "AssistantUndoRequest",
     "AuthConfig",
     "AvailableFilters",
     "BannerResponse",
@@ -475,6 +490,21 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assets_by_type_response import AssetsByTypeResponse
     from marmot.generated.models.assets_owned_response import AssetsOwnedResponse
     from marmot.generated.models.assets_with_schemas_response import AssetsWithSchemasResponse
+    from marmot.generated.models.assistant_action import AssistantAction
+    from marmot.generated.models.assistant_change_display import AssistantChangeDisplay
+    from marmot.generated.models.assistant_clear_result import AssistantClearResult
+    from marmot.generated.models.assistant_conversation import AssistantConversation
+    from marmot.generated.models.assistant_conversation_detail import AssistantConversationDetail
+    from marmot.generated.models.assistant_conversation_list import AssistantConversationList
+    from marmot.generated.models.assistant_error_response import AssistantErrorResponse
+    from marmot.generated.models.assistant_field_change import AssistantFieldChange
+    from marmot.generated.models.assistant_message import AssistantMessage
+    from marmot.generated.models.assistant_page_context import AssistantPageContext
+    from marmot.generated.models.assistant_rename_request import AssistantRenameRequest
+    from marmot.generated.models.assistant_send_request import AssistantSendRequest
+    from marmot.generated.models.assistant_settings import AssistantSettings
+    from marmot.generated.models.assistant_status import AssistantStatus
+    from marmot.generated.models.assistant_undo_request import AssistantUndoRequest
     from marmot.generated.models.auth_config import AuthConfig
     from marmot.generated.models.available_filters import AvailableFilters
     from marmot.generated.models.banner_response import BannerResponse
@@ -925,6 +955,21 @@ else:
         "AssetsByTypeResponse": ".assets_by_type_response",
         "AssetsOwnedResponse": ".assets_owned_response",
         "AssetsWithSchemasResponse": ".assets_with_schemas_response",
+        "AssistantAction": ".assistant_action",
+        "AssistantChangeDisplay": ".assistant_change_display",
+        "AssistantClearResult": ".assistant_clear_result",
+        "AssistantConversation": ".assistant_conversation",
+        "AssistantConversationDetail": ".assistant_conversation_detail",
+        "AssistantConversationList": ".assistant_conversation_list",
+        "AssistantErrorResponse": ".assistant_error_response",
+        "AssistantFieldChange": ".assistant_field_change",
+        "AssistantMessage": ".assistant_message",
+        "AssistantPageContext": ".assistant_page_context",
+        "AssistantRenameRequest": ".assistant_rename_request",
+        "AssistantSendRequest": ".assistant_send_request",
+        "AssistantSettings": ".assistant_settings",
+        "AssistantStatus": ".assistant_status",
+        "AssistantUndoRequest": ".assistant_undo_request",
         "AuthConfig": ".auth_config",
         "AvailableFilters": ".available_filters",
         "BannerResponse": ".banner_response",

@@ -3336,6 +3336,561 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/assistant/actions/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Runs the change exactly as it was shown, as you, and streams the rest of Marmot's turn. A removal needs a recent sign-in.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Approve a change Marmot asked for",
+                "operationId": "approveAssistantAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Action ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "An event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/actions/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Decline a change Marmot asked for",
+                "operationId": "rejectAssistantAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Action ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "An event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/actions/{id}/undo": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Puts back a change you approved, by the one request that reverses it, as you. Only a change that offers an undo, within an hour of running and once. Undoing it with a removal needs a recent sign-in.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Undo a change Marmot made",
+                "operationId": "undoAssistantAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Action ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantAction"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/conversations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "List your conversations with Marmot",
+                "operationId": "listAssistantConversations",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "At most this many, up to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantConversationList"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes every one of your conversations, except one Marmot is answering in at that moment. The record of what Marmot did in them is kept.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Delete all your conversations with Marmot",
+                "operationId": "deleteAllAssistantConversations",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantClearResult"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/conversations/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Read one of your conversations with Marmot",
+                "operationId": "getAssistantConversation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantConversationDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The record of what Marmot did in it is kept.",
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Delete one of your conversations with Marmot",
+                "operationId": "deleteAssistantConversation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Rename one of your conversations with Marmot",
+                "operationId": "renameAssistantConversation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new title",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AssistantRenameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/messages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends a message, starting a conversation when none is named, and streams Marmot's turn as server-sent events: conversation, message, turn (its id, model and connection), text, retract (drop the text streamed so far: it was written beside a lookup and is not part of the reply), action and done, or error. A message that is refused is answered with an error instead and is not stored: no_model when no language model is connected, secret_refused when it looks like it holds a credential, context_too_small when the model's context window cannot hold the assistant's instructions.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Ask Marmot",
+                "operationId": "sendAssistantMessage",
+                "parameters": [
+                    {
+                        "description": "The message",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AssistantSendRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "An event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/settings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How long conversations with Marmot are kept. Needs assistant:manage.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Marmot's settings",
+                "operationId": "getAssistantSettings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantSettings"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets how many days a conversation is kept after it was last written in, from 1 to 365. Needs assistant:manage.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Change Marmot's settings",
+                "operationId": "putAssistantSettings",
+                "parameters": [
+                    {
+                        "description": "The settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AssistantSettings"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantSettings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assistant/status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether the assistant can answer, on which model, and how much of the instance's limit is used. With no language model connected, available is false and reason is no_model.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Marmot's status",
+                "operationId": "getAssistantStatus",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantStatus"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/AssistantErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/step-up/methods": {
             "get": {
                 "security": [
@@ -18132,6 +18687,316 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "AssistantAction": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object"
+                },
+                "conversation_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "destructive": {
+                    "type": "boolean"
+                },
+                "display": {
+                    "description": "Display is what the card says, built from the request and what the person could read when it was asked for. Absent on older changes.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantChangeDisplay"
+                        }
+                    ]
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "operation": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is what the model said the change is for. It is the model's words, not a fact, and is kept for the record but not shown.",
+                    "type": "string"
+                },
+                "ref": {
+                    "description": "Ref is what the change is known by outside Marmot's API, when it came from a tool beside it. Its method is then TOOL.",
+                    "type": "string"
+                },
+                "response_status": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is the operation's own description, from the API's spec.",
+                    "type": "string"
+                },
+                "undo": {
+                    "description": "Undo is the request that puts the change back, when one allowed request can and the change has run.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantUndoRequest"
+                        }
+                    ]
+                },
+                "undone_at": {
+                    "description": "UndoneAt is when the person undid the change.",
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantChangeDisplay": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssistantFieldChange"
+                    }
+                },
+                "done_title": {
+                    "description": "DoneTitle is the title once the change has run, such as \"Switched to dark mode\". Empty keeps Title.",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "verb": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantClearResult": {
+            "type": "object",
+            "properties": {
+                "deleted": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AssistantConversation": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantConversationDetail": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssistantAction"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssistantMessage"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantConversationList": {
+            "type": "object",
+            "properties": {
+                "conversations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssistantConversation"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AssistantErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is no_model, secret_refused, context_too_small, busy, limit_reached, rate_limited, reauth_required, action_closed, undo_closed, undo_failed, not_found, invalid, unavailable or own_sign_in_required.",
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantFieldChange": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "type": "string"
+                },
+                "before": {
+                    "type": "string"
+                },
+                "field": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantMessage": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantPageContext": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantRenameRequest": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantSendRequest": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "description": "ConversationID continues a conversation; empty starts one.",
+                    "type": "string"
+                },
+                "page": {
+                    "$ref": "#/definitions/AssistantPageContext"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssistantSettings": {
+            "type": "object",
+            "properties": {
+                "retention_days": {
+                    "description": "RetentionDays is how many days a conversation is kept after it was last written in. Continuing one starts its count again.",
+                    "type": "integer",
+                    "maximum": 365,
+                    "minimum": 1
+                }
+            }
+        },
+        "AssistantStatus": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, otherwise unavailable.",
+                    "type": "boolean"
+                },
+                "connection": {
+                    "type": "string"
+                },
+                "limit_reached": {
+                    "type": "boolean"
+                },
+                "model": {
+                    "description": "Model and Connection name the model that answers and the connection it comes from, empty when there is none.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "tokens_per_month": {
+                    "type": "integer"
+                },
+                "tokens_this_month": {
+                    "type": "integer"
+                },
+                "turns_per_day": {
+                    "type": "integer"
+                },
+                "turns_today": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AssistantUndoRequest": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object"
+                },
+                "operation": {
+                    "type": "string"
+                },
+                "path_params": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },

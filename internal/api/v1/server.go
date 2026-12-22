@@ -24,6 +24,7 @@ import (
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	agentsAPI "github.com/marmotdata/marmot/internal/api/v1/agents"
 	assetrulesAPI "github.com/marmotdata/marmot/internal/api/v1/assetrules"
+	assistantAPI "github.com/marmotdata/marmot/internal/api/v1/assistant"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/api/v1/dataproducts"
 	queryAPI "github.com/marmotdata/marmot/internal/api/v1/dataquery"
@@ -58,6 +59,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	assetruleService "github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/core/assistant"
 	authService "github.com/marmotdata/marmot/internal/core/auth"
 	dataproductService "github.com/marmotdata/marmot/internal/core/dataproduct"
 	queryService "github.com/marmotdata/marmot/internal/core/dataquery"
@@ -154,6 +156,9 @@ type Server struct {
 
 	// modelConnections keeps the language models the assistant and agents use
 	modelConnections *modelconn.Service
+
+	// assistant answers people on the connected model; it calls the routes RegisterRoutes sets up
+	assistant *assistant.Service
 
 	handlers []interface{ Routes() []common.Route }
 }
@@ -707,6 +712,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
+	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore)
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
 	if workloadIssuer != nil {
@@ -754,6 +760,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config),
+		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances
@@ -812,6 +819,9 @@ func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 }
 
 func (s *Server) Stop() {
+	if s.assistant != nil {
+		s.assistant.Stop()
+	}
 	if s.operatorSyncer != nil {
 		s.operatorSyncer.Stop()
 	}
@@ -946,6 +956,11 @@ func servedRunner(hub *pluginserve.Hub) queryService.ServedRunner {
 }
 
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
+	// The assistant acts through these same routes, so every check on them applies to it
+	if s.assistant != nil {
+		s.assistant.SetAPI(mux)
+	}
+
 	var routes []common.Route
 	for _, handler := range s.handlers {
 		routes = append(routes, handler.Routes()...)
@@ -1715,6 +1730,11 @@ func (rw *responseWriter) WriteHeader(code int) {
 		rw.written = true
 	}
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets http.ResponseController flush streamed answers through the wrapper.
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
 }
 
 func (rw *responseWriter) Write(b []byte) (int, error) {
