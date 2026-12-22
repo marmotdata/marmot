@@ -66,3 +66,56 @@ func TestAnAddedKindOfThingBecomesARow(t *testing.T) {
 		t.Errorf("asked for %v", asked)
 	}
 }
+
+// A build's own operation has a card in its own words, and its undo is offered and then made only while its own rule says the change still stands.
+func TestAnAddedChangeHasItsOwnCardAndUndo(t *testing.T) {
+	change := &preparedCall{op: &Operation{Name: "startJob", Effect: EffectChange, Summary: "Start a job"}}
+	params := map[string]string{"id": " j1 "}
+	tr := &transport{token: "t", api: readsAPI{"/api/v1/jobs/j1": `{"name":"Nightly","running":true}`}}
+	if d, undo := describeChange(t.Context(), tr, change, params); d.Title != "Start a job" || undo != nil {
+		t.Errorf("with no card of its own: %+v, undo %+v", d, undo)
+	}
+	if stands, known := changeStands(t.Context(), tr, change, params); stands || known {
+		t.Error("a change with no rule was taken to stand")
+	}
+
+	type job struct {
+		Name    string `json:"name"`
+		Running bool   `json:"running"`
+	}
+	describers["startJob"] = func(d *describer) (*Display, *apiCall) {
+		var j job
+		if !d.get("/api/v1/jobs/"+d.params["id"], &j) {
+			return nil, &apiCall{Operation: "stopJob"}
+		}
+		return &Display{Title: "Start " + j.Name, Verb: "Start"}, &apiCall{Operation: "stopJob", PathParams: d.params}
+	}
+	standing["startJob"] = func(d *describer) (bool, bool) {
+		var j job
+		known := d.get("/api/v1/jobs/"+d.params["id"], &j)
+		return j.Running, known
+	}
+	t.Cleanup(func() {
+		delete(describers, "startJob")
+		delete(standing, "startJob")
+	})
+	if d, undo := describeChange(t.Context(), tr, change, params); d.Title != "Start Nightly" || undo == nil || undo.Operation != "stopJob" || undo.PathParams["id"] != "j1" {
+		t.Errorf("card %+v, undo %+v", d, undo)
+	}
+	for name, c := range map[string]struct {
+		api           readsAPI
+		stands, known bool
+	}{
+		"still running":  {readsAPI{"/api/v1/jobs/j1": `{"running":true}`}, true, true},
+		"stopped since":  {readsAPI{"/api/v1/jobs/j1": `{"running":false}`}, false, true},
+		"no longer read": {readsAPI{}, false, false},
+	} {
+		if stands, known := changeStands(t.Context(), &transport{token: "t", api: c.api}, change, params); stands != c.stands || known != c.known {
+			t.Errorf("%s: stands %v, known %v", name, stands, known)
+		}
+	}
+	// A card that could not be built falls back to the summary, and an undo beside it is not offered
+	if d, undo := describeChange(t.Context(), &transport{token: "t", api: readsAPI{}}, change, params); d.Title != "Start a job" || undo != nil {
+		t.Errorf("unreadable: %+v, undo %+v", d, undo)
+	}
+}

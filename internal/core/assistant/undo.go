@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// standing answers as changeStands does for a change a build adds with RegisterOperations, by the operation's name. One whose card in describers offers an undo needs an entry here too, because without one its undo is always refused.
+var standing = map[string]func(*describer) (stands, known bool){}
+
 // changeStands reports whether what an approved change left is still there, so undoing it takes away nothing anyone did since. It compares only what the undo would write: the fields of an update, or the one tag, term or asset that was added or removed, so what other people added beside it survives. known is false when the person may not read it any more or the change is one that cannot be compared, and then it is not undone.
 //
 // The API has no conditional writes, so another person's edit can still land between this read and the undo that follows it at once. For an update that edit is overwritten; adding or removing one tag, term or asset never touches the others.
@@ -62,6 +65,9 @@ func changeStands(ctx context.Context, tr *transport, change *preparedCall, para
 			return false, false
 		}
 		return sameFields(d.body, now), true
+	}
+	if stands, ok := standing[change.op.Name]; ok {
+		return stands(d)
 	}
 	return false, false
 }

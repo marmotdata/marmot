@@ -77,6 +77,9 @@ func newDescriber(ctx context.Context, tr *transport, p *preparedCall, params ma
 	return d
 }
 
+// describers build the card of a change a build adds with RegisterOperations, by the operation's name, with the request that puts it back where there is one. An operation with none says what the API's summary says and offers no undo.
+var describers = map[string]func(*describer) (*Display, *apiCall){}
+
 func (d *describer) describe() (*Display, *apiCall) {
 	id := d.params["id"]
 	switch d.p.op.Name {
@@ -136,6 +139,9 @@ func (d *describer) describe() (*Display, *apiCall) {
 		return d.create("team", "Create", "Created", "Create"), nil
 	case "putTeamsID":
 		return d.update("team", "/api/v1/teams/"+url.PathEscape(id))
+	}
+	if describe, ok := describers[d.p.op.Name]; ok {
+		return describe(d)
 	}
 	return nil, nil
 }
