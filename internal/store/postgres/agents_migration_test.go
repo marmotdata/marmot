@@ -242,6 +242,9 @@ func TestAgentsMigrationRules(t *testing.T) {
 			}
 			refused("task_trigger_events_kind_check", event("webhook", "x"))
 			refused("task_trigger_events_key", event("alert", "plugin"))
+			for _, o := range []string{"waiting", "failed"} {
+				exec(t, pool, `INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, next_try_at) SELECT id, `+first+`, '', '`+o+`', NOW() FROM task_trigger_events WHERE kind = 'alert' ON CONFLICT (event_id, task_id) DO UPDATE SET outcome = EXCLUDED.outcome`)
+			}
 			refused("task_trigger_matches_outcome_check", `INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome) SELECT id, `+first+`, 'k', 'other' FROM task_trigger_events LIMIT 1`)
 
 			exec(t, pool, `INSERT INTO assets (id, name, mrn, type, created_by) VALUES ('mirror', 'Agent 1', 'mrn://agent/marmot/1', 'Agent', 'agents')`)

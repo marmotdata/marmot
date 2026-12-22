@@ -44,6 +44,9 @@ func (s *Service) tick(ctx context.Context) error {
 	} else if n > 0 {
 		log.Debug().Int("runs", n).Msg("Queued scheduled task runs")
 	}
+	if err := s.retryEvents(ctx, now); err != nil {
+		errs = append(errs, err)
+	}
 	if err := s.failStale(ctx, now.Add(-staleAfter)); err != nil {
 		errs = append(errs, err)
 	}

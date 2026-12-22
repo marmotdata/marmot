@@ -19,12 +19,27 @@ import (
 
 // actionTools builds what a run may observe and propose: every binding the runner still reports with the same risk, narrowed. because, when set, is why each of its changes waits for approval, whatever its binding says. A binding that no longer resolves is left out, so the model is never offered what would be refused, and the refusal behind it still holds if it asks anyway.
 func (s *Service) actionTools(ctx context.Context, t *Task, because string) *agent.ActionsConfig {
-	if s.actions == nil || len(t.Actions) == 0 || s.actionsAllowed(ctx, t) != nil {
-		return nil
+	cfg, _ := s.offeredTools(ctx, t, because)
+	return cfg
+}
+
+// offeredTools is actionTools with an error when it could not read whether tools are paused or what a runner reports. A run stops on it, since without its tools it would answer as if it had looked.
+func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*agent.ActionsConfig, error) {
+	if s.actions == nil || len(t.Actions) == 0 {
+		return nil, nil
 	}
+	if err := s.actionsAllowed(ctx, t); isDecision(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var unknown error
 	cfg := &agent.ActionsConfig{MaxProposals: s.cfg.Actions.MaxProposalsPerRun}
 	for _, b := range t.Actions {
 		sa, err := s.lookupServed(ctx, b.Source, b.Action)
+		if errors.Is(err, errReportUnknown) {
+			unknown = err
+		}
 		if err != nil || int(sa.spec.Risk) != b.Risk {
 			// Said once per run, so a task that quietly lost its tools can be explained
 			ev := log.Warn().Str("task", t.ID).Str("source", b.Source).Str("action", b.Action)
@@ -47,9 +62,15 @@ func (s *Service) actionTools(ctx context.Context, t *Task, because string) *age
 		}
 	}
 	if len(cfg.Reads)+len(cfg.Writes) == 0 {
-		return nil
+		return nil, unknown
 	}
-	return cfg
+	return cfg, unknown
+}
+
+// unread is what a run is told when something a call rests on could not be read: a failure, which says nothing about what it may do.
+func unread(what string, err error) error {
+	log.Warn().Err(err).Msg("Reading what a run may use failed")
+	return &agent.ToolError{Message: "Marmot could not read " + what + ", so nothing was done."}
 }
 
 func denied(format string, args ...any) error {
@@ -64,12 +85,15 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	}
 	t, err := svc.taskWithBindings(ctx, g.taskID)
 	if err != nil {
-		return nil, ActionBinding{}, nil, nil, denied("The task could not be read.")
+		return nil, ActionBinding{}, nil, nil, unread("the task", err)
 	}
 	if t.RunAs != g.runAs {
 		return nil, ActionBinding{}, nil, nil, denied("The task was saved to run as someone else since this run started; nothing can be proposed from it.")
 	}
 	if err := svc.actionsAllowed(ctx, t); err != nil {
+		if !isDecision(err) {
+			return nil, ActionBinding{}, nil, nil, unread("whether tools are paused", err)
+		}
 		return nil, ActionBinding{}, nil, nil, denied("Actions are not allowed now: %v.", err)
 	}
 	i := slices.IndexFunc(t.Actions, func(b ActionBinding) bool { return b.Source == source && b.Action == action })
@@ -78,6 +102,9 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	}
 	b := t.Actions[i]
 	sa, err := svc.lookupServed(ctx, source, action)
+	if errors.Is(err, errReportUnknown) {
+		return nil, ActionBinding{}, nil, nil, unread("what "+source+" can do", err)
+	}
 	if err != nil {
 		return nil, ActionBinding{}, nil, nil, denied("%s on %s cannot be used now: %v.", action, source, err)
 	}

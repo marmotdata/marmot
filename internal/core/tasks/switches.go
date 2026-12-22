@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -59,6 +60,17 @@ func (s *store) switches(ctx context.Context, names, plugins []string) ([]*pipel
 		return nil, fmt.Errorf("reading what is switched on: %w", err)
 	}
 	return out, nil
+}
+
+// triggerOn reports whether a pipeline's trigger is switched on now, as has does.
+func triggerOn(ctx context.Context, q actions.Queryer, pipeline, trigger string) (bool, error) {
+	var on bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ingestion_schedules s LEFT JOIN pipeline_tools p ON p.schedule_id = s.id
+			WHERE s.name = $1 AND (s.served_by_id IS NOT NULL OR p.triggers ? $2))`, pipeline, trigger).Scan(&on); err != nil {
+		return false, fmt.Errorf("reading whether %s is switched on for %s: %w", trigger, pipeline, err)
+	}
+	return on, nil
 }
 
 // withSwitches fills in what each task, whose bindings are read already, waits for someone to switch on.

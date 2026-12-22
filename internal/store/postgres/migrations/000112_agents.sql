@@ -181,6 +181,9 @@ CREATE TABLE IF NOT EXISTS task_trigger_events (
     CONSTRAINT task_trigger_events_kind_check CHECK (kind IN ('catalogue', 'pipelines', 'plugin', 'alert')),
     CONSTRAINT task_trigger_events_key UNIQUE (fingerprint, bucket)
 );
+-- What else a catalogue event is matched by, for one that is decided later.
+ALTER TABLE task_trigger_events ADD COLUMN IF NOT EXISTS asset_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE task_trigger_events ADD COLUMN IF NOT EXISTS providers TEXT[] NOT NULL DEFAULT '{}';
 -- Where the column was renamed, Postgres 18 and later kept the name of its NOT NULL constraint.
 DO $$
 BEGIN
@@ -198,11 +201,16 @@ CREATE TABLE IF NOT EXISTS task_trigger_matches (
     outcome    VARCHAR(20) NOT NULL,
     run_id     UUID REFERENCES task_runs(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (event_id, task_id),
-    CONSTRAINT task_trigger_matches_outcome_check CHECK (outcome IN (
-        'started', 'coalesced', 'cooldown', 'busy', 'queue_full', 'held', 'released', 'discarded',
-        'paused', 'breaker', 'resolved', 'disabled'))
+    PRIMARY KEY (event_id, task_id)
 );
+-- An event waits from the moment it is recorded until it is decided. One that cannot be, because something the decision rests on could not be read, is tried again at next_try_at with the reason kept, and failed once it has waited too long.
+ALTER TABLE task_trigger_matches ADD COLUMN IF NOT EXISTS next_try_at TIMESTAMPTZ;
+ALTER TABLE task_trigger_matches ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE task_trigger_matches DROP CONSTRAINT IF EXISTS task_trigger_matches_outcome_check;
+ALTER TABLE task_trigger_matches ADD CONSTRAINT task_trigger_matches_outcome_check CHECK (outcome IN (
+    'waiting', 'started', 'coalesced', 'cooldown', 'busy', 'queue_full', 'held', 'released', 'discarded',
+    'paused', 'breaker', 'resolved', 'disabled', 'failed'));
+CREATE INDEX IF NOT EXISTS task_trigger_matches_waiting_idx ON task_trigger_matches (next_try_at) WHERE outcome = 'waiting';
 CREATE INDEX IF NOT EXISTS task_trigger_matches_task_idx ON task_trigger_matches (task_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS task_trigger_matches_held_idx ON task_trigger_matches (task_id, created_at)
     WHERE outcome = 'held';

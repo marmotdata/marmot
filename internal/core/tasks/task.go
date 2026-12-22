@@ -61,6 +61,8 @@ const (
 	CodeModelUnavailable = "model_unavailable"
 	// CodeContextTooSmall ends a run whose instructions and tools do not fit the model's context window, before anything is sent.
 	CodeContextTooSmall = "context_too_small"
+	// CodeEventUndecided is a run that never started: Marmot could not read whether its event should start one.
+	CodeEventUndecided = "event_undecided"
 )
 
 var (

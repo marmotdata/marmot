@@ -151,7 +151,8 @@ func (s *Service) ListEventSources(ctx context.Context, withPipelines bool) (*Ev
 			src.Connect = provider
 		}
 		watched, err := s.watchableSources(ctx, provider)
-		if err != nil {
+		// One nobody could look up is left out of what is offered, and the rest is offered all the same
+		if err != nil && !errors.Is(err, errReportUnknown) {
 			return nil, err
 		}
 		for _, w := range watched {

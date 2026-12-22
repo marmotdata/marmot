@@ -78,7 +78,7 @@ type watchedSource struct {
 	spec       pluginsdk.ToolSpec
 }
 
-// watchableSources lists the sources whose firing alerts Marmot can read for an alerting system: those of its plugin whose tools a runner runs, with the alerts read allowed by its policy. There are none while Deps.AlertWatch is off.
+// watchableSources lists the sources whose firing alerts Marmot can read for an alerting system: those of its plugin whose tools a runner runs, with the alerts read allowed by its policy. There are none while Deps.AlertWatch is off. One that could not be looked up is left out and named in the error, which wraps errReportUnknown.
 func (s *Service) watchableSources(ctx context.Context, provider string) ([]watchedSource, error) {
 	tool, ok := watchTools[provider]
 	if !ok || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
@@ -95,19 +95,26 @@ func (s *Service) watchableSources(ctx context.Context, provider string) ([]watc
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
-	var out []watchedSource
+	var (
+		out  []watchedSource
+		errs []error
+	)
 	for _, src := range candidates {
 		if src.pipelineID != "" && s.alertWatch.Bindings == nil {
 			continue
 		}
 		sa, err := s.lookupServed(ctx, src.name, tool)
+		if errors.Is(err, errReportUnknown) {
+			errs = append(errs, err)
+			continue
+		}
 		if err != nil || !sa.spec.ReadOnly() {
 			continue
 		}
 		src.tool, src.digest, src.spec = tool, sa.digest, sa.spec
 		out = append(out, src)
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 func (s *Service) startAlertWatch(ctx context.Context) {
@@ -144,6 +151,7 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 	}
 	watched := []string{}
 	var errs []error
+	unsure := false
 	for _, provider := range AlertProviders {
 		var listeners []*Task
 		for _, t := range tasks {
@@ -156,8 +164,8 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 		}
 		sources, err := s.watchableSources(ctx, provider)
 		if err != nil {
+			unsure = true
 			errs = append(errs, err)
-			continue
 		}
 		for _, src := range sources {
 			if !slices.ContainsFunc(listeners, func(t *Task) bool { return listens(t.Trigger.On, src.name) }) {
@@ -168,6 +176,10 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 				errs = append(errs, err)
 			}
 		}
+	}
+	if unsure {
+		// A source nobody could look up is not one nobody listens to: forgetting it would miss what fires until it is watched again
+		return errors.Join(errs...)
 	}
 	if _, err := s.store.db.Exec(ctx, `DELETE FROM task_alert_watches WHERE NOT (source = ANY($1))`, watched); err != nil {
 		errs = append(errs, fmt.Errorf("forgetting unwatched sources: %w", err))
@@ -289,7 +301,13 @@ func (s *Service) pollSource(ctx context.Context, provider string, src watchedSo
 		}
 	}
 	if st.polled && len(started)+len(resolved) > 0 {
-		s.deliverWatched(ctx, src.name, listeners, append(started, resolved...))
+		missed, err := s.deliverWatched(ctx, src.name, listeners, slices.Concat(started, resolved))
+		if err != nil {
+			return err
+		}
+		// What could not be recorded is not kept as seen either, so the next read finds it again
+		lost := func(ev *AlertEvent) bool { return missed[ev.Fingerprint] }
+		started, resolved = slices.DeleteFunc(started, lost), slices.DeleteFunc(resolved, lost)
 		if err := s.store.logEvent(ctx, now, actions.Entry{Kind: EventAlertWatchChanged, Actor: alertWatchIdentity, Detail: map[string]any{
 			"source": src.name, "provider": provider, "firing": len(started), "resolved": len(resolved),
 		}}); err != nil {
@@ -332,22 +350,29 @@ func watchFingerprint(source, provider, alert string) string {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
-// deliverWatched hands each change to the tasks listening to the source whose principal may use it: reading a source's alerts takes the access acting on it takes, so a task cannot learn through its trigger what it could not read itself.
-func (s *Service) deliverWatched(ctx context.Context, source string, listeners []*Task, events []*AlertEvent) {
+// deliverWatched hands each change to the tasks listening to the source whose principal may use it: reading a source's alerts takes the access acting on it takes, so a task cannot learn through its trigger what it could not read itself. It returns the fingerprints of those it could not record.
+func (s *Service) deliverWatched(ctx context.Context, source string, listeners []*Task, events []*AlertEvent) (map[string]bool, error) {
 	var allowed []*Task
 	for _, t := range listeners {
 		if !listens(t.Trigger.On, source) {
 			continue
 		}
 		id, err := s.access.Resolve(ctx, t.RunAs)
-		if err != nil || !id.MayUseSource(ctx, source) {
+		if errors.Is(err, ErrRunAsUnavailable) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("resolving who listens to %s: %w", source, err)
+		}
+		if !id.MayUseSource(ctx, source) {
 			continue
 		}
 		allowed = append(allowed, t)
 	}
 	if len(allowed) == 0 {
-		return
+		return nil, nil
 	}
+	missed := map[string]bool{}
 	for i, ev := range events {
 		if i >= maxWebhookAlerts {
 			break
@@ -356,9 +381,11 @@ func (s *Service) deliverWatched(ctx context.Context, source string, listeners [
 		// The fingerprint the event is recorded under also says which way it went, so an alert that resolves and fires again is a new event.
 		in.Fingerprint = watchFingerprint(source, in.Event, ev.Fingerprint)
 		if _, err := s.deliverTo(ctx, allowed, in.incoming(SourceAlert), ""); err != nil {
-			log.Warn().Err(err).Str("source", source).Msg("Delivering a watched alert failed")
+			missed[ev.Fingerprint] = true
+			log.Warn().Err(err).Str("source", source).Msg("A watched alert could not be recorded; the next read finds it again")
 		}
 	}
+	return missed, nil
 }
 
 // watchFailed records a failed read and spaces out the next one. The first failure in a row goes into the action log; the rest only into the record.

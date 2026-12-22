@@ -46,6 +46,8 @@ const (
 	matchPaused    = "paused"
 	matchBreaker   = "breaker"
 	matchDisabled  = "disabled"
+	// matchFailed is an event Marmot could not decide in time. Until it is decided one is waiting.
+	matchFailed = "failed"
 )
 
 // ErrNoHeldEvents is returned when a task has no held events to run or discard.
@@ -116,14 +118,17 @@ func (s *Service) startTriggers(ctx context.Context) {
 		// The handler's context ends with the hub; the service's with Stop.
 		hctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := s.HandleTriggerEvent(hctx, ev); err != nil && ctx.Err() == nil {
-			log.Warn().Err(err).Str("source", ev.Source).Str("trigger", ev.Trigger).Msg("Handling a trigger event failed")
+		if err := again(hctx, func() error { return s.HandleTriggerEvent(hctx, ev) }); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Str("source", ev.Source).Str("trigger", ev.Trigger).Msg("A trigger event could not be recorded and is lost")
 		}
 	})
 }
 
-// HandleTriggerEvent records a verified runner event and starts the tasks it matches. It returns nil for an event another replica handled.
+// HandleTriggerEvent records a verified runner event and starts the tasks it matches. It returns nil for an event another replica handled, and for one whose trigger was switched off after its runner sent it.
 func (s *Service) HandleTriggerEvent(ctx context.Context, ev pluginserve.VerifiedTriggerEvent) error {
+	if on, err := triggerOn(ctx, s.store.db, ev.Source, ev.Trigger); err != nil || !on {
+		return err
+	}
 	plugin, err := s.store.sourcePlugin(ctx, ev.Source)
 	if err != nil {
 		return err
@@ -149,52 +154,77 @@ func (s *Service) deliver(ctx context.Context, ev *incoming, enrolment string) (
 }
 
 func (s *Service) deliverTo(ctx context.Context, tasks []*Task, ev *incoming, enrolment string) (int, error) {
+	matched := listening(tasks, ev)
+	if len(matched) == 0 {
+		return 0, nil
+	}
+	id, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) { return recordEvent(ctx, tx, ev, enrolment, matched, s.now()) })
+	if err != nil || id == "" {
+		return 0, err
+	}
+	s.decideAll(ctx, matched, ev, id)
+	return len(matched), nil
+}
+
+// listening returns the tasks an event matches.
+func listening(tasks []*Task, ev *incoming) []*Task {
 	var matched []*Task
 	for _, t := range tasks {
 		if t.Trigger.On.matches(ev) {
 			matched = append(matched, t)
 		}
 	}
-	if len(matched) == 0 {
-		return 0, nil
-	}
-	id, fresh, err := s.store.recordEvent(ctx, ev, enrolment, s.now())
-	if err != nil || !fresh {
-		return 0, err
-	}
+	return matched
+}
+
+// decideAll decides a recorded event for each task it matched.
+func (s *Service) decideAll(ctx context.Context, matched []*Task, ev *incoming, id string) {
 	if ev.alert != nil {
 		ev.alert.EventID = id
 	}
 	for _, t := range matched {
-		if err := s.dispatch(ctx, t, ev, id); err != nil {
-			log.Warn().Err(err).Str("task_id", t.ID).Msg("Starting an event run failed")
-		}
+		s.decide(ctx, t.ID, ev, id)
 	}
-	return len(matched), nil
 }
 
-// dispatch decides what one event does for one task, and records it.
-func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID string) error {
+// dispatch decides what one waiting event does for one task, and records it. An event decided already, or whose task is gone, is left as it is.
+func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eventID string) error {
 	now := s.now()
 	key := truncate(ev.repeatKey(), 1000)
 	tripped, flooded := false, false
+	var t *Task
+	// Read before the transaction, which would otherwise hold its connection while this waits for another
+	off := s.actionsAllowed(ctx, nil)
 	outcome, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_event:' || $1))`, t.ID); err != nil {
+		if err := lockTaskEvents(ctx, tx, taskID); err != nil {
 			return "", err
 		}
-		cur, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, t.ID))
+		var waits bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_matches WHERE event_id = $1 AND task_id = $2 AND outcome = 'waiting')`, eventID, taskID).Scan(&waits); err != nil || !waits {
+			return "", err
+		}
+		cur, err := scanTask(tx.QueryRow(ctx, `SELECT `+taskColumns+` FROM tasks t WHERE t.id = $1`, taskID))
 		if err != nil {
 			return "", err
 		}
+		t = cur
 		record := func(outcome, runID string) (string, error) {
 			_, err := tx.Exec(ctx, `
-				INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, run_id, created_at)
-				VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (event_id, task_id) DO NOTHING`,
-				eventID, t.ID, key, outcome, nullUUID(runID), now)
+				UPDATE task_trigger_matches SET target_key = $3, outcome = $4, run_id = $5, created_at = $6, reason = '', next_try_at = NULL
+				WHERE event_id = $1 AND task_id = $2`,
+				eventID, taskID, key, outcome, nullUUID(runID), now)
 			return outcome, err
 		}
 		if !cur.Enabled || cur.Trigger.Type != TriggerEvent || !cur.Trigger.On.matches(ev) || s.models == nil {
 			return record(matchDisabled, "")
+		}
+		if ev.kind == SourcePlugin {
+			// It can have waited here since it was recorded.
+			if on, err := triggerOn(ctx, tx, ev.source, ev.event); err != nil {
+				return "", err
+			} else if !on {
+				return record(matchDisabled, "")
+			}
 		}
 		cooldown := time.Duration(cur.Trigger.CooldownSeconds) * time.Second
 
@@ -212,16 +242,26 @@ func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID s
 				return record(matchBreaker, "")
 			}
 		}
-		if err := s.actionsAllowed(ctx, cur); err != nil && cur.hasBindings(ctx, tx) {
-			// A task that acts does not start on an event while its actions are switched off: the event is recorded and nothing runs.
-			return record(matchPaused, "")
+		if off != nil || cur.ActionsPaused {
+			acts, err := cur.hasBindings(ctx, tx)
+			if err != nil {
+				return "", err
+			}
+			switch {
+			case !acts:
+			case cur.ActionsPaused || isDecision(off):
+				// A task that acts does not start on an event while its actions are switched off: the event is recorded and nothing runs.
+				return record(matchPaused, "")
+			default:
+				return "", fmt.Errorf("%w: %w", errPauseUnknown, off)
+			}
 		}
 		if cooldown > 0 {
 			var recent bool
 			err := tx.QueryRow(ctx, `
 				SELECT EXISTS (SELECT 1 FROM task_trigger_matches
 					WHERE task_id = $1 AND target_key = $2 AND outcome IN ('started', 'coalesced') AND created_at > $3)`,
-				t.ID, key, now.Add(-cooldown)).Scan(&recent)
+				taskID, key, now.Add(-cooldown)).Scan(&recent)
 			if err != nil {
 				return "", fmt.Errorf("checking the repeat control: %w", err)
 			}
@@ -234,7 +274,7 @@ func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID s
 		err = tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM task_trigger_matches
 			WHERE task_id = $1 AND created_at > $2 AND outcome IN ('started', 'coalesced', 'busy', 'queue_full', 'held')`,
-			t.ID, now.Add(-floodWindow*time.Second)).Scan(&lately)
+			taskID, now.Add(-floodWindow*time.Second)).Scan(&lately)
 		if err != nil {
 			return "", fmt.Errorf("counting recent events: %w", err)
 		}
@@ -243,14 +283,14 @@ func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID s
 			return record(matchHeld, "")
 		}
 
-		pending, err := pendingEventRuns(ctx, tx, t.ID)
+		pending, err := pendingEventRuns(ctx, tx, taskID)
 		if err != nil {
 			return "", err
 		}
 		switch cur.Trigger.Concurrency {
 		case ConcurrencyIgnore:
 			var running bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_runs WHERE task_id = $1 AND status = 'running')`, t.ID).Scan(&running); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_runs WHERE task_id = $1 AND status = 'running')`, taskID).Scan(&running); err != nil {
 				return "", fmt.Errorf("checking for a run in progress: %w", err)
 			}
 			if running || len(pending) > 0 {
@@ -270,13 +310,13 @@ func (s *Service) dispatch(ctx context.Context, t *Task, ev *incoming, eventID s
 		}
 		detail := &triggerDetail{Events: []CatalogEvent{}}
 		addEvent(detail, ev)
-		runID, err := insertEventRun(ctx, tx, t.ID, detail, now.Add(gatherFor(ev.kind, cur.Trigger.Concurrency)))
+		runID, err := insertEventRun(ctx, tx, taskID, detail, now.Add(gatherFor(ev.kind, cur.Trigger.Concurrency)))
 		if err != nil {
 			return "", err
 		}
 		return record(matchStarted, runID)
 	})
-	if err != nil {
+	if err != nil || outcome == "" {
 		return err
 	}
 	if tripped {
@@ -402,13 +442,12 @@ func insertEventRun(ctx context.Context, tx pgx.Tx, taskID string, d *triggerDet
 }
 
 // hasBindings reports whether the task is bound to any action.
-func (t *Task) hasBindings(ctx context.Context, tx pgx.Tx) bool {
+func (t *Task) hasBindings(ctx context.Context, tx pgx.Tx) (bool, error) {
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_action_bindings WHERE task_id = $1)`, t.ID).Scan(&ok); err != nil {
-		// Unknown counts as bound, so a failure errs towards not running.
-		return true
+		return false, fmt.Errorf("reading whether the task acts: %w", err)
 	}
-	return ok
+	return ok, nil
 }
 
 func (s *store) inTx(ctx context.Context, fn func(pgx.Tx) (string, error)) (string, error) {
@@ -424,8 +463,8 @@ func (s *store) inTx(ctx context.Context, fn func(pgx.Tx) (string, error)) (stri
 	return out, tx.Commit(ctx)
 }
 
-// recordEvent inserts an event unless the same fingerprint was recorded within alertWindow and reports whether this call inserted it. Buckets alone would count an event twice when it is delivered on both sides of an edge, so the last one is looked up under a lock on the fingerprint and the unique key stays as the backstop.
-func (s *store) recordEvent(ctx context.Context, ev *incoming, enrolment string, now time.Time) (string, bool, error) {
+// recordEvent inserts an event unless the same fingerprint was recorded within alertWindow, waiting to be decided for each task it matched, and returns its id, or nothing when it was there already. Buckets alone would count an event twice when it is delivered on both sides of an edge, so the last one is looked up under a lock on the fingerprint and the unique key stays as the backstop.
+func recordEvent(ctx context.Context, tx pgx.Tx, ev *incoming, enrolment string, matched []*Task, now time.Time) (string, error) {
 	var (
 		payload []byte
 		facts   = []byte("{}")
@@ -439,22 +478,22 @@ func (s *store) recordEvent(ctx context.Context, ev *incoming, enrolment string,
 	case ev.alert != nil:
 		a := ev.alert
 		if payload, err = json.Marshal(a); err != nil {
-			return "", false, err
+			return "", err
 		}
 		if a.Facts != nil {
 			if facts, err = json.Marshal(a.Facts); err != nil {
-				return "", false, err
+				return "", err
 			}
 		}
 		if a.Labels != nil {
 			if labels, err = json.Marshal(a.Labels); err != nil {
-				return "", false, err
+				return "", err
 			}
 		}
 		detail, trigger, at = a.Detail, a.Trigger, a.ObservedAt
 	case ev.catalog != nil:
 		if payload, err = json.Marshal(ev.catalog); err != nil {
-			return "", false, err
+			return "", err
 		}
 		at = ev.catalog.At
 	}
@@ -471,44 +510,46 @@ func (s *store) recordEvent(ctx context.Context, ev *incoming, enrolment string,
 	if ev.condition != "" {
 		event += "/" + ev.condition
 	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return "", false, fmt.Errorf("recording an event: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 	if ev.fingerprint != "" {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_trigger:' || $1))`, fingerprint); err != nil {
-			return "", false, fmt.Errorf("locking an event: %w", err)
+			return "", fmt.Errorf("locking an event: %w", err)
 		}
 		var seen bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_events WHERE fingerprint = $1 AND received_at > $2)`,
 			fingerprint, now.Add(-alertWindow)).Scan(&seen); err != nil {
-			return "", false, fmt.Errorf("looking for the same event: %w", err)
+			return "", fmt.Errorf("looking for the same event: %w", err)
 		}
 		if seen {
-			return "", false, nil
+			return "", nil
 		}
 	}
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO task_trigger_events (kind, plugin, event, fingerprint, bucket, source, trigger,
-			target_kind, target_namespace, target_name, facts, detail, labels, observed_at, received_at, enrolment, payload)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+			target_kind, target_namespace, target_name, facts, detail, labels, observed_at, received_at, enrolment, payload, asset_type, providers)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		ON CONFLICT (fingerprint, bucket) DO NOTHING
 		RETURNING id`,
 		ev.kind, truncate(ev.plugin, 100), truncate(event, 160), fingerprint, now.UTC().Truncate(alertWindow),
 		truncate(ev.source, 255), truncate(trigger, 100), truncate(kind, 100), truncate(ns, 253), truncate(name, 253),
-		facts, truncate(detail, 2000), labels, at, now, enrolment, payload).Scan(&id)
+		facts, truncate(detail, 2000), labels, at, now, enrolment, payload, ev.assetType, append([]string{}, ev.providers...)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+		return "", nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("recording an event: %w", err)
+		return "", fmt.Errorf("recording an event: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", false, fmt.Errorf("recording an event: %w", err)
+	ids := make([]string, 0, len(matched))
+	for _, t := range matched {
+		ids = append(ids, t.ID)
 	}
-	return id, true, nil
+	// One deleted since the list was read has nothing left to start
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, created_at, next_try_at)
+		SELECT $1, t.id, '', 'waiting', $3, $4 FROM tasks t WHERE t.id = ANY($2::uuid[])`, id, ids, now, now.Add(eventRetryEvery)); err != nil {
+		return "", fmt.Errorf("recording whom an event is for: %w", err)
+	}
+	return id, nil
 }
 
 // eventTasks returns the enabled event tasks listening to one kind of source, or to any when kind is empty.
@@ -562,7 +603,7 @@ func (s *Service) RunHeldEvents(ctx context.Context, actor Actor, taskID string)
 	}
 	now := s.now()
 	runID, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_event:' || $1))`, taskID); err != nil {
+		if err := lockTaskEvents(ctx, tx, taskID); err != nil {
 			return "", err
 		}
 		d, n, err := heldDetail(ctx, tx, taskID)
@@ -609,14 +650,7 @@ func heldDetail(ctx context.Context, tx pgx.Tx, taskID string) (*triggerDetail, 
 			return nil, 0, err
 		}
 		n++
-		ev := &incoming{kind: kind}
-		if kind == SourcePlugin || kind == SourceAlert {
-			ev.alert = &AlertEvent{}
-			err = json.Unmarshal(payload, ev.alert)
-		} else {
-			ev.catalog = &CatalogEvent{}
-			err = json.Unmarshal(payload, ev.catalog)
-		}
+		ev, err := storedEvent(kind, payload)
 		if err != nil || n > maxHeldReleased {
 			// One only counted still says what the run was started by, and an alert nobody can read may have come to a webhook.
 			d.Webhook = d.Webhook || ev.alert.fromWebhook() || (err != nil && kind == SourceAlert)

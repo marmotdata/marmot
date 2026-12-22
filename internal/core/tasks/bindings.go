@@ -43,10 +43,13 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 		return nil, notServed(source)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading the actions source %q serves: %w", source, err)
+		return nil, fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
 	}
 	return pickServed(served, source, action)
 }
+
+// errReportUnknown is a runner's report that could not be read, which says nothing about what it serves.
+var errReportUnknown = errors.New("reading the actions source")
 
 func notServed(source string) error {
 	return fmt.Errorf("nothing runs actions for source %q: switch its tools on or connect a runner", source)

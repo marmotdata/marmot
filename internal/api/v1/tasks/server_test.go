@@ -273,6 +273,21 @@ func TestTheWebhook(t *testing.T) {
 	assert.Contains(t, send(src.URL, src.Secret, `{"title":"Nightly load failed"}`).Body.String(), `"code":"replayed"`)
 	assert.Contains(t, send(src.URL, src.Secret, "\xff").Body.String(), `"code":"invalid"`)
 
+	// One that could not be recorded may be sent again exactly as it is.
+	exec := func(sql string) {
+		_, err := r.db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	exec(`ALTER TABLE task_trigger_events RENAME TO away`)
+	w = send(src.URL, src.Secret, `{"title":"Weekly load failed"}`)
+	exec(`ALTER TABLE away RENAME TO task_trigger_events`)
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Equal(t, "60", w.Header().Get("Retry-After"))
+	assert.Contains(t, w.Body.String(), `"code":"unavailable"`)
+	assert.NotContains(t, w.Body.String(), "task_trigger_events")
+	at = at.Add(-time.Second)
+	assert.JSONEq(t, `{"accepted":1}`, send(src.URL, src.Secret, `{"title":"Weekly load failed"}`).Body.String())
+
 	// Nobody learns which URLs exist, or that this instance has no agents.
 	shape := func(w *httptest.ResponseRecorder) string {
 		return fmt.Sprint(w.Code, w.Header().Get("Retry-After"), regexp.MustCompile(`"request_id":"[^"]*"`).ReplaceAllString(w.Body.String(), ""))

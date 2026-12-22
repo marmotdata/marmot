@@ -166,11 +166,19 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	}
 
 	alerts := alertsOf(r.TriggerDetail)
-	if err := s.withBindings(bg, []*Task{t}); err != nil {
-		logger.Warn().Err(err).Msg("Reading a task's action bindings failed; the run will not act")
-		t.Actions = nil
+	var tools *agent.ActionsConfig
+	g := &governed{svc: s, runAs: t.RunAs, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail)}
+	err = s.withBindings(bg, []*Task{t})
+	if err == nil {
+		tools, err = s.offeredTools(bg, t, g.mustWait())
 	}
-	g := &governed{svc: s, runAs: t.RunAs, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID}
+	if err != nil {
+		cancel(nil)
+		<-hbDone
+		logger.Error().Err(err).Msg("Reading what a run may use failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "Marmot could not read which tools this agent may use, or whether they are paused. Nothing was done: run it again."})
+		return
+	}
 	// What the run may act on is held to every alert that started it, and what it is told to those its principal may see.
 	for _, a := range alerts {
 		if a.Target != nil {
@@ -183,13 +191,12 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			contexts = append(contexts, a.context())
 		}
 	}
-	g.webhook = fromWebhook(r.TriggerDetail)
 	cfg := agent.Config{
 		TaskName:       t.Name,
 		Goal:           t.Prompt,
 		TriggerContext: triggerContext(visible),
 		Alerts:         contexts,
-		Actions:        s.actionTools(bg, t, g.mustWait()),
+		Actions:        tools,
 		Now:            s.now(),
 		Limits:         limits,
 	}
@@ -329,18 +336,25 @@ func (s *Service) finish(ctx context.Context, r *Run, f finish) {
 		log.Error().Err(err).Str("run_id", r.ID).Msg("Finishing a task run failed")
 		return
 	}
-	if !done || s.reporter == nil {
+	if done {
+		s.reportRun(ctx, r.ID)
+	}
+}
+
+// reportRun tells whom a run concerns that it ended.
+func (s *Service) reportRun(ctx context.Context, runID string) {
+	if s.reporter == nil {
 		return
 	}
 	// Read as they are now: the run has its result, and its task may have been saved or paused since it was claimed
-	ended, err := s.store.getRun(ctx, r.ID, true)
+	ended, err := s.store.getRun(ctx, runID, true)
 	if err != nil {
-		log.Warn().Err(err).Str("run_id", r.ID).Msg("Reading a finished run to report it failed")
+		log.Warn().Err(err).Str("run_id", runID).Msg("Reading a finished run to report it failed")
 		return
 	}
 	t, err := s.taskWithBindings(ctx, ended.TaskID)
 	if err != nil {
-		log.Warn().Err(err).Str("run_id", r.ID).Msg("Reading a finished run's task to report it failed")
+		log.Warn().Err(err).Str("run_id", runID).Msg("Reading a finished run's task to report it failed")
 		return
 	}
 	s.reporter.RunFinished(ctx, t, ended)

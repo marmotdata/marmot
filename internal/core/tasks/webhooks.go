@@ -382,28 +382,15 @@ func (s *Service) HandleWebhook(ctx context.Context, endpoint string, header htt
 		rejected(err)
 		return 0, ErrWebhookUnauthorised
 	}
-	if provider == ProviderGeneric {
-		fresh, err := s.store.useSignature(ctx, id, signed)
-		if err != nil {
-			return 0, err
-		}
-		if !fresh {
-			rejected(ErrWebhookReplayed)
-			return 0, ErrWebhookReplayed
-		}
-	}
-	accepted, err := s.deliverWebhook(ctx, id, name, provider, header, body, now)
-	if err != nil && provider == ProviderGeneric && !errors.As(err, new(*ValidationError)) {
-		// Marmot failed, not the request, so its sender may send it again as it is
-		if ferr := s.store.forgetSignature(context.WithoutCancel(ctx), id, signed); ferr != nil {
-			log.Warn().Err(ferr).Msg("Forgetting the signature of a webhook that was not handled failed")
-		}
+	accepted, err := s.deliverWebhook(ctx, id, name, provider, header, body, signed, now)
+	if errors.Is(err, ErrWebhookReplayed) {
+		rejected(err)
 	}
 	return accepted, err
 }
 
-// deliverWebhook starts the tasks that listen to the source with what an authenticated request says.
-func (s *Service) deliverWebhook(ctx context.Context, id, name, provider string, header http.Header, body []byte, now time.Time) (int, error) {
+// deliverWebhook starts the tasks that listen to the source with what an authenticated request says. The signature of a generic one is used up in the transaction that records what it says, so a request Marmot failed to record may be sent again as it is, and one it recorded may not.
+func (s *Service) deliverWebhook(ctx context.Context, id, name, provider string, header http.Header, body []byte, signed webhookSignature, now time.Time) (int, error) {
 	var (
 		alerts []*AlertEvent
 		err    error
@@ -420,16 +407,43 @@ func (s *Service) deliverWebhook(ctx context.Context, id, name, provider string,
 	if err != nil {
 		return 0, err
 	}
-	accepted := 0
+	type heard struct {
+		ev      *incoming
+		matched []*Task
+		id      string
+	}
+	events := make([]*heard, 0, len(alerts))
 	for _, a := range alerts {
 		a.Plugin, a.Source = provider, name
 		a.Fingerprint = webhookFingerprint(id, provider, a.Event+"|"+a.Fingerprint)
-		n, err := s.deliverTo(ctx, tasks, a.incoming(SourceAlert), "")
-		if err != nil {
-			return accepted, err
+		ev := a.incoming(SourceAlert)
+		if matched := listening(tasks, ev); len(matched) > 0 {
+			events = append(events, &heard{ev: ev, matched: matched})
 		}
-		if n > 0 {
+	}
+	// Each is recorded under a lock on its fingerprint, taken in one order so that two requests with the same alerts never wait for each other
+	inOrder := slices.SortedStableFunc(slices.Values(events), func(a, b *heard) int { return strings.Compare(a.ev.fingerprint, b.ev.fingerprint) })
+	if _, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
+		if provider == ProviderGeneric {
+			if err := useSignature(ctx, tx, id, signed); err != nil {
+				return "", err
+			}
+		}
+		for _, h := range inOrder {
+			var err error
+			if h.id, err = recordEvent(ctx, tx, h.ev, "", h.matched, s.now()); err != nil {
+				return "", err
+			}
+		}
+		return "", nil
+	}); err != nil {
+		return 0, err
+	}
+	accepted := 0
+	for _, h := range events {
+		if h.id != "" {
 			accepted++
+			s.decideAll(ctx, h.matched, h.ev, h.id)
 		}
 	}
 	return accepted, nil
@@ -523,20 +537,18 @@ func (s *Service) verifySignature(secretSum []byte, sealed, timestamp, sep, sig 
 	return webhookSignature{mac: sum, at: at}, nil
 }
 
-// useSignature records that a request signed with sig was accepted and reports whether it is the first, whichever replica takes it. The record outlives the time the timestamp counts by as much again, for replicas whose clocks differ.
-func (s *store) useSignature(ctx context.Context, sourceID string, sig webhookSignature) (bool, error) {
-	tag, err := s.db.Exec(ctx, `
+// useSignature records that a request signed with sig was accepted, and returns ErrWebhookReplayed when it was before, whichever replica took it. The record outlives the time the timestamp counts by as much again, for replicas whose clocks differ.
+func useSignature(ctx context.Context, tx pgx.Tx, sourceID string, sig webhookSignature) error {
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO task_webhook_signatures (source_id, signature, expires_at) VALUES ($1, $2, $3)
 		ON CONFLICT DO NOTHING`, sourceID, sig.mac, sig.at.Add(2*webhookMaxSkew))
 	if err != nil {
-		return false, fmt.Errorf("recording a webhook's signature: %w", err)
+		return fmt.Errorf("recording a webhook's signature: %w", err)
 	}
-	return tag.RowsAffected() == 1, nil
-}
-
-func (s *store) forgetSignature(ctx context.Context, sourceID string, sig webhookSignature) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM task_webhook_signatures WHERE source_id = $1 AND signature = $2`, sourceID, sig.mac)
-	return err
+	if tag.RowsAffected() == 0 {
+		return ErrWebhookReplayed
+	}
+	return nil
 }
 
 // pruneSignatures forgets the signatures whose timestamps no longer count.

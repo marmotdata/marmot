@@ -48,41 +48,46 @@ func (r *eventRouter) start(ctx context.Context) {
 		defer r.svc.wg.Done()
 		ticker := time.NewTicker(eventRefresh)
 		defer ticker.Stop()
-		r.refresh(ctx)
+		r.reload(ctx)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				r.refresh(ctx)
+				r.reload(ctx)
 			case c := <-r.queue:
-				r.refreshIfStale(ctx)
 				r.record(ctx, c)
 			}
 		}
 	}()
 }
 
-func (r *eventRouter) refreshIfStale(ctx context.Context) {
+func (r *eventRouter) refreshIfStale(ctx context.Context) error {
 	r.mu.RLock()
 	stale := r.stale
 	r.mu.RUnlock()
 	if stale {
-		r.refresh(ctx)
+		return r.refresh(ctx)
+	}
+	return nil
+}
+
+// reload refreshes the list on its timer. When it cannot, the list it has stands until the next time.
+func (r *eventRouter) reload(ctx context.Context) {
+	if err := r.refresh(ctx); err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Msg("Reading event tasks failed")
 	}
 }
 
-func (r *eventRouter) refresh(ctx context.Context) {
+func (r *eventRouter) refresh(ctx context.Context) error {
 	tasks, err := r.svc.store.eventTasks(ctx, "")
 	if err != nil {
-		if ctx.Err() == nil {
-			log.Warn().Err(err).Msg("Reading event tasks failed")
-		}
-		return
+		return err
 	}
 	r.mu.Lock()
 	r.tasks, r.stale = tasks, false
 	r.mu.Unlock()
+	return nil
 }
 
 // publish queues an event. It never blocks: when the queue is full the event is dropped with a warning.
@@ -101,11 +106,19 @@ func (r *eventRouter) publish(ev *incoming) {
 }
 
 func (r *eventRouter) record(ctx context.Context, ev *incoming) {
-	r.mu.RLock()
-	tasks := r.tasks
-	r.mu.RUnlock()
-	if _, err := r.svc.deliverTo(ctx, tasks, ev, ""); err != nil {
-		log.Warn().Err(err).Str("event", ev.event).Msg("Recording an event failed")
+	err := again(ctx, func() error {
+		// Without the list nobody knows that no task listens
+		if err := r.refreshIfStale(ctx); err != nil {
+			return err
+		}
+		r.mu.RLock()
+		tasks := r.tasks
+		r.mu.RUnlock()
+		_, err := r.svc.deliverTo(ctx, tasks, ev, "")
+		return err
+	})
+	if err != nil {
+		log.Warn().Err(err).Str("event", ev.event).Msg("An event could not be recorded and is lost")
 	}
 }
 

@@ -177,7 +177,7 @@ func (h *Handler) deleteAlertSource(w http.ResponseWriter, r *http.Request) {
 
 // webhook takes what an alert source sends
 // @Summary Send to an alert source
-// @Description Where an alerting system, or anything that can sign a request, sends what starts agents. There is no sign-in: the URL and the secret are checked in the way the alert source was set up for. alertmanager sends Authorization: Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana and generic sign the request instead, grafana in X-Grafana-Alerting-Signature and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256 of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature counts for five minutes, and for a generic source once. A generic request with the same Idempotency-Key as an earlier one, or with the same body when it has none, is the same event again. A URL that does not exist and a secret that is wrong get the same answer. A request is at most 256 KiB, and each URL takes about one a second.
+// @Description Where an alerting system, or anything that can sign a request, sends what starts agents. There is no sign-in: the URL and the secret are checked in the way the alert source was set up for. alertmanager sends Authorization: Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana and generic sign the request instead, grafana in X-Grafana-Alerting-Signature and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256 of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature counts for five minutes, and for a generic source once. A generic request with the same Idempotency-Key as an earlier one, or with the same body when it has none, is the same event again. A URL that does not exist and a secret that is wrong get the same answer. A request is at most 256 KiB, and each URL takes about one a second. 202 means what it says was recorded, and 503 that nothing was: send the same request again.
 // @Tags tasks
 // @Accept json
 // @Produce json
@@ -189,7 +189,7 @@ func (h *Handler) deleteAlertSource(w http.ResponseWriter, r *http.Request) {
 // @Failure 409 {object} common.CodedError
 // @Failure 413 {object} common.CodedError
 // @Failure 429 {object} common.CodedError
-// @Failure 500 {object} common.CodedError
+// @Failure 503 {object} common.CodedError
 // @ID sendToTaskAlertSource
 // @Router /api/v1/hooks/tasks/{endpoint} [post]
 func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
@@ -228,6 +228,8 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Not the URL, which is half of what a sender needs
 		log.Error().Err(err).Str("request_id", w.Header().Get(common.RequestIDHeader)).Msg("Handling a request to a webhook failed")
-		refuse(http.StatusInternalServerError, codeFailed, errors.New("Marmot could not handle this. Send it again")) //nolint:staticcheck // ST1005: shown as it is
+		// Nothing of it was recorded, not even its signature, so the same request may come again: 503 is what senders retry on
+		w.Header().Set("Retry-After", "60")
+		refuse(http.StatusServiceUnavailable, "unavailable", errors.New("Marmot could not record this. Send it again as it is")) //nolint:staticcheck // ST1005: shown as it is
 	}
 }
