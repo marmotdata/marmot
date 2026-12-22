@@ -142,6 +142,9 @@ func (s *Service) ListEventSources(ctx context.Context, withPipelines bool) (*Ev
 	}
 	for _, provider := range AlertProviders {
 		src := EventSource{Kind: SourceAlert, Plugin: provider, Instances: []EventSourceInstance{}, SameProblem: SameProblem(SourceAlert)}
+		if provider == ProviderGeneric {
+			src.SameProblem = "a request with the same Idempotency-Key, or with the same body when it has none, to the same webhook"
+		}
 		if _, ok := watchTools[provider]; ok {
 			src.Connect = provider
 		}
@@ -158,8 +161,12 @@ func (s *Service) ListEventSources(ctx context.Context, withPipelines bool) (*Ev
 			}
 		}
 		src.Ready = len(src.Instances) > 0
-		for _, e := range AlertEvents {
-			src.Events = append(src.Events, EventSpec{Name: e, Allowed: true, SwitchedOn: true})
+		for _, e := range eventsFrom(provider) {
+			spec := EventSpec{Name: e, Allowed: true, SwitchedOn: true}
+			if e == EventWebhookReceived {
+				spec.Title, spec.Description = "Webhook received", "A signed request was sent to one of these webhooks."
+			}
+			src.Events = append(src.Events, spec)
 		}
 		out.Sources = append(out.Sources, src)
 	}
@@ -323,7 +330,7 @@ func (s *Service) checkEventSources(ctx context.Context, tr Trigger) error {
 		}
 		for _, name := range on.Sources {
 			if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
-				return invalid("trigger.on.sources", fmt.Sprintf("%s does not send %s alerts here any more; choose another source", name, alertSystemName(on.Plugin)))
+				return invalid("trigger.on.sources", fmt.Sprintf("%s does not send %s here any more; choose another source", name, whatArrives(on.Plugin)))
 			}
 		}
 	}
@@ -391,10 +398,18 @@ func alertSystemName(provider string) string {
 	return provider
 }
 
+// whatArrives is what a provider's alert sources send, for the middle of a sentence.
+func whatArrives(provider string) string {
+	if provider == ProviderGeneric {
+		return "webhook requests"
+	}
+	return alertSystemName(provider) + " alerts"
+}
+
 // notReady says how to make an alerting system ready, for a task that chose it too early.
 func notReady(provider string) string {
 	if _, ok := watchTools[provider]; ok {
 		return fmt.Sprintf("%s alerts are not set up yet: connect a %s source with its alert tools on, or set up its alerts under When, then save again", alertSystemName(provider), alertSystemName(provider))
 	}
-	return fmt.Sprintf("%s alerts are not set up yet: set them up under When, then save again", alertSystemName(provider))
+	return capitalize(whatArrives(provider)) + " are not set up yet: set them up under When, then save again"
 }

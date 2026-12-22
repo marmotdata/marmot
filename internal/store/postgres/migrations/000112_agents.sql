@@ -230,6 +230,15 @@ ALTER TABLE task_alert_sources ADD CONSTRAINT task_alert_sources_provider_check
 CREATE UNIQUE INDEX IF NOT EXISTS task_alert_sources_name_key ON task_alert_sources (lower(name));
 CREATE UNIQUE INDEX IF NOT EXISTS task_alert_sources_endpoint_key ON task_alert_sources (endpoint_id);
 
+-- Signatures of webhook requests already accepted, so that a captured request cannot be sent again while its timestamp still counts. One is kept only a little longer than that.
+CREATE TABLE IF NOT EXISTS task_webhook_signatures (
+    source_id  UUID NOT NULL REFERENCES task_alert_sources(id) ON DELETE CASCADE,
+    signature  BYTEA NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (source_id, signature)
+);
+CREATE INDEX IF NOT EXISTS task_webhook_signatures_expires_idx ON task_webhook_signatures (expires_at);
+
 -- Alerts read on a timer from a connected source. What each source had firing at its last read is kept, so a restart or another replica taking over does not start agents again for alerts already seen.
 CREATE TABLE IF NOT EXISTS task_alert_watches (
     source       VARCHAR(255) PRIMARY KEY,
@@ -409,6 +418,7 @@ ALTER TABLE task_action_proposals DROP CONSTRAINT IF EXISTS task_action_proposal
 DROP TABLE IF EXISTS task_drafts;
 DROP TABLE IF EXISTS task_alert_watch_alerts;
 DROP TABLE IF EXISTS task_alert_watches;
+DROP TABLE IF EXISTS task_webhook_signatures;
 DROP TABLE IF EXISTS task_alert_sources;
 DROP TABLE IF EXISTS task_trigger_matches;
 DROP TABLE IF EXISTS task_trigger_events;

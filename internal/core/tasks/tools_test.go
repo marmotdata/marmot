@@ -222,6 +222,8 @@ type actionHarness struct {
 	bob    *user.User
 	carol  *user.User
 	aliceU *user.User
+	// admin may set up alert sources, which the others may not.
+	admin Actor
 }
 
 func newActionHarness(t *testing.T) *actionHarness {
@@ -231,6 +233,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 	h.access.perms = append(h.access.perms, "tool:approve", "tasks:read")
 	serveSource(t, h.svc, servedSource, "kubernetes")
 	a := &actionHarness{harness: h, hub: newFakeHub(), notes: &fakeNotifier{}, clock: time.Now().UTC().Truncate(time.Second)}
+	a.admin = Actor{Principal: asUser(admin("6f1c1c1e-0000-4000-8000-00000000000d"))}
 	a.aliceU = h.users.byID["6f1c1c1e-0000-4000-8000-000000000001"]
 	a.bob = &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000002", Username: "bob", Active: true}
 	a.carol = &user.User{ID: "6f1c1c1e-0000-4000-8000-000000000003", Username: "carol", Active: true}

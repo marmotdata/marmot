@@ -960,7 +960,7 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 		tr, err := validateTrigger(Trigger{Type: TriggerEvent, On: w.Event})
 		if err == nil && tr.On.SourceKind == SourceAlert && !c.hasEvents(SourceAlert, tr.On.Plugin) {
 			// The catalogue offers only systems that can send now, so this one needs setting up first, which only the person can do.
-			drop("alerts_not_set_up", "", "%s alerts are not set up here yet, so the task runs when asked. Set them up under When to have its alerts start the task.", alertSystemName(tr.On.Plugin))
+			drop("alerts_not_set_up", "", "%s are not set up here yet, so the task runs when asked. Set them up under When to have them start the task.", capitalize(whatArrives(tr.On.Plugin)))
 			return manual, ""
 		}
 		if err == nil {

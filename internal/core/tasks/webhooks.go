@@ -11,12 +11,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"net/http"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,12 +29,12 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
-// An alert source lets an alerting system start tasks. It belongs to the instance, not to a task: one Alertmanager is set up once, by someone who may manage both tasks and access, and any task can name it. Anyone who has the URL and the secret can send to it, so what arrives is treated as untrusted from end to end: it is authenticated before it is parsed, bounded, deduplicated and rate limited, and every label is text for the model, never an instruction and never a target beyond what a task's bindings already allow.
+// An alert source lets an alerting system, or anything that can sign a request, start tasks. It belongs to the instance, not to a task: one Alertmanager is set up once, by an administrator, and any task can name it. A request starts only the tasks that listen to its source and chooses nothing about them: not which, nor who they run as, what they may use or which model answers. Anyone who has the URL and the secret can send to it, so what arrives is treated as untrusted from end to end: it is authenticated before it is parsed, bounded, deduplicated and rate limited, and every label is text for the model, never an instruction and never a target beyond what a task's bindings already allow.
 
 const (
 	// MaxWebhookBody bounds a webhook request body.
 	MaxWebhookBody = 256 << 10
-	// webhookMaxSkew is how old or how far ahead a Grafana signature's timestamp may be.
+	// webhookMaxSkew is how old or how far ahead a signature's timestamp may be.
 	webhookMaxSkew = 5 * time.Minute
 	// maxWebhookAlerts bounds the alerts one request may carry that are looked at; the rest are ignored.
 	maxWebhookAlerts = 50
@@ -39,6 +42,10 @@ const (
 	maxLabelKey      = 100
 	maxLabelValue    = 300
 	maxAlertDetail   = 1000
+	// maxPayload is how much of a generic webhook's body is kept for the agent.
+	maxPayload = 4000
+	// maxIdempotencyKey bounds an Idempotency-Key.
+	maxIdempotencyKey = 255
 
 	// Per endpoint, per replica: a burst, then a steady rate. Generous for an alerting system, small for anyone trying to flood a task.
 	webhookBurst  = 20
@@ -52,17 +59,23 @@ const (
 	// HeaderGrafanaSignature and HeaderGrafanaTimestamp are Grafana's HMAC headers: hex HMAC-SHA256 over "<timestamp>:<body>".
 	HeaderGrafanaSignature = "X-Grafana-Alerting-Signature"
 	HeaderGrafanaTimestamp = "X-Grafana-Alerting-Timestamp"
+	// HeaderWebhookSignature and HeaderWebhookTimestamp sign a request to a generic webhook: "sha256=" and the hex HMAC-SHA256 over "<timestamp>.<body>", with the timestamp in Unix seconds.
+	HeaderWebhookSignature = "X-Marmot-Signature"
+	HeaderWebhookTimestamp = "X-Marmot-Timestamp"
+	// HeaderIdempotencyKey names what a generic webhook's request is about, so the same thing sent again counts once. Without it, that is the body.
+	HeaderIdempotencyKey = "Idempotency-Key"
 )
 
-// Alert providers: the alerting systems an alert source can be.
+// Alert providers: the alerting systems an alert source can be, and generic for anything else that can sign a request.
 const (
 	ProviderAlertmanager = "alertmanager"
 	ProviderGrafana      = "grafana"
 	ProviderDatadog      = "datadog"
+	ProviderGeneric      = "generic"
 )
 
-// AlertProviders lists the alerting systems, in the order the picker shows them.
-var AlertProviders = []string{ProviderAlertmanager, ProviderGrafana, ProviderDatadog}
+// AlertProviders lists the providers, in the order the picker shows them.
+var AlertProviders = []string{ProviderAlertmanager, ProviderGrafana, ProviderDatadog, ProviderGeneric}
 
 const maxAlertSources = 50
 
@@ -80,7 +93,7 @@ type AlertSource struct {
 	Auth string `json:"auth,omitempty"`
 } // @name TaskAlertSource
 
-// AlertSourceSecret is an alert source with its secret, returned once when it is made or rotated. Marmot keeps only a hash of it, or for Grafana an encrypted copy, and never shows it again.
+// AlertSourceSecret is an alert source with its secret, returned once when it is made or rotated. Marmot keeps a hash of it, with an encrypted copy for the providers that sign with it, and never shows it again.
 type AlertSourceSecret struct {
 	AlertSource
 	Secret string `json:"secret"`
@@ -100,8 +113,23 @@ func authFor(provider string) string {
 		return "HMAC-SHA256 signature: set the contact point's HMAC secret, header " + HeaderGrafanaSignature + " and timestamp header " + HeaderGrafanaTimestamp
 	case ProviderDatadog:
 		return "custom header " + HeaderWebhookSecret + ": <secret>"
+	case ProviderGeneric:
+		return "HMAC-SHA256 signature: header " + HeaderWebhookTimestamp + ": <Unix seconds> and header " + HeaderWebhookSignature + ": sha256=<hex HMAC-SHA256 of the timestamp, a full stop and the raw body, keyed with the secret>"
 	}
 	return ""
+}
+
+// signsWithSecret reports whether checking a provider's requests takes the secret itself, which is then kept encrypted. For the others its hash is enough.
+func signsWithSecret(provider string) bool {
+	return provider == ProviderGrafana || provider == ProviderGeneric
+}
+
+// mayManageSources returns nil for an administrator.
+func mayManageSources(actor Actor) error {
+	if actor.Principal == nil || !actor.Principal.IsAdmin() {
+		return ErrAlertSourceAdminOnly
+	}
+	return nil
 }
 
 func randomToken() (string, error) {
@@ -116,7 +144,7 @@ func (s *Service) webhookURL(endpoint string) string {
 	return strings.TrimRight(s.cfg.Actions.WebhookBaseURL, "/") + "/api/v1/hooks/tasks/" + endpoint
 }
 
-// newSecret makes an endpoint, a secret, its hash and, for Grafana, its sealed copy.
+// newSecret makes an endpoint, a secret, its hash and, for a provider that signs with it, its sealed copy.
 func (s *Service) newSecret(provider string) (endpoint, secret string, sum [sha256.Size]byte, sealed string, err error) {
 	if endpoint, err = randomToken(); err != nil {
 		return
@@ -125,7 +153,7 @@ func (s *Service) newSecret(provider string) (endpoint, secret string, sum [sha2
 		return
 	}
 	sum = sha256.Sum256([]byte(secret))
-	if provider == ProviderGrafana {
+	if signsWithSecret(provider) {
 		if s.secrets == nil {
 			err = ErrWebhookNeedsKey
 			return
@@ -137,8 +165,11 @@ func (s *Service) newSecret(provider string) (endpoint, secret string, sum [sha2
 	return
 }
 
-// CreateAlertSource sets up an alerting system to send to Marmot and returns its URL and secret, which are shown this once.
+// CreateAlertSource sets up an alerting system to send to Marmot and returns its URL and secret, which are shown this once. Only an administrator may.
 func (s *Service) CreateAlertSource(ctx context.Context, actor Actor, in AlertSourceInput) (*AlertSourceSecret, error) {
+	if err := mayManageSources(actor); err != nil {
+		return nil, err
+	}
 	name := strings.Join(strings.Fields(in.Name), " ")
 	if err := checkText("name", name, 1, 100, false); err != nil {
 		return nil, err
@@ -189,8 +220,11 @@ func (s *Service) CreateAlertSource(ctx context.Context, actor Actor, in AlertSo
 	return &AlertSourceSecret{AlertSource: *src, Secret: secret}, nil
 }
 
-// RotateAlertSource replaces an alert source's URL and secret. The old ones stop working at once.
+// RotateAlertSource replaces an alert source's URL and secret. The old ones stop working at once. Only an administrator may.
 func (s *Service) RotateAlertSource(ctx context.Context, actor Actor, id string) (*AlertSourceSecret, error) {
+	if err := mayManageSources(actor); err != nil {
+		return nil, err
+	}
 	src, err := s.GetAlertSource(ctx, id)
 	if err != nil {
 		return nil, err
@@ -271,8 +305,11 @@ func (s *Service) ListAlertSources(ctx context.Context, withURL bool) ([]*AlertS
 	return out, rows.Err()
 }
 
-// DeleteAlertSource removes an alert source; its URL stops working. Tasks that name it are left as they are and hear nothing from it.
+// DeleteAlertSource removes an alert source; its URL stops working. Tasks that name it are left as they are and hear nothing from it. Only an administrator may.
 func (s *Service) DeleteAlertSource(ctx context.Context, actor Actor, id string) error {
+	if err := mayManageSources(actor); err != nil {
+		return err
+	}
 	src, err := s.GetAlertSource(ctx, id)
 	if err != nil {
 		return err
@@ -292,11 +329,30 @@ func (s *Service) DeleteAlertSource(ctx context.Context, actor Actor, id string)
 	return tx.Commit(ctx)
 }
 
-// HandleWebhook authenticates and handles one request to an alert source and returns how many of its alerts matched a task. ErrWebhookNotFound and ErrWebhookUnauthorised are the answers for a caller without the URL and secret; neither says which was wrong.
+// ReadWebhookBody reads the body of a request to a webhook, before anything is known of its sender: at most MaxWebhookBody of it, and none of one that says it is longer. It returns ErrWebhookTooLarge past that.
+func ReadWebhookBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	if r.ContentLength > MaxWebhookBody {
+		return nil, ErrWebhookTooLarge
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxWebhookBody))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return nil, ErrWebhookTooLarge
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the webhook's body: %w", err)
+	}
+	return body, nil
+}
+
+// HandleWebhook authenticates and handles one request to an alert source and returns how many of its alerts matched a task. body comes from ReadWebhookBody. ErrWebhookUnauthorised is the answer for a caller without the URL and the secret, whichever was wrong; ErrWebhookNotFound is one too.
 func (s *Service) HandleWebhook(ctx context.Context, endpoint string, header http.Header, body []byte) (int, error) {
 	now := s.now().UTC()
 	if !s.hooks.Allow("endpoint:"+endpoint, now) {
 		return 0, ErrWebhookRateLimited
+	}
+	if len(body) > MaxWebhookBody {
+		return 0, ErrWebhookTooLarge
 	}
 	if len(endpoint) < 40 || len(endpoint) > 64 {
 		return 0, ErrWebhookNotFound
@@ -314,14 +370,48 @@ func (s *Service) HandleWebhook(ctx context.Context, endpoint string, header htt
 	if err != nil {
 		return 0, fmt.Errorf("reading the alert source: %w", err)
 	}
-	if err := s.verifyWebhook(provider, secretSum, sealed, header, body, now); err != nil {
-		if lerr := s.store.logEvent(ctx, now, logEntry{Kind: EventWebhookRejected, Actor: "webhook",
-			Detail: map[string]any{"alert_source": name, "provider": provider, "reason": err.Error()}}); lerr != nil {
-			log.Warn().Err(lerr).Msg("Recording a rejected webhook failed")
+	rejected := func(why error) {
+		if err := s.store.logEvent(ctx, now, logEntry{Kind: EventWebhookRejected, Actor: "webhook",
+			Detail: map[string]any{"alert_source": name, "provider": provider, "reason": why.Error()}}); err != nil {
+			log.Warn().Err(err).Msg("Recording a rejected webhook failed")
 		}
+	}
+	signed, err := s.verifyWebhook(provider, secretSum, sealed, header, body, now)
+	if err != nil {
+		rejected(err)
 		return 0, ErrWebhookUnauthorised
 	}
-	alerts, err := parseWebhook(provider, body, now)
+	if provider == ProviderGeneric {
+		fresh, err := s.store.useSignature(ctx, id, signed)
+		if err != nil {
+			return 0, err
+		}
+		if !fresh {
+			rejected(ErrWebhookReplayed)
+			return 0, ErrWebhookReplayed
+		}
+	}
+	accepted, err := s.deliverWebhook(ctx, id, name, provider, header, body, now)
+	if err != nil && provider == ProviderGeneric && !errors.As(err, new(*ValidationError)) {
+		// Marmot failed, not the request, so its sender may send it again as it is
+		if ferr := s.store.forgetSignature(context.WithoutCancel(ctx), id, signed); ferr != nil {
+			log.Warn().Err(ferr).Msg("Forgetting the signature of a webhook that was not handled failed")
+		}
+	}
+	return accepted, err
+}
+
+// deliverWebhook starts the tasks that listen to the source with what an authenticated request says.
+func (s *Service) deliverWebhook(ctx context.Context, id, name, provider string, header http.Header, body []byte, now time.Time) (int, error) {
+	var (
+		alerts []*AlertEvent
+		err    error
+	)
+	if provider == ProviderGeneric {
+		alerts, err = parseGenericWebhook(header, body, now)
+	} else {
+		alerts, err = parseWebhook(provider, body, now)
+	}
 	if err != nil {
 		return 0, invalid("body", err.Error())
 	}
@@ -352,10 +442,17 @@ func webhookFingerprint(sourceID, provider, alert string) string {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
-// verifyWebhook checks a request carries the webhook's secret, in the way its kind sends it. Every comparison is constant time, and a webhook without a secret on record fails rather than letting anything through.
-func (s *Service) verifyWebhook(kind string, secretSum []byte, sealed string, header http.Header, body []byte, now time.Time) error {
+// webhookSignature is a signature that verified and the time it was made for.
+type webhookSignature struct {
+	mac []byte
+	at  time.Time
+}
+
+// verifyWebhook checks a request carries the webhook's secret, in the way its kind sends it, and returns the signature of one that is signed. Every comparison is constant time, and a webhook without a secret on record fails rather than letting anything through. The errors say what was wrong for the action log and never hold what was sent.
+func (s *Service) verifyWebhook(kind string, secretSum []byte, sealed string, header http.Header, body []byte, now time.Time) (webhookSignature, error) {
+	none := webhookSignature{}
 	if len(secretSum) != sha256.Size {
-		return errors.New("the webhook has no secret")
+		return none, errors.New("the webhook has no secret")
 	}
 	matches := func(presented string) bool {
 		if presented == "" {
@@ -368,48 +465,111 @@ func (s *Service) verifyWebhook(kind string, secretSum []byte, sealed string, he
 	case ProviderAlertmanager:
 		token, ok := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 		if !ok || !matches(strings.TrimSpace(token)) {
-			return errors.New("no valid bearer secret")
+			return none, errors.New("no valid bearer secret")
 		}
-		return nil
+		return none, nil
 	case ProviderDatadog:
 		if !matches(header.Get(HeaderWebhookSecret)) {
-			return errors.New("no valid secret header")
+			return none, errors.New("no valid secret header")
 		}
-		return nil
+		return none, nil
 	case ProviderGrafana:
-		if s.secrets == nil || sealed == "" {
-			return errors.New("the webhook's secret cannot be read")
+		return s.verifySignature(secretSum, sealed, header.Get(HeaderGrafanaTimestamp), ":", header.Get(HeaderGrafanaSignature), body, now)
+	case ProviderGeneric:
+		sig, ok := strings.CutPrefix(strings.TrimSpace(header.Get(HeaderWebhookSignature)), "sha256=")
+		if !ok {
+			return none, errors.New("no valid signature")
 		}
-		secret, err := s.secrets.Decrypt(sealed)
-		if err != nil {
-			return errors.New("the webhook's secret cannot be read")
-		}
-		// The secret read back must still be the one whose hash is kept, so a swapped ciphertext cannot change what is accepted.
-		if sum := sha256.Sum256(secret); subtle.ConstantTimeCompare(sum[:], secretSum) != 1 {
-			return errors.New("the webhook's secret does not match its record")
-		}
-		ts := header.Get(HeaderGrafanaTimestamp)
-		sec, err := strconv.ParseInt(ts, 10, 64)
-		if err != nil {
-			return errors.New("no valid signature timestamp")
-		}
-		at := time.Unix(sec, 0)
-		if now.Sub(at) > webhookMaxSkew || at.Sub(now) > webhookMaxSkew {
-			return errors.New("the signature timestamp is too old or too far ahead")
-		}
-		sig, err := hex.DecodeString(strings.TrimSpace(header.Get(HeaderGrafanaSignature)))
-		if err != nil || len(sig) != sha256.Size {
-			return errors.New("no valid signature")
-		}
-		mac := hmac.New(sha256.New, secret)
-		mac.Write([]byte(ts + ":"))
-		mac.Write(body)
-		if !hmac.Equal(mac.Sum(nil), sig) {
-			return errors.New("the signature does not verify")
-		}
-		return nil
+		return s.verifySignature(secretSum, sealed, header.Get(HeaderWebhookTimestamp), ".", sig, body, now)
 	}
-	return errors.New("unknown alert provider")
+	return none, errors.New("unknown alert provider")
+}
+
+// verifySignature checks sig is the hex HMAC-SHA256, keyed with the webhook's secret, of the timestamp, sep and the body, and that the timestamp is close to now.
+func (s *Service) verifySignature(secretSum []byte, sealed, timestamp, sep, sig string, body []byte, now time.Time) (webhookSignature, error) {
+	none := webhookSignature{}
+	if s.secrets == nil || sealed == "" {
+		return none, errors.New("the webhook's secret cannot be read")
+	}
+	secret, err := s.secrets.Decrypt(sealed)
+	if err != nil {
+		return none, errors.New("the webhook's secret cannot be read")
+	}
+	// The secret read back must still be the one whose hash is kept, so a swapped ciphertext cannot change what is accepted.
+	if sum := sha256.Sum256(secret); subtle.ConstantTimeCompare(sum[:], secretSum) != 1 {
+		return none, errors.New("the webhook's secret does not match its record")
+	}
+	sec, err := strconv.ParseInt(timestamp, 10, 64)
+	// The upper bound keeps the arithmetic below from overflowing
+	if err != nil || sec < 0 || sec > math.MaxInt32*2 {
+		return none, errors.New("no valid signature timestamp")
+	}
+	at := time.Unix(sec, 0)
+	if now.Sub(at) > webhookMaxSkew || at.Sub(now) > webhookMaxSkew {
+		return none, errors.New("the signature timestamp is too old or too far ahead")
+	}
+	presented, err := hex.DecodeString(strings.TrimSpace(sig))
+	if err != nil || len(presented) != sha256.Size {
+		return none, errors.New("no valid signature")
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(timestamp + sep))
+	mac.Write(body)
+	sum := mac.Sum(nil)
+	if !hmac.Equal(sum, presented) {
+		return none, errors.New("the signature does not verify")
+	}
+	return webhookSignature{mac: sum, at: at}, nil
+}
+
+// useSignature records that a request signed with sig was accepted and reports whether it is the first, whichever replica takes it. The record outlives the time the timestamp counts by as much again, for replicas whose clocks differ.
+func (s *store) useSignature(ctx context.Context, sourceID string, sig webhookSignature) (bool, error) {
+	tag, err := s.db.Exec(ctx, `
+		INSERT INTO task_webhook_signatures (source_id, signature, expires_at) VALUES ($1, $2, $3)
+		ON CONFLICT DO NOTHING`, sourceID, sig.mac, sig.at.Add(2*webhookMaxSkew))
+	if err != nil {
+		return false, fmt.Errorf("recording a webhook's signature: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *store) forgetSignature(ctx context.Context, sourceID string, sig webhookSignature) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM task_webhook_signatures WHERE source_id = $1 AND signature = $2`, sourceID, sig.mac)
+	return err
+}
+
+// pruneSignatures forgets the signatures whose timestamps no longer count.
+func (s *store) pruneSignatures(ctx context.Context, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM task_webhook_signatures WHERE expires_at < $1`, now); err != nil {
+		return fmt.Errorf("pruning webhook signatures: %w", err)
+	}
+	return nil
+}
+
+// parseGenericWebhook makes the event of a request to a generic webhook. Its body is text for the agent and nothing is read out of it, so it names no target. Two requests are the same event when their Idempotency-Key is, or their body when they have none; the key is not signed, which is safe because a signature is accepted once whatever the key says.
+func parseGenericWebhook(header http.Header, body []byte, now time.Time) ([]*AlertEvent, error) {
+	if !utf8.Valid(body) {
+		return nil, errors.New("must be UTF-8 text, such as JSON")
+	}
+	same := "body|" + hex.EncodeToString(sha256Of(body))
+	if key := header.Get(HeaderIdempotencyKey); key != "" {
+		if len(key) > maxIdempotencyKey {
+			return nil, fmt.Errorf("the %s header is longer than %d bytes", HeaderIdempotencyKey, maxIdempotencyKey)
+		}
+		same = "key|" + key
+	}
+	// Credentials are taken out of the whole text before it is cut, so none is left half cut and unrecognised
+	payload := llm.RedactSecrets(llm.Scrub(sanitizeText(string(body))))
+	cut := truncate(payload, maxPayload)
+	return []*AlertEvent{{
+		Origin: AlertOriginWebhook, Event: EventWebhookReceived, Fingerprint: same, ObservedAt: now,
+		Payload: cut, PayloadCut: cut != payload,
+	}}, nil
+}
+
+func sha256Of(b []byte) []byte {
+	sum := sha256.Sum256(b)
+	return sum[:]
 }
 
 // parseWebhook reads the alerts out of a body, each as starting to fire or resolving; a task chooses which of the two start it.

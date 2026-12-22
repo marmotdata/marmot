@@ -267,7 +267,7 @@ func TestAlertTriggersThatCannotHearAnythingFailAsPlainFieldErrors(t *testing.T)
 			t.Errorf("%s: %v", provider, err)
 		}
 	}
-	src, err := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "Datadog", Provider: ProviderDatadog})
+	src, err := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Datadog", Provider: ProviderDatadog})
 	if err != nil {
 		t.Fatal(err)
 	}

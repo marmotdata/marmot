@@ -59,7 +59,7 @@ type AlertEvent struct {
 	Plugin string `json:"plugin,omitempty"`
 	// Source is the runner source or alert source it came through.
 	Source string `json:"source,omitempty"`
-	// Trigger is the runner's trigger; Event is the event as a task chooses it, such as workload_unhealthy or alert.resolved.
+	// Trigger is the runner's trigger; Event is the event as a task chooses it, such as workload_unhealthy, alert.resolved or webhook.received.
 	Trigger     string             `json:"trigger,omitempty"`
 	Event       string             `json:"event,omitempty"`
 	Target      *agent.AlertTarget `json:"target,omitempty"`
@@ -69,6 +69,9 @@ type AlertEvent struct {
 	// Detail and Labels are untrusted text.
 	Detail string            `json:"detail,omitempty"`
 	Labels map[string]string `json:"labels,omitempty"`
+	// Payload is the body of a request to a generic webhook, untrusted text without its credentials, and PayloadCut says that only its start was kept.
+	Payload    string `json:"payload,omitempty"`
+	PayloadCut bool   `json:"payload_cut,omitempty"`
 } // @name TaskAlertEvent
 
 func (e *AlertEvent) context() *agent.AlertContext {
@@ -82,6 +85,7 @@ func (e *AlertEvent) context() *agent.AlertContext {
 	return &agent.AlertContext{
 		Origin: e.Origin, Source: e.Source, Trigger: trigger, Target: e.Target, Facts: e.Facts,
 		ObservedAt: e.ObservedAt, Detail: e.Detail, Labels: e.Labels,
+		Webhook: e.Event == EventWebhookReceived, Payload: e.Payload, PayloadCut: e.PayloadCut,
 	}
 }
 

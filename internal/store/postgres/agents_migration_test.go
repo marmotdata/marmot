@@ -228,6 +228,11 @@ func TestAgentsMigrationRules(t *testing.T) {
 			refused("task_alert_sources_provider_check", source("x", "other", "x"))
 			refused("task_alert_sources_name_key", source("GRAFANA", "grafana", "x"))
 			refused("task_alert_sources_endpoint_key", source("x", "grafana", "grafana"))
+			signature := `INSERT INTO task_webhook_signatures (source_id, signature, expires_at) SELECT id, 's', NOW() FROM task_alert_sources WHERE name = 'generic'`
+			exec(t, pool, signature)
+			refused("task_webhook_signatures_pkey", signature)
+			exec(t, pool, `DELETE FROM task_alert_sources WHERE name = 'generic'`)
+			assert.Equal(t, []string{"0"}, lines(t, pool, `SELECT count(*)::text FROM task_webhook_signatures`))
 
 			event := func(kind, fingerprint string) string {
 				return `INSERT INTO task_trigger_events (kind, fingerprint, bucket, observed_at) VALUES ('` + kind + `', '` + fingerprint + `', '2026-01-01', NOW())`

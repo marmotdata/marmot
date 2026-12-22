@@ -26,6 +26,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -98,7 +99,7 @@ type Deps struct {
 	Hub ActionHub
 	// Notifier sends in-app notifications; optional.
 	Notifier Notifier
-	// Secrets encrypts the webhook secrets Marmot must keep (Grafana's HMAC). Optional: without it Grafana webhooks are refused.
+	// Secrets encrypts the webhook secrets Marmot must keep, those a sender signs with (Grafana and generic webhooks). Optional: without it those are refused. It must encrypt: a box that keeps text as it is would store the secrets readable.
 	Secrets SecretBox
 	// AlertWatch reads the alerts firing on connected sources on a timer, so a task can start on them without a webhook. Off, alerts arrive by webhook only.
 	AlertWatch bool
@@ -175,6 +176,11 @@ func NewService(cfg Config, deps Deps) *Service {
 	}
 	if cfg.Actions.BreakerThreshold <= 0 {
 		cfg.Actions.BreakerThreshold = defaultBreakerThreshold
+	}
+
+	// A server without a key has a nil *crypto.Encryptor, which is not a nil SecretBox until it is made one
+	if e, ok := deps.Secrets.(*crypto.Encryptor); ok && e == nil {
+		deps.Secrets = nil
 	}
 
 	host, _ := os.Hostname()

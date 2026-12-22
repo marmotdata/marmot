@@ -225,7 +225,7 @@ func validateTrigger(in Trigger) (Trigger, error) {
 			// The deprecated list's cooldown paused between any two runs, which folding events into one run now does.
 			rc.CooldownSeconds = 0
 		}
-		rc, err = rateControls(rc, on.SourceKind)
+		rc, err = rateControls(rc, on.repeats())
 		if err != nil {
 			return Trigger{}, err
 		}

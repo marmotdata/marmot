@@ -63,6 +63,9 @@ func (s *Service) tick(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
+	if err := s.store.pruneSignatures(ctx, now); err != nil {
+		errs = append(errs, err)
+	}
 	if err := s.store.pruneEvents(ctx, now.Add(-eventRetention)); err != nil {
 		errs = append(errs, err)
 	}

@@ -100,14 +100,21 @@ var (
 	ErrAlreadyApproved    = errors.New("you have already approved this proposal")
 	ErrApproverNotAllowed = errors.New("you may not approve this proposal")
 	// ErrReauthRequired means the action needs a sign-in within StepUpWindow and the person's is older, or the request was not made with a sign-in at all.
-	ErrReauthRequired      = errors.New("confirm it's you: this needs a sign-in within the last hour")
-	ErrNotUndoable         = errors.New("this action cannot be undone")
-	ErrNotReplannable      = errors.New("only a stale or waiting proposal can be planned again")
-	ErrWebhookNotFound     = errors.New("webhook not found")
-	ErrSourceNotServed     = errors.New("no runner has reported actions or triggers for this source")
-	ErrWebhookUnauthorised = errors.New("the request is not signed with this webhook's secret")
-	ErrWebhookRateLimited  = errors.New("too many requests to this webhook")
-	ErrWebhookNeedsKey     = errors.New("an alert source from Grafana signs with a secret Marmot must keep, which needs server.encryption_key")
+	ErrReauthRequired  = errors.New("confirm it's you: this needs a sign-in within the last hour")
+	ErrNotUndoable     = errors.New("this action cannot be undone")
+	ErrNotReplannable  = errors.New("only a stale or waiting proposal can be planned again")
+	ErrSourceNotServed = errors.New("no runner has reported actions or triggers for this source")
+	// ErrWebhookUnauthorised is the one answer for a request to no webhook and for one a webhook refuses, so that nobody learns which URLs exist.
+	ErrWebhookUnauthorised = errors.New("there is no such webhook, or the request does not carry its secret or a valid signature")
+	// ErrWebhookNotFound is ErrWebhookUnauthorised for a URL that is no webhook's, for Marmot's own use. Answer it as ErrWebhookUnauthorised, whose words it has.
+	ErrWebhookNotFound = fmt.Errorf("%w", ErrWebhookUnauthorised)
+	// ErrWebhookReplayed is a correctly signed request that was already accepted. Only someone holding a signed request can get it.
+	ErrWebhookReplayed    = errors.New("this signed request was already received: sign each request with a new timestamp")
+	ErrWebhookRateLimited = errors.New("too many requests to this webhook")
+	ErrWebhookTooLarge    = fmt.Errorf("the request body is larger than %d KiB", MaxWebhookBody>>10)
+	ErrWebhookNeedsKey    = errors.New("this sender signs with a secret Marmot has to keep encrypted, and no encryption key is configured: set server.encryption_key, then try again")
+	// ErrAlertSourceAdminOnly is returned when someone who is not an administrator sets up, rotates or removes an alert source: each is a way into the whole instance.
+	ErrAlertSourceAdminOnly = errors.New("only an administrator can set up or change alert sources and webhooks")
 	// ErrAlertSourceNotFound means no alert source has that id.
 	ErrAlertSourceNotFound = errors.New("alert source not found")
 	// ErrAlertSourceExists means another alert source has the name.

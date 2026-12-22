@@ -9,7 +9,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
-// An event trigger says where the events that start a task come from and which of them count. Every kind is chosen, matched and rate controlled the same way: Marmot's own catalogue and pipelines, a plugin a customer's runner serves (such as Kubernetes), or an alerting system sending to one of the instance's alert sources. Marmot watches what the catalogue records about assets, never the data inside them: there is no row-level event.
+// An event trigger says where the events that start a task come from and which of them count. Every kind is chosen, matched and rate controlled the same way: Marmot's own catalogue and pipelines, a plugin a customer's runner serves (such as Kubernetes), or an alerting system or anything else that sends a signed request to one of the instance's alert sources. Marmot watches what the catalogue records about assets, never the data inside them: there is no row-level event.
 
 // Event source kinds.
 const (
@@ -38,14 +38,28 @@ const (
 	EventAlertResolved = "alert.resolved"
 )
 
+// EventWebhookReceived is a signed request to a generic webhook. What it says is for the agent to read, so a trigger narrows only to the webhooks it names.
+const EventWebhookReceived = "webhook.received"
+
 // CatalogueEvents lists the catalogue's events.
 var CatalogueEvents = []string{EventAssetCreated, EventAssetSchemaChanged, EventAssetUpdated, EventAssetDeleted, EventLineageChanged}
 
 // PipelineEvents lists the pipelines' events.
 var PipelineEvents = []string{EventIngestionFinished}
 
-// AlertEvents lists an alert source's events.
+// AlertEvents lists the events of an alerting system's alert sources.
 var AlertEvents = []string{EventAlertFiring, EventAlertResolved}
+
+// WebhookEvents lists a generic webhook's events.
+var WebhookEvents = []string{EventWebhookReceived}
+
+// eventsFrom lists the events the alert sources of a provider send.
+func eventsFrom(provider string) []string {
+	if provider == ProviderGeneric {
+		return WebhookEvents
+	}
+	return AlertEvents
+}
 
 // Events lists every Marmot event, for capabilities.
 var Events = append(slices.Clone(CatalogueEvents), PipelineEvents...)
@@ -223,8 +237,15 @@ func validateEventTrigger(in *EventTrigger) (*EventTrigger, error) {
 		if !slices.Contains(AlertProviders, out.Plugin) {
 			return nil, invalid("trigger.on.plugin", "must be "+strings.Join(AlertProviders, ", "))
 		}
-		if err := eventsIn(AlertEvents); err != nil {
+		if err := eventsIn(eventsFrom(out.Plugin)); err != nil {
 			return nil, err
+		}
+		if out.Plugin == ProviderGeneric {
+			// The payload is whatever its sender writes, so there is nothing in it to filter on
+			if err := only(); err != nil {
+				return nil, err
+			}
+			break
 		}
 		if err := only("matchers", "severities", "namespaces", "kinds", "name_prefix"); err != nil {
 			return nil, err
@@ -267,11 +288,16 @@ func validateEventTrigger(in *EventTrigger) (*EventTrigger, error) {
 	return out, nil
 }
 
-// rateControls fills and checks how often an event trigger may start the task. The same problem reported again starts it every time for Marmot's own events, which describe distinct changes, and at most every half hour for cluster problems and alerts, which repeat while they last.
-func rateControls(in Trigger, kind string) (Trigger, error) {
+// repeats reports whether a trigger's events are reported again while the same problem lasts, as cluster problems and alerts are. Marmot's own events and webhook requests each describe something that happened once.
+func (on *EventTrigger) repeats() bool {
+	return on.SourceKind == SourcePlugin || (on.SourceKind == SourceAlert && on.Plugin != ProviderGeneric)
+}
+
+// rateControls fills and checks how often an event trigger may start the task. Unless the trigger says otherwise, the same problem reported again starts it at most every half hour for events that repeat and every time for the rest.
+func rateControls(in Trigger, repeats bool) (Trigger, error) {
 	out := in
 	if out.Repeat == "" {
-		if out.CooldownSeconds > 0 || kind == SourcePlugin || kind == SourceAlert {
+		if out.CooldownSeconds > 0 || repeats {
 			out.Repeat = RepeatAfterCooldown
 		} else {
 			out.Repeat = RepeatEveryTime
@@ -312,7 +338,7 @@ type incoming struct {
 	plugin string
 	// source is the runner source or alert source it came through.
 	source string
-	// event is its name: a catalogue event, ingestion.finished, a plugin's trigger, or alert.firing or alert.resolved.
+	// event is its name: a catalogue event, ingestion.finished, a plugin's trigger, alert.firing or alert.resolved, or webhook.received.
 	event     string
 	condition string
 	target    *agent.AlertTarget

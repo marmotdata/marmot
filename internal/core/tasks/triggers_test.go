@@ -76,7 +76,7 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 	labels := map[string]string{"alertname": "CrashLooping", "namespace": "payments", "deployment": "api", "severity": "page"}
 
 	t.Run("alertmanager", func(t *testing.T) {
-		src, err := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "Production Alertmanager", Provider: ProviderAlertmanager})
+		src, err := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Production Alertmanager", Provider: ProviderAlertmanager})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +114,7 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 		if len(alerts) != 1 || alerts[0].Target == nil || alerts[0].Target.Name != "api" || alerts[0].Labels["severity"] != "page" || alerts[0].Source != src.Name {
 			t.Errorf("the run gets the labels, its source and a target that only narrows: %s", detail)
 		}
-		rotated, err := a.svc.RotateAlertSource(ctx, a.alice, src.ID)
+		rotated, err := a.svc.RotateAlertSource(ctx, a.admin, src.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,10 +124,10 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 		if _, err := a.svc.HandleWebhook(ctx, endpointOf(rotated.URL), bearer(src.Secret), amBody("firing", "f3", labels)); !errors.Is(err, ErrWebhookUnauthorised) {
 			t.Errorf("the old secret stops working on rotation: %v", err)
 		}
-		if _, err := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "production ALERTMANAGER", Provider: ProviderGrafana}); !errors.Is(err, ErrAlertSourceExists) {
+		if _, err := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "production ALERTMANAGER", Provider: ProviderGrafana}); !errors.Is(err, ErrAlertSourceExists) {
 			t.Errorf("a name is one source whatever its case: %v", err)
 		}
-		if err := a.svc.DeleteAlertSource(ctx, a.alice, src.ID); err != nil {
+		if err := a.svc.DeleteAlertSource(ctx, a.admin, src.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := a.svc.HandleWebhook(ctx, endpointOf(rotated.URL), bearer(rotated.Secret), amBody("firing", "f4", labels)); !errors.Is(err, ErrWebhookNotFound) {
@@ -136,7 +136,7 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 	})
 
 	t.Run("grafana", func(t *testing.T) {
-		src, err := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "Grafana", Provider: ProviderGrafana})
+		src, err := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Grafana", Provider: ProviderGrafana})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 			t.Errorf("a signed alert: %d %v", n, err)
 		}
 		noKey := a.rebuild(nil, a.hub, nil)
-		if _, err := noKey.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "Grafana two", Provider: ProviderGrafana}); !errors.Is(err, ErrWebhookNeedsKey) {
+		if _, err := noKey.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Grafana two", Provider: ProviderGrafana}); !errors.Is(err, ErrWebhookNeedsKey) {
 			t.Errorf("Grafana without a server key: %v", err)
 		}
 		if _, err := noKey.HandleWebhook(ctx, ep, sign(src.Secret, a.clock, body), body); !errors.Is(err, ErrWebhookUnauthorised) {
@@ -180,7 +180,7 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 	})
 
 	t.Run("datadog", func(t *testing.T) {
-		src, _ := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "Datadog", Provider: ProviderDatadog})
+		src, _ := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "Datadog", Provider: ProviderDatadog})
 		task, err := a.svc.Create(ctx, a.alice, alertSourceTask("on datadog recoveries", ProviderDatadog, nil, EventAlertResolved))
 		if err != nil {
 			t.Fatal(err)
@@ -212,8 +212,8 @@ func TestAlertSourcesAuthenticateEachProviderAndFailClosed(t *testing.T) {
 func TestAnAlertSourceStartsOnlyTheTasksThatNameIt(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()
-	prod, _ := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "prod", Provider: ProviderAlertmanager})
-	staging, _ := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "staging", Provider: ProviderAlertmanager})
+	prod, _ := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "prod", Provider: ProviderAlertmanager})
+	staging, _ := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "staging", Provider: ProviderAlertmanager})
 	onProd, _ := a.svc.Create(ctx, a.alice, alertSourceTask("prod only", ProviderAlertmanager, []string{"prod"}))
 	onAny, _ := a.svc.Create(ctx, a.alice, alertSourceTask("any alertmanager", ProviderAlertmanager, nil))
 	in := alertSourceTask("severe", ProviderAlertmanager, nil)
@@ -309,7 +309,7 @@ func TestEventSourcesListWhatRunnersAllowAndAlertSourcesByName(t *testing.T) {
 	a.hub.served.Triggers[0].Conditions = []string{"crash_looping", "oom_killed"}
 	a.hub.served.Policy.Triggers[0].Params = map[string]any{"conditions": []any{"crash_looping"}, "namespaces": []any{"payments"}}
 	a.hub.mu.Unlock()
-	if _, err := a.svc.CreateAlertSource(ctx, a.alice, AlertSourceInput{Name: "prod", Provider: ProviderAlertmanager}); err != nil {
+	if _, err := a.svc.CreateAlertSource(ctx, a.admin, AlertSourceInput{Name: "prod", Provider: ProviderAlertmanager}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := a.svc.ListEventSources(ctx, false)
