@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
@@ -19,6 +21,24 @@ const (
 
 // carriedNotice is what the person sees when a conversation carries on without the history the last model kept.
 const carriedNotice = "This conversation continues on another model, which starts from what you can see here."
+
+// movedNotice is what the person sees when a conversation carries on on another connection, which may be another provider: what was said so far goes there too.
+func movedNotice(connection string, carried bool) string {
+	if carried {
+		return "This conversation now continues on " + connection + ", which starts from what you can see here."
+	}
+	return "This conversation now continues on " + connection + ", which is sent everything in it so far, including what Marmot looked up."
+}
+
+// notice stores and shows a line about the conversation itself.
+func (s *Service) notice(ctx context.Context, convID, text string, sink Sink) {
+	m, err := s.store.addMessage(ctx, convID, "notice", map[string]string{"text": text}, s.now())
+	if err != nil {
+		log.Warn().Err(err).Str("conversation", convID).Msg("Could not store a notice")
+		return
+	}
+	sink.Event("message", m)
+}
 
 // transcript is the end of a conversation as the person saw it: what each side wrote and what became of each change. The results of tools are not in it, so the model looks things up again. Messages from before on are left out, and noticed reports that the person was already told of the change of model since the last answer.
 func (s *Service) transcript(ctx context.Context, convID string, before int64) (text string, noticed bool, err error) {
@@ -76,8 +96,8 @@ func (s *Service) transcript(ctx context.Context, convID string, before int64) (
 	return strings.Join(lines, "\n\n"), noticed, nil
 }
 
-// carryOver opens the conversation anew on a model that cannot read the history kept so far, telling it what the person can see of the conversation and telling the person that it did. It returns the chat, the turn to send it and what that turn says of before.
-func (s *Service) carryOver(ctx context.Context, convID string, state *claimed, sess *session, turn llm.Turn, q *question, sink Sink) (llm.Chat, llm.Turn, string, error) {
+// carryOver opens the conversation anew on a model that cannot read the history kept so far, telling it what the person can see of the conversation and telling the person that it did unless they were already told of the move. It returns the chat, the turn to send it and what that turn says of before.
+func (s *Service) carryOver(ctx context.Context, convID string, state *claimed, sess *session, turn llm.Turn, q *question, told bool, sink Sink) (llm.Chat, llm.Turn, string, error) {
 	var before int64
 	if q != nil {
 		before = q.messageID
@@ -107,10 +127,8 @@ func (s *Service) carryOver(ctx context.Context, convID string, state *claimed, 
 	}
 	said = llm.WrapData(state.nonce, said)
 	out.Text = "(This conversation began on another model. This is how it went so far, for you to carry on from:)\n" + said + "\n\n" + out.Text
-	if !noticed {
-		if m, err := s.store.addMessage(ctx, convID, "notice", map[string]string{"text": carriedNotice}, s.now()); err == nil {
-			sink.Event("message", m)
-		}
+	if !noticed && !told {
+		s.notice(ctx, convID, carriedNotice, sink)
 	}
 	return chat, out, said, nil
 }

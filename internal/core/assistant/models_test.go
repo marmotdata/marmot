@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
@@ -271,11 +272,13 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 	}}
 	h.use(&renamed{Scripted: first, name: "one", mark: "a"}, "One")
 	e := &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, "", "who owns orders?", nil, e); err != nil {
 		t.Fatal(err)
 	}
 	id := conversationID(t, e)
 	e = &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, id, "tag it pii", nil, e); err != nil {
 		t.Fatal(err)
 	}
@@ -289,6 +292,7 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 	}}
 	h.use(&renamed{Scripted: second, name: "two", mark: "b"}, "Two")
 	d := &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Decide(t.Context(), h.alice, a.ID, true, d); err != nil {
 		t.Fatal(err)
 	}
@@ -305,11 +309,12 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 		t.Errorf("it was sent another model's history: %s %+v", second.Opened, opening.Results)
 	}
 	notices := messagesOf(t, d, "notice")
-	if len(notices) != 1 || notices[0]["text"] != carriedNotice {
+	if len(notices) != 1 || notices[0]["text"] != movedNotice("Two", true) {
 		t.Errorf("notices = %v", notices)
 	}
 
 	d = &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, id, "ok", nil, d); err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +327,7 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 
 	// From there it reads its own history
 	d = &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, id, "thanks", nil, d); err != nil {
 		t.Fatal(err)
 	}
@@ -330,11 +336,12 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 	}
 }
 
-// Two models of one protocol read the same history, which was checked against the Claude API with signed reasoning in it, so a change between them loses nothing and is not announced.
+// Two models of one protocol read the same history, which was checked against the Claude API with signed reasoning in it, so a change between them loses nothing. The person is still told, once, since the conversation may have gone to another provider.
 func TestAnotherModelOfTheSameProtocolKeepsTheHistory(t *testing.T) {
 	h := newHarness(t, PlanLimits{})
 	h.use(&renamed{Scripted: &llmtest.Scripted{Replies: []any{answer("Hello.")}}, name: "one"}, "One")
 	e := &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
 		t.Fatal(err)
 	}
@@ -342,21 +349,82 @@ func TestAnotherModelOfTheSameProtocolKeepsTheHistory(t *testing.T) {
 	second := &llmtest.Scripted{Replies: []any{answer("Hello again.")}}
 	h.use(&renamed{Scripted: second, name: "two"}, "Two")
 	e = &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, id, "hi again", nil, e); err != nil {
 		t.Fatal(err)
 	}
-	if len(second.Opened) <= 2 || len(second.Turns) != 1 || len(messagesOf(t, e, "notice")) != 0 {
+	if len(second.Opened) <= 2 || len(second.Turns) != 1 {
 		t.Errorf("opened with %s, events %v", second.Opened, e.list)
+	}
+	if got := messagesOf(t, e, "notice"); len(got) != 1 || got[0]["text"] != movedNotice("Two", false) {
+		t.Errorf("notices = %v", got)
 	}
 
 	// One whose server will not take it is given what the person can see instead, once
 	third := &llmtest.Scripted{Replies: []any{errors.New("messages api: status 400 (request r): invalid signature"), answer("Hello from me.")}}
 	h.use(&renamed{Scripted: third, name: "three"}, "Three")
 	e = &events{}
+	h.clock = h.clock.Add(time.Second)
 	if err := h.svc.Send(t.Context(), h.alice, id, "still there?", nil, e); err != nil {
 		t.Fatal(err)
 	}
 	if len(third.Turns) != 2 || !strings.Contains(third.Turns[1].Text, "Hello again.") || len(messagesOf(t, e, "notice")) != 1 || len(messagesOf(t, e, "error")) != 0 {
 		t.Errorf("turns = %+v, events = %v", third.Turns, e.list)
+	}
+}
+
+// The person is told each time the conversation moves to another connection, and not while it stays, whether or not the turns between were answered.
+func TestEveryMoveToAnotherConnectionIsShown(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	id := ""
+	at := h.clock
+	for i, step := range []struct {
+		conn, name string
+		edited     bool
+		reply      any
+		want       string
+	}{
+		{"local", "Local", false, answer("Hello."), ""},
+		{"local", "Local", false, answer("Hello."), ""},
+		{"hosted", "Hosted", false, errors.New("connection reset"), movedNotice("Hosted", false)},
+		{"hosted", "Hosted", false, answer("Hello."), ""},
+		{"other", "Other", false, errors.New("connection reset"), movedNotice("Other", false)},
+		{"local", "Local", false, answer("Hello."), movedNotice("Local", false)},
+		{"local", "Local", true, answer("Hello."), movedNotice("Local", false)},
+		{"local", "Local", true, answer("Hello."), ""},
+	} {
+		h.clock = h.clock.Add(time.Minute)
+		if step.edited && step.want != "" {
+			at = h.clock.Add(-time.Second)
+		}
+		conn := modelconn.Connection{ID: step.conn, Name: step.name, ContextTokens: 200_000, UpdatedAt: at}
+		if !step.edited {
+			conn.UpdatedAt = time.Time{}
+		}
+		h.models.res = &modelconn.Resolved{Model: &llmtest.Scripted{Replies: []any{step.reply}}, Connection: conn}
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, id, "thanks", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		if id == "" {
+			id = conversationID(t, e)
+		}
+		got := messagesOf(t, e, "notice")
+		if step.want == "" && len(got) != 0 || step.want != "" && (len(got) != 1 || got[0]["text"] != step.want) {
+			t.Errorf("step %d on %s: notices = %v, want %q", i, step.name, got, step.want)
+		}
+	}
+	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := 0
+	for _, m := range d.Messages {
+		if m.Role == "notice" {
+			stored++
+		}
+	}
+	if stored != 4 {
+		t.Errorf("%d notices are stored, want 4", stored)
 	}
 }

@@ -314,6 +314,22 @@ func (s *store) movedModel(ctx context.Context, conversationID, connectionID, mo
 	return err == nil && (lastConn != connectionID || lastModel != model)
 }
 
+// movedConnection reports whether the conversation now runs on another connection than its last turn did, whether or not that turn was answered. A connection edited since counts too, since the edit may have pointed it at another provider.
+func (s *store) movedConnection(ctx context.Context, conversationID string, conn modelconn.Connection) (bool, error) {
+	var last string
+	var at time.Time
+	err := s.db.QueryRow(ctx, `
+		SELECT COALESCE(connection_id, ''), started_at FROM assistant_turns
+		WHERE conversation_id::text = $1 ORDER BY started_at DESC LIMIT 1`, conversationID).Scan(&last, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading a conversation's last turn: %w", err)
+	}
+	return last != conn.ID || conn.UpdatedAt.After(at), nil
+}
+
 // addUsage counts one model call, as soon as it is answered, so a turn that is cut off still counts.
 func (s *store) addUsage(ctx context.Context, turnID string, in, out, cacheRead, cacheWrite int64) error {
 	if _, err := s.db.Exec(ctx, `

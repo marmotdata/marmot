@@ -663,8 +663,18 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	// owed is what the turn started with, to hold again if a conversation carried over is never answered
 	owed, carried, before := turn.Results, false, ""
 	chat, err := sess.res.Model.Chat(cacheScope(state.nonce), sess.system, tools, state.history)
-	if errors.Is(err, llm.ErrForeignHistory) {
-		chat, turn, before, err = s.carryOver(saveCtx, convID, state, sess, turn, q, sink)
+	foreign := errors.Is(err, llm.ErrForeignHistory)
+	told, merr := s.store.movedConnection(saveCtx, convID, conn)
+	if merr != nil {
+		// Without knowing where the conversation ran last, it is not sent anywhere
+		s.releaseQuietly(saveCtx, convID, state)
+		return merr
+	}
+	if told && (err == nil || foreign) {
+		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign), sink)
+	}
+	if foreign {
+		chat, turn, before, err = s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
 		carried = true
 	}
 	if err != nil {
@@ -732,7 +742,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		if err != nil && moved && refusesRequest(err) {
 			moved = false
 			log.Info().Err(err).Str("conversation", convID).Msg("The assistant's new model did not take the conversation's history")
-			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, sink)
+			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
 			if cerr == nil {
 				chat, turn, carried = next, first, true
 				read = append(read, numbersIn(seen)...)
