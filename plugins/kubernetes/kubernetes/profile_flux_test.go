@@ -3,6 +3,8 @@ package kubernetes
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -302,6 +305,43 @@ func TestFluxList(t *testing.T) {
 	assert.Equal(t, 2, out.Scanned)
 	_, err := e.Execute(context.Background(), request(toolFluxList, map[string]any{"namespace": "flux-system"}))
 	assert.ErrorIs(t, err, ErrOutOfScope)
+}
+
+// A role in the tools' namespaces is enough to list them: nothing outside is asked for.
+func TestFluxListReadsOnlyTheToolsNamespaces(t *testing.T) {
+	forbidOthers := func(dyn *dynamicfake.FakeDynamicClient, allowed ...string) *[]string {
+		var asked []string
+		dyn.PrependReactor("list", "*", func(a clienttesting.Action) (bool, runtime.Object, error) {
+			asked = append(asked, a.GetNamespace())
+			if !slices.Contains(allowed, a.GetNamespace()) {
+				return true, nil, apierrors.NewForbidden(a.GetResource().GroupResource(), "", errors.New("no role there"))
+			}
+			return false, nil, nil
+		})
+		return &asked
+	}
+
+	e, dyn := fluxEngine(t, ToolsConfig{Namespaces: []string{"payments", "flux-system", "payments"}}, nil, fluxFixtures()...)
+	asked := forbidOthers(dyn, "payments", "flux-system")
+	result, all := fluxListOf(t, e, map[string]any{"include_ready": true})
+	assert.NotContains(t, *asked, metav1.NamespaceAll)
+	assert.Equal(t, pluginsdk.TargetKind("kubernetes/cluster"), result.TargetKind)
+	assert.Contains(t, result.Summary, "in the namespaces in tools.namespaces")
+	_, payments := fluxListOf(t, e, map[string]any{"include_ready": true, "namespace": "payments"})
+	_, system := fluxListOf(t, e, map[string]any{"include_ready": true, "namespace": "flux-system"})
+	assert.NotZero(t, payments.Scanned)
+	assert.NotZero(t, system.Scanned)
+	assert.Equal(t, payments.Scanned+system.Scanned, all.Scanned, "each namespace is counted once")
+
+	// With no namespaces set the tools may read all of them, which a role in one does not allow.
+	e, dyn = fluxEngine(t, ToolsConfig{}, nil, fluxFixtures()...)
+	forbidOthers(dyn, "payments")
+	_, err := e.Execute(context.Background(), request(toolFluxList, map[string]any{}))
+	require.Error(t, err)
+	assert.True(t, apierrors.IsForbidden(err))
+	assert.Contains(t, err.Error(), "tools.namespaces is set")
+	_, one := fluxListOf(t, e, map[string]any{"namespace": "payments", "include_ready": true})
+	assert.Equal(t, payments.Scanned, one.Scanned)
 }
 
 // startResourceWatch is startWatch with the flux profile and the generic

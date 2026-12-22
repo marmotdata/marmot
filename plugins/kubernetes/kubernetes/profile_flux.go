@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
@@ -201,6 +203,17 @@ func (fluxProfile) list(ctx context.Context, e *ToolEngine, req pluginsdk.ToolRe
 	if ns != "" && !e.config.inScope(ns) {
 		return nil, fmt.Errorf("namespace %q is %w: allow it in tools.namespaces", ns, ErrOutOfScope)
 	}
+	// Named namespaces are read one by one, so a runner whose role covers
+	// only those needs no access to the whole cluster.
+	scopes, target, kind, where := []string{metav1.NamespaceAll}, "cluster", kindCluster, "the cluster"
+	switch {
+	case ns != "":
+		scopes, target, kind, where = []string{ns}, "namespace/"+ns, kindNamespace, "namespace "+ns
+	case len(e.config.Namespaces) > 0:
+		scopes, where = slices.Clone(e.config.Namespaces), "the namespaces in tools.namespaces"
+		slices.Sort(scopes)
+		scopes = slices.Compact(scopes)
+	}
 	out := &fluxList{Objects: []fluxListItem{}, Untrusted: true}
 	for _, k := range fluxKinds {
 		if only != "" && k.param != only {
@@ -214,9 +227,16 @@ func (fluxProfile) list(ctx context.Context, e *ToolEngine, req pluginsdk.ToolRe
 		if err != nil {
 			return nil, err
 		}
-		objs, err := e.custom.list(ctx, r, ns, e.config.Selector)
-		if err != nil {
-			return nil, fmt.Errorf("listing %s: %w", r.gvr.Resource, err)
+		var objs []unstructured.Unstructured
+		for _, scope := range scopes {
+			found, err := e.custom.list(ctx, r, scope, e.config.Selector)
+			if scope == metav1.NamespaceAll && apierrors.IsForbidden(err) {
+				return nil, fmt.Errorf("listing %s in every namespace, which needs access to the whole cluster unless a namespace is given or tools.namespaces is set: %w", r.gvr.Resource, err)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("listing %s: %w", r.gvr.Resource, err)
+			}
+			objs = append(objs, found...)
 		}
 		for i := range objs {
 			u := &objs[i]
@@ -268,10 +288,6 @@ func (fluxProfile) list(ctx context.Context, e *ToolEngine, req pluginsdk.ToolRe
 	data, err := json.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the read: %w", err)
-	}
-	target, kind, where := "cluster", kindCluster, "the cluster"
-	if ns != "" {
-		target, kind, where = "namespace/"+ns, kindNamespace, "namespace "+ns
 	}
 	summary := fmt.Sprintf("%d of %d Flux objects in %s are not Ready or are suspended", out.Matched, out.Scanned, where)
 	if includeReady {
