@@ -203,7 +203,32 @@ func (s *service) UpdatePreferences(ctx context.Context, userID string, preferen
 	return nil
 }
 
+// checkRoles refuses role names that no role has, before anything is written, since assigning them would leave the person with no role.
+func (s *service) checkRoles(ctx context.Context, roleNames []string) error {
+	if len(roleNames) == 0 {
+		return nil
+	}
+	unknown, err := s.repo.UnknownRoles(ctx, roleNames)
+	if err != nil {
+		return err
+	}
+	if len(unknown) > 0 {
+		return &InvalidInputError{Fields: []FieldError{{Field: "role_names", Message: "names a role that does not exist"}}}
+	}
+	return nil
+}
+
+// Create adds a user with the roles named, all of which must exist.
 func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, error) {
+	return s.create(ctx, input, true)
+}
+
+// createFromSSO adds a user who signed in with single sign-on. It does not check that the roles exist, so a default role deleted since it was chosen does not lock new people out.
+func (s *service) createFromSSO(ctx context.Context, input CreateUserInput) (*User, error) {
+	return s.create(ctx, input, false)
+}
+
+func (s *service) create(ctx context.Context, input CreateUserInput, knownRoles bool) (*User, error) {
 	if input.OAuthProvider == "" {
 		if err := s.validator.Struct(input); err != nil {
 			return nil, invalidInput(err)
@@ -212,6 +237,12 @@ func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, err
 		// s.validator, not a fresh one, so the json field names survive here.
 		if err := s.validator.StructExcept(input, "Password"); err != nil {
 			return nil, invalidInput(err)
+		}
+	}
+
+	if knownRoles {
+		if err := s.checkRoles(ctx, input.RoleNames); err != nil {
+			return nil, err
 		}
 	}
 
@@ -287,6 +318,9 @@ func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, err
 func (s *service) Update(ctx context.Context, id string, input UpdateUserInput) (*User, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, invalidInput(err)
+	}
+	if err := s.checkRoles(ctx, input.RoleNames); err != nil {
+		return nil, err
 	}
 
 	updates := make(map[string]interface{})

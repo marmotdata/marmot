@@ -110,6 +110,9 @@ func (s *service) Invite(ctx context.Context, input InviteInput, invitedBy strin
 	if err := s.validator.Struct(input); err != nil {
 		return nil, invalidInput(err)
 	}
+	if err := s.checkRoles(ctx, input.RoleNames); err != nil {
+		return nil, err
+	}
 	if input.Name == "" {
 		input.Name = strings.SplitN(input.Email, "@", 2)[0]
 	}
@@ -345,7 +348,7 @@ func (s *service) ProvisionSSO(ctx context.Context, input CreateUserInput) (*Use
 	if len(input.RoleNames) == 0 {
 		input.RoleNames = []string{"user"}
 	}
-	u, err := s.Create(ctx, input)
+	u, err := s.createFromSSO(ctx, input)
 	if err != nil {
 		return nil, false, err
 	}

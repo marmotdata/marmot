@@ -44,6 +44,8 @@ type Repository interface {
 	GetProfile(ctx context.Context, userID string) (*Profile, error)
 	UpdateJobTitle(ctx context.Context, userID string, jobTitle string) error
 
+	// UnknownRoles returns the names no role has.
+	UnknownRoles(ctx context.Context, roleNames []string) ([]string, error)
 	AssignRoles(ctx context.Context, userID string, roleNames []string) error
 	UpdateRoles(ctx context.Context, userID string, roleNames []string) error
 	HasPermission(ctx context.Context, userID string, resourceType string, action string) (bool, error)
@@ -466,6 +468,21 @@ func (r *PostgresRepository) DeleteUser(ctx context.Context, id string) error {
 	}
 
 	return nil
+}
+
+func (r *PostgresRepository) UnknownRoles(ctx context.Context, roleNames []string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT n FROM unnest($1::text[]) AS n
+		WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = n)
+		ORDER BY n`, roleNames)
+	if err != nil {
+		return nil, fmt.Errorf("checking roles: %w", err)
+	}
+	unknown, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("checking roles: %w", err)
+	}
+	return unknown, nil
 }
 
 func (r *PostgresRepository) AssignRoles(ctx context.Context, userID string, roleNames []string) error {
