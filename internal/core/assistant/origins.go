@@ -129,7 +129,7 @@ func canLeave(o sensitivity.Origin) bool {
 // addressLike is anything written as one name at another, since a mail server takes far more than the usual form.
 var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)(?:@|%(?:25)*40)[^\s@<>()",;]+`)
 
-// zoned is the one place an asset's MRN, the link to its page or that page's id (userTurn) names a zone, which is written like an address and is none.
+// zoned is the one place an asset's MRN, the link to its page or that page's id (userTurn) names a zone, which is written like an address and is none. A known limit: an address someone writes in that place by hand is taken for a zone and goes out, since the text alone cannot tell the two apart.
 var zoned = regexp.MustCompile(`((?:mrn://asset|/discover)/[^\s/@"|]+/[^\s/@"|]+|\(kind: asset\), id [^\n/@"|]+/[^\n/@"|]+)(@|%40)([^\s/@"|]+/)`)
 
 // addresses is s with f for every email address in it.
