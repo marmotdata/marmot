@@ -44,7 +44,7 @@ type Repository interface {
 	GetProfile(ctx context.Context, userID string) (*Profile, error)
 	UpdateJobTitle(ctx context.Context, userID string, jobTitle string) error
 
-	// UnknownRoles returns the names no role has.
+	// UnknownRoles returns the names no role has, those of deleted roles included.
 	UnknownRoles(ctx context.Context, roleNames []string) ([]string, error)
 	AssignRoles(ctx context.Context, userID string, roleNames []string) error
 	UpdateRoles(ctx context.Context, userID string, roleNames []string) error
@@ -473,7 +473,7 @@ func (r *PostgresRepository) DeleteUser(ctx context.Context, id string) error {
 func (r *PostgresRepository) UnknownRoles(ctx context.Context, roleNames []string) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT n FROM unnest($1::text[]) AS n
-		WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = n)
+		WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = n AND deleted_at IS NULL)
 		ORDER BY n`, roleNames)
 	if err != nil {
 		return nil, fmt.Errorf("checking roles: %w", err)
@@ -498,7 +498,7 @@ func (r *PostgresRepository) AssignRoles(ctx context.Context, userID string, rol
 
 	query := `
 		INSERT INTO user_roles (user_id, role_id)
-		SELECT $1, id FROM roles WHERE name = ANY($2)`
+		SELECT $1, id FROM roles WHERE name = ANY($2) AND deleted_at IS NULL`
 
 	if _, err := tx.Exec(ctx, query, userID, roleNames); err != nil {
 		return fmt.Errorf("assigning roles: %w", err)
@@ -1032,7 +1032,7 @@ func (r *PostgresRepository) GetPermissionsByRoleName(ctx context.Context, roleN
 		FROM permissions p
 		JOIN role_permissions rp ON p.id = rp.permission_id
 		JOIN roles r ON rp.role_id = r.id
-		WHERE r.name = $1`
+		WHERE r.name = $1 AND r.deleted_at IS NULL`
 
 	rows, err := r.db.Query(ctx, query, roleName)
 	if err != nil {

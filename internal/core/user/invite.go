@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -338,15 +339,17 @@ func (s *service) ProvisionSSO(ctx context.Context, input CreateUserInput) (*Use
 		return nil, false, fmt.Errorf("%w: username already taken", ErrAlreadyExists)
 	}
 
-	cfg := s.SignInSettings(ctx)
+	// Unlike other sign-ins, making an account does not fall back to the defaults when the settings cannot be read: they could admit someone, or give a role, against what was chosen.
+	cfg, err := settings.GetSignIn(ctx, s.settings)
+	if err != nil {
+		return nil, false, fmt.Errorf("reading sign-in settings: %w", err)
+	}
 	if !cfg.CreateOnFirstSSO {
 		return nil, false, ErrSignupDisabled
 	}
+	input.RoleNames = nil
 	if cfg.DefaultRole != "" {
 		input.RoleNames = []string{cfg.DefaultRole}
-	}
-	if len(input.RoleNames) == 0 {
-		input.RoleNames = []string{"user"}
 	}
 	u, err := s.createFromSSO(ctx, input)
 	if err != nil {
@@ -355,7 +358,7 @@ func (s *service) ProvisionSSO(ctx context.Context, input CreateUserInput) (*Use
 	return u, true, nil
 }
 
-// SetRolesFromSSO replaces a member's roles with those their identity provider groups map to. Nothing changes when the names are already the member's roles, so most sign-ins write nothing.
+// SetRolesFromSSO replaces a member's roles with those their identity provider groups map to. A mapped role that was deleted is left out, and a member whose groups map to deleted roles alone has none, since keeping the old ones would keep access the mapping was meant to replace. Nothing changes when the names are already the member's roles, so most sign-ins write nothing.
 func (s *service) SetRolesFromSSO(ctx context.Context, userID string, roleNames []string) error {
 	if len(roleNames) == 0 {
 		return nil
@@ -363,6 +366,13 @@ func (s *service) SetRolesFromSSO(ctx context.Context, userID string, roleNames 
 	u, err := s.repo.GetUser(ctx, userID)
 	if err != nil {
 		return err
+	}
+	roleNames, missing, err := s.existingRoles(ctx, roleNames)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		log.Warn().Str("user_id", userID).Strs("missing_roles", missing).Strs("roles", roleNames).Msg("A member's groups map to a role that no longer exists, so it was left out. Change the group mapping under Settings, Authentication")
 	}
 	have := make(map[string]bool, len(u.Roles))
 	for _, r := range u.Roles {
