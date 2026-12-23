@@ -6186,6 +6186,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
 | `model` | The model's name as the server knows it. Required | - |
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
+| `location` | Where the model runs: `local`, `private` or `external`. It decides whether the model may receive [sensitive data](./models.md#choose-where-sensitive-data-may-go) | Counts as `external` |
 | `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
@@ -6202,6 +6203,14 @@ These settings choose the default models:
 | `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 | `models.defaults.planning` | Name of the model that takes over a run when the agent is about to make a change | The agent's model |
+
+These settings choose [where sensitive data may go](./models.md#choose-where-sensitive-data-may-go):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.sensitive_data.allowed` | Models that may receive it: `local`, `local_private` or `any` | Chosen in Marmot, `local_private` at first |
+| `models.sensitive_data.untraced` | Whether text Marmot can't trace to the catalog counts as sensitive: `sensitive` or `allowed` | Chosen in Marmot, `sensitive` at first |
+| `models.sensitive_data.continue_on` | Name of the model that takes over when another may not receive it | Chosen in Marmot |
 
 These settings control how models are added in Marmot:
 
@@ -6791,6 +6800,7 @@ marmot models add \
   --base-url http://localhost:11434/v1 \
   --model gpt-oss:20b \
   --context-tokens 32768 \
+  --location local \
   --test
 ```
 
@@ -6816,6 +6826,7 @@ models:
       base_url: http://localhost:11434/v1
       model: gpt-oss:20b
       context_tokens: 32768
+      location: local
 ```
 
 Marmot checks each entry when it starts. If one is wrong, Marmot stops with an error naming the entry and the setting. The [configuration reference](./index.md#language-models) lists every setting.
@@ -6876,7 +6887,8 @@ marmot models add \
   --name "Local GPU" \
   --base-url http://localhost:11434/v1 \
   --model gpt-oss:20b \
-  --context-tokens 32768
+  --context-tokens 32768 \
+  --location local
 ```
 
 **Configuration**
@@ -6889,6 +6901,7 @@ models:
       base_url: http://localhost:11434/v1
       model: gpt-oss:20b
       context_tokens: 32768
+      location: local
 ```
 
 Ollama runs models with a small context window unless told otherwise, so raise it before you connect. Set `OLLAMA_CONTEXT_LENGTH` for the Ollama server, then restart it:
@@ -7061,7 +7074,14 @@ Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugi
 
 ### Choose where sensitive data may go
 
-Rows from tables the catalog marks as personal or confidential are sensitive. Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
+Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
+
+Marmot recognises sensitive data by tags, glossary terms, descriptions and well-known names such as `email`, not by the values, so it misses data that nothing marks. Mark what must stay:
+
+- **A table**: add a [tag](../assets.md) such as `pii` or `confidential`.
+- **A whole source**: add a glossary term named **Confidential** to all its assets with an [asset rule](../asset-rules.md).
+
+To be certain that nothing leaves your network, connect only local models.
 
 Say where each model runs, in its form or with **Set location** on its row:
 
@@ -7077,6 +7097,18 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 
 - **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
+
+The first time a model is refused data, everyone who can manage models gets a notification.
+
+A model from the configuration takes its location there, not in **Settings → Models**. Set `location`, because Marmot doesn't assume that an address on your network runs the model itself. The configuration can set the other choices too:
+
+```yaml
+models:
+  sensitive_data:
+    allowed: local_private
+    untraced: sensitive
+    continue_on: Local GPU
+```
 
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
 
@@ -7116,6 +7148,7 @@ docker run -d \
   -e MARMOT_MODELS_BASE_URL=http://host.docker.internal:11434/v1 \
   -e MARMOT_MODELS_MODEL=gpt-oss:20b \
   -e MARMOT_MODELS_CONTEXT_TOKENS=32768 \
+  -e MARMOT_MODELS_LOCATION=local \
   ghcr.io/marmotdata/marmot:latest
 ```
 
@@ -7177,6 +7210,7 @@ services:
       MARMOT_MODELS_PROTOCOL: anthropic
       MARMOT_MODELS_MODEL: <model-id>
       MARMOT_MODELS_CONTEXT_TOKENS: "<context-window>"
+      MARMOT_MODELS_LOCATION: external
       MARMOT_MODELS_API_KEY: ${ANTHROPIC_API_KEY}
 ```
 
@@ -7203,6 +7237,7 @@ The chart passes everything under `config.models` to Marmot. Keep the API key in
            protocol: anthropic
            model: <model-id>
            context_tokens: <context-window>
+           location: external
            api_key_path: /etc/marmot-model-keys/anthropic
        defaults:
          chat: Claude
@@ -14886,7 +14921,7 @@ Each message sends the model:
 - in Slack, the thread you mention Marmot in, and in Discord and Telegram the message you reply to: names, times and text, but no files;
 - the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
-With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
+With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them, except for data Marmot recognises as personal or confidential. That goes only to models your administrator [lets have it](Configure/models.md#choose-where-sensitive-data-may-go), and Marmot says so when it stops for that reason. Marmot goes by tags, glossary terms and well-known names, so it misses data that nothing marks.
 
 Your sign-in is never sent. Marmot also looks for credentials, such as private keys, access tokens and passwords in URLs:
 
@@ -14896,7 +14931,7 @@ Your sign-in is never sent. Marmot also looks for credentials, such as private k
 | In a chat thread | The whole message is left out, and Marmot is told that one was. |
 | In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
 
-This check recognises common formats and can miss a credential in another form. It doesn't remove personal data. To keep rows away from the model, leave `assets:query` out of people's roles.
+This check recognises common formats and can miss a credential in another form. It doesn't look for personal data in a message or a row. To keep every row away from the model, whatever it holds, leave `assets:query` out of people's roles.
 
 ### Conversations and privacy
 
@@ -15709,7 +15744,7 @@ An agent that starts on a webhook, an alert or a failed pipeline works on text f
 
 To cap what an agent spends on models, open **More settings** when you create or edit it and enter a **Monthly limit** in US dollars. Every model it uses needs a [price](Configure/models.md#how-marmot-estimates-cost).
 
-The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, or too little is left for another call, the agent pauses and you get a notification. It goes on by itself on the first of the next month, in UTC, or as soon as you raise the limit. Runs it missed are not made up for.
+The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, or too little is left for another call, the agent pauses and you get a notification. It goes on by itself on the first of the next month, in UTC, or as soon as you raise the limit. Runs it missed are not made up for, except that an agent with a single date and time that hasn't started yet runs then.
 
 ### Use more than one model
 
