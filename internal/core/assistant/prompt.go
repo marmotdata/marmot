@@ -3,6 +3,7 @@ package assistant
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/consolepages"
@@ -370,3 +371,17 @@ Plugin tools pause, trigger, restart, scale, purge or otherwise act on the syste
 - When you have find_actions, call it first with the asset or the pipeline, then describe_action and run_action. When a call is refused because the plugin has to be updated, say that using its tools from chat needs the newer plugin, which an administrator can install, and that an agent that was given the tool can use it meanwhile. When no tool fits, say that this pipeline has none for it.
 - When you do not have find_actions, no pipeline has its tools switched on for them. Say that you cannot do it from this chat, and that you or an agent can once an administrator switches on the tools of the pipeline, if its plugin has one for it.
 `
+
+// actsOnLive is a request to act on a running system.
+var actsOnLive = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|can you|could you|would you|go ahead and|how (?:do|can) (?:i|we))\W+)*(?:un)?(?:pause|resume|restart|trigger|rerun|re-run|retry|scale|stop|purge|drain|kill|cancel|roll ?back)\b`)
+
+// liveNote is added to a request to act on a running system, by whether the person is offered the tools for it: gpt-oss weighs the message itself far more than the prompt.
+func liveNote(text string, offered bool) string {
+	switch {
+	case !actsOnLive.MatchString(text):
+		return ""
+	case offered:
+		return "\n\n(This may ask to act on a live system. Call find_actions with the asset or the pipeline first. If its plugin has to be updated, say so, and that an agent that was given the tool can do it meanwhile.)"
+	}
+	return "\n\n(If this asks to act on a live system, such as a DAG or a workload: you have no tools for it in this chat. Say that, and that they or an agent can do it from Marmot once an administrator switches on the plugin tools of its pipeline, if the plugin has one for it. Do not say that Marmot cannot do it, and give no steps or address for the system itself.)"
+}

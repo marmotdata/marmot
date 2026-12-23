@@ -216,3 +216,21 @@ func TestAToolCallTheServerCouldNotReadIsAskedForAgain(t *testing.T) {
 		t.Errorf("replies = %q", replies)
 	}
 }
+
+// gpt-oss told a person who asked for a DAG to be paused that Marmot cannot, and sent them to an address it made up.
+func TestARequestToActOnALiveSystemSaysWhatIsTrue(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Pause the orders DAG in Airflow":         true,
+		"Can you please restart the api workload": true,
+		"Unpause orders_daily":                    true,
+		"Which pipelines stopped this week?":      false,
+		"What does the orders DAG feed?":          false,
+	} {
+		if got := liveNote(text, false) != ""; got != want {
+			t.Errorf("%q: noted = %v", text, got)
+		}
+	}
+	if !strings.Contains(liveNote("Pause it", true), toolFindActions) || strings.Contains(liveNote("Pause it", false), toolFindActions) {
+		t.Error("find_actions is named only to a person who has it")
+	}
+}

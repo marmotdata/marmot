@@ -737,7 +737,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	if q != nil {
 		var lexical bool
 		matches, lexical = match(q.text, q.page, func(name string) bool { return cat.has(name) || ownTool(name) || sess.extra[name] })
-		turn.Text += hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text)
+		turn.Text += hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions])
 		if s.docs != nil {
 			turn.Text += howToNote(q.text, s.cfg.DocsEdition)
 		}
