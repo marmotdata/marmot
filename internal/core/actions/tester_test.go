@@ -285,3 +285,12 @@ func TestTesterAChangeFromBeforePathsWereKeptMakesNoRule(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, can[p.ID].DontAskAgain.Allowed, "Flux manages it, so Marmot would go on asking after it said it would not")
 }
+
+// A runner outside Marmot says what it is set up as each time it enrols, with its secrets masked, and Marmot saves it on the pipeline.
+func TestTesterARunnerOutsideThatNowReachesSomewhereElseIsAskedAbout(t *testing.T) {
+	h := newStanding(t)
+	h.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = $1, config = '{"context": "staging"}'`, h.users["bob"].ID)
+	h.dontAsk("alice", "scale")
+	h.exec(`UPDATE ingestion_schedules SET config = '{"context": "production"}'`)
+	assert.Equal(t, StatusPending, h.propose(h.request("bob", "scale")).Status, "nobody agreed to this for production")
+}
