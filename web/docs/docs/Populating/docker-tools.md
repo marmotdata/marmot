@@ -89,7 +89,7 @@ When a container on my Docker host is in trouble, read its status and logs and t
 | Crash loop | It restarted at least 3 times and still does |
 | Unhealthy | Its own health check fails |
 
-Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
 
 ## Check that it worked
 
