@@ -1,0 +1,309 @@
+package proxmox
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/plugintest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func discoverFake(t *testing.T, f *fakeProxmox, extra ...obj) *pluginsdk.DiscoveryResult {
+	t.Helper()
+	res, err := (&Source{}).Discover(t.Context(), f.config(extra...))
+	require.NoError(t, err)
+	return res
+}
+
+func byMRN(t *testing.T, res *pluginsdk.DiscoveryResult) map[string]pluginsdk.Asset {
+	t.Helper()
+	out := map[string]pluginsdk.Asset{}
+	for _, a := range res.Assets {
+		assert.NotContains(t, out, *a.MRN, "an MRN sent twice")
+		assert.Equal(t, []string{"Proxmox"}, a.Providers)
+		out[*a.MRN] = a
+	}
+	return out
+}
+
+func edges(res *pluginsdk.DiscoveryResult) []string {
+	var out []string
+	for _, e := range res.Lineage {
+		out = append(out, strings.ReplaceAll(fmt.Sprintf("%s %s %s", e.Source, e.Type, e.Target), "mrn://asset/", ""))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestCluster(t *testing.T) {
+	f := home(t)
+	res := discoverFake(t, f, obj{"tags": []string{"home", "${state}"}})
+	got := byMRN(t, res)
+	names := map[string]string{}
+	for mrn, a := range got {
+		names[strings.TrimPrefix(mrn, "mrn://asset/")] = *a.Name
+	}
+	assert.Equal(t, map[string]string{
+		"node/proxmox/pve1": "pve1", "node/proxmox/pve2": "pve2",
+		"storage/proxmox/home.nas": "nas", "storage/proxmox/home.pve1.local-zfs": "local-zfs (pve1)", "storage/proxmox/home.pve2.local-zfs": "local-zfs (pve2)",
+		"virtual-machine/proxmox/home.101": "docker", "lxc-container/proxmox/home.102": "dns.home.example",
+		"virtual-machine/proxmox/home.103": "web", "lxc-container/proxmox/home.104": "web",
+		"virtual-machine/proxmox/home.105": "test", "virtual-machine/proxmox/home.9000": "debian",
+	}, names)
+
+	assert.Equal(t, map[string]any{"cluster": "home", "version": "9.3.1", "cpu_model": "Intel(R) N100", "cpus": 4.0, "memory_bytes": 16e9, "hostname": "pve1"}, got["mrn://asset/node/proxmox/pve1"].Metadata)
+	docker := got["mrn://asset/virtual-machine/proxmox/home.101"]
+	assert.Equal(t, map[string]any{
+		"vmid": 101.0, "node": "pve1", "state": "running", "start_at_boot": true, "template": false, "os_type": "l26", "cpus": 4.0, "memory_mib": 4096.0,
+		"disks":    []any{"scsi0: local-zfs:vm-101-disk-0, 32G", "scsi2: /dev/disk/by-id/ata-WDC=1, 4T", "scsi10: local-zfs:vm-101-disk-2, 1T"},
+		"hostname": "media", "addresses": []any{"192.0.2.21"}, "guest_agent": true, "proxmox_tags": []any{"docker", "media"}, "pool": "media",
+		"protected": false, "high_availability": true, "in_backup_job": true,
+	}, docker.Metadata)
+	assert.Equal(t, []string{"home", "running"}, docker.Tags)
+	assert.Equal(t, map[string]any{
+		"vmid": 102.0, "node": "pve1", "state": "running", "start_at_boot": false, "template": false, "os_type": "debian", "memory_mib": 512.0,
+		"disks":    []any{"mp0: /tank/media at /media", "rootfs: local-zfs:subvol-102-disk-0, 8G"},
+		"hostname": "dns", "addresses": []any{"192.0.2.22"}, "unprivileged": true, "protected": false, "high_availability": false, "in_backup_job": true,
+	}, got["mrn://asset/lxc-container/proxmox/home.102"].Metadata)
+	assert.Equal(t, map[string]any{
+		"vmid": 103.0, "node": "pve2", "state": "running", "start_at_boot": false, "template": false, "cpus": 1.0,
+		"disks": []any{"scsi0: local-zfs:vm-103-disk-0, 10G"}, "guest_agent": false, "protected": false, "high_availability": false, "in_backup_job": false,
+	}, got["mrn://asset/virtual-machine/proxmox/home.103"].Metadata)
+	template := got["mrn://asset/virtual-machine/proxmox/home.9000"].Metadata
+	assert.Equal(t, true, template["template"])
+	assert.NotContains(t, template, "in_backup_job")
+	assert.Equal(t, []any{9000.0}, got["mrn://asset/virtual-machine/proxmox/home.105"].Metadata["cloned_from"])
+	assert.Equal(t, map[string]any{"storage_type": "nfs", "content": []any{"backup", "iso"}, "shared": true, "nodes": []any{"pve1", "pve2"}, "server": "192.0.2.5", "remote_path": "/mnt/tank/pve"}, got["mrn://asset/storage/proxmox/home.nas"].Metadata)
+	assert.Equal(t, map[string]any{"storage_type": "zfspool", "content": []any{"images", "rootdir"}, "shared": false, "nodes": []any{"pve2"}, "path": "rpool/data"}, got["mrn://asset/storage/proxmox/home.pve2.local-zfs"].Metadata)
+
+	assert.Equal(t, []string{
+		"lxc-container/proxmox/home.102 CONTAINS host/docker/dns",
+		"lxc-container/proxmox/home.104 CONTAINS host/docker/web",
+		"node/proxmox/pve1 CONTAINS lxc-container/proxmox/home.102",
+		"node/proxmox/pve1 CONTAINS storage/proxmox/home.nas",
+		"node/proxmox/pve1 CONTAINS storage/proxmox/home.pve1.local-zfs",
+		"node/proxmox/pve1 CONTAINS virtual-machine/proxmox/home.101",
+		"node/proxmox/pve2 CONTAINS lxc-container/proxmox/home.104",
+		"node/proxmox/pve2 CONTAINS storage/proxmox/home.nas",
+		"node/proxmox/pve2 CONTAINS storage/proxmox/home.pve2.local-zfs",
+		"node/proxmox/pve2 CONTAINS virtual-machine/proxmox/home.103",
+		"node/proxmox/pve2 CONTAINS virtual-machine/proxmox/home.105",
+		"node/proxmox/pve2 CONTAINS virtual-machine/proxmox/home.9000",
+		"storage/proxmox/home.pve1.local-zfs DEPENDS_ON lxc-container/proxmox/home.102",
+		"storage/proxmox/home.pve1.local-zfs DEPENDS_ON virtual-machine/proxmox/home.101",
+		"storage/proxmox/home.pve2.local-zfs DEPENDS_ON lxc-container/proxmox/home.104",
+		"storage/proxmox/home.pve2.local-zfs DEPENDS_ON virtual-machine/proxmox/home.103",
+		"storage/proxmox/home.pve2.local-zfs DEPENDS_ON virtual-machine/proxmox/home.105",
+		"storage/proxmox/home.pve2.local-zfs DEPENDS_ON virtual-machine/proxmox/home.9000",
+		"virtual-machine/proxmox/home.101 CONTAINS host/docker/media.home.example",
+		"virtual-machine/proxmox/home.9000 DEPENDS_ON virtual-machine/proxmox/home.105",
+	}, edges(res))
+	assert.Contains(t, res.Statistics, pluginsdk.Statistic{AssetMRN: *docker.MRN, MetricName: "snapshots", Value: 1})
+	assert.Contains(t, res.Statistics, pluginsdk.Statistic{AssetMRN: "mrn://asset/storage/proxmox/home.nas", MetricName: "used_bytes", Value: 900})
+
+	assert.Equal(t, res, discoverFake(t, f, obj{"tags": []string{"home", "${state}"}}), "a second run differs")
+}
+
+func TestSingleNode(t *testing.T) {
+	f := newFake(t)
+	f.data["/cluster/resources"] = []obj{{"type": "node", "node": "pve"}, {"type": "storage", "node": "pve", "storage": "local-lvm", "plugintype": "lvmthin", "content": "images"}}
+	f.guest(kindVM, "pve", "100", "haos", "running", obj{"scsi0": "local-lvm:vm-100-disk-0,size=32G"}, nil)
+	res := discoverFake(t, f)
+	got := byMRN(t, res)
+	assert.Len(t, got, 3)
+	assert.NotContains(t, got["mrn://asset/node/proxmox/pve"].Metadata, "cluster")
+	assert.Contains(t, got, "mrn://asset/virtual-machine/proxmox/pve.100")
+	assert.Contains(t, got, "mrn://asset/storage/proxmox/pve.pve.local-lvm")
+	for _, s := range res.Statistics {
+		assert.Equal(t, "snapshots", s.MetricName, "a storage without a size has no size")
+	}
+
+	named := byMRN(t, discoverFake(t, f, obj{"name": "attic", "zone": "shed"}))
+	assert.Contains(t, named, "mrn://asset/node/proxmox@shed/attic")
+	assert.Contains(t, named, "mrn://asset/virtual-machine/proxmox@shed/attic.100")
+	assert.Len(t, discoverFake(t, f, obj{"name": "attic"}).Lineage, 3)
+}
+
+// A node that is down would come without its guests' settings, so the run fails and the catalog keeps them (R-PLUGIN-8).
+func TestNodeDown(t *testing.T) {
+	f := home(t)
+	f.data["/cluster/status"].([]obj)[1]["online"] = 0
+	_, err := (&Source{}).Discover(t.Context(), f.config())
+	require.ErrorContains(t, err, "the node pve2 is down")
+
+	res := discoverFake(t, f, obj{"skip_nodes": []string{" PVE2 "}})
+	got := byMRN(t, res)
+	assert.Len(t, got, 1+2+2, "a node that is left out takes its guests and own storages with it")
+	assert.Equal(t, []any{"pve1"}, got["mrn://asset/storage/proxmox/home.nas"].Metadata["nodes"])
+
+	_, err = (&Source{}).Discover(t.Context(), f.config(obj{"skip_nodes": []string{"pve1", "pve2"}}))
+	assert.ErrorContains(t, err, "no node left")
+}
+
+func TestAFailedReadFailsTheRun(t *testing.T) {
+	for path := range home(t).data {
+		if strings.Contains(path, "/agent/") || strings.HasSuffix(path, "/interfaces") || strings.HasPrefix(path, "/nodes/pve/") ||
+			slices.ContainsFunc([]string{"/disks/list", "/disks/zfs", "/apt/update", "/tasks", "/storage"}, func(s string) bool { return strings.HasPrefix(path, "/nodes/") && strings.HasSuffix(path, s) }) {
+			continue
+		}
+		f := home(t)
+		f.fail[path] = 500
+		_, err := (&Source{}).Discover(t.Context(), f.config())
+		if assert.ErrorContains(t, err, "Proxmox answered 500", path) {
+			assert.NotContains(t, err.Error(), canary)
+		}
+	}
+}
+
+// A guest can be removed or moved between the list and its own read.
+func TestGuestGoesOrMovesMeanwhile(t *testing.T) {
+	f := home(t)
+	lists := 0
+	f.fail["/nodes/pve2/qemu/103/config"] = 500
+	f.before = func(path string) {
+		if path == "/cluster/resources" {
+			if lists++; lists == 2 {
+				all := f.data["/cluster/resources"].([]obj)
+				f.data["/cluster/resources"] = slices.DeleteFunc(slices.Clone(all), func(r obj) bool { return r["id"] == "qemu/103" })
+			}
+		}
+	}
+	got := byMRN(t, discoverFake(t, f))
+	assert.NotContains(t, got, "mrn://asset/virtual-machine/proxmox/home.103")
+	assert.Len(t, got, 10)
+
+	f = home(t)
+	f.fail["/nodes/pve2/qemu/103/config"] = 500
+	f.data["/nodes/pve1/qemu/103/config"], f.data["/nodes/pve1/qemu/103/snapshot"] = obj{"name": "web"}, []obj{}
+	lists = 0
+	f.before = func(path string) {
+		if path == "/cluster/resources" {
+			if lists++; lists == 2 {
+				for _, r := range f.data["/cluster/resources"].([]obj) {
+					if r["id"] == "qemu/103" {
+						r["node"] = "pve1"
+					}
+				}
+			}
+		}
+	}
+	got = byMRN(t, discoverFake(t, f))
+	assert.Equal(t, "pve1", got["mrn://asset/virtual-machine/proxmox/home.103"].Metadata["node"])
+}
+
+func TestGuestWithoutAnAnswer(t *testing.T) {
+	f := home(t)
+	f.fail["/nodes/pve1/qemu/101/agent/get-host-name"] = 500
+	f.fail["/nodes/pve1/lxc/102/interfaces"] = 500
+	res := discoverFake(t, f)
+	got := byMRN(t, res)
+	assert.NotContains(t, got["mrn://asset/virtual-machine/proxmox/home.101"].Metadata, "hostname")
+	assert.NotContains(t, got["mrn://asset/lxc-container/proxmox/home.102"].Metadata, "addresses")
+	assert.NotContains(t, strings.Join(edges(res), "\n"), "home.101 CONTAINS")
+
+	// Proxmox VE 8 has no such privilege, so no agent is asked.
+	f = home(t)
+	rights := auditor()
+	delete(rights, privilegeAgent)
+	f.data["/access/permissions"] = obj{"/": rights}
+	discoverFake(t, f)
+	assert.NotContains(t, strings.Join(f.calls, " "), "/agent/")
+}
+
+// Only a Docker pipeline can say what a guest's Docker is called, so the link follows its host name and zone exactly.
+func TestDockerLinks(t *testing.T) {
+	target := func(extra obj) string {
+		for _, e := range discoverFake(t, home(t), extra).Lineage {
+			if strings.HasSuffix(e.Source, ".101") {
+				return e.Target
+			}
+		}
+		return ""
+	}
+	want := pluginsdk.BaseConfig{Zone: "shed"}.AssetMRN("Host", "Docker", "Media.home.example")
+	assert.Equal(t, want, target(obj{"zone": "shed"}))
+	assert.Equal(t, want, target(obj{"zone": "home", "docker_zone": "shed"}))
+	assert.Equal(t, "mrn://asset/host/docker/media.home.example", target(obj{"zone": "home", "docker_zone": "-"}))
+
+	f := home(t)
+	f.guest(kindCT, "pve1", "106", "DNS", "running", nil, nil)
+	assert.NotContains(t, strings.Join(edges(discoverFake(t, f)), "\n"), "docker/dns", "two guests with one host name")
+}
+
+func TestOddNames(t *testing.T) {
+	f := newFake(t)
+	f.data["/cluster/status"] = []obj{{"type": "cluster", "name": "Haus & Hof/1"}, {"type": "node", "name": "pve.1 ü", "online": 1}}
+	escaped := "pve.1%20%C3%BC"
+	f.node(escaped)
+	f.data["/cluster/resources"] = []obj{
+		{"type": "storage", "node": "pve.1 ü", "storage": "NAS", "shared": 1, "plugintype": "nfs"},
+		{"type": "storage", "node": "pve.1 ü", "storage": "nas", "shared": 1, "plugintype": "cifs"},
+	}
+	f.guest(kindVM, "pve.1 ü", "100", "../../../access/users?x=1#%2e \"quoted\" <b>", "running", obj{"scsi0": "nas:vm-100-disk-0"}, nil)
+	for _, p := range []string{"config", "snapshot"} {
+		f.data["/nodes/"+escaped+"/qemu/100/"+p] = f.data["/nodes/pve.1 ü/qemu/100/"+p]
+	}
+	res := discoverFake(t, f)
+	assert.Len(t, byMRN(t, res), 4)
+	var from []string
+	for _, e := range res.Lineage {
+		if e.Type == edgeDependsOn {
+			from = append(from, e.Source)
+		}
+	}
+	require.Len(t, from, 1)
+	assert.Equal(t, "nas", *byMRN(t, res)[from[0]].Name, "the exact name, not the one that differs in case")
+	assert.Equal(t, res, discoverFake(t, f))
+}
+
+func TestAccess(t *testing.T) {
+	f := home(t)
+	for name, tc := range map[string]struct {
+		rights obj
+		says   string
+	}{
+		"nothing given yet":    {obj{}, "can't read everything yet"},
+		"without storage":      {obj{"/": obj{"Sys.Audit": 1, "VM.Audit": 1}}, "can't read everything yet"},
+		"not below the root":   {obj{"/": obj{"Sys.Audit": 0, "VM.Audit": 0, "Datastore.Audit": 0}}, "can't read everything yet"},
+		"can change":           {obj{"/": obj{"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "VM.PowerMgmt": 1}}, "can change your Proxmox"},
+		"can change one thing": {obj{"/": auditor(), "/vms/101": obj{"VM.Config.Disk": 0}}, "can change your Proxmox"},
+	} {
+		f.data["/access/permissions"] = tc.rights
+		_, err := (&Source{}).Discover(t.Context(), f.config())
+		require.ErrorContains(t, err, tc.says, name)
+		assert.ErrorContains(t, err, "root@pam!marmot", name)
+	}
+	_, err := (&Source{}).Discover(t.Context(), f.config(obj{"token": "root@pam!marmot=" + canary}))
+	require.ErrorContains(t, err, "doesn't accept the token root@pam!marmot")
+	assert.NotContains(t, err.Error(), canary)
+}
+
+// Nothing that can hold a secret leaves the plugin.
+func TestNoSecretInTheCatalog(t *testing.T) {
+	f := home(t)
+	data, err := json.Marshal(discoverFake(t, f))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), canary)
+	assert.NotContains(t, string(data), secret)
+}
+
+func TestBuiltBinary(t *testing.T) {
+	bin := plugintest.Build(t, "..")
+	meta, err := bin.Meta(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "proxmox", meta.ID)
+	assert.NotEmpty(t, meta.MarmotVersion)
+	for _, s := range meta.AssetSchemas {
+		for _, field := range s.Fields {
+			assert.NotEmpty(t, field.Description, s.DisplayName+"."+field.Name)
+		}
+	}
+	res, err := bin.Discover(t.Context(), home(t).config())
+	require.NoError(t, err)
+	assert.Len(t, res.Assets, 11)
+}

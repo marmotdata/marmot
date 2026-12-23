@@ -1,0 +1,232 @@
+package proxmox
+
+import (
+	"encoding/json"
+	"io"
+	"log"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+)
+
+const (
+	// canary is planted wherever Proxmox could return a secret. It must never come out of the plugin.
+	canary = "MARMOT_CANARY_7f3a91"
+	secret = "11111111-2222-3333-4444-555555555555"
+)
+
+type obj = map[string]any
+
+// call is one call the plugin may make: its path in the published API description, the query keys it may carry, and the fields of its answer the plugin reads.
+type call struct {
+	path   string
+	query  []string
+	fields []string
+}
+
+// allowed is every call there is. The fake refuses any other, and TestPublishedAPI holds the list against Proxmox's own description.
+var allowed = []call{
+	{"/access/permissions", nil, nil},
+	{"/cluster/status", nil, []string{"type", "name", "online"}},
+	{"/cluster/resources", nil, []string{"type", "node", "vmid", "name", "status", "template", "tags", "pool", "hastate", "lock", "uptime", "cpu", "maxcpu", "mem", "maxmem", "disk", "maxdisk", "storage", "plugintype", "content", "shared"}},
+	{"/cluster/backup-info/not-backed-up", nil, []string{"vmid"}},
+	{"/storage", nil, []string{"storage"}},
+	{"/nodes/{node}/status", nil, []string{"pveversion", "uptime", "cpu", "loadavg", "cpuinfo", "memory", "rootfs"}},
+	{"/nodes/{node}/storage", []string{"content", "enabled"}, []string{"storage", "type", "active", "shared", "used", "total"}},
+	{"/nodes/{node}/storage/{storage}/content", []string{"content", "vmid"}, []string{"ctime", "size", "vmid", "verification"}},
+	{"/nodes/{node}/disks/list", nil, []string{"devpath", "model", "size", "health", "used"}},
+	{"/nodes/{node}/disks/zfs", nil, []string{"name", "health"}},
+	{"/nodes/{node}/apt/update", nil, nil},
+	{"/nodes/{node}/tasks", []string{"errors", "since", "limit"}, []string{"type", "id", "starttime", "endtime", "status"}},
+	{"/nodes/{node}/qemu/{vmid}/config", []string{"current"}, []string{"name", "ostype", "cores", "sockets", "memory", "onboot", "template", "protection", "agent", "scsi[n]", "net[n]", "efidisk0", "tpmstate0"}},
+	{"/nodes/{node}/lxc/{vmid}/config", []string{"current"}, []string{"hostname", "ostype", "cores", "memory", "onboot", "template", "protection", "unprivileged", "rootfs", "mp[n]", "net[n]"}},
+	{"/nodes/{node}/qemu/{vmid}/snapshot", nil, []string{"name", "snaptime", "vmstate"}},
+	{"/nodes/{node}/lxc/{vmid}/snapshot", nil, []string{"name", "snaptime"}},
+	{"/nodes/{node}/lxc/{vmid}/interfaces", nil, []string{"name", "hardware-address", "ip-addresses"}},
+	{"/nodes/{node}/qemu/{vmid}/agent/get-host-name", nil, nil},
+	{"/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces", nil, nil},
+}
+
+var placeholder = regexp.MustCompile(`\\\{[a-z]+\\\}`)
+
+func (c call) matches(escapedPath string) bool {
+	return regexp.MustCompile("^" + placeholder.ReplaceAllString(regexp.QuoteMeta(c.path), `[^/]+`) + "$").MatchString(escapedPath)
+}
+
+// fakeProxmox stands in for the API of one cluster. Its answers were written by hand from the published description.
+type fakeProxmox struct {
+	*httptest.Server
+	t     *testing.T
+	mu    sync.Mutex
+	calls []string
+	// data answers a path, without its query.
+	data map[string]any
+	// fail answers a path with a status.
+	fail map[string]int
+	// before runs ahead of each answer.
+	before func(path string)
+	token  string
+}
+
+func newFake(t *testing.T) *fakeProxmox {
+	t.Helper()
+	f := &fakeProxmox{t: t, fail: map[string]int{}, token: "PVEAPIToken=root@pam!marmot=" + secret}
+	f.data = map[string]any{
+		"/access/permissions":                obj{"/": auditor(), "/vms": auditor(), "/access": auditor()},
+		"/cluster/status":                    []obj{{"type": "node", "id": "node/pve", "name": "pve", "online": 1, "local": 1, "ip": "192.0.2.10"}},
+		"/cluster/resources":                 []obj{{"type": "node", "id": "node/pve", "node": "pve", "status": "online"}},
+		"/cluster/backup-info/not-backed-up": []obj{},
+		"/storage":                           []obj{},
+	}
+	f.node("pve")
+	f.Server = httptest.NewUnstartedServer(http.HandlerFunc(f.serve))
+	// Failed handshakes are part of the tests.
+	f.Config.ErrorLog = log.New(io.Discard, "", 0)
+	f.StartTLS()
+	t.Cleanup(f.Close)
+	return f
+}
+
+// auditor is what the role PVEAuditor holds.
+func auditor() obj {
+	return obj{"Datastore.Audit": 1, "Mapping.Audit": 1, "Pool.Audit": 1, "SDN.Audit": 1, "Sys.Audit": 1, "VM.Audit": 1, "VM.GuestAgent.Audit": 1}
+}
+
+func (f *fakeProxmox) node(name string) {
+	base := "/nodes/" + name
+	f.data[base+"/status"] = obj{
+		"pveversion": "pve-manager/9.3.1/2d1a8e4b6f0c1a77", "uptime": 86400, "cpu": 0.0512, "loadavg": []string{"0.42", "0.30", "0.25"},
+		"cpuinfo": obj{"model": "Intel(R) N100", "cpus": 4}, "memory": obj{"total": 16000000000, "used": 8000000000}, "rootfs": obj{"total": 100, "used": 40},
+	}
+	f.data[base+"/storage"] = []obj{}
+	f.data[base+"/disks/list"] = []obj{}
+	f.data[base+"/disks/zfs"] = []obj{}
+	f.data[base+"/apt/update"] = []obj{}
+	f.data[base+"/tasks"] = []obj{}
+}
+
+func (f *fakeProxmox) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	path := strings.TrimPrefix(r.URL.EscapedPath(), "/api2/json")
+	f.calls = append(f.calls, path)
+	i := slices.IndexFunc(allowed, func(c call) bool { return c.matches(path) })
+	if r.Method != http.MethodGet || i < 0 {
+		f.t.Errorf("the plugin made a call it may not: %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	for key := range r.URL.Query() {
+		if !slices.Contains(allowed[i].query, key) {
+			f.t.Errorf("the plugin sent query key %q on %s", key, path)
+		}
+	}
+	if f.before != nil {
+		f.before(path)
+	}
+	if r.Header.Get("Authorization") != f.token {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if status, ok := f.fail[path]; ok {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(obj{"data": nil, "message": "it broke: " + canary})
+		return
+	}
+	data, ok := f.data[path]
+	if !ok {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(obj{"data": data})
+}
+
+// config points a pipeline at the fake and trusts its certificate.
+func (f *fakeProxmox) config(extra ...obj) pluginsdk.RawConfig {
+	raw := pluginsdk.RawConfig{"host": f.URL, "token": secret, "certificate_fingerprint": fingerprintOf(f.Certificate())}
+	for _, e := range extra {
+		maps.Copy(raw, e)
+	}
+	return raw
+}
+
+// guest adds a guest: its entry in the resource list and its configuration.
+func (f *fakeProxmox) guest(kind, node, id, name, status string, config obj, entry obj) {
+	base := "/nodes/" + node + "/" + kind + "/" + id
+	r := obj{"type": kind, "id": kind + "/" + id, "vmid": json.Number(id), "node": node, "name": name, "status": status, "template": 0, "maxmem": 2147483648}
+	maps.Copy(r, entry)
+	f.data["/cluster/resources"] = append(f.data["/cluster/resources"].([]obj), r)
+	c := obj{
+		// Each of these can hold a secret or a person's details.
+		"description": "root password " + canary, "digest": canary, "searchdomain": canary, "hookscript": canary,
+	}
+	if kind == kindVM {
+		maps.Copy(c, obj{"name": name, "ciuser": canary, "cipassword": canary, "sshkeys": canary, "cicustom": canary, "args": "-fw_cfg " + canary, "smbios1": canary, "ide2": "local-lvm:vm-" + id + "-cloudinit,media=cdrom"})
+	} else {
+		maps.Copy(c, obj{"hostname": name, "env": "TOKEN=" + canary, "entrypoint": "/bin/app --key " + canary, "lxc": [][]string{{"lxc.environment", canary}}})
+	}
+	maps.Copy(c, config)
+	f.data[base+"/config"] = c
+	f.data[base+"/snapshot"] = []obj{{"name": "current", "description": "You are here!"}}
+}
+
+// home is a cluster of two nodes with a Docker machine, containers, two guests of one name, a template and its linked clone.
+func home(t *testing.T) *fakeProxmox {
+	f := newFake(t)
+	f.node("pve1")
+	f.node("pve2")
+	f.data["/cluster/status"] = []obj{
+		{"type": "cluster", "id": "cluster", "name": "home", "quorate": 1, "nodes": 2},
+		{"type": "node", "id": "node/pve2", "name": "pve2", "online": 1},
+		{"type": "node", "id": "node/pve1", "name": "pve1", "online": 1, "local": 1},
+	}
+	storage := func(node, name, kind, content string, shared, used, total int) obj {
+		return obj{"type": "storage", "id": "storage/" + node + "/" + name, "node": node, "storage": name, "plugintype": kind, "content": content, "shared": shared, "status": "available", "disk": used, "maxdisk": total}
+	}
+	f.data["/cluster/resources"] = []obj{
+		{"type": "node", "node": "pve1", "status": "online"}, {"type": "node", "node": "pve2", "status": "online"},
+		{"type": "pool", "pool": "media"}, {"type": "sdn", "node": "pve1", "sdn": "localnetwork"},
+		storage("pve2", "nas", "nfs", "iso,backup", 1, 900, 1000), storage("pve1", "nas", "nfs", "backup,iso", 1, 900, 1000),
+		storage("pve1", "local-zfs", "zfspool", "rootdir,images", 0, 10, 100), storage("pve2", "local-zfs", "zfspool", "images,rootdir", 0, 20, 100),
+	}
+	f.data["/storage"] = []obj{
+		{"storage": "nas", "type": "nfs", "server": "192.0.2.5", "export": "/mnt/tank/pve", "path": "/mnt/pve/nas", "options": canary, "username": canary, "password": canary},
+		{"storage": "local-zfs", "type": "zfspool", "pool": "rpool/data"},
+	}
+	f.data["/cluster/backup-info/not-backed-up"] = []obj{{"vmid": 103, "name": "web", "type": "qemu"}, {"vmid": 9000, "name": "debian", "type": "qemu"}}
+
+	f.guest(kindVM, "pve1", "101", "docker", "running", obj{
+		"cores": 2, "sockets": 2, "memory": "4096", "ostype": "l26", "onboot": 1, "agent": "enabled=1,fstrim_cloned_disks=1",
+		"scsi0": "local-zfs:vm-101-disk-0,iothread=1,size=32G", "scsi10": "local-zfs:vm-101-disk-2,size=1T", "scsi2": "/dev/disk/by-id/ata-WDC=1,size=4T,serial=" + canary,
+		"net0": "virtio=BC:24:11:00:00:01,bridge=vmbr0",
+	}, obj{"tags": "media;docker", "pool": "media", "hastate": "started", "cpu": 0.25, "mem": 1073741824, "uptime": 3600})
+	f.data["/nodes/pve1/qemu/101/agent/get-host-name"] = obj{"result": obj{"host-name": "Media.home.example"}}
+	f.data["/nodes/pve1/qemu/101/agent/network-get-interfaces"] = obj{"result": []obj{
+		{"name": "lo", "hardware-address": "00:00:00:00:00:00", "ip-addresses": []obj{{"ip-address": "127.0.0.1", "ip-address-type": "ipv4"}}},
+		{"name": "eth0", "hardware-address": "bc:24:11:00:00:01", "ip-addresses": []obj{{"ip-address": "192.0.2.21"}, {"ip-address": "2001:db8::21"}, {"ip-address": "fe80::1"}}},
+		{"name": "docker0", "hardware-address": "02:42:00:00:00:01", "ip-addresses": []obj{{"ip-address": "172.17.0.1"}}},
+	}}
+	f.data["/nodes/pve1/qemu/101/snapshot"] = []obj{
+		{"name": "before-update", "snaptime": 1766000000, "vmstate": 1, "description": canary}, {"name": "current", "description": canary, "parent": "before-update"},
+	}
+
+	f.guest(kindCT, "pve1", "102", "dns.home.example", "running", obj{
+		"memory": 512, "ostype": "debian", "unprivileged": 1, "rootfs": "local-zfs:subvol-102-disk-0,size=8G", "mp0": "/tank/media,mp=/media,ro=1",
+		"net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:02,ip=dhcp",
+	}, nil)
+	f.data["/nodes/pve1/lxc/102/interfaces"] = []obj{{"name": "eth0", "hwaddr": "bc:24:11:00:00:02", "hardware-address": "bc:24:11:00:00:02", "ip-addresses": []obj{{"ip-address": "192.0.2.22", "ip-address-type": "inet"}}}}
+
+	f.guest(kindVM, "pve2", "103", "web", "running", obj{"scsi0": "local-zfs:vm-103-disk-0,size=10G"}, nil)
+	f.guest(kindCT, "pve2", "104", "web", "stopped", obj{"cores": 1, "rootfs": "local-zfs:subvol-104-disk-0,size=4G"}, nil)
+	f.guest(kindVM, "pve2", "9000", "debian", "stopped", obj{"template": 1, "agent": "1", "scsi0": "local-zfs:base-9000-disk-0,size=10G"}, obj{"template": 1})
+	f.guest(kindVM, "pve2", "105", "test", "stopped", obj{"agent": "1", "onboot": 1, "scsi0": "local-zfs:base-9000-disk-0/vm-105-disk-0,size=10G"}, nil)
+	return f
+}
