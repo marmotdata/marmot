@@ -10,6 +10,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -133,7 +134,9 @@ type run struct {
 	model      string
 	queries    map[string]*ranQuery
 	allowed    *allowedNumbers
-	refused    int
+	// toldClaim is set once the model was told that its result claims a change nobody made.
+	toldClaim bool
+	refused   int
 	// knowledge is what read_knowledge returned, in the order it was read.
 	knowledge []KnowledgeUsed
 	// observations and proposals count the action tools' uses; handles maps
@@ -430,6 +433,22 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	if rej == nil && r.proposals == 0 && len(r.cfg.Actions.writes()) > 0 && saysProposed(res.Summary) {
 		rej = &rejection{}
 		rej.add("the summary says a change is proposed, but this run proposed nothing: call propose_action for the change, then submit again, or take the claim out of the summary")
+	}
+	if rej == nil {
+		if untrue := r.untrueClaim(ctx, res.Summary); untrue != "" {
+			if r.toldClaim {
+				// Said again after being told: the result stands, under what is true in Marmot's own words
+				text := escapeText(untrue)
+				res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
+			} else {
+				r.toldClaim = true
+				rej = &rejection{}
+				rej.add("the summary says a change was made, and it was not. %s Write the summary again with what is true: say what you asked for and that it waits, or that nothing was changed", untrue)
+			}
+		}
+	}
+	if rej != nil && slices.ContainsFunc(rej.problems, func(p string) bool { return strings.Contains(p, emptyCell) }) {
+		r.allowed.noValue = true
 	}
 	if rej == nil {
 		res.Knowledge = r.knowledge
@@ -904,6 +923,11 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 	text, shown := r.formatRows(q, data)
 	q.rows = data.Rows[:shown]
 	r.queries[q.handle] = q
+	for _, row := range q.rows {
+		for _, cell := range row {
+			r.allowed.addName(cell)
+		}
+	}
 
 	step.QueryID = data.QueryID
 	step.Handle = q.handle
@@ -1016,6 +1040,83 @@ var toolCallText = regexp.MustCompile(`to=functions\.|<\|(channel|call|message|c
 // leakedToolCall reports whether text is a tool call the model wrote out instead of making.
 func leakedToolCall(text string) bool {
 	return toolCallText.MatchString(text)
+}
+
+// untrueClaim is how the run's changes stand, when a summary says that one of the changes the task may ask for was made and none was, and empty otherwise.
+func (r *run) untrueClaim(ctx context.Context, summary string) string {
+	if !saysMade(summary, r.cfg.Actions.writes()) {
+		return ""
+	}
+	if r.proposals == 0 {
+		return "This run changed nothing."
+	}
+	ab, ok := r.actionBackend()
+	if !ok {
+		return ""
+	}
+	changes, err := ab.Changes(ctx)
+	if err != nil {
+		log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("Could not read a run's changes to check what its result says of them")
+		return ""
+	}
+	if len(changes) == 0 {
+		return "This run changed nothing."
+	}
+	var out []string
+	for i := range changes {
+		c := &changes[i]
+		if c.State == ChangeSucceeded || c.State == ChangeUndone {
+			return ""
+		}
+		out = append(out, fmt.Sprintf("%s on %s %s.", clean(sanitizeText(cmp.Or(c.Action, "The change"))), clean(sanitizeText(cmp.Or(c.Target, c.Source))), c.Plainly()))
+	}
+	return "Nothing has changed so far: " + strings.Join(out, " ")
+}
+
+// participles are the past forms that adding an ending does not give.
+var participles = map[string]string{"put": "put", "set": "set", "cut": "cut", "run": "run", "rerun": "rerun", "send": "sent", "make": "made", "give": "given", "take": "taken", "write": "written", "shut": "shut", "reset": "reset", "rebuild": "rebuilt"}
+
+// participle is the past form of a verb a tool is named by, such as paused for pause.
+func participle(verb string) string {
+	if p := participles[verb]; p != "" {
+		return p
+	}
+	n := len(verb)
+	vowel := func(i int) bool { return strings.ContainsRune("aeiou", rune(verb[i])) }
+	switch {
+	case strings.HasSuffix(verb, "e"):
+		return verb + "d"
+	case strings.HasSuffix(verb, "y") && !vowel(n-2):
+		return verb[:n-1] + "ied"
+	case n <= 4 && !vowel(n-3) && vowel(n-2) && !vowel(n-1) && !strings.ContainsRune("wxy", rune(verb[n-1])):
+		return verb + verb[n-1:] + "ed"
+	}
+	return verb + "ed"
+}
+
+var toolVerb = regexp.MustCompile(`^[a-z]{3,}`)
+
+// saysMade reports whether a summary says that a change one of the tools makes was made. The words are those of the tools' own names, so what the data says of anything else is left alone.
+func saysMade(summary string, tools []ActionTool) bool {
+	var verbs []string
+	for _, t := range tools {
+		for _, name := range []string{t.Action, t.Title} {
+			if v := toolVerb.FindString(strings.ToLower(strings.TrimSpace(name))); v != "" && !slices.Contains(verbs, participle(v)) {
+				verbs = append(verbs, participle(v))
+			}
+		}
+	}
+	if len(verbs) == 0 {
+		return false
+	}
+	done := `(?:` + strings.Join(verbs, "|") + `)`
+	made := regexp.MustCompile(`(?im)\b(?:(?:has|have) (?:now |already |just |successfully )*been|was|were|(?:is|are) now|I(?:(?:'|\x{2019})ve| have)?)(?: (?:now|just|successfully))* ` + done + `\b|\bsuccessfully ` + done + `\b|(?:^|[.!?:*-]\s+)` + done + ` (?:the|a|an|it)\b`)
+	for _, at := range made.FindAllStringIndex(summary, -1) {
+		if !deniedBefore.MatchString(summary[:at[0]]) {
+			return true
+		}
+	}
+	return false
 }
 
 // lookupTools are the tools besides observe and run_query whose answers a proposal may cite.

@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -303,6 +305,13 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		checkNumbers(rej, allowed, "the title of table "+tab.ID, tab.Title)
 	}
 
+	// The reader would be told that something is "null". Asked for once: a model that has nothing better to say of it may leave it, and the text then says there is no value.
+	for _, f := range res.Figures {
+		if f.Value == nil && !allowed.noValue && uses(sub.Summary, f.ID) {
+			rej.add("figure %s "+emptyCell+" (%s, row %d, column %s), so it has no value: put the query right if it should have one, such as with COALESCE or a wider filter, or take the figure out and say in words what there is no value for", f.ID, f.Query, f.Row, f.Column)
+		}
+	}
+
 	// Markup and links go first, so the checks below see the text as it
 	// will be delivered: removing a tag cannot join two halves of a number
 	// or of a placeholder afterwards.
@@ -330,6 +339,10 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		return nil, rej
 	}
 
+	asMoney(template, figures)
+	for i := range res.Figures {
+		res.Figures[i].Display = figures[res.Figures[i].ID].Display
+	}
 	res.Template = template
 	res.Summary = fillTemplate(res,
 		func(f *Figure) string { return escapeValue(f.Display) },
@@ -382,11 +395,15 @@ func resolveFigure(f submittedFigure, queries map[string]*ranQuery, rej *rejecti
 		return nil, false
 	}
 	value := q.rows[f.Row-1][col]
+	display := displayValue(value, f.Decimals)
+	if value == nil {
+		display = "no value"
+	}
 	return &Figure{
 		ID:      f.ID,
 		Label:   cleanProse(label),
 		Value:   value,
-		Display: displayValue(value, f.Decimals),
+		Display: display,
 		QueryID: q.id,
 		Query:   q.handle,
 		Row:     f.Row,
@@ -480,6 +497,9 @@ func displayValue(v any, decimals *int) string {
 	case nil:
 		return "null"
 	case string:
+		if at, ok := parseTime(x); ok {
+			return displayTime(at)
+		}
 		s = x
 	case []byte:
 		s = string(x)
@@ -492,7 +512,7 @@ func displayValue(v any, decimals *int) string {
 	case json.Number:
 		s = x.String()
 	case time.Time:
-		return x.UTC().Format(time.RFC3339)
+		return displayTime(x)
 	case fmt.Stringer:
 		s = x.String()
 	default:
@@ -504,6 +524,44 @@ func displayValue(v any, decimals *int) string {
 		}
 	}
 	return truncateRunes(s, maxValueRunes)
+}
+
+// parseTime reads a cell that is a whole RFC 3339 time, as drivers hand over dates and timestamps.
+func parseTime(s string) (time.Time, bool) {
+	if len(s) < len("2006-01-02T15:04:05Z") || len(s) > len(time.RFC3339Nano)+5 || s[10] != 'T' {
+		return time.Time{}, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, s)
+	return at, err == nil
+}
+
+func isTime(s string) bool { _, ok := parseTime(s); return ok }
+
+// displayTime writes a time the way a person reads it: midnight UTC as its date alone, which is how a date column arrives, and any other to the minute.
+func displayTime(at time.Time) string {
+	at = at.UTC()
+	switch {
+	case at.Equal(at.Truncate(24 * time.Hour)):
+		return at.Format(time.DateOnly)
+	case at.Second() == 0 && at.Nanosecond() == 0:
+		return at.Format("2006-01-02 15:04 UTC")
+	}
+	return at.Format("2006-01-02 15:04:05 UTC")
+}
+
+// moneyFigure finds a figure with a currency sign in front of it.
+var moneyFigure = regexp.MustCompile(`[$£€]\s?\{\{\s*([A-Za-z0-9_]+)\s*\}\}`)
+
+// asMoney writes an amount with a currency sign in front of it to two decimals, unless it is whole or the model asked for none.
+func asMoney(template string, figures map[string]*Figure) {
+	for _, m := range moneyFigure.FindAllStringSubmatch(template, -1) {
+		f := figures[m[1]]
+		if f == nil || !strings.Contains(f.Display, ".") {
+			continue
+		}
+		two := 2
+		f.Display = displayValue(f.Value, &two)
+	}
 }
 
 func formatFloat(f float64, decimals *int) string {
@@ -558,6 +616,82 @@ type allowedNumbers struct {
 	words   map[string]bool
 	// ids are ids of this run's own records, whose digits say how much of nothing.
 	ids []string
+	// names are the text cells of the run's queries that have letters and digits in them, such as "Store 12", in lower case.
+	names map[string]bool
+	// noValue is set once the model was told that a figure has no value.
+	noValue bool
+}
+
+// emptyCell is how a refusal starts to say that a figure has no value.
+const emptyCell = "points at an empty cell"
+
+// maxNameRunes is the longest text cell that counts as a name. A longer one is a description, whose numbers are figures.
+const maxNameRunes = 80
+
+// addName lets the text write out a cell that names something. Only the whole of it is allowed, so its number alone still has to be a figure.
+func (a *allowedNumbers) addName(cell any) {
+	s, ok := cell.(string)
+	if !ok || utf8.RuneCountInString(s) > maxNameRunes || !hasLetter([]rune(s)) || !strings.ContainsFunc(s, unicode.IsDigit) || isTime(s) {
+		return
+	}
+	if name := plainWords(s); name != "" {
+		if a.names == nil {
+			a.names = map[string]bool{}
+		}
+		a.names[name] = true
+	}
+}
+
+// plainWords is text in lower case with single spaces and plain hyphens, since a model may write a name with other ones.
+func plainWords(s string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("\u2010", "-", "\u2011", "-").Replace(strings.ToLower(s))), " ")
+}
+
+// withoutNames is line with each allowed name that stands in it as whole words taken out, the longest first.
+func (a *allowedNumbers) withoutNames(line string) string {
+	text := plainWords(line)
+	var found []string
+	for name := range a.names {
+		if strings.Contains(text, name) {
+			found = append(found, name)
+		}
+	}
+	if len(found) == 0 {
+		return line
+	}
+	slices.SortFunc(found, func(x, y string) int { return cmp.Or(len(y)-len(x), strings.Compare(x, y)) })
+	for _, name := range found {
+		var b strings.Builder
+		rest, before := text, ' '
+		for {
+			i := strings.Index(rest, name)
+			if i < 0 {
+				b.WriteString(rest)
+				break
+			}
+			if i > 0 {
+				before, _ = utf8.DecodeLastRuneInString(rest[:i])
+			}
+			end := i + len(name)
+			if isWordRune(before) || continues(rest[end:]) {
+				_, n := utf8.DecodeRuneInString(rest[i:])
+				b.WriteString(rest[:i+n])
+				before, _ = utf8.DecodeRuneInString(rest[i:])
+				rest = rest[i+n:]
+				continue
+			}
+			b.WriteString(rest[:i] + " ")
+			before, rest = ' ', rest[end:]
+		}
+		text = b.String()
+	}
+	return text
+}
+
+// continues reports whether text goes on with the word or number before it, as ".5" does after "Store 1".
+func continues(text string) bool {
+	r := []rune(text)
+	return len(r) > 0 && (isWordRune(r[0]) || len(r) > 1 && isNumberSeparator(r[0]) && unicode.IsDigit(r[1]))
 }
 
 // addID lets the text name a record by its id. Only the id written whole is allowed, not a number that is part of it.
@@ -685,13 +819,21 @@ func isListMarker(r []rune, start, end int) bool {
 // A number passes when the task's author wrote the same number, or when
 // it is part of an identifier: glued to letters and at most three digits
 // long (q1, Q3, sha256, p99), or a word the task or one of the run's
-// statements contains (orders_2024). Everything else has to be a figure.
+// statements contains (orders_2024), or part of a name that a query cell
+// holds, written whole ("Store 12"). Everything else has to be a figure.
 func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
 	for _, id := range allowed.ids {
 		// Some models write the hyphens of an id as ones that do not break
 		for _, hyphen := range []string{"-", "\u2010", "\u2011"} {
 			text = strings.ReplaceAll(text, strings.ReplaceAll(id, "-", hyphen), " ")
 		}
+	}
+	if len(allowed.names) > 0 {
+		lines := strings.Split(text, "\n")
+		for i := range lines {
+			lines[i] = allowed.withoutNames(lines[i])
+		}
+		text = strings.Join(lines, "\n")
 	}
 	var bad []string
 	seen := map[string]bool{}
