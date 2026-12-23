@@ -2444,6 +2444,41 @@
           }
         ]
       }
+    },
+    {
+      "name": "compare: the head was not pushed",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/compare/e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2...b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "status": "diverged",
+          "files": []
+        }
+      }
     }
   ]
 }
