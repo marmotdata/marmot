@@ -41,8 +41,8 @@ func onlySaysWhen(sentence string, event bool) bool {
 	return !slices.ContainsFunc(lettersOnly.FindAllString(said, -1), func(w string) bool { return !timingWords.MatchString(w) })
 }
 
-// withoutTiming takes the sentences that say only when an agent runs out of its instructions, and gives them back. Instructions that say nothing else are left alone.
-func withoutTiming(prompt string, event bool) (string, []string) {
+// withoutTiming takes the sentences that say only when an agent runs out of its instructions, and gives them back. A sentence that was there before stays, as it may say what to count, and so do instructions that say nothing else.
+func withoutTiming(prompt, was string, event bool) (string, []string) {
 	var out strings.Builder
 	var taken []string
 	for rest := prompt; rest != ""; {
@@ -52,7 +52,7 @@ func withoutTiming(prompt string, event bool) (string, []string) {
 		}
 		sentence := rest[:end]
 		rest = rest[end:]
-		if onlySaysWhen(sentence, event) {
+		if onlySaysWhen(sentence, event) && !strings.Contains(was, strings.TrimSpace(sentence)) {
 			taken = append(taken, strings.TrimRight(strings.TrimSpace(sentence), "."))
 			// The line it ended still ends
 			if strings.Contains(sentence, "\n") {
@@ -76,12 +76,12 @@ func (k *draftKeep) takeTiming(r reviewedDraft) {
 	}) {
 		return
 	}
-	prompt, taken := withoutTiming(r.d.Prompt, r.d.Trigger.Type == TriggerEvent)
+	prompt, taken := withoutTiming(r.d.Prompt, k.current.Prompt, r.d.Trigger.Type == TriggerEvent)
 	if len(taken) == 0 || checkText("prompt", prompt, 1, maxPromptRunes, true) != nil {
 		return
 	}
 	r.d.Prompt = prompt
-	r.d.Assumptions = append(r.d.Assumptions, plainLine(truncate(fmt.Sprintf("%q says when the agent runs, so it is set under When and is no longer in the instructions.", strings.Join(taken, " ")), draftNoteRunes)))
+	r.d.Dropped = append(r.d.Dropped, plainLine(truncate(fmt.Sprintf("%q was read as when the agent runs: it is set under When and is no longer in the instructions. Put it back if it says what to do.", strings.Join(taken, " ")), draftNoteRunes)))
 }
 
 // tellZone says what a schedule kept in UTC is on the person's own clock, in place of what the model wrote of it: a draft whose trigger said 08:00 UTC and whose assumptions said 08:00 London time is right for half the year.

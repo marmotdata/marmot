@@ -187,3 +187,17 @@ func TestADraftForAPipelineOfMarmotsOwnIsPutRight(t *testing.T) {
 		t.Errorf("it saves: %v", err)
 	}
 }
+
+// An alert can be about a pipeline, so where the model chose one its draft is left as it is and only the note says what it hears.
+func TestAStartOnAnAlertAboutAPipelineIsNotReplaced(t *testing.T) {
+	const said = "When an alert says the brightwater pipeline failed, find out why"
+	c := namedCatalogue(said)
+	p := proposedTask{Instructions: "Read the alert and look at the pipeline.", When: proposedWhen{Type: TriggerEvent, Event: &EventTrigger{SourceKind: SourceAlert}}}
+	if got, _, ok := c.settleStart(p, said); ok || got.Instructions != p.Instructions {
+		t.Errorf("replaced: %+v", got)
+	}
+	p.When.Event = onDAG.On
+	if got, _, ok := c.settleStart(p, said); !ok || got.When.Event.SourceKind != SourcePipelines {
+		t.Errorf("not put right: %+v", got)
+	}
+}

@@ -34,10 +34,17 @@ func TestWhenItRunsIsNotInItsInstructions(t *testing.T) {
 		{prompt: "Run every day at 8.", want: "Run every day at 8."},
 		{prompt: work, want: work},
 	} {
-		got, taken := withoutTiming(c.prompt, c.event)
+		got, taken := withoutTiming(c.prompt, "", c.event)
 		if got != c.want || (len(taken) > 0) != (c.want != c.prompt) {
 			t.Errorf("%q: %q %q", c.prompt, got, taken)
 		}
+	}
+}
+
+func TestASentenceThatWasThereBeforeStaysInTheInstructions(t *testing.T) {
+	const was = "Count the pickups. Only Mondays."
+	if got, taken := withoutTiming(was+" Run it every Monday at 8.", was, false); got != was || len(taken) != 1 {
+		t.Errorf("%q %q", got, taken)
 	}
 }
 
@@ -67,7 +74,7 @@ func TestChangingWhenAnAgentRunsTakesTheWordsOutOfItsInstructions(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.model.turns) != 1 || d.Trigger.Cron != "*/5 * * * *" || d.Prompt != was || !slices.ContainsFunc(d.Assumptions, func(s string) bool {
+	if len(a.model.turns) != 1 || d.Trigger.Cron != "*/5 * * * *" || d.Prompt != was || !slices.ContainsFunc(d.Dropped, func(s string) bool {
 		return strings.Contains(s, "every 5 minutes") && strings.Contains(s, "no longer in the instructions")
 	}) {
 		t.Fatalf("%d calls, %+v", len(a.model.turns), d)

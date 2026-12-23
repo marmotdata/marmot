@@ -424,6 +424,10 @@ func (c *draftCatalogue) settleStart(p proposedTask, description string) (propos
 	if !n.sure && p.When.Type != TriggerEvent {
 		return p, "", false
 	}
+	// An alert or a table can be about a pipeline, so where the model chose one the note alone stands
+	if on := p.When.Event; p.When.Type == TriggerEvent && on != nil && on.SourceKind != SourcePipelines && on.SourceKind != SourcePlugin {
+		return p, "", false
+	}
 	right := c.rightStart(n)
 	if right == nil {
 		p.When = proposedWhen{Type: TriggerManual}
@@ -431,11 +435,16 @@ func (c *draftCatalogue) settleStart(p proposedTask, description string) (propos
 	}
 	p.When = proposedWhen{Type: TriggerEvent, Event: right}
 	p.Instructions, p.Summary, p.Steps, p.Assumptions, p.Questions = description, firstSentence(description), nil, nil, nil
+	before := len(p.Tools)
 	p.Tools = slices.DeleteFunc(slices.Clone(p.Tools), func(t proposedTool) bool {
 		plugin := c.tools[toolKey(t.Source, t.Action)].plugin
 		return !slices.Contains(n.pipelines, t.Source) && !containsWord(c.said, strings.ToLower(t.Source)) && (plugin == "" || !containsWord(c.said, strings.ToLower(plugin)))
 	})
-	return p, fmt.Sprintf("The model had it wait for something else, so Marmot set it to start on %s and kept your own words as its instructions. It starts %s.", n.whatIs(), right.words()), true
+	tools := ""
+	if len(p.Tools) < before {
+		tools = " Tools on sources you did not name were taken out."
+	}
+	return p, fmt.Sprintf("The model had it wait for something else, so Marmot set it to start on %s and kept your own words as its instructions.%s It starts %s.", n.whatIs(), tools, right.words()), true
 }
 
 // firstSentence is the first sentence of a text, for a summary.

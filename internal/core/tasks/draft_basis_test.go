@@ -117,8 +117,8 @@ func TestADraftThatComparesWeeksUsesWholeOnes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(a.model.turns) != c.turns || !strings.HasSuffix(d.Prompt, c.ends) || !slices.ContainsFunc(d.Assumptions, func(s string) bool { return strings.HasPrefix(s, "Weeks are whole weeks") }) {
-			t.Errorf("%s: %d calls, %q %q", c.name, len(a.model.turns), d.Prompt, d.Assumptions)
+		if len(a.model.turns) != c.turns || !strings.HasSuffix(d.Prompt, c.ends) || !slices.ContainsFunc(d.Dropped, func(s string) bool { return strings.HasPrefix(s, "Weeks are counted as whole weeks") }) {
+			t.Errorf("%s: %d calls, %q %q", c.name, len(a.model.turns), d.Prompt, d.Dropped)
 		}
 	}
 }

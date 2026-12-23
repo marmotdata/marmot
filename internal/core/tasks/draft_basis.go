@@ -132,5 +132,5 @@ func (c *draftCatalogue) tellWeeks(d *Draft) {
 		return
 	}
 	d.Prompt = prompt
-	d.Assumptions = append(d.Assumptions, "Weeks are whole weeks, Monday to Sunday, and each result gives their dates.")
+	d.Dropped = append(d.Dropped, "Weeks are counted as whole weeks, Monday to Sunday. Change the last line of the instructions if yours are not.")
 }
