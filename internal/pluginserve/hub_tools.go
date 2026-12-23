@@ -175,47 +175,36 @@ func (h *Hub) reportedRead(ctx context.Context, source, tool, digest string) boo
 	return isReadTool(served.Manifest, tool)
 }
 
-// tool sends a tool to a local session, or to a replica holding one when mayForward is set, and returns the session it went to, or nil when it was forwarded. As with queries, a forwarded tool is never forwarded again. It goes on to the next session or replica only while it finds one that has just stopped taking calls, where the tool cannot have run.
-func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (*pb.ToolResponse, *session, error) {
-	for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
+// tool sends a tool to the source's serving process, and returns the session it went to, or nil when it was forwarded. It is sent on to another connection only where it cannot have run.
+func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (resp *pb.ToolResponse, on *session, err error) {
+	execute := fq.Operation == pb.Operation_OPERATION_TOOL_EXECUTE
+	err = h.route(ctx, fq, owner, mayForward, func(s *session) (bool, error) {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
-			return nil, nil, notSent(err)
+			return false, notSent(err)
 		}
+		on = s
 		var to peer.Peer
-		var resp *pb.ToolResponse
-		if fq.Operation == pb.Operation_OPERATION_TOOL_EXECUTE {
+		if execute {
 			resp, err = s.client.ExecuteTool(ctx, signed, grpc.Peer(&to))
 		} else {
 			resp, err = s.client.PlanTool(ctx, signed, grpc.Peer(&to))
 		}
-		if !s.neverSent(err, &to) {
-			return resp, s, err
+		return s.neverSent(err, &to), err
+	}, func(peer *replicaConn, signed *pb.SignedForward) (bool, error) {
+		on = nil
+		if err := reachPeer(ctx, peer.conn); err != nil {
+			return false, notSent(err)
 		}
-	}
-	if !mayForward {
-		return nil, nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
-	}
-	for tried := []string(nil); ; {
-		replica, signed, err := h.forwardTo(ctx, fq, owner, tried)
-		if err == nil {
-			err = reachPeer(ctx, replica.conn)
-		}
-		if err != nil {
-			return nil, nil, notSent(err)
-		}
-		client := pb.NewReplicaClient(replica.conn)
-		var resp *pb.ToolResponse
-		if fq.Operation == pb.Operation_OPERATION_TOOL_EXECUTE {
+		client := pb.NewReplicaClient(peer.conn)
+		if execute {
 			resp, err = client.ExecuteTool(ctx, signed)
 		} else {
 			resp, err = client.PlanTool(ctx, signed)
 		}
-		if !saysNotConnected(err) {
-			return resp, nil, err
-		}
-		tried = append(tried, replica.id)
-	}
+		return saysNotConnected(err), err
+	})
+	return resp, on, err
 }
 
 func (r *replicaService) PlanTool(ctx context.Context, signed *pb.SignedForward) (*pb.ToolResponse, error) {

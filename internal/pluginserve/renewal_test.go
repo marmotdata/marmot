@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
 // slowWork stands in for work a plugin takes its time over: it says when it began, waits to be let go and notes when it was cut off instead.
@@ -433,6 +434,41 @@ func TestAForwardGoesOnToTheReplicaThatHasTheSource(t *testing.T) {
 
 	require.NoError(t, r.quickPlan(asking))
 	require.NoError(t, h.planWorks(asking, r.source))
+	require.NoError(t, r.quickQuery(asking))
+
+	holder.closeSession(h.sessionFor(holder, r.principal, r.source))
+	require.NoError(t, h.store.upsertSession(h.ctx, enrolment, former.replicaID, former.cfg.ReplicaAddress))
+	r.stop()
+	<-r.stopped
+	require.ErrorIs(t, r.quickPlan(asking), ErrNotConnected, "it gives up once nobody has it")
+	require.ErrorIs(t, r.quickQuery(asking), ErrNotConnected)
+}
+
+// The connection that replaces one on another replica may come here while a call is on its way there, so a refusal there leads back here.
+func TestACallComesBackToTheReplicaTheConnectionMovedTo(t *testing.T) {
+	h := newHarness(t)
+	former, here := h.startHub(), h.startHub()
+	r := h.renewingServer(former)
+	s := h.sessionFor(former, r.principal, r.source)
+	owner := Owner{Type: s.enrolment.PrincipalType, ID: s.enrolment.PrincipalID}
+	fq, err := forwarded(pb.Operation_OPERATION_PLAN, r.source, "", "", pluginsdk.QueryRequest{Statement: "SELECT 1", MaxRows: 1})
+	require.NoError(t, err)
+
+	var went []string
+	require.NoError(t, here.route(h.ctx, fq, owner, true, func(*session) (bool, error) {
+		went = append(went, "here")
+		return false, nil
+	}, func(peer *replicaConn, _ *pb.SignedForward) (bool, error) {
+		went = append(went, peer.id)
+		here.mu.Lock()
+		here.sessions["moved"] = &session{enrolment: s.enrolment, number: 1}
+		here.mu.Unlock()
+		return true, nil
+	}))
+	here.mu.Lock()
+	delete(here.sessions, "moved")
+	here.mu.Unlock()
+	assert.Equal(t, []string{former.replicaID, "here"}, went)
 }
 
 // Between a renewal's new connection and the end of the old one a process has two, and the newest is the one to use.

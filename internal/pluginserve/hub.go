@@ -648,33 +648,46 @@ func forwarded(op pb.Operation, source, queryID, origin string, req pluginsdk.Qu
 	}, nil
 }
 
-// plan sends a plan to a local session, or to a replica holding one when mayForward is set. Forwarded queries are never forwarded again, so they cannot loop between replicas. Like tool, it goes on to the next session or replica while it finds one that has just stopped taking calls.
-func (h *Hub) plan(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (*pb.PlanQueryResponse, error) {
-	for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
+// route hands a call to local for a session here, or to remote for a replica holding one when mayForward is set. Forwarded calls are never forwarded again, so they cannot loop between replicas. A connection can take its last call at any moment, when the process has renewed its certificate or is stopping, so while the one tried says it took nothing, which again reports, the next is tried: here first, since the new connection may have come here meanwhile.
+func (h *Hub) route(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool, local func(s *session) (again bool, err error), remote func(peer *replicaConn, signed *pb.SignedForward) (again bool, err error)) error {
+	for tried := []string(nil); ; {
+		for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
+			if again, err := local(s); !again {
+				return err
+			}
+		}
+		if !mayForward {
+			return status.Error(codes.Unavailable, ErrNotConnected.Error())
+		}
+		peer, signed, err := h.forwardTo(ctx, fq, owner, tried)
+		if err != nil && isTool(fq.Operation) {
+			return notSent(err)
+		}
+		if err != nil {
+			return err
+		}
+		if again, err := remote(peer, signed); !again {
+			return err
+		}
+		tried = append(tried, peer.id)
+	}
+}
+
+// plan sends a plan to the source's serving process.
+func (h *Hub) plan(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (resp *pb.PlanQueryResponse, err error) {
+	err = h.route(ctx, fq, owner, mayForward, func(s *session) (bool, error) {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 		var to peer.Peer
-		resp, err := s.client.PlanQuery(ctx, signed, grpc.Peer(&to))
-		if !s.neverSent(err, &to) {
-			return resp, err
-		}
-	}
-	if !mayForward {
-		return nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
-	}
-	for tried := []string(nil); ; {
-		replica, signed, err := h.forwardTo(ctx, fq, owner, tried)
-		if err != nil {
-			return nil, err
-		}
-		resp, err := pb.NewReplicaClient(replica.conn).PlanQuery(ctx, signed)
-		if !saysNotConnected(err) {
-			return resp, err
-		}
-		tried = append(tried, replica.id)
-	}
+		resp, err = s.client.PlanQuery(ctx, signed, grpc.Peer(&to))
+		return s.neverSent(err, &to), err
+	}, func(peer *replicaConn, signed *pb.SignedForward) (bool, error) {
+		resp, err = pb.NewReplicaClient(peer.conn).PlanQuery(ctx, signed)
+		return saysNotConnected(err), err
+	})
+	return resp, err
 }
 
 // saysNotConnected reports whether another replica answered that it no longer holds a session for the source, so nothing was sent.
@@ -683,28 +696,48 @@ func saysNotConnected(err error) bool {
 	return st.Code() == codes.Unavailable && st.Message() == ErrNotConnected.Error()
 }
 
-// execute sends an execute like plan does, and returns the session it went to, or nil when it was forwarded. Only plan and tool try another replica: a stream is under way before the other replica can say no.
-func (h *Hub) execute(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (grpc.ServerStreamingClient[pb.QueryChunk], *session, error) {
-	for s := h.localSession(fq.Source, owner); s != nil; s = h.localSession(fq.Source, owner) {
+// execute sends an execute to the source's serving process, and returns the session it went to, or nil when it was forwarded.
+func (h *Hub) execute(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayForward bool) (stream grpc.ServerStreamingClient[pb.QueryChunk], on *session, err error) {
+	err = h.route(ctx, fq, owner, mayForward, func(s *session) (bool, error) {
 		signed, err := h.signFor(s, fq)
 		if err != nil {
-			return nil, nil, err
+			return false, err
 		}
 		var to peer.Peer
-		stream, err := s.client.ExecuteQuery(ctx, signed, grpc.Peer(&to))
-		if err == nil || !s.neverSent(err, &to) {
-			return stream, s, err
+		stream, err = s.client.ExecuteQuery(ctx, signed, grpc.Peer(&to))
+		on = s
+		return s.neverSent(err, &to), err
+	}, func(peer *replicaConn, signed *pb.SignedForward) (bool, error) {
+		on = nil
+		opened, err := pb.NewReplicaClient(peer.conn).ExecuteQuery(ctx, signed)
+		if err != nil {
+			return false, err
 		}
-	}
-	if !mayForward {
-		return nil, nil, status.Error(codes.Unavailable, ErrNotConnected.Error())
-	}
-	replica, signed, err := h.forwardTo(ctx, fq, owner, nil)
+		// A stream opens before the other replica has said whether it can answer, so its first message is waited for here.
+		first, err := opened.Recv()
+		stream = &begunStream{ServerStreamingClient: opened, first: first, err: err, unread: true}
+		return saysNotConnected(err), nil
+	})
 	if err != nil {
 		return nil, nil, err
 	}
-	stream, err := pb.NewReplicaClient(replica.conn).ExecuteQuery(ctx, signed)
-	return stream, nil, err
+	return stream, on, nil
+}
+
+// begunStream is a stream whose first message has been received already.
+type begunStream struct {
+	grpc.ServerStreamingClient[pb.QueryChunk]
+	first  *pb.QueryChunk
+	err    error
+	unread bool
+}
+
+func (b *begunStream) Recv() (*pb.QueryChunk, error) {
+	if b.unread {
+		b.unread = false
+		return b.first, b.err
+	}
+	return b.ServerStreamingClient.Recv()
 }
 
 // replicaConn is another replica and the connection to it.
