@@ -512,6 +512,9 @@
 					"type": "string",
 					"format": "date-time"
 				},
+				"time_zone": {
+					"type": "string"
+				},
 				"type": {
 					"type": "string",
 					"enum": ["once", "schedule", "event", "manual"]
