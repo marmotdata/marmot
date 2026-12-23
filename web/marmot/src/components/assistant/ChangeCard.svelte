@@ -64,7 +64,7 @@
 	state={STATES[action.status] ?? 'dismissed'}
 	destructive={action.destructive}
 	{busy}
-	class:own-outcome={!!action.undone_at || action.outcome_unknown}
+	class:own-outcome={!!action.undone_at || action.outcome_unknown || action.undo_unknown}
 	approve-label={verb}
 	decline-label={m.assistant_change_decline()}
 	onmm-approve={onapprove}
