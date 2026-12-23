@@ -372,6 +372,9 @@ config:
   # the file; a bot_token here would be stored in a ConfigMap.
   chat:
     enabled: true
+    # Whether people may approve changes from a direct message. Set, it wins
+    # over the choice made in Marmot, where it is on by default.
+    # approve_from_chat: false
     # connections:
     #   - provider: slack
     #     name: Work

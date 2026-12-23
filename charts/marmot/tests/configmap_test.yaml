@@ -155,6 +155,7 @@ tests:
       config:
         chat:
           enabled: false
+          approve_from_chat: false
           connections:
             - provider: slack
               name: Work
@@ -163,7 +164,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "chat:\\n\\s+connections:"
+          pattern: "chat:\\n\\s+approve_from_chat: false\\n\\s+connections:"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "bot_token_path: /etc/marmot-chat/slack-bot"

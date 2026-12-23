@@ -484,6 +484,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": { "type": "boolean" },
+            "approve_from_chat": { "type": "boolean" },
             "connections": {
               "type": "array",
               "items": {
