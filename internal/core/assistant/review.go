@@ -58,7 +58,7 @@ type review struct {
 	// doubted is the statement an answer was sent back for by each doubt about it, and asks how many answers were.
 	doubted map[string]string
 	asks    int
-	// last is set once the turn has no room left for another lookup, so an answer is not sent back for its query.
+	// last is set once the turn has no room left for another lookup, so an answer is not sent back for its query or a claim.
 	last bool
 }
 
@@ -224,7 +224,7 @@ func (r *review) figuresAgain(figures []string) string {
 
 // claims reports whether an answer says a change was made that nobody asked for on a card. It goes by a few plain words, so it only ever costs the model another reply, unseen: which of two answers is true cannot be told from their words.
 func (r *review) claims(answer string) bool {
-	return r.mayChange && !r.changed && !r.told[faultClaim] && claimsChange.MatchString(withoutCode(answer))
+	return r.mayChange && !r.changed && !r.last && !r.told[faultClaim] && claimsChange.MatchString(withoutCode(answer))
 }
 
 var (

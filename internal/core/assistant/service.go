@@ -1117,16 +1117,25 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			turn = llm.Turn{Text: runIt}
 			continue
 		}
-		// An answer nothing read holds up is asked for again once, then not shown (review.go)
+		// An answer nothing read holds up is asked for again once (review.go)
 		// unshown is set when the person reads why instead, and withheld when that ends the turn
 		withheld, unshown := false, false
 		if text != "" && !leaked && len(reply.Calls) == 0 {
 			text = first.over(text, rv.cards())
 		}
 		if text != "" && !leaked {
-			if f, problem := rv.fault(text); f != noFault {
+			f, problem := rv.fault(text)
+			if f == faultClaim && slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return c.Name == toolCallAPI || sess.extra[c.Name] && !readsOnly(c.Name) }) {
+				// It speaks of the change it asks for in the same reply
+				f = noFault
+			}
+			if f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})
+				}
+				if f == faultClaim {
+					// It is the answer still if the model has no more to say
+					narration = text
 				}
 				switch {
 				case rv.told[f] && f == faultAddress:
