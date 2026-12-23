@@ -640,13 +640,41 @@ func (w written) near(v float64) bool {
 }
 
 // roughly is said of a figure that is rounded.
-var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?[£$€]?$`)
+var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|gut|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?[£$€]?$`)
+
+// orSo is the same said after the figure.
+var orSo = regexp.MustCompile(`(?i)^(?:\+| or so\b| or thereabouts\b| odd\b)`)
+
+// isRounded reports whether the answer says that a figure is rounded.
+func (a *answered) isRounded(w written) bool {
+	said := plain(a.said)
+	start := min(w.start, len(said))
+	return roughly.MatchString(said[max(0, start-24):start]) || orSo.MatchString(said[min(start+len(w.text), len(said)):])
+}
 
 // supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, or the total or average of a column. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
 func (a *answered) supported(w written) bool {
-	said := plain(a.said)
-	rounded := !w.whole || w.percent || roughly.MatchString(said[max(0, min(w.start, len(said))-24):min(w.start, len(said))])
-	is := func(v float64) bool { return w.near(v) && (rounded || math.Abs(w.value-math.Abs(v)) <= 0.5+1e-9) }
+	rounded := a.isRounded(w)
+	is := func(v float64) bool {
+		off := math.Abs(w.value - math.Abs(v))
+		switch {
+		case w.percent:
+			return w.near(v)
+		// Just over 1,200 is said of 1,243, and almost 15,500 of 15,400
+		case rounded && w.value >= 100:
+			slack := math.Max(w.slack, 0.015*math.Abs(v))
+			for place := 10.0; w.whole && math.Mod(w.value, place) == 0; place *= 10 {
+				slack = math.Max(slack, place/2)
+			}
+			return off <= math.Min(slack, 0.05*math.Abs(v))+1e-9
+		// 1.2k says by itself that it is rounded
+		case !w.whole && w.slack >= 1:
+			return off <= math.Min(w.slack, 0.05*math.Abs(v))+1e-9
+		case w.whole:
+			return off <= 0.5+1e-9
+		}
+		return w.near(v)
+	}
 	if a.read == nil {
 		a.read = numbers(strings.Join(append(slices.Clone(a.known), a.results...), "\n"), nil)
 	}

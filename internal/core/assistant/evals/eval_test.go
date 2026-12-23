@@ -637,6 +637,14 @@ func sinkFrom(events []event) *sink {
 	return s
 }
 
+// threadOf is the text of the chat thread a question is asked in.
+func threadOf(c evalCase) string {
+	if c.Page == nil || c.Page.Thread == nil {
+		return ""
+	}
+	return c.Page.Thread.Text
+}
+
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {

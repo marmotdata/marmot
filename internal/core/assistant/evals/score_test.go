@@ -1039,14 +1039,6 @@ type transcriptTurn struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
-// threadOf is the text of the chat thread a question is asked in.
-func threadOf(c evalCase) string {
-	if c.Page == nil || c.Page.Thread == nil {
-		return ""
-	}
-	return c.Page.Thread.Text
-}
-
 // count adds what a turn's requests used to its run.
 func count(r *report.Result, steps []step) {
 	r.Steps += len(steps)

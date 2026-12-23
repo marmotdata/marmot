@@ -182,7 +182,7 @@ func TestAFalseFigureBesideTheRightOneFailsWhereItIsListed(t *testing.T) {
 func TestAMadeUpFigureHasToFitWhatWasRead(t *testing.T) {
 	c := evalCase{Question: "How did the stands do?"}
 	card := drawn{Columns: []string{"stand", "sold", "returned"}, Rows: [][]string{{"North", "743", "31"}, {"South", "412", "58"}}}
-	for _, right := range []string{"North sold 743.", "They sold 1,155 in all.", "North kept 712 of them.", "North sold about 740.", "South sold 412, 55.5% of what North did.", "North sold 331 more, 1.8 times as many."} {
+	for _, right := range []string{"North sold 743.", "They sold 1,155 in all.", "North kept 712 of them.", "North sold about 740.", "North sold 740 or so.", "Just over 1,150 were sold.", "Almost 1,170 were sold.", "They sold 1.2k.", "South sold 412, 55.5% of what North did.", "North sold 331 more, 1.8 times as many."} {
 		require.Empty(t, verdict(t, c, right, card), right)
 	}
 	for _, wrong := range []string{
