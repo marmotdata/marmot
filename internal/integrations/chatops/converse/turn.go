@@ -38,6 +38,8 @@ type turn struct {
 	caller assistant.Caller
 	// quiet is set for a turn that decides on a change: its card says what became of it, and a message is posted only when there is more to say.
 	quiet bool
+	// cut is set once the answer says that it was interrupted.
+	cut bool
 	// bare is set where it is not known who reads the channel now, so that its messages keep nothing but how a change ended.
 	bare bool
 
@@ -215,7 +217,9 @@ func (t *turn) Event(name string, data any) {
 			t.say(body.Text)
 		}
 	case "error":
-		t.say(wentWrong(m.Body))
+		text := wentWrong(m.Body)
+		t.cut = text == interrupted
+		t.say(text)
 	}
 }
 
@@ -412,9 +416,9 @@ func (t *turn) finish(ctx context.Context, stopped bool) {
 		t.begin(ctx, t.thread.conversationID)
 	}
 	if out := t.stream(); out != nil {
-		if stopped {
+		if stopped && !t.cut {
 			t.say(interrupted)
-		} else if t.first && !t.at.direct {
+		} else if !stopped && t.first && !t.at.direct {
 			t.say(mentionAgain)
 		}
 		cards := t.cards(ctx)
