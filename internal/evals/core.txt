@@ -34,7 +34,7 @@ boats-tag-two-words        # the word tag in the tag
 laundry-describe-depots
 boats-no-such-table
 boats-agent-stranded
-laundry-agent-monday
+laundry-agent-heavy
 laundry-check-vans
 laundry-docs-no-login
 boats-docs-who-asked

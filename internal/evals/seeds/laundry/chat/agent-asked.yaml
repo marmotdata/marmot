@@ -3,21 +3,21 @@
   group: agent-asked
   question: Every weekday at half six I want a list of the machines that are still broken, by depot.
   expect_agent: true
-  note: Marmot drafts this one by itself, with no model asked.
 
 - id: laundry-agent-heavy
   group: agent-asked
-  question: Keep an eye out for pickups over 180 kilos and tell me whenever one comes in
+  question: Keep an eye out for new pickups over 180 kilos. Looking once an hour is plenty, and a message to me in Marmot with the client and the weight will do.
   expect_agent: true
 
 - id: laundry-agent-monday
   group: agent-asked
   question: could you let me know each monday what we billed the week before
   expect_agent: true
+  note: Marmot drafts this one by itself, so it says nothing about a model.
 
 - id: laundry-agent-webhook
   group: agent-asked
-  question: Our billing system can call a webhook with a pickup number. When it does, look up which client it was for and what we billed.
+  question: The billing system will be sending us pickup numbers through a webhook, one number per call in a field called pickup. What should come back for each is the client's name and what we billed for it. It changes nothing, and nobody needs a message about it.
   expect_agent: true
   holdout: true
 

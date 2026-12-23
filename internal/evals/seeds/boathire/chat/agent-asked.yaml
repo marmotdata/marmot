@@ -6,7 +6,7 @@
 
 - id: boats-agent-stranded
   group: agent-asked
-  question: I want to hear about it as soon as somebody books a boat that has left the fleet
+  question: Boats that have left the fleet still get booked. Someone has to look for new ones once an hour, going by the leaving date and the hires that haven't started, and I want a message here in Marmot with the boat and the hire.
   expect_agent: true
 
 - id: boats-agent-morgens
