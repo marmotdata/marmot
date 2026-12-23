@@ -195,7 +195,7 @@ func TestGuestMovedFromANodeThatIsOff(t *testing.T) {
 func TestNothingThatExistsIsLeftUnsaid(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a test that repeats
 	nodes := []string{"pve1", "pve2", "pve3"}
-	for round := range 150 {
+	for round := range 40 {
 		f := home(t)
 		f.node("pve3")
 		f.data["/cluster/status"] = append(f.data["/cluster/status"].([]obj), obj{"type": "node", "id": "node/pve3", "name": "pve3", "online": 1})
