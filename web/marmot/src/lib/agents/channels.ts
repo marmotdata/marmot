@@ -17,3 +17,8 @@ export function matchChannels(channels: ChatDestination[], query: string): ChatD
 		[d.channel_name, d.team_name, d.workspace_name].some((n) => n?.toLowerCase().includes(words))
 	);
 }
+
+export function matchTeams<T extends { name: string }>(teams: T[], query: string): T[] {
+	const words = query.trim().toLowerCase();
+	return teams.filter((t) => t.name.toLowerCase().includes(words));
+}

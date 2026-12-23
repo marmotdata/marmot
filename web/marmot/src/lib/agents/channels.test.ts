@@ -21,7 +21,7 @@ registerHooks({
 	}
 });
 
-const { matchChannels, reportChannels } = await import('./channels.ts');
+const { matchChannels, matchTeams, reportChannels } = await import('./channels.ts');
 
 test('an agent can report to the channels in use of the person’s teams', async () => {
 	const ids = async (teams: string[], admin = false) =>
@@ -49,4 +49,10 @@ test('a channel is found by its own name, its team or its workspace', () => {
 	assert.deepEqual(ids('OPERA'), ['b']);
 	assert.deepEqual(ids('alpine'), ['a']);
 	assert.deepEqual(ids('nobody'), []);
+});
+
+test("someone's own teams are found by name", () => {
+	const teams = [{ name: 'Data platform' }, { name: 'Operations' }];
+	assert.deepEqual(matchTeams(teams, ' DATA '), [{ name: 'Data platform' }]);
+	assert.deepEqual(matchTeams(teams, 'nobody'), []);
 });

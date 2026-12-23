@@ -4,7 +4,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ReportsTo } from '#lib/agents/api.ts';
-	import { matchChannels, reportChannels } from '#lib/agents/channels.ts';
+	import { matchChannels, matchTeams, reportChannels } from '#lib/agents/channels.ts';
 	import { reportsToName } from '#lib/agents/format.ts';
 	import type { ChatDestination } from '#lib/chat/api.ts';
 	import { channelLabel } from '#lib/chat/platforms.ts';
@@ -32,6 +32,12 @@
 		const res = await fetchApi(`/owners/search?q=${encodeURIComponent(query)}&limit=20`, {
 			signal
 		});
+		// Someone who may not look up everyone still finds the teams they are in
+		if (res.status === 403)
+			return matchTeams((await userProfile.load())?.teams ?? [], query).map((t) => ({
+				...t,
+				type: 'team' as const
+			}));
 		if (!res.ok) throw new Error(res.statusText);
 		return (await res.json()).owners ?? [];
 	}
