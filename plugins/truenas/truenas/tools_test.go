@@ -219,6 +219,8 @@ func TestHealthSummaryOfManyOfflinePools(t *testing.T) {
 	f := newFake(t)
 	for i := range 40 {
 		f.items["pool.query"] = append(f.items["pool.query"], obj{"name": fmt.Sprintf("%s%d", strings.Repeat("p", 200), i), "status": "OFFLINE"})
+		f.items["replication.query"] = append(f.items["replication.query"], obj{"name": strings.Repeat("r", 200), "enabled": true, "state": "ERROR"})
+		f.items["app.query"] = append(f.items["app.query"], obj{"name": strings.Repeat("a", 200), "state": "CRASHED"})
 	}
 	out, summary := read(t, f, toolHealth, nil)
 	assert.Len(t, out["not_read"], 40)

@@ -106,6 +106,8 @@ func (n *nas) answer(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk
 	if err != nil {
 		return nil, err
 	}
+	// Marmot passes on 1,000 bytes of it.
+	result.Summary = clip(result.Summary, 990)
 	for most := 64; most > 0; most /= 2 {
 		if result.Output, err = json.Marshal(out.short(most)); err != nil || len(result.Output) <= maxOutput {
 			break

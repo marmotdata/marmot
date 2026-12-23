@@ -298,13 +298,24 @@ func TestAppsPoolTakenAway(t *testing.T) {
 	out, _ := read(t, f, toolHealth, nil)
 	assert.Equal(t, []any{says}, out["not_read"])
 
-	f.leftover, f.refuse["pool.dataset.snapshot_count"] = "", "EFAULT"
+	assert.NotContains(t, f.calls, "pool.dataset.snapshot_count", "which would fill the log of TrueNAS")
+
+	f.refuse["zfs.resource.query"] = "ENOMETHOD"
 	_, err = run(t, f)
-	require.ErrorContains(t, err, "EFAULT", "a failure is not the answer that there are no apps")
-	f.refuse["pool.dataset.snapshot_count"] = "EINVAL"
+	require.EqualError(t, err, says, "TrueNAS 25.04 has only the count of snapshots")
+	f.leftover = ""
 	_, err = run(t, f)
 	require.NoError(t, err)
-	delete(f.refuse, "pool.dataset.snapshot_count")
+
+	f.refuse["zfs.resource.query"] = "EFAULT"
+	_, err = run(t, f)
+	require.ErrorContains(t, err, "EFAULT", "a failure is not the answer that there are no apps")
+	f.refuse["zfs.resource.query"] = "EINVAL"
+	_, err = run(t, f)
+	require.NoError(t, err)
+	delete(f.refuse, "zfs.resource.query")
+	_, err = run(t, f)
+	require.NoError(t, err, "a server that never had apps")
 
 	f.edit("pool.query", "fast", obj{"status": "OFFLINE", "topology": nil})
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})

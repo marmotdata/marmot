@@ -247,7 +247,17 @@ func (f *fake) answer(method string, params []any, signedIn *bool) (any, string)
 		return out, ""
 	}
 	if method == "pool.dataset.snapshot_count" && len(params) == 1 && strings.HasSuffix(fmt.Sprint(params[0]), "/ix-apps") && params[0] != f.leftover {
-		return nil, "ENOENT"
+		return nil, "EINVAL"
+	}
+	if method == "zfs.resource.query" {
+		for _, pool := range []string{"tank", "fast"} {
+			if reflect.DeepEqual(params, []any{obj{"paths": []any{pool + "/ix-apps"}, "properties": nil}}) {
+				if pool+"/ix-apps" == f.leftover {
+					return []obj{{"name": f.leftover, "type": "FILESYSTEM", "pool": pool, "properties": nil}}, ""
+				}
+				return []obj{}, ""
+			}
+		}
 	}
 	want := map[string]int{"interface.ip_in_use": 1, "disk.temperatures": 1, "pool.dataset.snapshot_count": 1}[method]
 	answer, ok := f.answers[method]

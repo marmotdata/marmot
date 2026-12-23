@@ -545,7 +545,7 @@ func (n *nas) readApps(ctx context.Context) error {
 	})
 }
 
-// appsLeftBehind tells a server that never had apps from one whose pool for apps was taken away. The apps are then kept on that pool and come back with it. TrueNAS leaves its own datasets out of its lists, but counts their snapshots.
+// appsLeftBehind tells a server that never had apps from one whose pool for apps was taken away. The apps are then kept on that pool and come back with it.
 func (n *nas) appsLeftBehind(ctx context.Context) error {
 	if n.pools == nil {
 		if err := n.readPools(ctx); err != nil {
@@ -561,19 +561,37 @@ func (n *nas) appsLeftBehind(ctx context.Context) error {
 			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't tell whether there are apps, because no pool is chosen for them in TrueNAS and the pool %s is offline.", n.pools[i].Name))
 			return nil
 		}
-		var count int
-		err := n.c.call(ctx, "pool.dataset.snapshot_count", &count, n.pools[i].Name+"/ix-apps")
-		var refused *callError
-		switch {
-		case err == nil:
+		left, err := n.exists(ctx, n.pools[i].Name+"/ix-apps")
+		if err != nil {
+			return err
+		}
+		if left {
 			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool %s still has what earlier apps kept there, so choose it again to get them back.", n.pools[i].Name))
 			return nil
-		case !errors.As(err, &refused) || refused.name != "EINVAL" && refused.name != "ENOENT":
-			// Those two are how the versions of TrueNAS answer for a dataset that isn't there.
-			return err
 		}
 	}
 	return nil
+}
+
+// exists looks for a dataset TrueNAS keeps for itself, which its lists leave out unless they are asked for it by name.
+func (n *nas) exists(ctx context.Context, id string) (bool, error) {
+	var found []struct {
+		Name string `json:"name"`
+	}
+	err := n.c.call(ctx, "zfs.resource.query", &found, map[string]any{"paths": []string{id}, "properties": nil})
+	var refused *callError
+	if errors.As(err, &refused) && refused.missing() {
+		// TrueNAS 25.04 can only count the snapshots, and writes a warning to its log when there is no such dataset.
+		var count int
+		if err = n.c.call(ctx, "pool.dataset.snapshot_count", &count, id); err == nil {
+			return true, nil
+		}
+	}
+	if errors.As(err, &refused) && (refused.name == "EINVAL" || refused.name == "ENOENT") {
+		// This is how versions before 27 answer for a dataset that isn't there. Later ones send an empty list.
+		return false, nil
+	}
+	return len(found) > 0, err
 }
 
 func (n *nas) readMachines(ctx context.Context) error {

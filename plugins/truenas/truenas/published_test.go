@@ -22,7 +22,7 @@ func TestPublishedAPI(t *testing.T) {
 		"system.info":   {"version", "hostname", "system_product", "model", "physmem", "ecc_memory"}, "interface.ip_in_use": {"ipv6", "address"},
 		"pool.query":         {"name", "status", "healthy", "warning", "path", "size", "allocated", "free", "scan", "topology", "function", "state", "start_time", "end_time", "errors"},
 		"pool.dataset.query": {"flat", "properties", "retrieve_user_props", "id", "type", "pool", "mountpoint", "encrypted", "locked", "used", "available", "quota", "refquota", "volsize", "usedbydataset", "usedbysnapshots", "usedbychildren", "readonly", "rawvalue"},
-		"disk.query":         {"pools", "identifier", "name", "serial", "model", "type", "size", "rotationrate", "bus", "pool"}, "disk.temperatures": {"name"}, "pool.dataset.snapshot_count": {"dataset"},
+		"disk.query":         {"pools", "identifier", "name", "serial", "model", "type", "size", "rotationrate", "bus", "pool"}, "disk.temperatures": {"name"}, "pool.dataset.snapshot_count": {"dataset"}, "zfs.resource.query": {"paths", "properties", "name"},
 		"pool.snapshottask.query": {"dataset", "recursive", "exclude", "enabled", "lifetime_value", "lifetime_unit", "schedule", "minute", "hour", "dom", "month", "dow", "begin", "end"},
 		"replication.query":       {"name", "direction", "transport", "source_datasets", "target_dataset", "recursive", "exclude", "enabled", "state", "PUSH", "PULL", "LOCAL"},
 		"service.query":           {"service", "state"}, "sharing.smb.query": {"name", "path", "enabled", "readonly", "purpose"}, "sharing.nfs.query": {"path", "enabled", "ro", "networks", "hosts"},
