@@ -36,6 +36,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -88,6 +89,9 @@ func newRig(t *testing.T) *rig {
 	r.server = v1.New(cfg, db, lookups.NewRecorder())
 	t.Cleanup(r.server.Stop)
 	r.server.RegisterRoutes(r.mux)
+	// The default policy takes approvals given in advance once the local runner does, and only the test about that wants them
+	policy := strings.Replace(pluginserve.DefaultLocalPolicy, "  standing: true ", "  standing: false ", 1)
+	require.NoError(t, os.WriteFile(r.policyFile(), []byte(policy), 0o600))
 	r.server.StartLocalRunner()
 	require.NoError(t, r.server.Actions().SetGuard(core.OriginTaskRun, core.Unguarded{}))
 
@@ -98,6 +102,8 @@ func newRig(t *testing.T) *rig {
 	r.schedules = runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
 	return r
 }
+
+func (r *rig) policyFile() string { return filepath.Join(r.plugins, "local-runner-policy.yaml") }
 
 // call sends a request through the server's own routes.
 func (r *rig) call(c caller, method, path, body string) *httptest.ResponseRecorder {
@@ -303,6 +309,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 	t.Run("a destructive change takes two people or a typed name", func(t *testing.T) { r.t = t; testDestructive(t, r, bob, asAdmin, asAlice) })
 	t.Run("an asset has the tools made for its type", func(t *testing.T) { r.t = t; testAssetTools(t, r, asAlice, schedule.ID) })
 	t.Run("what is never done, and what is only approved each time", func(t *testing.T) { r.t = t; testRules(t, r, alice, asAdmin, asAlice, asBob, schedule.ID) })
+	t.Run("the runner's default policy takes an approval given in advance", func(t *testing.T) { r.t = t; testDefaultPolicy(t, r, alice, asAlice) })
 	t.Run("everything is paused and resumed", func(t *testing.T) { r.t = t; testPausing(t, r, admin, asAdmin, alice, asAlice) })
 	t.Run("every route asks for its permissions", func(t *testing.T) { r.t = t; testPermissions(t, r, schedule.ID) })
 	t.Run("the log still holds", func(t *testing.T) {
@@ -437,6 +444,29 @@ func testRules(t *testing.T, r *rig, alice *user.User, asAdmin, asAlice, asBob c
 	w := r.call(asAlice, http.MethodDelete, "/api/v1/action-rules/"+rule.ID, "")
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	r.ok(asAlice, http.StatusOK, http.MethodPost, base+p.ID+"/reject", "", &a)
+}
+
+func testDefaultPolicy(t *testing.T, r *rig, alice *user.User, asAlice caller) {
+	if !strings.Contains(pluginserve.DefaultLocalPolicy, "  standing: true ") {
+		t.Skip("the local runner does not take approvals given in advance yet")
+	}
+	// Without a file the runner writes its default one
+	require.NoError(t, os.Remove(r.policyFile()))
+	p := r.ask(alice, "counter", "put_count", map[string]any{"count": 7})
+	var a actionsAPI.Action
+	require.Eventually(t, func() bool {
+		r.ok(asAlice, http.StatusOK, http.MethodGet, base+p.ID, "", &a)
+		return a.Can.DontAskAgain.Allowed
+	}, 90*time.Second, 200*time.Millisecond)
+	r.ok(asAlice, http.StatusOK, http.MethodPost, base+p.ID+"/approve", `{"version":"`+a.Version+`","dont_ask_again":true}`, &a)
+	require.Equal(t, core.StatusSucceeded, a.Status, a.Error)
+	next := r.ask(alice, "counter", "put_count", map[string]any{"count": 6})
+	assert.Equal(t, core.StatusSucceeded, next.Status, next.Error)
+	assert.Equal(t, core.RuleStanding, next.ApprovalRule)
+	assert.Equal(t, "6", r.counter())
+	assert.Equal(t, core.StatusPending, r.ask(alice, "counter", "put_count", map[string]any{"count": 0}).Status, "nothing is not one of the numbers that were agreed to")
+	w := r.call(asAlice, http.MethodDelete, "/api/v1/action-rules/"+next.StandingRuleID, "")
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
 
 func testPlanChanged(t *testing.T, r *rig, alice *user.User, as caller) {
