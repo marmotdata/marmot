@@ -18,6 +18,7 @@ var (
 	colsTables   = []string{"database_name", "schema_name", "table_name", "table_type", "remarks"}
 	colsColumns  = []string{"database_name", "schema_name", "table_name", "column_name", "ordinal_position", "data_type", "column_default", "is_nullable", "encoding", "distkey", "sortkey", "remarks"}
 	colsRels     = []string{"oid", "nspname", "relname", "releffectivediststyle"}
+	colsKeys     = []string{"nspname", "relname", "conname", "attname", "nspname", "relname", "attname"}
 	colsMVs      = []string{"schema", "name", "autorefresh", "autorewrite"}
 	colsViews    = []string{"schemaname", "viewname", "definition"}
 	colsLB       = []string{"view_schema", "view_name", "col_name", "col_type", "col_num"}
@@ -63,6 +64,7 @@ func seedWarehouse(f *fakeRedshift) {
 		[]any{"sales_share", "public", "products", "sku", 1, "character varying(32)", nil, "NO", "lzo", false, 0, nil},
 	)
 	f.set("analytics", "relations", colsRels, []any{100101, "public", "customers", 1}, []any{100102, "public", "orders", 12})
+	f.set("analytics", "foreign_keys", colsKeys, []any{"public", "orders", "orders_customer", "customer_id", "public", "customers", "customer_id"})
 	f.set("analytics", "materialized_views", colsMVs, []any{"public", "daily_sales", "t", "f"})
 	f.set("analytics", "view_definitions", colsViews,
 		[]any{"public", "big_orders", "SELECT orders.order_id, orders.amount FROM orders WHERE orders.amount > 100::numeric;"},
@@ -76,7 +78,7 @@ func seedWarehouse(f *fakeRedshift) {
 		[]any{"spectrum", "events", "event_id", "bigint", 1, 0, "true"},
 		[]any{"spectrum", "events", "dt", "date", 2, 1, "true"},
 	)
-	for _, m := range []string{"relations", "materialized_views", "view_definitions", "late_binding_columns", "external_schemas", "external_tables", "external_columns"} {
+	for _, m := range []string{"relations", "foreign_keys", "materialized_views", "view_definitions", "late_binding_columns", "external_schemas", "external_tables", "external_columns"} {
 		f.set("dev", m, []string{"x"})
 	}
 	f.set("analytics", "table_lineage", colsLineage, []any{100101, 100102}, []any{999, 100102})
@@ -132,6 +134,7 @@ func TestDiscoverCluster(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"database": "analytics", "schema": "public", "table_name": "orders", "object_type": "table", "database_type": "local",
 		"comment": "Customer orders", "dist_style": "AUTO(KEY)", "dist_key": "order_id", "sort_keys": []string{"order_id", "ordered_at"}, "sort_key_type": "compound",
+		"foreign_keys": []tableKey{{Name: "orders_customer", Columns: []string{"customer_id"}, ReferencedTable: "public.customers", ReferencedColumns: []string{"customer_id"}}},
 	}, orders.Metadata)
 	cols := columnsOf(t, orders)
 	require.Len(t, cols, 4)

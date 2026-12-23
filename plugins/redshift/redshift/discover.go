@@ -14,6 +14,7 @@ import (
 	awsredshift "github.com/aws/aws-sdk-go-v2/service/redshift"
 	"github.com/aws/aws-sdk-go-v2/service/redshiftserverless"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 // systemSchemas are Redshift's own schemas, never catalogued.
@@ -38,6 +39,15 @@ var (
 
 	sqlRelations = `/* marmot:relations */ SELECT c.oid, n.nspname, c.relname, c.releffectivediststyle FROM pg_class_info c JOIN pg_namespace n ON n.oid = c.relnamespace` +
 		` WHERE c.relkind = 'r' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname`
+
+	// The catalogue tables are the leader node's and any user may read them. conkey and confkey pair a key's columns by position, and Redshift cannot unnest them there.
+	sqlForeignKeys = `/* marmot:foreign_keys */ SELECT n.nspname, c.relname, con.conname, a.attname, fn.nspname, fc.relname, fa.attname FROM pg_catalog.pg_constraint con` +
+		` JOIN pg_catalog.pg_class c ON c.oid = con.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace` +
+		` JOIN pg_catalog.pg_class fc ON fc.oid = con.confrelid JOIN pg_catalog.pg_namespace fn ON fn.oid = fc.relnamespace` +
+		` CROSS JOIN pg_catalog.generate_series(1, 32) AS pos(n)` +
+		` JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[pos.n]` +
+		` JOIN pg_catalog.pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = con.confkey[pos.n]` +
+		` WHERE con.contype = 'f' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname, con.conname, pos.n`
 
 	sqlMaterializedViews = `/* marmot:materialized_views */ SELECT "schema", name, autorefresh, autorewrite FROM stv_mv_info WHERE db_name = current_database() ORDER BY "schema", name`
 
@@ -76,6 +86,8 @@ type discovery struct {
 	lineage  []pluginsdk.LineageEdge
 	bindings []pluginsdk.ZoneBinding
 	seenEdge map[string]bool
+	// keysErr is the first database whose foreign keys could not be read.
+	keysErr error
 }
 
 type objectKey struct{ database, schema, name string }
@@ -209,6 +221,10 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 		}
 	}
 
+	if d.keysErr != nil {
+		log.Warn().Err(d.keysErr).Msg("Some foreign keys could not be read, so their tables are catalogued without them")
+	}
+
 	order := make([]objectKey, 0, len(objects))
 	for k := range objects {
 		order = append(order, k)
@@ -309,6 +325,8 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 			}
 		}
 	}
+
+	d.foreignKeys(ctx, database, objects)
 
 	mvs, err := d.run.query(ctx, database, sqlMaterializedViews, nil, 0)
 	if err != nil {

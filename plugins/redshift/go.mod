@@ -10,6 +10,7 @@ require (
 	github.com/aws/smithy-go v1.31.2
 	github.com/marmotdata/plugin-sdk v0.1.2
 	github.com/rs/zerolog v1.35.1
+	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.82.1
 )
 
@@ -63,7 +64,6 @@ require (
 	github.com/oklog/run v1.1.0 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect

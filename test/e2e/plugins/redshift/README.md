@@ -18,7 +18,7 @@ answer for that ID. The control plane mapping matches the query-protocol form bo
 | `databases` | dev | analytics (local), awsdatacatalog (external), dev (local), sales_share (shared) |
 | `tables` | dev | orders, customers, big_orders (view), daily_sales (materialised view) and its `mv_tbl__` storage table, orders_lb (late-binding view), spectrum.events (external), dev.public.scratch, sales_share.public.products |
 | `columns` | dev | two pages, joined by `NextToken` |
-| `relations`, `materialized_views`, `view_definitions`, `late_binding_columns` | analytics | distribution styles, refresh settings (padded `CHAR` values), definitions and late-binding columns |
+| `relations`, `foreign_keys`, `materialized_views`, `view_definitions`, `late_binding_columns` | analytics | distribution styles, the key from `orders` to `customers`, refresh settings (padded `CHAR` values), definitions and late-binding columns |
 | `external_schemas`, `external_tables`, `external_columns` | analytics | spectrum backed by the Glue database e2e_lake, events on `s3://e2e-lake-events/events/` |
 | `table_lineage` | analytics | customers into orders, and one table ID nothing catalogues |
 

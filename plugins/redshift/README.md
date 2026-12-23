@@ -2,6 +2,8 @@ The Amazon Redshift plugin catalogues one provisioned cluster or Serverless work
 
 The plugin reads Redshift through the [Redshift Data API](https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html), so it needs no network path to the cluster, no driver and no password unless you choose a Secrets Manager secret. A cluster's status, a materialised view's staleness and table sizes are left out, as they move without anyone changing the object.
 
+Each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`. Redshift does not enforce these keys, but they say how the tables join.
+
 ## Required permissions
 
 The AWS identity needs:
@@ -41,4 +43,4 @@ Tables are named `<database>.<schema>.<table>`, lower-cased, the form ELT and BI
 
 ## Limits
 
-A view whose definition reads a table in another database, or does not parse as Redshift SQL, gets no lineage. Any failed read, such as a system view the user may not read, fails the whole run, so a denied read never reads as a removal. Data queries must be a single `SELECT` or `WITH` query; the Data API cannot say which tables a statement reads without running it, so access to a Redshift source is granted on the whole source, not on single tables. On a provisioned cluster, `STL_LOAD_ERRORS` keys errors by a table ID unique only within one database, so the `load_failed` trigger can name a table from another database whose ID matches.
+A view whose definition reads a table in another database, or does not parse as Redshift SQL, gets no lineage. Any failed read, such as a system view the user may not read, fails the whole run, so a denied read never reads as a removal. Foreign keys are the exception: when they cannot be read the run goes on without them and logs a warning. Data queries must be a single `SELECT` or `WITH` query; the Data API cannot say which tables a statement reads without running it, so access to a Redshift source is granted on the whole source, not on single tables. On a provisioned cluster, `STL_LOAD_ERRORS` keys errors by a table ID unique only within one database, so the `load_failed` trigger can name a table from another database whose ID matches.

@@ -1538,6 +1538,204 @@
       }
     },
     {
+      "name": "ExecuteStatement foreign_keys in analytics",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.ExecuteStatement"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.Sql",
+              "contains": "/* marmot:foreign_keys */"
+            }
+          },
+          {
+            "matchesJsonPath": "$[?(@.Database == 'analytics')]"
+          },
+          {
+            "matchesJsonPath": "$[?(@.ClusterIdentifier == 'e2e-analytics')]"
+          },
+          {
+            "matchesJsonPath": "$[?(@.StatementName == 'marmot')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "Id": "e2e00001-0000-4000-8000-000000000013",
+          "ClusterIdentifier": "e2e-analytics",
+          "Database": "analytics",
+          "CreatedAt": 1766134800,
+          "Status": "SUBMITTED"
+        }
+      }
+    },
+    {
+      "name": "DescribeStatement foreign_keys",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.DescribeStatement"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000013')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "Id": "e2e00001-0000-4000-8000-000000000013",
+          "ClusterIdentifier": "e2e-analytics",
+          "Database": "analytics",
+          "CreatedAt": 1766134800,
+          "UpdatedAt": 1766134801,
+          "Duration": 412000000,
+          "HasResultSet": true,
+          "ResultRows": 1,
+          "ResultSize": 2048,
+          "Status": "FINISHED",
+          "RedshiftPid": 1073815000,
+          "RedshiftQueryId": 88013,
+          "ResultFormat": "JSON"
+        }
+      }
+    },
+    {
+      "name": "GetStatementResult foreign_keys",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000013')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "nspname",
+              "label": "nspname",
+              "typeName": "name"
+            },
+            {
+              "name": "relname",
+              "label": "relname",
+              "typeName": "name"
+            },
+            {
+              "name": "conname",
+              "label": "conname",
+              "typeName": "name"
+            },
+            {
+              "name": "attname",
+              "label": "attname",
+              "typeName": "name"
+            },
+            {
+              "name": "nspname",
+              "label": "nspname",
+              "typeName": "name"
+            },
+            {
+              "name": "relname",
+              "label": "relname",
+              "typeName": "name"
+            },
+            {
+              "name": "attname",
+              "label": "attname",
+              "typeName": "name"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "orders_customer_id_fkey"
+              },
+              {
+                "stringValue": "customer_id"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "customers"
+              },
+              {
+                "stringValue": "customer_id"
+              }
+            ]
+          ],
+          "TotalNumRows": 1
+        }
+      }
+    },
+    {
       "name": "ExecuteStatement materialized_views in analytics",
       "priority": 5,
       "request": {
