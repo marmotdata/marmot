@@ -1,9 +1,12 @@
 package cockroachdb
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -100,4 +103,47 @@ func TestQueryPool_ScrubsSessionStateBetweenCallers(t *testing.T) {
 // could ever touch the pool.
 func TestQueryPool_RefuseWriteCatchesTheSameBuiltinUpFront(t *testing.T) {
 	require.ErrorIs(t, refuseWrite("SELECT set_config('autocommit_before_ddl', 'true', false)"), errReadOnly)
+}
+
+// The statement's result never ends, so a call that reads on after it has its rows runs into the deadline.
+func TestExecuteQueryStopsTheStatement(t *testing.T) {
+	raw := queryPoolEnv(t)
+	config, err := parseConfig(raw)
+	require.NoError(t, err)
+	conn, err := pgx.Connect(context.Background(), connString(config, config.QueryDatabase))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	const endless = `SELECT generate_series(1, 1000000000000) AS marmot_test_limit, repeat('x', 100) AS padding`
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	// More calls than the pool has connections, so one that is never given back would block the last ones.
+	for range 8 {
+		var rows int
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless, MaxRows: 1001}, func(chunk pluginsdk.QueryResultChunk) error {
+			rows += len(chunk.Rows)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Equal(t, 1001, rows)
+	}
+
+	gone := errors.New("the reader went away")
+	err = s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error { return gone })
+	require.ErrorIs(t, err, gone)
+
+	callCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	err = s.ExecuteQuery(callCtx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error {
+		stop()
+		return nil
+	})
+	require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+
+	require.Eventually(t, func() bool {
+		var running int
+		err := conn.QueryRow(ctx, `SELECT count(*) FROM [SHOW CLUSTER QUERIES] WHERE application_name = 'marmot-query' AND query LIKE '%marmot_test_limit%'`).Scan(&running)
+		return err == nil && running == 0
+	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }
