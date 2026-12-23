@@ -572,7 +572,7 @@ func TestAFailingModelSaysWhyToWhoManagesModels(t *testing.T) {
 		}
 	}
 	want := []string{
-		`error {"code":"model_failed","text":"Marmot could not reach http://192.0.2.1:11434/v1. Check the base URL and that the server is running and reachable from Marmot."}`,
+		`error {"code":"model_failed","text":"Marmot could not reach http://192.0.2.1:11434/v1. Check the address and that the server is running and reachable from Marmot."}`,
 		`navigate {"label":"Models in Settings","path":"/settings/models"}`,
 	}
 	if !slices.Equal(got, want) {

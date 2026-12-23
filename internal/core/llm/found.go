@@ -58,6 +58,14 @@ var (
 	plainName = regexp.MustCompile(`^[\w][\w./:@+-]{0,199}$`)
 )
 
+// OllamaAddress is where Ollama on this machine would be reached from here. In a container localhost is the container itself.
+func OllamaAddress() (address string, contained bool) {
+	if inContainer() {
+		return "http://" + dockerHost + ":11434/v1", true
+	}
+	return "http://localhost:11434/v1", false
+}
+
 // inContainer reports whether Marmot runs in a Docker or Podman container.
 func inContainer() bool {
 	for _, mark := range []string{"/.dockerenv", "/run/.containerenv"} {

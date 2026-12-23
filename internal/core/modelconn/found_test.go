@@ -33,8 +33,9 @@ func TestFoundLooksOnlyWhenThereIsSomethingToOffer(t *testing.T) {
 	found := func(s *Service) []FoundModel {
 		got, err := s.Found(t.Context())
 		require.NoError(t, err)
-		require.NotNil(t, got)
-		return got
+		require.NotNil(t, got.Models)
+		assert.Contains(t, []string{"http://localhost:11434/v1", "http://host.docker.internal:11434/v1"}, got.OllamaAddress)
+		return got.Models
 	}
 
 	on := config.ModelsConfig{FindLocal: true}

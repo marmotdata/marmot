@@ -301,12 +301,12 @@ func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
 
 // found looks for a model that already runs on Marmot's machine
 // @Summary Find models on Marmot's own machine
-// @Description Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+// @Description Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. ollama_address is what to suggest for Ollama there, and in_container says that localhost is not that machine. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
 // @Tags models
 // @Produce json
 // @Security ApiKeyAuth
 // @Security BearerAuth
-// @Success 200 {array} modelconn.FoundModel
+// @Success 200 {object} modelconn.FoundModels
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse
 // @Failure 429 {object} common.ErrorResponse

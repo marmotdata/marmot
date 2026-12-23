@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -811,6 +813,22 @@ func (c cancelOnClose) Close() error {
 	return err
 }
 
+var (
+	webPage = regexp.MustCompile(`(?i)^\s*(<!--.*?-->\s*)*<(!doctype|html|head|body|\?xml|h1|center|p|div)\b`)
+	title   = regexp.MustCompile(`(?is)<title[^>]*>([^<]*)</title>`)
+)
+
+// pageTitle is s, or only the title when s is a web page, which proxies and gateways answer errors with. A page without one says nothing.
+func pageTitle(s string) string {
+	if !webPage.MatchString(s) {
+		return s
+	}
+	if t := title.FindStringSubmatch(s); t != nil {
+		return html.UnescapeString(t[1])
+	}
+	return ""
+}
+
 // errorDetail is the message in an error reply, as the OpenAI API and most compatible servers write it ({"error": {"message": ...}} or {"error": "..."}), cut to maxErrorDetail with invisible characters and key, the API key, dropped.
 func errorDetail(body io.Reader, key string) string {
 	raw, _ := io.ReadAll(io.LimitReader(body, maxErrorBody)) //nolint:errcheck // a short read still says something
@@ -831,7 +849,7 @@ func errorDetail(body io.Reader, key string) string {
 		}
 	}
 	// The key goes before the cut, which could leave the start of it
-	detail = withoutKey(Scrub(strings.Join(strings.Fields(detail), " ")), key)
+	detail = withoutKey(Scrub(strings.Join(strings.Fields(pageTitle(detail)), " ")), key)
 	if r := []rune(detail); len(r) > maxErrorDetail {
 		detail = string(r[:maxErrorDetail]) + "…"
 	}

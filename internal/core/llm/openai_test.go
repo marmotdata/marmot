@@ -339,4 +339,8 @@ func TestErrorDetailIsShortAndPlain(t *testing.T) {
 	assert.Equal(t, maxErrorDetail+1, len([]rune(errorDetail(strings.NewReader(`{"error":{"message":"`+long+`"}}`), ""))))
 	assert.Equal(t, "hidden text", errorDetail(strings.NewReader("hidden\u200b text"), ""))
 	assert.Equal(t, "no message", errorDetail(strings.NewReader(""), ""))
+	assert.Equal(t, "502 Bad & Gateway", errorDetail(strings.NewReader("<!DOCTYPE HTML>\n<html><head><style>p{}</style><title>502 Bad &amp;\n Gateway</title></head><body><h1>x</h1></body></html>"), ""))
+	assert.Equal(t, "no message", errorDetail(strings.NewReader("<html><body><h1>Oops</h1></body></html>"), ""))
+	assert.Equal(t, "Proxy error", errorDetail(strings.NewReader(`{"error":{"message":"<html><title>Proxy error</title></html>"}}`), ""))
+	assert.Equal(t, "<think> is not a role", errorDetail(strings.NewReader("<think> is not a role"), ""))
 }

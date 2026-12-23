@@ -20,6 +20,15 @@ type FoundModel struct {
 	TooSmall bool `json:"too_small,omitempty"`
 } // @name FoundModel
 
+// FoundModels is what a form for a new model starts from.
+type FoundModels struct {
+	Models []FoundModel `json:"models"`
+	// OllamaAddress is the address to suggest for Ollama on Marmot's own machine.
+	OllamaAddress string `json:"ollama_address"`
+	// InContainer is set when Marmot runs in a container, where localhost is the container itself and Ollama has to be told to listen for it.
+	InContainer bool `json:"in_container,omitempty"`
+} // @name FoundModels
+
 // SetFinding says whether Found may look for models. It is off until the server turns it on.
 func (s *Service) SetFinding(on bool) {
 	s.mu.Lock()
@@ -27,9 +36,10 @@ func (s *Service) SetFinding(on bool) {
 	s.finding = on
 }
 
-// Found looks for models someone already runs on Marmot's own machine, at a few fixed addresses (llm.FindModels). It looks only while no model is connected, and never when nobody may add one or it is turned off. Nothing is saved: the caller offers what was found, and a person decides.
-func (s *Service) Found(ctx context.Context) ([]FoundModel, error) {
-	out := []FoundModel{}
+// Found looks for models someone already runs on Marmot's own machine, at a few fixed addresses (llm.FindModels). It looks only while no model is connected, and never when nobody may add one or it is turned off. The address to suggest is there all the same. Nothing is saved: the caller offers what was found, and a person decides.
+func (s *Service) Found(ctx context.Context) (*FoundModels, error) {
+	out := &FoundModels{Models: []FoundModel{}}
+	out.OllamaAddress, out.InContainer = llm.OllamaAddress()
 	s.mu.RLock()
 	off := !s.finding || s.managed || len(s.provided) > 0
 	s.mu.RUnlock()
@@ -41,7 +51,7 @@ func (s *Service) Found(ctx context.Context) ([]FoundModel, error) {
 		return out, err
 	}
 	for _, m := range s.look(ctx) {
-		out = append(out, FoundModel{Service: m.Service, BaseURL: m.BaseURL, Model: m.Model, ContextTokens: m.ContextTokens, Here: m.Here,
+		out.Models = append(out.Models, FoundModel{Service: m.Service, BaseURL: m.BaseURL, Model: m.Model, ContextTokens: m.ContextTokens, Here: m.Here,
 			TooSmall: m.ContextTokens > 0 && m.ContextTokens < llm.MinContextTokens})
 	}
 	return out, nil

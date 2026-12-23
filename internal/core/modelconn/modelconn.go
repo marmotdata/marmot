@@ -380,15 +380,15 @@ func Explain(c Connection, err error, manages bool) string {
 	case errors.Is(err, llm.ErrRefusedAddress):
 		return fmt.Sprintf("Marmot does not connect to %s, because it leads to a link-local or cloud metadata address. Use the address of the server the model runs on, such as localhost or one on your network.", where)
 	case errors.As(err, &redirect):
-		return fmt.Sprintf("The server at %s redirects to %s, which Marmot does not follow so that the API key stays with the server it was given for. If the model is served there, use that address as the base URL.", where, short(redirect.To))
+		return fmt.Sprintf("The server at %s redirects to %s, which Marmot does not follow so that the API key stays with the server it was given for. If the model is served there, use that address.", where, short(redirect.To))
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The model did not answer in time. Check that the server is running and the model is loaded."
 	case strings.Contains(lower, "connection refused"), strings.Contains(lower, "no such host"), strings.Contains(lower, "dial tcp"):
-		return fmt.Sprintf("Marmot could not reach %s. Check the base URL and that the server is running and reachable from Marmot.", where)
+		return fmt.Sprintf("Marmot could not reach %s. Check the address and that the server is running and reachable from Marmot.", where)
 	case errors.Is(err, llm.ErrRateLimited):
 		return "The server is busy or over its rate limit. Try again later."
 	case errors.Is(err, llm.ErrNotAModelAPI):
-		return fmt.Sprintf("Something answered at %s, but not as a model's API does. Check the base URL and the protocol.", where)
+		return fmt.Sprintf("Something answered at %s, but not as a model's API does. Check the address and the protocol.", where)
 	}
 	var status *llm.StatusError
 	if !errors.As(err, &status) {
@@ -434,13 +434,13 @@ func explainPlainly(err error) string {
 func checkPath(c Connection) string {
 	switch {
 	case c.Protocol != ProtocolAnthropic:
-		return "Check the model name and that the base URL ends where the API starts (often /v1)."
+		return "Check the model name and that the address ends where the API starts (often /v1)."
 	case c.BaseURL == "":
 		return "Check the model name."
 	case strings.HasSuffix(c.BaseURL, "/v1"):
-		return "Remove /v1 from the end of the base URL, because Marmot adds it."
+		return "Remove /v1 from the end of the address, because Marmot adds it."
 	}
-	return "Check the model name and the base URL, which leaves out /v1/messages because Marmot adds it."
+	return "Check the model name and the address, which leaves out /v1/messages because Marmot adds it."
 }
 
 func short(s string) string {
