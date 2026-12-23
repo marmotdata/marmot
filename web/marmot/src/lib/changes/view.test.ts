@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Change } from './api.ts';
 import {
+	askedBy,
+	askerName,
 	changeTitle,
 	exactJson,
 	fieldChanges,
@@ -135,4 +137,17 @@ test('risk and time are in words', () => {
 	assert.equal(until('2026-12-22T12:14:00Z', NOW), 'in 14 minutes');
 	assert.equal(until('2026-12-23T12:00:00Z', NOW), 'in 24 hours');
 	assert.equal(until('2026-12-22T11:00:00Z', NOW), 'in 1 minute');
+});
+
+test("an undo is its asker's, whoever the change it undoes was made as", () => {
+	const asked = change();
+	assert.equal(askerName(asked), 'Bob Okafor');
+	assert.equal(askedBy(asked, 'u1'), true);
+	assert.equal(askedBy(asked, null), false);
+	const undo = change({ undo_of: 'b', undo_asked_by: 'Ada Lovelace', undo_asked_by_id: 'u2' });
+	assert.equal(askerName(undo), 'Ada Lovelace');
+	assert.equal(askedBy(undo, 'u2'), true);
+	assert.equal(askedBy(undo, 'u1'), false);
+	// Someone since deleted: never the name on the change it undoes
+	assert.equal(askerName(change({ undo_of: 'b', undo_asked_by_id: 'u2' })), 'Someone');
 });

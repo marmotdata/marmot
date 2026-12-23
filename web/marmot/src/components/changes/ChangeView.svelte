@@ -26,19 +26,21 @@
 	import {
 		actorName,
 		approverNames,
+		askedBy,
+		askerName,
 		changeTitle,
 		exactJson,
 		hasLongSummary,
 		isOpen,
 		mayApprove,
 		needs,
+		type Phase,
 		phaseOf,
 		pillOf,
 		riskLine,
 		toolName,
 		until,
-		visible,
-		type Phase
+		visible
 	} from '#lib/changes/view.ts';
 	import { refreshWaitingChanges } from '#lib/changes/waiting.ts';
 	import { formatStamp } from '#components/runs/pipeline.ts';
@@ -94,7 +96,7 @@
 	let card = $state<HTMLElement | null>(null);
 
 	let phase = $derived<Phase | null>(change ? phaseOf(change, now) : null);
-	let mine = $derived(!!change && change.run_as.id === auth.getCurrentUserId());
+	let mine = $derived(!!change && askedBy(change, auth.getCurrentUserId()));
 	let mayApproveNow = $derived(!!change?.can.approve.allowed && phase === 'yours' && !newer);
 	let mayDecline = $derived(
 		!!change?.can.reject.allowed && !!change && isOpen(change) && phase !== 'expired'
@@ -544,7 +546,7 @@
 										</mm-link>
 										{m.changes_asked_for({ name: visible(change.run_as.name) })}
 									{:else}
-										<bdi>{visible(change.run_as.name)}</bdi>
+										<bdi>{askerName(change)}</bdi>
 									{/if}
 									· {formatStamp(change.proposed_at)}
 								</mm-description>

@@ -16,7 +16,15 @@
 		type Change,
 		type ChangeSettings
 	} from '#lib/changes/api.ts';
-	import { changeTitle, phaseOf, pillOf, riskWords, until, visible } from '#lib/changes/view.ts';
+	import {
+		askerName,
+		changeTitle,
+		phaseOf,
+		pillOf,
+		riskWords,
+		until,
+		visible
+	} from '#lib/changes/view.ts';
 	import { waitingChanges } from '#lib/changes/waiting.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
@@ -62,7 +70,7 @@
 
 	const href = (c: Change) => resolve('/actions/[id]', { id: c.id });
 	// Undoing an agent's change is a person's own request
-	const asker = (c: Change) => visible((!c.undo_of && c.task_name) || c.run_as.name);
+	const asker = (c: Change) => (!c.undo_of && c.task_name ? visible(c.task_name) : askerName(c));
 	const about = (c: Change) => m.changes_row_about({ name: asker(c), pipeline: visible(c.source) });
 
 	const columns: DataTableColumn<Change>[] = [

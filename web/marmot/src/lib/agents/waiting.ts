@@ -1,10 +1,10 @@
 import { m } from '#lib/paraglide/messages.js';
 import { formatAhead } from './format.ts';
-import { dayAt, expiresLine, waitingSub } from './rows.ts';
+import { dayAt, expiresLine } from './rows.ts';
 import { approverNames } from './tools.ts';
 import type { AgentProposal, WaitingProposal } from './api.ts';
 import { changeHref } from './links.ts';
-import { phaseOf, visible } from '#lib/changes/view.ts';
+import { askerName, phaseOf, visible } from '#lib/changes/view.ts';
 
 /** A change waiting for approval. */
 export interface NeedsItem {
@@ -24,6 +24,21 @@ function expiry(p: { expires_at: string; approval_expires_at?: string }): number
 	return Number.isNaN(t) ? LATER - 1 : t;
 }
 
+/** A change waiting for approval, as a "Needs you" row on the Agents page. */
+function waitingSub(
+	p: Pick<
+		WaitingProposal,
+		'task_name' | 'approvals' | 'approvals_required' | 'undo_of' | 'undo_asked_by'
+	>
+): string {
+	const wants = p.undo_of
+		? m.agents_needs_undo({ name: askerName(p) })
+		: m.agents_needs_wants({ agent: p.task_name });
+	return p.approvals_required > 1
+		? `${wants}. ${m.agents_approvals_of({ have: p.approvals, need: p.approvals_required })}.`
+		: wants;
+}
+
 /** A change waiting for the viewer, from the Agents overview. */
 export function waitingItem(p: WaitingProposal): NeedsItem {
 	return {
@@ -40,7 +55,7 @@ export function waitingItem(p: WaitingProposal): NeedsItem {
 export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem {
 	const parts: string[] = [];
 	// Undoing a change is a person's own request, though it is kept with the agent whose change it undoes
-	if (p.undo_of) parts.push(m.agents_needs_undo({ name: visible(p.run_as.name) }));
+	if (p.undo_of) parts.push(m.agents_needs_undo({ name: askerName(p) }));
 	else if (from === 'agent') parts.push(m.agents_needs_from_run({ when: dayAt(p.proposed_at) }));
 	// Nobody can approve it for now, such as while the agent is paused, and that matters more than who will
 	if (phaseOf(p) === 'held') parts.push(visible(p.can.approve.reason ?? ''));

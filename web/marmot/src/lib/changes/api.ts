@@ -99,6 +99,9 @@ export interface Change {
 	/** Whoever asked for it took it back, rather than someone else declining it. */
 	cancelled?: boolean;
 	undo_of?: string;
+	/** Who asked for this undo, which run_as does not say. The name is missing once they are deleted. */
+	undo_asked_by?: string;
+	undo_asked_by_id?: string;
 	undone_by?: string;
 	undo_waiting?: string;
 	confirm_name?: string;

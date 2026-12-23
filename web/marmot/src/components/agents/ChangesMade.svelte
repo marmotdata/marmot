@@ -3,7 +3,7 @@
 	import type { MmPageChangeDetail } from '@marmotdata/elements/classes/pagination.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ApiError } from '#lib/stores/toast.ts';
-	import { actorName, phaseOf, pillOf, visible } from '#lib/changes/view.ts';
+	import { actorName, askerName, phaseOf, pillOf, visible } from '#lib/changes/view.ts';
 	import { listProposals } from '#lib/agents/api.ts';
 	import { changeHref } from '#lib/agents/links.ts';
 	import { opensRow } from '#lib/agents/rowClick.ts';
@@ -86,7 +86,7 @@
 	function line(p: AgentProposal): string {
 		const at = p.finished_at || p.decided_at || p.executed_at || p.proposed_at;
 		// An undo is kept with the agent whose change it undoes, and a person asked for it
-		const asked = p.undo_of ? m.agents_needs_undo({ name: visible(p.run_as.name) }) : '';
+		const asked = p.undo_of ? m.agents_needs_undo({ name: askerName(p) }) : '';
 		return [dayAt(at), asked, who(p)].filter(Boolean).join(' · ');
 	}
 </script>

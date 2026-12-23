@@ -656,6 +656,9 @@ export interface WaitingProposal {
 	approvals_required: number;
 	created_at: string;
 	expires_at: string;
+	/** The change it would undo, which a person asked for and not the agent. */
+	undo_of?: string;
+	undo_asked_by?: string;
 }
 
 export interface AgentProposalList {

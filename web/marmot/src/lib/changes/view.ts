@@ -37,6 +37,22 @@ export function actorName(actor: string | undefined): string {
 	return actor.replace(/^(user|service_account|team):/, '');
 }
 
+/** Who asked for the change: the person who asked for an undo, and otherwise who it was made as. */
+export function askerName(
+	change: Pick<Change, 'undo_of' | 'undo_asked_by'> & { run_as?: { name: string } }
+): string {
+	if (change.undo_of) return visible(change.undo_asked_by || m.changes_asked_by_someone());
+	return visible(change.run_as?.name ?? '');
+}
+
+/** Whether someone asked for the change themselves. */
+export function askedBy(
+	change: Pick<Change, 'undo_of' | 'undo_asked_by_id' | 'run_as'>,
+	userId: string | null | undefined
+): boolean {
+	return !!userId && (change.undo_of ? change.undo_asked_by_id : change.run_as.id) === userId;
+}
+
 /** The people who could approve the change when it was last planned, by username, as the log has them. */
 export function mayApprove(events: ChangeEvent[]): string[] {
 	const planned = events.findLast((e) => Array.isArray(e.detail?.may_approve));

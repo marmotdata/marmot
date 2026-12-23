@@ -3,7 +3,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { CATALOGUE } from './blueprints.ts';
 import { eventSentence } from './events.ts';
 import { excerptLine, formatAhead, isActive, outcomeBadge, type OutcomeState } from './format.ts';
-import type { Agent, AgentProposal, AgentRun, WaitingProposal } from './api.ts';
+import type { Agent, AgentProposal, AgentRun } from './api.ts';
 
 // What the Agents pages say about an agent, a run or a change in one row: the plugins it uses as logos, how it went as a pill, what it found as a line and when it runs next. Times are UTC, as agent schedules are.
 
@@ -154,16 +154,6 @@ export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at
 	if (agent.next_run_at) return m.agents_row_next({ when: formatNext(agent.next_run_at) });
 	if (agent.trigger?.type === 'manual') return m.agents_row_when_asked();
 	return '';
-}
-
-/** A change waiting for approval, as a "Needs you" row on the Agents page. */
-export function waitingSub(
-	p: Pick<WaitingProposal, 'task_name' | 'approvals' | 'approvals_required'>
-): string {
-	const wants = m.agents_needs_wants({ agent: p.task_name });
-	return p.approvals_required > 1
-		? `${wants}. ${m.agents_approvals_of({ have: p.approvals, need: p.approvals_required })}.`
-		: wants;
 }
 
 /** How long a change has left to be approved: "Expires in 3 hours". */

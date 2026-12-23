@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import type { Agent, AgentProposal, TriggerDetail } from './api.ts';
+import type { Agent, AgentProposal, TriggerDetail, WaitingProposal } from './api.ts';
 
 // These modules reach the API client, which needs the app's router and leaves file extensions to the bundler; node has neither, and no test here sends a request
 const stub = (code: string) => ({ url: `data:text/javascript,${code}`, shortCircuit: true });
@@ -19,9 +19,7 @@ registerHooks({
 			);
 		// It reads the ready-made agents, whose schema checks node cannot strip the types of
 		if (specifier.endsWith('/rows.ts'))
-			return stub(
-				"export const dayAt=()=>'';export const expiresLine=()=>'';export const waitingSub=()=>'';"
-			);
+			return stub("export const dayAt=()=>'';export const expiresLine=()=>'';");
 		try {
 			return next(specifier, context);
 		} catch (err) {
@@ -39,7 +37,7 @@ const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
-const { proposalItem } = await import('./waiting.ts');
+const { proposalItem, waitingItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
 const { startEvents } = await import('./trigger.ts');
 
@@ -147,12 +145,22 @@ test('a waiting change says why nobody can approve it, before who would', () => 
 		{
 			...change,
 			undo_of: 'c0',
-			run_as: { name: 'Ada' },
+			undo_asked_by: 'Ada',
+			run_as: { name: 'reporter' },
 			can: can('paused', '')
 		} as unknown as AgentProposal,
 		'agent'
 	);
 	assert.match(undo.sub, /^Ada asked to undo/);
+	const inOverview = waitingItem({
+		...change,
+		approvals: 0,
+		approvals_required: 1,
+		task_name: 'On-call',
+		undo_of: 'c0',
+		undo_asked_by: 'Ada'
+	} as unknown as WaitingProposal);
+	assert.equal(inOverview.sub, 'Ada asked to undo a change');
 });
 
 test('a draft refusal the person can act on is said, anything else is not', () => {
