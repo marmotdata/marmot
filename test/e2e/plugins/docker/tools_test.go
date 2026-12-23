@@ -160,6 +160,10 @@ func testTools(t *testing.T, direct, filtered string) {
 	if p := plan("stop_container", "media-db-1"); p.Plan == nil || !slices.Contains(p.Plan.Warnings, "media-web-1 (running) depends on media-db-1") {
 		t.Errorf("the plan to stop media-db-1 does not name what depends on it: %+v", p)
 	}
+	reads := call(map[string]any{"config": map[string]any{"host": "tcp://127.0.0.1:" + fx.Port(t, "dind", 2398), "tools": config["tools"]}, "op": "plan", "request": request("stop_container", map[string]any{"name": "media-db-1"}, "")})
+	if !strings.Contains(reads.Error, "Start it with --level lifecycle") {
+		t.Errorf("behind a filter that only reads, planning says %+v", reads)
+	}
 	started := inspect("media-db-1", "{{.State.StartedAt}}")
 	if inspect("media-db-1", "{{.State.Status}}") != "running" {
 		t.Error("a plan stopped the container")

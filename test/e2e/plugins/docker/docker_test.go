@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package docker runs the docker plugin through Marmot against a Docker daemon in its own container, seeded by fixture/seed.sh, once directly and otherwise through marmot docker-proxy, as people are told to run it, and checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a removed container's asset goes and that the tools read what the daemon says.
+// Package docker runs the docker plugin through Marmot against a Docker daemon in its own container, seeded by fixture/seed.sh, once directly and otherwise through marmot docker-proxy, as people are told to run it, and checks what lands against expected.json, that no planted secret does, that a second run changes nothing, that a removed container's asset goes, that the tools read what the daemon says, and that an agent told of a container in trouble has it restarted once a person approves.
 package docker
 
 import (
@@ -45,7 +45,7 @@ func setup(t *testing.T) (direct, filtered string) {
 		t.Fatal(err)
 	}
 	fx.Exec(t, "dind", filter, "sh", "-c", "cat > /usr/local/bin/marmot && chmod +x /usr/local/bin/marmot")
-	fx.Exec(t, "dind", nil, "sh", "-c", "marmot docker-proxy --listen 0.0.0.0:2399 --all-addresses --level lifecycle > /tmp/filter.log 2>&1 & for i in $(seq 50); do wget -qO- http://127.0.0.1:2399/version > /dev/null 2>&1 && exit 0; sleep 0.2; done; cat /tmp/filter.log; exit 1")
+	fx.Exec(t, "dind", nil, "sh", "-c", "marmot docker-proxy --listen 0.0.0.0:2399 --all-addresses --level lifecycle > /tmp/filter.log 2>&1 & marmot docker-proxy --listen 0.0.0.0:2398 --all-addresses > /tmp/reads.log 2>&1 & for i in $(seq 50); do wget -qO- http://127.0.0.1:2399/version > /dev/null 2>&1 && exit 0; sleep 0.2; done; cat /tmp/filter.log; exit 1")
 	return direct, "tcp://127.0.0.1:" + fx.Port(t, "dind", 2399)
 }
 
@@ -102,6 +102,7 @@ func TestDocker(t *testing.T) {
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 
 	t.Run("Tools", func(t *testing.T) { testTools(t, direct, host) })
+	t.Run("Agent", func(t *testing.T) { testAgent(t, c, host) })
 }
 
 func noSecret(t *testing.T, c *harness.Client, want *harness.Expected) {

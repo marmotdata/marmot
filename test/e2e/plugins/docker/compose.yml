@@ -9,6 +9,7 @@ services:
     ports:
       - "127.0.0.1::2375"
       - "127.0.0.1::2399" # marmot docker-proxy, started by the test
+      - "127.0.0.1::2398" # another at its default level, which only reads
     mem_limit: 1g
     healthcheck:
       test: ["CMD", "docker", "info"]

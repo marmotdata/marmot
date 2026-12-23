@@ -208,7 +208,7 @@
       "images": [
         "docker@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c # docker:29.10-dind"
       ],
-      "notes": "a Docker daemon of its own in a container, never the machine's; the containers in it run the image's own busybox, so nothing else is pulled"
+      "notes": "a Docker daemon of its own in a container, never the machine's; the containers in it run the image's own busybox, so nothing else is pulled; an agent on a scripted model (fakes/model) has a sick container restarted after an approval"
     },
     "doris": {
       "group": "analytics",

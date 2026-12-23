@@ -1,0 +1,141 @@
+//go:build e2e
+
+package docker
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/marmotdata/marmot/test/e2e/fakes/model"
+	"github.com/marmotdata/marmot/test/e2e/harness"
+)
+
+// change is the part of a proposed change the test reads.
+type change struct {
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Version string `json:"version"`
+	Error   string `json:"error"`
+	RunID   string `json:"run_id"`
+	Action  string `json:"action"`
+}
+
+// testAgent takes a container in trouble all the way: Marmot's own watcher tells an agent on a scripted model, the agent reads the container's status and asks to restart it, nothing happens until a person approves, and then the container is well.
+func testAgent(t *testing.T, c *harness.Client, host string) {
+	docker := func(args ...string) string {
+		return strings.TrimSpace(fx.Exec(t, "dind", nil, append([]string{"docker"}, args...)...))
+	}
+	health := func() string { return docker("inspect", "fragile", "--format", "{{.State.Health.Status}}") }
+	// It is sick while /sick is there, and starts without it.
+	docker("run", "-d", "--name", "fragile", "--stop-timeout", "0", "--health-cmd", "test ! -e /sick", "--health-interval", "1s", "--health-retries", "2", "home/db:1", "sh", "-c", "rm -f /sick; sleep 100000")
+
+	models := model.Start(t)
+	name := harness.UniqueName("e2e-docker-worker")
+	worker := models.Model(name)
+	var conn, agent struct {
+		ID string `json:"id"`
+	}
+	c.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": models.URL, "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
+	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/models/"+conn.ID, nil) })
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-docker-agent"), "docker", map[string]any{"host": host, "zone": harness.UniqueName("e2e-docker-agent"), "tools": map[string]any{"containers": []string{"fragile"}}})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+	path := "/api/v1/pipeline-tools/" + p.ID
+	c.JSON(t, http.MethodPut, path, map[string]any{
+		"tools":    []string{"container_status", "restart_container"},
+		"triggers": map[string]any{"container_trouble": map[string]any{"params": map[string]any{"for_minutes": 1, "containers": []string{"fragile"}}}},
+	}, http.StatusOK, nil)
+	harness.Until(t, 2*time.Minute, "the runner serving the tools", func() bool {
+		var now struct {
+			Tools []struct {
+				Name    string `json:"name"`
+				On      bool   `json:"on"`
+				Serving bool   `json:"serving"`
+			} `json:"tools"`
+		}
+		c.JSON(t, http.MethodGet, path, nil, http.StatusOK, &now)
+		n := 0
+		for _, one := range now.Tools {
+			if one.On && one.Serving {
+				n++
+			}
+		}
+		return n == 2
+	})
+
+	c.JSON(t, http.MethodPost, "/api/v1/tasks", map[string]any{
+		"name": harness.UniqueName("e2e-docker-nurse"), "prompt": "Find out what is wrong and ask to restart the container if that may help.", "model_connection_id": conn.ID,
+		"trigger": map[string]any{"type": "event", "on": map[string]any{"source_kind": "plugin", "plugin": "docker", "events": []string{"container_trouble"}, "sources": []string{p.Name}}},
+		"actions": []map[string]any{{"source": p.Name, "action": "container_status"}, {"source": p.Name, "action": "restart_container"}},
+	}, http.StatusCreated, &agent)
+	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/tasks/"+agent.ID, nil) })
+	worker.Script(
+		model.Use("observe", map[string]any{"source": p.Name, "action": "container_status", "params": map[string]any{"name": "fragile"}}),
+		model.Use("propose_action", map[string]any{"source": p.Name, "action": "restart_container", "params": map[string]any{"name": "fragile"}, "reason": "Its health check fails.", "evidence": []string{"o1"}}),
+		model.Use("submit_result", map[string]any{"outcome": "completed", "summary": "fragile is unhealthy. I asked to restart it."}),
+	)
+
+	started := docker("inspect", "fragile", "--format", "{{.State.StartedAt}}")
+	docker("exec", "fragile", "touch", "/sick")
+	var run struct {
+		ID         string     `json:"id"`
+		Status     string     `json:"status"`
+		Trigger    string     `json:"trigger"`
+		Error      string     `json:"error"`
+		FinishedAt *time.Time `json:"finished_at"`
+	}
+	harness.Until(t, 4*time.Minute, "the container in trouble starting a run that ends", func() bool {
+		var list struct {
+			Runs []struct {
+				ID string `json:"id"`
+			} `json:"runs"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/tasks/"+agent.ID+"/runs", nil, http.StatusOK, &list)
+		if len(list.Runs) == 0 {
+			return false
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/task-runs/"+list.Runs[0].ID, nil, http.StatusOK, &run)
+		return run.FinishedAt != nil
+	})
+	sent := worker.Sent()
+	if run.Status != "succeeded" || run.Trigger != "event" || len(sent) != 3 {
+		for _, one := range sent {
+			t.Logf("the model was told: %s", one.Told())
+		}
+		t.Fatalf("the run, started by %s, ended %s after %d requests: %s", run.Trigger, run.Status, len(sent), run.Error)
+	}
+	for i, wants := range [][]string{{"container_trouble", "fragile", "unhealthy"}, {"unhealthy"}, {"approval"}} {
+		for _, want := range wants {
+			if !strings.Contains(sent[i].Told(), want) {
+				t.Errorf("request %d does not tell the model of %q: %s", i+1, want, sent[i].Told())
+			}
+		}
+	}
+
+	var list struct {
+		Actions []change `json:"actions"`
+	}
+	c.JSON(t, http.MethodGet, "/api/v1/actions"+harness.Q("status", "pending", "limit", "100"), nil, http.StatusOK, &list)
+	i := slices.IndexFunc(list.Actions, func(a change) bool { return a.RunID == run.ID })
+	if i < 0 || list.Actions[i].Action != "restart_container" {
+		t.Fatalf("the run asked for no restart: %+v", list.Actions)
+	}
+	if now := docker("inspect", "fragile", "--format", "{{.State.StartedAt}}"); now != started || health() != "unhealthy" {
+		t.Fatalf("before anybody approved, the container started at %s, not %s, and is %s", now, started, health())
+	}
+
+	// Somebody else than who made the agent.
+	ada := c.NewPerson(t, harness.UniqueName("e2e-docker-ada"), "admin")
+	var asked, done change
+	ada.JSON(t, http.MethodGet, "/api/v1/actions/"+list.Actions[i].ID, nil, http.StatusOK, &asked)
+	ada.JSON(t, http.MethodPost, "/api/v1/actions/"+asked.ID+"/approve", map[string]string{"version": asked.Version}, http.StatusOK, &done)
+	if done.Status != "succeeded" {
+		t.Fatalf("the approved change is %s: %s", done.Status, done.Error)
+	}
+	if now := docker("inspect", "fragile", "--format", "{{.State.StartedAt}}"); now == started || health() != "healthy" {
+		t.Errorf("after the approval the container started at %s and is %s", now, health())
+	}
+}
