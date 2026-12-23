@@ -268,7 +268,7 @@ func runCard(t *tasks.Task, r *tasks.Run, about cardAbout, room int) *chat.Card 
 	case about.kept == tasks.KeptSensitive:
 		c.Body = "It read data marked sensitive, so the result is only in Marmot."
 	case about.kept != "":
-		c.Body = "It was sent text from outside Marmot, so the result is only in Marmot until its owner saves the agent to post that here."
+		c.Body = "It was sent text from outside Marmot, so the result is only in Marmot."
 	case r.Status == tasks.StatusSucceeded:
 		c.Body = "Open the run in Marmot to read it."
 	case about.why && r.Error != "":

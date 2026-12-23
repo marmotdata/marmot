@@ -173,7 +173,10 @@ func (s *Service) tellOwnerKept(ctx context.Context, t *Task, r *Run) {
 	if kept != KeptReceived {
 		return
 	}
-	s.reporter.NeedsYou(ctx, t, truncate(t.Name, maxTitleName)+" has a result that was not posted",
-		"It holds text that was sent to Marmot from outside, so "+t.ReportsTo.Name+" got a link and not the result. Open the run to read it. To have results posted, open the agent and save it again: the form says what will be posted.",
+	body := "It holds text that came from outside Marmot, so " + t.ReportsTo.Name + " got a link and not the result. Open the run to read it."
+	if !t.PostsReceived && PostsWhatItReceives(t.Trigger, t.ReportsTo) {
+		body += " To have results posted, open the agent and save it again: the form says what will be posted."
+	}
+	s.reporter.NeedsYou(ctx, t, truncate(t.Name, maxTitleName)+" has a result that was not posted", body,
 		map[string]any{"task_id": t.ID, "task_name": t.Name, "run_id": r.ID, "link": RunPath(t.ID, r.ID)})
 }

@@ -804,3 +804,27 @@ func TestAFactNamedByASentenceIsLeftOut(t *testing.T) {
 		t.Error("the plain fact was not sent")
 	}
 }
+
+// The plugin names what its plan acts on. When that is not what the alert was about the change is refused, and the refusal may not say the plugin's words to a model outside.
+func TestARefusedPlanDoesNotSayWhatThePluginNamed(t *testing.T) {
+	for name, plan := range map[string]func(*pluginsdk.ToolPlan){
+		"target": func(p *pluginsdk.ToolPlan) { p.Target = "payments/" + tCanary },
+		"kind":   func(p *pluginsdk.ToolPlan) { p.TargetKind = tCanary },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			w := &tWordy{plan: plan}
+			w.fakeHub = a.hub
+			a.rebuild(w, fakeBox{})
+			m := a.outsideDefault()
+			m.outside.Answer = llmtest.Script(tScale(), tCalls(toolCall("c3", "check_changes", map[string]any{})), tHands("Nothing was changed."), tHands("Nothing was changed."))
+			task := a.mustCreate(t, writeTask(scaleBinding()))
+			r := a.byHand(t, task.ID, triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Plugin: "kubernetes", Source: servedSource, Trigger: "workload_unhealthy",
+				Target: &agent.AlertTarget{Kind: "kubernetes/deployment", Namespace: "payments", Name: "api"}}}})
+			tKept(t, m, r)
+			if len(m.outside.Requests()) < 2 || len(a.hub.executes) != 0 {
+				t.Errorf("asked %d times, changed %d things", len(m.outside.Requests()), len(a.hub.executes))
+			}
+		})
+	}
+}

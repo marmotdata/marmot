@@ -127,7 +127,8 @@ func (taskGuard) CheckPlan(_ context.Context, p *actions.Proposal, plan *actions
 			return err
 		}
 		if first == nil {
-			first = guardRefusal("Nothing was changed: %v.", err)
+			// The plan names what it acts on in the plugin's own words
+			first = &actions.Refusal{Denied: true, Outside: true, Message: fmt.Sprintf("Nothing was changed: %v.", err)}
 		}
 	}
 	return first

@@ -174,7 +174,7 @@ func TestAnAgentsOwnerSharesItsResultsWithItsChannel(t *testing.T) {
 	assert.Equal(t, sensitive, last().Body, "a run that does not say what it read")
 
 	// What was sent to the agent is posted only while it is saved to do so, to the channel it was saved for
-	fromOutside, chosen := "It was sent text from outside Marmot, so the result is only in Marmot until its owner saves the agent to post that here.", `{"read_sensitive":false,"received":true,"posts_to":"`+tl.conn.ID+` C1"}`
+	fromOutside, chosen := "It was sent text from outside Marmot, so the result is only in Marmot.", `{"read_sensitive":false,"received":true,"posts_to":"`+tl.conn.ID+` C1"}`
 	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true}`).Body)
 	assert.Equal(t, fromOutside, last(chosen).Body, "chosen when it ran and not any more")
 	tl.exec(`UPDATE tasks SET posts_received_to = $2 WHERE id = $1`, tl.task, tl.conn.ID+" C1")
