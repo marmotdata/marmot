@@ -186,10 +186,10 @@ func (e *Expected) MRNs() []string {
 	return out
 }
 
-// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, leaving out attach-only assets the run skipped because the catalog does not hold them (a skipped asset is never written, so expected.json does not list it), that none of them failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage it could not write (recorded as failed, such as an edge to an asset nothing catalogues) is exactly expected.json's unresolved_lineage.
+// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, leaving out attach-only assets the run skipped because the catalog does not hold them (a skipped asset is never written, so expected.json does not list it), that nothing failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage waiting for an asset nothing catalogues is exactly expected.json's unresolved_lineage.
 func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	t.Helper()
-	var got, gotEdges, gotFailed []string
+	var got, gotEdges, gotWaiting []string
 	for _, ent := range c.RunEntities(t, run.ID) {
 		switch ent.EntityType {
 		case "asset":
@@ -201,18 +201,21 @@ func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 				t.Errorf("run %s failed to write asset %s", run.ID, ent.EntityMRN)
 			}
 		case "lineage":
-			if ent.Status == "failed" {
-				gotFailed = append(gotFailed, ent.EntityMRN)
-			} else {
+			switch ent.Status {
+			case "failed":
+				t.Errorf("run %s failed lineage %s", run.ID, ent.EntityMRN)
+			case "waiting":
+				gotWaiting = append(gotWaiting, ent.EntityMRN)
+			default:
 				gotEdges = append(gotEdges, ent.EntityMRN)
 			}
 		}
 	}
-	for _, f := range dedupe(gotFailed) {
-		t.Logf("run %s could not write %s", run.ID, f)
+	for _, w := range dedupe(gotWaiting) {
+		t.Logf("run %s left %s waiting", run.ID, w)
 	}
-	if d := setDiff(e.unresolvedKeys(), dedupe(gotFailed)); d != "" {
-		t.Errorf("run %s failed lineage entities differ from expected.json unresolved_lineage:\n%s", run.ID, d)
+	if d := setDiff(e.unresolvedKeys(), dedupe(gotWaiting)); d != "" {
+		t.Errorf("run %s waiting lineage entities differ from expected.json unresolved_lineage:\n%s", run.ID, d)
 	}
 	got = dedupe(got)
 	if d := setDiff(e.MRNs(), got); d != "" {
@@ -241,7 +244,7 @@ func lineageEntityKey(typ, source, target string) string {
 	return "lineage:" + strings.ToLower(typ) + ":" + source + " -> " + target
 }
 
-// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds. A failed lineage entity declared in unresolved_lineage fails the same way on every run, so it is not counted as a change; any other failed entity is.
+// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds. A lineage entity declared in unresolved_lineage waits the same way on every run, so it is not counted as a change; a failed entity always is.
 func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Expected) {
 	t.Helper()
 	if again.AssetsCreated != 0 || again.AssetsUpdated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
@@ -264,7 +267,7 @@ func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Ex
 		if ent.Status == "unchanged" || ent.Status == "skipped" {
 			continue
 		}
-		if ent.EntityType == "lineage" && ent.Status == "failed" && declared[ent.EntityMRN] {
+		if ent.EntityType == "lineage" && ent.Status == "waiting" && declared[ent.EntityMRN] {
 			continue
 		}
 		changed = append(changed, fmt.Sprintf("%s %s %s", ent.Status, ent.EntityType, ent.EntityMRN))

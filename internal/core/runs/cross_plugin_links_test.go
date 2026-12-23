@@ -69,7 +69,7 @@ func TestCrossPluginLink_AppearsOnTheLinkingPluginsNextRunAfterTheTarget(t *test
 			first := e.runSource(t, "proxmox", shape.assets, guestRunsHost)
 			assert.Equal(t, StatusCreated, first.Assets[0].Status, "the plugin's own asset lands whatever becomes of the link")
 			require.Len(t, first.Lineage, 1)
-			assert.Equal(t, StatusFailed, first.Lineage[0].Status)
+			assert.Equal(t, StatusWaiting, first.Lineage[0].Status)
 			assert.Nil(t, e.find(t, hostMRN), "neither the edge nor the attach-only asset leaves a stub")
 			assert.False(t, e.linked(t))
 
@@ -78,7 +78,7 @@ func TestCrossPluginLink_AppearsOnTheLinkingPluginsNextRunAfterTheTarget(t *test
 			assert.False(t, e.linked(t), "Marmot does not keep the refused edge for later")
 
 			again := e.runSource(t, "proxmox", shape.assets, guestRunsHost)
-			assert.NotEqual(t, StatusFailed, again.Lineage[0].Status)
+			assert.Contains(t, []string{StatusCreated, StatusUpdated}, again.Lineage[0].Status)
 			assert.True(t, e.linked(t))
 		})
 	}
@@ -136,7 +136,7 @@ func TestCrossPluginLink_WithAnAttachOnlyAssetGoesOnTheLinkingPluginsNextRun(t *
 
 	next := e.runSource(t, "proxmox", []CreateAssetInput{guest, hostNote()}, guestRunsHost)
 	assert.Equal(t, []string{hostMRN}, next.StaleEntitiesRemoved)
-	assert.Equal(t, StatusFailed, next.Lineage[0].Status)
+	assert.Equal(t, StatusWaiting, next.Lineage[0].Status)
 	assert.Nil(t, e.find(t, hostMRN))
 	assert.False(t, e.linked(t))
 	assert.NotNil(t, e.find(t, guestMRN))
@@ -149,9 +149,41 @@ func TestCrossPluginLink_MissesATargetInAZoneItDoesNotName(t *testing.T) {
 	e.runSource(t, "docker", []CreateAssetInput{linkedAsset(zoned, "Host", "Docker", nil)})
 
 	missed := e.runSource(t, "proxmox", []CreateAssetInput{guest}, guestRunsHost)
-	assert.Equal(t, StatusFailed, missed.Lineage[0].Status)
+	assert.Equal(t, StatusWaiting, missed.Lineage[0].Status)
 	assert.Nil(t, e.find(t, hostMRN))
 
 	named := e.runSource(t, "proxmox", []CreateAssetInput{guest}, LineageInput{Source: guestMRN, Target: zoned, Type: "RUNS"})
 	assert.Equal(t, StatusCreated, named.Lineage[0].Status)
+}
+
+func TestCrossPluginLink_WaitingIsToldApartFromAFailure(t *testing.T) {
+	const brokenMRN = "mrn://asset/host/docker/broken"
+	broken := linkedAsset(brokenMRN, "Host", "Docker", nil)
+	broken.Providers = nil
+
+	for _, tc := range []struct {
+		name   string
+		target string
+		want   string
+	}{
+		{"nobody describes the target yet", hostMRN, StatusWaiting},
+		{"this run sent the target and could not write it", brokenMRN, StatusFailed},
+		{"the target is no asset", "mrn://team/platform", StatusFailed},
+		{"the target is the source", guestMRN, StatusFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newAttachEnv(t)
+			ctx := context.Background()
+			run, err := e.service.StartRun(ctx, "proxmox-pipeline", "proxmox", "tester", plugin.RawPluginConfig{})
+			require.NoError(t, err)
+			response, err := e.service.ProcessEntities(ctx, run.RunID, []CreateAssetInput{guest, broken}, []LineageInput{{Source: guestMRN, Target: tc.target, Type: "RUNS"}}, nil, nil, nil, "proxmox-pipeline", "proxmox")
+			require.NoError(t, err)
+			require.Len(t, response.Lineage, 1)
+			assert.Equal(t, tc.want, response.Lineage[0].Status)
+
+			entities, _, err := e.service.ListRunEntities(ctx, run.ID, "lineage", tc.want, 10, 0)
+			require.NoError(t, err)
+			assert.Len(t, entities, 1, "the run's entities say the same")
+		})
+	}
 }

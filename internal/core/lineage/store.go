@@ -79,6 +79,15 @@ type ColumnEdge struct {
 	Confidence  float32  `json:"confidence,omitempty"`
 } // @name ColumnEdge
 
+// MissingAssetsError is an edge refused because the catalog does not hold one or both of its ends, which is normal for a link to an asset another source has not brought in yet.
+type MissingAssetsError struct {
+	MRNs []string
+}
+
+func (e *MissingAssetsError) Error() string {
+	return "assets not in the catalog: " + strings.Join(e.MRNs, ", ")
+}
+
 type PostgresRepository struct {
 	db *pgxpool.Pool
 }
@@ -332,16 +341,21 @@ func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMR
 }
 
 func (r *PostgresRepository) ensureAssetsExist(ctx context.Context, tx pgx.Tx, sourceMRN, targetMRN string) error {
-	var count int
-	err := tx.QueryRow(ctx, `
-        SELECT COUNT(*) FROM assets 
-        WHERE mrn = ANY($1)`, []string{sourceMRN, targetMRN}).Scan(&count)
+	if sourceMRN == targetMRN {
+		return fmt.Errorf("an edge needs two different assets: %s", sourceMRN)
+	}
+	rows, err := tx.Query(ctx, `
+        SELECT m FROM unnest($1::text[]) AS m
+        WHERE NOT EXISTS (SELECT 1 FROM assets WHERE mrn = m)`, []string{sourceMRN, targetMRN})
 	if err != nil {
 		return fmt.Errorf("checking assets existence: %w", err)
 	}
-
-	if count != 2 {
-		return fmt.Errorf("one or both assets do not exist: %s, %s", sourceMRN, targetMRN)
+	missing, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("checking assets existence: %w", err)
+	}
+	if len(missing) > 0 {
+		return &MissingAssetsError{MRNs: missing}
 	}
 	return nil
 }

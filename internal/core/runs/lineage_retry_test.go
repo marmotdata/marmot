@@ -85,7 +85,7 @@ func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *tes
 	// First run: only one end of the edge exists, so the edge is rejected.
 	first := process(t, service, "orders-pipeline", []CreateAssetInput{tableInput("orders")}, []LineageInput{edge})
 	require.Len(t, first.Lineage, 1)
-	require.Equal(t, StatusFailed, first.Lineage[0].Status)
+	require.Equal(t, StatusWaiting, first.Lineage[0].Status)
 
 	exists, err := lineageService.EdgeExists(ctx, edge.Source, edge.Target)
 	require.NoError(t, err)

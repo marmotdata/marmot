@@ -30,6 +30,8 @@ const (
 	StatusFailed    = "failed"
 	// StatusSkipped is an attach-only asset the catalog does not hold, so nothing was written and nothing is checkpointed.
 	StatusSkipped = "skipped"
+	// StatusWaiting is an edge to an asset the catalog does not hold yet, so nothing was written; the pipeline's next run tries it again.
+	StatusWaiting = "waiting"
 )
 
 var (
@@ -623,6 +625,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		// Writing an edge that exists returns the existing one.
 		outcome, err := s.lineageService.DeclareLineage(ctx, refs[0], refs[1], lin.Type, lin.JobMRN, pipelineName, lin.ColumnLineage)
 		switch {
+		case err != nil && waitsForAsset(err, response.Assets):
+			log.Debug().Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Lineage waits for an asset the catalog does not hold yet")
+			status = StatusWaiting
 		case err != nil:
 			log.Error().Err(err).Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Failed to create lineage")
 			status = StatusFailed
@@ -652,7 +657,12 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage run entity")
 		}
 
-		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, result.Status, []string{edgeHash}); err != nil {
+		// A checkpoint only has to say the edge was not written, in the word earlier releases know.
+		operation := result.Status
+		if operation == StatusWaiting {
+			operation = StatusFailed
+		}
+		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, operation, []string{edgeHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage checkpoint")
 		}
 	}
@@ -1374,6 +1384,33 @@ func (s *service) hashAsset(asset CreateAssetInput) string {
 	data, _ := json.Marshal(normalized)
 	hash := sha256.Sum256(data)
 	return fmt.Sprintf("%x", hash)
+}
+
+// waitsForAsset reports whether an edge was refused only because another source has not brought in one of its ends. An end this run sent and failed to write, or one that is no asset MRN, is a failure.
+func waitsForAsset(err error, sent []AssetResult) bool {
+	var missing *lineage.MissingAssetsError
+	if !errors.As(err, &missing) {
+		return false
+	}
+	for _, m := range missing.MRNs {
+		if _, err := asset.CanonicalMRN(m); err != nil {
+			return false
+		}
+		if slices.ContainsFunc(sent, func(a AssetResult) bool { return a.Status == StatusFailed && sentAs(a, m) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// sentAs reports whether an asset result is the asset of that MRN, which one refused before its MRN was worked out names only in what the plugin sent.
+func sentAs(a AssetResult, assetMRN string) bool {
+	sent, ok := a.Asset.(CreateAssetInput)
+	if a.MRN != "" || !ok || sent.MRN == nil {
+		return a.MRN == assetMRN
+	}
+	canonical, err := asset.CanonicalMRN(*sent.MRN)
+	return err == nil && canonical == assetMRN
 }
 
 // hashLineage hashes what a run declares about an edge beyond its ends and type, which the checkpoint key already names, so a repeat run can tell an edge it declared the same way from one whose job or column lineage changed. Checkpoints from before this hash held field names instead, so each edge reads as updated once more and unchanged after that.

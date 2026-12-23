@@ -107,7 +107,7 @@ func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
 
 	// The edge to the missing table follows the rule for any edge with a missing end.
 	require.Len(t, first.Lineage, 1)
-	assert.Equal(t, StatusFailed, first.Lineage[0].Status)
+	assert.Equal(t, StatusWaiting, first.Lineage[0].Status)
 	assert.Nil(t, e.find(t, ordersMRN), "an edge to a skipped asset does not create it either")
 
 	// Nothing was checkpointed as created, so the next run skips it again rather than treating it as known.

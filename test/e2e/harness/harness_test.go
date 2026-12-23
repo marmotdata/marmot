@@ -91,12 +91,12 @@ const (
 )
 
 func TestRunAssertionsAcceptADeclaredUnresolvedEdge(t *testing.T) {
-	failed := RunEntity{EntityType: "lineage", EntityMRN: lineageEntityKey("FEEDS", assetA, uncatalog), Status: "failed"}
+	waiting := RunEntity{EntityType: "lineage", EntityMRN: lineageEntityKey("FEEDS", assetA, uncatalog), Status: "waiting"}
 	f := &fakeAPI{
 		assets: map[string]bool{assetA: true},
 		entities: map[string][]RunEntity{
-			"r1": {{EntityType: "asset", EntityMRN: assetA, Status: "created"}, failed},
-			"r2": {{EntityType: "asset", EntityMRN: assetA, Status: "unchanged"}, failed},
+			"r1": {{EntityType: "asset", EntityMRN: assetA, Status: "created"}, waiting},
+			"r2": {{EntityType: "asset", EntityMRN: assetA, Status: "unchanged"}, waiting},
 		},
 	}
 	c := f.client(t)
@@ -109,28 +109,42 @@ func TestRunAssertionsAcceptADeclaredUnresolvedEdge(t *testing.T) {
 		t.Errorf("a declared unresolved edge failed the checks:\n%s", strings.Join(r.errs, "\n"))
 	}
 	if !strings.Contains(strings.Join(r.logs, "\n"), uncatalog) {
-		t.Errorf("the failed edge was not reported in the test log: %q", r.logs)
+		t.Errorf("the waiting edge was not reported in the test log: %q", r.logs)
 	}
 }
 
-func TestRunAssertionsFailOnAnUndeclaredFailedEdge(t *testing.T) {
-	failed := RunEntity{EntityType: "lineage", EntityMRN: lineageEntityKey("FEEDS", assetA, uncatalog), Status: "failed"}
+func TestRunAssertionsFailOnAnUndeclaredWaitingEdge(t *testing.T) {
+	waiting := RunEntity{EntityType: "lineage", EntityMRN: lineageEntityKey("FEEDS", assetA, uncatalog), Status: "waiting"}
 	f := &fakeAPI{
 		assets: map[string]bool{assetA: true},
 		entities: map[string][]RunEntity{
-			"r1": {{EntityType: "asset", EntityMRN: assetA, Status: "created"}, failed},
-			"r2": {{EntityType: "asset", EntityMRN: assetA, Status: "unchanged"}, failed},
+			"r1": {{EntityType: "asset", EntityMRN: assetA, Status: "created"}, waiting},
+			"r2": {{EntityType: "asset", EntityMRN: assetA, Status: "unchanged"}, waiting},
 		},
 	}
 	c := f.client(t)
 	want := &Expected{Assets: []ExpectedAsset{{MRN: assetA}}}
 	r := record(func(tb testing.TB) { AssertRunAssets(tb, c, &JobRun{ID: "r1"}, want) })
-	if !strings.Contains(strings.Join(r.errs, "\n"), "extra   "+failed.EntityMRN) {
-		t.Errorf("AssertRunAssets let an undeclared failed edge through, got %q", r.errs)
+	if !strings.Contains(strings.Join(r.errs, "\n"), "extra   "+waiting.EntityMRN) {
+		t.Errorf("AssertRunAssets let an undeclared waiting edge through, got %q", r.errs)
 	}
 	r = record(func(tb testing.TB) { AssertIdempotentRun(tb, c, &JobRun{ID: "r1"}, &JobRun{ID: "r2"}, want) })
+	if !strings.Contains(strings.Join(r.errs, "\n"), "waiting lineage "+waiting.EntityMRN) {
+		t.Errorf("AssertIdempotentRun let an undeclared waiting edge through, got %q", r.errs)
+	}
+}
+
+func TestRunAssertionsFailOnADeclaredEdgeThatFailed(t *testing.T) {
+	failed := RunEntity{EntityType: "lineage", EntityMRN: lineageEntityKey("FEEDS", assetA, uncatalog), Status: "failed"}
+	f := &fakeAPI{
+		assets:   map[string]bool{assetA: true},
+		entities: map[string][]RunEntity{"r1": {{EntityType: "asset", EntityMRN: assetA, Status: "created"}, failed}},
+	}
+	c := f.client(t)
+	want := &Expected{Assets: []ExpectedAsset{{MRN: assetA}}, UnresolvedLineage: []ExpectedLineage{{Source: assetA, Target: uncatalog, Type: "FEEDS"}}}
+	r := record(func(tb testing.TB) { AssertRunAssets(tb, c, &JobRun{ID: "r1"}, want) })
 	if !strings.Contains(strings.Join(r.errs, "\n"), "failed lineage "+failed.EntityMRN) {
-		t.Errorf("AssertIdempotentRun let an undeclared failed edge through, got %q", r.errs)
+		t.Errorf("an edge that failed passed as one that waits, got %q", r.errs)
 	}
 }
 

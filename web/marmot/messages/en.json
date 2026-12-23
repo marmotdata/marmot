@@ -4358,6 +4358,7 @@
 	"plugins_entity_type_documentation": "Documentation",
 	"plugins_entity_type_lineage": "Lineage",
 	"plugins_entity_unchanged": "Unchanged",
+	"plugins_entity_waiting": "Waiting for the other asset",
 	"plugins_filter_pipelines_label": "Filter pipelines",
 	"plugins_filter_plugins_label": "Filter plugins",
 	"plugins_filter_queryable": "Supports querying",

@@ -157,7 +157,7 @@ func TestProcessEntities_ReportsAnEdgeThatFailedLastRunAsChanged(t *testing.T) {
 
 	first, _ := processRun(t, service, "orders-pipeline", []CreateAssetInput{tableInput("orders")}, []LineageInput{edge})
 	require.Len(t, first.Lineage, 1)
-	require.Equal(t, StatusFailed, first.Lineage[0].Status)
+	require.Equal(t, StatusWaiting, first.Lineage[0].Status)
 
 	// The other end arrives from another source, and the edge is declared under this pipeline's name before its next run.
 	processRun(t, service, "customers-pipeline", []CreateAssetInput{tableInput("customers")}, nil)

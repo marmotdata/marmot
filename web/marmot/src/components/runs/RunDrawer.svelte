@@ -162,6 +162,7 @@
 		updated: m.plugins_entity_changed,
 		deleted: m.plugins_entity_removed,
 		unchanged: m.plugins_entity_unchanged,
+		waiting: m.plugins_entity_waiting,
 		failed: m.runs_status_failed
 	};
 
