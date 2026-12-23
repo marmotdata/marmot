@@ -40,6 +40,8 @@ Marmot works it out from your settings in Cloudflare and never visits a name. Wh
 - A wildcard such as `*.example.com` in Access covers one level of names. A wildcard DNS record answers for deeper ones too, such as `a.b.example.com`, so it is shown as open in part.
 - Marmot can't see inside a rule group, an IP list or a device check, and it doesn't know who can get an address at a mail domain that isn't one of yours. A policy that rests on one of these is shown as "unknown".
 
+When you ask what is open, names that start with an underscore are listed apart and not counted, such as those of mail providers and certificates.
+
 Names that Workers, Pages, load balancers or other Cloudflare products serve without a DNS record don't appear.
 
 ## Tunnels set up on their machine

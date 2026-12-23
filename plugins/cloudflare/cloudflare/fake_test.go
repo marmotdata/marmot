@@ -46,10 +46,10 @@ var allowed = []call{
 	{"/accounts/{account_id}/access/apps", partAccess, []string{"page", "per_page"}, []string{"result[].id", "result[].name", "result[].type", "result[].domain", "result[].self_hosted_domains", "result[].destinations[].type", "result[].destinations[].uri", "result[].destinations[].overrides[].path_pattern", "result[].destinations[].overrides[].behavior", "result[].policies[].name", "result[].policies[].decision", "result[].policies[].precedence", "result[].policies[].include", "result[].policies[].exclude", "result[].policies[].require", "result_info.per_page", "result_info.total_count"}},
 }
 
-var placeholder = regexp.MustCompile(`\\\{[a-z_]+\\\}`)
+var pathPart = regexp.MustCompile(`\\\{[a-z_]+\\\}`)
 
 func (c call) matches(escapedPath string) bool {
-	return regexp.MustCompile("^" + placeholder.ReplaceAllString(regexp.QuoteMeta(c.path), `[^/]+`) + "$").MatchString(escapedPath)
+	return regexp.MustCompile("^" + pathPart.ReplaceAllString(regexp.QuoteMeta(c.path), `[^/]+`) + "$").MatchString(escapedPath)
 }
 
 // fakeCloudflare stands in for the API as one token sees it. Its answers were written by hand from the published description.

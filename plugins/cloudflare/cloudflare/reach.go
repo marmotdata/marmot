@@ -196,6 +196,11 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 			return a.placed(set, out)
 		}
 		next := a.recordsFor(target)
+		if z := a.zoneOf(target); z != nil && len(next) == 0 && a.canRead(partDNS, z.Name) {
+			none := a.unrecorded(z, target)
+			out.who, out.why = none.who, "It leads to "+target+", and this is what Marmot knows of that name: "+none.why
+			return a.placed(set, out)
+		}
 		if z := a.zoneOf(target); z != nil && out.doubt == "" {
 			out.doubt = a.doubt(z, target)
 		}
@@ -448,14 +453,23 @@ func (c cover) covers(host string) bool {
 	return true
 }
 
-// closer says whether c counts before d for a name both cover: the one that the other's pattern takes in. When neither is within the other, the more open one counts.
-func (c cover) closer(d cover) bool {
-	if in, around := d.covers(c.host), c.covers(d.host); in != around {
-		return in
+// closest picks the application that counts for a name several cover: one whose pattern has no narrower one inside it. Of those the most open one counts, since Cloudflare doesn't say which goes first.
+func closest(all []cover) *cover {
+	var best *cover
+	for i, c := range all {
+		if slices.ContainsFunc(all, func(d cover) bool { return c.covers(d.host) && !d.covers(c.host) }) {
+			continue
+		}
+		if best == nil {
+			best = &all[i]
+			continue
+		}
+		who, _ := c.who()
+		if than, _ := best.who(); worse(who, than) {
+			best = &all[i]
+		}
 	}
-	who, _ := c.who()
-	than, _ := d.who()
-	return worse(who, than)
+	return best
 }
 
 // who is that of the application, unless the whole of the address is public.
@@ -476,7 +490,7 @@ func (a *atlas) throughAccess(out *reach, host string) {
 	if z == nil {
 		z = a.zoneOf(strings.TrimPrefix(host, "*."))
 	}
-	var whole *cover
+	var wholes []cover
 	// parts are the applications on a path of the name, and on single names below a wildcard.
 	var parts []cover
 	for _, app := range a.apps {
@@ -492,14 +506,15 @@ func (a *atlas) throughAccess(out *reach, host string) {
 				}
 			case c.path != "":
 				parts = append(parts, c)
-			case whole == nil || c.closer(*whole):
-				whole = &c
+			default:
+				wholes = append(wholes, c)
 			}
 		}
 	}
 	for _, p := range parts {
 		out.apps = append(out.apps, p.app)
 	}
+	whole := closest(wholes)
 	if whole == nil {
 		if out.who, out.why = whoAnyone, "No Access application covers this name"; len(parts) > 0 {
 			out.app = parts[0].app

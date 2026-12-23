@@ -40,7 +40,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolExposure, Version: 1, Title: "Read what is open to the internet",
-			Description:   "Returns every name in Cloudflare that leads to an address or through a tunnel, the most open first, with who can reach it, why and where it leads. A note says when a name leads outside your domains or to an address that may no longer be yours. It also returns what looks wrong, such as a tunnel that is down. Use it for questions about what is open, what is behind a sign-in and what points at your home address.",
+			Description:   "Returns every name in Cloudflare that leads to an address or through a tunnel, the most open first, with who can reach it, why and where it leads. A note says when a name leads outside your domains or to an address that may no longer be yours. Names that start with an underscore, such as those for mail and certificates, are listed apart and not counted. It also returns what looks wrong, such as a tunnel that is down. Use it for questions about what is open, what is behind a sign-in and what points at your home address.",
 			Targets:       []pluginsdk.TargetKind{kindAccount},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
@@ -122,6 +122,11 @@ func (e *estate) notRead() []string {
 	for _, g := range e.gaps {
 		out = append(out, g.String())
 	}
+	for _, t := range e.tunnels {
+		if t.unset {
+			out = append(out, "Cloudflare has no settings for the tunnel "+t.Name+", so where it leads is unknown")
+		}
+	}
 	for _, p := range optionalParts {
 		if e.left[p] {
 			out = append(out, "the "+p.what()+" are left out in the plugin's settings")
@@ -194,6 +199,9 @@ func (a *atlas) nameStatus(host string) (*nameAnswer, string, error) {
 		out.Tunnel = &throughAnswer{Name: t.Name, State: t.Status, Connections: t.connections()}
 		if !t.known() {
 			out.Tunnel.Configured = "on the machine it runs on, so Marmot can't see where the name leads"
+			if t.unset {
+				out.Tunnel.Configured = "unknown, because Cloudflare has no settings for it"
+			}
 		}
 		for _, rule := range r.rules {
 			out.Tunnel.LeadsTo = append(out.Tunnel.LeadsTo, rule.leadsTo())
@@ -289,7 +297,7 @@ func (a *atlas) addressNote(addresses []string) string {
 	compared := false
 	for _, text := range addresses {
 		ip, err := netip.ParseAddr(text)
-		if err != nil || privateAddress(text) {
+		if err != nil || privateAddress(text) || placeholder(text) {
 			continue
 		}
 		for _, t := range a.tunnels {
@@ -318,13 +326,24 @@ func (a *atlas) addressNote(addresses []string) string {
 	return ""
 }
 
+// placeholder says whether an address is one people enter when nothing is meant to be there, as for a redirect in Cloudflare.
+func placeholder(text string) bool {
+	ip, err := netip.ParseAddr(text)
+	return err == nil && (netip.MustParsePrefix("100::/64").Contains(ip) || netip.MustParsePrefix("192.0.2.0/24").Contains(ip))
+}
+
+// technical says whether a name is for programs, such as those of mail providers and certificates, and not for visitors. One that goes through Cloudflare counts as any other.
+func technical(host string, r reach) bool {
+	return !r.proxied && r.tunnel == nil && slices.ContainsFunc(strings.Split(host, "."), func(label string) bool { return strings.HasPrefix(label, "_") })
+}
+
 // note says what a person should know about where a name ends.
 func (a *atlas) note(r reach) string {
 	if r.other != "" {
 		return "It leads to " + r.other + ", outside the domains Marmot sees. That can be a hosting service, or your home through dynamic DNS"
 	}
 	note := a.addressNote(r.addresses)
-	if r.proxied && slices.ContainsFunc(r.addresses, func(ip string) bool { return !privateAddress(ip) }) {
+	if r.proxied && slices.ContainsFunc(r.addresses, func(ip string) bool { return !privateAddress(ip) && !placeholder(ip) }) {
 		if note != "" {
 			note += ". "
 		}
@@ -344,11 +363,12 @@ type exposedName struct {
 }
 
 type exposureAnswer struct {
-	Counts   map[string]int `json:"names_by_who_can_reach"`
-	Names    []exposedName  `json:"names"`
-	More     int            `json:"names_not_shown,omitempty"`
-	Problems []string       `json:"problems"`
-	NotRead  []string       `json:"not_read,omitempty"`
+	Counts    map[string]int `json:"names_by_who_can_reach"`
+	Names     []exposedName  `json:"names"`
+	More      int            `json:"names_not_shown,omitempty"`
+	Technical []string       `json:"names_for_mail_and_checks,omitempty"`
+	Problems  []string       `json:"problems"`
+	NotRead   []string       `json:"not_read,omitempty"`
 }
 
 // names lists every name a visitor could ask for: those with a record, and those a tunnel or an application knows that a wildcard record answers for.
@@ -388,6 +408,10 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 	hosts := a.names()
 	for _, host := range hosts {
 		_, r := a.look(host)
+		if technical(host, r) {
+			out.Technical = append(out.Technical, host)
+			continue
+		}
 		n := exposedName{Name: host, Who: r.who, Why: r.why, Note: a.note(r)}
 		n.Problems = a.problems(host, r)
 		switch {
@@ -398,6 +422,9 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 			}
 			if !r.tunnel.known() {
 				n.LeadsTo = []string{"set on the machine the tunnel runs on, so Marmot can't see it"}
+				if r.tunnel.unset {
+					n.LeadsTo = []string{"unknown, because Cloudflare has no settings for the tunnel"}
+				}
 			}
 		case len(r.addresses) > 0 || r.other != "":
 			if n.LeadsTo = r.addresses; r.other != "" {
@@ -408,8 +435,11 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 				n.Through = "Cloudflare"
 			}
 		default:
-			if n.Through = "a tunnel"; n.Who == whoUnknown {
+			switch n.Through = "nothing"; {
+			case n.Who == whoUnknown:
 				n.Through = "unknown"
+			case n.Why == whyGone:
+				n.Through = "a tunnel"
 			}
 		}
 		out.Counts[n.Who]++

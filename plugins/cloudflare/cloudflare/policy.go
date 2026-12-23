@@ -96,6 +96,8 @@ func scopeOfRange(text string) scope {
 	// All of IPv4 can also be written as a part of IPv6.
 	if ip.Addr().Is4In6() && ip.Bits() >= 96 {
 		ip = netip.PrefixFrom(ip.Addr().Unmap(), ip.Bits()-96)
+	} else if ip.Addr().Is6() && netip.PrefixFrom(netip.MustParseAddr("::ffff:0:0"), ip.Bits()).Masked() == ip.Masked() {
+		return everybody
 	}
 	if slices.ContainsFunc(privateRanges, func(p netip.Prefix) bool { return p.Contains(ip.Addr()) && ip.Bits() >= p.Bits() }) {
 		return narrow

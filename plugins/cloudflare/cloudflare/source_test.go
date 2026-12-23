@@ -225,6 +225,7 @@ func TestTunnelWithoutSettingsOrRemovedMeanwhile(t *testing.T) {
 	_, err := (&Source{}).Discover(t.Context(), f.config())
 	assert.ErrorContains(t, err, "lists the tunnel home and has no settings for it", "a run that went on would remove its routes")
 	books, _ := read[nameAnswer](t, f, toolName, map[string]any{"name": "books.example.com"})
+	assert.Equal(t, []string{"Cloudflare has no settings for the tunnel home, so where it leads is unknown"}, books.NotRead)
 	assert.Equal(t, whoAnyone, books.Who, "settings that weren't read are not settings that aren't there")
 	f.data[tunnelsPath+"/"+homeID+"/configurations"] = obj{"tunnel_id": homeID, "source": "local", "config": nil}
 	assert.Contains(t, byName(t, discoverFake(t, f))["Tunnel home"].Metadata["configured"], "on the machine")

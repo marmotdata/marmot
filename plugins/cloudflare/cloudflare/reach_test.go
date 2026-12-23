@@ -84,6 +84,7 @@ func TestWhoGetsPastAnApplication(t *testing.T) {
 		"everyone with a device check":         {"allow", `{"everyone":{}}`, `{"device_posture":{"integration_uid":"w"}}`, whoUnknown},
 		"past from everywhere":                 {"bypass", `{"ip":{"ip":"0.0.0.0/0"}}`, "", whoAnyone},
 		"past from all of IPv6":                {"bypass", `{"ip":{"ip":"2000::/3"}}`, "", whoAnyone},
+		"past from all of IPv4, written oddly": {"bypass", `{"ip":{"ip":"::ffff:0:0/90"}}`, "", whoAnyone},
 		"past from a slip in a private range":  {"bypass", `{"ip":{"ip":"192.168.0.0/8"}}`, "", whoPartly},
 		"past from a private range":            {"bypass", `{"ip":{"ip":"192.168.0.0/16"}}`, "", whoAccess},
 		"past from all of IPv4 in IPv6":        {"bypass", `{"ip":{"ip":"::ffff:0.0.0.0/96"}}`, "", whoAnyone},
@@ -261,6 +262,13 @@ func TestReach(t *testing.T) {
 			cname(e, "photos-pub.example.com")
 			e.apps = []*application{guard("A", "photos*.example.com", letsFamilyIn), guard("B", "*pub.example.com", letsAllPast)}
 		}, "photos-pub.example.com", whoAnyone},
+		"three patterns that overlap": {[]rule{{Hostname: "photos-pub.example.com", Service: "http://p"}}, func(e *estate) {
+			cname(e, "photos-pub.example.com")
+			e.apps = []*application{guard("A", "p*.example.com", letsAllPast), guard("B", "*pub.example.com", letsAllIn), guard("C", "photos*.example.com", letsFamilyIn)}
+		}, "photos-pub.example.com", whoSignedIn},
+		"on to a name without a record": {nil, func(e *estate) {
+			cname(e, "app.example.com", func(r *record) { r.Content, r.Proxied = "gone.example.com", false })
+		}, "app.example.com", whoNobody},
 		"round in circles": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content = "b.example.com" })
 			cname(e, "b.example.com", func(r *record) { r.Content = "app.example.com" })
