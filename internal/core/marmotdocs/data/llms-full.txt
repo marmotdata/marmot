@@ -5530,7 +5530,7 @@ Turn on [Ask Marmot](../ask-marmot.md), the assistant built into Marmot, by conn
 Until a model is connected, Ask Marmot offers the way to add one:
 
 1. Select **Connect a model**.
-2. Enter the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
+2. If Marmot offers a model that already runs on its machine, select it. Otherwise enter the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
 3. Select **Add model**. Marmot tests the model, adds it and takes you back to your question.
 
 Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
@@ -6196,11 +6196,12 @@ These settings choose the default models:
 | `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 
-This setting keeps the list of models to the configuration:
+These settings control how models are added in Marmot:
 
 | Key | Description | Default |
 | --- | --- | --- |
 | `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
+| `models.find_local` | Whether the form for a first model looks for [Ollama and LM Studio on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
 
 An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
 
@@ -6766,6 +6767,7 @@ Marmot needs the address of the service that runs the model, and a key if the se
 **UI**
 
 1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
+   If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
 2. Enter the **Base URL**, and an **API key** if the service needs one. For Anthropic, enter only the key.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
 4. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
@@ -6832,9 +6834,17 @@ Marmot multiplies the tokens the model's API reports by the **Input price** and 
 
 Unless both prices are set, Marmot shows no cost.
 
+#### Models Marmot finds by itself
+
+When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, in Docker, on the machine the container runs on. It asks no other address and sends no key, and nothing is connected until you select the model.
+
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot doesn't offer Ollama's cloud models, because they send what they receive to Ollama. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+
+To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
+
 #### Ollama
 
-Ollama serves models on your own machine. Use these settings:
+Ollama serves models on your own machine. While no model is connected, Marmot [looks for one there](#models-marmot-finds-by-itself). To enter it yourself, use these settings:
 
 **UI**
 
