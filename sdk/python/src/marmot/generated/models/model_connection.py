@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.model_api_key_source import ModelAPIKeySource
+from marmot.generated.models.model_location import ModelLocation
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -31,6 +32,10 @@ class ModelConnection(BaseModel):
 
     api_key_source: ModelAPIKeySource | None = None
     base_url: StrictStr | None = None
+    cached_input_price_per_mtok: StrictFloat | StrictInt | None = Field(
+        default=None,
+        description="CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.",
+    )
     context_tokens: StrictInt | None = None
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
@@ -41,6 +46,15 @@ class ModelConnection(BaseModel):
     last_test_at: StrictStr | None = None
     last_test_message: StrictStr | None = None
     last_test_ok: StrictBool | None = None
+    location: ModelLocation | None = Field(
+        default=None,
+        description="Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.",
+    )
+    location_reason: StrictStr | None = None
+    location_suggested: ModelLocation | None = Field(
+        default=None,
+        description="LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.",
+    )
     max_output_tokens: StrictInt | None = None
     model: StrictStr | None = None
     name: StrictStr | None = None
@@ -55,6 +69,7 @@ class ModelConnection(BaseModel):
     __properties: ClassVar[list[str]] = [
         "api_key_source",
         "base_url",
+        "cached_input_price_per_mtok",
         "context_tokens",
         "created_at",
         "created_by",
@@ -65,6 +80,9 @@ class ModelConnection(BaseModel):
         "last_test_at",
         "last_test_message",
         "last_test_ok",
+        "location",
+        "location_reason",
+        "location_suggested",
         "max_output_tokens",
         "model",
         "name",
@@ -115,6 +133,14 @@ class ModelConnection(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of api_key_source
         if self.api_key_source:
             _dict["api_key_source"] = self.api_key_source.to_dict()
+        # set to None if cached_input_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if (
+            self.cached_input_price_per_mtok is None
+            and "cached_input_price_per_mtok" in self.model_fields_set
+        ):
+            _dict["cached_input_price_per_mtok"] = None
+
         # set to None if input_price_per_mtok (nullable) is None
         # and model_fields_set contains the field
         if self.input_price_per_mtok is None and "input_price_per_mtok" in self.model_fields_set:
@@ -142,6 +168,7 @@ class ModelConnection(BaseModel):
                 if obj.get("api_key_source") is not None
                 else None,
                 "base_url": obj.get("base_url"),
+                "cached_input_price_per_mtok": obj.get("cached_input_price_per_mtok"),
                 "context_tokens": obj.get("context_tokens"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),
@@ -152,6 +179,9 @@ class ModelConnection(BaseModel):
                 "last_test_at": obj.get("last_test_at"),
                 "last_test_message": obj.get("last_test_message"),
                 "last_test_ok": obj.get("last_test_ok"),
+                "location": obj.get("location"),
+                "location_reason": obj.get("location_reason"),
+                "location_suggested": obj.get("location_suggested"),
                 "max_output_tokens": obj.get("max_output_tokens"),
                 "model": obj.get("model"),
                 "name": obj.get("name"),

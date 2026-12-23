@@ -680,7 +680,7 @@ func (a *Client) GetChatConnectionContext(ctx context.Context, params *GetChatCo
 
 // GetChatDestination gets a teams chat channel.
 //
-// Get one of a team's channels..
+// Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -699,7 +699,7 @@ func (a *Client) GetChatDestination(params *GetChatDestinationParams, authInfo r
 
 // GetChatDestinationContext gets a teams chat channel.
 //
-// Get one of a team's channels..
+// Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them..
 //
 // Do not use the deprecated [GetChatDestinationParams.Context] with this method: it would be ignored.
 func (a *Client) GetChatDestinationContext(ctx context.Context, params *GetChatDestinationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetChatDestinationOK, error) {
@@ -1149,7 +1149,7 @@ func (a *Client) ListChatConnectionsContext(ctx context.Context, params *ListCha
 
 // ListChatDestinations lists a teams chat channels.
 //
-// List the channels a team chose, for whoever may choose them..
+// List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1168,7 +1168,7 @@ func (a *Client) ListChatDestinations(params *ListChatDestinationsParams, authIn
 
 // ListChatDestinationsContext lists a teams chat channels.
 //
-// List the channels a team chose, for whoever may choose them..
+// List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them..
 //
 // Do not use the deprecated [ListChatDestinationsParams.Context] with this method: it would be ignored.
 func (a *Client) ListChatDestinationsContext(ctx context.Context, params *ListChatDestinationsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListChatDestinationsOK, error) {

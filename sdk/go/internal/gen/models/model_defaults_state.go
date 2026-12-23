@@ -26,6 +26,15 @@ type ModelDefaultsState struct {
 	// ChatRemoved and TasksRemoved are set when the chosen model is no longer connected, such as one taken out of the configuration; its id is then empty and nothing answers until another is chosen.
 	ChatRemoved bool `json:"chat_removed,omitempty"`
 
+	// PlanningFromConfig and PlanningRemoved say of the planning model what the fields above say of the others. While it is removed the run's own model decides on changes.
+	PlanningFromConfig bool `json:"planning_from_config,omitempty"`
+
+	// PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.
+	PlanningModelID string `json:"planning_model_id,omitempty"`
+
+	// planning removed
+	PlanningRemoved bool `json:"planning_removed,omitempty"`
+
 	// tasks from config
 	TasksFromConfig bool `json:"tasks_from_config,omitempty"`
 

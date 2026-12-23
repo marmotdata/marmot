@@ -23,6 +23,9 @@ type TestModelRequest struct {
 	// base URL
 	BaseURL string `json:"base_url,omitempty"`
 
+	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
+	CachedInputPricePerMtok *float64 `json:"cached_input_price_per_mtok,omitempty"`
+
 	// clear API key
 	ClearAPIKey bool `json:"clear_api_key,omitempty"`
 
@@ -37,6 +40,11 @@ type TestModelRequest struct {
 
 	// input price per mtok
 	InputPricePerMtok *float64 `json:"input_price_per_mtok,omitempty"`
+
+	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
+	Location struct {
+		ModelLocation
+	} `json:"location,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -58,6 +66,10 @@ type TestModelRequest struct {
 func (m *TestModelRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateLocation(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateProtocol(formats); err != nil {
 		res = append(res, err)
 	}
@@ -65,6 +77,14 @@ func (m *TestModelRequest) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *TestModelRequest) validateLocation(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Location) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -93,6 +113,10 @@ func (m *TestModelRequest) validateProtocol(formats strfmt.Registry) error {
 func (m *TestModelRequest) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateLocation(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -100,6 +124,11 @@ func (m *TestModelRequest) ContextValidate(ctx context.Context, formats strfmt.R
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *TestModelRequest) contextValidateLocation(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

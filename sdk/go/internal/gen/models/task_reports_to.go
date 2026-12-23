@@ -24,6 +24,10 @@ type TaskReportsTo struct {
 	// Name is the person's, team's or channel's name now. Read only.
 	Name string `json:"name,omitempty"`
 
+	// Provider is the chat platform a channel is on, and absent for a person or a team. Read only.
+	// Enum: ["slack","telegram","discord"]
+	Provider string `json:"provider,omitempty"`
+
 	// type
 	// Enum: ["user","team","channel"]
 	Type string `json:"type,omitempty"`
@@ -33,6 +37,10 @@ type TaskReportsTo struct {
 func (m *TaskReportsTo) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateProvider(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateType(formats); err != nil {
 		res = append(res, err)
 	}
@@ -40,6 +48,51 @@ func (m *TaskReportsTo) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+var taskReportsToTypeProviderPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["slack","telegram","discord"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		taskReportsToTypeProviderPropEnum = append(taskReportsToTypeProviderPropEnum, v)
+	}
+}
+
+const (
+
+	// TaskReportsToProviderSlack captures enum value "slack"
+	TaskReportsToProviderSlack string = "slack"
+
+	// TaskReportsToProviderTelegram captures enum value "telegram"
+	TaskReportsToProviderTelegram string = "telegram"
+
+	// TaskReportsToProviderDiscord captures enum value "discord"
+	TaskReportsToProviderDiscord string = "discord"
+)
+
+// prop value enum
+func (m *TaskReportsTo) validateProviderEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, taskReportsToTypeProviderPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *TaskReportsTo) validateProvider(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Provider) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateProviderEnum("provider", "body", m.Provider); err != nil {
+		return err
+	}
+
 	return nil
 }
 

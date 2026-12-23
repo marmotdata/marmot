@@ -39,6 +39,15 @@ class ModelDefaultsState(BaseModel):
         default=None,
         description="ChatRemoved and TasksRemoved are set when the chosen model is no longer connected, such as one taken out of the configuration; its id is then empty and nothing answers until another is chosen.",
     )
+    planning_from_config: StrictBool | None = Field(
+        default=None,
+        description="PlanningFromConfig and PlanningRemoved say of the planning model what the fields above say of the others. While it is removed the run's own model decides on changes.",
+    )
+    planning_model_id: StrictStr | None = Field(
+        default=None,
+        description="PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
+    )
+    planning_removed: StrictBool | None = None
     tasks_from_config: StrictBool | None = None
     tasks_in_use_id: StrictStr | None = None
     tasks_model_id: StrictStr | None = None
@@ -48,6 +57,9 @@ class ModelDefaultsState(BaseModel):
         "chat_in_use_id",
         "chat_model_id",
         "chat_removed",
+        "planning_from_config",
+        "planning_model_id",
+        "planning_removed",
         "tasks_from_config",
         "tasks_in_use_id",
         "tasks_model_id",
@@ -107,6 +119,9 @@ class ModelDefaultsState(BaseModel):
                 "chat_in_use_id": obj.get("chat_in_use_id"),
                 "chat_model_id": obj.get("chat_model_id"),
                 "chat_removed": obj.get("chat_removed"),
+                "planning_from_config": obj.get("planning_from_config"),
+                "planning_model_id": obj.get("planning_model_id"),
+                "planning_removed": obj.get("planning_removed"),
                 "tasks_from_config": obj.get("tasks_from_config"),
                 "tasks_in_use_id": obj.get("tasks_in_use_id"),
                 "tasks_model_id": obj.get("tasks_model_id"),

@@ -35,10 +35,12 @@ class TestModelConnectionInput(unittest.TestCase):
             return ModelConnectionInput(
                 api_key = '',
                 base_url = '',
+                cached_input_price_per_mtok = 1.337,
                 clear_api_key = True,
                 context_tokens = 56,
                 effort = '',
                 input_price_per_mtok = 1.337,
+                location = 'local',
                 max_output_tokens = 56,
                 model = '',
                 name = '',

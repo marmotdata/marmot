@@ -34,6 +34,7 @@ class TestModelDefaults(unittest.TestCase):
         if include_optional:
             return ModelDefaults(
                 chat_model_id = '',
+                planning_model_id = '',
                 tasks_model_id = ''
             )
         else:

@@ -23,6 +23,9 @@ type ModelConnection struct {
 	// base URL
 	BaseURL string `json:"base_url,omitempty"`
 
+	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
+	CachedInputPricePerMtok *float64 `json:"cached_input_price_per_mtok,omitempty"`
+
 	// context tokens
 	ContextTokens int64 `json:"context_tokens,omitempty"`
 
@@ -52,6 +55,19 @@ type ModelConnection struct {
 
 	// last test OK
 	LastTestOK bool `json:"last_test_ok,omitempty"`
+
+	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
+	Location struct {
+		ModelLocation
+	} `json:"location,omitempty"`
+
+	// location reason
+	LocationReason string `json:"location_reason,omitempty"`
+
+	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
+	LocationSuggested struct {
+		ModelLocation
+	} `json:"location_suggested,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -83,6 +99,14 @@ func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateAPIKeySource(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateLocation(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateLocationSuggested(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -119,6 +143,22 @@ func (m *ModelConnection) validateAPIKeySource(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *ModelConnection) validateLocation(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Location) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+func (m *ModelConnection) validateLocationSuggested(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LocationSuggested) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *ModelConnection) validateProtocol(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Protocol) { // not required
 		return nil
@@ -145,6 +185,14 @@ func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Re
 	var res []error
 
 	if err := m.contextValidateAPIKeySource(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateLocation(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateLocationSuggested(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -179,6 +227,16 @@ func (m *ModelConnection) contextValidateAPIKeySource(ctx context.Context, forma
 			return err
 		}
 	}
+
+	return nil
+}
+
+func (m *ModelConnection) contextValidateLocation(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *ModelConnection) contextValidateLocationSuggested(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

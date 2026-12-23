@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -27,8 +27,12 @@ class ModelDefaults(BaseModel):
     """
 
     chat_model_id: StrictStr | None = None
+    planning_model_id: StrictStr | None = Field(
+        default=None,
+        description="PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
+    )
     tasks_model_id: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["chat_model_id", "tasks_model_id"]
+    __properties: ClassVar[list[str]] = ["chat_model_id", "planning_model_id", "tasks_model_id"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -78,5 +82,9 @@ class ModelDefaults(BaseModel):
             return cls.model_validate(obj)
 
         return cls.model_validate(
-            {"chat_model_id": obj.get("chat_model_id"), "tasks_model_id": obj.get("tasks_model_id")}
+            {
+                "chat_model_id": obj.get("chat_model_id"),
+                "planning_model_id": obj.get("planning_model_id"),
+                "tasks_model_id": obj.get("tasks_model_id"),
+            }
         )

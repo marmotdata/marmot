@@ -339,6 +339,7 @@ __all__ = [
     "ModelConnectionInput",
     "ModelDefaults",
     "ModelDefaultsState",
+    "ModelLocation",
     "ModelProtocol",
     "ModelTestResult",
     "OAuthErrorResponse",
@@ -1247,6 +1248,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_defaults_state import (
         ModelDefaultsState as ModelDefaultsState,
     )
+    from marmot.generated.models.model_location import ModelLocation as ModelLocation
     from marmot.generated.models.model_protocol import ModelProtocol as ModelProtocol
     from marmot.generated.models.model_test_result import ModelTestResult as ModelTestResult
     from marmot.generated.models.o_auth_error_response import (
@@ -2094,6 +2096,7 @@ else:
         "ModelConnectionInput": ".models.model_connection_input",
         "ModelDefaults": ".models.model_defaults",
         "ModelDefaultsState": ".models.model_defaults_state",
+        "ModelLocation": ".models.model_location",
         "ModelProtocol": ".models.model_protocol",
         "ModelTestResult": ".models.model_test_result",
         "OAuthErrorResponse": ".models.o_auth_error_response",

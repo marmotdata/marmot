@@ -259,6 +259,7 @@ export type ModelConnection = S["ModelConnection"];
 export type ModelConnectionInput = S["ModelConnectionInput"];
 export type ModelDefaults = S["ModelDefaults"];
 export type ModelDefaultsState = S["ModelDefaultsState"];
+export type ModelLocation = S["ModelLocation"];
 export type ModelProtocol = S["ModelProtocol"];
 export type ModelTestResult = S["ModelTestResult"];
 export type OAuthErrorResponse = S["OAuthErrorResponse"];

@@ -35,6 +35,7 @@ class TestTaskReportsTo(unittest.TestCase):
             return TaskReportsTo(
                 id = '',
                 name = '',
+                provider = 'slack',
                 type = 'user'
             )
         else:

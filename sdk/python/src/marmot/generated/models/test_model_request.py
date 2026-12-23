@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.model_location import ModelLocation
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -30,11 +31,19 @@ class TestModelRequest(BaseModel):
 
     api_key: StrictStr | None = None
     base_url: StrictStr | None = None
+    cached_input_price_per_mtok: StrictFloat | StrictInt | None = Field(
+        default=None,
+        description="CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.",
+    )
     clear_api_key: StrictBool | None = None
     context_tokens: StrictInt | None = None
     effort: StrictStr | None = None
     id: StrictStr | None = None
     input_price_per_mtok: StrictFloat | StrictInt | None = None
+    location: ModelLocation | None = Field(
+        default=None,
+        description="Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
+    )
     max_output_tokens: StrictInt | None = None
     model: StrictStr | None = None
     name: StrictStr | None = None
@@ -43,11 +52,13 @@ class TestModelRequest(BaseModel):
     __properties: ClassVar[list[str]] = [
         "api_key",
         "base_url",
+        "cached_input_price_per_mtok",
         "clear_api_key",
         "context_tokens",
         "effort",
         "id",
         "input_price_per_mtok",
+        "location",
         "max_output_tokens",
         "model",
         "name",
@@ -92,6 +103,14 @@ class TestModelRequest(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if cached_input_price_per_mtok (nullable) is None
+        # and model_fields_set contains the field
+        if (
+            self.cached_input_price_per_mtok is None
+            and "cached_input_price_per_mtok" in self.model_fields_set
+        ):
+            _dict["cached_input_price_per_mtok"] = None
+
         # set to None if input_price_per_mtok (nullable) is None
         # and model_fields_set contains the field
         if self.input_price_per_mtok is None and "input_price_per_mtok" in self.model_fields_set:
@@ -117,11 +136,13 @@ class TestModelRequest(BaseModel):
             {
                 "api_key": obj.get("api_key"),
                 "base_url": obj.get("base_url"),
+                "cached_input_price_per_mtok": obj.get("cached_input_price_per_mtok"),
                 "clear_api_key": obj.get("clear_api_key"),
                 "context_tokens": obj.get("context_tokens"),
                 "effort": obj.get("effort"),
                 "id": obj.get("id"),
                 "input_price_per_mtok": obj.get("input_price_per_mtok"),
+                "location": obj.get("location"),
                 "max_output_tokens": obj.get("max_output_tokens"),
                 "model": obj.get("model"),
                 "name": obj.get("name"),

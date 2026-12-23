@@ -76,6 +76,7 @@ class TestTaskInput(unittest.TestCase):
                 reports_to = marmot.generated.models.task_reports_to.TaskReportsTo(
                     id = '',
                     name = '',
+                    provider = 'slack',
                     type = 'user', ),
                 run_as_service_account_id = '',
                 sources = [

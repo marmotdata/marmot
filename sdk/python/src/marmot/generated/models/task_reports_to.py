@@ -33,8 +33,22 @@ class TaskReportsTo(BaseModel):
     name: StrictStr | None = Field(
         default=None, description="Name is the person's, team's or channel's name now. Read only."
     )
+    provider: StrictStr | None = Field(
+        default=None,
+        description="Provider is the chat platform a channel is on, and absent for a person or a team. Read only.",
+    )
     type: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["id", "name", "type"]
+    __properties: ClassVar[list[str]] = ["id", "name", "provider", "type"]
+
+    @field_validator("provider")
+    def provider_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["slack", "telegram", "discord"]):
+            raise ValueError("must be one of enum values ('slack', 'telegram', 'discord')")
+        return value
 
     @field_validator("type")
     def type_validate_enum(cls, value):
@@ -94,5 +108,10 @@ class TaskReportsTo(BaseModel):
             return cls.model_validate(obj)
 
         return cls.model_validate(
-            {"id": obj.get("id"), "name": obj.get("name"), "type": obj.get("type")}
+            {
+                "id": obj.get("id"),
+                "name": obj.get("name"),
+                "provider": obj.get("provider"),
+                "type": obj.get("type"),
+            }
         )

@@ -95,6 +95,7 @@ class TestTaskDraft(unittest.TestCase):
                 reports_to = marmot.generated.models.task_reports_to.TaskReportsTo(
                     id = '',
                     name = '',
+                    provider = 'slack',
                     type = 'user', ),
                 runs_on = marmot.generated.models.task_draft_model.TaskDraftModel(
                     default = True,

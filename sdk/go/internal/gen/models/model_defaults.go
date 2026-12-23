@@ -17,6 +17,9 @@ type ModelDefaults struct {
 	// chat model ID
 	ChatModelID string `json:"chat_model_id,omitempty"`
 
+	// PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.
+	PlanningModelID string `json:"planning_model_id,omitempty"`
+
 	// tasks model ID
 	TasksModelID string `json:"tasks_model_id,omitempty"`
 }

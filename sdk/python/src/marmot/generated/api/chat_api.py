@@ -2396,7 +2396,7 @@ class ChatApi:
     ) -> ChatDestinationDetails:
         """Get a team's chat channel
 
-        Get one of a team's channels.
+        Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
@@ -2462,7 +2462,7 @@ class ChatApi:
     ) -> ApiResponse[ChatDestinationDetails]:
         """Get a team's chat channel
 
-        Get one of a team's channels.
+        Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
@@ -2528,7 +2528,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """Get a team's chat channel
 
-        Get one of a team's channels.
+        Get one of a team's channels, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
@@ -4553,7 +4553,7 @@ class ChatApi:
     ) -> ChatDestinations:
         """List a team's chat channels
 
-        List the channels a team chose, for whoever may choose them.
+        List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
@@ -4614,7 +4614,7 @@ class ChatApi:
     ) -> ApiResponse[ChatDestinations]:
         """List a team's chat channels
 
-        List the channels a team chose, for whoever may choose them.
+        List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
@@ -4675,7 +4675,7 @@ class ChatApi:
     ) -> RESTResponseType:
         """List a team's chat channels
 
-        List the channels a team chose, for whoever may choose them.
+        List the channels a team chose, for whoever may choose them and for everyone in the team. Someone who may not choose them is not told why a message did not arrive, nor, unless they may see agents, what the channel hears of them.
 
         :param id: Team ID (required)
         :type id: str
