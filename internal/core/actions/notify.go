@@ -3,7 +3,9 @@ package actions
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 
@@ -49,6 +51,10 @@ func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal
 			return nil, p, nil
 		}
 		ids = append(ids, m.ID)
+		// Someone may approve and still lack what opening a change takes. They are told no more of it than its tool and target.
+		if opens, err := s.deps.People.Holds(ctx, s.db, ApproverUser, m.ID, "tool", "use"); err != nil || !opens {
+			p.unopenable = append(p.unopenable, m.ID)
+		}
 	}
 	return ids, p, nil
 }
@@ -67,7 +73,16 @@ func NewAnnouncer(n Notifier) Announcer { return inApp{n} }
 type inApp struct{ n Notifier }
 
 func (a inApp) Waiting(ctx context.Context, p *Proposal, userIDs []string) {
-	a.send(ctx, p, userIDs, "Approval needed", ApprovalSentence(p))
+	told, blind := []string{}, []string{}
+	for _, id := range userIDs {
+		if slices.Contains(p.unopenable, id) {
+			blind = append(blind, id)
+		} else {
+			told = append(told, id)
+		}
+	}
+	a.send(ctx, p, told, "Approval needed", noticeSentence(p))
+	a.send(ctx, p, blind, "Approval needed", ApprovalSentence(p))
 }
 
 func (a inApp) Ended(ctx context.Context, p *Proposal) {
@@ -104,7 +119,47 @@ func phrase(p *Proposal) string {
 	return what
 }
 
-// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as, and for an undo the person who asked for it. It uses the plan and never the model's reason.
+// maxNoticeSummary is the longest summary a notice carries, in characters. A longer one is left to the change's page, since cutting it could drop the part that matters.
+const maxNoticeSummary = 160
+
+// noticeSentence says what p would do and who asked, for someone who may open it, starting with the part that is read where a list shows one line. The words are the plugin's, so they stand in quotes and cannot pass for Marmot's own. Without any, or with some that are too long or hold what a reader would not see, it is ApprovalSentence.
+func noticeSentence(p *Proposal) string {
+	said := cleanLine(p.Summary, 1000)
+	if said == "" || said != p.Summary || utf8.RuneCountInString(said) > maxNoticeSummary || hidden(said) {
+		return ApprovalSentence(p)
+	}
+	out := `"` + strings.ReplaceAll(said, `"`, "'") + `"`
+	if p.Target != "" && !strings.Contains(said, p.Target) {
+		out += " (" + p.Target + ")"
+	}
+	out += " on " + p.Source
+	who := p.AskedBy().Name
+	if who == "" {
+		who = "someone"
+	}
+	switch {
+	case p.UndoOf != "" && p.TaskName != "":
+		out += fmt.Sprintf(", to undo a change agent %q made", p.TaskName)
+	case p.UndoOf != "":
+		out += ", to undo an earlier change"
+	case p.TaskName != "":
+		who = fmt.Sprintf("agent %q", p.TaskName)
+		if p.RunAs.Name != "" {
+			who += " as " + p.RunAs.Name
+		}
+	}
+	return out + ". Asked for by " + who + toDecide(p)
+}
+
+func toDecide(p *Proposal) string {
+	out := "."
+	if p.ApprovalReason != "" {
+		out += " It needs approval because: " + strings.TrimSuffix(p.ApprovalReason, ".") + "."
+	}
+	return out + " Approve or decline it in Marmot."
+}
+
+// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as, and for an undo the person who asked for it. It uses the plan and never the model's reason. It is for where the plan's summary stands beside it or cannot be shown.
 func ApprovalSentence(p *Proposal) string {
 	who := p.AskedBy().Name
 	if who == "" {
@@ -122,9 +177,5 @@ func ApprovalSentence(p *Proposal) string {
 			out += " as " + p.RunAs.Name
 		}
 	}
-	out += "."
-	if p.ApprovalReason != "" {
-		out += " It needs approval because: " + strings.TrimSuffix(p.ApprovalReason, ".") + "."
-	}
-	return out + " Approve or decline it in Marmot."
+	return out + toDecide(p)
 }

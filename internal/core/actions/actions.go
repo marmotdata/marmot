@@ -427,6 +427,8 @@ type Proposal struct {
 	// approvalsFloor is approvals_required as stored, which a sole admin's approval does not lower.
 	approvalsFloor int
 	planned        []Account
+	// unopenable are the people it waits on who may not open it, set only while they are told of it.
+	unopenable     []string
 	approvalDigest []byte
 	precondition   string
 	actor          string

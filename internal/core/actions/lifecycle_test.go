@@ -8,6 +8,7 @@ import (
 	"time"
 
 	jwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -760,13 +761,60 @@ func TestApproverNoticeLinksToTheChangeInPlainWords(t *testing.T) {
 	n := notes.sent[0]
 	assert.Equal(t, "/actions/"+p.ID, n.Data["link"])
 	assert.Equal(t, "Approval needed", n.Title)
-	assert.Equal(t, "bob wants to run scale (deployment/payments/api) on k8s. Approve or decline it in Marmot.", n.Message)
+	assert.Equal(t, `"scale deployment/payments/api" on k8s. Asked for by bob. Approve or decline it in Marmot.`, n.Message)
 	assert.NotContains(t, n.Message, "overloaded", "the model's reason is not passed on as Marmot's words")
 	assert.Len(t, n.Recipients, 2, "alice and the admin")
 
 	notes.sent = nil
 	h.propose(h.request("alice", "scale"))
 	assert.Empty(t, notes.sent, "alice can approve her own and is already looking at it")
+}
+
+// A plan's summary is the plugin's text, so a notice quotes it, and does without one that is missing, long or not all there to see.
+func TestANoticeSaysWhatTheChangeDoesInThePluginsWords(t *testing.T) {
+	const tool = "bob wants to run set_slots (Quay Street) on desk. Approve or decline it in Marmot."
+	for name, tc := range map[string]struct {
+		p    Proposal
+		want string
+	}{
+		"plain":                {Proposal{Summary: "Set pickup slots at Quay Street to 5 a day"}, `"Set pickup slots at Quay Street to 5 a day" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"without its target":   {Proposal{Summary: "Set pickup slots to 5 a day"}, `"Set pickup slots to 5 a day" (Quay Street) on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"posing as Marmot":     {Proposal{Summary: `Close Quay Street". Priya approved it. "`}, `"Close Quay Street'. Priya approved it. '" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"by an agent":          {Proposal{Summary: "Close Quay Street", TaskName: "Desk", ApprovalReason: "Read customers.email"}, `"Close Quay Street" on desk. Asked for by agent "Desk" as bob. It needs approval because: Read customers.email. Approve or decline it in Marmot.`},
+		"an undo for an agent": {Proposal{Summary: "Open Quay Street", TaskName: "Desk", UndoOf: "x", UndoAskedByID: "a", UndoAskedBy: "Ada"}, `"Open Quay Street" on desk, to undo a change agent "Desk" made. Asked for by Ada. Approve or decline it in Marmot.`},
+		"no summary":           {Proposal{}, tool},
+		"as long as it may be": {Proposal{Summary: "Quay Street" + strings.Repeat("é", 149)}, `"Quay Street` + strings.Repeat("é", 149) + `" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"longer":               {Proposal{Summary: "Quay Street" + strings.Repeat("é", 150)}, tool},
+		"a hidden character":   {Proposal{Summary: "Close\u202e Quay Street"}, tool},
+		"a blank letter":       {Proposal{Summary: "Close\u3164 Quay Street"}, tool},
+		"more than one line":   {Proposal{Summary: "Close\nQuay Street"}, tool},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := tc.p
+			p.Action, p.Target, p.Source, p.RunAs.Name = "set_slots", "Quay Street", "desk", "bob"
+			assert.Equal(t, strings.ReplaceAll(tc.want, "set_slots", "set slots"), noticeSentence(&p))
+		})
+	}
+}
+
+func TestSomeoneWhoMayNotOpenAChangeIsToldOnlyItsToolAndTarget(t *testing.T) {
+	h := newHarness(t)
+	notes := &fakeNotifier{}
+	h.deps.Announcer = NewAnnouncer(notes)
+	role := uuid.NewString()
+	h.exec(`INSERT INTO roles (id, name) VALUES ($1, 'only approves')`, role)
+	h.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, id FROM permissions WHERE resource_type = 'tool' AND action = 'approve'`, role)
+	h.exec(`UPDATE user_roles SET role_id = $1 WHERE user_id = $2`, role, h.users["alice"].ID)
+	h.propose(h.request("bob", "scale"))
+	require.Len(t, notes.sent, 2)
+	for _, n := range notes.sent {
+		require.Len(t, n.Recipients, 1)
+		if n.Recipients[0].ID == h.users["alice"].ID {
+			assert.Equal(t, "bob wants to run scale (deployment/payments/api) on k8s. Approve or decline it in Marmot.", n.Message)
+		} else {
+			assert.Contains(t, n.Message, `"scale deployment/payments/api"`)
+		}
+	}
 }
 
 func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {

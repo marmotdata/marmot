@@ -72,7 +72,7 @@ func TestAnUndoIsInTheNameOfWhoeverAskedForIt(t *testing.T) {
 
 			assert.Equal(t, c.tells, len(notes.sent) == 1)
 			for _, n := range notes.sent {
-				assert.Equal(t, ApprovalSentence(undo), n.Message)
+				assert.Equal(t, noticeSentence(undo), n.Message)
 			}
 			assert.Contains(t, ApprovalSentence(undo), c.words)
 
@@ -106,7 +106,7 @@ func TestAnUndoIsAnnouncedInTheNameOfWhoeverAskedForIt(t *testing.T) {
 	_, err = h.Undo(ctx, h.person("bob"), p.ID)
 	require.NoError(t, err)
 	require.Len(t, notes.sent, 1)
-	assert.Equal(t, "bob asked to undo a change: scale (deployment/payments/api) on k8s. Approve or decline it in Marmot.", notes.sent[0].Message)
+	assert.Equal(t, `"scale deployment/payments/api" on k8s, to undo an earlier change. Asked for by bob. Approve or decline it in Marmot.`, notes.sent[0].Message)
 	assert.Len(t, notes.sent[0].Recipients, 2, "alice and the admin")
 }
 
