@@ -1,0 +1,14 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Notice",
+	"description": "Something Marmot itself tells the person: the body of a notice message. Drawn by AssistantPanel.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["text"],
+	"properties": {
+		"text": {
+			"type": "string",
+			"minLength": 1
+		}
+	}
+}

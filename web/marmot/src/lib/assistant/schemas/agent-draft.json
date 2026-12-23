@@ -1,0 +1,518 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Agent draft",
+	"description": "An agent Marmot drafted, or the agent once it was saved: the details of its action. Drawn by AgentDraftCard.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["kind", "saves_paused"],
+	"properties": {
+		"agent": {
+			"$ref": "#/definitions/savedAgent"
+		},
+		"does_not_save": {
+			"type": "string"
+		},
+		"draft": {
+			"$ref": "#/definitions/draft"
+		},
+		"edit_url": {
+			"type": "string",
+			"pattern": "^/"
+		},
+		"kind": {
+			"type": "string",
+			"enum": ["agent_draft"]
+		},
+		"saves_paused": {
+			"type": "boolean"
+		},
+		"version": {
+			"type": "string",
+			"minLength": 1
+		}
+	},
+	"definitions": {
+		"actionBinding": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"source",
+				"action",
+				"approvals",
+				"approvers",
+				"any_target",
+				"risk",
+				"reversibility",
+				"manifest_digest"
+			],
+			"properties": {
+				"action": {
+					"type": "string",
+					"minLength": 1
+				},
+				"any_target": {
+					"type": "boolean"
+				},
+				"approvals": {
+					"type": "integer"
+				},
+				"approvers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/approverRef"
+					}
+				},
+				"manifest_digest": {
+					"type": "string"
+				},
+				"params": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/definitions/paramNarrowing"
+					}
+				},
+				"provider": {
+					"type": "string"
+				},
+				"reversibility": {
+					"type": "string"
+				},
+				"risk": {
+					"type": "integer"
+				},
+				"source": {
+					"type": "string",
+					"minLength": 1
+				},
+				"title": {
+					"type": "string"
+				}
+			}
+		},
+		"approverRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "id"],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"profile_picture": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string",
+					"enum": ["user", "team"]
+				},
+				"username": {
+					"type": "string"
+				}
+			}
+		},
+		"draft": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"model",
+				"name",
+				"summary",
+				"steps",
+				"prompt",
+				"trigger",
+				"reads",
+				"writes",
+				"assumptions",
+				"questions",
+				"dropped",
+				"needs_switching_on"
+			],
+			"properties": {
+				"assumptions": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					}
+				},
+				"dropped": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					}
+				},
+				"id": {
+					"type": "string",
+					"minLength": 1
+				},
+				"model": {
+					"type": "string"
+				},
+				"model_connection_id": {
+					"type": "string"
+				},
+				"model_warning": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1
+				},
+				"needs_switching_on": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/definitions/switchOn"
+					}
+				},
+				"prompt": {
+					"type": "string"
+				},
+				"questions": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/definitions/draftQuestion"
+					}
+				},
+				"reads": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/definitions/draftAction"
+					}
+				},
+				"reports_to": {
+					"$ref": "#/definitions/reportsTo"
+				},
+				"runs_on": {
+					"$ref": "#/definitions/draftModel"
+				},
+				"steps": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					}
+				},
+				"summary": {
+					"type": "string"
+				},
+				"trigger": {
+					"$ref": "#/definitions/trigger"
+				},
+				"when": {
+					"type": "string"
+				},
+				"writes": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/definitions/draftAction"
+					}
+				}
+			}
+		},
+		"draftAction": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["binding", "plugin", "reason", "delivers_results"],
+			"properties": {
+				"binding": {
+					"$ref": "#/definitions/actionBinding"
+				},
+				"delivers_results": {
+					"type": "boolean"
+				},
+				"plugin": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				}
+			}
+		},
+		"draftModel": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "name", "default"],
+			"properties": {
+				"default": {
+					"type": "boolean"
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"draftQuestion": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["question", "options"],
+			"properties": {
+				"options": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					}
+				},
+				"question": {
+					"type": "string"
+				}
+			}
+		},
+		"eventFilter": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["asset_types", "providers", "pipelines"],
+			"properties": {
+				"asset_types": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"pipelines": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"providers": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"eventTrigger": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["source_kind", "events", "sources", "filter"],
+			"properties": {
+				"events": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"filter": {
+					"$ref": "#/definitions/filters"
+				},
+				"plugin": {
+					"type": "string"
+				},
+				"source_kind": {
+					"type": "string"
+				},
+				"sources": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"filters": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [],
+			"properties": {
+				"asset_types": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"kinds": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"matchers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/labelMatcher"
+					}
+				},
+				"name_prefix": {
+					"type": "string"
+				},
+				"namespaces": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"pipelines": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"providers": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"result": {
+					"type": "string"
+				},
+				"severities": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"labelMatcher": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "op", "value"],
+			"properties": {
+				"name": {
+					"type": "string",
+					"minLength": 1
+				},
+				"op": {
+					"type": "string",
+					"minLength": 1
+				},
+				"value": {
+					"type": "string"
+				}
+			}
+		},
+		"paramNarrowing": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [],
+			"properties": {
+				"max": {
+					"type": "integer"
+				},
+				"min": {
+					"type": "integer"
+				},
+				"values": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"reportsTo": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "id"],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string",
+					"enum": ["user", "team", "channel"]
+				}
+			}
+		},
+		"savedAgent": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "name", "url", "enabled"],
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"id": {
+					"type": "string",
+					"minLength": 1
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1
+				},
+				"url": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"switchOn": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["pipeline", "pipeline_id", "kind", "name"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": ["tool", "trigger"]
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1
+				},
+				"pipeline": {
+					"type": "string",
+					"minLength": 1
+				},
+				"pipeline_id": {
+					"type": "string",
+					"minLength": 1
+				},
+				"title": {
+					"type": "string"
+				}
+			}
+		},
+		"trigger": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type"],
+			"properties": {
+				"concurrency": {
+					"type": "string"
+				},
+				"cooldown_seconds": {
+					"type": "integer"
+				},
+				"cron": {
+					"type": "string"
+				},
+				"events": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"filter": {
+					"$ref": "#/definitions/eventFilter"
+				},
+				"on": {
+					"$ref": "#/definitions/eventTrigger"
+				},
+				"queue_limit": {
+					"type": "integer"
+				},
+				"repeat": {
+					"type": "string"
+				},
+				"run_at": {
+					"type": "string",
+					"format": "date-time"
+				},
+				"type": {
+					"type": "string",
+					"enum": ["once", "schedule", "event", "manual"]
+				}
+			}
+		}
+	}
+}

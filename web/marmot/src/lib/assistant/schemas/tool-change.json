@@ -1,0 +1,473 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Change through a tool",
+	"description": "A change through a plugin's tool as it stands for the person looking: the details of its action. Drawn by ToolChangeCard.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"id",
+		"origin",
+		"source",
+		"action",
+		"risk",
+		"reversibility",
+		"manifest_digest",
+		"run_as",
+		"reason",
+		"target",
+		"target_kind",
+		"summary",
+		"status",
+		"approvals_required",
+		"approval_rule",
+		"approvers",
+		"version",
+		"approvals",
+		"proposed_at",
+		"expires_at",
+		"outcome_unknown",
+		"undoable",
+		"needs_recent_sign_in",
+		"can_approve",
+		"can",
+		"cancelled"
+	],
+	"properties": {
+		"action": {
+			"type": "string",
+			"minLength": 1
+		},
+		"approval_expires_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"approval_reason": {
+			"type": "string"
+		},
+		"approval_rule": {
+			"type": "string",
+			"enum": ["none", "approvers", "two_people", "sole_admin", "earlier"]
+		},
+		"approvals": {
+			"type": "array",
+			"items": {
+				"$ref": "#/definitions/approval"
+			}
+		},
+		"approvals_required": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"approver_record": {
+			"$ref": "#/definitions/approverRecord"
+		},
+		"approvers": {
+			"type": "array",
+			"items": {
+				"$ref": "#/definitions/approverRef"
+			}
+		},
+		"can": {
+			"$ref": "#/definitions/options"
+		},
+		"can_approve": {
+			"type": "boolean"
+		},
+		"cancelled": {
+			"type": "boolean"
+		},
+		"confirm_name": {
+			"type": "string"
+		},
+		"decided_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"decided_by": {
+			"type": "string"
+		},
+		"error": {
+			"type": "string"
+		},
+		"error_code": {
+			"type": "string"
+		},
+		"evidence": {},
+		"execute_receipt": {},
+		"executed_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"expires_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"finished_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"id": {
+			"type": "string",
+			"minLength": 1
+		},
+		"manifest_digest": {
+			"type": "string"
+		},
+		"needs_recent_sign_in": {
+			"type": "boolean"
+		},
+		"origin": {
+			"type": "string"
+		},
+		"outcome_unknown": {
+			"type": "boolean"
+		},
+		"params": {
+			"type": "object"
+		},
+		"pipeline_id": {
+			"type": "string"
+		},
+		"plan": {
+			"$ref": "#/definitions/plan"
+		},
+		"plan_receipt": {},
+		"proposed_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"reason": {
+			"$ref": "#/definitions/reason"
+		},
+		"result": {
+			"$ref": "#/definitions/result"
+		},
+		"reversibility": {
+			"type": "string"
+		},
+		"risk": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"run_as": {
+			"$ref": "#/definitions/runAs"
+		},
+		"run_id": {
+			"type": "string"
+		},
+		"source": {
+			"type": "string",
+			"minLength": 1
+		},
+		"status": {
+			"type": "string",
+			"enum": [
+				"pending",
+				"approving",
+				"executing",
+				"succeeded",
+				"failed",
+				"stale",
+				"refused",
+				"rejected",
+				"expired",
+				"undone"
+			]
+		},
+		"summary": {
+			"type": "string"
+		},
+		"target": {
+			"type": "string",
+			"minLength": 1
+		},
+		"target_kind": {
+			"type": "string",
+			"minLength": 1
+		},
+		"task_id": {
+			"type": "string"
+		},
+		"task_name": {
+			"type": "string"
+		},
+		"tool_title": {
+			"type": "string"
+		},
+		"trigger_target": {},
+		"undo_asked_by": {
+			"type": "string"
+		},
+		"undo_asked_by_id": {
+			"type": "string"
+		},
+		"undo_of": {
+			"type": "string"
+		},
+		"undo_waiting": {
+			"type": "string"
+		},
+		"undoable": {
+			"type": "boolean"
+		},
+		"undone_by": {
+			"type": "string"
+		},
+		"version": {
+			"type": "string",
+			"minLength": 1
+		}
+	},
+	"definitions": {
+		"account": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "username", "created_at"],
+			"properties": {
+				"changed_at": {
+					"type": "string",
+					"format": "date-time"
+				},
+				"created_at": {
+					"type": "string",
+					"format": "date-time"
+				},
+				"id": {
+					"type": "string"
+				},
+				"username": {
+					"type": "string"
+				}
+			}
+		},
+		"approval": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["user_id", "username", "authenticated_at", "approved_at"],
+			"properties": {
+				"approved_at": {
+					"type": "string",
+					"format": "date-time"
+				},
+				"authenticated_at": {
+					"type": "string",
+					"format": "date-time"
+				},
+				"user_id": {
+					"type": "string"
+				},
+				"username": {
+					"type": "string"
+				}
+			}
+		},
+		"approverRecord": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["when_planned", "now", "joined", "left", "deactivated", "others", "other_count"],
+			"properties": {
+				"deactivated": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				},
+				"joined": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				},
+				"left": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				},
+				"now": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				},
+				"other_count": {
+					"type": "integer"
+				},
+				"others": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				},
+				"when_planned": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/account"
+					}
+				}
+			}
+		},
+		"approverRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "id"],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string",
+					"enum": ["user", "team"]
+				}
+			}
+		},
+		"option": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["allowed"],
+			"properties": {
+				"allowed": {
+					"type": "boolean"
+				},
+				"code": {
+					"type": "string"
+				},
+				"needs": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": ["recent_sign_in", "confirm_name"]
+					}
+				},
+				"reason": {
+					"type": "string"
+				}
+			}
+		},
+		"options": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["approve", "reject", "replan", "undo"],
+			"properties": {
+				"approve": {
+					"$ref": "#/definitions/option"
+				},
+				"reject": {
+					"$ref": "#/definitions/option"
+				},
+				"replan": {
+					"$ref": "#/definitions/option"
+				},
+				"undo": {
+					"$ref": "#/definitions/option"
+				}
+			}
+		},
+		"plan": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["target", "target_kind", "summary", "precondition"],
+			"properties": {
+				"after": {},
+				"before": {},
+				"diff": {
+					"type": "string"
+				},
+				"precondition": {
+					"type": "string"
+				},
+				"summary": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"target_kind": {
+					"type": "string"
+				},
+				"warnings": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"reason": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["text", "written_by"],
+			"properties": {
+				"text": {
+					"type": "string"
+				},
+				"written_by": {
+					"type": "string",
+					"enum": ["model", "marmot"]
+				}
+			}
+		},
+		"result": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["target", "target_kind", "summary"],
+			"properties": {
+				"after": {},
+				"before": {},
+				"summary": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"target_kind": {
+					"type": "string"
+				},
+				"undo": {
+					"$ref": "#/definitions/undoCall"
+				},
+				"undo_dropped": {
+					"type": "string"
+				},
+				"warnings": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"runAs": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "id", "name"],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string"
+				}
+			}
+		},
+		"undoCall": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["action"],
+			"properties": {
+				"action": {
+					"type": "string"
+				},
+				"params": {
+					"type": "object"
+				}
+			}
+		}
+	}
+}

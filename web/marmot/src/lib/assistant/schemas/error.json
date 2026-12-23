@@ -1,0 +1,32 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Error",
+	"description": "Why a turn went wrong: the body of an error message. Drawn by AssistantPanel.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["code"],
+	"properties": {
+		"code": {
+			"type": "string",
+			"enum": [
+				"stopped",
+				"too_long",
+				"cut_off",
+				"refused",
+				"model_failed",
+				"model_busy",
+				"no_model",
+				"no_default",
+				"context_too_small"
+			]
+		},
+		"text": {
+			"type": "string",
+			"minLength": 1
+		},
+		"retry_after": {
+			"type": "integer",
+			"minimum": 0
+		}
+	}
+}

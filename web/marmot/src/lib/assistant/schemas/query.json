@@ -1,0 +1,115 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Query result",
+	"description": "A query Marmot ran, with its chart: the body of a query message. Drawn by QueryCard.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["source", "statement", "columns", "rows", "row_count"],
+	"properties": {
+		"basis": {
+			"type": "string"
+		},
+		"chart": {
+			"$ref": "#/definitions/chart"
+		},
+		"columns": {
+			"type": "array",
+			"maxItems": 20,
+			"items": {
+				"type": "string"
+			}
+		},
+		"format": {
+			"type": "string",
+			"enum": ["currency", "percent", "count", "number", "duration", "date"]
+		},
+		"row_count": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"rows": {
+			"type": "array",
+			"maxItems": 5,
+			"items": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			}
+		},
+		"source": {
+			"type": "string",
+			"minLength": 1
+		},
+		"statement": {
+			"type": "string",
+			"minLength": 1
+		},
+		"superseded": {
+			"type": "boolean"
+		},
+		"truncated": {
+			"type": "boolean"
+		},
+		"unit": {
+			"type": "string"
+		}
+	},
+	"definitions": {
+		"chart": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["kind", "x", "y", "rows"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": ["line", "bar", "stacked", "multiples", "heatmap"]
+				},
+				"other": {
+					"$ref": "#/definitions/chartOther"
+				},
+				"partial": {
+					"type": "string"
+				},
+				"rows": {
+					"type": "array",
+					"minItems": 2,
+					"items": {
+						"type": "array",
+						"minItems": 2,
+						"maxItems": 3,
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"series": {
+					"type": "string",
+					"minLength": 1
+				},
+				"x": {
+					"type": "string",
+					"minLength": 1
+				},
+				"y": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"chartOther": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["count", "value"],
+			"properties": {
+				"count": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"value": {
+					"type": "string"
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,161 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Change",
+	"description": "A change Marmot asks to make, as an action has it. Drawn by ChangeCard.svelte; for an agent draft and a change through a tool, details has a schema of its own.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"id",
+		"conversation_id",
+		"operation",
+		"method",
+		"path",
+		"summary",
+		"reason",
+		"destructive",
+		"status",
+		"created_at",
+		"expires_at"
+	],
+	"properties": {
+		"body": {},
+		"conversation_id": {
+			"type": "string"
+		},
+		"created_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"decided_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"destructive": {
+			"type": "boolean"
+		},
+		"details": {},
+		"display": {
+			"$ref": "#/definitions/display"
+		},
+		"expires_at": {
+			"type": "string",
+			"format": "date-time"
+		},
+		"id": {
+			"type": "string",
+			"minLength": 1
+		},
+		"method": {
+			"type": "string",
+			"minLength": 1
+		},
+		"operation": {
+			"type": "string",
+			"minLength": 1
+		},
+		"path": {
+			"type": "string",
+			"minLength": 1
+		},
+		"reason": {
+			"type": "string"
+		},
+		"ref": {
+			"type": "string"
+		},
+		"response_status": {
+			"type": "integer"
+		},
+		"status": {
+			"type": "string",
+			"enum": [
+				"pending",
+				"running",
+				"done",
+				"failed",
+				"rejected",
+				"expired",
+				"dismissed",
+				"waiting",
+				"stale"
+			]
+		},
+		"stays": {
+			"type": "boolean"
+		},
+		"summary": {
+			"type": "string",
+			"minLength": 1
+		},
+		"undo": {
+			"$ref": "#/definitions/undoRequest"
+		},
+		"undone_at": {
+			"type": "string",
+			"format": "date-time"
+		}
+	},
+	"definitions": {
+		"display": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["title", "verb"],
+			"properties": {
+				"changes": {
+					"type": "array",
+					"maxItems": 8,
+					"items": {
+						"$ref": "#/definitions/fieldChange"
+					}
+				},
+				"done_title": {
+					"type": "string"
+				},
+				"title": {
+					"type": "string",
+					"minLength": 1
+				},
+				"verb": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"fieldChange": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["after"],
+			"properties": {
+				"after": {
+					"type": "string"
+				},
+				"before": {
+					"type": "string"
+				},
+				"field": {
+					"type": "string"
+				}
+			}
+		},
+		"undoRequest": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["operation"],
+			"properties": {
+				"body": {},
+				"operation": {
+					"type": "string"
+				},
+				"path_params": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"query": {
+					"type": "object"
+				}
+			}
+		}
+	}
+}
