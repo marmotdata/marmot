@@ -480,8 +480,8 @@ func cleanFigures(result string, d cardDisplay) string {
 // cannotTell is an answer that says the figure is not to be had.
 var cannotTell = regexp.MustCompile(`(?i)\b(?:can(?:no|['’])t|can not|could ?n[o'’]t|could not|unable to|was ?n[o'’]t able to|was not able to)\s+(?:\w+\s+){0,2}(?:find|locate|calculate|answer|determine|tell|give|work out|provide|get|say|compute)\b|\b(?:is|are|there is|there are|has|have|holds?|contains?|with)\s+no\s+(?:\w+\s+){0,3}(?:tables?|columns?|fields?|data|records? of|information)\b|\b(?:does|do|did)\s?n[o'’]t\s+(?:have|hold|record|store|contain|include|track)\b|\b(?:does|do|did) not (?:have|hold|record|store|contain|include|track)\b|\bnone of (?:them|these|those|the)(?: tables)? (?:holds?|contains?|records?|stores?|has|have)\b|\bno (?:\w+ ){0,2}(?:tables?|columns?|sources?|assets?) (?:\w+ ){0,5}(?:holds?|contains?|records?|stores?|has|have|match(?:es)?|with|that)\b|\b(?:cannot|can['’]t|could not) be (?:worked out|calculated|found|answered|determined)\b`)
 
-// restsOn is the card an answer rests on: the one whose figures it gives most, the later on a tie, or nil when it gives none of any card's.
-func restsOn(cards []*QueryCard, answer string) *QueryCard {
+// answerFigures are the figures an answer gives, less the numbers in it that name something, such as a date.
+func answerFigures(answer string) []proseFigure {
 	text := figureText(answer)
 	dates := dateSpans(text)
 	var figures []proseFigure
@@ -490,6 +490,12 @@ func restsOn(cards []*QueryCard, answer string) *QueryCard {
 			figures = append(figures, f)
 		}
 	}
+	return figures
+}
+
+// restsOn is the card an answer rests on: the one whose figures it gives most, the later on a tie, or nil when it gives none of any card's.
+func restsOn(cards []*QueryCard, answer string) *QueryCard {
+	figures := answerFigures(answer)
 	var on *QueryCard
 	best := 0
 	for _, c := range cards {

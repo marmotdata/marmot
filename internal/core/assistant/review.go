@@ -96,6 +96,52 @@ func (r *review) doubts(answer string) (*QueryCard, []doubt) {
 	return card, slices.DeleteFunc(card.doubts(), func(d doubt) bool { return r.doubted[d.key] == card.Statement })
 }
 
+// stoodBy is the answer a model gave before it was asked to check the query behind it, with that query's card. A model that stands by its query writes its answer again to Marmot, which asked, as in "The query was right as it stands": the first was written to the person, and says the same.
+type stoodBy struct {
+	text string
+	card *QueryCard
+}
+
+func (s *stoodBy) keep(answer string, cards []*QueryCard) {
+	if card := answersFrom(cards, answer); s.text == "" || card != s.card {
+		s.text, s.card = answer, card
+	}
+}
+
+// over is the first answer when the one given after the check rests on the same query and holds everything the first said, its figures and what it put in bold, and otherwise the answer as it is: one that changed, or took something back, is the one to read.
+func (s *stoodBy) over(answer string, cards []*QueryCard) string {
+	if s.text == "" || answersFrom(cards, answer) != s.card {
+		return answer
+	}
+	figures := answerFigures(s.text)
+	given := numbersIn(figureText(answer))
+	for _, f := range figures {
+		if !f.grounded(given) {
+			return answer
+		}
+	}
+	bold := boldText.FindAllStringSubmatch(s.text, -1)
+	for _, b := range bold {
+		if !strings.Contains(strings.ToLower(answer), strings.ToLower(strings.Trim(b[1], " .,:"))) {
+			return answer
+		}
+	}
+	if len(figures) == 0 && len(bold) == 0 {
+		return answer
+	}
+	return s.text
+}
+
+var boldText = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
+
+// answersFrom is the card an answer rests on, or the last when it gives none of any card's figures.
+func answersFrom(cards []*QueryCard, answer string) *QueryCard {
+	if card := restsOn(cards, answer); card != nil || len(cards) == 0 {
+		return card
+	}
+	return cards[len(cards)-1]
+}
+
 // wantsFigure reports whether the message asks for a figure at all, in the data or in Marmot itself.
 func (r *review) wantsFigure() bool {
 	return r.aboutData || figureQuestion.MatchString(r.asked) && !sizeShaped(r.asked)

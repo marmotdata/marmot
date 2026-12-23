@@ -117,3 +117,63 @@ func TestAnMRNWrittenOutAloneIsRead(t *testing.T) {
 		t.Error("an id that is not an MRN is not clearly a fetch")
 	}
 }
+
+// An answer sent back for its query and given again reads as it was first written, to the person, however the model answers the check. One that changed is read as it is now.
+func TestAnAnswerStoodByReadsAsItWasFirstWritten(t *testing.T) {
+	const augustQuery = "SELECT count(*) AS n FROM loans WHERE lent_on >= '2026-08-01' AND lent_on <= '2026-09-01'"
+	const wide = "How many loans were made in August 2026?"
+	for name, tc := range map[string]struct{ first, second, want string }{
+		"it says the query was right": {"There were **120** loans in August.", "I checked and the statement is correct. The count is **120**.", "There were **120** loans in August."},
+		"it argues with the check":    {"August had 120 loans.", "Nothing needs changing: the filter already ends where it should, so the answer remains 120.", "August had 120 loans."},
+		"it takes the figure back":    {"There were **120** loans in August.", "I could not tell August from 1 September here.", "I could not tell August from 1 September here."},
+		"it keeps only part of it":    {"There were **120** loans in **August**.", "120, though that includes 1 September.", "120, though that includes 1 September."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, PlanLimits{},
+				calls(call("q1", "query_data", queryIn{Source: "tools", Statement: augustQuery})), answer(tc.first), answer(tc.second))
+			h.api.mcp = queryServer(resultOf("| n |", "| --- |", "| 120 |"))
+			e, _, replies := ask(t, h, "", wide)
+			if !slices.Equal(replies, []string{tc.want}) {
+				t.Fatalf("replies = %q", replies)
+			}
+			var streamed string
+			for i, n := range e.list {
+				if m, ok := e.data[i].(map[string]string); ok && n == "text" {
+					streamed += m["text"]
+				} else if n == "retract" {
+					streamed = ""
+				}
+			}
+			if streamed != tc.want {
+				t.Errorf("streamed %q", streamed)
+			}
+		})
+	}
+}
+
+// What a model writes beside a change stays, except its own working with an id in it.
+func TestWorkingWithAnIDBesideAChangeIsNotShown(t *testing.T) {
+	const id = "0c5a0b0e-8f0a-4d5e-9b61-2f6f0d0c7a11"
+	for name, tc := range map[string]struct {
+		asked, text string
+		shown       bool
+	}{
+		"an id to use":            {"Mark invoices as finance", "OK the asset is " + id + ", now call the tag operation.", false},
+		"an MRN to use":           {"Mark invoices as finance", "Resolved mrn://asset/postgres/table/invoices so go ahead.", false},
+		"an id the person gave":   {"Mark " + id + " as finance", "This tags " + id + " as finance.", true},
+		"an answer to the person": {"Who owns invoices? And mark it as finance", "**Ana** owns invoices.", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, PlanLimits{}, &llm.Reply{Text: tc.text, Stop: llm.StopToolUse, Calls: []llm.ToolCall{
+				call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": id}, "body": map[string]string{"tag": "finance"}})}})
+			e := &events{}
+			if err := h.svc.Send(t.Context(), h.alice, "", tc.asked, nil, e); err != nil {
+				t.Fatal(err)
+			}
+			pendingAction(t, e)
+			if got := replies(t, h, e); (len(got) == 1) != tc.shown {
+				t.Errorf("replies = %q", got)
+			}
+		})
+	}
+}

@@ -827,6 +827,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		// last is the tool called last, and ran how many calls written out as text were run
 		last string
 		ran  int
+		// first is the answer that was sent back for the query behind it
+		first stoodBy
 		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
 		again string
 	)
@@ -856,7 +858,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		}
 		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls
 		// Until a tool has been called, the answer may yet be asked for again
-		hold := check != nil && !called && !nudged
+		hold := check != nil && !called && !nudged || first.text != ""
 		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
 		var written strings.Builder
 		shown, g := 0, gate{review: rv}
@@ -1007,7 +1009,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			continue
 		}
 		// Text beside a lookup was written before the model saw what it found, such as "Now I'll query the costs": it is not the answer, and the panel drops what it streamed of it
-		if text != "" && narrates(reply.Calls, byName) {
+		if text != "" && (narrates(reply.Calls, byName) || len(reply.Calls) > 0 && namesAnID(text, rv.asked)) {
 			narration = text
 			if !hold {
 				sink.Event("retract", map[string]string{})
@@ -1036,6 +1038,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		}
 		// An answer nothing read holds up is asked for again once, then not shown (review.go)
 		withheld := false
+		if text != "" && !leaked && len(reply.Calls) == 0 {
+			text = first.over(text, rv.cards())
+		}
 		if text != "" && !leaked {
 			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
@@ -1045,6 +1050,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				case rv.told[f]:
 					withheld, text = f != faultAddress, rv.withheld(f, text)
 				case len(reply.Calls) == 0:
+					if f == faultQuery {
+						first.keep(text, rv.cards())
+					}
 					rv.tell(f, text)
 					turn = llm.Turn{Text: problem}
 					continue
@@ -1385,6 +1393,14 @@ func (s *Service) offerPage(ctx, saveCtx context.Context, convID string, tr *tra
 	if m, err := s.store.addMessage(saveCtx, convID, "navigate", body, s.now()); err == nil {
 		sink.Event("message", m)
 	}
+}
+
+// anID is an id of a record or an MRN, which name things for tools and never for a person.
+var anID = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\bmrn://\S+`)
+
+// namesAnID reports whether text names a record by an id the person did not write. Beside a call it is the model working out the call, such as which id to change, and what the change does is on its card.
+func namesAnID(text, asked string) bool {
+	return slices.ContainsFunc(anID.FindAllString(text, -1), func(id string) bool { return !strings.Contains(strings.ToLower(asked), strings.ToLower(id)) })
 }
 
 // narrates reports whether text written beside these calls is narration: they look something up, whose result the model has not seen yet, and ask for no change, which the text may introduce. Text beside a button or rows alone is the answer they go with.
