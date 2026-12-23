@@ -137,15 +137,15 @@ func TestAnAnswerFromTheAPIIsJudgedByItsRouteAndFields(t *testing.T) {
 func TestATitleAModelMayNotHaveIsLeftOutOfItsRecapOnly(t *testing.T) {
 	waiting := recap{text: "- Post canary", from: untracedOrigin, plain: "- " + unnamed}
 	turn := modelconn.Turn{Text: []modelconn.Piece{{Text: "still waits: ", From: byMarmot}, {Text: waiting.text, From: waiting.from}, {Text: "and now?", From: byPerson}}}
-	got, ok := lighter(t.Context(), turn, []recap{{}, waiting})
+	got, ok := lighter(t.Context(), turn, []recap{{}, waiting}, false)
 	require.True(t, ok)
 	assert.NotContains(t, joined(got.Text), "canary")
 	assert.Contains(t, joined(got.Text), "and now?")
 	assert.Contains(t, joined(turn.Text), "canary", "the turn itself is not changed")
 
-	_, ok = lighter(t.Context(), got, []recap{waiting})
+	_, ok = lighter(t.Context(), got, []recap{waiting}, false)
 	assert.False(t, ok, "it helps once")
-	_, ok = lighter(t.Context(), modelconn.Turn{Text: []modelconn.Piece{{Text: "canary"}}}, []recap{waiting})
+	_, ok = lighter(t.Context(), modelconn.Turn{Text: []modelconn.Piece{{Text: "canary"}}}, []recap{waiting}, false)
 	assert.False(t, ok, "nothing but a recap is changed")
 }
 
@@ -211,7 +211,7 @@ func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &back))
 		turn.Results[i] = back.result()
 	}
-	got, ok := lighter(t.Context(), turn, nil)
+	got, ok := lighter(t.Context(), turn, nil, false)
 	require.True(t, ok)
 	assert.Equal(t, "orders, owned by Ann (user, (email address left out))", got.Results[0].Content)
 	assert.NotContains(t, got.Results[1].Content, "canary")
@@ -220,9 +220,9 @@ func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
 	for _, r := range got.Results {
 		assert.Equal(t, sensitivity.Clean, classOf(t, r.From))
 	}
-	_, ok = lighter(t.Context(), got, nil)
+	_, ok = lighter(t.Context(), got, nil, false)
 	assert.False(t, ok, "it helps once")
-	_, ok = lighter(t.Context(), modelconn.Turn{Results: []modelconn.Result{{ToolResult: llm.ToolResult{Content: "canary"}}}}, nil)
+	_, ok = lighter(t.Context(), modelconn.Turn{Results: []modelconn.Result{{ToolResult: llm.ToolResult{Content: "canary"}}}}, nil, false)
 	assert.False(t, ok, "what cannot be traced is not made lighter")
 }
 

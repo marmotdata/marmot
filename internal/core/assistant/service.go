@@ -449,6 +449,9 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
 	q.named = append([]recap{undid}, named...)
+	if page != nil && page.Thread != nil {
+		q.named = append(q.named, page.Thread.named(state.nonce))
+	}
 	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(ctx, state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
@@ -898,8 +901,15 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	chat, err := s.models.Open(saveCtx, opening)
 	foreign := errors.Is(err, llm.ErrForeignHistory)
 	if foreign {
+		tag := llm.DataTag(state.nonce)
 		chat, turn, err = s.startAnew(saveCtx, opening, state, turn)
 		carried = true
+		if q != nil {
+			// The turn has the new tag now, and what lighter looks for in it does too
+			for i, r := range q.named {
+				q.named[i].text, q.named[i].plain = strings.ReplaceAll(r.text, tag, llm.DataTag(state.nonce)), strings.ReplaceAll(r.plain, tag, llm.DataTag(state.nonce))
+			}
+		}
 	}
 	if err != nil {
 		return giveUp(err)
@@ -1055,7 +1065,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			if q != nil {
 				recaps = append(recaps, q.named...)
 			}
-			if less, ok := lighter(ctx, turn, recaps); ok {
+			if less, ok := lighter(ctx, turn, recaps, move); ok {
 				turn, decided.open = less, nil
 				continue
 			}

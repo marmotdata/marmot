@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // A change through Marmot's API can be approved from a chat platform, by the person who asked for it, in a direct message. Whatever is missing or cannot be told sends them to Marmot instead.
@@ -126,6 +127,19 @@ func (s *store) threadReadUntil(ctx context.Context, userID, conversationID stri
 		return "", fmt.Errorf("reading how far a chat thread was read: %w", err)
 	}
 	return until, nil
+}
+
+// RunsHeld is what each of these runs of agents held, by its id. One that Marmot has no record of held something unknown.
+func (s *Service) RunsHeld(ctx context.Context, ids []string) (map[string]sensitivity.Held, error) {
+	out := map[string]sensitivity.Held{}
+	for _, id := range ids {
+		held, err := s.store.heldByRuns(ctx, []string{id})
+		if err != nil {
+			return nil, err
+		}
+		out[id] = held
+	}
+	return out, nil
 }
 
 // forgetThread marks the thread that came with a message as not read.

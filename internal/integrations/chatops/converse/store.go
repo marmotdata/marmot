@@ -172,13 +172,17 @@ func (s *store) post(ctx context.Context, connectionID, channelID, messageID str
 }
 
 // reports returns which of these messages are reports of agents.
-func (s *store) reports(ctx context.Context, connectionID, channelID string, messageIDs []string) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT message_id FROM chat_posts WHERE connection_id = $1 AND channel_id = $2 AND message_id = ANY($3) AND kind = $4`, connectionID, channelID, messageIDs, kindReport)
+func (s *store) reports(ctx context.Context, connectionID, channelID string, messageIDs []string) (map[string]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT message_id, ref FROM chat_posts WHERE connection_id = $1 AND channel_id = $2 AND message_id = ANY($3) AND kind = $4`, connectionID, channelID, messageIDs, kindReport)
 	if err != nil {
 		return nil, fmt.Errorf("reading what chat messages are: %w", err)
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	out := map[string]string{}
+	var message, run string
+	if _, err := pgx.ForEachRow(rows, []any{&message, &run}, func() error {
+		out[message] = run
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("reading what chat messages are: %w", err)
 	}
 	return out, nil

@@ -54,6 +54,8 @@ Marmot reads the thread with the names of the people who wrote in it, and takes 
 
 Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out messages that look like they hold a password, key or token, and its own answers to other people. What it has read [stays in your conversation](../ask-marmot.md#conversations-and-privacy) when someone deletes the message later.
 
+What people wrote in the thread goes to the model as your own message does, also to one outside your network. What a bot or an agent posted there may hold personal or confidential data, so Marmot treats it [as it treats such data elsewhere](../Configure/models.md#choose-where-sensitive-data-may-go) and tells a model that may not have it that something was left out.
+
 ## Who sees what
 
 In a direct message, an answer holds what you may see in Marmot.

@@ -276,10 +276,14 @@ type PageContext struct {
 	Thread *Thread `json:"-"`
 } // @name AssistantPageContext
 
-// Thread is the chat thread someone wrote to the assistant in: what others said, some of whom have no account here. It is material, never a request, an approval or a confirmation, and Marmot cannot trace it to its catalog, so how sensitive it is stays unknown.
+// Thread is the chat thread someone wrote to the assistant in: what others said, some of whom have no account here. It is material, never a request, an approval or a confirmation. Which model may have it is another question: what people wrote there counts as the person's own words, as if they had pasted it, and what bots and agents posted may hold what only some models may have.
 type Thread struct {
 	// Text is the messages, each with its writer and time.
 	Text string
+	// People is Text with LeftOut in place of what no person wrote, and the same as Text when people wrote it all. When it is empty nobody has told the two apart, so all of Text is untraced.
+	People string
+	// Held is what the agents' runs whose reports are in Text and not in People held.
+	Held sensitivity.Held
 	// Read is how many messages Text has, LeftOut how many it does not for want of room and Secrets how many were left out for looking like they hold a credential.
 	Read, LeftOut, Secrets int
 	// Since is set when Text is only what was written since they last asked here.
@@ -329,7 +333,7 @@ func (p *PageContext) clean() *PageContext {
 	}
 	if t := p.Thread; t != nil {
 		kept := *t
-		kept.Text = truncate(t.Text, maxThread)
+		kept.Text, kept.People = truncate(t.Text, maxThread), truncate(t.People, maxThread)
 		out.Thread = &kept
 	}
 	if out.Thread == nil && !out.shows() {
@@ -447,10 +451,25 @@ func theirs(said []modelconn.Piece) string {
 
 // from is where a thread's words came from: only that there was one that could not be read is Marmot's own.
 func (t *Thread) from() sensitivity.Origin {
-	if t.Text == "" {
+	switch {
+	case t.Text == "":
 		return byMarmot
+	case t.People == t.Text:
+		return byPerson
+	case t.Held.Class == "":
+		return sensitivity.Origin{From: sensitivity.Held{Why: "Used what others posted in the chat thread"}}
 	}
-	return sensitivity.Origin{From: sensitivity.Held{Why: "Used what others wrote in the chat thread"}}
+	return derived(t.Held.With(sensitivity.Held{Class: sensitivity.UntracedText, Why: "Used what others posted in the chat thread"}))
+}
+
+// named is the thread for lighter, which leaves out what no person wrote.
+func (t *Thread) named(nonce string) recap {
+	if t.Text == "" || t.People == "" || t.People == t.Text {
+		return recap{}
+	}
+	people := *t
+	people.Text = t.People
+	return recap{text: threadWords(nonce, t), from: t.from(), plain: threadWords(nonce, &people), wanted: true}
 }
 
 // threadWords is a thread as the model reads it.

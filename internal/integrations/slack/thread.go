@@ -104,7 +104,7 @@ func (c *Client) PersonName(ctx context.Context, creds *chat.Credentials, userID
 
 func (m posted) read(creds *chat.Credentials) chat.ThreadMessage {
 	out := chat.ThreadMessage{
-		ID: m.TS, Bot: m.BotID != "" || m.User == "", Own: m.User != "" && m.User == creds.BotUserID, Text: plain(m.Text, nil),
+		ID: m.TS, Bot: m.BotID != "" || m.User == "" || m.User == "USLACKBOT", Own: m.User != "" && m.User == creds.BotUserID, Text: plain(m.Text, nil),
 		Actor: chat.Actor{Provider: chat.ProviderSlack, WorkspaceID: creds.WorkspaceID, UserID: m.User},
 	}
 	for _, team := range []string{m.Team, m.UserTeam} {
@@ -127,7 +127,7 @@ func (m posted) read(creds *chat.Credentials) chat.ThreadMessage {
 			}
 			parts = append(parts, plain(text, nil))
 		}
-		out.Text = strings.TrimSpace(strings.Join(parts, "\n"))
+		out.Text, out.Passed = strings.TrimSpace(strings.Join(parts, "\n")), true
 	}
 	seconds, _, _ := strings.Cut(m.TS, ".")
 	if n, err := strconv.ParseInt(seconds, 10, 64); err == nil {

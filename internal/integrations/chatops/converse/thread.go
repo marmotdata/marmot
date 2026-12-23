@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
@@ -48,7 +50,7 @@ func (t *turn) inThread(ctx context.Context, in chat.Inbound) (out *assistant.Th
 		if m.Own {
 			return nil, ""
 		}
-		return t.material(ctx, nil, []chat.ThreadMessage{m}, in.Actor, false), ""
+		return t.material(ctx, nil, []chat.ThreadMessage{m}, in.Actor, false, nil), ""
 	}
 	if in.ThreadKey == "" || in.ThreadKey == in.MessageID {
 		// Their message begins the thread, so there is nothing before it, and a later one reads on from here
@@ -68,14 +70,15 @@ func (t *turn) inThread(ctx context.Context, in chat.Inbound) (out *assistant.Th
 			return err
 		})
 	}
+	var reports map[string]sensitivity.Held
 	if err == nil {
-		list, err = t.othersOf(ctx, in.Target.ChannelID, list)
+		list, reports, err = t.othersOf(ctx, in.Target.ChannelID, list)
 	}
 	if err != nil {
 		log.Warn().Err(chatops.Clean(t.creds, err)).Str("connection_id", t.at.connectionID).Msg("A thread in chat could not be read, so it was answered without")
 		return &assistant.Thread{Failed: true}, unread(err)
 	}
-	out = t.material(ctx, reader, list, in.Actor, after != "")
+	out = t.material(ctx, reader, list, in.Actor, after != "", reports)
 	out.Until = in.MessageID
 	return out, ""
 }
@@ -94,8 +97,8 @@ func unread(err error) string {
 	return without + "."
 }
 
-// othersOf leaves out the bot's own messages. An answer was written with the access of whoever asked for it, and only the report of an agent is for everyone in the channel.
-func (t *turn) othersOf(ctx context.Context, channelID string, list []chat.ThreadMessage) ([]chat.ThreadMessage, error) {
+// othersOf leaves out the bot's own messages. An answer was written with the access of whoever asked for it, and only the report of an agent is for everyone in the channel. reports is what the run behind each report held, by its message.
+func (t *turn) othersOf(ctx context.Context, channelID string, list []chat.ThreadMessage) (others []chat.ThreadMessage, reports map[string]sensitivity.Held, err error) {
 	var own []string
 	for _, m := range list {
 		if m.Own {
@@ -103,17 +106,28 @@ func (t *turn) othersOf(ctx context.Context, channelID string, list []chat.Threa
 		}
 	}
 	if len(own) == 0 {
-		return list, nil
+		return list, nil, nil
 	}
-	reports, err := t.s.store.reports(ctx, t.at.connectionID, channelID, own)
+	runs, err := t.s.store.reports(ctx, t.at.connectionID, channelID, own)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return slices.DeleteFunc(list, func(m chat.ThreadMessage) bool { return m.Own && !slices.Contains(reports, m.ID) }), nil
+	held, err := t.s.deps.Assistant.RunsHeld(ctx, slices.Collect(maps.Values(runs)))
+	if err != nil {
+		return nil, nil, err
+	}
+	reports = map[string]sensitivity.Held{}
+	for message, run := range runs {
+		reports[message] = held[run]
+	}
+	return slices.DeleteFunc(list, func(m chat.ThreadMessage) bool {
+		_, report := reports[m.ID]
+		return m.Own && !report
+	}), reports, nil
 }
 
-// material picks what of a thread the model is given: the first message, which says what it is about, and the newest there is room for. A message that may hold a secret is left out, and the text says so where it stood.
-func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []chat.ThreadMessage, asker chat.Actor, since bool) *assistant.Thread {
+// material picks what of a thread the model is given: the first message, which says what it is about, and the newest there is room for. A message that may hold a secret is left out, and the text says so where it stood. reports is what the runs behind Marmot's own messages held, by message.
+func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []chat.ThreadMessage, asker chat.Actor, since bool, reports map[string]sensitivity.Held) *assistant.Thread {
 	out := &assistant.Thread{Since: since}
 	list = slices.Clone(list)
 	for i := range list {
@@ -161,30 +175,41 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 			return s
 		})
 	}
-	var lines []string
+	// people is lines without what no person wrote
+	var lines, people []string
+	add := func(line string) { lines, people = append(lines, line), append(people, line) }
 	for i, m := range list {
 		if !keep[i] {
 			if out.LeftOut++; i+1 == len(list) || keep[i+1] {
-				lines = append(lines, fmt.Sprintf("(left out here for want of room: %d)", out.LeftOut))
+				add(fmt.Sprintf("(left out here for want of room: %d)", out.LeftOut))
 			}
 			continue
 		}
 		if secret(m) {
 			out.Secrets++
-			lines = append(lines, "(a message left out because it may hold a secret)")
+			add("(a message left out because it may hold a secret)")
 			continue
 		}
 		out.Read++
 		who := names[m.Actor.UserID]
+		// What a bot goes by is chosen where its words come from, so its name goes with them
+		wrote, others := "a bot", m.Bot || m.Passed
 		switch {
 		case m.Own:
-			who = "Marmot, reporting"
+			who, wrote = "Marmot, reporting", "Marmot, reporting"
+			held, known := reports[m.ID]
+			if others = !known || held.Class.Known() != sensitivity.Clean; others && known {
+				out.Held = heldWith(out.Held, held)
+			}
 		case m.Bot:
 			if who = label(m.Actor.Name); who == "" {
 				who = "a bot"
 			}
 		case m.Actor.UserID == asker.UserID && m.Actor.WorkspaceID == asker.WorkspaceID:
 			who += " (who asks you now)"
+			wrote = who
+		default:
+			wrote = who
 		}
 		text := "(no text)"
 		if m.Text != "" {
@@ -192,12 +217,26 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 			text = strings.ReplaceAll(mentioned(chat.Truncate(m.Text, maxThreadMessage)), "\n", "\n  ")
 		}
 		if !m.At.IsZero() {
-			who = m.At.UTC().Format("2006-01-02 15:04") + " " + who
+			at := m.At.UTC().Format("2006-01-02 15:04") + " "
+			who, wrote = at+who, at+wrote
 		}
 		lines = append(lines, who+": "+text)
+		if others && m.Text != "" {
+			people = append(people, wrote+": "+assistant.LeftOut)
+		} else {
+			people = append(people, who+": "+text)
+		}
 	}
-	out.Text = strings.Join(lines, "\n")
+	out.Text, out.People = strings.Join(lines, "\n"), strings.Join(people, "\n")
 	return out
+}
+
+// heldWith is both together, where the first may be nothing yet.
+func heldWith(h, more sensitivity.Held) sensitivity.Held {
+	if h.Class == "" {
+		return more
+	}
+	return h.With(more)
 }
 
 var mention = regexp.MustCompile(`@\w+`)

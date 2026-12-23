@@ -130,12 +130,13 @@ func canLeave(o sensitivity.Origin) bool {
 // What stands in a text for a part that was left out of it.
 const (
 	noAddress = "(email address left out)"
-	noError   = "(left out, because this model may not receive it)"
+	// LeftOut is also what a chat thread has in place of what no person wrote.
+	LeftOut = "(left out, because this model may not receive it)"
 )
 
 // repeatsLeftOut reports whether a call gives back what stands for a part that was left out: saved, it would take the place of the real text, and looked up it finds nothing.
 func repeatsLeftOut(call llm.ToolCall) bool {
-	return slices.ContainsFunc([]string{noAddress, noError, unnamed}, func(s string) bool { return strings.Contains(string(call.Input), s) })
+	return slices.ContainsFunc([]string{noAddress, LeftOut, unnamed}, func(s string) bool { return strings.Contains(string(call.Input), s) })
 }
 
 // realNeeded is what the model hears for such a call.
@@ -183,7 +184,7 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 		return "The source could not plan this query, so it did not run. What the source said is left out, because this model may not receive it.", byMarmot, true
 	}
 	if from.Source == itsErrors {
-		text = errorField.ReplaceAllString(text, `"$1":"`+noError+`"`)
+		text = errorField.ReplaceAllString(text, `"$1":"`+LeftOut+`"`)
 	}
 	rest := ofCatalog
 	if len(from.MRNs) > 0 {
@@ -590,10 +591,12 @@ type recap struct {
 	from sensitivity.Origin
 	// plain is text without the titles that may not go everywhere.
 	plain string
+	// wanted is set when the question may be about what plain leaves out, so a model that may have all of it is the better one to ask.
+	wanted bool
 }
 
-// lighter is a turn without what a model that may not have it can do without: the titles in its recaps, and the part of a result its label names. It is false when there is nothing to leave out. Titles come back with every message until something else is said or decided, so refusing them would leave the person unable to ask anything.
-func lighter(ctx context.Context, turn modelconn.Turn, recaps []recap) (modelconn.Turn, bool) {
+// lighter is a turn without what a model that may not have it can do without: the titles in its recaps, and the part of a result its label names. It is false when there is nothing to leave out. Titles come back with every message until something else is said or decided, so refusing them would leave the person unable to ask anything. move says that another model may have all of it, which is then asked instead when something wanted would go.
+func lighter(ctx context.Context, turn modelconn.Turn, recaps []recap, move bool) (modelconn.Turn, bool) {
 	out, changed := modelconn.Turn{Text: slices.Clone(turn.Text), Results: slices.Clone(turn.Results)}, false
 	for i, r := range out.Results {
 		if text, from, ok := without(r.Content, r.From); ok {
@@ -607,6 +610,9 @@ func lighter(ctx context.Context, turn modelconn.Turn, recaps []recap) (modelcon
 		}
 		j := slices.IndexFunc(recaps, func(r recap) bool { return r.text != "" && r.text == p.Text })
 		if j >= 0 && recaps[j].plain != p.Text && !clean(ctx, p.From) {
+			if move && recaps[j].wanted {
+				return turn, false
+			}
 			out.Text[i], changed = modelconn.Piece{Text: recaps[j].plain, From: byMarmot}, true
 		}
 	}

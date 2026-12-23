@@ -24,6 +24,8 @@ type ThreadMessage struct {
 	At       time.Time
 	// Text is empty for a message with nothing to read, such as a picture.
 	Text string
+	// Passed is set when Text is not the writer's own words but what came with the message, such as one they passed on.
+	Passed bool
 }
 
 // ErrLongThread means that a thread has more messages than are read back.

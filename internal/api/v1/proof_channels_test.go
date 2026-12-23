@@ -14,6 +14,7 @@ import (
 func init() {
 	proofPaths = append(proofPaths,
 		proofPath{name: "chat platforms: what others wrote", use: modelconn.UseChat, run: proveWhatOthersWrote},
+		proofPath{name: "chat platforms: people's words in a thread", use: modelconn.UseChat, run: proveAThreadsPeople},
 		proofPath{name: "chat platforms: what the person wrote", use: modelconn.UseChat, run: proveWhatThePersonWrote},
 	)
 }
@@ -47,6 +48,33 @@ func proveWhatOthersWrote(t *testing.T, p *proof) {
 				assert.NotContains(t, string(d.Messages[0].Body), canary)
 			})
 		}
+	}
+}
+
+// What people wrote in a thread goes where the person's own words do, and what bots posted there is left out, also where the conversation began on another model and has a new data tag.
+func proveAThreadsPeople(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	p.setRule(t, modelconn.SensitiveData{})
+	choose := func(id string) {
+		_, err := p.server.ModelConnections().SetDefaults(t.Context(), modelconn.Defaults{ChatModelID: id}, "")
+		require.NoError(t, err)
+	}
+	for name, began := range map[string]string{"a new conversation": "", "one that began on another model": localModel} {
+		t.Run(name, func(t *testing.T) {
+			defer choose(externalModel)
+			who, id, said, posted := c.asker(t), "", newCanary(), newCanary()
+			if began != "" {
+				choose(began)
+				id = c.say(t, who, "", person("hello"), nil).conversation
+				choose(externalModel)
+			}
+			h := c.say(t, who, id, person("what is going on?"), &assistant.PageContext{Thread: &assistant.Thread{Text: "Sam: " + said + "\na bot: " + posted, People: "Sam: " + said + "\na bot: " + assistant.LeftOut, Read: 2, Until: "1.1"}})
+			assert.Equal(t, "done", h.status, "%v", h.errors)
+			assert.NotEmpty(t, p.external.Find(said))
+			p.check(t, stops, posted)
+			_, class := c.kept(t, h.conversation)
+			assert.Equal(t, string(sensitivity.Clean), class)
+		})
 	}
 }
 

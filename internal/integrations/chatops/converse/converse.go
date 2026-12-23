@@ -63,6 +63,8 @@ type Assistant interface {
 	View(ctx context.Context, c assistant.Caller, id string) (*assistant.ConversationDetail, error)
 	// ThreadReadUntil is the last message of its chat thread that a conversation has read.
 	ThreadReadUntil(ctx context.Context, userID, conversationID string) (string, error)
+	// RunsHeld is what the runs of agents with these ids held, which says who may have their reports.
+	RunsHeld(ctx context.Context, ids []string) (map[string]sensitivity.Held, error)
 }
 
 // Actions is what it needs of actions.Service, which decides who may do what about a change through a plugin's tool.
