@@ -13,7 +13,7 @@ Let [agents](../create-an-agent.md) find out why a container fails, restart it o
 
 - A pipeline [catalogs your Docker host](docker.md).
 - You can manage tools and pipelines (`tool:manage` and `ingestion:manage`).
-- [Ask Marmot](../Configure/ask-marmot.md) and agents have a model connected.
+- [Ask Marmot](../Configure/ask-marmot.md) and agents have a model connected. The model for agents [may receive sensitive data](../Configure/models.md#choose-where-sensitive-data-may-go), because Marmot counts what a tool returns as sensitive unless an administrator changes that.
 
 ## Read status, logs and resource use
 
@@ -102,6 +102,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
+| `Marmot did not send this to` a model | [Say where the model runs](../Configure/models.md#choose-where-sensitive-data-may-go), or use one that may receive sensitive data. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
 | `Start that one first` | It uses the network or processes of a container that is down. Start the one it names. |
 | `was started with --rm` | Stopping it would delete it. Stop it on the Docker host if you mean to. |
