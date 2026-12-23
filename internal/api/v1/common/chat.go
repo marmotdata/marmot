@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -30,6 +31,35 @@ func AuthenticateChatToken(ctx context.Context, userService user.Service, authSe
 		return nil, auth.Credential{}, http.StatusUnauthorized
 	}
 	return p, cred, http.StatusOK
+}
+
+var chatWrites map[string]bool
+
+// SetChatWrites registers the routes a chat token may send anything but a read to: those the assistant is allowed to ask for. Every other one is refused, whatever the person may do themselves, so no credential, role, sign-in or approval comes of a chat token. Until it is set, only the catalog can be read.
+func SetChatWrites(routes []Route) {
+	allowed := map[string]bool{}
+	for _, r := range routes {
+		allowed[r.Method+" "+routeShape(r.Path)] = true
+	}
+	chatWrites = allowed
+}
+
+var pathParam = regexp.MustCompile(`\{[^}]*\}`)
+
+// routeShape is a route's path whatever its parameters are called and however it is registered: with its method in front, or for a trailing slash.
+func routeShape(pattern string) string {
+	if i := strings.IndexByte(pattern, '/'); i > 0 {
+		pattern = pattern[i:]
+	}
+	return pathParam.ReplaceAllString(strings.TrimSuffix(strings.TrimSuffix(pattern, "/{$}"), "/"), "{}")
+}
+
+// chatMay reports whether a chat token may make r at all. It goes by the route that matched rather than by the path, so one route is never taken for another.
+func chatMay(r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == chatPath {
+		return true
+	}
+	return r.Pattern != "" && chatWrites[r.Method+" "+routeShape(r.Pattern)]
 }
 
 // BeyondAudience reports whether the request is held to a channel's audience and asks for more than that allows. Every check that looks a person's permissions up by their id, or lets them through for what they own, asks this first.

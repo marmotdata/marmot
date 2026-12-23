@@ -211,6 +211,10 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					kind := auth.CredentialSession
 					if claims.ClientID == auth.ChatClientID {
 						kind = auth.CredentialChat
+						if !chatMay(r) {
+							RespondError(w, http.StatusForbidden, "This is only done in Marmot itself")
+							return
+						}
 					}
 					ctx := setPrincipalContext(r.Context(), p)
 					ctx = withCredential(ctx, auth.Credential{Type: kind, AuthMethod: claims.AuthMethod})

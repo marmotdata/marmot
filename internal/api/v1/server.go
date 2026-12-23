@@ -198,6 +198,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))
 	common.SetAudienceResolver(authService.NewFlatAudience(db))
+	common.SetChatWrites(chatWrites())
 	roleStore := roleService.NewPostgresStore(db)
 	roleSvc := roleService.NewService(roleStore)
 	serviceAccountStore := serviceaccountService.NewPostgresRepository(db)
@@ -1028,6 +1029,22 @@ func accessChecks(routes []common.Route) http.Handler {
 		mux.HandleFunc(pattern+"/{$}", handler)
 	}
 	return mux
+}
+
+// chatWrites are the routes a chat turn may send anything but a read to, which are the ones the assistant is allowed to ask for.
+func chatWrites() []common.Route {
+	_, ops, err := assistant.Operations()
+	if err != nil {
+		log.Error().Err(err).Msg("Could not read what the assistant may do, so nothing can be changed from chat")
+		return nil
+	}
+	var out []common.Route
+	for _, op := range ops {
+		if op.Method != http.MethodGet {
+			out = append(out, common.Route{Method: op.Method, Path: op.Path})
+		}
+	}
+	return out
 }
 
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {

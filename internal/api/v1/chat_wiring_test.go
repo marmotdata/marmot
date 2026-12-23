@@ -1,6 +1,8 @@
 package v1
 
 import (
+	"context"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -73,6 +76,18 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 	unasked := []string{"/api/v1/users/login", "/api/v1/hooks/tasks/{endpoint}", "/auth/exchange", "/oauth/authorize"}
 	param := regexp.MustCompile(`\{[^}]*\}`)
 	tried := 0
+	_, ops, err := core.Operations()
+	require.NoError(t, err)
+	changes := map[string]bool{}
+	for _, op := range ops {
+		if op.Method != http.MethodGet {
+			changes[strings.SplitN(strings.TrimPrefix(op.Path, "/api/v1/"), "/", 2)[0]] = true
+			assert.False(t, strings.HasPrefix(op.Path, "/api/v1/users") && op.Path != "/api/v1/users/preferences", "%s changes an account", op.Path)
+			assert.NotContains(t, op.Path, "member", "%s changes who is in a team", op.Path)
+		}
+	}
+	// None of these holds a credential, a role, a permission, a way to sign in or an approval. Something new here needs that asked of it.
+	assert.Equal(t, []string{"assets", "docs", "glossary", "knowledge", "lineage", "notifications", "products", "query", "teams", "users"}, slices.Sorted(maps.Keys(changes)))
 	for _, h := range s.handlers {
 		for _, route := range h.Routes() {
 			if route.Path == "/api/v1/users/sign-out" {
@@ -97,7 +112,15 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 			tried++
 			rest, _ := strings.CutPrefix(route.Path, "/api/v1/")
 			mayOpen := slices.ContainsFunc(open, func(p string) bool { return rest == p || strings.HasPrefix(rest, p+"/") })
-			// Where the least of the audience is refused, so is the admin who asks before them.
+			// Where the least of the audience is refused, so is the admin who asks before them. In a direct message the admin is held to what the assistant may ask for.
+			allowed := route.Path == "/api/v1/mcp" || slices.ContainsFunc(ops, func(op *core.Operation) bool {
+				return op.Method == route.Method && param.ReplaceAllString(strings.TrimSuffix(op.Path, "/"), "{}") == param.ReplaceAllString(strings.TrimSuffix(route.Path, "/"), "{}")
+			})
+			if route.Method != http.MethodGet && !allowed {
+				if got := asDirect(route.Method, path, "{}").Code; got != http.StatusForbidden {
+					t.Errorf("%s: a direct message got %d", name, got)
+				}
+			}
 			if mayOpen && asRita(route.Method, path, "{}").Code != http.StatusForbidden {
 				continue
 			}
@@ -109,8 +132,6 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 	assert.Greater(t, tried, 150, "most routes were not tried")
 
 	// What the assistant can ask for and a channel cannot have is what answers with the person's own.
-	_, ops, err := core.Operations()
-	require.NoError(t, err)
 	var closed []string
 	for _, op := range ops {
 		rest, _ := strings.CutPrefix(op.Path, "/api/v1/")
@@ -136,6 +157,7 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 		{"POST", "/api/v1/users/apikeys/" + id + "/rotate"},
 		{"POST", "/api/v1/users"},
 		{"PUT", "/api/v1/users/" + id},
+		{"POST", "/api/v1/service-accounts"},
 		{"POST", "/api/v1/service-accounts/" + id + "/api-keys"},
 		{"POST", "/api/v1/users/password/require-change/" + id},
 	} {
@@ -153,4 +175,49 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 	require.Eventually(t, func() bool {
 		return asDirect(http.MethodGet, "/api/v1/assets/summary", "").Code == http.StatusUnauthorized
 	}, 10*time.Second, 100*time.Millisecond)
+}
+
+// lastAction is a sink that keeps the last change it was told of.
+type lastAction struct{ a *core.Action }
+
+func (l *lastAction) Event(_ string, data any) {
+	if a, ok := data.(*core.Action); ok {
+		l.a = a
+	}
+}
+
+// The change is made by the server's own route with the chat token, and by nothing else the person has.
+func testChangeFromChat(t *testing.T, s *Server, db *pgxpool.Pool) {
+	ctx := t.Context()
+	users := user.NewService(user.NewPostgresRepository(db))
+	tokens := auth.NewService(auth.NewPostgresRepository(db), users)
+	cleo, err := users.Create(ctx, user.CreateUserInput{Username: "cleo", Name: "Cleo", Password: "a-long-password", RoleNames: []string{"user"}})
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `UPDATE users SET must_change_password = false WHERE id = $1`, cleo.ID)
+	require.NoError(t, err)
+	theme := func() any {
+		u, err := users.Get(ctx, cleo.ID)
+		require.NoError(t, err)
+		return u.Preferences["theme"]
+	}
+	token, err := tokens.GenerateChatToken(ctx, cleo, "", time.Minute)
+	require.NoError(t, err)
+	p, cred, status := common.AuthenticateChatToken(ctx, users, tokens, s.config, token)
+	require.Equal(t, http.StatusOK, status)
+	c := core.Caller{UserID: cleo.ID, Username: "cleo", Token: token, Principal: p, Credential: cred, Via: core.Via{Surface: "slack", Direct: true}}
+
+	asked := &lastAction{}
+	require.NoError(t, s.assistant.Send(ctx, c, "", "dark mode please", nil, asked))
+	require.NotNil(t, asked.a)
+	decision := core.Decision{Approve: true, ShownInFull: true}
+	var refusal *core.Refusal
+	require.ErrorAs(t, s.assistant.DecideOn(ctx, c, asked.a.ID, decision, &lastAction{}), &refusal, "nothing says this instance allows it")
+	assert.Equal(t, "decide_in_marmot", refusal.Code)
+	assert.NotEqual(t, "dark", theme())
+
+	s.assistant.SetChatApprovals(func(context.Context) (bool, error) { return true, nil })
+	defer s.assistant.SetChatApprovals(nil)
+	require.NoError(t, s.assistant.DecideOn(ctx, c, asked.a.ID, decision, &lastAction{}))
+	assert.Equal(t, "dark", theme())
+	require.ErrorIs(t, s.assistant.DecideOn(ctx, c, asked.a.ID, decision, &lastAction{}), core.ErrActionClosed)
 }

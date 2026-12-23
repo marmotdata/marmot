@@ -210,3 +210,45 @@ func TestAPermissionTheAudienceLacksIsRefusedWhateverThePersonHolds(t *testing.T
 		}
 	}
 }
+
+// A chat token sends only what the assistant may ask for, by the route that matched and not by what the path looks like.
+func TestAChatTokenChangesOnlyWhatTheAssistantMayAskFor(t *testing.T) {
+	alice := person("alice", viewAssets, manageAssets)
+	users := &oneUser{u: alice}
+	svc := auth.NewService(&oneKey{}, users)
+	token, err := svc.GenerateChatToken(t.Context(), alice, "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := chatWrites
+	t.Cleanup(func() { chatWrites = old })
+	try := func(method, path string) int {
+		mux := http.NewServeMux()
+		h := WithAuth(users, svc, &config.Config{})(func(http.ResponseWriter, *http.Request) {})
+		for _, pattern := range []string{"/api/v1/assets/{assetId}", "/api/v1/assets/{assetId}/{$}", "/api/v1/assets/keys", "PUT /api/v1/teams/{id}", "/api/v1/mcp"} {
+			mux.HandleFunc(pattern, h)
+		}
+		r := httptest.NewRequestWithContext(origin.WithAssistant(t.Context()), method, path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	check := func(method, path string, want int) {
+		t.Helper()
+		if got := try(method, path); got != want {
+			t.Errorf("%s %s = %d, want %d", method, path, got, want)
+		}
+	}
+	chatWrites = nil
+	check("PUT", "/api/v1/assets/1", http.StatusForbidden)
+	check("GET", "/api/v1/assets/1", http.StatusOK)
+	check("POST", "/api/v1/mcp", http.StatusOK)
+	SetChatWrites([]Route{{Method: "PUT", Path: "/api/v1/assets/{id}"}, {Method: "PUT", Path: "/api/v1/teams/{id}"}})
+	check("PUT", "/api/v1/assets/1", http.StatusOK)
+	check("PUT", "/api/v1/assets/1/", http.StatusOK)
+	check("PUT", "/api/v1/teams/1", http.StatusOK)
+	check("PUT", "/api/v1/assets/keys", http.StatusForbidden)
+	check("DELETE", "/api/v1/assets/1", http.StatusForbidden)
+	check("POST", "/api/v1/assets/1", http.StatusForbidden)
+}
