@@ -1,6 +1,11 @@
 package v1
 
 import (
+	"context"
+	"encoding/json"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"net/http"
 	"strings"
 	"testing"
@@ -37,4 +42,47 @@ func TestHowToLinkIsSaidWhereSlackTakesTheCommand(t *testing.T) {
 	s.says("bob", "", "hello")
 	m := s.sees("DBOB", "/marmot link")
 	require.False(t, strings.Contains(m.raw, `"thread_ts"`) && !strings.Contains(m.text, "thread"), "said in a thread, where the command does not work: %s", m.text)
+}
+
+// endless is a model that is asked and then thinks until it is told to stop.
+type endless struct {
+	*llmtest.Recorder
+	asked chan struct{}
+}
+
+func (m endless) Chat(scope, system string, tools []llm.ToolDef, history json.RawMessage) (llm.Chat, error) {
+	c, err := m.Recorder.Chat(scope, system, tools, history)
+	return endlessChat{c, m.asked}, err
+}
+
+type endlessChat struct {
+	llm.Chat
+	asked chan struct{}
+}
+
+func (c endlessChat) SendStream(ctx context.Context, _ llm.Turn, _ func(string)) (*llm.Reply, error) {
+	close(c.asked)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestAnAnswerCutOffByAStoppingServerSaysSoOnce(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	asked := make(chan struct{})
+	require.NoError(t, s.server.ModelConnections().AddProvided(modelconn.Provided{
+		Connection: modelconn.Connection{ID: "endless", Name: "Endless", Model: "endless", ContextTokens: 200_000, ReadOnly: true},
+		Build:      func(modelconn.Purpose) (llm.ChatModel, error) { return endless{&llmtest.Recorder{}, asked}, nil },
+	}))
+	_, err := s.server.ModelConnections().SetDefaults(t.Context(), modelconn.Defaults{ChatModelID: "endless", TasksModelID: "endless"}, "")
+	require.NoError(t, err)
+	s.opened()
+	s.link("bob")
+	s.says("bob", "", "who owns orders?")
+	select {
+	case <-asked:
+	case <-time.After(slackPatience):
+		require.Fail(t, "the model was not asked")
+	}
+	s.stop()
+	require.Equal(t, 1, strings.Count(s.sees("DBOB", "interrupted").text, "This answer was interrupted."), "%+v", s.shown("DBOB"))
 }
