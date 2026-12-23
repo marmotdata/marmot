@@ -61,6 +61,26 @@ type rig struct {
 	plugins   string
 }
 
+// oldSDK is a go.mod like Marmot's own with the last plugin SDK whose tools take no call from chat or MCP.
+func oldSDK(t *testing.T) string {
+	t.Helper()
+	const (
+		module  = "github.com/marmotdata/plugin-sdk"
+		version = "v0.1.4"
+		sums    = module + " " + version + " h1:tqJszB9Hcm3Du1YNgrkg7jwKm1GBB/oczsdLfW7+FmI=\n" + module + " " + version + "/go.mod h1:Il3ANbWUY7/6awq1vUn9/PGfjiOhaU87F4V0iEhrpTA=\n"
+	)
+	mod := filepath.Join(t.TempDir(), "go.mod")
+	current, err := os.ReadFile("../../../../go.mod")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(mod, current, 0o600))
+	out, err := exec.Command("go", "mod", "edit", "-require="+module+"@"+version, mod).CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	sum, err := os.ReadFile("../../../../go.sum")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(mod), "go.sum"), append(sum, sums...), 0o600))
+	return mod
+}
+
 // newRig is a whole server with the local runner on and a plugin whose tools keep a counter in a file. A process can hold one server, since its metrics are registered once.
 func newRig(t *testing.T) *rig {
 	t.Helper()
@@ -68,7 +88,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, ctx: context.Background(), db: db, mux: http.NewServeMux(), state: filepath.Join(t.TempDir(), "state"), plugins: t.TempDir()}
 	t.Setenv(plugin.PluginsDirEnvVar, r.plugins)
 	path := filepath.Join(t.TempDir(), "marmot-plugin-faketools")
-	cmd := exec.Command("go", "build", "-o", path, ".")
+	cmd := exec.Command("go", "build", "-modfile", oldSDK(t), "-o", path, ".")
 	cmd.Dir = "../../../plugin/testdata/faketools"
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()
@@ -332,7 +352,7 @@ func TestToolsOverTheAPI(t *testing.T) {
 	})
 }
 
-// The fixture is built with the released plugin SDK, whose tools take no call from chat or MCP. Whoever asks is told which plugin to update, and nothing runs.
+// The fixture is built with an older plugin SDK, whose tools take no call from chat or MCP. Whoever asks is told which plugin to update, and nothing runs.
 func testOldPlugin(t *testing.T, r *rig, alice *user.User, asAlice caller) {
 	const want = `The \"Fake Actor\" plugin of pipeline \"counter\" runs its tools only for agents`
 	model := &llmtest.Scripted{Replies: []any{
