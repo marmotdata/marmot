@@ -515,6 +515,42 @@ func TestQueryPlanErrorIsReadable(t *testing.T) {
 	assert.Equal(t, `query failed: relation "nope" does not exist`, err.Error())
 }
 
+// Nothing ran and nothing was decided about access, so a statement that cannot be planned is kept as refused, with the source's error.
+func TestQueryThatCannotBePlannedIsRecorded(t *testing.T) {
+	f := newFixture(t)
+	f.runner.planErr = status.Error(codes.Unknown, `relation "nope" does not exist`)
+	caller := fakePrincipal{admin: true}
+
+	_, err := f.svc.Query(context.Background(), caller, QueryInput{Source: "warehouse", Statement: "SELECT * FROM nope", Agent: "claude-code"}, ClientMCP)
+	require.ErrorIs(t, err, ErrQueryFailed)
+	assert.False(t, f.runner.executed)
+
+	q := f.repo.only(t)
+	assert.Equal(t, DecisionDenied, q.Decision)
+	assert.Equal(t, StatusDenied, q.Status)
+	assert.Equal(t, ReasonSourceError, q.OutcomeReason)
+	assert.Equal(t, `relation "nope" does not exist`, q.DecisionDetail["reason"], "the audit shows this for a refused query")
+	require.NotNil(t, q.Error)
+	assert.Equal(t, `relation "nope" does not exist`, *q.Error)
+	assert.Equal(t, "SELECT * FROM nope", q.Statement)
+	assert.Equal(t, "warehouse", q.SourceName)
+	assert.Empty(t, q.ReferencedMRNs)
+
+	_, err = f.svc.RequestAccess(context.Background(), caller, AccessRequestInput{QueryID: q.ID})
+	require.ErrorIs(t, err, ErrInvalidInput, "no access would make the statement run")
+}
+
+func TestQueryCancelledWhilePlanningIsRecorded(t *testing.T) {
+	f := newFixture(t)
+	f.runner.planErr = status.Error(codes.Canceled, "context canceled")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := f.svc.Query(ctx, fakePrincipal{admin: true}, QueryInput{Source: "warehouse", Statement: "SELECT 1"}, ClientAPI)
+	require.ErrorIs(t, err, ErrQueryFailed)
+	assert.Equal(t, ReasonCancelled, f.repo.only(t).OutcomeReason)
+}
+
 func TestQueryRejectsUnknownAndUnsupportedSources(t *testing.T) {
 	f := newFixture(t)
 

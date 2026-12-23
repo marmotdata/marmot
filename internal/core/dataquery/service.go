@@ -401,7 +401,7 @@ func (s *service) Stats(ctx context.Context, filter StatsFilter) (*Stats, error)
 // Query plans the statement through the source's plugin, checks the plan
 // with the authorizer, records the attempt, executes, and attaches
 // the catalog context of every referenced asset. Denied queries are
-// recorded too.
+// recorded too, and so are statements that could not be planned.
 func (s *service) Query(ctx context.Context, principal auth.Principal, input QueryInput, client string) (*QueryResult, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
@@ -446,7 +446,8 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 
 	resources, err := s.planResources(queryCtx, source, runner, input.Origin, req)
 	if err != nil {
-		return nil, err
+		s.recordUnplanned(ctx, principal, input, client, source, err)
+		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
 	}
 
 	decision, err := s.authorizer.Authorize(ctx, principal, source, resources)
@@ -583,7 +584,22 @@ func (s *service) refuse(ctx context.Context, principal auth.Principal, record *
 	}}
 }
 
-// failureReason sorts an execution error into the outcome reasons the audit filters by.
+// recordUnplanned records a statement its source could not plan. Nothing ran and no access was decided, so it is kept as refused, with the source's own error as the reason. The caller gets that error either way, so a record that cannot be written is logged.
+func (s *service) recordUnplanned(ctx context.Context, principal auth.Principal, input QueryInput, client string, source *Source, planErr error) {
+	msg := pluginMessage(planErr)
+	reason := failureReason(planErr)
+	if errors.Is(ctx.Err(), context.Canceled) {
+		reason, msg = ReasonCancelled, "the query was cancelled"
+	}
+	record := s.newRecord(principal, input, client, source, nil, Decision{Rule: reason, Reason: msg})
+	if err := s.repo.CreateQuery(context.WithoutCancel(ctx), record); err != nil {
+		log.Error().Err(err).Str("source", source.Name).Msg("Failed to record a data query that could not be planned")
+		return
+	}
+	s.complete(ctx, record.ID, QueryOutcome{Status: StatusDenied, Reason: reason, Error: &msg})
+}
+
+// failureReason sorts a planning or execution error into the outcome reasons the audit filters by.
 func failureReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ReasonTimeout
@@ -728,7 +744,7 @@ func (s *service) planResources(ctx context.Context, source *Source, runner sour
 		if status.Code(err) == codes.Unimplemented {
 			return []string{SourceMRN(source.Name)}, nil
 		}
-		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
+		return nil, err
 	}
 	if plan == nil || len(plan.ReferencedMRNs) == 0 {
 		return []string{SourceMRN(source.Name)}, nil

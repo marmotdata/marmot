@@ -106,6 +106,10 @@ func (s *service) RequestAccess(ctx context.Context, principal auth.Principal, i
 		if q.Decision != DecisionDenied {
 			return nil, fmt.Errorf("%w: only a refused query needs access", ErrInvalidInput)
 		}
+		// A statement its source could not plan was refused for its own fault, which no access would fix.
+		if q.Error != nil {
+			return nil, fmt.Errorf("%w: this query was refused because its source could not plan it, which more access does not change", ErrInvalidInput)
+		}
 		req.QueryID = &q.ID
 		req.SourceName = q.SourceName
 		req.Permission, _ = q.DecisionDetail["permission"].(string)
