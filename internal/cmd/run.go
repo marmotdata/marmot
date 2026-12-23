@@ -387,6 +387,7 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 	poolConfig.MaxConns = safeInt32(cfg.Database.MaxConns)
 	poolConfig.MinConns = safeInt32(cfg.Database.IdleConns)
 	poolConfig.MaxConnLifetime = time.Duration(cfg.Database.ConnLifetime) * time.Minute
+	poolConfig.ConnConfig.OnNotice = postgres.LogNotice
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {

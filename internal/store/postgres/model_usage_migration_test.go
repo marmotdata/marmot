@@ -17,7 +17,13 @@ import (
 // modelUsageMigration is the number of the migration that creates the ledger of model usage, found by its name so that renumbering it changes nothing here.
 func modelUsageMigration(t *testing.T) int32 {
 	t.Helper()
-	found, err := filepath.Glob("migrations/*_model_usage.sql")
+	return numberOf(t, "model_usage")
+}
+
+// numberOf is the number a migration has now, which changes when another branch's comes in first.
+func numberOf(t *testing.T, name string) int32 {
+	t.Helper()
+	found, err := filepath.Glob("migrations/*_" + name + ".sql")
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	number, _, _ := strings.Cut(filepath.Base(found[0]), "_")

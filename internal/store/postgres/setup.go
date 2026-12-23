@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/tern/v2/migrate"
 	"github.com/rs/zerolog/log"
@@ -59,6 +60,13 @@ func (s *Setup) Initialize(ctx context.Context) error {
 			return ctx.Err()
 		case <-time.After(lockPoll):
 		}
+	}
+}
+
+// LogNotice is a connection's OnNotice. It logs what a migration says of its work with RAISE INFO and leaves out Postgres's own notices, such as of a table that exists already.
+func LogNotice(_ *pgconn.PgConn, n *pgconn.Notice) {
+	if n.SeverityUnlocalized == "INFO" {
+		log.Info().Msg(n.Message)
 	}
 }
 
