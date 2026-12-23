@@ -462,7 +462,7 @@
 	"agents_no_manage_thing": "create or edit agents",
 	"agents_no_match": "No agents match",
 	"agents_no_match_body": "Try other words or another filter.",
-	"agents_no_model_body": "You can write and save agents now. They run once a model is connected under Settings, Models, which an administrator can do.",
+	"agents_no_model_body": "You can save agents now. They run once an administrator connects a model.",
 	"agents_no_model_heading": "Connect a language model to run agents",
 	"agents_no_read_thing": "this agent's results",
 	"agents_none_yours_body": "Choose Everyone's agents to see the rest.",
