@@ -21,7 +21,9 @@ for the proxy) serves api by path, failed pipeline 900 with its jobs for `get_pi
 (none) and `POST .../issues` for `open_issue`, issue 42 and `PUT .../issues/42` for its undo, merge request 3 and its
 `POST .../notes`, branch `main` and `POST .../pipeline` for `trigger_pipeline`, and running pipeline 901 and
 `POST .../pipelines/901/cancel`. Each write is matched on its body: the issue and note only with their @-mention broken
-by a word joiner and the footer naming run `e2e`. It answers the trigger polls (`GET .../pipelines?status=failed`,
+by a word joiner and the footer naming run `e2e`. For the merge request tools it serves the trees and blobs of five
+commits, `GET .../ci/lint`, `GET .../protected_branches`, the two `POST .../repository/commits` matched on their whole
+body, merge request 10 to open, read and close, and merged merge request 11 to revert. It answers the trigger polls (`GET .../pipelines?status=failed`,
 `GET .../issues?created_after=`) with nothing. `fixture/watch`, loaded once both watches have started, returns a failed
 pipeline on `main` and one on another branch, and a `bug` and a `feature` issue, all stamped `${UPDATED_AT}`, the moment
 it is loaded.
@@ -32,5 +34,6 @@ https://docs.gitlab.com/api/merge_requests/, https://docs.gitlab.com/api/issues/
 https://docs.gitlab.com/api/repository_files/#get-raw-file-from-repository. GitLab's OpenAPI v2 description, https://gitlab.com/gitlab-org/gitlab
 (`doc/api/openapi/openapi_v2.yaml`, MIT, master, read 2026-12-21), for the pipeline list query, `POST /pipeline` body
 and pipeline, job, branch and tag shapes; https://docs.gitlab.com/api/pipelines/, https://docs.gitlab.com/api/notes/,
-https://docs.gitlab.com/api/users/ and the issue and merge request pages above for what `fixture/tools` and
+https://docs.gitlab.com/api/users/, https://docs.gitlab.com/api/commits/, https://docs.gitlab.com/api/repositories/,
+https://docs.gitlab.com/api/lint/, https://docs.gitlab.com/api/protected_branches/ (read 2026-12-23) and the issue and merge request pages above for what `fixture/tools` and
 `fixture/watch` add. Check these when updating the fake.

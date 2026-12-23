@@ -29,6 +29,8 @@ func TestToolManifestIsValid(t *testing.T) {
 		toolOpenIssue: pluginsdk.RiskBounded, toolCloseIssue: pluginsdk.RiskBounded, toolReopenIssue: pluginsdk.RiskBounded,
 		toolCommentIssue: pluginsdk.RiskCostly, toolCommentMR: pluginsdk.RiskCostly,
 		toolTriggerPipe: pluginsdk.RiskCostly, toolCancelPipeline: pluginsdk.RiskCostly, toolGetPipeline: pluginsdk.RiskRead,
+		toolOpenMR: pluginsdk.RiskBounded, toolUndoMR: pluginsdk.RiskBounded,
+		toolReadFile: pluginsdk.RiskRead, toolListFiles: pluginsdk.RiskRead, toolReadMR: pluginsdk.RiskRead,
 	}, risks)
 }
 

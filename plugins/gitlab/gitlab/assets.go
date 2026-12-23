@@ -36,6 +36,7 @@ type project struct {
 	PathWithNamespace string   `json:"path_with_namespace"`
 	Description       string   `json:"description"`
 	DefaultBranch     string   `json:"default_branch"`
+	CIConfigPath      string   `json:"ci_config_path"`
 	Visibility        string   `json:"visibility"`
 	Archived          bool     `json:"archived"`
 	WebURL            string   `json:"web_url"`

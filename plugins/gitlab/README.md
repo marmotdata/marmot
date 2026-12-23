@@ -4,7 +4,8 @@ The GitLab plugin catalogues the groups and projects of GitLab.com or a self-man
 
 A personal, group or project access token works; a group access token covers one group, which makes it the narrowest choice. Give it only the scope you use:
 
-- discovery, `get_pipeline` and the triggers need `read_api`;
+- discovery, `get_pipeline`, `list_files`, `read_file`, `read_merge_request` and the triggers need `read_api`;
+- `open_merge_request` and `undo_merge_request` need `api` and the Developer role;
 - `open_issue`, `close_issue`, `reopen_issue`, `comment_on_issue`, `comment_on_merge_request`, `trigger_pipeline` and `cancel_pipeline` need `api`, and a role in the project that may do the same manually: Guest is enough for issues and comments, while starting and cancelling pipelines needs Developer, or whatever a protected branch's protection asks for. Setting pipeline variables also needs the project's **Minimum role to use pipeline variables** (**Settings > CI/CD > Variables**) to include that role; newer projects may allow no one by default.
 
 **Connect to GitLab** asks for `read_api` only, so a connected pipeline discovers and watches but cannot make changes; use an access token with `api` for the tools. For a self-managed instance the connection holds the instance URL. The token is sent only to the GitLab URL and never across a redirect, and plain `http` is refused except on a loopback address.
@@ -12,6 +13,14 @@ A personal, group or project access token works; a group access token covers one
 ## Naming
 
 Every MRN starts with the instance's host, so GitLab.com and a self-managed instance never share an asset. A shared project is catalogued only under the group that owns it.
+
+## Changing files
+
+`open_merge_request` proposes a change to a project's files and never makes it: it commits to a new branch named after `tools.branch_prefix`, and a person merges. The commit is built on the commit the plan showed, and is refused if the base branch moved since. `undo_merge_request` closes an open merge request, and for a merged one opens another that reverts it. A branch prefix that a protected branch rule covers is refused, because protected branches get the protected CI/CD variables.
+
+A pipeline on the new branch runs that branch's CI files before anyone reviews them. So a change to `.gitlab-ci.yml`, to the project's own CI file, to a file either includes or runs as a child pipeline, or to anything under `.gitlab` is refused unless `tools.allow_ci_changes` is on. Scripts a job calls, and files a child pipeline includes in turn, are not recognised, so protect the CI/CD variables that deploy.
+
+Only existing UTF-8 text files are changed. Symbolic links, submodules and files in Git LFS are refused.
 
 ## Limits
 

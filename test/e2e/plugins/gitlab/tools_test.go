@@ -169,6 +169,53 @@ func (w *watcher) next(t *testing.T) toolAnswer {
 	return a
 }
 
+// testMergeRequests lists and reads a file, refuses an edit of the CI file, proposes an edit as a merge request whose /merge line does nothing, reads it with its pipeline, closes it, and proposes a revert of one that is already merged. The commits' mappings match their whole body.
+func testMergeRequests(t *testing.T, px *harness.Proxy, binary string, base, config map[string]any, project string) {
+	const file = "deploy/values.yaml"
+	read := func(tool string, params map[string]any, want ...string) {
+		t.Helper()
+		a := call(t, px, binary, base, "execute", toolRequest(tool, params, ""))
+		if a.Error != "" {
+			t.Fatalf("%s: %s (%s)", tool, a.Error, a.Code)
+		}
+		for _, w := range want {
+			if !a.Result.Untrusted || !strings.Contains(string(a.Result.Output), w) {
+				t.Errorf("%s: untrusted %v, output %s; want %s in it", tool, a.Result.Untrusted, a.Result.Output, w)
+			}
+		}
+	}
+	read("list_files", map[string]any{"project": project, "path": "deploy", "limit": 10}, `"path":"deploy/values.yaml"`)
+	read("read_file", map[string]any{"project": project, "path": file}, `"content":"replicas: 2\n"`)
+
+	ci := map[string]any{"project": project, "title": "CI", "path_1": ".gitlab-ci.yml", "old_1": "ci", "new_1": "x"}
+	if a := call(t, px, binary, config, "plan", toolRequest("open_merge_request", ci, "")); a.Code != "PermissionDenied" {
+		t.Errorf("an edit of the CI file answered %q (%s), want PermissionDenied", a.Code, a.Error)
+	}
+	plan, opened := write(t, px, binary, config, "open_merge_request", map[string]any{
+		"project": project, "title": "Scale the API", "branch": "scale-api", "fingerprint": "api-replicas-e2e", "body": "Traffic doubled\n/merge",
+		"path_1": file, "old_1": "replicas: 2", "new_1": "replicas: 3",
+	})
+	if plan.Plan.Precondition != "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d" || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 3\n") {
+		t.Errorf("open_merge_request plan: diff %q, precondition %q", plan.Plan.Diff, plan.Plan.Precondition)
+	}
+	u := opened.Result.Undo
+	if u == nil || u.Tool != "undo_merge_request" || u.Params["iid"] != float64(10) {
+		t.Fatalf("open_merge_request undo %+v, want undo_merge_request of 10", u)
+	}
+	read("read_merge_request", map[string]any{"project": project, "iid": 10}, `"pipeline_status":"running"`, `"opened_by_marmot":true`, "+replicas: 3")
+	plan, _ = write(t, px, binary, config, u.Tool, u.Params)
+	if !strings.HasPrefix(plan.Plan.Summary, "Close ") {
+		t.Errorf("undoing an open merge request: %q, want it closed", plan.Plan.Summary)
+	}
+	plan, reverted := write(t, px, binary, config, "undo_merge_request", map[string]any{"project": project, "iid": 11})
+	if !strings.Contains(plan.Plan.Summary, "is already merged, so open a merge request") || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 1\n") {
+		t.Errorf("undoing a merged merge request: %q, diff %q", plan.Plan.Summary, plan.Plan.Diff)
+	}
+	if u := reverted.Result.Undo; u == nil || u.Params["iid"] != float64(12) {
+		t.Errorf("the revert's undo is %+v, want merge request 12", u)
+	}
+}
+
 // testTools refuses writes outside tools.projects and tools.pipeline_refs, reads a failed pipeline with its failed job, opens an issue with its mention broken and closes it through the receipted undo, comments on a merge request, starts a pipeline with an allowed variable, cancels a running one, and sees pipeline_failed and issue_opened fire for what fixture/watch adds. Every write's mapping matches its body, and the test ends with no call left unmatched.
 func testTools(t *testing.T, px *harness.Proxy) {
 	px.Load(t, fx.Path("fixture/tools"), nil)
@@ -252,6 +299,8 @@ func testTools(t *testing.T, px *harness.Proxy) {
 	if plan.Plan.Precondition != "running@2026-03-02T11:00:00.000Z" || !strings.Contains(string(cancelled.Result.After), `"status":"canceled"`) {
 		t.Errorf("cancel_pipeline: precondition %q, after %s", plan.Plan.Precondition, cancelled.Result.After)
 	}
+
+	testMergeRequests(t, px, binary, base, config, project)
 
 	// Both watches start against polls that find nothing; then fixture/watch adds what happened after they started.
 	pipelines := startWatch(t, px, binary, base, "pipeline_failed", map[string]any{"projects": []string{project}, "refs": []string{"main"}, "interval_minutes": 1})

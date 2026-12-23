@@ -703,6 +703,1492 @@
         },
         "jsonBody": []
       }
+    },
+    {
+      "name": "base: root tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          },
+          "path": {
+            "absent": true
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "name": "deploy",
+            "type": "tree",
+            "path": "deploy",
+            "mode": "040000"
+          },
+          {
+            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "name": ".gitlab-ci.yml",
+            "type": "blob",
+            "path": ".gitlab-ci.yml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "base: deploy tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "eb5c26739ea8767a00de3d6e1932c340ce323472",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "proposed commit: root tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+          },
+          "path": {
+            "absent": true
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "name": "deploy",
+            "type": "tree",
+            "path": "deploy",
+            "mode": "040000"
+          },
+          {
+            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "name": ".gitlab-ci.yml",
+            "type": "blob",
+            "path": ".gitlab-ci.yml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "proposed commit: deploy tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "71ffd9f273f08d3bc7dde7ec46a5a103ed52feb6",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "revert commit: root tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+          },
+          "path": {
+            "absent": true
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "name": "deploy",
+            "type": "tree",
+            "path": "deploy",
+            "mode": "040000"
+          },
+          {
+            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "name": ".gitlab-ci.yml",
+            "type": "blob",
+            "path": ".gitlab-ci.yml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "revert commit: deploy tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "3b3a9950e87cd299367ccf3355ef92980e582cb2",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "before the merge: root tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "path": {
+            "absent": true
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "name": "deploy",
+            "type": "tree",
+            "path": "deploy",
+            "mode": "040000"
+          },
+          {
+            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "name": ".gitlab-ci.yml",
+            "type": "blob",
+            "path": ".gitlab-ci.yml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "before the merge: deploy tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "3b3a9950e87cd299367ccf3355ef92980e582cb2",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "merge commit: root tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+          },
+          "path": {
+            "absent": true
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "name": "deploy",
+            "type": "tree",
+            "path": "deploy",
+            "mode": "040000"
+          },
+          {
+            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "name": ".gitlab-ci.yml",
+            "type": "blob",
+            "path": ".gitlab-ci.yml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "merge commit: deploy tree",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "absent": true
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "eb5c26739ea8767a00de3d6e1932c340ce323472",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "blob replicas: 1",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/blobs/3b3a9950e87cd299367ccf3355ef92980e582cb2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "size": 12,
+          "encoding": "base64",
+          "content": "cmVwbGljYXM6IDEK",
+          "sha": "3b3a9950e87cd299367ccf3355ef92980e582cb2"
+        }
+      }
+    },
+    {
+      "name": "blob replicas: 2",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/blobs/eb5c26739ea8767a00de3d6e1932c340ce323472",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "size": 12,
+          "encoding": "base64",
+          "content": "cmVwbGljYXM6IDIK",
+          "sha": "eb5c26739ea8767a00de3d6e1932c340ce323472"
+        }
+      }
+    },
+    {
+      "name": "list_files: deploy",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/tree",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          },
+          "path": {
+            "equalTo": "deploy"
+          },
+          "recursive": {
+            "equalTo": "true"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "eb5c26739ea8767a00de3d6e1932c340ce323472",
+            "name": "values.yaml",
+            "type": "blob",
+            "path": "deploy/values.yaml",
+            "mode": "100644"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_file: main",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/commits/main",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "stats": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+          "parent_ids": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lint",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/ci/lint",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "content_ref": {
+            "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "merged_yaml": "---\ntest:\n  script: make\n",
+          "includes": [
+            {
+              "type": "local",
+              "location": "ci/test.yml",
+              "extra": {},
+              "context_project": "e2e-group/platform/api"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "protected branches",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/protected_branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 1,
+            "name": "main"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no branch marmot/scale-api-api-replicas-e2e",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)scale-api-api-replicas-e2e",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "message": "404 Branch Not Found"
+        }
+      }
+    },
+    {
+      "name": "no merge request from marmot/scale-api-api-replicas-e2e",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "all"
+          },
+          "source_branch": {
+            "equalTo": "marmot/scale-api-api-replicas-e2e"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "no branch marmot/revert-11-b1b1b1b1b1b1",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)revert-11-b1b1b1b1b1b1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "message": "404 Branch Not Found"
+        }
+      }
+    },
+    {
+      "name": "no merge request from marmot/revert-11-b1b1b1b1b1b1",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "all"
+          },
+          "source_branch": {
+            "equalTo": "marmot/revert-11-b1b1b1b1b1b1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "open_merge_request: commit",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/commits",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "branch": "marmot/scale-api-api-replicas-e2e",
+              "start_sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+              "commit_message": "Scale the API\n\nMarmot-Origin: task_run:e2e\nMarmot-Actor: user:e2e@example.com\n",
+              "actions": [
+                {
+                  "action": "update",
+                  "file_path": "deploy/values.yaml",
+                  "content": "cmVwbGljYXM6IDMK",
+                  "encoding": "base64"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+          "parent_ids": [
+            "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          ]
+        }
+      }
+    },
+    {
+      "name": "undo_merge_request: revert commit",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/commits",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "branch": "marmot/revert-11-b1b1b1b1b1b1",
+              "start_sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+              "commit_message": "Revert !11: Scale down\n\nThis reverts !11, merged as b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1.\n\nMarmot-Origin: task_run:e2e\nMarmot-Actor: user:e2e@example.com\n",
+              "actions": [
+                {
+                  "action": "update",
+                  "file_path": "deploy/values.yaml",
+                  "content": "cmVwbGljYXM6IDEK",
+                  "encoding": "base64"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+          "parent_ids": [
+            "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          ]
+        }
+      }
+    },
+    {
+      "name": "open_merge_request: create",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.source_branch",
+              "equalTo": "marmot/scale-api-api-replicas-e2e"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.target_branch",
+              "equalTo": "main"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.target_project_id",
+              "equalTo": "200"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.title",
+              "equalTo": "Scale the API"
+            }
+          },
+          {
+            "contains": "/⁠merge"
+          },
+          {
+            "contains": "for task run e2e"
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "iid": 10,
+          "title": "Scale the API",
+          "description": "x",
+          "state": "opened",
+          "draft": false,
+          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "target_branch": "main",
+          "source_project_id": 200,
+          "target_project_id": 200,
+          "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+          "merge_commit_sha": null,
+          "squash_commit_sha": null,
+          "detailed_merge_status": "mergeable",
+          "updated_at": "2026-03-04T10:00:00.000Z",
+          "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/10",
+          "author": {
+            "username": "marmot-bot"
+          }
+        }
+      }
+    },
+    {
+      "name": "undo_merge_request: create revert",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.source_branch",
+              "equalTo": "marmot/revert-11-b1b1b1b1b1b1"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.target_branch",
+              "equalTo": "main"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.target_project_id",
+              "equalTo": "200"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.title",
+              "equalTo": "Revert !11: Scale down"
+            }
+          },
+          {
+            "contains": "Reverts !11"
+          },
+          {
+            "contains": "for task run e2e"
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "iid": 12,
+          "title": "Scale the API",
+          "description": "x",
+          "state": "opened",
+          "draft": false,
+          "source_branch": "marmot/revert-11-b1b1b1b1b1b1",
+          "target_branch": "main",
+          "source_project_id": 200,
+          "target_project_id": 200,
+          "sha": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+          "merge_commit_sha": null,
+          "squash_commit_sha": null,
+          "detailed_merge_status": "mergeable",
+          "updated_at": "2026-03-04T10:00:00.000Z",
+          "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/12",
+          "author": {
+            "username": "marmot-bot"
+          }
+        }
+      }
+    },
+    {
+      "name": "merge request 10",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests/10",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "iid": 10,
+          "title": "Scale the API",
+          "description": "x",
+          "state": "opened",
+          "draft": false,
+          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "target_branch": "main",
+          "source_project_id": 200,
+          "target_project_id": 200,
+          "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+          "merge_commit_sha": null,
+          "squash_commit_sha": null,
+          "detailed_merge_status": "mergeable",
+          "updated_at": "2026-03-04T10:00:00.000Z",
+          "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/10",
+          "author": {
+            "username": "marmot-bot"
+          },
+          "head_pipeline": {
+            "id": 950,
+            "status": "running"
+          }
+        }
+      }
+    },
+    {
+      "name": "merge request 10: diffs",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests/10/diffs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "old_path": "deploy/values.yaml",
+            "new_path": "deploy/values.yaml",
+            "diff": "@@ -1 +1 @@\n-replicas: 2\n+replicas: 3\n",
+            "new_file": false,
+            "renamed_file": false,
+            "deleted_file": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "merge request 10: pipelines",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests/10/pipelines",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 950,
+            "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+            "ref": "marmot/scale-api-api-replicas-e2e",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "name": "undo_merge_request: close",
+      "priority": 3,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests/10",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "state_event": "close"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "iid": 10,
+          "title": "Scale the API",
+          "description": "x",
+          "state": "closed",
+          "draft": false,
+          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "target_branch": "main",
+          "source_project_id": 200,
+          "target_project_id": 200,
+          "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+          "merge_commit_sha": null,
+          "squash_commit_sha": null,
+          "detailed_merge_status": "mergeable",
+          "updated_at": "2026-03-04T10:00:00.000Z",
+          "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/10",
+          "author": {
+            "username": "marmot-bot"
+          }
+        }
+      }
+    },
+    {
+      "name": "merge request 11",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests/11",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "iid": 11,
+          "title": "Scale down",
+          "description": "x",
+          "state": "merged",
+          "draft": false,
+          "source_branch": "marmot/scale-down",
+          "target_branch": "main",
+          "source_project_id": 200,
+          "target_project_id": 200,
+          "sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "merge_commit_sha": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "squash_commit_sha": null,
+          "detailed_merge_status": "mergeable",
+          "updated_at": "2026-03-04T10:00:00.000Z",
+          "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/11",
+          "author": {
+            "username": "marmot-bot"
+          }
+        }
+      }
+    },
+    {
+      "name": "merge commit",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/commits/b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "stats": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "parent_ids": [
+            "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+          ]
+        }
+      }
+    },
+    {
+      "name": "merge base: parent",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/merge_base",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "refs[]": {
+            "hasExactly": [
+              {
+                "equalTo": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              },
+              {
+                "equalTo": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      }
+    },
+    {
+      "name": "merge base: main",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/merge_base",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "refs[]": {
+            "hasExactly": [
+              {
+                "equalTo": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+              },
+              {
+                "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+        }
+      }
+    },
+    {
+      "name": "what 11 merged",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/compare",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "from": {
+            "equalTo": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "to": {
+            "equalTo": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+          },
+          "straight": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "diffs": [
+            {
+              "old_path": "deploy/values.yaml",
+              "new_path": "deploy/values.yaml"
+            }
+          ],
+          "compare_timeout": false
+        }
+      }
     }
   ]
 }
