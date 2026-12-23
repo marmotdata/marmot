@@ -1318,7 +1318,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if text != "" && !leaked && len(reply.Calls) == 0 {
 			text = first.over(text, rv.cards())
 		}
-		if text != "" && !leaked {
+		if text != "" {
 			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})

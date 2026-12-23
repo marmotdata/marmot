@@ -66,6 +66,26 @@ func TestAnAnswerWithFiguresNothingHoldsIsAskedForAgain(t *testing.T) {
 	}
 }
 
+// A tag written out beside the answer once let a wrong figure past: gpt-oss read 3570.44 and gave it as 4 570.44.
+func TestAWrongFigureBesideMarkupIsAskedForAgain(t *testing.T) {
+	const table = "# Query result: 1 row(s)\n\n**amount_gbp**: 3570.44\n\n| amount_gbp |\n| --- |\n| 3570.44 |\n"
+	const tag = "\n\n<show_items items=[{\"kind\":\"asset\",\"id\":\"mrn://asset/table/postgres/bills\"}] />"
+	for name, last := range map[string]string{"put right": "", "with the tag again": tag} {
+		h := readsHarness(t, "", table, "",
+			calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT amount_gbp FROM works"})),
+			answer("The second quarter billed **£4 570.44 less** than the first."+tag),
+			answer("The second quarter billed **£3,570.44 less** than the first."+last),
+		)
+		_, _, got := ask(t, h, "", "How much less did we bill in the second quarter than in the first?")
+		if len(h.model.Turns) != 3 || !strings.Contains(h.model.Turns[2].Text, "4 570.44") {
+			t.Fatalf("%s: turns = %+v", name, h.model.Turns)
+		}
+		if want := "The second quarter billed **£3,570.44 less** than the first."; !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: replies = %q", name, got)
+		}
+	}
+}
+
 // Without cards that name a currency, any sign stands
 func TestAnyCurrencyStandsWhenTheCardsNameNone(t *testing.T) {
 	if got := (&evidence{numbers: []float64{8.59}}).invented("Spend was £8.59.", false, nil); got != nil {
