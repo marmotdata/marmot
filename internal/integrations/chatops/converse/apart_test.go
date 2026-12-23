@@ -344,3 +344,36 @@ func TestAnApprovalHoldsForWhatWasShown(t *testing.T) {
 	assert.Empty(t, w.api.writes())
 	assert.Contains(t, w.sent(), "This is not what the message showed.")
 }
+
+// The server stopped between spending the button and showing what came of it.
+func TestAPressThatCameToNothingLeavesNoDeadButton(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end      string
+		approves bool
+		says     string
+	}{
+		"still waits": {`SELECT 1`, true, "Approve it to go ahead"},
+		"ran out":     {`UPDATE assistant_actions SET expires_at = NOW() - INTERVAL '1 second'`, false, "in time"},
+		"was made":    {`UPDATE assistant_actions SET status = 'done', decided_at = NOW()`, false, "Done."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := asking(t, describes("Every order."), says("Done that."))
+			k := inThread(t, w, "bob: orders needs a description")
+			k.tag("alice", "Describe orders")
+			w.exec(`UPDATE chat_buttons SET used_at = NOW() - INTERVAL '10 minutes'`)
+			w.exec(tc.end)
+			w.svc.catchUp(w.ctx)
+			alone, inChannel := k.change("DALICE"), k.change("C1")
+			assert.Contains(t, alone.text, tc.says)
+			assert.Equal(t, tc.approves, alone.buttons["Approve"] != "")
+			assert.Equal(t, tc.approves, inChannel.buttons["Cancel"] != "")
+			edits := len(k.fake.Requests("/chat.update"))
+			w.svc.catchUp(w.ctx)
+			assert.Len(t, k.fake.Requests("/chat.update"), edits, "it is made again once")
+			if tc.approves {
+				assert.Empty(t, k.press("alice", alone.buttons["Approve"], alone))
+				assert.Len(t, w.api.writes(), 1)
+			}
+		})
+	}
+}

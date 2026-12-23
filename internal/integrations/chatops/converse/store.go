@@ -345,20 +345,23 @@ func (s *store) home(ctx context.Context, threadID string) (channelID string, sh
 	return channelID, shared, nil
 }
 
-// behind is a change that was decided or ran out while its messages still have buttons.
+// behind is a change that was decided or ran out while its messages still have buttons, or whose press never showed on them.
 type behind struct {
 	connectionID, channelID, userID string
 	shared                          bool
 	// ref is what the buttons were recorded with.
 	ref string
+	// waits is set while it can still be decided.
+	waits bool
 }
 
-// behind are the changes of conversations, plugins' aside, that ended without a press, such as in Marmot. One whose thread is held is left to that turn.
+// behind are the changes of conversations, plugins' aside, that ended without a press, such as in Marmot, and those whose button was spent by a press the server stopped in the middle of: a press that shows on the message forgets its buttons. One whose thread is held is left to that turn.
 func (s *store) behind(ctx context.Context, now time.Time) ([]behind, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT DISTINCT t.connection_id, t.channel_id, t.user_id::text, t.audience_team_id IS NOT NULL, b.ref
+		SELECT DISTINCT t.connection_id, t.channel_id, t.user_id::text, t.audience_team_id IS NOT NULL, b.ref, a.status = 'pending' AND a.expires_at > $1
 		FROM chat_buttons b JOIN chat_threads t ON t.id::text = split_part(b.ref, ' ', 1) JOIN assistant_actions a ON a.id::text = split_part(b.ref, ' ', 3)
-		WHERE b.used_at IS NULL AND b.kind IN ('change_approve', 'change_stop') AND (a.status NOT IN ('pending', 'waiting', 'running') OR a.status = 'pending' AND a.expires_at <= $1)
+		WHERE b.kind IN ('change_approve', 'change_stop') AND a.status NOT IN ('waiting', 'running')
+			AND (a.status <> 'pending' OR a.expires_at <= $1 OR NOT EXISTS (SELECT 1 FROM chat_buttons o WHERE o.ref = b.ref AND o.used_at IS NULL))
 			AND (t.locked_until IS NULL OR t.locked_until < $1) AND EXISTS (SELECT 1 FROM chat_posts p WHERE p.thread_id = t.id AND p.kind = 'answer' AND p.ref = a.id::text)
 		LIMIT 100`, now)
 	if err != nil {
@@ -366,7 +369,7 @@ func (s *store) behind(ctx context.Context, now time.Time) ([]behind, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (behind, error) {
 		var b behind
-		err := r.Scan(&b.connectionID, &b.channelID, &b.userID, &b.shared, &b.ref)
+		err := r.Scan(&b.connectionID, &b.channelID, &b.userID, &b.shared, &b.ref, &b.waits)
 		return b, err
 	})
 }
@@ -381,10 +384,10 @@ func (s *store) left(ctx context.Context, t *thread, now time.Time) ([]string, e
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// drop spends every button for a change of a conversation, once its message no longer has them.
-func (s *store) drop(ctx context.Context, t *thread, actionID string, now time.Time) error {
-	if _, err := s.db.Exec(ctx, `UPDATE chat_buttons SET used_at = $2 WHERE starts_with(ref, $1) AND used_at IS NULL`, t.id+" "+t.conversationID+" "+actionID+" ", now); err != nil {
-		return fmt.Errorf("spending the buttons of a change: %w", err)
+// drop forgets every button for a change of a conversation, once its message no longer has them.
+func (s *store) drop(ctx context.Context, t *thread, actionID string) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM chat_buttons WHERE starts_with(ref, $1)`, t.id+" "+t.conversationID+" "+actionID+" "); err != nil {
+		return fmt.Errorf("forgetting the buttons of a change: %w", err)
 	}
 	return nil
 }
@@ -416,8 +419,9 @@ func (s *store) openProposals(ctx context.Context, proposalID string, after *pos
 	}
 	rows, err := s.db.Query(ctx, `
 		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL, p.created_at,
-			p.thread_id IS NULL AND COALESCE((SELECT BOOL_AND(COALESCE(b.used_at < $7, FALSE)) FROM chat_buttons b
-				WHERE b.connection_id = p.connection_id AND b.ref = split_part(p.ref, ' ', 1) AND b.user_id::text = split_part(p.ref, ' ', 2) AND b.expires_at > $7), FALSE)
+			COALESCE((SELECT BOOL_AND(COALESCE(b.used_at < $7, FALSE)) FROM chat_buttons b
+				WHERE b.connection_id = p.connection_id AND b.user_id::text = split_part(p.ref, ' ', 2) AND b.expires_at > $7 AND (b.ref = split_part(p.ref, ' ', 1)
+					OR EXISTS (SELECT 1 FROM assistant_actions a WHERE a.conversation_id = t.conversation_id AND a.id::text = split_part(b.ref, ' ', 3) AND a.method = 'TOOL' AND a.path LIKE '%:' || split_part(p.ref, ' ', 1)))), FALSE)
 		FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
 		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' '))
 			AND (p.created_at, p.connection_id, p.channel_id, p.message_id) > ($2, $3, $4, $5) ORDER BY p.created_at, p.connection_id, p.channel_id, p.message_id LIMIT $6`,

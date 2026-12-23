@@ -74,7 +74,7 @@ func (t *turn) sendApart(ctx context.Context, a *assistant.Action) string {
 	if err != nil {
 		log.Warn().Err(err).Str("connection_id", t.at.connectionID).Msg("Sending someone their own change in a direct message failed")
 		// It may have arrived all the same
-		if err := t.s.store.drop(ctx, t.thread, a.ID, t.s.now()); err != nil {
+		if err := t.s.store.drop(ctx, t.thread, a.ID); err != nil {
 			log.Warn().Err(err).Msg("The buttons of a change in chat could not be taken back")
 		}
 		return toApproveOpen
@@ -99,7 +99,7 @@ func (t *turn) sendDirect(ctx context.Context, a *assistant.Action) error {
 	return t.s.store.posted(context.WithoutCancel(ctx), t.at.connectionID, ref, t.thread.id, apartRecord(a), t.s.now())
 }
 
-// catchUp edits the messages of changes that were decided in Marmot or that nobody decided in time.
+// catchUp edits the messages of changes that were decided in Marmot, that nobody decided in time or whose press came to nothing.
 func (s *Service) catchUp(ctx context.Context) {
 	list, err := s.store.behind(ctx, s.now())
 	if err != nil {
@@ -132,7 +132,7 @@ func (s *Service) showEnded(ctx context.Context, b behind) error {
 	t.linkBase = s.deps.Bots.URL(ctx, b.connectionID, "")
 	t.user, err = s.deps.Users.Get(ctx, b.userID)
 	if errors.Is(err, user.ErrUserNotFound) || err == nil && !t.user.Active {
-		return s.store.drop(ctx, t.thread, parts[2], s.now())
+		return s.store.drop(ctx, t.thread, parts[2])
 	}
 	if err != nil {
 		return err
@@ -141,6 +141,10 @@ func (s *Service) showEnded(ctx context.Context, b behind) error {
 		// Whoever reads the channel now may not be who it was written for
 		_, unknown := s.audience(ctx, b.connectionID, b.channelID)
 		t.bare = unknown != nil
+		if t.bare && b.waits {
+			// A new button would do no more than the old one, until somebody is answered there again
+			return nil
+		}
 	}
 	// Only how their own change stands is read, and nothing is asked of a model
 	t.caller = assistant.Caller{UserID: t.user.ID, Principal: auth.NewUserPrincipal(t.user), Via: assistant.Via{Surface: t.at.actor.Provider}}

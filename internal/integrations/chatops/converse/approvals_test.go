@@ -554,6 +554,21 @@ func TestAButtonThatCameToNothingIsMadeAgain(t *testing.T) {
 	assert.Equal(t, actions.StatusSucceeded, a.status(p))
 }
 
+// The same for the card of a change someone asked for themselves, which belongs to their conversation.
+func TestAButtonInAConversationThatCameToNothingIsMadeAgain(t *testing.T) {
+	a := withTools(t, scales(), says("asked"), says("It ran."))
+	a.say(a.dm("alice", "scale web"))
+	old := buttonOf(a.theirCard("alice"), "Approve")
+	require.NotEmpty(t, old)
+	a.exec(`UPDATE chat_buttons SET used_at = NOW() - INTERVAL '6 minutes'`)
+	a.svc.refresh(a.ctx, "")
+	now := buttonOf(a.theirCard("alice"), "Approve")
+	require.NotEmpty(t, now)
+	assert.NotEqual(t, old, now)
+	assert.Empty(t, a.presses("alice", "Approve"))
+	assert.Equal(t, 1, a.runner.times())
+}
+
 func TestAChangeThatFailsSaysSo(t *testing.T) {
 	a := withTools(t)
 	a.runner.fails = true
