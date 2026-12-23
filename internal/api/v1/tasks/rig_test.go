@@ -20,6 +20,7 @@ import (
 
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 
+	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -58,6 +59,7 @@ type rig struct {
 	accounts serviceaccount.Service
 	agents   *core.Service
 	changes  *actions.Service
+	present  *actionsAPI.Handler
 	model    *model
 	hub      *hub
 }
@@ -87,9 +89,10 @@ func newRig(t *testing.T) *rig {
 		Access:  core.NewFlatAccess(r.users, r.accounts, func(sa *serviceaccount.ServiceAccount) bool { return sa.IsSystem }),
 		Actions: r.changes, Triggers: r.hub,
 	})
+	r.present = actionsAPI.NewHandler(r.changes, db, r.users, r.auth, &config.Config{})
 	require.NoError(t, r.changes.SetGuard(actions.OriginTaskRun, r.agents.Guard()))
 	r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, served_by_type, served_by_id) VALUES ($1, 'kubernetes', '', 'user', $2)`, cluster, uuid.NewString())
-	r.mux = r.routes(tasksAPI.NewHandler(r.agents, r.changes, r.users, r.auth, &config.Config{}))
+	r.mux = r.routes(tasksAPI.NewHandler(r.agents, r.changes, r.present, r.users, r.auth, &config.Config{}))
 	return r
 }
 

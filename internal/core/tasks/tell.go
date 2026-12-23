@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,6 +82,9 @@ func personOwning(t *Task) string { return ownerToTell(t).ID }
 // changeWords names a change inside a sentence, from its tool and plan and never from what a model said.
 func changeWords(p *actions.Proposal) string {
 	what := strings.ReplaceAll(p.Action, "_", " ")
+	if p.ToolTitle != "" {
+		what = strconv.Quote(p.ToolTitle)
+	}
 	if p.Target != "" {
 		what += " (" + p.Target + ")"
 	}

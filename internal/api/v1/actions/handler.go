@@ -90,11 +90,11 @@ func personOf(r *http.Request) core.Person {
 
 // person asks the service who is behind a request, which is the only way to a core.Person.
 func (h *Handler) person(r *http.Request) (core.Person, error) {
-	return h.service.SignedIn(r.Context(), signIn(r))
+	return h.service.SignedIn(r.Context(), SignIn(r))
 }
 
-// signIn is what a request authenticated with.
-func signIn(r *http.Request) core.SignIn {
+// SignIn is what a request authenticated with.
+func SignIn(r *http.Request) core.SignIn {
 	principal, _ := common.PrincipalFromContext(r.Context())
 	credential, _ := common.CredentialFromContext(r.Context())
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

@@ -20,13 +20,15 @@ type Overview struct {
 
 // OverviewWaiting is a proposal waiting for the caller's approval.
 type OverviewWaiting struct {
-	ID                string    `json:"id"`
-	TaskID            string    `json:"task_id"`
-	TaskName          string    `json:"task_name"`
-	Summary           string    `json:"summary"`
-	Target            string    `json:"target"`
-	Source            string    `json:"source"`
-	Action            string    `json:"action"`
+	ID       string `json:"id"`
+	TaskID   string `json:"task_id"`
+	TaskName string `json:"task_name"`
+	Summary  string `json:"summary"`
+	Target   string `json:"target"`
+	Source   string `json:"source"`
+	Action   string `json:"action"`
+	// ToolTitle is what the plugin calls the tool, empty where that was not kept.
+	ToolTitle         string    `json:"tool_title,omitempty"`
 	Risk              int       `json:"risk"`
 	Status            string    `json:"status"`
 	Approvals         int       `json:"approvals"`
@@ -89,7 +91,7 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 			}
 			out.Waiting = append(out.Waiting, OverviewWaiting{
 				ID: p.ID, TaskID: p.TaskID, TaskName: p.TaskName, Summary: p.Summary, Target: p.Target,
-				Source: p.Source, Action: p.Action, Risk: p.Risk, Status: p.Status,
+				Source: p.Source, Action: p.Action, ToolTitle: p.ToolTitle, Risk: p.Risk, Status: p.Status,
 				Approvals: len(p.Approvals), ApprovalsRequired: p.ApprovalsRequired,
 				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt,
 			})

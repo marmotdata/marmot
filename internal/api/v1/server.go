@@ -766,7 +766,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
-	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, userSvc, authSvc, config)
+	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, actionsHandler, userSvc, authSvc, config)
 	var toolSets []assistant.ToolSet
 	if server.actions.hub != nil {
 		sources := actionSources{db: db, schedules: scheduleSvc}

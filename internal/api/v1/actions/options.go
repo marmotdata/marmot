@@ -29,7 +29,7 @@ type Options struct {
 
 // present adds to changes what whoever sent r may do about them.
 func (h *Handler) present(r *http.Request, ps ...*core.Proposal) ([]*Action, error) {
-	return h.Present(r.Context(), signIn(r), ps...)
+	return h.Present(r.Context(), SignIn(r), ps...)
 }
 
 // Present adds to changes what whoever signed in with in may do about them, for what shows them other than over this API. It decides nothing.

@@ -191,13 +191,14 @@ func resolveItem(ctx context.Context, tr *transport, ref itemRef) (Item, bool) {
 			TaskName   string    `json:"task_name"`
 			Summary    string    `json:"summary"`
 			Action     string    `json:"action"`
+			ToolTitle  string    `json:"tool_title"`
 			Status     string    `json:"status"`
 			ProposedAt time.Time `json:"proposed_at"`
 		}
 		if !getJSON(ctx, tr, "/api/v1/actions/"+id, &c) || c.ID == "" {
 			return Item{}, false
 		}
-		return Item{Name: firstOf(c.Summary, c.Action), Detail: c.TaskName, State: changeState(c.Status), At: firstTime(&c.ProposedAt), Href: "/actions/" + url.PathEscape(c.ID)}, true
+		return Item{Name: firstOf(c.Summary, c.ToolTitle, c.Action), Detail: c.TaskName, State: changeState(c.Status), At: firstTime(&c.ProposedAt), Href: "/actions/" + url.PathEscape(c.ID)}, true
 
 	case "glossary_term":
 		var g namedRecord

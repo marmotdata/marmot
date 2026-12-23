@@ -48,7 +48,7 @@ func (s *sink) Event(name string, data any) {
 // chat is the assistant over the same services and routes, with this script as its model's side of the conversation. What it drafts comes from the rig's model.
 func (r *rig) chat(replies ...any) *assistant.Service {
 	r.model.Scripted.Replies, r.model.Turns = replies, nil
-	s := assistant.New(r.db, r.model, assistant.Config{}).WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: tasksAPI.NewHandler(r.agents, r.changes, r.users, r.auth, &config.Config{}).AssistantTools()}))
+	s := assistant.New(r.db, r.model, assistant.Config{}).WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: tasksAPI.NewHandler(r.agents, r.changes, r.present, r.users, r.auth, &config.Config{}).AssistantTools()}))
 	s.SetAPI(r.mux)
 	r.t.Cleanup(s.Stop)
 	return s
@@ -317,7 +317,7 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	r := newRig(t)
 	alice, token := r.person("alice", "user")
 	me := asCaller(alice, token)
-	tools := tasksAPI.NewHandler(r.agents, r.changes, r.users, r.auth, &config.Config{}).AssistantTools()
+	tools := tasksAPI.NewHandler(r.agents, r.changes, r.present, r.users, r.auth, &config.Config{}).AssistantTools()
 	draft := func(name string) (*assistant.Action, *tasksAPI.AgentDraftCard) {
 		r.model.set(nil, nil, ordersDraft(name))
 		res, a := tools.Call(origin.WithAssistant(r.ctx), me, "t", toolCall("draft_agent", wants))
@@ -383,7 +383,7 @@ func TestADraftThatIsGoneOrNoLongerSavesIsRefused(t *testing.T) {
 	assert.True(t, res.IsError)
 	assert.Contains(t, res.Content, "none was saved")
 	assert.NotContains(t, res.Content, "models.internal")
-	off := tasksAPI.NewHandler(nil, nil, r.users, r.auth, &config.Config{}).AssistantTools()
+	off := tasksAPI.NewHandler(nil, nil, nil, r.users, r.auth, &config.Config{}).AssistantTools()
 	assert.Empty(t, off.Defs(r.ctx, me))
 	_, err = off.Decide(r.ctx, me, a.Ref, yes(card))
 	refusedAs(t, err, http.StatusNotImplemented, "disabled")

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -44,8 +45,8 @@ type RunList struct {
 
 // ChangeList is a page of the changes an agent asked for.
 type ChangeList struct {
-	Proposals []*actions.Proposal `json:"proposals"`
-	Total     int                 `json:"total"`
+	Proposals []*actionsAPI.Action `json:"proposals"`
+	Total     int                  `json:"total"`
 	// Counts is how many match the other filters, by status, whatever the status filter. Only with counts=true.
 	Counts map[string]int `json:"counts,omitempty"`
 	Limit  int            `json:"limit"`
@@ -746,7 +747,7 @@ func (h *Handler) listChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.TaskID = t.ID
-	out := ChangeList{Proposals: []*actions.Proposal{}, Limit: f.Limit, Offset: f.Offset}
+	out := ChangeList{Proposals: []*actionsAPI.Action{}, Limit: f.Limit, Offset: f.Offset}
 	if counts {
 		out.Counts = map[string]int{}
 	}
@@ -754,10 +755,11 @@ func (h *Handler) listChanges(w http.ResponseWriter, r *http.Request) {
 		common.RespondJSON(w, http.StatusOK, out)
 		return
 	}
+	var list []*actions.Proposal
 	if readable {
-		out.Proposals, out.Total, err = h.changes.ListForTask(r.Context(), t.ID, f)
+		list, out.Total, err = h.changes.ListForTask(r.Context(), t.ID, f)
 	} else {
-		out.Proposals, out.Total, err = h.changes.List(r.Context(), principal(r), f)
+		list, out.Total, err = h.changes.List(r.Context(), principal(r), f)
 	}
 	if err == nil && counts {
 		if readable {
@@ -765,6 +767,9 @@ func (h *Handler) listChanges(w http.ResponseWriter, r *http.Request) {
 		} else {
 			out.Counts, err = h.changes.Counts(r.Context(), principal(r), f)
 		}
+	}
+	if err == nil {
+		out.Proposals, err = h.presenter.Present(r.Context(), actionsAPI.SignIn(r), list...)
 	}
 	if err != nil {
 		respond(w, r, err)

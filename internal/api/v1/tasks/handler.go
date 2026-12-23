@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
@@ -31,18 +32,24 @@ type Changes interface {
 type Handler struct {
 	service     *core.Service
 	changes     Changes
+	presenter   Presenter
 	userService user.Service
 	authService auth.Service
 	config      *config.Config
 }
 
-// NewHandler serves the agents service runs. service is nil where the configuration switches agents off: capabilities then says so and every other route answers 501. changes is nil when nothing on this instance runs tools, and no agent has asked for a change then.
-func NewHandler(service *core.Service, changes Changes, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
+// Presenter says of changes what the person looking may do about them. The handler of /api/v1/actions is one.
+type Presenter interface {
+	Present(ctx context.Context, in actions.SignIn, ps ...*actions.Proposal) ([]*actionsAPI.Action, error)
+}
+
+// NewHandler serves the agents service runs. service is nil where the configuration switches agents off: capabilities then says so and every other route answers 501. changes is nil when nothing on this instance runs tools, and no agent has asked for a change then: presenter is not asked.
+func NewHandler(service *core.Service, changes Changes, presenter Presenter, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
 	// A server without tools has a nil *actions.Service, which is not a nil Changes until it is made one
 	if s, ok := changes.(*actions.Service); ok && s == nil {
 		changes = nil
 	}
-	return &Handler{service: service, changes: changes, userService: userService, authService: authService, config: cfg}
+	return &Handler{service: service, changes: changes, presenter: presenter, userService: userService, authService: authService, config: cfg}
 }
 
 type middleware = func(http.HandlerFunc) http.HandlerFunc

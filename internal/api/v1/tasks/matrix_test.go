@@ -131,7 +131,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 	t.Run("no route is left out", func(t *testing.T) {
 		open := regexp.MustCompile(`^/api/v1/hooks/`)
 		n := 0
-		for _, route := range tasksAPI.NewHandler(r.agents, r.changes, r.users, r.auth, nil).Routes() {
+		for _, route := range tasksAPI.NewHandler(r.agents, r.changes, r.present, r.users, r.auth, nil).Routes() {
 			if !open.MatchString(route.Path) {
 				n++
 				assert.GreaterOrEqual(t, len(route.Middleware), 2, "%s %s asks who is calling and what they may do", route.Method, route.Path)

@@ -215,6 +215,10 @@ func TestTheChangesOfAnAgent(t *testing.T) {
 	require.Len(t, got.Proposals, 1, "only that agent's")
 	assert.Equal(t, p.ID, got.Proposals[0].ID)
 	assert.Nil(t, got.Proposals[0].PlanReceipt)
+	assert.Equal(t, "Scale", got.Proposals[0].ToolTitle)
+	assert.False(t, got.Proposals[0].Can.Approve.Allowed, "owning the agent gives no say in what it changes")
+	assert.NotEmpty(t, got.Proposals[0].Can.Approve.Reason)
+	assert.False(t, got.Proposals[0].CanApprove)
 	assert.Equal(t, map[string]int{"pending": 1}, got.Counts)
 	r.ok(owner, http.StatusOK, "GET", path+"&status=succeeded", nil, &got)
 	assert.Empty(t, got.Proposals)
@@ -224,12 +228,20 @@ func TestTheChangesOfAnAgent(t *testing.T) {
 	assert.Empty(t, got.Counts)
 	r.ok(admin, http.StatusOK, "GET", path, nil, &got)
 	assert.Equal(t, 1, got.Total)
+	assert.True(t, got.Proposals[0].Can.Approve.Allowed)
+	assert.True(t, got.Proposals[0].CanApprove)
+	assert.True(t, got.Proposals[0].Can.Reject.Allowed)
+	raw := r.call(admin, "GET", path, "").Body.String()
+	for _, field := range []string{`"can":{"approve"`, `"cancelled":false`} {
+		assert.Contains(t, raw, field, "as /api/v1/actions says it")
+	}
 	r.refused(owner, http.StatusBadRequest, "invalid", "GET", "/api/v1/task-proposals", nil)
 	r.refused(owner, http.StatusBadRequest, "invalid", "GET", path+"&status=odd", nil)
 
 	var o core.Overview
 	r.ok(admin, http.StatusOK, "GET", "/api/v1/tasks/overview", nil, &o)
-	assert.Len(t, o.Waiting, 2)
+	require.Len(t, o.Waiting, 2)
+	assert.Equal(t, "Scale", o.Waiting[0].ToolTitle)
 	r.ok(owner, http.StatusOK, "GET", "/api/v1/tasks/overview", nil, &o)
 	assert.Empty(t, o.Waiting, "owning the agent gives no say in what it changes")
 
@@ -299,7 +311,7 @@ func TestTheWebhook(t *testing.T) {
 	assert.Equal(t, wrong, shape(send(base+"short", src.Secret, "x")))
 	assert.Equal(t, wrong, shape(r.call(caller{}, "POST", src.URL, "x")), "no signature")
 	assert.Equal(t, wrong, shape(r.call(admin, "POST", src.URL, "x")), "a sign-in counts for nothing")
-	off := r.routes(tasksAPI.NewHandler(nil, nil, r.users, r.auth, &config.Config{}))
+	off := r.routes(tasksAPI.NewHandler(nil, nil, nil, r.users, r.auth, &config.Config{}))
 	assert.Equal(t, wrong, shape(r.callOn(off, caller{}, "POST", src.URL, "x")))
 
 	big := httptest.NewRequest("POST", src.URL, io.LimitReader(endless{}, core.MaxWebhookBody+1))
@@ -340,7 +352,7 @@ func (endless) Read(p []byte) (int, error) {
 func TestAnInstanceWithoutAgentsSaysSo(t *testing.T) {
 	r := newRig(t)
 	_, admin := r.person("ada", "admin")
-	off := r.routes(tasksAPI.NewHandler(nil, nil, r.users, r.auth, &config.Config{}))
+	off := r.routes(tasksAPI.NewHandler(nil, nil, nil, r.users, r.auth, &config.Config{}))
 	w := r.callOn(off, admin, "GET", "/api/v1/tasks/capabilities", "")
 	var can tasksAPI.CapabilitiesAnswer
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &can))

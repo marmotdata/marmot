@@ -6671,6 +6671,10 @@ definitions:
         type: string
       task_name:
         type: string
+      tool_title:
+        description: ToolTitle is what the plugin calls the tool, empty where that
+          was not kept.
+        type: string
     type: object
   TaskOwner:
     properties:
@@ -6699,7 +6703,7 @@ definitions:
         type: integer
       proposals:
         items:
-          $ref: '#/definitions/actions.Proposal'
+          $ref: '#/definitions/ToolAction'
         type: array
       total:
         type: integer
@@ -8392,149 +8396,6 @@ definitions:
         items:
           type: string
         type: array
-    type: object
-  actions.Proposal:
-    properties:
-      action:
-        type: string
-      approval_expires_at:
-        type: string
-      approval_reason:
-        description: ApprovalReason says why a change that could have run without
-          approval waited for one.
-        type: string
-      approval_rule:
-        description: ApprovalRule is none, approvers, two_people or sole_admin, or
-          earlier for a change that ran before these rules.
-        type: string
-      approvals:
-        items:
-          $ref: '#/definitions/actions.Approval'
-        type: array
-      approvals_required:
-        description: ApprovalsRequired is how many different people must approve under
-          ApprovalRule.
-        type: integer
-      approver_record:
-        allOf:
-        - $ref: '#/definitions/actions.ApproverRecord'
-        description: 'ApproverRecord is set for a destructive change: as things are
-          now while it waits, and as they were at the last approval once it does not.'
-      approvers:
-        description: Approvers are the people and teams named to approve or, while
-          it waits, those of them who still count. Empty means the pipeline's owner
-          and the admins.
-        items:
-          $ref: '#/definitions/actions.ApproverRef'
-        type: array
-      can_approve:
-        description: CanApprove says whether whoever is looking may approve it now.
-        type: boolean
-      confirm_name:
-        description: ConfirmName is what a sole admin must type to approve it, set
-          only while that is what it waits for. It comes from the plugin's plan, never
-          from what a model said.
-        type: string
-      decided_at:
-        type: string
-      decided_by:
-        type: string
-      error:
-        type: string
-      error_code:
-        type: string
-      evidence:
-        items:
-          type: object
-        type: array
-      execute_receipt:
-        type: object
-      executed_at:
-        type: string
-      expires_at:
-        type: string
-      finished_at:
-        type: string
-      id:
-        type: string
-      manifest_digest:
-        type: string
-      needs_recent_sign_in:
-        description: NeedsRecentSignIn says approving it, or undoing it, needs a sign-in
-          within the last hour.
-        type: boolean
-      origin:
-        description: 'Origin is what asked: chat_turn:<id>, mcp_call:<id> or task_run:<id>.'
-        type: string
-      outcome_unknown:
-        description: 'OutcomeUnknown is set when it may have run and nobody can say:
-          look at the target.'
-        type: boolean
-      params:
-        type: object
-      pipeline_id:
-        description: PipelineID is the pipeline, Source its name when the change was
-          planned and Action the tool.
-        type: string
-      plan:
-        $ref: '#/definitions/actions.Plan'
-      plan_receipt:
-        type: object
-      proposed_at:
-        type: string
-      reason:
-        allOf:
-        - $ref: '#/definitions/actions.Reason'
-        description: 'Reason is marked with who wrote it: a model''s words are shown
-          as such and decide nothing.'
-      result:
-        $ref: '#/definitions/actions.Result'
-      reversibility:
-        type: string
-      risk:
-        type: integer
-      run_as:
-        $ref: '#/definitions/actions.RunAs'
-      run_id:
-        type: string
-      source:
-        type: string
-      status:
-        type: string
-      summary:
-        type: string
-      target:
-        type: string
-      target_kind:
-        type: string
-      task_id:
-        description: TaskID and RunID are links only. Both are empty once the task
-          or the run is gone, and TaskName is what the task was called when it asked.
-        type: string
-      task_name:
-        type: string
-      tool_title:
-        description: ToolTitle is what the plugin called the tool when it was asked
-          for, empty for a change from before titles were kept.
-        type: string
-      trigger_target:
-        type: object
-      undo_of:
-        type: string
-      undo_waiting:
-        description: UndoWaiting is the change that would undo this one, while it
-          waits or runs.
-        type: string
-      undoable:
-        description: Undoable says whether there is something to undo and no undo
-          of it already. Can says whether whoever is looking may.
-        type: boolean
-      undone_by:
-        type: string
-      version:
-        description: Version names the plan someone is looking at. Approve takes it
-          back, so nobody approves a plan they have not seen.
-        type: string
     type: object
   actions.Reason:
     properties:
