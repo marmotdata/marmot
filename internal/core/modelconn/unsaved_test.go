@@ -37,7 +37,7 @@ func TestSavingWhatWasTestedKeepsTheTest(t *testing.T) {
 	}
 	try := func(in Input, id string) {
 		t.Helper()
-		_, err := s.TestInput(ctx, in, id)
+		_, err := s.TestInput(ctx, in, id, "")
 		require.NoError(t, err)
 	}
 

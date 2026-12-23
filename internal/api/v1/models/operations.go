@@ -219,7 +219,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 // @ID runModelTest
 // @Router /api/v1/models/{id}/test [post]
 func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
-	res, err := h.service.Test(r.Context(), r.PathValue("id"))
+	res, err := h.service.Test(r.Context(), r.PathValue("id"), by(r))
 	if err != nil {
 		respondServiceError(w, err, "test the model connection")
 		return
@@ -252,7 +252,7 @@ func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
-	res, err := h.service.TestInput(r.Context(), req.Input, req.ID)
+	res, err := h.service.TestInput(r.Context(), req.Input, req.ID, by(r))
 	if err != nil {
 		respondServiceError(w, err, "test the model settings")
 		return

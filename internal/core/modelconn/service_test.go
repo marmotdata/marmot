@@ -277,7 +277,7 @@ func TestTestRecordsTheResultAndSaysWhatToFix(t *testing.T) {
 	c, err := s.Create(ctx, in, "admin")
 	require.NoError(t, err)
 
-	res, err := s.Test(ctx, c.ID)
+	res, err := s.Test(ctx, c.ID, "")
 	require.NoError(t, err)
 	assert.True(t, res.OK)
 	assert.Equal(t, "gpt-oss:20b", res.ReportedModel)
@@ -294,12 +294,12 @@ func TestTestRecordsTheResultAndSaysWhatToFix(t *testing.T) {
 	unsaved := in
 	unsaved.APIKey = nil
 	unsaved.Model = "missing"
-	res, err = s.TestInput(ctx, unsaved, c.ID)
+	res, err = s.TestInput(ctx, unsaved, c.ID, "")
 	require.NoError(t, err)
 	assert.True(t, res.OK, "the fake answers any model")
 
 	srv.Close()
-	res, err = s.Test(ctx, c.ID)
+	res, err = s.Test(ctx, c.ID, "")
 	require.NoError(t, err)
 	assert.False(t, res.OK)
 	assert.Contains(t, res.Message, "could not reach")
@@ -378,7 +378,7 @@ func TestAFailedTestSaysWhatIsWrong(t *testing.T) {
 			c := Connection{Protocol: tc.protocol, BaseURL: srv.URL + tc.path, Model: "m", ContextTokens: 32768, HasAPIKey: tc.key != ""}
 			m, err := build(c, tc.key, testOutputTokens)
 			require.NoError(t, err)
-			res := testModel(context.Background(), c, m)
+			res := NewService(nil, &memorySettings{}, nil).testModel(context.Background(), &Resolved{Model: m, Connection: c}, "", func(context.Context, string) (*Connection, error) { return &c, nil })
 			assert.False(t, res.OK)
 			assert.Contains(t, res.Message, tc.want)
 			assert.NotContains(t, res.Message, key)
@@ -474,14 +474,14 @@ func TestTestChecksTheServersContextWindow(t *testing.T) {
 	in := ollamaInput("Window")
 	in.BaseURL, in.Model = srv.URL+"/v1", "granite:3b"
 
-	res, err := s.TestInput(context.Background(), in, "")
+	res, err := s.TestInput(context.Background(), in, "", "")
 	require.NoError(t, err)
 	assert.True(t, res.OK)
 	assert.Empty(t, res.Warning, "not knowing is no fault of the connection")
 	assert.Contains(t, res.Message, "could not check")
 
 	ps = `{"models":[{"name":"granite:3b","model":"granite:3b","context_length":4096}]}`
-	res, err = s.TestInput(context.Background(), in, "")
+	res, err = s.TestInput(context.Background(), in, "", "")
 	require.NoError(t, err)
 	assert.True(t, res.OK)
 	assert.Equal(t, 4096, res.ServerContextTokens)

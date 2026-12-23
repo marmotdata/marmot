@@ -82,7 +82,7 @@ func TestConfigKeyComesFromAValueAFileOrAVariable(t *testing.T) {
 			assert.True(t, c.ReadOnly)
 			assert.Equal(t, &source, c.APIKeySource)
 
-			res, err := s.Test(ctx, c.ID)
+			res, err := s.Test(ctx, c.ID, "")
 			require.NoError(t, err)
 			assert.True(t, res.OK, res.Message)
 			assert.Equal(t, "Bearer "+fakeKey, *auth)
@@ -522,7 +522,7 @@ func TestOnlyTheConfigurationAddsManagedModels(t *testing.T) {
 	in.BaseURL = srv.URL
 	_, err = s.Create(ctx, in, "")
 	require.ErrorIs(t, err, ErrManaged)
-	_, err = s.TestInput(ctx, in, "")
+	_, err = s.TestInput(ctx, in, "", "")
 	require.ErrorIs(t, err, ErrManaged)
 	assert.False(t, called, "nothing is sent to an address typed in Marmot")
 	all, err := s.List(ctx)

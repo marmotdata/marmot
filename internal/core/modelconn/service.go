@@ -583,15 +583,15 @@ func (s *Service) recordProvidedTest(id string, res TestResult) {
 	}
 }
 
-// Test checks a connection and records the result on it.
-func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
+// Test checks a connection and records the result on it. by is the id of the person who asked for it.
+func (s *Service) Test(ctx context.Context, id, by string) (*TestResult, error) {
 	var res TestResult
 	if p, ok := s.providedByID(id); ok {
 		m, err := p.Build(PurposeChat)
 		if err != nil {
 			res = TestResult{Message: "The model could not be set up: " + short(err.Error())}
 		} else {
-			res = testModel(ctx, p.Connection, m)
+			res = s.testModel(ctx, &Resolved{Model: m, Connection: p.Connection}, by, s.Get)
 		}
 		s.recordProvidedTest(id, res)
 		return &res, nil
@@ -608,7 +608,7 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	if err != nil {
 		res = TestResult{Message: "The model could not be set up: " + short(err.Error())}
 	} else {
-		res = testModel(ctx, *c, m)
+		res = s.testModel(ctx, &Resolved{Model: m, Connection: *c}, by, s.Get)
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE model_connections SET last_test_at = NOW(), last_test_ok = $2, last_test_message = $3 WHERE id = $1`, id, res.OK, recorded(res)); err != nil {
 		return nil, fmt.Errorf("recording the test: %w", err)
@@ -616,8 +616,8 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	return &res, nil
 }
 
-// TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did. The result is recorded on the connection if it is then saved exactly as it was tested.
-func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResult, error) {
+// TestInput checks a connection before it is saved. It calls the address in carries, so it is refused when nobody may save one. When id names a stored connection and in carries no key and does not clear it, the stored key is used, but only if the connection still points where it did. The result is recorded on the connection if it is then saved exactly as it was tested. by is the id of the person who asked for it.
+func (s *Service) TestInput(ctx context.Context, in Input, id, by string) (*TestResult, error) {
 	if s.Managed() {
 		return nil, ErrManaged
 	}
@@ -650,7 +650,7 @@ func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResu
 	if err != nil {
 		return &TestResult{Message: "The model could not be set up: " + short(err.Error())}, nil
 	}
-	res := testModel(ctx, c, m)
+	res := s.testModel(ctx, &Resolved{Model: m, Connection: c}, by, func(context.Context, string) (*Connection, error) { return &c, nil })
 	s.unsaved.remember(in, key, res)
 	return &res, nil
 }

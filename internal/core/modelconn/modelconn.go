@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelusage"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Protocol is how Marmot talks to a model.
@@ -316,12 +317,25 @@ func build(c Connection, key string, maxOutput int) (llm.ChatModel, error) {
 // testTimeout bounds a test: a local server may have to load the model first, which takes a while on a home machine.
 const testTimeout = 2 * time.Minute
 
-// testModel sends one short message to m and reports what happened, in words for the person who set the connection up.
-func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
+// What a test sends. Nothing else is ever in it, so it may go to any model.
+const (
+	testSystem   = "You are checking that a connection works."
+	testQuestion = "Reply with the single word OK."
+)
+
+// testModel sends one short message to a model through the gate and reports what happened, in words for the person who set the connection up. by is who asked for it, and current reads the connection as it is now.
+func (s *Service) testModel(ctx context.Context, on *Resolved, by string, current func(context.Context, string) (*Connection, error)) TestResult {
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
+	c := on.Connection
+	own := sensitivity.Origin{Kind: sensitivity.Marmot}
 	started := time.Now()
-	reply, err := m.Start("You are checking that a connection works.", nil).Send(ctx, llm.Turn{Text: "Reply with the single word OK."})
+	var reply *llm.Reply
+	n, err := s.open(ctx, Opening{Use: UseTest, Subject: Subject{UserID: by}, System: []Piece{{Text: testSystem, From: own}}}, PurposeChat, on, current)
+	if err == nil {
+		defer n.Close(ctx)
+		reply, err = n.Send(ctx, Turn{Text: []Piece{{Text: testQuestion, From: own}}}, nil)
+	}
 	res := TestResult{LatencyMS: time.Since(started).Milliseconds()}
 	if err != nil {
 		res.Message = Explain(c, err, true)
