@@ -5581,8 +5581,8 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | A message that starts with "Marmot could not reach" or "The server" | The model did not answer. The message says why, in the words of **Test** in **Settings → Models**. See [fix connection errors](models.md#troubleshooting). |
 | "Ask an administrator to check the model in Settings." | The model did not answer. Someone who can manage models sees the full reason. |
 | "Marmot couldn't finish that answer. Try again." | The model answered, but not in a form Marmot can use. If it happens often, use a larger model. |
-| "Marmot could not get this figure" | The query failed, or the model never ran one. The message gives the reason. If it happens often, use a larger model. |
-| "The query ran, but the answer the model wrote about it gave figures that its result does not hold" | Read the figures on the query card under the message. |
+| "Marmot could not trace 1,255 to anything it read" | The model gave a figure that matches nothing it looked up. Compare it with the query card, or ask again and name the table. If it happens often, use a larger model. |
+| "Marmot could not get this figure because" | No query worked, nothing else Marmot read gives figures and the model still gave one. The message says why the query failed and what to do. |
 | "The model wrote out a lookup instead of an answer." | Ask again. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
 | "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |
@@ -14368,7 +14368,9 @@ The card for "How many orders did each country place?", with its SQL open:
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with Ask Marmot as the client.
 
-Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
+Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences, averages and percentages of those. When a figure matches none of them, the model has to write the answer again. If one still doesn't match, a line under the answer names it, such as "Marmot could not trace 1,255 to anything it read, so check it before you use it." The figure can be right all the same, so compare it with the query card. When you asked for a figure, no query worked and nothing else Marmot read gives figures, there is no card to compare with. Marmot then says why it has no figure instead of showing the answer.
+
+An answer that claims a change nobody made goes back to the model too. If it still claims one, you see a sentence that says nothing was changed in place of the answer.
 
 An amount has a currency only when a column, the catalog or your own words name one. Otherwise Marmot removes the sign the model added.
 
