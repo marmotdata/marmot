@@ -861,3 +861,11 @@ func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 	fails = errors.New("no database")
 	assert.NotContains(t, ask(), "Switch its tools on", "nobody can say that they are off")
 }
+
+func TestWhatStandsUnderAPlansSentenceSaysOnlyWhoAsked(t *testing.T) {
+	p := &Proposal{Summary: "Set pickup slots to 5 a day", Action: "set_slots", Source: "desk", TaskName: "Desk", RunAs: RunAs{Name: "bob"}, ApprovalReason: "Read customers.email"}
+	assert.Equal(t, `Asked for by agent "Desk" as bob. It needs approval because: Read customers.email.`, AskedNote(p))
+	p.UndoOf, p.UndoAskedByID, p.UndoAskedBy, p.ApprovalReason = "x", "a", "Ada", ""
+	assert.Equal(t, `Asked for by Ada, to undo a change agent "Desk" made.`, AskedNote(p))
+	assert.Contains(t, AskedNote(&Proposal{Action: "set_slots", Source: "desk"}), "wants to run set slots on desk", "with no plan's sentence above it")
+}

@@ -347,7 +347,7 @@ func (a *actionHarness) rebuild(hub runner, box SecretBox) *Service {
 	a.actions = nil
 	if hub != nil {
 		a.actions = actions.NewService(a.config, actions.Deps{
-			DB: db, Hub: hub, Switches: a.switches, Tokens: a.tokens, Bindings: dbBindings{db}, Announcer: NewAnnouncer(a.told, db, a.report),
+			DB: db, Hub: hub, Switches: a.switches, Tokens: a.tokens, Bindings: dbBindings{db}, Announcer: NewAnnouncer(a.told, db, a.report, a.access),
 			OnBehalf: func(context.Context) bool { return false },
 		})
 		deps.Actions, deps.Triggers, deps.AlertWatch = a.actions, hub, &AlertWatch{Reader: hub, Bindings: dbBindings{db}}
@@ -363,12 +363,17 @@ func (a *actionHarness) rebuild(hub runner, box SecretBox) *Service {
 	return svc
 }
 
-// person is u, signed in a moment ago.
-func (a *actionHarness) person(t *testing.T, u *user.User) actions.Person {
+func (a *actionHarness) signIn(t *testing.T, u *user.User) actions.SignIn {
 	t.Helper()
 	token := uuid.NewString()
 	a.tokens[token] = &auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: u.ID, IssuedAt: jwt.NewNumericDate(time.Now())}}
-	who, err := a.actions.SignedIn(t.Context(), actions.SignIn{Principal: auth.NewUserPrincipal(u), Credential: auth.Credential{Type: auth.CredentialSession}, Token: token})
+	return actions.SignIn{Principal: auth.NewUserPrincipal(u), Credential: auth.Credential{Type: auth.CredentialSession}, Token: token}
+}
+
+// person is u, signed in a moment ago.
+func (a *actionHarness) person(t *testing.T, u *user.User) actions.Person {
+	t.Helper()
+	who, err := a.actions.SignedIn(t.Context(), a.signIn(t, u))
 	if err != nil {
 		t.Fatal(err)
 	}

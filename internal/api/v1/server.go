@@ -750,7 +750,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		localRunner:   localRunner.runner,
 		pluginSockets: pluginSockets,
 		actions: newActions(db, localRunner.runner, out.hub(localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub), authSvc,
-			newAgentAnnouncer(db, announcer, agentReporter), gate.mayApprove),
+			newAgentAnnouncer(db, announcer, agentReporter, agentAccess), gate.mayApprove),
 		chatGate:                   gate,
 		metricsService:             metricsService,
 		wsHub:                      wsHub,

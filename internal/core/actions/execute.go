@@ -50,6 +50,9 @@ func (s *Service) execute(parent context.Context, id string) {
 	}
 	if end.status != StatusSucceeded && s.deps.Announcer != nil {
 		if p, err := s.load(fctx, id); err == nil {
+			if by := p.AskedBy(); by.Type == ApproverUser {
+				s.markUnopenable(fctx, p, by.ID)
+			}
 			s.deps.Announcer.Ended(fctx, p)
 		}
 	}

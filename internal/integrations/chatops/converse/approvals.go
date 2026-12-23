@@ -232,7 +232,7 @@ func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to view
 		v.note = can.why
 	}
 	if !asker {
-		v.note = join(chat.Escape(strings.TrimSuffix(actions.ApprovalSentence(p), " Approve or decline it in Marmot.")), v.note)
+		v.note = join(chat.Escape(actions.AskedNote(p)), v.note)
 	}
 	return v
 }

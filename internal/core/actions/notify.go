@@ -53,11 +53,15 @@ func (s *Service) waitingOn(ctx context.Context, id string) ([]string, *Proposal
 		}
 		ids = append(ids, m.ID)
 		// Someone may approve and still lack what opening a change takes. They are told no more of it than its tool and target.
-		if opens, err := s.deps.People.Holds(ctx, s.db, ApproverUser, m.ID, "tool", "use"); err != nil || !opens {
-			p.unopenable = append(p.unopenable, m.ID)
-		}
+		s.markUnopenable(ctx, p, m.ID)
 	}
 	return ids, p, nil
+}
+
+func (s *Service) markUnopenable(ctx context.Context, p *Proposal, userID string) {
+	if opens, err := s.deps.People.Holds(ctx, s.db, ApproverUser, userID, "tool", "use"); err != nil || !opens {
+		p.unopenable = append(p.unopenable, userID)
+	}
 }
 
 // Path is a change's page in Marmot, where it is approved.
@@ -92,7 +96,11 @@ func (a inApp) Ended(ctx context.Context, p *Proposal) {
 		ids = append(ids, by.ID)
 	}
 	what := phrase(p)
-	a.send(ctx, p, ids, "A change did not run as planned", strings.ToUpper(what[:1])+what[1:]+" on "+p.Source+": "+p.Error)
+	message := strings.ToUpper(what[:1]) + what[1:] + " on " + p.Source + ": " + p.Error
+	if said, ok := said(p); ok && len(ids) > 0 && !slices.Contains(p.unopenable, ids[0]) {
+		message = said + ". " + p.Error
+	}
+	a.send(ctx, p, ids, "A change did not run as planned", message)
 }
 
 func (a inApp) send(ctx context.Context, p *Proposal, userIDs []string, title, message string) {
@@ -125,31 +133,67 @@ const maxNoticeSummary = 160
 
 // noticeSentence says what p would do and who asked, for someone who may open it, starting with the part that is read where a list shows one line. The words are the plugin's, so they stand in quotes and cannot pass for Marmot's own. Without any, or with some that are too long, hold what a reader would not see or could look like the end of the quote, it is ApprovalSentence.
 func noticeSentence(p *Proposal) string {
+	if out, ok := AskedSentence(p); ok {
+		return out + toDecide(p)
+	}
+	return ApprovalSentence(p)
+}
+
+// said is the plan's sentence in quotes, with where it would act, and false when it is not fit to stand among Marmot's own words.
+func said(p *Proposal) (string, bool) {
 	said := cleanLine(p.Summary, 1000)
 	if said == "" || said != p.Summary || utf8.RuneCountInString(said) > maxNoticeSummary || hidden(said) || breaksOut(said) {
-		return ApprovalSentence(p)
+		return "", false
 	}
 	out := `"` + strings.ReplaceAll(said, `"`, "'") + `"`
 	if p.Target != "" && !strings.Contains(said, p.Target) {
 		out += " (" + p.Target + ")"
 	}
-	out += " on " + p.Source
-	who := p.AskedBy().Name
-	if who == "" {
+	return out + " on " + p.Source, true
+}
+
+// AskedSentence says what p would do in the plan's own words and who asked, with no full stop, for someone who may open it. It is false where those words are not fit to be quoted, and then the tool is named instead.
+func AskedSentence(p *Proposal) (string, bool) {
+	out, ok := said(p)
+	if !ok {
+		return "", false
+	}
+	who, undo := askers(p)
+	if undo != "" {
+		out += ", " + undo
+	}
+	return out + ". Asked for by " + who, true
+}
+
+// AskedNote says who asked for p and why it needs approval, for where the plan's sentence stands right above it. Without one it names the tool.
+func AskedNote(p *Proposal) string {
+	if strings.TrimSpace(p.Summary) == "" {
+		return strings.TrimSuffix(ApprovalSentence(p), decideInMarmot)
+	}
+	who, undo := askers(p)
+	if undo != "" {
+		who += ", " + undo
+	}
+	return "Asked for by " + who + strings.TrimSuffix(toDecide(p), decideInMarmot)
+}
+
+// askers says who asked for p and, for an undo, what it undoes.
+func askers(p *Proposal) (who, undo string) {
+	if who = p.AskedBy().Name; who == "" {
 		who = "someone"
 	}
 	switch {
 	case p.UndoOf != "" && p.TaskName != "":
-		out += fmt.Sprintf(", to undo a change agent %q made", p.TaskName)
+		undo = fmt.Sprintf("to undo a change agent %q made", p.TaskName)
 	case p.UndoOf != "":
-		out += ", to undo an earlier change"
+		undo = "to undo an earlier change"
 	case p.TaskName != "":
 		who = fmt.Sprintf("agent %q", p.TaskName)
 		if p.RunAs.Name != "" {
 			who += " as " + p.RunAs.Name
 		}
 	}
-	return out + ". Asked for by " + who + toDecide(p)
+	return who, undo
 }
 
 // breaksOut reports text that inside double quotes could look as if they had ended and Marmot spoke again: a quotation mark other than a plain one or an apostrophe, two in a row, or more than one sentence.
@@ -174,15 +218,17 @@ func breaksOut(s string) bool {
 	return false
 }
 
+const decideInMarmot = " Approve or decline it in Marmot."
+
 func toDecide(p *Proposal) string {
 	out := "."
 	if p.ApprovalReason != "" {
 		out += " It needs approval because: " + strings.TrimSuffix(p.ApprovalReason, ".") + "."
 	}
-	return out + " Approve or decline it in Marmot."
+	return out + decideInMarmot
 }
 
-// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as, and for an undo the person who asked for it. It uses the plan and never the model's reason. It is for where the plan's summary stands beside it or cannot be shown.
+// ApprovalSentence says in plain words what waits for approval, naming an agent as well as whom it runs as, and for an undo the person who asked for it. It uses the plan and never the model's reason. It is for where the plan's own words cannot be shown.
 func ApprovalSentence(p *Proposal) string {
 	who := p.AskedBy().Name
 	if who == "" {

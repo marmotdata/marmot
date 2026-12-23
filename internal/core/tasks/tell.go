@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,11 +19,12 @@ type ownerAnnouncer struct {
 	next     actions.Announcer
 	store    *store
 	reporter Reporter
+	access   Access
 }
 
-// NewAnnouncer returns next with the owners of tasks told too, once each. next is what tells the people a change waits on, and who it was made as; it may be nil.
-func NewAnnouncer(next actions.Announcer, db *pgxpool.Pool, reporter Reporter) actions.Announcer {
-	return &ownerAnnouncer{next: next, store: &store{db: db}, reporter: reporter}
+// NewAnnouncer returns next with the owners of tasks told too, once each. next is what tells the people a change waits on, and who it was made as; it may be nil. access says whether an owner may open the change, who is told no more of it than its tool and target otherwise.
+func NewAnnouncer(next actions.Announcer, db *pgxpool.Pool, reporter Reporter, access Access) actions.Announcer {
+	return &ownerAnnouncer{next: next, store: &store{db: db}, reporter: reporter, access: access}
 }
 
 // Waiting implements actions.Announcer.
@@ -40,7 +40,11 @@ func (a *ownerAnnouncer) Waiting(ctx context.Context, p *actions.Proposal, userI
 	if p.UndoOf != "" {
 		what = undoWords(t, p)
 	}
-	a.tell(ctx, t, p, "A change waits for approval", fmt.Sprintf("%s: %s. The people who may approve it have been told.", what, changeWords(p)))
+	what += ": " + changeWords(p)
+	if said, ok := actions.AskedSentence(p); ok && a.opens(ctx, t) {
+		what = said
+	}
+	a.tell(ctx, t, p, "A change waits for approval", what+". The people who may approve it have been told.")
 }
 
 // Ended implements actions.Announcer.
@@ -57,7 +61,21 @@ func (a *ownerAnnouncer) Ended(ctx context.Context, p *actions.Proposal) {
 	if p.UndoOf != "" {
 		what = undoWords(t, p) + ":"
 	}
-	a.tell(ctx, t, p, "A change did not run as planned", fmt.Sprintf("%s %s. %s", what, changeWords(p), p.Error))
+	what += " " + changeWords(p)
+	if said, ok := actions.AskedSentence(p); ok && a.opens(ctx, t) {
+		what = said
+	}
+	a.tell(ctx, t, p, "A change did not run as planned", what+". "+p.Error)
+}
+
+// opens reports whether the person who owns t is there and may open the changes it asks for. When they are gone, whoever is told in their place may not be able to.
+func (a *ownerAnnouncer) opens(ctx context.Context, t *Task) bool {
+	owner := personOwning(t)
+	if owner == "" || a.access == nil {
+		return false
+	}
+	id, err := a.access.Resolve(ctx, RunAs{Type: RunAsUser, ID: owner})
+	return err == nil && id.Can("tool", "use") && a.access.MayRead(ctx, id.Principal(), t)
 }
 
 // undoWords says whose request an undo is: a person's, though it is kept with the agent whose change it undoes.

@@ -310,7 +310,7 @@ func TestATeamIsAskedAndTheFirstDecisionSettlesIt(t *testing.T) {
 		require.Len(t, a.inbox(m), 1, m)
 		card := a.theirCard(m)
 		assert.Equal(t, "scale shop/web", card.Card.Title)
-		assert.Contains(t, card.Card.Body, "bob wants to run scale")
+		assert.Contains(t, card.Card.Body, "Asked for by bob")
 		assert.Contains(t, card.Card.Body, "`replicas`: `3`", "the whole plan")
 		assert.NotEmpty(t, buttonOf(card, "Approve"))
 		assert.NotEmpty(t, buttonOf(card, "Decline"))

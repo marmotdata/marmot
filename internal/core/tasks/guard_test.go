@@ -507,7 +507,7 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 	// A task that acts as a service account is still somebody's.
 	robot := &serviceaccount.ServiceAccount{ID: "7f1c1c1e-0000-4000-8000-000000000001", Name: "deployer", Active: true}
 	a.addAccount(t, robot)
-	ann := NewAnnouncer(nil, a.svc.store.db, a.report)
+	ann := NewAnnouncer(nil, a.svc.store.db, a.report, a.access)
 	ann.Ended(ctx, &actions.Proposal{ID: p.ID, TaskID: hers.ID, Source: servedSource, Action: "scale", RunAs: actions.RunAs{Type: RunAsServiceAccount, ID: robot.ID}, Error: "It was refused."})
 	if got := titles(); !slices.Equal(got, []string{"A change did not run as planned"}) {
 		t.Errorf("alice is told what her agent's change came to: %q", got)
@@ -524,6 +524,24 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 		"Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". It was refused.",
 	}; len(said) < 2 || !slices.Equal(said[len(said)-2:], want) {
 		t.Errorf("who asked for the undo: %q", said)
+	}
+	// The plan's own words lead where she may open the change, and only there.
+	planned := &actions.Proposal{ID: p.ID, TaskID: hers.ID, TaskName: hers.Name, Source: servedSource, Action: "scale", Summary: "Run 4 copies of api", RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID, Name: "Alice"}, Error: "It was refused."}
+	last := func() string {
+		a.report.mu.Lock()
+		defer a.report.mu.Unlock()
+		return a.report.messages[len(a.report.messages)-1]
+	}
+	ann.Waiting(ctx, planned, nil)
+	if want := `"Run 4 copies of api" on ` + servedSource + `. Asked for by agent "hers to approve" as Alice. The people who may approve it have been told.`; last() != want {
+		t.Errorf("she is told what it would do: %q", last())
+	}
+	perms := a.access.perms
+	a.access.perms = slices.DeleteFunc(slices.Clone(perms), func(p string) bool { return p == "tool:use" })
+	ann.Waiting(ctx, planned, nil)
+	a.access.perms = perms
+	if want := "hers to approve asked to make a change: scale on " + servedSource + ". The people who may approve it have been told."; last() != want {
+		t.Errorf("without tools she is told no more than its name: %q", last())
 	}
 	titles()
 	ann.Waiting(context.Background(), &actions.Proposal{ID: p.ID, Source: servedSource, Action: "scale"}, nil)
