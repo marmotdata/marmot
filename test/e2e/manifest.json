@@ -941,6 +941,15 @@
       ],
       "notes": "heavy (3.3 GB image), periodic"
     },
+    "unraid": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "Unraid needs a licence and a machine of its own, so the test serves fixture/server.json itself; the answers were written by hand from the published schema"
+    },
     "vertexai": {
       "group": "gcp-azure",
       "tier": "C",

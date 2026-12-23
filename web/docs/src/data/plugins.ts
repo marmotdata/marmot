@@ -1106,6 +1106,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Unity Catalog",
   },
   {
+    id: "unraid",
+    name: "Unraid",
+    description:
+      "Discover the disks, shares, containers and virtual machines of an Unraid server, and see which disk needs attention and which containers use a share",
+    icon: "simple-icons:unraid",
+  },
+  {
     id: "vanta",
     name: "Vanta",
     description:

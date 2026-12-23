@@ -1,0 +1,49 @@
+{
+  "MarmotContainers": {
+    "docker": {
+      "containers": [
+        {
+          "names": [
+            "/plex"
+          ],
+          "image": "example/plex:latest",
+          "state": "RUNNING",
+          "status": "Up 3 days (healthy)",
+          "autoStart": true,
+          "ports": [
+            {
+              "ip": "0.0.0.0",
+              "privatePort": 32400,
+              "publicPort": 32400,
+              "type": "TCP"
+            }
+          ],
+          "mounts": [
+            {
+              "Type": "bind",
+              "Source": "/mnt/user/media",
+              "Destination": "/MARMOT_CANARY",
+              "RW": true
+            }
+          ],
+          "command": "MARMOT_CANARY",
+          "labels": {
+            "token": "MARMOT_CANARY"
+          }
+        }
+      ]
+    }
+  },
+  "MarmotUpdates": {
+    "docker": {
+      "containers": [
+        {
+          "names": [
+            "/plex"
+          ],
+          "isUpdateAvailable": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "MarmotShares": {
+    "shares": [
+      {
+        "name": "films",
+        "free": 1,
+        "used": 1
+      }
+    ]
+  }
+}

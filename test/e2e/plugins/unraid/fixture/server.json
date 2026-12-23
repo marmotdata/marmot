@@ -1,0 +1,202 @@
+{
+  "MarmotServer": {
+    "info": {
+      "os": {
+        "hostname": "Tower"
+      },
+      "versions": {
+        "core": {
+          "unraid": "7.2.9",
+          "api": "4.37.7"
+        }
+      },
+      "machineId": "MARMOT_CANARY"
+    }
+  },
+  "MarmotArray": {
+    "array": {
+      "state": "STARTED",
+      "parities": [
+        {
+          "id": "MARMOT_CANARY",
+          "name": "parity",
+          "device": "sdb",
+          "status": "DISK_OK",
+          "rotational": true,
+          "size": 3907018532,
+          "temp": 30,
+          "numErrors": 0,
+          "fsType": null,
+          "fsSize": null,
+          "fsFree": null,
+          "fsUsed": null,
+          "critical": null,
+          "isSpinning": true,
+          "comment": "MARMOT_CANARY"
+        }
+      ],
+      "disks": [
+        {
+          "id": "MARMOT_CANARY",
+          "name": "disk1",
+          "device": "sdb",
+          "status": "DISK_OK",
+          "rotational": true,
+          "size": 3907018532,
+          "temp": 31,
+          "numErrors": 4,
+          "fsType": "xfs",
+          "fsSize": 3998833471,
+          "fsFree": 1999416735,
+          "fsUsed": 1999416736,
+          "critical": null,
+          "isSpinning": true,
+          "comment": "MARMOT_CANARY"
+        }
+      ],
+      "caches": [
+        {
+          "id": "MARMOT_CANARY",
+          "name": "cache",
+          "device": "sdb",
+          "status": "DISK_OK",
+          "rotational": false,
+          "size": 976762584,
+          "temp": 41,
+          "numErrors": 0,
+          "fsType": "btrfs",
+          "fsSize": 1000204886,
+          "fsFree": 600122932,
+          "fsUsed": 400081954,
+          "critical": null,
+          "isSpinning": true,
+          "comment": "MARMOT_CANARY"
+        }
+      ],
+      "boot": null,
+      "parityCheckStatus": {
+        "status": "COMPLETED",
+        "date": "2026-12-01T02:00:00.000Z",
+        "progress": 0
+      }
+    }
+  },
+  "MarmotParityHistory": {
+    "parityHistory": [
+      {
+        "date": "2026-12-01T02:00:00.000Z",
+        "duration": 36000,
+        "status": "COMPLETED",
+        "errors": 0
+      }
+    ]
+  },
+  "MarmotCounts": {
+    "vars": {
+      "mdNumDisabled": 1,
+      "mdNumMissing": 0,
+      "csrfToken": "MARMOT_CANARY"
+    }
+  },
+  "MarmotShares": {
+    "shares": [
+      {
+        "name": "media",
+        "free": 1999416735,
+        "used": 1999416736,
+        "comment": "MARMOT_CANARY"
+      },
+      {
+        "name": "disk1",
+        "free": 1999416735,
+        "used": 1999416736
+      }
+    ]
+  },
+  "MarmotContainers": {
+    "docker": {
+      "containers": [
+        {
+          "names": [
+            "/plex"
+          ],
+          "image": "example/plex:latest",
+          "state": "RUNNING",
+          "status": "Up 3 days (healthy)",
+          "autoStart": true,
+          "ports": [
+            {
+              "ip": "0.0.0.0",
+              "privatePort": 32400,
+              "publicPort": 32400,
+              "type": "TCP"
+            }
+          ],
+          "mounts": [
+            {
+              "Type": "bind",
+              "Source": "/mnt/user/media",
+              "Destination": "/MARMOT_CANARY",
+              "RW": true
+            }
+          ],
+          "command": "MARMOT_CANARY",
+          "labels": {
+            "token": "MARMOT_CANARY"
+          }
+        },
+        {
+          "names": [
+            "/backup"
+          ],
+          "image": "example/backup:latest",
+          "state": "EXITED",
+          "status": "Exited (1) 2 hours ago",
+          "autoStart": true,
+          "ports": [],
+          "mounts": [
+            {
+              "Type": "bind",
+              "Source": "/mnt/user/media/photos",
+              "Destination": "/MARMOT_CANARY",
+              "RW": true
+            }
+          ],
+          "command": "MARMOT_CANARY",
+          "labels": {
+            "token": "MARMOT_CANARY"
+          }
+        }
+      ]
+    }
+  },
+  "MarmotUpdates": {
+    "docker": {
+      "containers": [
+        {
+          "names": [
+            "/plex"
+          ],
+          "isUpdateAvailable": true
+        },
+        {
+          "names": [
+            "/backup"
+          ],
+          "isUpdateAvailable": null
+        }
+      ]
+    }
+  },
+  "MarmotVMs": {
+    "vms": {
+      "domains": [
+        {
+          "name": "Windows 11",
+          "state": "SHUTOFF",
+          "uuid": "MARMOT_CANARY"
+        }
+      ]
+    }
+  }
+}
