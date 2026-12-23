@@ -4,6 +4,7 @@ description: Switch on a plugin's tools for a pipeline, ask for a change in Ask 
 ---
 
 import { Steps, Step } from '@site/src/components/Steps';
+import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Change your systems from Ask Marmot
 
@@ -30,7 +31,14 @@ The account the pipeline signs in with also needs permission to make the change.
 </Step>
 <Step title="Switch the tools on">
 
-Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both.
+Open **Plugins**, select the pipeline and open its **Tools** tab. Under **What it can change**, switch on **Pause a DAG** and **Unpause a DAG**. The second is what undoes the first, so undo needs both:
+
+<ThemedImg
+  lightSrc="/img/plugin-tools-switched-on-light.png"
+  darkSrc="/img/plugin-tools-switched-on-dark.png"
+  alt="What an Airflow pipeline can change, with Pause a DAG and Unpause a DAG switched on, and Trigger a DAG run and Clear failed tasks of a run switched off"
+  size="panel"
+/>
 
 Each tool shows **Starting** until it's ready, usually within half a minute.
 
@@ -43,7 +51,14 @@ Open Ask Marmot and ask in your own words:
 Pause the orders_daily DAG in Airflow
 ```
 
-A card shows what will change. Nothing has happened yet.
+A card shows what will change. Nothing has happened yet:
+
+<ThemedImg
+  lightSrc="/img/plugin-tools-ask-light.png"
+  darkSrc="/img/plugin-tools-ask-dark.png"
+  alt="A change card in Ask Marmot that would pause the DAG orders_daily, with is_paused going from false to true, its target and risk, and the Approve change and Cancel request buttons"
+  size="dialog"
+/>
 
 </Step>
 <Step title="Approve it">
@@ -62,7 +77,14 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 
 ## Check that it worked
 
-Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran.
+Open **Changes**. The first change says **Undone**, and its **History** shows who asked, who approved and when it ran. In this one, one person asked and another approved:
+
+<ThemedImg
+  lightSrc="/img/change-history-light.png"
+  darkSrc="/img/change-history-dark.png"
+  alt="The history of a change that tomas.ruiz asked for and priya.nair approved, then sent to the plugin, done and undone, each with its time"
+  size="dialog"
+/>
 
 ## Troubleshooting
 

@@ -4,6 +4,7 @@ description: Choose the model agents run on, keep spend down, connect alerting s
 ---
 
 import { TipBox } from '@site/src/components/Steps';
+import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Run agents on your server
 
@@ -82,7 +83,15 @@ An alert source is an address that an alerting system or your own script sends t
 
 1. Open **Settings → Alert sources** and select **Add alert source**.
 2. Choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else. Then enter a name, such as `production`.
-3. Copy the address and the secret. Marmot shows the secret only once.
+3. Copy the address and the secret. Marmot shows the secret only once:
+
+   <ThemedImg
+     lightSrc="/img/alert-source-secret-light.png"
+     darkSrc="/img/alert-source-secret-dark.png"
+     alt="Set up production, with the address and the secret of a new Alertmanager source, a Copy button for each and how to send the secret"
+     size="dialog"
+   />
+
 4. Set up the sender:
 
 | System | Where the secret goes |

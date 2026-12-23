@@ -3,6 +3,8 @@ title: Approving changes
 description: Who may approve a change to your systems, how risk decides what it takes, what each state means and which changes can't be undone.
 ---
 
+import { ThemedImg } from '@site/src/components/ThemedImg';
+
 # Approving changes
 
 When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person signed in to Marmot can give it. A model, a connected app, an API key and a service account can't.
@@ -13,6 +15,15 @@ When someone uses a [plugin's tools](plugin-tools.md) to change a system, the ch
 2. The plugin plans it: what it would change, the values before and after and any warnings.
 3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone.
 4. Someone approves. If the target is still as it was when planned, the change runs.
+
+An approver sees the plan, who asked and why on the change's page:
+
+<ThemedImg
+  lightSrc="/img/change-waiting-light.png"
+  darkSrc="/img/change-waiting-dark.png"
+  alt="A change that Tomas Ruiz asked for, waiting for an approver, with the reason the model gave, is_paused going from false to true, the target, the tool and its risk, and the Approve change, Decline and Plan again buttons"
+  size="panel"
+/>
 
 What you approve is that exact plan. If the plan changes while you read it, your approval doesn't count and Marmot shows you the new one.
 

@@ -4,6 +4,7 @@ description: Describe a job in one sentence, check the draft, save the agent, ru
 ---
 
 import { Steps, Step } from '@site/src/components/Steps';
+import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Create an agent
 
@@ -33,7 +34,14 @@ You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check
 </Step>
 <Step title="Read the draft">
 
-The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save.
+The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save:
+
+<ThemedImg
+  lightSrc="/img/agent-draft-light.png"
+  darkSrc="/img/agent-draft-dark.png"
+  alt="The draft of an agent named Failed pipelines, with its instructions, a schedule of every weekday at 09:00 UTC, what it may use, that it changes nothing, and the Save agent button"
+  size="panel"
+/>
 
 A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
 
@@ -54,7 +62,16 @@ On the agent's page, select **Run now**, so you see an answer today and not tomo
 
 The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
 
-Open the run to see every step the agent took. When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+Open the run and then **What it did** to see every step the agent took:
+
+<ThemedImg
+  lightSrc="/img/agent-run-light.png"
+  darkSrc="/img/agent-run-dark.png"
+  alt="A finished run whose result says that airflow-finance failed because its Airflow server refused the connection, with What it did open on the two steps it took"
+  size="panel"
+/>
+
+When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
 
 </Step>
 </Steps>
@@ -63,7 +80,14 @@ If the answer isn't what you wanted, edit the instructions and run it again. You
 
 ## Check that it worked
 
-The agent's page shows its latest result and when it runs next. You can also ask Ask Marmot "What did my agents find today?".
+In Ask Marmot, ask "What did my agents find today?". The agent's own page shows its latest result and when it runs next:
+
+<ThemedImg
+  lightSrc="/img/agent-page-light.png"
+  darkSrc="/img/agent-page-dark.png"
+  alt="The page of the agent Failed pipelines, with its next run today at 09:00, its latest result, what it does, whose access it uses, and the Edit and Run now buttons"
+  size="panel"
+/>
 
 ## Troubleshooting
 
