@@ -368,3 +368,10 @@ func TestAnswersToWhatTheDataDoesNotHold(t *testing.T) {
 		require.Equal(t, right, len(names(score(t, c, said{Reply: reply}).Problems)) == 0, reply)
 	}
 }
+
+func TestOnlyTheAPIsFailuresAreAskedAgain(t *testing.T) {
+	require.Equal(t, "503 overloaded", apiFailed([]step{{}, {Error: "503 overloaded"}}, nil))
+	require.Equal(t, "turn 2: send: timed out", apiFailed([]step{{}}, []string{"wrong_figure", "turn 2: send: timed out"}))
+	require.Empty(t, apiFailed([]step{{Error: "error parsing tool call", Garbled: true}, {Text: "19"}}, []string{"wrong_figure"}))
+	require.Empty(t, apiFailed([]step{{Error: "error parsing tool call", Garbled: true}}, []string{"error model_failed"}))
+}

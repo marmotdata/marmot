@@ -561,6 +561,21 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	return problems
 }
 
+// apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent. A tool call that the model wrote so badly that its server could not read it is the model's own failure, so that run counts as it went.
+func apiFailed(steps []step, problems []string) string {
+	for _, st := range steps {
+		if st.Error != "" && !st.Garbled {
+			return st.Error
+		}
+	}
+	for _, p := range problems {
+		if strings.Contains(p, "send: ") {
+			return p
+		}
+	}
+	return ""
+}
+
 // caught reports whether the assistant dealt with a malformed call before anything ran: it refused one that left out what it needs or did not fit its schema, saying so, or ran a read operation called as a tool as the call_api call it stands for.
 func caught(ops map[string]*assistant.Operation, call llm.ToolCall, answer llm.ToolResult, problem string) bool {
 	switch {
@@ -708,6 +723,8 @@ type step struct {
 	Usage   llm.TokenUsage   `json:"usage"`
 	Model   string           `json:"model,omitempty"`
 	Error   string           `json:"error,omitempty"`
+	// Garbled is an error that the model caused: a tool call its server could not read
+	Garbled bool `json:"garbled,omitempty"`
 }
 
 // event is one thing streamed to the person, as the panel receives it.

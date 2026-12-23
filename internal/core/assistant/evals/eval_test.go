@@ -257,7 +257,7 @@ cases:
 				spent += r.USD
 				meta.USD = spent
 				// An error from the model's API is not the assistant's: the run is asked again, once, and counted
-				if failed := apiFailed(rec, r); failed != "" && attempt == 0 {
+				if failed := apiFailed(rec.since(0), r.Problems); failed != "" && attempt == 0 {
 					say(t, secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
 					inARow++
@@ -510,21 +510,6 @@ func sinkFrom(events []event) *sink {
 // passed is a run that hit and had no problem on any turn.
 func passed(r report.Result) bool { return r.Hit && len(r.Problems) == 0 }
 
-// apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent.
-func apiFailed(rec *recorder, r report.Result) string {
-	for _, st := range rec.since(0) {
-		if st.Error != "" {
-			return st.Error
-		}
-	}
-	for _, p := range r.Problems {
-		if strings.Contains(p, "send: ") {
-			return p
-		}
-	}
-	return ""
-}
-
 // pricing is what a million tokens cost, to report a run's cost and stop before the runs cost too much.
 type pricing struct{ input, output, max float64 }
 
@@ -708,7 +693,7 @@ func (c *recordingChat) SendStream(ctx context.Context, turn llm.Turn, onText fu
 	reply, err := c.Chat.SendStream(ctx, turn, onText)
 	st := step{Results: turn.Results}
 	if err != nil {
-		st.Error = err.Error()
+		st.Error, st.Garbled = err.Error(), llm.UnreadableCall(err)
 	} else {
 		st.Text, st.Calls, st.Stop, st.Detail, st.Usage, st.Model = reply.Text, reply.Calls, reply.Stop, reply.Detail, reply.Usage, reply.Model
 	}
