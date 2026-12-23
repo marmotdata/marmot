@@ -6151,7 +6151,7 @@ FROM gpt-oss:20b
 PARAMETER num_ctx 32768
 ```
 
-When you test the connection, Marmot asks Ollama which context window it runs the model with. If it is smaller than the number you entered, the test passes with a warning that long conversations will be cut off.
+When you test the connection, Marmot asks Ollama which context window it runs the model with. If it is smaller than the number you entered, the test passes with a warning that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
 
 #### An OpenAI-compatible hosted API
 
@@ -14432,7 +14432,7 @@ Open the run and then **What it did** to see every step the agent took:
 
 When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it. If the agent had already asked for a change, the run says which change is waiting instead.
 
-If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends.
+If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends. While one is unread, a newer result takes its place, so an agent that runs every few minutes leaves only the latest.
 
 ### Check that it worked
 
