@@ -582,11 +582,17 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	defer release()
 
 	return readOnlyTx(ctx, db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, req.Statement)
+		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
+		queryCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, err := tx.QueryContext(queryCtx, req.Statement)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", err)
 		}
-		defer rows.Close()
+		defer func() {
+			stop()
+			_ = rows.Close()
+		}()
 
 		return streamRows(rows, req.MaxRows, emit)
 	})
