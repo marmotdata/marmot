@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sends writes as the ServiceAccount of charts/marmot-kubernetes-tools to a kind cluster of its own and compares what is admitted with what the chart's README promises. Needs kind, kubectl, helm and Docker. Every write is a server-side dry run, which passes RBAC and admission and stores nothing.
+# Sends writes as the ServiceAccount of charts/marmot-kubernetes-tools to a kind cluster of its own and compares what is admitted with what the chart's README promises. Needs kind, kubectl, helm, jq, Go and Docker. Every write but those of the plugin's own tools, at the end, is a server-side dry run, which passes RBAC and admission and stores nothing.
 # Usage: .github/chart-tools-policy.sh [node image], such as kindest/node:v1.30.13. KEEP=1 leaves the cluster and prints its kubeconfig.
 set -euo pipefail
 
@@ -153,6 +153,10 @@ always() {
 		patch deny "a finalizer on $o" merge "$o" '{"metadata":{"finalizers":["example.com/x"]}}'
 	done
 	patch deny "forget the field managers" merge deploy/web '{"metadata":{"managedFields":[{}]}}'
+	local at; at=$(admin -n granted get deploy/web --show-managed-fields -o json | jq '[.metadata.managedFields[].manager] | index("kubectl-client-side-apply")')
+	patch deny "forget one field of a manager" json deploy/web '[{"op":"remove","path":"/metadata/managedFields/'"$at"'/fieldsV1/f:spec/f:selector"}]'
+	patch deny "give a manager one field more" json deploy/web '[{"op":"add","path":"/metadata/managedFields/'"$at"'/fieldsV1/f:spec/f:minReadySeconds","value":{}}]'
+	patch deny "rename a manager" json deploy/web '[{"op":"replace","path":"/metadata/managedFields/'"$at"'/manager","value":"ancient-changes"}]'
 
 	echo "== $1: the pod template"
 	for o in deploy/web sts/db ds/agent; do
@@ -289,8 +293,57 @@ install "${off[@]}" --set tools.setImage=true
 patch allow "one image" json deploy/web "[$image]"
 patch deny "scale to none with only setImage on" merge deploy/web '{"spec":{"replicas":0}}'
 patch deny "restart with only setImage on" strategic deploy/web "$restart"
-install "${off[@]}" --set-string tools.setImage=false
-patch deny "one image with setImage set to the text false" json deploy/web "[$image]"
+install "${off[@]}" --set tools.cronJobs=true
+patch allow "suspend a CronJob" merge cronjob/job '{"spec":{"suspend":true}}'
+patch deny "scale with only cronJobs on" merge deploy/web '{"spec":{"replicas":2}}'
+
+echo "== values"
+refused() {
+	total=$((total + 1))
+	if out=$(helm template t charts/marmot-kubernetes-tools --set 'namespaces={granted}' "${@:2}" 2>&1); then wrong=$((wrong + 1)); echo "WRONG the chart accepts $1"
+	else echo "ok    the chart refuses $1"; fi
+}
+refused "the text false for setImage" --set-string tools.setImage=false
+refused "the text false for the policy" --set-string admissionPolicy.enabled=false
+refused "a switch it does not know" --set tools.setImages=true
+refused "rolloutUndo" --set tools.rolloutUndo=true
+
+# The plugin's own tools, for real, on objects whose fields other managers wrote last, one field each.
+tools() {
+	echo "== the plugin's own tools: $1"
+	total=$((total + 1))
+	(cd plugins/kubernetes && GOWORK=off MARMOT_TEST_TOOLS_KUBECONFIG="$work/runner" MARMOT_TEST_TOOLS="$2" go test ./kubernetes -count=1 -run TestToolsOnCluster) || { wrong=$((wrong + 1)); echo "WRONG $1"; }
+}
+workloads() {
+	for o in "deployment web" "statefulset db" "daemonset agent"; do
+		printf '{"tool":"rollout_restart","params":{"namespace":"granted","kind":"%s","name":"%s"}},' $o
+		printf '{"tool":"set_image","params":{"namespace":"granted","kind":"%s","name":"%s","container":"%s","image":"registry.k8s.io/pause:%s"}},' $o app "$1" $o init "$1"
+	done
+	for o in "deployment web" "statefulset db"; do
+		printf '{"tool":"scale","params":{"namespace":"granted","kind":"%s","name":"%s","replicas":%s}},' $o "$2"
+	done
+}
+install --set tools.setImage=true --set tools.cordon=true
+cron='{"tool":"suspend_cronjob","params":{"namespace":"granted","name":"job"}},{"tool":"resume_cronjob","params":{"namespace":"granted","name":"job"}}'
+# kubectl's own commands each leave a manager that owns the one field a tool then takes.
+for o in deployment/web statefulset/db daemonset/agent; do
+	admin -n granted set image "$o" app=registry.k8s.io/pause:3.8 init=registry.k8s.io/pause:3.8 > /dev/null
+	admin -n granted rollout restart "$o" > /dev/null
+done
+admin -n granted scale deployment/web statefulset/db --replicas=3 > /dev/null
+admin -n granted patch cronjob/job --field-manager=other -p '{"spec":{"suspend":false}}' > /dev/null
+tools "after kubectl" "[$(workloads 3.10 2)$cron]"
+tools "after themselves" "[$(workloads 3.9 1)$cron]"
+# As a GitOps controller does.
+admin -n granted get deployment/web -o json | jq '{apiVersion, kind, metadata: {name: .metadata.name, labels: .metadata.labels}, spec: .spec}' | admin -n granted apply --server-side --force-conflicts --field-manager=gitops -f - > /dev/null
+tools "after a server-side apply" "[$(workloads 3.10 2)$cron]"
+for i in $(seq 12); do admin -n granted patch deployment/web --field-manager="m$i" -p '{"spec":{"replicas":'$((i % 2 + 3))'},"metadata":{"annotations":{"m'"$i"'":"x"}}}' > /dev/null; done
+tools "after a dozen managers" "[$(workloads 3.9 1)$cron]"
+# The cluster has one node, which the plugin keeps schedulable, so it is only uncordoned.
+admin cordon "$NODE" > /dev/null
+tools "uncordon" '[{"tool":"uncordon","params":{"name":"'"$NODE"'"}}]'
+install
+tools "set_image while it is off" '[{"tool":"set_image","refused":true,"params":{"namespace":"granted","kind":"deployment","name":"web","container":"app","image":"registry.k8s.io/pause:3.8"}}]'
 
 echo "$total writes, $wrong not as promised"
 [ "$wrong" = 0 ]

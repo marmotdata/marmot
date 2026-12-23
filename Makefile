@@ -356,7 +356,7 @@ chart-test:
 chart-upgrade-test:
 	./.github/chart-upgrade.sh
 
-# What the admission policy of charts/marmot-kubernetes-tools admits, on a kind cluster it makes and removes. Needs kind, kubectl, helm and Docker. IMAGE names another Kubernetes version, such as kindest/node:v1.30.13.
+# What the admission policy of charts/marmot-kubernetes-tools admits, on a kind cluster it makes and removes. Needs kind, kubectl, helm, jq, Go and Docker. IMAGE names another Kubernetes version, such as kindest/node:v1.30.13.
 chart-tools-policy-test:
 	./.github/chart-tools-policy.sh $(IMAGE)
 

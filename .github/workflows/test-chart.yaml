@@ -23,6 +23,13 @@ jobs:
           git config user.name marmot-helm-bot
           git config user.email marmot-helm-bot@marmotdata.com
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/kubernetes/go.mod
+          cache: true
+          cache-dependency-path: plugins/kubernetes/go.sum
+
       - name: Lint chart
         run: make chart-lint
 
@@ -31,3 +38,9 @@ jobs:
 
       - name: Test upgrades from an earlier chart
         run: make chart-upgrade-test
+
+      - name: Test the tools chart's admission policy
+        run: make chart-tools-policy-test
+
+      - name: Test it on the oldest supported Kubernetes
+        run: make chart-tools-policy-test IMAGE=kindest/node:v1.30.13
