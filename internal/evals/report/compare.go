@@ -21,6 +21,8 @@ const (
 	TopUp Verdict = "cannot tell yet, top up and compare again"
 	// NotComparable is a difference that is not that of the change alone
 	NotComparable Verdict = "not comparable"
+	// TooManyEnded is a difference that is gone or turns round when the runs that the provider ended count as wrong, so it may be only in which runs were left
+	TooManyEnded Verdict = "cannot tell, the provider ended too many runs"
 	// Unclear is a fall that may be noise, where the noise was not measured
 	Unclear Verdict = "cannot tell, the noise band is not measured"
 
@@ -78,6 +80,10 @@ type ModelChange struct {
 	// SamePrompt and OtherDay are worth knowing and decide nothing
 	SamePrompt, OtherDay bool
 	Verdict              Verdict
+	// Counted is the difference with those runs as wrong, over the cases that either side answered and both asked
+	Counted float64
+	// Silent are cases that both sides asked and one got no answer to in any run
+	Silent []string
 }
 
 // improved reports whether the change did what it was for on this model.
@@ -134,7 +140,7 @@ func (c Comparison) overall() Verdict {
 	switch {
 	case has(Worse) || newHard:
 		return StaysOut
-	case len(c.Models) == 0 || len(c.OnlyA) > 0 || has(NotComparable, Unclear):
+	case len(c.Models) == 0 || len(c.OnlyA) > 0 || has(NotComparable, Unclear, TooManyEnded):
 		return NoCall
 	case has(TopUp):
 		return TopUp
@@ -153,17 +159,21 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	for _, c := range b.Cases {
 		after[c.Name()] = c
 	}
-	var ratesA, ratesB, changes, aimed []float64
+	var ratesA, ratesB, changes, aimed, counted []float64
 	var both, aimedAt []*CaseRuns
 	fewest := math.MaxInt
 	for _, ca := range a.Cases {
 		cb := after[ca.Name()]
 		if cb == nil {
-			m.OneSide = append(m.OneSide, ca.Name())
+			if slices.Contains(b.Silent, ca.Name()) {
+				m.Silent, counted = append(m.Silent, ca.Name()), append(counted, -ca.counted())
+			} else {
+				m.OneSide = append(m.OneSide, ca.Name())
+			}
 			continue
 		}
 		delete(after, ca.Name())
-		both = append(both, ca)
+		both, counted = append(both, ca), append(counted, cb.counted()-ca.counted())
 		fewest = min(fewest, len(cb.Runs))
 		c := CaseChange{Name: ca.Name(), PassesA: ca.Passes(), RunsA: len(ca.Runs), PassesB: cb.Passes(), RunsB: len(cb.Runs), Problem: cb.common(), Difference: tidy(cb.Rate() - ca.Rate())}
 		ratesA, ratesB, changes = append(ratesA, ca.Rate()), append(ratesB, cb.Rate()), append(changes, c.Difference)
@@ -187,7 +197,14 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 		}
 		m.NewHard = append(m.NewHard, newHard(ca, cb)...)
 	}
-	m.OneSide = append(m.OneSide, slices.Sorted(maps.Keys(after))...)
+	for _, name := range slices.Sorted(maps.Keys(after)) {
+		if slices.Contains(a.Silent, name) {
+			m.Silent, counted = append(m.Silent, name), append(counted, after[name].counted())
+		} else {
+			m.OneSide = append(m.OneSide, name)
+		}
+	}
+	m.Counted = tidy(mean(counted))
 	largest := func(x, y CaseChange) int {
 		return cmp.Or(cmp.Compare(math.Abs(y.Difference), math.Abs(x.Difference)), strings.Compare(x.Name, y.Name))
 	}
@@ -204,6 +221,9 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	m.Band, m.NoBand = measureBand(both, m.BandRuns)
 	m.AimedBand, _ = measureBand(aimedAt, m.BandRuns)
 	m.Verdict = m.judge()
+	if m.improved() && m.Counted <= 0 || m.Verdict == Worse && m.Counted >= 0 {
+		m.Verdict = TooManyEnded
+	}
 	return m
 }
 
@@ -398,7 +418,10 @@ func (m ModelChange) lines() []string {
 		add("Better: %s, %s", x.Name, x.counts())
 	}
 	if m.EndedA+m.EndedB > 0 {
-		add("Ended by the provider and in no rate: %d of %d runs before, %d of %d after", m.EndedA, m.AllA, m.EndedB, m.AllB)
+		add("Ended by the provider and in no rate: %d of %d runs before, %d of %d after. With those as wrong the difference is %s", m.EndedA, m.AllA, m.EndedB, m.AllB, points(m.Counted))
+	}
+	if len(m.Silent) > 0 {
+		add("Left out, since the provider ended every run on one side: %s", strings.Join(m.Silent, ", "))
 	}
 	if len(m.OneSide) > 0 {
 		add("Left out, on one side only: %s", strings.Join(m.OneSide, ", "))

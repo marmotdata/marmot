@@ -1,6 +1,8 @@
 package report
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -160,4 +162,49 @@ func TestARunTheProviderEndedIsCountedApart(t *testing.T) {
 	c, change := compareOne(t, []Launch{base}, []Launch{l})
 	require.Equal(t, 4, change.Cases)
 	require.Contains(t, c.Text(), "0 of 20 runs before, 6 of 26 after")
+}
+
+// endedRuns are the runs of a case that passed, and more that the provider ended.
+func endedRuns(name string, passed, failed, ended int) (out []Result) {
+	for i := range passed + failed + ended {
+		r := Result{Case: name, Run: i + 1, Passed: i < passed, Hit: i < passed}
+		if i >= passed+failed {
+			r.Provider = "broke_off: the reply broke off"
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func oneLaunch(results ...[]Result) []Launch {
+	return []Launch{{Meta: Meta{Suite: "chat", Model: "m", Finished: true}, Results: slices.Concat(results...)}}
+}
+
+func TestAChangeDoesNotGoInOnTheRunsThatWereLeft(t *testing.T) {
+	var before, after, more [][]Result
+	for i := range 20 {
+		name := fmt.Sprint("long-", i)
+		before, after, more = append(before, endedRuns(name, 5, 5, 0)), append(after, endedRuns(name, 2, 0, 3)), append(more, endedRuns(name, 9, 0, 1))
+	}
+	c, err := Compare(oneLaunch(before...), oneLaunch(after...), nil)
+	require.NoError(t, err)
+	require.Equal(t, NoCall, c.Verdict)
+	require.Equal(t, TooManyEnded, c.Models[0].Verdict)
+	require.Contains(t, c.Text(), "With those as wrong the difference is -10.0")
+	c, err = Compare(oneLaunch(before...), oneLaunch(more...), nil)
+	require.NoError(t, err)
+	require.Equal(t, GoesIn, c.Verdict, "a few that were ended change nothing")
+}
+
+func TestACaseThatGotNoAnswerIsSaidToHaveNone(t *testing.T) {
+	none := oneLaunch(endedRuns("a", 0, 0, 2))
+	text := Summarise(none).Text(false)
+	require.Contains(t, text, "no answers")
+	require.NotContains(t, text, "95% interval")
+	some := oneLaunch(endedRuns("a", 2, 0, 0), endedRuns("b", 0, 0, 2))
+	require.Contains(t, Summarise(some).Text(false), "2 of 4 (broke_off ×2), with no answer at all to 1 more cases")
+	c, err := Compare(oneLaunch(endedRuns("a", 2, 0, 0), endedRuns("b", 2, 0, 0)), some, nil)
+	require.NoError(t, err)
+	require.Contains(t, c.Text(), "ended every run on one side: chat/b")
+	require.NotContains(t, c.Text(), "on one side only")
 }
