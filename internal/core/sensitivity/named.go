@@ -87,7 +87,7 @@ func namesAll(statement string, tables []Asset, setting func(key string) (string
 		r.assets = append(r.assets, t)
 		provider := providerOf(t.MRN)
 		r.mysql = r.mysql || provider == "mysql" || provider == "mariadb"
-		r.dotted = r.mysql || r.dotted || provider == "clickhouse"
+		r.dotted = r.mysql || r.dotted || provider == "clickhouse" || provider == "sqlite"
 	}
 	if r.take("with") && !r.with() || !r.query() {
 		return false
@@ -277,7 +277,6 @@ func (r *nameReader) table() bool {
 		if _, ok := r.name(); !ok {
 			return false
 		}
-		// In MySQL and ClickHouse a dot within the quotes is part of the name
 		if strings.HasPrefix(r.raw[r.pos-1], "`") && !r.dotted {
 			path = append(path, strings.Split(t.text, ".")...)
 		} else {
@@ -359,15 +358,17 @@ func (r *nameReader) filledIn(id string, written int) bool {
 func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	// fold is what the source makes of a name without quotes
 	fold := func(s string) string { return s }
-	anyCase := false
+	// schema is the one filled in where a statement leaves it out
+	anyCase, schema := false, ""
 	switch providerOf(t.MRN) {
 	case "mysql", "mariadb", "clickhouse", "bigquery":
 	case "sql-server":
-		// Its Turkish collations take i and I for two letters
+		schema = "dbo"
+		// Others may tell capitals apart all the same: Turkish has two letters for i and Danish reads aa as one, but not aA
 		c := strings.ToUpper(t.Collation)
-		anyCase = strings.Contains(c, "_CI_") && !strings.HasPrefix(c, "TURKISH") && !strings.HasPrefix(c, "AZERI")
+		anyCase = strings.Contains(c, "_CI_") && (strings.HasPrefix(c, "LATIN1_GENERAL_") || strings.HasPrefix(c, "SQL_LATIN1_GENERAL_CP1_"))
 	case "cockroachdb", "risingwave":
-		fold = strings.ToLower
+		schema, fold = "public", strings.ToLower
 	case "snowflake":
 		fold = strings.ToUpper
 	default:
@@ -375,7 +376,7 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	}
 	path := pathOf(t.MRN)
 	written := strings.Split(raw, ".")
-	above := len(path) - len(written)
+	above, last := len(path)-len(written), len(path)-1
 	if above < 0 {
 		return false
 	}
@@ -383,34 +384,40 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	for i, part := range path {
 		own[i] = fold(part)
 	}
-	known := func(i int, name string) {
-		if i >= 0 && strings.EqualFold(name, path[i]) {
-			own[i] = name
-		}
-	}
-	last := len(path) - 1
-	if last > 0 {
-		known(0, t.Database)
-	}
-	if last > 1 {
-		known(last-1, t.Schema)
-	}
 	if t.Name != "" {
 		own[last] = t.Name[strings.LastIndex(t.Name, ".")+1:]
 	}
+	if last > 1 && strings.EqualFold(t.Schema, path[last-1]) {
+		own[last-1] = t.Schema
+	}
+	if above == last && last > 1 && schema != "" && own[last-1] != schema && !anyCase {
+		return false
+	}
 	if last > 0 {
 		database := t.Database
+		if last == 1 && !strings.EqualFold(database, path[0]) {
+			// Where a schema is a database, some have its name as that
+			database = t.Schema
+		}
+		known := strings.EqualFold(database, path[0])
+		if known {
+			own[0] = database
+		}
 		for _, key := range []string{"database", "query_database", "project_id"} {
 			set, _ := r.setting(key)
 			switch {
-			case !strings.EqualFold(set, path[0]) || set == own[0]:
-			case database == "":
-				own[0], database = set, set
-			case !anyCase:
-				// The source answers from a database of the same name in other capitals
+			case !strings.EqualFold(set, path[0]):
+			case !known:
+				own[0], known = set, true
+			case set != own[0] && !anyCase:
+				// The source may answer from a database of the same name in other capitals
 				return false
 			}
 		}
+	}
+	// dbt writes these as its project does, so small letters may be Snowflake's own or not
+	if providerOf(t.MRN) == "snowflake" && slices.ContainsFunc(own[:last], func(part string) bool { return part != fold(part) }) {
+		return false
 	}
 	for i, part := range written {
 		plain := strings.Trim(part, "`\"")

@@ -124,9 +124,6 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 			counted[i].Tags = append(slices.Clone(a.Tags), "confidential")
 		}
 	}
-	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
-		return held
-	}
 	var named []Asset
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
 		t := Asset{MRN: id}
@@ -137,7 +134,17 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		named = append(named, t)
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
-	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }) {
+	certain := namesAll(o.Statement, named, func(key string) (string, bool) { return c.setting(ctx, o.Source, key) })
+	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
+		for i := range counted {
+			counted[i].Tags = []string{"confidential"}
+		}
+		// A count alone gives no more than a number whatever it reads
+		if certain || onlyCounts(o.Statement, o.Columns, counted) {
+			return held
+		}
+	}
+	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !certain {
 		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
 	}
 	for _, a := range tables {

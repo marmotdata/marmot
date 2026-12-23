@@ -40,12 +40,13 @@ func TestNamesAllAsksForADatabaseAsItsSourceWritesIt(t *testing.T) {
 	}
 }
 
+// In Snowflake small letters may be dbt's way of writing RAW, so neither spelling is certain then.
 func TestNamesAllKnowsASchemaAsItsSourceWritesIt(t *testing.T) {
 	for _, c := range []struct {
 		table, schema, from string
 		want                bool
 	}{
-		{"snowflake/shop.raw.open", "raw", `shop."raw"."open"`, true},
+		{"snowflake/shop.raw.open", "raw", `shop."raw"."open"`, false},
 		{"snowflake/shop.raw.open", "raw", `shop.raw."open"`, false},
 		{"snowflake/shop.raw.open", "RAW", `shop.raw."open"`, true},
 		{"bigquery/acme.raw.open", "Raw", "acme.Raw.open", true},
