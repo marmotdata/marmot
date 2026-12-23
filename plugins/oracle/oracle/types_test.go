@@ -359,3 +359,11 @@ func TestConvertValue_BinaryBecomesHexUnlessItIsText(t *testing.T) {
 func TestConvertValue_NilStaysNil(t *testing.T) {
 	assert.Nil(t, convertValue(nil, "NUMBER"))
 }
+
+func TestUnreadOwners_AreTheSchemasOnlyKeysName(t *testing.T) {
+	assert.Equal(t, []string{"GEO"}, unreadOwners([]constraintRow{
+		{Owner: "HR", Table: "DEPARTMENTS", Name: "DEPT_PK", Type: "P", Column: "ID"},
+		{Owner: "HR", Table: "EMPLOYEES", Name: "EMP_DEPT_FK", Type: "R", Column: "DEPT", ROwner: nullString("HR"), RConstraint: nullString("DEPT_PK")},
+		{Owner: "HR", Table: "EMPLOYEES", Name: "EMP_REGION_FK", Type: "R", Column: "REGION", ROwner: nullString("GEO"), RConstraint: nullString("REGION_PK")},
+	}))
+}

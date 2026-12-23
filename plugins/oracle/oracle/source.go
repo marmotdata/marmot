@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -175,7 +176,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	if s.config.DiscoverForeignKeys {
-		d.addForeignKeyLineage()
+		d.addForeignKeyLineage(ctx)
 	}
 	d.addViewLineage(ctx)
 
@@ -668,9 +669,9 @@ func (d *discovery) addColumnCount(asset pluginsdk.Asset, columnCount int) {
 // table and turns it into an edge from there to the referenced one. For the
 // edge both ends must have been discovered in this run; one to a table that
 // was not is dropped rather than pointed at an asset that never gets created.
-func (d *discovery) addForeignKeyLineage() {
+func (d *discovery) addForeignKeyLineage(ctx context.Context) {
 	keys := tableKeys{}
-	for _, fk := range resolveForeignKeys(d.constraints) {
+	for _, fk := range resolveForeignKeys(slices.Concat(d.constraints, d.referencedConstraints(ctx))) {
 		sourceMRN, ok := d.objects[objectRef{Owner: fk.SourceOwner, Name: fk.SourceTable}]
 		if !ok {
 			continue
