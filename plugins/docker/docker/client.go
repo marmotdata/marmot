@@ -1,0 +1,329 @@
+package docker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// oldestAPI is the oldest Engine API the plugin speaks, Docker 19.03's, and newestAPI the newest whose answers it was written against. A newer daemon is asked in newestAPI.
+	oldestAPI = "1.40"
+	newestAPI = "1.52"
+
+	callTimeout = 30 * time.Second
+	// maxAnswer bounds one JSON answer, so a wrong endpoint cannot fill the memory.
+	maxAnswer = 64 << 20
+)
+
+// apiError is an answer from the endpoint that is not a success.
+type apiError struct {
+	status  int
+	call    string
+	message string
+}
+
+func (e *apiError) Error() string {
+	if e.status == http.StatusForbidden {
+		return fmt.Sprintf("the endpoint does not allow %s", e.call)
+	}
+	return fmt.Sprintf("%s: %s", e.call, e.message)
+}
+
+func isNotFound(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && e.status == http.StatusNotFound
+}
+
+// client reads the Docker Engine API. It has no way to send anything but a GET.
+type client struct {
+	http    *http.Client
+	base    string
+	name    string
+	version versionInfo
+	api     string
+}
+
+type versionInfo struct {
+	Version       string
+	APIVersion    string `json:"ApiVersion"`
+	MinAPIVersion string
+	Os            string
+	Arch          string
+}
+
+// connect asks the endpoint for its version and settles on an API version both sides speak.
+func connect(ctx context.Context, ep *endpoint) (*client, error) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	c := &client{base: "http://" + ep.address, name: "tcp://" + ep.address}
+	network, address := "tcp", ep.address
+	if ep.tls != nil {
+		c.base = "https://" + ep.address
+	}
+	if ep.socket != "" {
+		network, address = "unix", ep.socket
+		c.base, c.name = "http://docker", "unix://"+ep.socket
+	}
+	c.http = &http.Client{
+		// Proxy stays unset: the endpoint is reached directly, whatever HTTP_PROXY says.
+		Transport: &http.Transport{
+			TLSClientConfig: ep.tls,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return dialer.DialContext(ctx, network, address)
+			},
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	if err := c.get(ctx, "/version", nil, &c.version); err != nil {
+		c.close()
+		return nil, err
+	}
+	api, err := agreeAPI(c.version)
+	if err != nil {
+		c.close()
+		return nil, err
+	}
+	c.api = api
+	return c, nil
+}
+
+func (c *client) close() { c.http.CloseIdleConnections() }
+
+func agreeAPI(v versionInfo) (string, error) {
+	newest, ok := minor(v.APIVersion)
+	if !ok {
+		return "", errors.New("the endpoint answers, but not as Docker does")
+	}
+	oldest, ok := minor(v.MinAPIVersion)
+	if !ok {
+		oldest = 0
+	}
+	low, _ := minor(oldestAPI)
+	high, _ := minor(newestAPI)
+	switch {
+	case newest < low:
+		return "", fmt.Errorf("this Docker is too old: it speaks API %s and Marmot needs %s, which Docker 19.03 brought", v.APIVersion, oldestAPI)
+	case oldest > high:
+		return "", fmt.Errorf("this Docker is too new: it needs API %s and this plugin speaks up to %s. Update the Docker plugin", v.MinAPIVersion, newestAPI)
+	case newest < high:
+		return v.APIVersion, nil
+	}
+	return newestAPI, nil
+}
+
+// minor returns the minor number of an API version, whose major number has always been 1.
+func minor(version string) (int, bool) {
+	rest, ok := strings.CutPrefix(version, "1.")
+	n, err := strconv.Atoi(rest)
+	return n, ok && err == nil
+}
+
+// get reads one JSON answer into out.
+func (c *client) get(ctx context.Context, path string, query url.Values, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	body, err := c.open(ctx, path, query)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	if err := json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(out); err != nil {
+		// A JSON error can quote what it read, so it is not passed on.
+		return fmt.Errorf("GET %s: the answer is not what Docker sends", path)
+	}
+	return nil
+}
+
+// open sends one GET and returns the body of a successful answer.
+func (c *client) open(ctx context.Context, path string, query url.Values) (io.ReadCloser, error) {
+	target := c.base
+	if c.api != "" {
+		target += "/v" + c.api
+	}
+	target += path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: %w", path, err)
+	}
+	req.Header.Set("User-Agent", "marmot-plugin-docker")
+	res, err := c.http.Do(req)
+	if err != nil {
+		var u *url.Error
+		if errors.As(err, &u) {
+			err = u.Err
+		}
+		return nil, fmt.Errorf("cannot reach Docker at %s: %w", c.name, err)
+	}
+	if res.StatusCode == http.StatusOK {
+		return res.Body, nil
+	}
+	defer func() { _ = res.Body.Close() }()
+	return nil, &apiError{status: res.StatusCode, call: "GET " + path, message: errorMessage(res)}
+}
+
+func errorMessage(res *http.Response) string {
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 8<<10))
+	var body struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(data, &body) != nil || body.Message == "" {
+		return "the endpoint answered " + res.Status
+	}
+	return cleanText(body.Message, 300)
+}
+
+// containerItem is one entry of the container list, with only what the plugin uses.
+type containerItem struct {
+	ID     string `json:"Id"`
+	Image  string
+	State  string
+	Labels map[string]string
+}
+
+// containerInfo is what inspect says about a container, with only what the plugin uses. What can hold a secret and is not needed, such as log driver options, is not decoded at all.
+type containerInfo struct {
+	ID           string `json:"Id"`
+	Name         string
+	Image        string
+	RestartCount int
+	// Path, Args and the health check's command are never stored or shown: they are read only to be taken out of an error text that repeats them.
+	Path  string
+	Args  []string
+	State struct {
+		Status     string
+		OOMKilled  bool
+		ExitCode   int
+		Error      string
+		StartedAt  time.Time
+		FinishedAt time.Time
+		Health     *struct {
+			Status        string
+			FailingStreak int
+			Log           []struct {
+				End      time.Time
+				ExitCode int
+				Output   string
+			}
+		}
+	}
+	Config struct {
+		Image  string
+		Tty    bool
+		Labels map[string]string
+		// Env is read only by envNames.
+		Env         []string
+		Healthcheck *struct{ Test []string }
+	}
+	HostConfig struct {
+		NetworkMode   string
+		Privileged    bool
+		RestartPolicy struct {
+			Name              string
+			MaximumRetryCount int
+		}
+		PortBindings map[string][]portBinding
+	}
+	NetworkSettings struct {
+		Ports    map[string][]portBinding
+		Networks map[string]struct{}
+	}
+	Mounts []struct {
+		Type        string
+		Name        string
+		Source      string
+		Destination string
+		RW          bool
+	}
+}
+
+type portBinding struct {
+	HostIP   string `json:"HostIp"`
+	HostPort string
+}
+
+type imageInfo struct {
+	ID          string `json:"Id"`
+	RepoTags    []string
+	RepoDigests []string
+	Created     int64
+	Size        int64
+	Labels      map[string]string
+}
+
+type networkInfo struct {
+	Name     string
+	Driver   string
+	Scope    string
+	Internal bool
+	IPAM     struct {
+		Config []struct{ Subnet string }
+	}
+	Labels map[string]string
+}
+
+type volumeInfo struct {
+	Name       string
+	Driver     string
+	Mountpoint string
+	Labels     map[string]string
+}
+
+type hostInfo struct {
+	Name              string
+	OperatingSystem   string
+	Architecture      string
+	Driver            string
+	SecurityOptions   []string
+	ContainersRunning int
+	ContainersStopped int
+	Images            int
+}
+
+func (c *client) info(ctx context.Context) (*hostInfo, error) {
+	var out hostInfo
+	return &out, c.get(ctx, "/info", nil, &out)
+}
+
+func (c *client) containers(ctx context.Context) ([]containerItem, error) {
+	var out []containerItem
+	err := c.get(ctx, "/containers/json", url.Values{"all": {"true"}}, &out)
+	return out, err
+}
+
+func (c *client) container(ctx context.Context, name string) (*containerInfo, error) {
+	var out containerInfo
+	if err := c.get(ctx, "/containers/"+url.PathEscape(name)+"/json", nil, &out); err != nil {
+		return nil, err
+	}
+	out.Name = strings.TrimPrefix(out.Name, "/")
+	return &out, nil
+}
+
+func (c *client) images(ctx context.Context) ([]imageInfo, error) {
+	var out []imageInfo
+	err := c.get(ctx, "/images/json", nil, &out)
+	return out, err
+}
+
+func (c *client) networks(ctx context.Context) ([]networkInfo, error) {
+	var out []networkInfo
+	err := c.get(ctx, "/networks", nil, &out)
+	return out, err
+}
+
+func (c *client) volumes(ctx context.Context) ([]volumeInfo, error) {
+	var out struct{ Volumes []volumeInfo }
+	err := c.get(ctx, "/volumes", nil, &out)
+	return out.Volumes, err
+}
