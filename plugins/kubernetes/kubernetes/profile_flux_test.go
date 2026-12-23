@@ -165,6 +165,7 @@ func TestFluxStaleRefused(t *testing.T) {
 
 	u := getKustomization(t, dyn, "flux-system", "apps")
 	u.SetResourceVersion("7")
+	require.NoError(t, unstructured.SetNestedField(u.Object, "1h", "spec", "interval"))
 	require.NoError(t, dyn.Tracker().Update(kustomizationGVR, u, "flux-system"))
 
 	req.Precondition = plan.Precondition

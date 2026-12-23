@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -246,6 +247,11 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		return nil, err
 	}
 
+	precondition, err := stateOf(obj)
+	if err != nil {
+		return nil, err
+	}
+
 	return &pluginsdk.ToolPlan{
 		Target:       t.label,
 		TargetKind:   t.kind,
@@ -253,16 +259,12 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		Before:       before,
 		After:        afterJSON,
 		Diff:         diff,
-		Precondition: obj.GetResourceVersion(),
+		Precondition: precondition,
 		Warnings:     ch.warnings,
 	}, nil
 }
 
-// Execute applies the tool only if the object is still at the
-// resourceVersion its plan saw. The check is made twice: once here for a
-// clear error, and again inside the patch as a JSON patch test, which the
-// API server applies atomically, so a change landing in between is refused
-// too.
+// Execute applies the tool only if the object is still as its plan saw it. The patch then tests the resourceVersion that was checked here, which the API server does atomically, so a change landing in between is refused too.
 func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	if isRead(req.Tool) {
 		return e.read(ctx, req)
@@ -274,11 +276,15 @@ func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	if err != nil {
 		return nil, err
 	}
-	if obj.GetResourceVersion() != req.Precondition {
-		return nil, fmt.Errorf("%s: %w (planned at resourceVersion %s, now %s)", t.label, ErrStale, req.Precondition, obj.GetResourceVersion())
+	now, err := stateOf(obj)
+	if err != nil {
+		return nil, err
+	}
+	if now != req.Precondition {
+		return nil, fmt.Errorf("%s: %w", t.label, ErrStale)
 	}
 
-	after, err := t.patch(ctx, e.patchFor(obj, req.Precondition, ch, req), false)
+	after, err := t.patch(ctx, e.patchFor(obj, obj.GetResourceVersion(), ch, req), false)
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s was refused, and if the object changed since the plan, plan it again: %w", req.Tool, t.label, err)
 	}
@@ -624,6 +630,22 @@ var ignoredPaths = [][]string{
 	{"metadata", "generation"},
 	{"metadata", "managedFields"},
 	{"status"},
+}
+
+// stateOf identifies the state a plan was made for: everything about the object but ignoredPaths. The resourceVersion alone would not do, since it also moves with the status, which for a workload in trouble is every few seconds, and no plan would last until a person has read it.
+func stateOf(obj runtime.Object) (string, error) {
+	m, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj.DeepCopyObject())
+	if err != nil {
+		return "", fmt.Errorf("converting the object: %w", err)
+	}
+	for _, p := range ignoredPaths {
+		removePath(m, p)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return "", fmt.Errorf("encoding the object: %w", err)
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(data)), nil
 }
 
 // diffObjects returns the fields that differ between two versions of an

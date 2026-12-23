@@ -215,6 +215,38 @@ func TestExecuteRefusesStaleState(t *testing.T) {
 	require.Error(t, err, "no precondition, no execution")
 }
 
+// Pods coming and going, and a CronJob's or a Flux object's own reports, change the status alone. A plan outlives those, or none for a workload in trouble could ever be approved.
+func TestExecuteOutlivesAStatusChange(t *testing.T) {
+	ctx := t.Context()
+	c := newCluster(t, deployment("payments", "api", 3))
+	e := engine(t, c, ToolsConfig{})
+	req := request(toolScale, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": int64(5)})
+	plan, err := e.Plan(ctx, req)
+	require.NoError(t, err)
+
+	dep, err := c.AppsV1().Deployments("payments").Get(ctx, "api", metav1.GetOptions{})
+	require.NoError(t, err)
+	dep.Status.UnavailableReplicas = 2
+	dep.ResourceVersion = "9"
+	require.NoError(t, c.Tracker().Update(appsv1.SchemeGroupVersion.WithResource("deployments"), dep, "payments"))
+
+	req.Precondition = plan.Precondition
+	_, err = e.Execute(ctx, req)
+	require.NoError(t, err)
+
+	// The same plan does not hold for an object made again under the same name.
+	dep, err = c.AppsV1().Deployments("payments").Get(ctx, "api", metav1.GetOptions{})
+	require.NoError(t, err)
+	plan, err = e.Plan(ctx, request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"}))
+	require.NoError(t, err)
+	dep.UID = "another-uid"
+	require.NoError(t, c.Tracker().Update(appsv1.SchemeGroupVersion.WithResource("deployments"), dep, "payments"))
+	req = request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"})
+	req.Precondition = plan.Precondition
+	_, err = e.Execute(ctx, req)
+	require.ErrorIs(t, err, ErrStale)
+}
+
 // The resourceVersion test travels in the patch itself, so a change that
 // lands after the engine's own check is still refused.
 func TestPatchCarriesThePrecondition(t *testing.T) {
