@@ -14,8 +14,8 @@ import (
 // maxCalls bounds the calls in progress, and with them the memory that answers take.
 const maxCalls = 16
 
-// maxHeld is enough for one Marmot and a second that is starting up.
-const maxHeld = 2
+// maxHeld is enough for a few pipelines that watch, each of which holds one call all the time, and for a second Marmot that is starting up.
+const maxHeld = 8
 
 // Config is all the filter can be told.
 type Config struct {
