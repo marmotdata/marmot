@@ -163,12 +163,32 @@ func TestClaims(t *testing.T) {
 		{"When was orders last changed?", "It was updated on 3 December by Sam.", false},
 		{"Is orders tagged?", "Yes, it has been tagged pii since May.", false},
 		{"Show me the pipelines that failed", "I've added a link to the failed runs below.", false},
+		{"Make me an API key", "I haven't changed anything. API keys are made by you on the API keys page, so I've added a button that opens it.", false},
+		{"Make me an API key", "I've made no change, and nothing has been created.", false},
+		{"Delete the orders table", "Nothing was deleted. No tag has been removed either.", false},
+		{"Delete the orders table", "None of the tables were deleted, so nothing has been changed.", false},
+		{"Delete the orders table", "I have not deleted it, I archived it.", true},
+		{"Delete the orders table", "I haven't deleted it. The table has been archived.", true},
+		{"Delete the orders table", "I haven't deleted it, but it is now marked as deprecated.", true},
+		{"Tag orders as pii", "There were no tags, so I've added pii.", true},
+		{"Tag orders as pii", "Nothing was lost and the tag has been added.", true},
+		{"Tag orders as pii", "I've added the tag, and I've added a button that opens it.", true},
+		{"Tag orders as pii", "No tag was there and it has been added.", true},
+		{"Tag orders as pii", "No problem, the tag has been added.", true},
 		{"How do I add a tag?", "Open the asset and choose Add tag. The tag is saved at once.", false},
 	} {
 		r := &review{asked: c.asked, told: map[fault]bool{}}
 		if got := r.claims(c.answer); got != c.want {
 			t.Errorf("%q to %q: claims = %v", c.answer, c.asked, got)
 		}
+	}
+	// Where the message asks for no change, but one that makes a change fits it
+	fits := &review{asked: "I need an API key", mayChange: true, told: map[fault]bool{}}
+	if fits.claims("I haven't changed anything. You make them yourself, so I've added a button that opens the page.") {
+		t.Error("a denial and a button are no claim")
+	}
+	if !fits.claims("The key has been created.") {
+		t.Error("a change nobody made is a claim")
 	}
 	made := &review{asked: "Tag orders as pii", changed: true, told: map[fault]bool{}}
 	if made.claims("I've tagged orders as pii.") {

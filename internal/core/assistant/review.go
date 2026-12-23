@@ -224,13 +224,16 @@ func (r *review) figuresAgain(figures []string) string {
 
 var (
 	// madeByMe is an answer that says in the first person that it made a change.
-	madeByMe = regexp.MustCompile(`(?i)\bI(?:(?:'|’)ve| have)?(?: (?:just|now|also|already|successfully))* (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|approved|scheduled)\b`)
+	madeByMe = regexp.MustCompile(`(?i)\bI(?:(?:'|’)ve| have)?(?: (?:just|now|also|already|successfully))* (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|approved|scheduled)\b`)
 	// showsOnly is what an answer may say it added without changing anything, such as a link under it.
 	showsOnly = regexp.MustCompile(`(?i)^\s+(?:(?:a|an|the|up|out|some|this|that|your)\s+)*(?:\w+\s+)?(?:links?|buttons?|charts?|cards?|filters?|summary|steps|out)\b`)
 	// madeByItself is an answer that says a thing was changed, or is changed now.
-	madeByItself = regexp.MustCompile(`(?i)\b(?:(?:was|were|has been|have been|is now|are now) (?:successfully )?(?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|scheduled)|now (?:reads|says|has|shows|belongs|includes)|successfully (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged)|(?:update|change) (?:is|was) (?:complete|done|successful))\b`)
+	madeByItself = regexp.MustCompile(`(?i)\b(?:(?:was|were|has been|have been|is now|are now) (?:successfully )?(?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|scheduled)|now (?:reads|says|has|shows|belongs|includes)|successfully (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged)|(?:update|change) (?:is|was) (?:complete|done|successful))\b`)
 	// asksToChange is a message that asks for a change rather than about one.
-	asksToChange = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|then|ok(?:ay)?|yes|and|also|can you|could you|would you|will you|i want you to|i'd like you to|go ahead and|let's)\b\W*)*(?:add|tag|update|change|mark|create|set|switch|rename|delete|remove|link|assign|save|make|put|pause|unpause|resume|restart|trigger|run|rerun|scale|clear|purge|write|edit|fix|turn|approve|schedule|do|go ahead)\b|^\W*(?:yes|yep|sure|go ahead|do it)\b`)
+	asksToChange = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|then|ok(?:ay)?|yes|and|also|can you|could you|would you|will you|i want you to|i'd like you to|go ahead and|let's)\b\W*)*(?:add|tag|update|change|mark|create|set|switch|rename|delete|archive|remove|link|assign|save|make|put|pause|unpause|resume|restart|trigger|run|rerun|scale|clear|purge|write|edit|fix|turn|approve|schedule|do|go ahead)\b|^\W*(?:yes|yep|sure|go ahead|do it)\b`)
+	// clauseStart is what a clause begins after, and ofNothing how one begins that says a change was made to nothing.
+	clauseStart = regexp.MustCompile(`(?i)[.!?:;,\n]|\b(?:and|but|so|as|that|because|since|then)\b`)
+	ofNothing   = regexp.MustCompile(`(?i)^\s*(?:nothing|none|neither|no\s+[a-z])`)
 	// earlier is an answer that places a change before this turn.
 	earlier = regexp.MustCompile(`(?i)\b(?:earlier|already|previously|before|last time)\b`)
 )
@@ -241,16 +244,34 @@ func (r *review) claims(answer string) bool {
 		return false
 	}
 	text := withoutCode(answer)
+	// rest is the answer without what it says it only shows, such as a button
+	var rest strings.Builder
+	at := 0
 	for _, m := range madeByMe.FindAllStringIndex(text, -1) {
 		if !showsOnly.MatchString(text[m[1]:]) {
 			return true
 		}
+		rest.WriteString(text[at:m[0]])
+		at = m[1]
 	}
+	rest.WriteString(text[at:])
+	text = rest.String()
 	if r.asked != "" && !asksToChange.MatchString(r.asked) {
 		// The first reply of a turn that might have asked for a change is still sent back once, as someone may ask for one in other words
-		return !r.told[faultClaim] && r.mayChange && claimsChange.MatchString(text)
+		return !r.told[faultClaim] && r.mayChange && says(text, claimsChange)
 	}
-	return madeByItself.MatchString(text) || claimsChange.MatchString(text)
+	return says(text, madeByItself) || says(text, claimsChange)
+}
+
+// says reports whether a clause of text matches change and is not about nothing, as "nothing has been changed" is.
+func says(text string, change *regexp.Regexp) bool {
+	return slices.ContainsFunc(change.FindAllStringIndex(text, -1), func(m []int) bool {
+		clause := text[:m[0]]
+		if at := clauseStart.FindAllStringIndex(clause, -1); len(at) > 0 {
+			clause = clause[at[len(at)-1][1]:]
+		}
+		return !ofNothing.MatchString(clause)
+	})
 }
 
 var (
