@@ -138,12 +138,12 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 // maxAsked is how many of a draft's questions the model asks in the chat.
 const maxAsked = 2
 
-// draftWords are what the person reads beside a card no model wrote about.
+// draftWords are what the person reads beside a card no model wrote about. They stay there once the draft is saved or turned down, so they say nothing that is true only until then.
 func draftWords(d *core.Draft) string {
 	var b strings.Builder
-	b.WriteString("Here is a draft of an agent that does this. Nothing is saved and nothing runs until you save it. If you wanted an answer now instead, say so.")
+	b.WriteString("Here is a draft of an agent that does this. An agent is saved only when you save it, and runs only after that. If you wanted an answer now instead, say so.")
 	if n := min(len(d.Questions), maxAsked); n > 0 {
-		b.WriteString("\n\nIt can be saved as it is, or tell me first:")
+		b.WriteString("\n\nIt can be saved as it is. What it leaves open:")
 		for _, q := range d.Questions[:n] {
 			b.WriteString("\n- " + q.Question)
 			if len(q.Options) > 0 {

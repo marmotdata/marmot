@@ -480,7 +480,10 @@ func TestAStandingRequestIsDraftedFromThePersonsOwnWords(t *testing.T) {
 	card := cardOf(t, out.action)
 	assert.Equal(t, "Shop check", card.Draft.Name)
 	assert.Empty(t, r.model.Turns, "the chat's model was asked nothing")
-	assert.Contains(t, out.text, "Nothing is saved and nothing runs until you save it")
+	// The words stay above the card once the agent is saved, so they have to be as true then
+	assert.Contains(t, out.text, "An agent is saved only when you save it, and runs only after that.")
+	assert.NotContains(t, out.text, "Nothing is saved")
+	assert.NotContains(t, out.text, "first:")
 	assert.Contains(t, out.text, "Which shop is it?")
 	assert.Equal(t, "0", r.count("tasks"))
 
