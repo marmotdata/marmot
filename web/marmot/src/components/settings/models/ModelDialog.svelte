@@ -23,6 +23,7 @@
 	import {
 		inferProtocol,
 		nameFor,
+		onLocalhost,
 		onThisMachine,
 		startingContext,
 		withScheme
@@ -62,6 +63,8 @@
 	let cachedPrice = $state('');
 	let location = $state<ModelLocation | ''>('');
 	let suggestion = $state<LocationSuggestion | null>(null);
+	// Until a suggestion is there nothing is asked, since one question would turn into the other under someone's pointer
+	let guessing = $state(false);
 	let apiKey = $state('');
 	let removeKey = $state(false);
 	let more = $state(false);
@@ -203,6 +206,7 @@
 	$effect(() => {
 		const asked = address;
 		suggestion = null;
+		guessing = !!asked;
 		if (!asked) return;
 		const stop = new AbortController();
 		const wait = setTimeout(async () => {
@@ -212,6 +216,7 @@
 			} catch {
 				// See above
 			}
+			if (!stop.signal.aborted) guessing = false;
 		}, 300);
 		return () => {
 			clearTimeout(wait);
@@ -237,7 +242,11 @@
 		form?.querySelector<HTMLElement>('mm-segmented-control')?.focus();
 	}
 
-	let help = $derived(locationHelp(location, suggestion, edited));
+	let help = $derived(locationHelp(location, elsewhere ? null : suggestion, edited));
+	// In a container nothing on this machine is at localhost, so where it runs is not the question yet
+	let asksWhere = $derived(
+		!!location || (asksLocation && !!address && !guessing && !(unheard && onLocalhost(baseURL)))
+	);
 
 	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. */
 	export function open(conn: ModelConnection | null) {
@@ -382,9 +391,9 @@
 	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) => {
 		const before = baseURL + ' ' + model;
 		set(e.detail.value);
-		if (vouched && before !== baseURL + ' ' + model) {
-			location = '';
-			vouched = false;
+		if (before !== baseURL + ' ' + model) {
+			if (vouched) location = '';
+			vouched = elsewhere = false;
 		}
 		problem = '';
 		errors = {};
@@ -474,7 +483,9 @@
 		></mm-text-field>
 		{#if unheard}
 			<span class="mm-caption">
-				{m.models_container_ollama()}
+				{onLocalhost(baseURL)
+					? m.models_container_localhost({ address: suggested })
+					: m.models_container_ollama()}
 				<a class="mm-link" href={CONTAINER_DOCS} target="_blank" rel="external noopener noreferrer">
 					{m.models_container_ollama_link()}
 				</a>
@@ -505,12 +516,12 @@
 				></mm-text-field>
 			{/if}
 		</div>
-		{#if location || (asksLocation && address)}
+		{#if asksWhere}
 			<div class="mm-stack" style="--mm-gap: var(--space-2)">
 				{#if !location && !elsewhere && suggestion?.location_suggested === 'local'}
 					<span>{help}</span>
 					<div class="mm-row" style="--mm-gap: var(--space-2)">
-						<mm-button icon="check" onclick={() => said('local')}>
+						<mm-button onclick={() => said('local')}>
 							{m.models_location_yes_local()}
 						</mm-button>
 						<mm-button variant="ghost" onclick={() => said('')}>
@@ -537,7 +548,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if blocked}
+		{#if blocked && asksWhere}
 			<mm-callout tone="warning" compact>
 				{location ? m.models_location_blocked() : m.models_location_until()}
 			</mm-callout>

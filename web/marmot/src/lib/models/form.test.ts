@@ -5,6 +5,7 @@ import {
 	inferProtocol,
 	inputOf,
 	nameFor,
+	onLocalhost,
 	onThisMachine,
 	startingContext,
 	withScheme
@@ -82,4 +83,9 @@ test('this machine is told from every other address', () => {
 		'10.0.0.5:11434'
 	])
 		assert.equal(onThisMachine(typed), false, typed);
+});
+
+test('in a container localhost is not the machine underneath', () => {
+	assert.equal(onLocalhost('localhost:11434'), true);
+	assert.equal(onLocalhost('http://host.docker.internal:11434/v1'), false);
 });

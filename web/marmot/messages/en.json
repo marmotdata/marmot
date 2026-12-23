@@ -3730,6 +3730,7 @@
 	"models_base_url_label": "Address",
 	"models_base_url_placeholder": "http://localhost:11434/v1",
 	"models_base_url_unless_claude": "Address, if it isn't Claude",
+	"models_container_localhost": "Marmot runs in a container, where localhost is the container itself. For Ollama, use {address}.",
 	"models_container_ollama": "Marmot runs in a container, so Ollama has to listen for it.",
 	"models_container_ollama_link": "Let a container reach Ollama",
 	"models_cached_price_label": "Cached input price",

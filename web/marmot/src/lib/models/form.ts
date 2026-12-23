@@ -16,6 +16,10 @@ export function withScheme(typed: string): string {
 	return (near.test(address) ? 'http://' : 'https://') + address;
 }
 
+/** Whether an address someone typed names localhost, which in a container is the container itself. */
+export const onLocalhost = (typed: string): boolean =>
+	/^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(typed.trim());
+
 /** Whether an address someone typed means the machine Marmot runs on, by one of its usual names. */
 export const onThisMachine = (typed: string): boolean =>
 	/^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?=[:/]|$)/i.test(
