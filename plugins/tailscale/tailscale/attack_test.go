@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -337,4 +338,172 @@ func TestAttackSecretsInAProposedPolicy(t *testing.T) {
 	f.policy = next
 	_, _, err := run(t, f)
 	require.NoError(t, err)
+}
+
+// Second round: against the fixes.
+
+// Every pair of changes at once: neither may hide the other. parts are what the answer must name for a change.
+func TestAttack2NoChangeHidesAnother(t *testing.T) {
+	base := map[string]string{
+		"acls": `[{"action": "accept", "src": ["a@example.com"], "dst": ["tag:x:1"]}]`, "grants": `[{"src": ["a@example.com"], "dst": ["tag:x"], "ip": ["*"], "app": {"example.com/c": [{"n": 1}]}}]`,
+		"ssh": `[{"action": "accept", "src": ["a@example.com"], "dst": ["tag:x"], "users": ["u"]}]`, "tests": `[{"src": "a@example.com", "accept": ["tag:x:1"]}]`, "sshTests": `[]`,
+		"groups": `{"group:g": ["a@example.com"]}`, "hosts": `{"h": "192.0.2.1"}`, "tagOwners": `{"tag:x": ["a@example.com"]}`, "ipsets": `{"ipset:one": ["add 192.0.2.0/24", "remove 192.0.2.33"], "ipset:two": ["add 198.51.100.1"]}`,
+		"autoApprovers": `{"routes": {"192.0.2.0/24": ["tag:x"]}, "exitNode": ["tag:x"]}`, "nodeAttrs": `[]`, "postures": `{}`, "defaultSrcPosture": `[]`, "derpMap": `{}`,
+	}
+	changes := []struct{ section, value, names string }{
+		{"acls", `[{"action": "accept", "src": ["*"], "dst": ["*:*"]}]`, "* can reach *:*"},
+		{"acls", `[{"action": "accept", "src": ["a@example.com"], "dst": ["tag:x:1"], "new": 1}]`, "other settings of the rule: a@example.com can reach tag:x:1"},
+		{"grants", `[{"src": ["a@example.com"], "dst": ["tag:x"], "ip": ["*"], "app": {"example.com/c": [{"n": 2}]}}]`, "other settings of the rule: a@example.com can reach tag:x on *"},
+		{"ssh", `[{"action": "accept", "src": ["a@example.com"], "dst": ["tag:x"], "users": ["u"], "acceptEnv": ["*"]}]`, "other settings of the SSH rule"},
+		{"tests", `[{"src": "a@example.com", "accept": ["tag:x:1"], "srcPostureAttrs": {"k": 1}}]`, "other settings of the test"},
+		{"sshTests", `[1]`, "the section sshTests"}, {"groups", `{"group:g": ["a@example.com", "eve@example.com"]}`, "group:g: added eve"}, {"hosts", `{"h": "0.0.0.0/0"}`, "host h: added"},
+		{"tagOwners", `{"tag:x": ["eve@example.com"]}`, "owners of tag:x"}, {"autoApprovers", `{"routes": {"192.0.2.0/24": ["tag:x"]}, "exitNode": ["tag:x"], "other": 1}`, "the section autoApprovers"},
+		{"autoApprovers", `{"routes": {"0.0.0.0/0": ["tag:x"]}, "exitNode": ["tag:x"], "other": 1}`, "the section autoApprovers"},
+		{"nodeAttrs", `[{"target": ["*"], "attr": ["funnel"]}]`, "the section nodeAttrs"}, {"postures", `{"posture:p": []}`, "the section postures"},
+		{"defaultSrcPosture", `["posture:p"]`, "the section defaultSrcPosture"}, {"derpMap", `{"x": 1}`, "the section derpMap"}, {"brandNew", `1`, "a section this plugin doesn't know"},
+		{"ipsets", `{"ipset:one": ["remove 192.0.2.33", "add 192.0.2.0/24"], "ipset:two": ["add 198.51.100.1"]}`, "ipset:one"},
+	}
+	file := func(with map[string]string) string {
+		var parts []string
+		for _, m := range []map[string]string{base, with} {
+			for k, v := range m {
+				if _, changed := with[k]; !changed || v == with[k] && len(m) == len(with) {
+					parts = append(parts, fmt.Sprintf("%q: %s", k, v))
+				}
+			}
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	}
+	now, err := parsePolicy([]byte(file(nil)))
+	require.NoError(t, err)
+	for _, a := range changes {
+		for _, b := range changes {
+			if a.section == b.section && a != b {
+				continue
+			}
+			next, err := parsePolicy([]byte(file(map[string]string{a.section: a.value, b.section: b.value})))
+			require.NoError(t, err)
+			d := compare(now, next)
+			assert.Contains(t, text(d), a.names, "beside %s", b.names)
+			assert.NotContains(t, d.summary(), "changes no rule")
+		}
+	}
+}
+
+// An entry that stands twice in an IP set counts twice, because the entries are worked out in order.
+func TestAttack2RepeatedEntryOfAnIPSetBesideAnother(t *testing.T) {
+	const file = `{"ipsets": {"ipset:one": ["add 192.0.2.0/24", "remove 192.0.2.33"%s], "ipset:two": ["add 198.51.100.1"%s]}, "acls": []}`
+	out, _ := checkFrom(t, fmt.Sprintf(file, "", ""), fmt.Sprintf(file, `, "add 192.0.2.0/24"`, `, "add 198.51.100.2"`))
+	said := text(out)
+	assert.True(t, strings.Contains(said, "ipset:one") || strings.Contains(said, "the section ipsets"), "192.0.2.33 is let in again and only the other set is named: %s", said)
+}
+
+// Without the section acls and with no grant either, the documented default is that everything is allowed.
+func TestAttack2EmptyGrantsAndNoACLs(t *testing.T) {
+	const grant = `{"grants": [{"src": ["a@example.com"], "dst": ["tag:x"], "ip": ["*"]}]}`
+	out, summary := checkFrom(t, grant, `{"grants": []}`)
+	assert.Contains(t, text(out["warnings"]), "acls", "nothing says that this may open the tailnet: %s", summary)
+	f := newFake(t)
+	f.policy = `{"acls": []}`
+	closed, _, err := run(t, f)
+	require.NoError(t, err)
+	f.policy = `{"grants": []}`
+	unclear, _, err := run(t, f)
+	require.NoError(t, err)
+	assert.NotEqual(t, closed[policyMRN].Metadata, unclear[policyMRN].Metadata, "the catalog says that nobody may reach anything")
+}
+
+func TestAttack2AnswersToACheck(t *testing.T) {
+	f := newFake(t)
+	f.policy = `{"acls": []}`
+	for name, tc := range map[string]struct {
+		answer any
+		want   string
+	}{
+		"nothing": {nil, "accepted"}, "an empty object": {obj{}, "accepted"}, "a message alone": {obj{"message": canary}, "refused"}, "failed without data": {obj{"message": "test(s) failed"}, "refused"},
+		"warnings and errors":             {obj{"message": "warning(s) found", "data": []obj{{"user": "a", "warnings": []string{canary}, "errors": []string{canary}}}}, "refused"},
+		"warnings under another message":  {obj{"message": "test(s) failed", "data": []obj{{"user": canary, "warnings": []string{canary}}}}, "refused"},
+		"errors without a message":        {obj{"data": []obj{{"user": canary, "errors": []string{canary}}}}, "refused"},
+		"a warning nobody described":      {obj{"message": "warning(s) found", "data": []obj{{"user": canary, "warnings": []string{canary}}}}, "accepted"},
+		"SCIM about a name not in a rule": {obj{"message": "warning(s) found", "data": []obj{{"user": canary, "warnings": []string{"group is not syncing from SCIM " + canary}}}}, "accepted"},
+		"warnings without data":           {obj{"message": "warning(s) found"}, "accepted"},
+	} {
+		f.check = func(string, string) any { return tc.answer }
+		out, _ := read(t, f, toolCheck, obj{"policy": `{"acls": []}`})
+		assert.Equal(t, tc.want, out["result"], name)
+		if tc.want == "accepted" && tc.answer != nil && len(tc.answer.(obj)) > 0 {
+			assert.Contains(t, text(out["warnings"]), "Tailscale", name)
+		}
+	}
+}
+
+// Tailscale documents that two machines shared with each other can both start connections.
+func TestAttack2SharedBothWays(t *testing.T) {
+	f := newFake(t)
+	f.devices = append(f.devices.([]obj), f.device("nFRIEND", "friend", "friend", "linux", obj{"isExternal": true, "addresses": []string{"100.64.0.7"}}))
+	out, summary := read(t, f, toolDevice, obj{"name": "nas", "from": "friend", "port": 443})
+	assert.NotEqual(t, "no", out["reach"].(obj)["allowed"], summary)
+}
+
+// A subnet router of a large network. The server passes on 16 KiB of an answer and 1,000 characters of a summary.
+func TestAttack2RouterWithManyRoutes(t *testing.T) {
+	f := newFake(t)
+	var on, waiting []string
+	for i := range 400 {
+		on, waiting = append(on, fmt.Sprintf("10.%d.%d.0/24", i/200, i%200)), append(waiting, fmt.Sprintf("172.16.%d.%d/32", i/200, i%200))
+	}
+	d := f.devices.([]obj)[0]
+	d["enabledRoutes"], d["advertisedRoutes"] = on, append(append([]string{}, on...), waiting...)
+	res, err := execute(t, f, toolDevice, obj{"name": "nas", "from": "phone", "port": 443})
+	require.NoError(t, err)
+	t.Logf("%d bytes, reach at %d, its sentence at %d of %d", len(res.Output), strings.Index(string(res.Output), `"reach"`), strings.Index(res.Summary, "The access policy"), len(res.Summary))
+	assert.LessOrEqual(t, len(res.Output), 16<<10)
+	assert.Less(t, strings.Index(res.Summary, "The access policy"), 1000, "the server cuts the answer off the summary")
+}
+
+func TestAttack2SummaryFits(t *testing.T) {
+	groups := func(extra string) obj {
+		g := obj{}
+		for i := range 6 {
+			var who []string
+			for j := range 30 {
+				who = append(who, fmt.Sprintf("person%d%s@example.com", j, extra))
+			}
+			g[fmt.Sprintf("group:g%d", i)] = who
+		}
+		return g
+	}
+	_, summary := checkFrom(t, text(obj{"acls": []obj{}, "groups": groups("a")}), text(obj{"acls": []obj{}, "groups": groups("b"), "nodeAttrs": []obj{{"target": []string{"*"}, "attr": []string{"funnel"}}}}))
+	at := strings.Index(summary, "the section nodeAttrs")
+	assert.True(t, at >= 0 && at < 1000, "at %d of %d: the server cuts it off without a word", at, len(summary))
+}
+
+func TestAttack2ShortIsStable(t *testing.T) {
+	long := strings.Repeat("é", 5000)
+	d := &difference{AddedRules: []string{long, "b"}, Names: slices.Repeat([]string{long}, 500)}
+	p := policyCheck{Result: "accepted", Warnings: slices.Repeat([]string{"w"}, 100), difference: d}
+	first, err := encode(p)
+	require.NoError(t, err)
+	second, err := encode(p)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(first), string(second))
+	assert.LessOrEqual(t, len(first), maxOutput)
+	assert.Contains(t, string(first), "500 in all")
+}
+
+func TestAttack2ScopesAndRights(t *testing.T) {
+	f := newFake(t)
+	f.scope = nil
+	assets, _, err := run(t, f)
+	require.NoError(t, err)
+	assert.NotContains(t, assets[policyMRN].Metadata, "not_read")
+	f.fail["settings"] = http.StatusForbidden
+	assets, _, err = run(t, f)
+	require.NoError(t, err)
+	assert.NotEmpty(t, assets[policyMRN].Metadata["rules"])
+	assert.Contains(t, assets[policyMRN].Metadata["not_read"], "kept elsewhere")
+	f.fail = map[string]int{"acl": http.StatusForbidden}
+	f.scope = threeScopes
+	_, _, err = run(t, f)
+	require.Error(t, err, "a refusal although the right is there")
 }

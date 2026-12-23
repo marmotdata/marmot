@@ -19,19 +19,27 @@ import (
 const (
 	// daysAway is how long nobody has seen a device before it counts as away.
 	daysAway = 30
-	// maxLine bounds one line of an answer, and maxNamed the changes a summary spells out.
-	maxLine  = 400
-	maxNamed = 5
+	// maxLine bounds one line of an answer. A summary gets fewer and shorter ones, because Marmot passes on 1,000 bytes of it.
+	maxLine     = 400
+	maxNamed    = 3
+	maxNameLine = 120
 )
 
 type deviceStatus struct {
 	Name     string `json:"name"`
 	State    string `json:"state"`
 	LastSeen string `json:"last_seen,omitempty"`
+	Reach    *reach `json:"reach,omitempty"`
 	DeviceFields
 	KeyDaysLeft *int     `json:"key_days_left,omitempty"`
 	Problems    []string `json:"problems"`
-	Reach       *reach   `json:"reach,omitempty"`
+}
+
+func (d deviceStatus) short(most int) any {
+	for _, list := range []*[]string{&d.SubnetRoutes, &d.WaitingRoutes, &d.Tags} {
+		*list = cut(*list, most)
+	}
+	return d
 }
 
 // reach answers whether the access policy lets one device reach another on a port.
@@ -165,7 +173,7 @@ func (d *device) problems(now time.Time, days int) []string {
 		out = append(out, "tailnet lock keeps it out, because its key isn't signed")
 	}
 	if w := d.waiting(); len(w) > 0 {
-		out = append(out, "routes wait for approval: "+strings.Join(w, ", "))
+		out = append(out, "routes wait for approval: "+strings.Join(cut(w, maxNamed), ", "))
 	}
 	if d.UpdateAvailable {
 		out = append(out, "Tailscale on it needs an update")
@@ -182,7 +190,7 @@ func (c *client) reach(ctx context.Context, from, to *device, port int) (*reach,
 		out.Allowed, out.Notes = "no", []string{to.short() + " is set to refuse every incoming connection, whatever the policy says"}
 		return out, nil
 	case from.External:
-		out.Allowed, out.Notes = "no", []string{from.short() + " is shared in from another tailnet, and such a device can't start connections here"}
+		out.Notes = []string{from.short() + " is shared in from another tailnet. By default such a device can't start connections here, unless devices are shared both ways"}
 		return out, nil
 	case to.External:
 		out.Notes = []string{to.short() + " is shared in from another tailnet, whose own policy decides who may reach it. Ask its owner"}
@@ -421,20 +429,20 @@ func (p policyCheck) short(most int) any {
 		d = *p.difference
 	}
 	for _, list := range []*[]string{&p.Warnings, &p.Reasons, &d.AddedRules, &d.RemovedRules, &d.AddedSSHRules, &d.RemovedSSHRules, &d.AddedTests, &d.RemovedTests, &d.Names, &d.Hidden} {
-		*list = cut(*list, most)
+		*list = slices.Clone(cut(*list, most))
 		for i, line := range *list {
-			(*list)[i] = shortLine(line)
+			(*list)[i] = shortLine(line, maxLine)
 		}
 	}
 	p.difference = &d
 	return p
 }
 
-func shortLine(line string) string {
-	if len(line) <= maxLine {
+func shortLine(line string, most int) string {
+	if len(line) <= most {
 		return line
 	}
-	return strings.ToValidUTF8(line[:maxLine], "") + " (cut)"
+	return strings.ToValidUTF8(line[:most], "") + " (cut)"
 }
 
 func (c *client) checkPolicy(ctx context.Context, text string) (any, string, error) {
@@ -473,7 +481,7 @@ func (c *client) checkPolicy(ctx context.Context, text string) (any, string, err
 func cutLines(texts []string) []string {
 	out := cut(slices.Clone(texts), maxNamed)
 	for i, t := range out {
-		out[i] = shortLine(t)
+		out[i] = shortLine(t, maxNameLine)
 	}
 	return out
 }
@@ -505,11 +513,11 @@ func (d *difference) summary() string {
 	if len(parts) > 0 {
 		sentences = append(sentences, "It "+parts[0])
 	}
-	if len(d.Names) > 0 {
-		sentences = append(sentences, "Names that change: "+strings.Join(cutLines(d.Names), "; "))
-	}
 	if len(d.Hidden) > 0 {
 		sentences = append(sentences, "What changes in these isn't shown: "+strings.Join(cutLines(d.Hidden), "; "))
+	}
+	if len(d.Names) > 0 {
+		sentences = append(sentences, "Names that change: "+strings.Join(cutLines(d.Names), "; "))
 	}
 	return strings.Join(sentences, ". ")
 }
@@ -531,8 +539,8 @@ func warnings(now, next *policy, d *difference) []string {
 	}
 	touched := func(section string) bool { return now.sections[section] != next.sections[section] }
 	add(next.open(), "The file has no section acls, and then Tailscale lets everyone reach everything. To allow nothing, keep an empty section acls")
-	add(now.has("acls") && !next.has("acls") && next.has("grants"), "The change takes out the section acls. Without it Tailscale lets everyone reach everything, and its documentation doesn't say whether grants change that. Keep an empty section acls")
-	add(next.has("acls") && len(next.ACLs)+len(next.Grants) == 0, "The file has no access rule, so no device could reach another")
+	add(next.unclear() && (!now.unclear() || len(next.Grants) == 0), unclearAccess)
+	add(next.note() == noAccess, noAccess)
 	add(touched("groups") || touched("hosts") || touched("ipsets"), "The change touches groups, hosts or IP sets, so rules that stay the same reach other people or machines")
 	add(touched("tagowners"), "The change touches who may give devices a tag, and a tag brings the access of its rules")
 	add(touched("autoapprovers"), "The change touches whose routes work without approval")

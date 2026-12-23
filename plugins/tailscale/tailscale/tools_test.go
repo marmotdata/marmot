@@ -221,8 +221,8 @@ func TestCheckPolicyChange(t *testing.T) {
 		},
 	}, out)
 	assert.Equal(t, "Tailscale would accept this policy. It adds 1 rule, removes 1 rule and changes the tests. "+
-		"Names that change: group:family: added eve@example.com, removed ben@example.com; host printer: added 192.0.2.8, removed 192.0.2.7; owners of tag:server: added autogroup:member, removed autogroup:admin. "+
-		"What changes in these isn't shown: other settings of the rule: autogroup:member can reach tag:server on tcp:8096 and use example.com/cap/media; the section postures; a section this plugin doesn't know. This was only a check", summary)
+		"What changes in these isn't shown: other settings of the rule: autogroup:member can reach tag:server on tcp:8096 and use example.com/cap/media; the section postures; a section this plugin doesn't know. "+
+		"Names that change: group:family: added eve@example.com, removed ben@example.com; host printer: added 192.0.2.8, removed 192.0.2.7; owners of tag:server: added autogroup:member, removed autogroup:admin. This was only a check", summary)
 	for _, c := range f.calls {
 		assert.False(t, strings.HasPrefix(c, "POST") && strings.HasSuffix(c, "/acl"), "the policy was written: %s", c)
 	}

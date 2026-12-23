@@ -298,3 +298,21 @@ func TestFieldsInView(t *testing.T) {
 	}
 	assert.Equal(t, []string{"client_id", "client_secret"}, view)
 }
+
+func TestPolicySaysWhatItsRulesLeaveOpen(t *testing.T) {
+	const grants = `"grants": [{"src": ["a@example.com"], "dst": ["b@example.com"], "ip": ["*"]}]`
+	for text, want := range map[string]any{
+		`{"acls": []}`:                 noAccess,
+		`{"acls": [], "grants": []}`:   noAccess,
+		`{` + grants + `}`:             unclearAccess,
+		`{"grants": []}`:               unclearAccess,
+		`{"acls": [], ` + grants + `}`: nil,
+		`{}`:                           nil,
+	} {
+		f := newFake(t)
+		f.policy = text
+		assets, _, err := run(t, f)
+		require.NoError(t, err)
+		assert.Equal(t, want, assets[policyMRN].Metadata["rules_note"], text)
+	}
+}

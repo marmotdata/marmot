@@ -96,7 +96,7 @@ func (c *client) policyFields(ctx context.Context) (PolicyFields, error) {
 	}
 	count, tests := len(p.ACLs)+len(p.Grants), len(p.Tests)
 	f := PolicyFields{
-		Version: version, Rules: capped(lines(p.network())), SSHRules: capped(lines(p.ssh())), RuleCount: &count, TestCount: &tests,
+		Version: version, Rules: capped(lines(p.network())), RulesNote: p.note(), SSHRules: capped(lines(p.ssh())), RuleCount: &count, TestCount: &tests,
 		Hosts: capped(p.hosts()), Groups: capped(slices.Sorted(maps.Keys(p.Groups))), Tags: capped(slices.Sorted(maps.Keys(p.TagOwners))),
 	}
 	m, err := c.management(ctx)

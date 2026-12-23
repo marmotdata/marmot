@@ -246,6 +246,25 @@ func (p *policy) has(section string) bool {
 
 func (p *policy) open() bool { return !p.has("acls") && !p.has("grants") }
 
+// unclear reports whether the file leaves open what Tailscale does with access that no rule names.
+func (p *policy) unclear() bool { return !p.has("acls") && p.has("grants") }
+
+const (
+	unclearAccess = "The policy file has grants and no section acls. Without that section Tailscale lets everyone reach everything, and its documentation doesn't say whether grants change that. Keep an empty section acls to be sure"
+	noAccess      = "The policy file has no access rule, so no device could reach another"
+)
+
+// note says what the list of rules alone doesn't.
+func (p *policy) note() string {
+	switch {
+	case p.unclear():
+		return unclearAccess
+	case p.has("acls") && len(p.ACLs)+len(p.Grants) == 0:
+		return noAccess
+	}
+	return ""
+}
+
 func (p *policy) network() []described {
 	var out []described
 	if p.open() {
@@ -453,9 +472,9 @@ func compareNames(what string, now, next map[string][]string) []string {
 		if lost := without(before, after); len(lost) > 0 {
 			parts = append(parts, "removed "+list(lost))
 		}
-		// An IP set is worked out in the order of its entries.
-		if !slices.Equal(without(before, without(before, after)), without(after, without(after, before))) {
-			parts = append(parts, "the order of its entries changed")
+		// An IP set is worked out entry by entry, so order and repeats matter.
+		if !slices.Equal(shared(before, after), shared(after, before)) {
+			parts = append(parts, "the order of its entries changed, or one is repeated")
 		}
 		switch {
 		case !has && !had:
@@ -469,6 +488,11 @@ func compareNames(what string, now, next map[string][]string) []string {
 		}
 	}
 	return out
+}
+
+// shared keeps the entries of all that are also in other, repeats included.
+func shared(all, other []string) []string {
+	return slices.DeleteFunc(slices.Clone(all), func(a string) bool { return !slices.Contains(other, a) })
 }
 
 func without(all, some []string) []string {

@@ -32,9 +32,10 @@ type DeviceFields struct {
 
 // PolicyFields are the metadata of the access policy.
 type PolicyFields struct {
-	NotRead     string   `json:"not_read,omitempty" metadata:"not_read" description:"Why Marmot can't show the policy and what to do about it. Empty when it can"`
+	NotRead     string   `json:"not_read,omitempty" metadata:"not_read" description:"What Marmot couldn't read of the policy and what to do about it. Empty when it read everything"`
 	Version     string   `json:"version,omitempty" metadata:"version" description:"Mark Tailscale gives this version of the policy file. It changes whenever the file does"`
-	Rules       []string `json:"rules,omitempty" metadata:"rules" description:"Who may reach what, one line for each rule. An empty list means that nobody may reach anything. Settings of applications are left out"`
+	Rules       []string `json:"rules,omitempty" metadata:"rules" description:"Who may reach what, one line for each rule. Settings of applications are left out"`
+	RulesNote   string   `json:"rules_note,omitempty" metadata:"rules_note" description:"What the rules alone don't tell, such as that nobody may reach anything or that the file leaves it open"`
 	SSHRules    []string `json:"ssh_rules,omitempty" metadata:"ssh_rules" description:"Who may use Tailscale SSH to which devices and as which account"`
 	RuleCount   *int     `json:"rule_count,omitempty" metadata:"rule_count" description:"Number of access rules in the policy file, those past the longest list Marmot stores included"`
 	TestCount   *int     `json:"test_count,omitempty" metadata:"test_count" description:"Number of tests in the policy file. Tailscale refuses a change that fails one"`
