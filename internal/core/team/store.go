@@ -846,7 +846,7 @@ func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerTy
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return false, ErrOwnerNotFound
+			return false, fmt.Errorf("%w: %w", ErrOwnerNotFound, err)
 		}
 		return false, fmt.Errorf("failed to add asset owner: %w", err)
 	}
