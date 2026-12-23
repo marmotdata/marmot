@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -35,7 +35,11 @@ class AssistantChangeDisplay(BaseModel):
     )
     title: StrictStr | None = None
     verb: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["changes", "done_title", "title", "verb"]
+    whole: StrictBool | None = Field(
+        default=None,
+        description="Whole says the lines are everything the request writes, in full, so they can be shown in place of the request.",
+    )
+    __properties: ClassVar[list[str]] = ["changes", "done_title", "title", "verb", "whole"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -99,5 +103,6 @@ class AssistantChangeDisplay(BaseModel):
                 "done_title": obj.get("done_title"),
                 "title": obj.get("title"),
                 "verb": obj.get("verb"),
+                "whole": obj.get("whole"),
             }
         )

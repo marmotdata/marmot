@@ -169,6 +169,8 @@ export interface ChangeDisplay {
 	/** The word on the approve button, such as "Pause". */
 	verb: string;
 	changes?: FieldChange[];
+	/** The changes are everything the request writes, in full. */
+	whole?: boolean;
 }
 
 /** The request that puts a change back. */

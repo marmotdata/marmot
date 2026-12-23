@@ -24277,6 +24277,10 @@ const docTemplate = `{
                 },
                 "verb": {
                     "type": "string"
+                },
+                "whole": {
+                    "description": "Whole says the lines are everything the request writes, in full, so they can be shown in place of the request.",
+                    "type": "boolean"
                 }
             }
         },

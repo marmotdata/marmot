@@ -103,7 +103,6 @@
 			"properties": {
 				"changes": {
 					"type": "array",
-					"maxItems": 8,
 					"items": {
 						"$ref": "#/definitions/fieldChange"
 					}
@@ -118,6 +117,9 @@
 				"verb": {
 					"type": "string",
 					"minLength": 1
+				},
+				"whole": {
+					"type": "boolean"
 				}
 			}
 		},

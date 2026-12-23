@@ -36,6 +36,9 @@ func TestTheHintsNameWhatFits(t *testing.T) {
 		{"What have my agents found this week?", "", "listTaskResults"},
 		{"Show me my agents", "", "listTasks"},
 		{"Why did this run fail?", "agent run", "getTaskRun"},
+		{"write down what we decided here", "", "postKnowledgeEntry"},
+		{"Record this decision", "", "postKnowledgeEntry"},
+		{"Create a runbook for restarting the loader", "", "postKnowledgeEntry"},
 		{"Make an agent that checks for failed pipelines every morning", "", "draft_agent"},
 	}
 	for _, c := range cases {

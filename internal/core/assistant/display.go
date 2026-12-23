@@ -21,6 +21,8 @@ type Display struct {
 	DoneTitle string        `json:"done_title,omitempty"`
 	Verb      string        `json:"verb"`
 	Changes   []FieldChange `json:"changes,omitempty"`
+	// Whole says the lines are everything the request writes, in full, so they can be shown in place of the request.
+	Whole bool `json:"whole,omitempty"`
 } // @name AssistantChangeDisplay
 
 // FieldChange is one line of a change's card: a field and its value before and after. Before is empty when there was nothing before or it could not be read, and Field is empty for a line that is only a consequence, such as "3 lose this term".
@@ -54,7 +56,7 @@ func describeChange(ctx context.Context, tr *transport, p *preparedCall, params 
 		disp = d.fallback()
 		undo = nil
 	}
-	if len(disp.Changes) > maxChangeLines {
+	if len(disp.Changes) > maxChangeLines && !disp.Whole {
 		more := len(disp.Changes) - (maxChangeLines - 1)
 		disp.Changes = append(disp.Changes[:maxChangeLines-1], FieldChange{After: fmt.Sprintf("%d more fields", more)})
 	}
@@ -129,6 +131,8 @@ func (d *describer) describe() (*Display, *apiCall) {
 		return d.update("saved query", "/api/v1/query/saved/"+url.PathEscape(id))
 	case "deleteSavedQuery":
 		return d.remove("saved query", "Saved query", "/api/v1/query/saved/"+url.PathEscape(id), nil), nil
+	case opCreateEntry:
+		return d.newEntry(), nil
 	case "postDocsEntityPages":
 		return d.docsPageCreate(), nil
 	case "putDocsPage":

@@ -4,6 +4,7 @@
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Action, ActionStatus } from '#lib/assistant/api.ts';
+	import LongText from '#components/changes/LongText.svelte';
 	import { changeKicker, changeTitle } from '#lib/assistant/changeCard.ts';
 
 	// A change Marmot asks to make: a sentence saying what changes, a quiet line per field with its value before and after, and the buttons. The words come from the server, built from the request itself, and the exact request that runs is one click away under Details. The model's own reason is never shown.
@@ -70,7 +71,16 @@
 	onmm-decline={ondecline}
 >
 	<div class="request">
-		{#if display?.changes?.length}
+		{#if display?.whole}
+			<dl>
+				{#each display.changes ?? [] as line, i (i)}
+					<div>
+						<dt class="field">{line.field}</dt>
+						<dd><LongText text={line.after} /></dd>
+					</div>
+				{/each}
+			</dl>
+		{:else if display?.changes?.length}
 			<ul>
 				{#each display.changes as line, i (i)}
 					<li>
@@ -138,6 +148,23 @@
 		list-style: none;
 		font: var(--text-dense);
 		color: var(--mm-text-2);
+	}
+	dl {
+		display: grid;
+		gap: var(--space-1);
+		margin: 0;
+		font: var(--text-dense);
+	}
+	dt {
+		display: inline;
+	}
+	dt::after {
+		content: ' ';
+	}
+	dd {
+		display: inline;
+		margin: 0;
+		color: var(--mm-text);
 	}
 	b {
 		color: var(--mm-text);

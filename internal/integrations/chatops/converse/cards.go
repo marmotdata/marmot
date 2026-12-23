@@ -26,6 +26,8 @@ const (
 	maxCards = 5
 	// maxInline is the longest value written on the line of its name.
 	maxInline = 80
+	// maxBrief is how much of a value is shown where the whole of it does not fit.
+	maxBrief = 200
 )
 
 func cut(s string, n int) string {
@@ -280,6 +282,9 @@ func join(parts ...string) string {
 // apiChange is a change through Marmot's own API.
 func apiChange(a *assistant.Action) (title, brief, full string) {
 	title = a.Summary
+	if a.Display != nil && a.Display.Whole {
+		return wholeChange(a)
+	}
 	var lines []string
 	if d := a.Display; d != nil {
 		title = d.Title
@@ -300,6 +305,25 @@ func apiChange(a *assistant.Action) (title, brief, full string) {
 	brief = strings.Join(lines, "\n")
 	full = join(brief, "**What Marmot is sent:** "+exactly(a.Method+" "+a.Path), values(a.Body))
 	return title, brief, full
+}
+
+// wholeChange is a change whose card already says everything it writes, which is shown exactly in place of the request.
+func wholeChange(a *assistant.Action) (title, brief, full string) {
+	title = a.Display.Title
+	if a.Status == assistant.ActionDone && a.Display.DoneTitle != "" {
+		title = a.Display.DoneTitle
+	}
+	var short, whole []string
+	for _, c := range a.Display.Changes {
+		short = append(short, labelled(c.Field, cut(c.After, maxBrief)))
+		value := exactly(c.After)
+		sep := " "
+		if strings.HasPrefix(value, "```") {
+			sep = "\n"
+		}
+		whole = append(whole, "**"+chat.Escape(c.Field)+":**"+sep+value)
+	}
+	return title, join(short...), join(whole...)
 }
 
 // toolChange is a change through a plugin's tool, all of its plan included.

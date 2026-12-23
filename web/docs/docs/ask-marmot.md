@@ -97,7 +97,7 @@ Ask Marmot can propose these changes:
 - Edit an asset's description, owners, tags, glossary terms and column annotations.
 - Write, edit, move and delete documentation pages.
 - Create, edit and delete glossary terms, data products and saved queries.
-- Edit a knowledge entry, mark it reviewed or change its status.
+- Write a [knowledge](knowledge.md) entry, such as what a thread decided, edit one, mark it reviewed or change its status. The card shows the whole text of a new entry, which starts as a draft you own.
 - Add lineage between two assets, and remove lineage that was added manually.
 - Create a team without members, or edit a team's name and description.
 - Change your own preferences, such as the theme and language.

@@ -41,7 +41,8 @@ class TestAssistantChangeDisplay(unittest.TestCase):
                     ],
                 done_title = '',
                 title = '',
-                verb = ''
+                verb = '',
+                whole = True
             )
         else:
             return AssistantChangeDisplay(

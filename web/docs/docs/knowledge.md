@@ -43,6 +43,8 @@ Rejected decisions stay findable, so nobody proposes the same thing again.
 
 The entry opens with its write-up already outlined. Write under each heading, and change the headings if they don't fit.
 
+You can also [ask Marmot](ask-marmot.md) to write one, such as "write down what we decided here". It shows you the whole entry first and saves a draft once you approve it.
+
 To change the details later, select **Edit details** on the entry.
 
 ## Status and review

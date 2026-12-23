@@ -1796,6 +1796,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		in = bareTag(in, rows.asked)
 		ownerName, problem := nameOwner(ctx, tr, &in)
+		if problem == "" {
+			problem = readyEntry(ctx, tr, &in)
+		}
 		p, err := prepare(in)
 		if err != nil {
 			return fail(err.Error())
