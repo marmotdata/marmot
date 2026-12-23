@@ -546,11 +546,11 @@ func inWords(err error) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "it did not answer in time"
 	case errors.Is(err, modelusage.ErrBudgetReached):
-		return "the agent's budget for the month does not cover the call"
+		return "what is left of the agent's monthly limit does not cover the call"
 	case errors.Is(err, modelusage.ErrNoPrice):
-		return "it has no price, so its cost cannot be held to the agent's budget"
+		return "it has no price, so its cost cannot be held to the agent's monthly limit"
 	case errors.Is(err, errLedger):
-		return "Marmot could not check the agent's budget"
+		return "Marmot could not check the agent's monthly limit"
 	case llm.BrokeOff(err):
 		return "its server broke its replies off"
 	case errors.As(err, &status):

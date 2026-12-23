@@ -129,11 +129,11 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	if err := s.checkBudget(bg, t); err != nil {
 		var le *limitspkg.ErrLimitExceeded
 		if errors.As(err, &le) {
-			end(finish{status: StatusFailed, code: CodeLimitExceeded, msg: le.Message})
+			end(finish{status: StatusFailed, code: agent.CodeBudgetReached, msg: le.Message})
 			return
 		}
 		logger.Error().Err(err).Msg("Checking an agent's budget failed")
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "Marmot could not check what this agent has spent of its budget."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "Marmot could not check what this agent has spent of its monthly limit."})
 		return
 	}
 

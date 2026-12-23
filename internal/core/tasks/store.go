@@ -1263,7 +1263,7 @@ func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPendi
 	err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM task_runs
 		WHERE (started_at >= $1 AND status <> 'pending' AND (steps_used > 0 OR error_code <> ALL($2))) OR ($3 AND status = 'pending')`,
-		since, []string{CodeLimitExceeded, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeToolsUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
+		since, []string{CodeLimitExceeded, agent.CodeBudgetReached, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeToolsUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("counting runs: %w", err)
 	}

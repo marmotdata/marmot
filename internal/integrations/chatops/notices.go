@@ -283,7 +283,7 @@ func (n *noticer) edit(ctx context.Context, o *openPost) error {
 
 // --- store ---
 
-// dueNotices returns what is still to be told, oldest first. A channel hears of what happened since it was set up as it is now. The channel an agent reports to hears of every run that ended but a quiet one, and any other of the events it chose. Of the runs in a row that a limit on all agents stopped in one month, only the first is told.
+// dueNotices returns what is still to be told, oldest first. A channel hears of what happened since it was set up as it is now. The channel an agent reports to hears of every run that ended but a quiet one, and any other of the events it chose. Of the runs in a row that a limit on all agents or the agent's own stopped in one month, only the first is told.
 func (s *store) dueNotices(ctx context.Context) ([]*notice, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT kind, ref, task_id, status, connection_id, channel_id, destination_id, reports FROM (
@@ -295,8 +295,8 @@ func (s *store) dueNotices(ctx context.Context) ([]*notice, error) {
 			  AND ((d.id = t.reports_to_chat_destination_id AND r.finished_at > t.updated_at AND r.finished_at > d.created_at)
 			    OR (r.finished_at > d.updated_at AND (d.task_ids = '{}' OR r.task_id = ANY(d.task_ids))
 			      AND CASE r.status WHEN 'failed' THEN 'task_run_failed' WHEN 'succeeded' THEN 'task_result' END = ANY(d.events)))
-			  AND NOT (r.error_code = 'limit_exceeded' AND (
-				SELECT q.error_code = 'limit_exceeded' AND q.finished_at >= date_trunc('month', r.finished_at, 'UTC')
+			  AND NOT (r.error_code IN ('limit_exceeded', 'budget_reached') AND (
+				SELECT q.error_code IN ('limit_exceeded', 'budget_reached') AND q.finished_at >= date_trunc('month', r.finished_at, 'UTC')
 				FROM task_runs q WHERE q.task_id = r.task_id AND q.id <> r.id AND q.finished_at <= r.finished_at
 				ORDER BY q.finished_at DESC, q.created_at DESC LIMIT 1) IS TRUE)
 			UNION ALL

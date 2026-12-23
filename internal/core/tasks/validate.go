@@ -35,7 +35,7 @@ func parseCron(expr string) (cron.Schedule, error) {
 	return cronParser.Parse(expr)
 }
 
-// maxBudgetUSD is the most a monthly budget can be.
+// maxBudgetUSD is the most a monthly budget can be, which the refusal of a higher one names.
 const maxBudgetUSD = 1_000_000
 
 // definition validates in and returns the task it describes, with defaults filled in. The result has no owner and no schedule position; the service sets those.
@@ -71,7 +71,7 @@ func (s *Service) definition(in Input) (*Task, error) {
 		// The column keeps cents, so what would be rounded to nothing is refused like nothing
 		cents := math.Round(*b * 100)
 		if !(cents >= 1 && cents <= maxBudgetUSD*100) {
-			return nil, invalid("monthly_budget_usd", fmt.Sprintf("must be between $0.01 and $%d: leave it out for no limit", maxBudgetUSD))
+			return nil, invalid("monthly_budget_usd", "must be between $0.01 and $1,000,000: leave it out for no limit")
 		}
 		cents /= 100
 		t.MonthlyBudgetUSD = &cents
