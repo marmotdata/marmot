@@ -402,7 +402,7 @@ func TestConnect_NeverKeepsASessionAliveForTheNextCaller(t *testing.T) {
 func TestExecuteQueryStopsTheStatement(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_MARIADB_DSN")
 	if dsn == "" {
-		t.Skip("this test does not run in CI, which has no MariaDB server for it; set MARMOT_TEST_MARIADB_DSN, such as root:root@tcp(127.0.0.1:3306)/shop, to run it")
+		t.Skip("set MARMOT_TEST_MARIADB_DSN, such as root:root@tcp(127.0.0.1:3306)/shop, to run this test against a real MariaDB server")
 	}
 	cc, err := mysql.ParseDSN(dsn)
 	require.NoError(t, err)
@@ -484,7 +484,7 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 func TestLimitAtServerKeepsAStricterLimit(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_MARIADB_DSN")
 	if dsn == "" {
-		t.Skip("this test does not run in CI, which has no MariaDB server for it; set MARMOT_TEST_MARIADB_DSN to run it")
+		t.Skip("set MARMOT_TEST_MARIADB_DSN to run this test against a real MariaDB server")
 	}
 	db, err := sql.Open("mysql", dsn)
 	require.NoError(t, err)

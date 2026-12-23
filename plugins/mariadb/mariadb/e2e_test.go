@@ -33,7 +33,7 @@ func e2eConfig(t *testing.T) pluginsdk.RawConfig {
 
 	host := os.Getenv("MARMOT_TEST_MARIADB_HOST")
 	if host == "" {
-		t.Skip("MARMOT_TEST_MARIADB_HOST is not set, skipping MariaDB e2e tests")
+		t.Skip("this test does not run in CI, which has no MariaDB server seeded for it; set MARMOT_TEST_MARIADB_HOST to run it")
 	}
 
 	port := 3306

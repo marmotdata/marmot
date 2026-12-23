@@ -480,7 +480,7 @@ func splitHostPort(addr string) (string, int, error) {
 func TestExecuteQueryStopsTheStatement(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("this test does not run in CI, which has no MySQL server for it; set MARMOT_TEST_MYSQL_DSN, such as root:root@tcp(127.0.0.1:3306)/shop, to run it")
+		t.Skip("set MARMOT_TEST_MYSQL_DSN, such as root:root@tcp(127.0.0.1:3306)/shop, to run this test against a real MySQL server")
 	}
 	cc, err := mysql.ParseDSN(dsn)
 	require.NoError(t, err)
@@ -561,7 +561,7 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 func TestLimitAtServerKeepsAStricterLimit(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("this test does not run in CI, which has no MySQL server for it; set MARMOT_TEST_MYSQL_DSN to run it")
+		t.Skip("set MARMOT_TEST_MYSQL_DSN to run this test against a real MySQL server")
 	}
 	db, err := sql.Open("mysql", dsn)
 	require.NoError(t, err)

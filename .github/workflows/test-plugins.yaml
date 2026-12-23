@@ -38,7 +38,7 @@ jobs:
       matrix:
         plugin: ${{ fromJSON(needs.discover.outputs.plugins) }}
     runs-on: ubuntu-latest
-    # The plugins whose tests run SQL on PostgreSQL get one; an empty image starts no service for the others.
+    # The plugins whose tests run SQL on a real server get one; an empty image starts no service for the others.
     services:
       postgres:
         image: ${{ contains(fromJSON('["postgresql", "timescale"]'), matrix.plugin) && 'postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8' || '' }}
@@ -53,6 +53,30 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      mysql:
+        image: ${{ matrix.plugin == 'mysql' && 'mysql:26.10.0.1@sha256:b2d806b60b499a55279a781a292f057263190c4a769e81cd18af013b31ebee92' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: marmot
+          MYSQL_DATABASE: shop
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+      mariadb:
+        image: ${{ matrix.plugin == 'mariadb' && 'mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c' || '' }}
+        env:
+          MARIADB_ROOT_PASSWORD: marmot
+          MARIADB_DATABASE: shop
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
     defaults:
       run:
         working-directory: plugins/${{ matrix.plugin }}
@@ -78,6 +102,8 @@ jobs:
           MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
           MARMOT_TEST_PG_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
           MARMOT_TEST_PG_QUERY_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+          MARMOT_TEST_MYSQL_DSN: root:marmot@tcp(127.0.0.1:3306)/shop
+          MARMOT_TEST_MARIADB_DSN: root:marmot@tcp(127.0.0.1:3306)/shop
 
       - name: Vet
         run: go vet ./...
