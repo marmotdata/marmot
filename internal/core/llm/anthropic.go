@@ -402,7 +402,8 @@ const noReply = "(No reply)"
 // <reasoning> tag that swallows its answer, so neither is kept. An empty
 // reply keeps noReply, so the turn still has content: Claude ends a turn
 // with no text when it has nothing to add, and the API refuses every later
-// request that holds an empty text block.
+// request that holds an empty text block. A call's input is kept as an
+// object, since a gateway can pass on another model's that is not.
 func replayable(m anthropic.MessageParam, names []string) anthropic.MessageParam {
 	a := m.OfAssistant
 	if a == nil {
@@ -418,6 +419,9 @@ func replayable(m anthropic.MessageParam, names []string) anthropic.MessageParam
 		}
 		if u := block.OfToolUse; u != nil {
 			u.Name = toolName(u.Name, names)
+			if input, err := json.Marshal(u.Input); err == nil && !bytes.HasPrefix(input, []byte("{")) {
+				u.Input = objectInput(input)
+			}
 		}
 		kept = append(kept, block)
 	}

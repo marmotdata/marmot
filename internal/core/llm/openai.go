@@ -103,6 +103,13 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 			return nil, ErrForeignHistory
 		}
 		c.messages = stored.Messages
+		// A history kept before arguments were made an object is brought up to that rule, or its conversation could never go on
+		for _, m := range c.messages {
+			for i := range m.ToolCalls {
+				f := &m.ToolCalls[i].Function
+				f.Arguments = string(objectInput(json.RawMessage(f.Arguments)))
+			}
+		}
 	}
 	for _, t := range tools {
 		params := map[string]any{"type": "object", "properties": t.Schema}
@@ -488,7 +495,7 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 		name := toolName(call.Function.Name, c.names)
 		input := callInput(call.Function.Arguments)
 		reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: name, Input: input})
-		kept = append(kept, openAIToolCall{ID: id, Type: "function", Function: openAIFunctionCall{Name: name, Arguments: string(input)}})
+		kept = append(kept, openAIToolCall{ID: id, Type: "function", Function: openAIFunctionCall{Name: name, Arguments: string(objectInput(input))}})
 	}
 	assistant := openAIMessage{Role: "assistant", ToolCalls: kept}
 	if answer != "" || len(kept) == 0 {
@@ -536,6 +543,24 @@ func callInput(arguments string) json.RawMessage {
 		return quoted
 	}
 	return withoutNulls(json.RawMessage(arguments))
+}
+
+// objectInput is a call's input as a conversation keeps it: a JSON object, which is all the Messages API and Ollama take, and Ollama refuses every later request that holds anything else. What else a model wrote is kept whole under one key, so the model reading it back sees why the call failed.
+func objectInput(input json.RawMessage) json.RawMessage {
+	input = bytes.TrimSpace(input)
+	if len(input) == 0 || string(input) == "null" {
+		return json.RawMessage(`{}`)
+	}
+	valid := json.Valid(input)
+	if valid && input[0] == '{' {
+		return input
+	}
+	var wrapped any = input
+	if !valid {
+		wrapped = string(input)
+	}
+	out, _ := json.Marshal(map[string]any{"input": wrapped}) //nolint:errcheck // a string or valid JSON always marshals
+	return out
 }
 
 // post sends one request, retrying after a connection error, a 5xx, a 429 or a 529 as the Anthropic client does, and waiting no longer than the server asks or maxRetryWait allows.

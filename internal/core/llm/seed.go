@@ -1,8 +1,6 @@
 package llm
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -67,7 +65,7 @@ func seedPast(past []Exchange, names []string) ([]Exchange, *seeding, error) {
 			made++
 			id := seedID(made)
 			open.calls = append(open.calls, seedCall{from: c.ID, to: id})
-			reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: seedName(c.Name, names), Input: seedInput(c.Input)})
+			reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: seedName(c.Name, names), Input: objectInput(c.Input)})
 		}
 		if reply.Text == "" && len(reply.Calls) == 0 {
 			reply.Text = noReply
@@ -130,22 +128,4 @@ func seedName(name string, offered []string) string {
 		return "unnamed"
 	}
 	return string(clean[:min(len(clean), 64)])
-}
-
-// seedInput is a call's input as a JSON object, which is all the Messages API and Ollama take. Anything else a model wrote is kept whole under one key, so the next model sees why the call failed.
-func seedInput(input json.RawMessage) json.RawMessage {
-	input = bytes.TrimSpace(input)
-	if len(input) == 0 || string(input) == "null" {
-		return json.RawMessage(`{}`)
-	}
-	valid := json.Valid(input)
-	if valid && input[0] == '{' {
-		return input
-	}
-	var wrapped any = input
-	if !valid {
-		wrapped = string(input)
-	}
-	out, _ := json.Marshal(map[string]any{"input": wrapped}) //nolint:errcheck // a string or valid JSON always marshals
-	return out
 }
