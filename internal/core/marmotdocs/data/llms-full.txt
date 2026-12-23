@@ -492,7 +492,7 @@ Ask Marmot from Discord, in a direct message or by mentioning it in a channel. Y
 Make a Discord application for Marmot alone and add its bot to one server. Another program using the same bot would get in the way of Marmot's commands and messages.
 
 1. In Marmot, open **Settings → Chat** and select **Connect Discord**.
-2. Select **Open developer portal** and create an application. Give it the name people should see, such as `Marmot`.
+2. Select **Open developer portal**, then **New Application**, and give it the name people should see, such as `Marmot`.
 3. Open the application's **Bot** page, select **Reset Token** and copy the token.
 
 Leave the privileged intents off, because Marmot doesn't use them.
@@ -523,9 +523,10 @@ The bot must already be in your server, so add it with Discord's own invite link
 
 Everyone who asks Marmot does this once:
 
-1. In Discord, send the bot a direct message, such as `hello`, and select **Get a code** in its reply. Marmot opens and shows the code.
-2. Enter `/marmot link` and give it the code. Only you see the command's answer.
-3. Send the bot a direct message with your question.
+1. In Discord, select the bot in your server's member list and send it a message such as `hello`.
+2. Select **Get a code** in its reply. Marmot opens and shows the code. If you signed in a while ago, it asks you to confirm it's you first.
+3. In the same direct message, enter `/marmot link` and give it the code.
+4. Ask your question there.
 
 A direct message is one conversation. It starts anew after 12 hours without a message, or when you enter `/marmot new`.
 
@@ -534,9 +535,8 @@ A direct message is one conversation. It starts anew after 12 hours without a me
 Marmot answers in a channel once the channel belongs to a team. The answers hold only what [every member of the team may see](index.md#who-sees-what).
 
 1. In Marmot, open **Settings → Chat** and select **Add channel**.
-2. Choose the **Channel** and the **Team**.
-3. Under **What Marmot does here**, select **Answer questions asked here**.
-4. Select **Add channel**.
+2. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+3. Select **Add channel**.
 
 Mention the bot in the channel to ask:
 
@@ -713,7 +713,7 @@ It works on Slack's free plan, where the app counts as one of the 10 a workspace
 
 If Slack's form is empty, choose **From a manifest**. In Marmot, select **Copy manifest**, then paste it into Slack.
 
-1. In the app's settings in Slack, open **Install App** and install the app to your workspace.
+1. In the app's settings in Slack, open **Install App** and install the app to your workspace. Slack lists what the app may do, which includes seeing the people in the workspace. Marmot looks up only those who wrote in a thread it is asked about, to name them.
 2. Open **OAuth & Permissions** and copy the **Bot User OAuth Token**, which starts with `xoxb-`.
 
 Slack doesn't create this token for you. Marmot uses it to open the connection that messages arrive on.
@@ -723,8 +723,10 @@ Slack doesn't create this token for you. Marmot uses it to open the connection t
 
 **UI**
 
-1. In **Settings → Chat**, paste the **Bot token** and the **App token**. Marmot checks them with Slack and shows the bot and the workspace it found.
+1. In **Settings → Chat**, paste the **Bot token** and the **App token**. Marmot checks them with Slack.
 2. Select **Connect Slack**.
+
+Check that Marmot found the right bot and workspace before you connect it:
 
 **Configuration**
 
@@ -747,19 +749,16 @@ Marmot never shows a token again. To change one, select **Replace token** in the
 
 Everyone who asks Marmot does this once:
 
-1. In Slack, find **Marmot** under **Apps** and send it a message, such as `hello`.
-2. Select **Get a code** in its reply. Marmot opens and shows what to send.
-3. Send it in the same direct message, outside a thread:
-
-   ```text
-   /marmot link <code>
-   ```
-
+1. In Slack, find **Marmot** under **Apps**, or search for it, and send it a message such as `hello`.
+2. Select **Get a code** in its reply. Marmot opens and shows what to send. If you signed in a while ago, it asks you to confirm it's you first.
+3. Copy the message and send it in the same direct message, outside a thread.
 4. Ask something:
 
    ```text
    Which dashboards use the orders table?
    ```
+
+Marmot shows the message to send like this:
 
 Marmot answers in a thread under your message. Reply in the thread to go on. A new message outside it starts a new conversation.
 
@@ -774,9 +773,10 @@ Marmot answers in a channel once the channel belongs to a team. The answers hold
    ```
 
 2. In Marmot, open **Settings → Chat** and select **Add channel**.
-3. Choose the **Channel** and the **Team**.
-4. Under **What Marmot does here**, select **Answer questions asked here**.
-5. Select **Add channel**.
+3. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+4. Select **Add channel**.
+
+The form also says who reads what Marmot posts there:
 
 Mention the bot in the channel to ask:
 
@@ -891,14 +891,15 @@ chat:
 
 Everyone who asks Marmot does this once:
 
-1. In Telegram, send the bot a message and select **Get a code** in its reply. Marmot opens and shows a link.
-2. Open the link, then select **Start** and **Link** in Telegram. You can also send the code to the bot:
+1. In Telegram, search for the bot's username, open it and select **Start**.
+2. Select **Get a code** in its reply. Marmot opens and shows a link. If you signed in a while ago, it asks you to confirm it's you first.
+3. Open the link, then select **Start** and **Link** in Telegram. You can also send the code to the bot:
 
    ```text
    /start <code>
    ```
 
-3. Send the bot your question.
+4. Send the bot your question.
 
 A private chat is one conversation. It starts anew after 12 hours without a message, or when you send `/new`.
 
@@ -908,9 +909,8 @@ Marmot answers in a group once the group belongs to a team. The answers hold onl
 
 1. In Telegram, add the bot to the group. It doesn't need to be an administrator there.
 2. In Marmot, open **Settings → Chat** and select **Add channel**. Telegram has no list of a bot's groups, so a group appears once the bot has been added while connected.
-3. Choose the **Channel** and the **Team**.
-4. Under **What Marmot does here**, select **Answer questions asked here**.
-5. Select **Add channel**.
+3. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+4. Select **Add channel**.
 
 Ask in the group with `/ask`:
 
@@ -12513,7 +12513,7 @@ Let [agents](../create-an-agent.md) find out why a container fails, restart it o
 
 - A pipeline [catalogs your Docker host](docker.md).
 - You can manage tools and pipelines (`tool:manage` and `ingestion:manage`).
-- [Ask Marmot](../Configure/ask-marmot.md) and agents have a model connected.
+- [Ask Marmot](../Configure/ask-marmot.md) and agents have a model connected. The model for agents [may receive sensitive data](../Configure/models.md#choose-where-sensitive-data-may-go), because Marmot counts what a tool returns as sensitive unless an administrator changes that.
 
 ### Read status, logs and resource use
 
@@ -12574,7 +12574,7 @@ When a container on my Docker host is in trouble, read its status and logs and t
 | Crash loop | It restarted at least 3 times and still does |
 | Unhealthy | Its own health check fails |
 
-Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
 
 ### Check that it worked
 
@@ -12587,6 +12587,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
+| `Marmot did not send this to` a model | [Say where the model runs](../Configure/models.md#choose-where-sensitive-data-may-go), or use one that may receive sensitive data. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |
 | `Start that one first` | It uses the network or processes of a container that is down. Start the one it names. |
 | `was started with --rm` | Stopping it would delete it. Stop it on the Docker host if you mean to. |
