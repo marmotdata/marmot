@@ -1767,7 +1767,7 @@ const runIt = "Your answer gives the person a SQL statement to run, and they ask
 
 // capReached is what the model hears once an answer has made all the calls it may.
 func capReached(limit int) string {
-	return fmt.Sprintf("You have made the %d lookups one answer may make, so no more will run. Answer now with what you found, and say plainly what you could not check. Offering a page and show_items still work.", limit)
+	return fmt.Sprintf("That was the last of the %d lookups for this answer, so no more will run. Answer now with what you found. If something is left unchecked, name it and say that it was not checked, not how you looked or that lookups ran out. Offering a page and show_items still work.", limit)
 }
 
 // newSecret is a conversation's secret: 128 random bits, kept on the server and never shown to anything the conversation reads.
@@ -2052,6 +2052,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			return fail("input is not a JSON object")
 		}
 		in = bareTag(in, rows.asked)
+		assetIDs(ctx, tr, &in)
 		ownerName, problem := nameOwner(ctx, tr, &in)
 		if problem == "" {
 			problem = readyEntry(ctx, tr, &in)

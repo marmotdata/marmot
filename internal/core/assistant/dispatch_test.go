@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"testing"
@@ -126,5 +127,28 @@ func TestAnInProcessCallInheritsNothingButCancellation(t *testing.T) {
 	case <-ctx.Done():
 	case <-time.After(time.Second):
 		t.Fatal("cancelling the person's request did not reach the call")
+	}
+}
+
+// A search gives an asset's MRN first, so a call that gives it for the id is made with the id, and one that finds nothing is refused as before.
+func TestAnMRNGivenForAnAssetsIDIsLookedUp(t *testing.T) {
+	tr := &transport{api: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/assets/qualified-name" || r.URL.Query().Get("name") != "mrn://asset/table/postgresql/clinic.public.pets" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"p1"}`)
+	})}
+	for mrn, want := range map[string]string{"mrn://asset/table/postgresql/clinic.public.pets": "p1", "mrn://asset/table/postgresql/none": "mrn://asset/table/postgresql/none"} {
+		read := apiCall{Operation: "getAssetsID", PathParams: map[string]string{"id": mrn}}
+		change := apiCall{Operation: opAddOwner, Query: map[string]any{"asset_id": mrn}}
+		assetIDs(t.Context(), tr, &read)
+		assetIDs(t.Context(), tr, &change)
+		if read.PathParams["id"] != want || change.Query["asset_id"] != want {
+			t.Errorf("%s: %v and %v", mrn, read.PathParams, change.Query)
+		}
+		if _, err := prepare(read); (err == nil) != (want == "p1") {
+			t.Errorf("%s: %v", mrn, err)
+		}
 	}
 }

@@ -164,6 +164,40 @@ type preparedCall struct {
 	owner string
 }
 
+// assetIDs puts an asset's id where a call gives its MRN, read as the person, since the MRN is what a search gives first: a model refused for it told the person that "the MRN form of the lookup was refused". An MRN that finds nothing is left for prepare to refuse.
+func assetIDs(ctx context.Context, t *transport, c *apiCall) {
+	ops, list, err := Operations()
+	if err != nil {
+		return
+	}
+	op := lookupOperation(ops, list, c.Operation)
+	if op == nil || !strings.HasPrefix(op.Path, "/api/v1/assets/") {
+		return
+	}
+	for _, p := range op.Params {
+		given, _ := c.Query[p.Name].(string)
+		if p.In == "path" {
+			given = c.PathParams[p.Name]
+		}
+		given = strings.TrimSpace(given)
+		if !takesID(p) || !strings.HasPrefix(given, "mrn:") {
+			continue
+		}
+		res, err := t.do(ctx, http.MethodGet, "/api/v1/assets/qualified-name?name="+url.QueryEscape(given), nil)
+		var found struct {
+			ID string `json:"id"`
+		}
+		if err != nil || res.Status != http.StatusOK || json.Unmarshal(res.Body, &found) != nil || found.ID == "" {
+			continue
+		}
+		if p.In == "path" {
+			c.PathParams[p.Name] = found.ID
+		} else {
+			c.Query[p.Name] = found.ID
+		}
+	}
+}
+
 // takesID reports whether a parameter is a record's id and nothing else; the few that take an MRN as well say so in their description.
 func takesID(p Param) bool {
 	return strings.HasSuffix(strings.ToLower(p.Name), "id") && !strings.Contains(p.Description, "MRN")
