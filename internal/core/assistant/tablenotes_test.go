@@ -231,3 +231,17 @@ func TestAPluginsDescriptionHidesNobodysWords(t *testing.T) {
 		t.Errorf("said twice: %q", note)
 	}
 }
+
+// BigQuery's plugin keeps a table's comment under description, and a long comment leaves room for that of the column that was summed.
+func TestATablesCommentIsToldWhereverItsPluginKeepsIt(t *testing.T) {
+	table := func(metadata map[string]any) *noteAsset {
+		return &noteAsset{Name: "crates", Description: "BigQuery table quay.crates in project harbour", Metadata: metadata, Schema: map[string]string{"columns": `[{"column_name":"amount","data_type":"numeric","comment":"In euro cents."}]`}}
+	}
+	const comment = "Sum only record_type = 'usage'."
+	if note := table(map[string]any{"description": comment}).note("SELECT sum(amount) FROM crates"); !strings.Contains(note, comment) {
+		t.Errorf("no comment: %q", note)
+	}
+	if note := table(map[string]any{"comment": strings.Repeat("One row per crate and day. ", 25)}).note("SELECT sum(amount) FROM crates"); !strings.Contains(note, "In euro cents.") {
+		t.Errorf("no comment of the column: %q", note)
+	}
+}

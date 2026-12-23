@@ -240,11 +240,16 @@ func (a *noteAsset) note(statement string) string {
 		about = catalogueLine(a.Description)
 	}
 	// A description is no reason to leave the comment out: PostgreSQL's plugin describes every table as a table in its database
-	if c, ok := a.Metadata["comment"].(string); ok && !strings.Contains(about, catalogueLine(c)) {
+	comment, ok := a.Metadata["comment"].(string)
+	if !ok {
+		// BigQuery's keeps it here
+		comment, _ = a.Metadata["description"].(string)
+	}
+	if comment = catalogueLine(comment); !strings.Contains(about, comment) {
 		if about != "" {
 			about, room = truncate(about, maxNoteRunes)+" Its comment in the source: ", 2*maxNoteRunes
 		}
-		about += truncate(catalogueLine(c), maxNoteRunes)
+		about += truncate(comment, maxNoteRunes)
 	}
 	columns := columnComments(a.Schema, statement)
 	if about == "" && columns == "" {
@@ -255,7 +260,9 @@ func (a *noteAsset) note(statement string) string {
 		line += ": " + about
 	}
 	if columns != "" {
-		line += " Columns: " + columns
+		// What the columns hold keeps up to a quarter of the line
+		columns = " Columns: " + columns
+		line = truncate(line, room-min(utf8.RuneCountInString(columns), room/4)) + columns
 	}
 	return truncate(line, room)
 }
