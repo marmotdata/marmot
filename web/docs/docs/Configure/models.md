@@ -322,6 +322,8 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 - **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
+When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
+
 ## See what models cost
 
 **This month** in **Settings → Models** shows what each model cost so far. Select it to see other months, and what each model, kind of work and agent used. Marmot counts by the prices a model had at the time of each call, and months are in UTC. A model without prices shows **Cost unknown**.
