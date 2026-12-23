@@ -96,7 +96,7 @@ func TestParseConfigChecksToolEntries(t *testing.T) {
 func TestExecuteQueryStopsTheStatement(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_RISINGWAVE_DSN")
 	if dsn == "" {
-		t.Skip("set MARMOT_TEST_RISINGWAVE_DSN, such as postgres://root@localhost:4566/dev?sslmode=disable, to run against a real RisingWave")
+		t.Skip("this test does not run in CI, which has no RisingWave server for it; set MARMOT_TEST_RISINGWAVE_DSN, such as postgres://root@localhost:4566/dev?sslmode=disable, to run it")
 	}
 	conn, err := pgx.Connect(context.Background(), dsn)
 	require.NoError(t, err)
