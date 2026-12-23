@@ -104,6 +104,18 @@ func testQuery(t *testing.T, c *harness.Client, port int) {
 		}
 	})
 
+	// One database the user may not connect to does not stop the rest being read.
+	t.Run("DatabaseWithoutAccess", func(t *testing.T) {
+		inDatabase(t, "postgres", "CREATE DATABASE locked")
+		t.Cleanup(func() { inDatabase(t, "postgres", "DROP DATABASE locked WITH (FORCE)") })
+		inDatabase(t, "postgres", "REVOKE CONNECT ON DATABASE locked FROM PUBLIC")
+		p := c.CreateQueryable(t, "postgresql", config("locked", nil))
+		harness.RequireSucceeded(t, c.RunPipeline(t, p.ID, 3*time.Minute))
+		if got, failure := c.Query(t, p.Name, orders); got != want {
+			t.Errorf("rows %q %s, want %s", got, failure, want)
+		}
+	})
+
 	// A pipeline saved without the setting has always queried postgres, so tables there keep it.
 	t.Run("TablesInPostgres", func(t *testing.T) {
 		inDatabase(t, "postgres", "CREATE TABLE kept (id int); INSERT INTO kept VALUES (7); GRANT SELECT ON kept TO catalog_reader")

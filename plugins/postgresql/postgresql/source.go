@@ -346,11 +346,12 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		Int("port", s.config.Port).
 		Msg("Discovering databases")
 
+	// pg_database_size fails for a database the user may not connect to, which would fail the whole query, and can be NULL for one being dropped while this runs.
 	query := `
 		SELECT
 			datname AS database_name,
 			pg_catalog.pg_get_userbyid(datdba) AS owner,
-			pg_database_size(datname) AS size,
+			CASE WHEN pg_catalog.has_database_privilege(d.oid, 'CONNECT') THEN pg_catalog.pg_database_size(d.oid) END AS size,
 			pg_catalog.shobj_description(d.oid, 'pg_database') AS description,
 			pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
 			datcollate AS collate,
@@ -379,7 +380,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		var (
 			name            string
 			owner           string
-			size            int64
+			size            sql.NullInt64
 			description     sql.NullString
 			encoding        string
 			collate         string
@@ -400,7 +401,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		log.Debug().
 			Str("database", name).
 			Str("owner", owner).
-			Int64("size", size).
+			Int64("size", size.Int64).
 			Msg("Found database")
 
 		metadata := make(map[string]interface{})
@@ -423,7 +424,9 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
-		statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size)})
+		if size.Valid {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size.Int64)})
+		}
 		assets = append(assets, pluginsdk.Asset{
 			Name:      &name,
 			MRN:       &mrnValue,
