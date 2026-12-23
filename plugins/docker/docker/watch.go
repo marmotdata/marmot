@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,10 +10,10 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -45,6 +46,10 @@ var (
 	retryEvery = 3 * time.Second
 	// holdFor is how long one call for events is held. It is less than the five minutes the filter allows, and it ends one whose other side went away without a word.
 	holdFor = 4 * time.Minute
+	// giveUpAfter is how long Docker may be out of reach before a watch ends and says so. Marmot shows that on the pipeline and starts it again until it works.
+	giveUpAfter = 30 * time.Second
+	// answerWithin is how long Docker has to answer when a watch begins. It is less than the 15 seconds after which Marmot takes a watch to be working.
+	answerWithin = 10 * time.Second
 )
 
 // Triggers is the plugin's trigger manifest.
@@ -62,28 +67,40 @@ func (s *Source) Triggers() []pluginsdk.TriggerSpec {
 	}}
 }
 
-// Watch reads the containers over and over until ctx ends, and hears from Docker meanwhile who stops one. A read that fails later on is logged and tried again, so that what is known of the containers so far is not lost with it.
+// Watch reads the containers over and over until ctx ends, and hears from Docker meanwhile who stops one. Once Docker has been out of reach for giveUpAfter it ends with the reason, and the watch that Marmot starts next goes on from what this one knew.
 func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error) error {
 	if trigger != triggerTrouble {
 		return fmt.Errorf("unknown trigger %q", trigger)
 	}
-	_, _, c, err := open(ctx, raw)
+	first, cancel := context.WithTimeout(ctx, answerWithin)
+	_, _, c, err := open(first, raw)
+	cancel()
 	if err != nil {
 		return wireError(err)
 	}
 	defer c.close()
 	ctx, stop := context.WithCancel(ctx)
+	key := memoryKey(raw, params)
+	w := s.memory.take(key)
+	if w == nil {
+		w = newWatch(params)
+	}
 	stops, hearing, left := make(chan handStop), make(chan error), make(chan struct{})
 	go func() {
 		defer close(left)
-		c.follow(ctx, stops, hearing)
+		c.follow(ctx, &w.heard, stops, hearing)
 	}()
 	defer func() {
 		stop()
 		<-left
 	}()
+	lost := func(err error) error {
+		stop()
+		<-left
+		s.memory.keep(key, w)
+		return wireError(err)
+	}
 
-	w := newWatch(params)
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	begun := false
@@ -93,15 +110,14 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 	case <-ctx.Done():
 		return nil
 	}
-	var lostAt time.Time
 	for {
-		err := deaf
+		err, began := deaf, time.Now()
 		if err == nil {
 			var all []*containerInfo
 			if all, err = c.everyService(ctx); err == nil {
-				if !lostAt.IsZero() {
-					w.forgive(all, lostAt.Add(-dockerStops))
-					lostAt = time.Time{}
+				if !w.lostAt.IsZero() {
+					w.forgive(all, w.lostAt.Add(-dockerStops))
+					w.lostAt = time.Time{}
 				}
 				for _, ev := range w.look(all, time.Now()) {
 					if err := emit(ev); err != nil {
@@ -114,11 +130,8 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 		switch {
 		case ctx.Err() != nil:
 			return nil
-		case err != nil && !begun:
-			return wireError(err)
-		case err != nil && lostAt.IsZero():
-			lostAt = time.Now()
-			log.Warn().Err(err).Msg("Cannot watch Docker for now")
+		case err != nil && (!begun || w.lostFor(giveUpAfter, began)):
+			return lost(err)
 		}
 		for looking := false; !looking; {
 			select {
@@ -127,9 +140,8 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 			case s := <-stops:
 				w.asked[s.id] = s.at
 			case deaf = <-hearing:
-				if deaf != nil && lostAt.IsZero() {
-					lostAt = time.Now()
-					log.Warn().Err(deaf).Msg("Cannot watch Docker for now")
+				if deaf != nil && w.lostFor(giveUpAfter, time.Now()) {
+					return lost(deaf)
 				}
 			case <-tick.C:
 				looking = true
@@ -145,11 +157,10 @@ type handStop struct {
 }
 
 // follow listens for containers being stopped until ctx ends, and says on hearing whenever it can or cannot. Each call goes on from the last event, which Docker still has, so nothing is missed between two calls.
-func (c *client) follow(ctx context.Context, stops chan<- handStop, hearing chan<- error) {
-	since := time.Now()
+func (c *client) follow(ctx context.Context, since *time.Time, stops chan<- handStop, hearing chan<- error) {
 	for ctx.Err() == nil {
 		began := time.Now()
-		err := c.listen(ctx, &since, stops, hearing)
+		err := c.listen(ctx, since, stops, hearing)
 		if err != nil {
 			select {
 			case hearing <- err:
@@ -261,10 +272,56 @@ type watch struct {
 	asked map[string]time.Time
 	// gone holds when the container of a compose service was removed while the watch looked on.
 	gone map[[2]string]time.Time
+	// heard is the time of the last event, and lostAt is since when Docker is out of reach, zero while it is not.
+	heard  time.Time
+	lostAt time.Time
+}
+
+// lostFor notes that Docker is out of reach, since now unless it was already, and reports whether it has been for d.
+func (w *watch) lostFor(d time.Duration, now time.Time) bool {
+	if w.lostAt.IsZero() {
+		w.lostAt = now
+	}
+	return time.Since(w.lostAt) >= d
+}
+
+// memory holds the watches that ended because Docker was out of reach, by what they were asked. Two pipelines may ask the same, so there can be several of one.
+type memory struct {
+	mu      sync.Mutex
+	watches map[[sha256.Size]byte][]*watch
+}
+
+// memoryKey is a digest, because the config can hold a key.
+func memoryKey(raw pluginsdk.RawConfig, params map[string]any) [sha256.Size]byte {
+	data, err := json.Marshal([]any{raw, params})
+	if err != nil {
+		panic(fmt.Sprintf("docker: encoding a config: %v", err))
+	}
+	return sha256.Sum256(data)
+}
+
+func (m *memory) keep(key [sha256.Size]byte, w *watch) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.watches == nil {
+		m.watches = map[[sha256.Size]byte][]*watch{}
+	}
+	m.watches[key] = append(m.watches[key], w)
+}
+
+func (m *memory) take(key [sha256.Size]byte) *watch {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	known := m.watches[key]
+	if len(known) == 0 {
+		return nil
+	}
+	m.watches[key] = known[:len(known)-1]
+	return known[len(known)-1]
 }
 
 func newWatch(params map[string]any) *watch {
-	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}, gone: map[[2]string]time.Time{}}
+	w := &watch{heard: time.Now(), conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}, gone: map[[2]string]time.Time{}}
 	w.containers, _ = params["containers"].([]string)
 	if c, _ := params["conditions"].([]string); len(c) > 0 {
 		w.conditions = c

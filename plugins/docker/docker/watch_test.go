@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -232,7 +234,8 @@ func TestWatchHearsWhoStoppedIt(t *testing.T) {
 		left := make(chan struct{})
 		go func() {
 			defer close(left)
-			c.follow(ctx, stops, hearing)
+			since := time.Now()
+			c.follow(ctx, &since, stops, hearing)
 		}()
 		return func() { cancel(); <-left }
 	}
@@ -311,4 +314,108 @@ func TestTheFilterHasNoWatcherLeft(t *testing.T) {
 	f.watchers = "8"
 	err = (&Source{}).Watch(t.Context(), f.config(), triggerTrouble, nil, nil)
 	assert.EqualError(t, err, "The Docker filter serves 8 watchers at a time")
+}
+
+// While Docker is out of reach a watch ends and says so, so that Marmot can show it. The next one goes on from what it knew: a crash that waited to be told is told, and one that was told is not told again.
+func TestAWatchThatLosesDockerHandsOnWhatItKnew(t *testing.T) {
+	oldRetry, oldLook, oldGiveUp := retryEvery, lookEvery, giveUpAfter
+	retryEvery, lookEvery, giveUpAfter = 5*time.Millisecond, 5*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { retryEvery, lookEvery, giveUpAfter = oldRetry, oldLook, oldGiveUp })
+
+	f := newFake(t)
+	f.drop = make(chan struct{})
+	exited := func(id, name string) obj {
+		return container(id, name, name, nil, func(c obj) {
+			c["State"] = obj{"Status": "exited", "ExitCode": 1, "StartedAt": "2026-12-01T10:00:00Z", "FinishedAt": "2026-12-01T11:00:00Z"}
+		})
+	}
+	f.containers = []obj{container("a", "waits", "x", nil, nil), container("b", "told", "x", nil, nil), container("c", "later", "x", nil, nil)}
+	away := func(is bool) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, path := range []string{"/events", "/containers/json", "/version"} {
+			delete(f.fail, path)
+			if is {
+				f.fail[path] = refusal{502, canary}
+			}
+		}
+		if is {
+			close(f.drop)
+			f.drop = make(chan struct{})
+		}
+	}
+	params := map[string]any{"for_minutes": int64(1)}
+	key := memoryKey(f.config(), params)
+	s := &Source{}
+	var told []string
+	watch := func(ctx context.Context) error {
+		return s.Watch(ctx, f.config(), triggerTrouble, params, func(ev pluginsdk.TriggerEvent) error {
+			told = append(told, ev.Target.Name)
+			return nil
+		})
+	}
+
+	ended := make(chan error, 1)
+	go func() { ended <- watch(t.Context()) }()
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	f.containers[0], f.containers[1] = exited("a", "waits"), exited("b", "told")
+	f.mu.Unlock()
+	time.Sleep(50 * time.Millisecond)
+	away(true)
+	assert.ErrorContains(t, <-ended, "the filter in front of Docker got no usable answer")
+	assert.ErrorContains(t, watch(t.Context()), "the filter in front of Docker got no usable answer", "and again at once while it is away")
+
+	w := s.memory.take(key)
+	require.NotNil(t, w, "a try that did not reach Docker keeps it")
+	assert.Equal(t, conditionStopped, w.seen["a"].trouble)
+	w.seen["a"].troubleSince, w.seen["b"].troubleSince = time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)
+	w.seen["b"].told = conditionStopped
+	s.memory.keep(key, w)
+
+	f.mu.Lock()
+	f.containers[2] = exited("c", "later")
+	f.containers[2]["State"].(obj)["FinishedAt"] = time.Now().Format(time.RFC3339Nano)
+	f.mu.Unlock()
+	away(false)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	require.NoError(t, watch(ctx))
+	assert.Equal(t, []string{"waits"}, told)
+	assert.True(t, w.lostAt.IsZero())
+	assert.Equal(t, "", w.seen["c"].trouble, "it went down while nobody could look")
+	assert.Nil(t, s.memory.take(key), "nothing is left behind")
+}
+
+func TestAWatchBearsAShortGap(t *testing.T) {
+	w := newWatch(nil)
+	assert.False(t, w.lostFor(time.Hour, time.Now()))
+	first := w.lostAt
+	assert.False(t, w.lostFor(time.Hour, time.Now()))
+	assert.Equal(t, first, w.lostAt)
+	assert.True(t, w.lostFor(0, time.Now()))
+}
+
+func TestWatchesOfDifferentPipelinesShareNothing(t *testing.T) {
+	var m memory
+	one, two := memoryKey(pluginsdk.RawConfig{"host": "a"}, nil), memoryKey(pluginsdk.RawConfig{"host": "b"}, nil)
+	first, second := newWatch(nil), newWatch(nil)
+	m.keep(one, first)
+	m.keep(one, second)
+	assert.Nil(t, m.take(two))
+	assert.Same(t, second, m.take(one))
+	assert.Same(t, first, m.take(one))
+	assert.Nil(t, m.take(one))
+}
+
+func TestAWatchBeginsOnlyWithADockerThatAnswers(t *testing.T) {
+	old := answerWithin
+	answerWithin = 20 * time.Millisecond
+	t.Cleanup(func() { answerWithin = old })
+	done := make(chan struct{})
+	hangs := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+	defer hangs.Close()
+	defer close(done)
+	err := (&Source{}).Watch(t.Context(), pluginsdk.RawConfig{"host": hangs.Listener.Addr().String()}, triggerTrouble, nil, nil)
+	assert.ErrorContains(t, err, "did not answer in time")
 }

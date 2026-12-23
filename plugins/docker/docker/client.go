@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -217,11 +218,7 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 		return nil, fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
 	}
 	if err != nil {
-		var u *url.Error
-		if errors.As(err, &u) {
-			err = u.Err
-		}
-		return nil, fmt.Errorf("cannot reach Docker at %s: %w", c.name, err)
+		return nil, fmt.Errorf("Docker does not answer at %s: %w", c.name, plainCause(err)) //nolint:staticcheck // a sentence that starts with a name
 	}
 	// A change is answered with no content, or with not modified when there was nothing to do.
 	if res.StatusCode == http.StatusOK || (method == http.MethodPost && (res.StatusCode == http.StatusNoContent || res.StatusCode == http.StatusNotModified)) {
@@ -230,6 +227,22 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 	defer func() { _ = res.Body.Close() }()
 	watchers, _ := strconv.Atoi(res.Header.Get("Marmot-Watchers"))
 	return nil, &apiError{status: res.StatusCode, call: method + " " + path, watchers: watchers}
+}
+
+// plainCause leaves out the calls and addresses that Go puts before what went wrong.
+func plainCause(err error) error {
+	var dns *net.DNSError
+	var errno syscall.Errno
+	var u *url.Error
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return errors.New("no such host")
+	case errors.As(err, &errno):
+		return errno
+	case errors.As(err, &u):
+		return u.Err
+	}
+	return err
 }
 
 // containerItem is one entry of the container list, with only what the plugin uses.

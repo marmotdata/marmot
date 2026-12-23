@@ -64,7 +64,7 @@ func TestConnectSaysWhatIsWrong(t *testing.T) {
 	closed := httptest.NewServer(nil)
 	closed.Close()
 	_, err := dial(t, pluginsdk.RawConfig{"host": closed.Listener.Addr().String()})
-	assert.ErrorContains(t, err, "cannot reach Docker at tcp://127.0.0.1:")
+	assert.ErrorContains(t, err, "Docker does not answer at tcp://127.0.0.1:")
 
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>" + canary)) }))
 	defer web.Close()

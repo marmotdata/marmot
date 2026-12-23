@@ -35,7 +35,10 @@ func Meta() pluginsdk.Meta {
 }
 
 // Source implements the Docker plugin.
-type Source struct{}
+type Source struct {
+	// memory is what watches that lost Docker knew, for the ones Marmot starts in their place.
+	memory memory
+}
 
 // Validate checks the config without calling the endpoint.
 func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {

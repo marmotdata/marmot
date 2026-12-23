@@ -4,6 +4,8 @@ package docker
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -144,7 +146,7 @@ func testAgent(t *testing.T, c *harness.Client, host string) {
 	testFullFilter(t, c, host, p.ID)
 }
 
-// testFullFilter takes all the calls for events the filter holds but the one that pipeline first has, and adds a pipeline that watches too. That restarts the runner, so either of the two may get the place: the other has to say why it cannot watch, and to stop saying so once it can.
+// testFullFilter takes all the calls for events the filter holds but the one that pipeline first has, and adds a pipeline that watches too. That restarts the runner, so either of the two may get the place: the other has to say why it cannot watch, and to stop saying so once it can. The added one watches through a relay, which then goes away and comes back as a filter that is stopped and started does.
 func testFullFilter(t *testing.T, c *harness.Client, host, first string) {
 	ctx, leave := context.WithCancel(t.Context())
 	defer leave()
@@ -167,7 +169,9 @@ func testFullFilter(t *testing.T, c *harness.Client, host, first string) {
 	if held == 0 || held == 20 {
 		t.Fatalf("the filter held %d calls", held)
 	}
-	p := c.CreatePipeline(t, harness.UniqueName("e2e-docker-ninth"), "docker", map[string]any{"host": host, "zone": harness.UniqueName("e2e-docker-ninth")})
+	filter := strings.TrimPrefix(host, "tcp://")
+	address, hangUp := relay(t, "127.0.0.1:0", filter)
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-docker-ninth"), "docker", map[string]any{"host": "tcp://" + address, "zone": harness.UniqueName("e2e-docker-ninth")})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 	c.JSON(t, http.MethodPut, "/api/v1/pipeline-tools/"+p.ID, map[string]any{"tools": []string{}, "triggers": map[string]any{"container_trouble": map[string]any{"params": map[string]any{}}}}, http.StatusOK, nil)
 	problems := func() []string {
@@ -191,4 +195,47 @@ func testFullFilter(t *testing.T, c *harness.Client, host, first string) {
 	})
 	leave()
 	harness.Until(t, 3*time.Minute, "both pipelines watching once there is room", func() bool { return len(problems()) == 0 })
+
+	time.Sleep(20 * time.Second)
+	hangUp()
+	harness.Until(t, 2*time.Minute, "the pipeline whose filter stopped saying so", func() bool {
+		now := problems()
+		return len(now) == 1 && strings.HasPrefix(now[0], "Docker does not answer at tcp://"+address)
+	})
+	_, hangUp = relay(t, address, filter)
+	defer hangUp()
+	harness.Until(t, 3*time.Minute, "it watching again", func() bool { return len(problems()) == 0 })
+}
+
+// relay passes connections on to another address until hangUp, which also ends those that are open.
+func relay(t *testing.T, listen, to string) (address string, hangUp func()) {
+	t.Helper()
+	l, err := net.Listen("tcp", listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for {
+			in, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = in.Close() }()
+				out, err := net.Dial("tcp", to)
+				if err != nil {
+					return
+				}
+				defer func() { _ = out.Close() }()
+				defer context.AfterFunc(ctx, func() { _, _ = in.Close(), out.Close() })()
+				go func() { _, _ = io.Copy(out, in) }()
+				_, _ = io.Copy(in, out)
+			}()
+		}
+	}()
+	return l.Addr().String(), func() {
+		cancel()
+		_ = l.Close()
+	}
 }

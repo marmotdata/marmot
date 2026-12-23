@@ -97,7 +97,7 @@ docker run --rm -v /run/user/1000/docker.sock:/s alpine stat -c '%g' /s
 
 | What you see | What to do |
 | --- | --- |
-| `cannot reach Docker at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
+| `Docker does not answer at tcp://docker-proxy:2375` | Check that the filter runs with `docker compose ps`, and that `marmot` is on the `docker` network. |
 | `the filter in front of Docker got no usable answer from it` | The filter may not use the socket. Check `DOCKER_GID` in `.env`. |
 | `the endpoint does not allow` a call | You use another proxy. Allow the calls that [the plugin's page](https://plugins.marmotdata.io) lists. |
 | `what answers there is not Docker` | Check the port. |
