@@ -391,7 +391,10 @@
 		if (!rule) return '';
 		const chat = stopsAt(rule, models, defaults.chat_in_use_id);
 		const agents = stopsAt(rule, models, defaults.tasks_in_use_id);
-		for (const c of [chat, agents]) {
+		// An agent may have picked another than the defaults
+		const picked = models.filter((c) => c.agent_count);
+		for (const { id } of [chat, agents, ...picked].filter((c) => !!c)) {
+			const c = stopsAt(rule, models, id);
 			const where = lacksLocation(c, canEdit);
 			if (c && where === 'here') return m.models_stops_unplaced({ name: c.name });
 			if (c && where) return m.models_stops_unplaced_config({ name: c.name });
