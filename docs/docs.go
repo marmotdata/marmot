@@ -10699,6 +10699,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/models/found": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Four fixed addresses are asked and no others, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "models"
+                ],
+                "summary": "Find models on Marmot's own machine",
+                "operationId": "findModels",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/FoundModel"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/models/offered": {
             "post": {
                 "security": [
@@ -27557,6 +27613,33 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/FieldAnnotation"
                     }
+                }
+            }
+        },
+        "FoundModel": {
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "type": "string"
+                },
+                "context_tokens": {
+                    "description": "ContextTokens is the window the service runs the model with, or 0 when it does not say yet.",
+                    "type": "integer"
+                },
+                "here": {
+                    "description": "Here is set when the service showed that the model runs on Marmot's own machine. Without it a person has to say where it runs.",
+                    "type": "boolean"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "service": {
+                    "description": "Service is the program that serves it: Ollama or LM Studio.",
+                    "type": "string"
+                },
+                "too_small": {
+                    "description": "TooSmall is set when the window has to be raised before Marmot can use the model.",
+                    "type": "boolean"
                 }
             }
         },

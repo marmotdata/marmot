@@ -184,6 +184,7 @@ func TestUserRoleCanListButNotManage(t *testing.T) {
 		{http.MethodPost, "/api/v1/models/{id}/test", "/api/v1/models/" + created.ID + "/test", ""},
 		{http.MethodPost, "/api/v1/models/test", "/api/v1/models/test", inputJSON(t, base, nil)},
 		{http.MethodPost, "/api/v1/models/offered", "/api/v1/models/offered", inputJSON(t, base, nil)},
+		{http.MethodGet, "/api/v1/models/found", "/api/v1/models/found", ""},
 		{http.MethodPut, "/api/v1/models/defaults", "/api/v1/models/defaults", `{"chat_model_id":"` + created.ID + `"}`},
 	} {
 		rec := f.call(t, f.user, c.method, c.pattern, c.path, c.body)

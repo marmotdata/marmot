@@ -34,6 +34,9 @@ type Service struct {
 	fixedRule SensitiveData
 	// managed refuses every change to the connections, which then come only from AddProvided.
 	managed bool
+	// finding lets Found look for models at the addresses look knows.
+	finding bool
+	look    func(context.Context) []llm.FoundModel
 	// classifier tells sensitive data from the rest for the gate; nil counts everything as sensitive.
 	classifier sensitivity.Classifier
 
@@ -47,7 +50,7 @@ type Service struct {
 
 // NewService keeps connections in db. encryptor may be nil, in which case connections without an API key still work and saving a key is refused.
 func NewService(db *pgxpool.Pool, store settings.Store, encryptor *crypto.Encryptor) *Service {
-	s := &Service{db: db, settings: store, encryptor: encryptor, classifier: sensitivity.NewClassifier(noCatalog{})}
+	s := &Service{db: db, settings: store, encryptor: encryptor, classifier: sensitivity.NewClassifier(noCatalog{}), look: llm.FindModels}
 	if db != nil {
 		s.usage = modelusage.New(db)
 	}

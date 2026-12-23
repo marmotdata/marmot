@@ -31,6 +31,7 @@ type ConfigModels struct {
 	provided []Provided
 	defaults Defaults
 	managed  bool
+	finding  bool
 	rule     SensitiveData
 	// undeclared are the connections that do not say where they run, with the key that would.
 	undeclared []undeclared
@@ -43,7 +44,7 @@ type undeclared struct {
 
 // FromConfig checks the models section with the rules the API uses. An error names the entry and the field and never repeats a value that may be an API key, including one written where a file or variable name belongs.
 func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
-	out := ConfigModels{managed: cfg.Managed}
+	out := ConfigModels{managed: cfg.Managed, finding: cfg.FindLocal}
 	add := func(where string, m config.ModelConfig) error {
 		setting := where + ".location"
 		if name := strings.TrimSpace(m.Name); name != "" {
@@ -209,6 +210,7 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 	s.mu.Lock()
 	s.fixed = c.defaults
 	s.managed = s.managed || c.managed
+	s.finding = c.finding
 	s.fixedRule = c.rule
 	s.mu.Unlock()
 	for _, u := range c.undeclared {

@@ -123,7 +123,7 @@ func TestAMisplacedModelKeyIsNotPrinted(t *testing.T) {
 	for _, empty := range []string{"models:\n", "models:\n  connections:\n  defaults:\n", "models:\n  connections: []\n"} {
 		m, err := loadModels(t, empty)
 		require.NoError(t, err, empty)
-		assert.Equal(t, ModelsConfig{Connections: m.Connections}, m)
+		assert.Equal(t, ModelsConfig{FindLocal: true, Connections: m.Connections}, m)
 		assert.Empty(t, m.Connections)
 	}
 }
@@ -160,4 +160,17 @@ func TestModelsAreManagedFromTheFileOrTheEnvironment(t *testing.T) {
 	m, err = loadModels(t, "logging:\n  level: info\n")
 	require.NoError(t, err)
 	assert.True(t, m.Managed)
+}
+
+func TestLookingForLocalModelsCanBeTurnedOff(t *testing.T) {
+	m, err := loadModels(t, "logging:\n  level: info\n")
+	require.NoError(t, err)
+	assert.True(t, m.FindLocal)
+	m, err = loadModels(t, "models:\n  find_local: false\n")
+	require.NoError(t, err)
+	assert.False(t, m.FindLocal)
+	t.Setenv("MARMOT_MODELS_FIND_LOCAL", "false")
+	m, err = loadModels(t, "models:\n  managed: false\n")
+	require.NoError(t, err)
+	assert.False(t, m.FindLocal)
 }

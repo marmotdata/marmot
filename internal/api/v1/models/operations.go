@@ -299,6 +299,29 @@ func (h *Handler) testInput(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, res)
 }
 
+// found looks for a model that already runs on Marmot's machine
+// @Summary Find models on Marmot's own machine
+// @Description Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Four fixed addresses are asked and no others, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first.
+// @Tags models
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {array} modelconn.FoundModel
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID findModels
+// @Router /api/v1/models/found [get]
+func (h *Handler) found(w http.ResponseWriter, r *http.Request) {
+	res, err := h.service.Found(r.Context())
+	if err != nil {
+		respondServiceError(w, err, "look for models")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, res)
+}
+
 // offered lists the models a service has
 // @Summary List the models a service offers
 // @Description Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none.

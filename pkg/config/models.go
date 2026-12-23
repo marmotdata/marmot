@@ -48,6 +48,8 @@ type ModelsConfig struct {
 	Connections []ModelConfig `mapstructure:"connections"`
 	// Managed lets only the configuration add models: the console and the API list them and refuse to add, change or delete any.
 	Managed bool `mapstructure:"managed"`
+	// FindLocal lets the console look for a model that already runs on Marmot's own machine while none is connected.
+	FindLocal bool `mapstructure:"find_local"`
 	// Defaults name connections of this section; one that is set wins over the choice made in the console.
 	Defaults struct {
 		Chat   string `mapstructure:"chat"`
@@ -76,6 +78,8 @@ func bindModelsEnv(v *viper.Viper) {
 		_ = v.BindEnv("models." + t.Field(i).Tag.Get("mapstructure"))
 	}
 	_ = v.BindEnv("models.managed")
+	_ = v.BindEnv("models.find_local")
+	v.SetDefault("models.find_local", true)
 	_ = v.BindEnv("models.defaults.chat")
 	_ = v.BindEnv("models.defaults.agents")
 	_ = v.BindEnv("models.defaults.planning")

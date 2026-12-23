@@ -60,6 +60,7 @@ func (h *Handler) Routes() []common.Route {
 		h.route("/api/v1/models/sensitive-data", http.MethodPut, h.setSensitiveData, "manage"),
 		h.route("/api/v1/models/usage", http.MethodGet, h.usage, "view"),
 		h.route("/api/v1/models/suggest-location", http.MethodPost, h.suggestLocation, "manage"),
+		h.route("/api/v1/models/found", http.MethodGet, h.found, "manage", common.WithRateLimit(h.config, 20, 60)),
 		h.route("/api/v1/models/offered", http.MethodPost, h.offered, "manage", common.WithRateLimit(h.config, 60, 60)),
 		h.route("/api/v1/models/test", http.MethodPost, h.testInput, "manage", testLimit),
 		h.route("/api/v1/models/{id}", http.MethodGet, h.get, "view"),

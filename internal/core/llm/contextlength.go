@@ -93,15 +93,20 @@ func (c *ContextLength) fromShow(ctx context.Context, base, model string) error 
 	if err := askOllama(ctx, http.MethodPost, base+"/api/show", bytes.NewReader(body), &show); err != nil {
 		return err
 	}
-	if m := numCtx.FindStringSubmatch(show.Parameters); m != nil {
+	c.read(show.Parameters, show.ModelInfo)
+	return nil
+}
+
+// read takes the window from a model's parameters and details as Ollama gives them.
+func (c *ContextLength) read(parameters string, info map[string]any) {
+	if m := numCtx.FindStringSubmatch(parameters); m != nil {
 		c.Tokens, _ = strconv.Atoi(m[1]) //nolint:errcheck // digits only
 	}
-	for k, v := range show.ModelInfo {
+	for k, v := range info {
 		if n, ok := v.(float64); ok && strings.HasSuffix(k, ".context_length") && !strings.Contains(k, "original") {
 			c.Max = int(n)
 		}
 	}
-	return nil
 }
 
 // askOllama makes one request of Ollama's own API and reads its answer into out.
