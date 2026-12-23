@@ -29,8 +29,27 @@ func decideInMarmot(why string) error {
 	return &Refusal{Status: http.StatusForbidden, Code: "decide_in_marmot", Message: "Open this change in Marmot to decide it: " + why}
 }
 
-// mayMakeFromChat checks everything that lets c, who asked for a and is in chat, approve it there. Their permissions are the route's to check when the change is made, with their own chat token.
-func (s *Service) mayMakeFromChat(ctx context.Context, c Caller, a *Action, d Decision) error {
+// mayDecideFromChat is asked of every decision c makes in chat. An approval takes a direct message that showed the whole change. Any decision carries the turn on, so one by someone who is not held to an audience is refused for a conversation held in a channel: what the turn reads stays in the conversation, which the channel's next answer is written from.
+func (s *Service) mayDecideFromChat(ctx context.Context, c Caller, a *Action, d Decision) error {
+	if d.Approve {
+		if err := mayApproveFromChat(c, d); err != nil {
+			return err
+		}
+	}
+	if auth.IsNarrowed(c.Principal) {
+		return nil
+	}
+	shared, err := s.store.inChannel(ctx, a.ConversationID)
+	if err != nil {
+		return err
+	}
+	if shared {
+		return decideInMarmot("it was asked for in a channel")
+	}
+	return nil
+}
+
+func mayApproveFromChat(c Caller, d Decision) error {
 	switch {
 	case !c.Via.Direct || c.Via.AudienceTeamID != "" || c.Principal == nil || auth.IsNarrowed(c.Principal):
 		return decideInMarmot("changes are only approved in a direct message")
@@ -39,6 +58,11 @@ func (s *Service) mayMakeFromChat(ctx context.Context, c Caller, a *Action, d De
 	case !d.ShownInFull:
 		return decideInMarmot("it was not shown in full")
 	}
+	return nil
+}
+
+// mayMakeFromChat is what approving a change through Marmot's own API takes besides. Their permissions are the route's to check when the change is made, with their own chat token.
+func (s *Service) mayMakeFromChat(ctx context.Context, a *Action) error {
 	byName, _, err := Operations()
 	if err != nil {
 		return err
@@ -60,14 +84,6 @@ func (s *Service) mayMakeFromChat(ctx context.Context, c Caller, a *Action, d De
 	}
 	if !on {
 		return decideInMarmot("approving from chat is switched off")
-	}
-	// The turn carries on with all the person may read, and what it reads stays in the conversation, which a channel's next answer is written from.
-	shared, err := s.store.inChannel(ctx, a.ConversationID)
-	if err != nil {
-		return err
-	}
-	if shared {
-		return decideInMarmot("it was asked for in a channel")
 	}
 	return nil
 }

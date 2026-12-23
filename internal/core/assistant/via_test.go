@@ -154,6 +154,7 @@ func TestWhatSendsAnApprovalFromChatToMarmot(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("asked for in a channel", fromChat, same)
+	refused("turned down with all they may read, though asked for in a channel", Decision{}, same)
 	if w := h.api.writes(); len(w) != 0 {
 		t.Fatalf("it was made: %+v", w)
 	}

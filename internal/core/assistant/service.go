@@ -440,12 +440,17 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 	if err != nil {
 		return err
 	}
+	if c.inChat() {
+		if err := s.mayDecideFromChat(ctx, c, a, d); err != nil {
+			return err
+		}
+	}
 	if a.Stays {
 		return s.decideStaying(ctx, c, a, d, sink)
 	}
 	approve := d.Approve
 	if approve && a.Ref == "" && c.inChat() {
-		if err := s.mayMakeFromChat(ctx, c, a, d); err != nil {
+		if err := s.mayMakeFromChat(ctx, a); err != nil {
 			return err
 		}
 	}
