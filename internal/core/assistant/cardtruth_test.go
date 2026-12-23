@@ -86,3 +86,29 @@ func TestAnEmptyCellNothingExplainsIsLeftToTheCatalogue(t *testing.T) {
 		}
 	}
 }
+
+func TestAConditionInsideAnAggregateIsNotEveryRow(t *testing.T) {
+	for _, list := range []string{
+		"sum(kind = 'Tour')", "sum(fee * (kind = 'Tour'))", "sumIf(fee, kind = 'Tour')", "sumIfOrNull(fee, kind = 'Tour')", "countIfOrDefault(kind = 'Tour')",
+		"sum(fee) FILTER (WHERE kind = 'Tour')", "sum(fee) filter (where kind = 'Tour')", "sum(CASE WHEN kind = 'Tour' THEN fee END)", "sum(CASE kind WHEN 'Tour' THEN fee END)",
+		"sum(if(kind = 'Tour', fee, 0))", "sum(multiIf(kind = 'Tour', fee, kind = 'Talk', fee, 0))", "sum(kind IN ('Tour'))", "sum(kind LIKE 'T%')", "sum(guide IS NOT NULL)",
+		"sum(equals(kind, 'Tour'))", "sum(startsWith(kind, 'T'))", "count(nullIf(kind, 'Tour'))", "arrayCount(x -> x = 'a', tags)", "count(*), sum(fee > 5)", "sum(has(tags, 'a'))",
+	} {
+		_, card := readTurnOn(clickhouseTables(), "", ranQuery{"SELECT " + list + " AS n FROM visits", one("n", "12")})
+		if got := card.basis(); got != "" {
+			t.Errorf("%s: %q", list, got)
+		}
+	}
+	_, card := readTurnOn(clickhouseTables(), "", ranQuery{"WITH (kind = 'Tour') AS tour SELECT sum(tour) AS n FROM visits", one("n", "12")})
+	if got := card.basis(); got != "" {
+		t.Errorf("a condition named first: %q", got)
+	}
+	for _, list := range []string{
+		"sum(fee)", "sum(fee) / nullIf(count(*), 0)", "dateDiff('day', min(came_at), max(came_at))", "sum(fee) OVER (ORDER BY came_at ROWS BETWEEN 3 PRECEDING AND CURRENT ROW)", "round(avg(fee), 2)",
+	} {
+		_, card := readTurnOn(clickhouseTables(), "", ranQuery{"SELECT " + list + " AS n FROM visits", one("n", "12")})
+		if got := card.basis(); got != "Covers every row of visits." {
+			t.Errorf("%s: %q", list, got)
+		}
+	}
+}

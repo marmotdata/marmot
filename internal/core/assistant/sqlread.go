@@ -241,9 +241,12 @@ func closing(tokens []sqlToken, i int) int {
 func readSelects(tokens []sqlToken, out *[]*sqlSelect) {
 	start := -1
 	var inner [][]sqlToken
+	named := false
 	flush := func(end int) {
 		if start >= 0 {
-			*out = append(*out, readSelect(tokens[start+1:end]))
+			s := readSelect(tokens[start+1 : end])
+			s.partial = s.partial || named
+			*out = append(*out, s)
 		}
 		start = -1
 	}
@@ -254,6 +257,8 @@ func readSelects(tokens []sqlToken, out *[]*sqlSelect) {
 			inner = append(inner, tokens[i+1:end])
 			i = end
 		case tokens[i].is("select"):
+			// ClickHouse's WITH (state = 'open') AS open gives a condition a name to sum by
+			named = named || start < 0 && len(*out) == 0 && tokens[0].is("with") && holdsCondition(tokens[:i], nil)
 			flush(i)
 			start = i
 		case tokens[i].is("union", "intersect", "except"):
@@ -327,6 +332,50 @@ func splitAt(tokens []sqlToken, sep string) [][]sqlToken {
 	return append(out, tokens[start:])
 }
 
+// comparers are the functions that are conditions themselves, as ClickHouse has one for each comparison.
+var comparers = wordSet("equals notequals less greater lessorequals greaterorequals and or not xor in notin has hasany hasall like notlike ilike match startswith starts_with endswith ends_with contains regexp_like empty notempty isnull isnotnull")
+
+// holdsCondition reports whether tokens hold a condition other than those already read, so that a figure made with it may leave rows out: a comparison multiplied or summed as 0 and 1, a function that compares, or one whose name has an If this does not know. What a select in brackets or a window holds is not part of it.
+func holdsCondition(tokens []sqlToken, read [][2]int) bool {
+	for i := 0; i < len(tokens); i++ {
+		if r := slices.IndexFunc(read, func(r [2]int) bool { return i >= r[0] && i < r[1] }); r >= 0 {
+			i = read[r][1] - 1
+			continue
+		}
+		t := tokens[i]
+		if t.is("(") && i+1 < len(tokens) && (tokens[i+1].is("select", "with") || i > 0 && tokens[i-1].is("over")) {
+			i = closing(tokens, i)
+			continue
+		}
+		if t.is("=", "<>", "!=", "<", "<=", ">", ">=") {
+			return true
+		}
+		if t.kind != tokWord || i > 0 && tokens[i-1].is(".", "as") {
+			continue
+		}
+		if t.is("and", "or", "not", "in", "is", "like", "ilike", "between", "similar", "rlike", "regexp", "exists") {
+			return true
+		}
+		if i+1 >= len(tokens) || !tokens[i+1].is("(") {
+			continue
+		}
+		name := strings.ToLower(t.text)
+		switch {
+		case comparers[name], name == "multiif":
+			return true
+		case name == "nullif":
+			// Over a total, as in sum(a) / nullif(count(*), 0), it only keeps a division from failing
+			if !slices.ContainsFunc(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0], func(x sqlToken) bool { return x.is("(") }) {
+				return true
+			}
+		case strings.Contains(name, "if") && !strings.HasSuffix(name, "if") && !strings.Contains(name, "diff"):
+			// sumIfOrNull and its like
+			return true
+		}
+	}
+	return false
+}
+
 func (s *sqlSelect) readList(tokens []sqlToken) {
 	if len(tokens) > 0 && tokens[0].is("distinct") {
 		s.distinct = true
@@ -340,6 +389,12 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 		}
 	}
 	s.items = tokens
+	// read are the conditions below, from their first token to the one after their last
+	var read [][2]int
+	list := func(from, to int) {
+		s.listed = append(s.listed, readCondition(tokens[from:to]))
+		read = append(read, [2]int{from, to})
+	}
 	for i, t := range tokens {
 		calls := i+1 < len(tokens) && tokens[i+1].is("(")
 		switch {
@@ -347,20 +402,22 @@ func (s *sqlSelect) readList(tokens []sqlToken) {
 			s.partial = s.partial || i+1 < len(tokens) && !tokens[i+1].is("when")
 		case t.is("when"):
 			if then := slices.IndexFunc(tokens[i:], func(x sqlToken) bool { return x.is("then") }); then > 0 {
-				s.listed = append(s.listed, readCondition(tokens[i+1:i+then]))
+				list(i+1, i+then)
 			}
 		case t.is("filter") && calls && i+2 < len(tokens) && tokens[i+2].is("where"):
-			s.listed = append(s.listed, readCondition(tokens[i+3:closing(tokens, i+1)]))
+			list(i+3, closing(tokens, i+1))
 		case t.is("iif", "if") && calls:
-			s.listed = append(s.listed, readCondition(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0]))
-		case t.kind == tokWord && calls && len(t.text) > 2 && strings.HasSuffix(strings.ToLower(t.text), "if") && !t.is("nullif"):
-			args := splitAt(tokens[i+2:closing(tokens, i+1)], ",")
-			s.listed = append(s.listed, readCondition(args[len(args)-1]))
+			list(i+2, i+2+len(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0]))
+		case t.kind == tokWord && calls && len(t.text) > 2 && strings.HasSuffix(strings.ToLower(t.text), "if") && !t.is("nullif", "multiif"):
+			end := closing(tokens, i+1)
+			args := splitAt(tokens[i+2:end], ",")
+			list(end-len(args[len(args)-1]), end)
 		case t.is("decode") && calls:
 			s.partial = true
 		}
 		s.nested = s.nested || t.is("select")
 	}
+	s.partial = s.partial || holdsCondition(tokens, read)
 	for _, item := range splitAt(tokens, ",") {
 		if len(item) == 0 {
 			continue
