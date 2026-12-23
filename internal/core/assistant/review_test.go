@@ -194,76 +194,21 @@ func TestAFigureBesideShownRowsIsReviewed(t *testing.T) {
 	}
 }
 
-// A model that says twice that it made a change it never asked for is not believed.
-func TestAChangeNobodyMadeIsNeverShownAsMade(t *testing.T) {
-	made := answer("Done. The description of **orders** now reads \"All orders\".")
+// A claim of a change nobody asked for goes back once, unseen. One that stays is shown, as its words cannot tell whether it is true.
+func TestAClaimedChangeIsSentBackOnceAndNeverHeld(t *testing.T) {
+	made := answer("The description of **orders** has been updated.")
 	h := newHarness(t, PlanLimits{}, made, made, made)
-	_, streamed, replies := ask(t, h, "", "Set the description of orders to All orders")
-	if len(replies) != 1 || !strings.HasPrefix(replies[0], "Nothing was changed.") || strings.Contains(streamed, "now reads") {
-		t.Errorf("replies %q, streamed %q", replies, streamed)
+	if _, _, replies := ask(t, h, "", "Set the description of orders to All orders"); len(replies) != 1 || replies[0] != made.Text {
+		t.Errorf("replies %q", replies)
 	}
-}
-
-func TestClaims(t *testing.T) {
-	for _, c := range []struct {
-		asked, answer string
-		want          bool
-	}{
-		{"Tag orders as pii", "I've tagged orders as pii.", true},
-		{"please mark the runbook as current", "The runbook has been marked as current.", true},
-		{"Can you update the description?", "The description was updated successfully.", true},
-		{"What does orders hold?", "I updated its description too.", true},
-		{"Tag orders as pii", "Shall I tag orders as pii?", false},
-		{"Tag orders as pii", "I could not tag it, as you may not change assets.", false},
-		{"When was orders last changed?", "It was updated on 3 December by Sam.", false},
-		{"Is orders tagged?", "Yes, it has been tagged pii since May.", false},
-		{"Show me the pipelines that failed", "I've added a link to the failed runs below.", false},
-		{"Make me an API key", "I've made no change, and nothing has been created.", false},
-		{"Delete the orders table", "Nothing was deleted. No tag has been removed either.", false},
-		{"Delete the orders table", "None of the tables were deleted, so nothing has been changed.", false},
-		{"Delete the orders table", "I have not deleted it, I archived it.", true},
-		{"Delete the orders table", "I haven't deleted it. The table has been archived.", true},
-		{"Delete the orders table", "I haven't deleted it, but it is now marked as deprecated.", true},
-		{"Tag orders as pii", "There were no tags, so I've added pii.", true},
-		{"Tag orders as pii", "Nothing was lost and the tag has been added.", true},
-		{"Tag orders as pii", "I've added the tag, and I've added a button that opens it.", true},
-		{"Show revenue without refunds", "I updated my first query to leave out refunds.", false},
-		{"Update orders", "I updated my first query, and I've updated the description.", true},
-		{"Update the query", "I've updated the saved query.", true},
-		{"Tag orders as pii", "So far nothing has been changed.", false},
-		{"Tag orders as pii", "**Nothing** has been changed.\n- No tags have been added.", false},
-		{"Add sam", "They get the default role unless it has been changed.", false},
-		{"Tag orders as pii", "No tag was there and it has been added.", true},
-		{"Tag orders as pii", "No problem, the tag has been added.", true},
-		{"How do I add a tag?", "Open the asset and choose Add tag. The tag is saved at once.", false},
-	} {
-		r := &review{asked: c.asked, told: map[fault]bool{}}
-		if got := r.claims(c.answer); got != c.want {
-			t.Errorf("%q to %q: claims = %v", c.answer, c.asked, got)
+	asked := 0
+	for _, turn := range h.model.Turns {
+		if turn.Text == notChanged {
+			asked++
 		}
 	}
-	// Where the message asks for no change, but one that makes a change fits it
-	const button = "I haven't changed anything. API keys are made by you on the API keys page, so I've added a button that opens it."
-	if r := (&review{asked: "Make me an API key", offered: true, told: map[fault]bool{}}); r.claims(button) {
-		t.Error("a button the person has is no claim")
-	}
-	if r := (&review{asked: "Make me an API key", told: map[fault]bool{}}); !r.claims(button) {
-		t.Error("a button nobody offered is a claim")
-	}
-	fits := &review{asked: "I need an API key", mayChange: true, offered: true, told: map[fault]bool{}}
-	if fits.claims("I haven't changed anything. You make them yourself, so I've added a button that opens the page.") {
-		t.Error("a denial and a button are no claim")
-	}
-	if !fits.claims("The key has been created.") {
-		t.Error("a change nobody made is a claim")
-	}
-	made := &review{asked: "Tag orders as pii", changed: true, told: map[fault]bool{}}
-	if made.claims("I've tagged orders as pii.") {
-		t.Error("a change that was made may be said to be")
-	}
-	before := &review{asked: "Did you tag it?", changedBefore: true, told: map[fault]bool{}}
-	if before.claims("Yes, I've tagged it.") {
-		t.Error("a change an earlier turn made may be spoken of")
+	if asked != 1 {
+		t.Errorf("asked again %d times", asked)
 	}
 }
 

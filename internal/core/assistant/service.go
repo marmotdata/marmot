@@ -1124,7 +1124,6 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			text = first.over(text, rv.cards())
 		}
 		if text != "" && !leaked {
-			rv.offered = len(rows.navigated) > 0 || worded.path != "" || slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return c.Name == toolNavigate })
 			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})
@@ -1138,8 +1137,6 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				case rv.told[f] && f == faultFigures:
 					log.Info().Str("conversation", convID).Str("model", model).Bool("query_failed", rv.failure != "").Msg("An answer was not shown, because no query worked and nothing holds its figure")
 					text, unshown, withheld = rv.noFigure(), true, len(reply.Calls) == 0
-				case rv.told[f]:
-					text, unshown, withheld = claimWithheld, true, true
 				case len(reply.Calls) == 0:
 					if f == faultQuery {
 						first.keep(text, rv.cards())
@@ -1429,23 +1426,20 @@ func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat
 			}
 		}
 	}
-	since := 0
-	for i, m := range msgs {
+	for _, m := range msgs {
 		switch m.Role {
 		case "assistant":
 			var body map[string]string
 			r.withheldBefore = json.Unmarshal(m.Body, &body) == nil && body[withheldKey] != ""
 		case "query":
 			r.queried = true
-		case "user":
-			since = i
 		}
 	}
 	actions, err := s.store.actions(ctx, convID)
 	if err != nil {
 		return r, err
 	}
-	for i, m := range msgs {
+	for _, m := range msgs {
 		var body struct {
 			ActionID string `json:"action_id"`
 		}
@@ -1457,11 +1451,7 @@ func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat
 		if j < 0 || slices.Contains([]string{ActionRejected, ActionDismissed, ActionExpired, ActionFailed}, actions[j].Status) {
 			continue
 		}
-		if i > since && q == nil {
-			r.changed = true
-		} else {
-			r.changedBefore = true
-		}
+		r.changed = true
 	}
 	return r, nil
 }

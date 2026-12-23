@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, a claim of a change that is still there is not shown, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. Only where no query worked (nothingBehind) does the person read why there is no figure instead. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
+// Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, an answer that claims a change is shown as it is, since the card is the record of one, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. Only where no query worked (nothingBehind) does the person read why there is no figure instead. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
 
 // fault is what is wrong with an answer.
 type fault int
@@ -41,12 +41,8 @@ type review struct {
 	worked bool
 	// docsRead is set once the turn read the documentation, whose limits and defaults are figures of its own.
 	docsRead bool
-	// mayChange is set when what fits the message includes a change, and changed once one was made in the turn or asked for.
+	// mayChange is set when what fits the message includes a change, and changed once one was made or asked for in the conversation, which an answer may speak of.
 	mayChange, changed bool
-	// offered is set once the person has a button to a page, or gets one with this reply.
-	offered bool
-	// changedBefore is set when an earlier turn made a change, which an answer may speak of.
-	changedBefore bool
 	// withheldBefore is set when the last answer was not shown.
 	withheldBefore bool
 	address        string
@@ -226,67 +222,9 @@ func (r *review) figuresAgain(figures []string) string {
 	return fmt.Sprintf("Your answer gives %s, which nothing you read holds, so the person has not seen it. Write it again with only what you read, or look it up first.", list)
 }
 
-var (
-	// madeByMe is an answer that says in the first person that it made a change.
-	madeByMe = regexp.MustCompile(`(?i)\bI(?:(?:'|’)ve| have)?(?: (?:just|now|also|already|successfully))* (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|approved|scheduled)\b`)
-	// showsOnly is what an answer may say it added without changing anything, such as a link under it.
-	showsOnly = regexp.MustCompile(`(?i)^\s+(?:(?:a|an|the|up|out|some|this|that|your)\s+)*(?:\w+\s+)?(?:links?|buttons?|charts?|cards?|filters?|summary|steps|out)\b`)
-	// madeByItself is an answer that says a thing was changed, or is changed now.
-	madeByItself = regexp.MustCompile(`(?i)\b(?:(?:was|were|has been|have been|is now|are now) (?:successfully )?(?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged|scheduled)|now (?:reads|says|has|shows|belongs|includes)|successfully (?:added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked|assigned|saved|paused|resumed|restarted|triggered|scaled|cleared|purged)|(?:update|change) (?:is|was) (?:complete|done|successful))\b`)
-	// asksToChange is a message that asks for a change rather than about one.
-	asksToChange = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|then|ok(?:ay)?|yes|and|also|can you|could you|would you|will you|i want you to|i'd like you to|go ahead and|let's)\b\W*)*(?:add|tag|update|change|mark|create|set|switch|rename|delete|archive|remove|link|assign|save|make|put|pause|unpause|resume|restart|trigger|run|rerun|scale|clear|purge|write|edit|fix|turn|approve|schedule|do|go ahead)\b|^\W*(?:yes|yep|sure|go ahead|do it)\b`)
-	// myQuery is what follows a change to the model's own working.
-	myQuery = regexp.MustCompile(`(?i)^\s+my\s+(?:\w+\s+)?(?:query|figure|calculation|answer)\b`)
-	// addsButton is an answer that says it added a button, from the words that say so.
-	addsButton = regexp.MustCompile(`(?i)^[^.!?\n]*?\badded\s+(?:an?|the)\s+(?:\w+\s+)?buttons?\b`)
-	// clauseStart is what a clause begins after: a word that joins two, or any mark but those inside words and around bold ones.
-	clauseStart = regexp.MustCompile(`(?i)[^\pL\pN \t'’*_` + "`" + `-]|\s-+\s|\b(?:and|but|so|as|that|because|since|then|now)\b`)
-	// noChange is the start of a clause that says a change was made to nothing. A verb or an exception in it makes it say something else.
-	noChange = regexp.MustCompile(`(?i)^[\s*_-]*(?:far\s+)?(?:nothing|none|neither|no\s+\pL)`)
-	notOnly  = regexp.MustCompile(`(?i)\b(?:other|except|apart|besides|beyond|aside|only|is|are|was|were|has|have|had|\pL+ed)\b`)
-	// onlyIf is the start of a clause about what might be.
-	onlyIf = regexp.MustCompile(`(?i)\b(?:unless|if|whether|until)\b`)
-	// earlier is an answer that places a change before this turn.
-	earlier = regexp.MustCompile(`(?i)\b(?:earlier|already|previously|before|last time)\b`)
-)
-
-// claims reports whether an answer says a change was made in a turn that made none.
+// claims reports whether an answer says a change was made that nobody asked for on a card. It goes by a few plain words, so it only ever costs the model another reply, unseen: which of two answers is true cannot be told from their words.
 func (r *review) claims(answer string) bool {
-	if r.changed || r.changedBefore && (earlier.MatchString(answer) || !asksToChange.MatchString(r.asked)) {
-		return false
-	}
-	text := withoutCode(answer)
-	// rest is the answer without what it says of its own working and of a button the person really has
-	var rest strings.Builder
-	at := 0
-	for _, m := range madeByMe.FindAllStringIndex(text, -1) {
-		mine := myQuery.MatchString(text[m[1]:])
-		if !mine && !showsOnly.MatchString(text[m[1]:]) {
-			return true
-		}
-		if mine || r.offered && addsButton.MatchString(text[m[0]:]) {
-			rest.WriteString(text[at:m[0]])
-			at = m[1]
-		}
-	}
-	rest.WriteString(text[at:])
-	text = rest.String()
-	if r.asked != "" && !asksToChange.MatchString(r.asked) {
-		// The first reply of a turn that might have asked for a change is still sent back once, as someone may ask for one in other words
-		return !r.told[faultClaim] && r.mayChange && says(text, claimsChange)
-	}
-	return says(text, madeByItself) || says(text, claimsChange)
-}
-
-// says reports whether a clause of text matches change, and is neither about nothing, as "nothing has been changed" is, nor about what might be.
-func says(text string, change *regexp.Regexp) bool {
-	return slices.ContainsFunc(change.FindAllStringIndex(text, -1), func(m []int) bool {
-		clause := text[:m[0]]
-		if at := clauseStart.FindAllStringIndex(clause, -1); len(at) > 0 {
-			clause = clause[at[len(at)-1][1]:]
-		}
-		return !onlyIf.MatchString(clause) && (!noChange.MatchString(clause) || notOnly.MatchString(clause))
-	})
+	return r.mayChange && !r.changed && !r.told[faultClaim] && claimsChange.MatchString(withoutCode(answer))
 }
 
 var (
@@ -360,9 +298,6 @@ func whatToDo(failure string) string {
 	}
 	return "ask again in other words"
 }
-
-// claimWithheld is what the person reads instead of an answer that said twice that it made a change nobody made.
-const claimWithheld = "Nothing was changed. The model said that it made a change, but it never asked for one. Ask again and name the thing to change and what it should be."
 
 // maxNamed is how many figures the line under an answer names.
 const maxNamed = 5
