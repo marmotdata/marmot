@@ -29,10 +29,10 @@ func TestNamesAllIsNotCertainInAnyDialect(t *testing.T) {
 func TestNamesAllKnowsOrdinaryQueries(t *testing.T) {
 	for _, q := range []string{
 		"SELECT v FROM open FETCH FIRST 10 ROWS ONLY",
-		"SELECT v FROM open --all\n",
 		"SELECT start FROM open",
 		"SELECT v, rank() OVER w FROM open WINDOW w AS (PARTITION BY v)",
 	} {
 		assert.True(t, namesAll(q, named), q)
 	}
+	assert.False(t, namesAll("SELECT v FROM open --all\n", named), "MySQL reads this as two minus signs, so what follows is no comment there")
 }

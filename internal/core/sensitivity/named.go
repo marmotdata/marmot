@@ -3,6 +3,7 @@ package sensitivity
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // A query is planned apart from its run, and a database leaves out of the plan what it can already tell gives no rows. This file finds the statements that name no table but those the plan named. It reads the whole statement against what SQL dialects share, and anything it cannot place, a function it does not know included, makes the statement uncertain. To allow more, teach it the word and never skip one it does not know.
@@ -21,7 +22,11 @@ var (
 		where group by order having limit offset window qualify asc desc nulls first last over partition rows range groups preceding following unbounded current row filter within exists div mod
 		current_date current_time current_timestamp localtime localtimestamp sysdate interval year quarter month week day hour minute second years months weeks days hours minutes seconds
 		date datetime timestamp timestamptz int integer bigint smallint numeric decimal real float double precision text varchar char character varying boolean bool json jsonb uuid without`)
-	afterTables = wordSet("where group order having limit offset window qualify union intersect except minus")
+	// neverCalled are those of them that no dialect has with a bracket after, so there they are somebody's function.
+	neverCalled = wordSet("null true false unknown end zone asc desc nulls first last groups preceding following unbounded current escape similar at")
+	// startValue are those that a value follows, so IN after one is not the operator.
+	startValue  = wordSet("select where and or not on when then else case having by between like ilike is distinct qualify limit offset")
+	afterTables = wordSet("where group order having limit offset window qualify union intersect except minus fetch")
 	setWords    = wordSet("union intersect except minus")
 	joinWords   = wordSet("join inner left right full outer cross natural")
 	// plainFunctions work on the values they are given and read nothing else.
@@ -33,6 +38,11 @@ var (
 		datetime_trunc timestamp_trunc date_add date_sub date_diff datediff dateadd timestampdiff timestampadd last_day age unix_timestamp from_unixtime date_format strftime curdate getdate current_date
 		today yesterday todate todatetime toyear tomonth toquarter tomonday tostartofday tostartofweek tostartofmonth tostartofquarter tostartofyear countif sumif avgif uniq uniqexact
 		contains instr regexp_contains regexp_like positioncaseinsensitive`)
+	// notInMySQL are those MySQL has not got, where they are functions somebody made.
+	notInMySQL = wordSet(`median mode percentile_cont percentile_disc approx_count_distinct array_agg string_agg listagg bool_and bool_or every corr nvl iif trunc initcap len btrim strpos split_part
+		try_cast safe_cast to_char to_date to_number to_timestamp date_part date_trunc datetime_trunc timestamp_trunc date_diff dateadd age strftime getdate
+		today yesterday todate todatetime toyear tomonth toquarter tomonday tostartofday tostartofweek tostartofmonth tostartofquarter tostartofyear countif sumif avgif uniq uniqexact
+		contains regexp_contains positioncaseinsensitive`)
 	// fromInside are those with FROM between their arguments, as in extract(year from placed).
 	fromInside = wordSet("extract trim substring")
 )
@@ -46,11 +56,12 @@ func isView(mrn string) bool {
 // nameReader reads one statement. As with countReader, each method reports false when what it reads is not there or not certain.
 type nameReader struct {
 	countReader
-	// ctes are the names that WITH has given by now.
-	ctes map[string]bool
+	// ctes are the names that WITH has given by now, as it wrote them.
+	ctes map[string]string
 	// raw is each token as the statement writes it, and written so each table.
 	raw     []string
 	written map[*Asset]string
+	mysql   bool
 }
 
 // namesAll reports whether it is certain that a statement reads no table but those given by their MRNs.
@@ -60,13 +71,14 @@ func namesAll(statement string, mrns []string) bool {
 	if !plain || !ok {
 		return false
 	}
-	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]bool{}, raw: raw, written: map[*Asset]string{}}
+	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}}
 	for _, mrn := range mrns {
 		// A view's name says nothing of the tables under it
 		if isView(mrn) {
 			continue
 		}
 		r.assets = append(r.assets, Asset{MRN: mrn})
+		r.mysql = r.mysql || strings.Contains(mrn, "/mysql/") || strings.Contains(mrn, "/mariadb/")
 	}
 	if r.take("with") && !r.with() || !r.query() {
 		return false
@@ -77,7 +89,8 @@ func namesAll(statement string, mrns []string) bool {
 
 // withoutComments takes out the comments from two dashes and a space to the end of the line, the only ones every dialect reads alike. It reports false when it cannot tell where a string ends.
 func withoutComments(statement string) (string, bool) {
-	if strings.Contains(statement, `\`) {
+	// BigQuery has strings between three quotes
+	if strings.Contains(statement, `\`) || strings.Contains(statement, "'''") || strings.Contains(statement, `"""`) {
 		return "", false
 	}
 	var out strings.Builder
@@ -92,7 +105,15 @@ func withoutComments(statement string) (string, bool) {
 		case c == '\'' || c == '"' || c == '`':
 			quote = c
 		case strings.HasPrefix(statement[i:], "-- "):
-			line := strings.IndexAny(statement[i:], "\r\n")
+			line := strings.IndexByte(statement[i:], '\n')
+			comment := statement[i:]
+			if line >= 0 {
+				comment = strings.TrimSuffix(comment[:line], "\r")
+			}
+			// Whether anything else ends the line depends on the dialect
+			if strings.ContainsFunc(comment, func(c rune) bool { return c != '\t' && unicode.In(c, unicode.Cc, unicode.Zl, unicode.Zp) }) {
+				return "", false
+			}
 			if line < 0 {
 				return out.String(), true
 			}
@@ -130,7 +151,11 @@ func (r *nameReader) next(symbol string) bool {
 func (r *nameReader) with() bool {
 	for {
 		name, ok := r.name()
-		if !ok || r.next("(") && !r.columnNames() || !r.take("as") {
+		if !ok {
+			return false
+		}
+		raw := r.raw[r.pos-1]
+		if r.next("(") && !r.columnNames() || !r.take("as") {
 			return false
 		}
 		r.take("not")
@@ -139,7 +164,7 @@ func (r *nameReader) with() bool {
 		if !r.take("(") || !r.query() || !r.take(")") {
 			return false
 		}
-		r.ctes[name] = true
+		r.ctes[name] = raw
 		if !r.take(",") {
 			return true
 		}
@@ -252,8 +277,15 @@ func (r *nameReader) table() bool {
 			break
 		}
 	}
-	if len(path) > 1 || !r.ctes[path[0]] {
-		raw := strings.Join(r.raw[from:r.pos], "")
+	raw, cte := strings.Join(r.raw[from:r.pos], ""), ""
+	if len(path) == 1 {
+		cte = r.ctes[path[0]]
+	}
+	// In another case it is the same name to some dialects and a table to others
+	if cte != "" && cte != raw {
+		return false
+	}
+	if cte == "" {
 		var found *Asset
 		for i := range r.assets {
 			if namedBy(r.assets[i], path) {
@@ -290,6 +322,8 @@ func (r *nameReader) called() bool {
 
 // words reads an expression, or several, up to a word or a comma that ends it, or the bracket around it. function is the one these are the arguments of.
 func (r *nameReader) words(function string, ends func(string) bool) bool {
+	// Only a list that something ends names its columns
+	listed := ends != nil
 	for !r.done() && !r.next(")") && !r.next(";") {
 		t, w := r.at(r.pos), r.word(r.pos)
 		switch {
@@ -301,10 +335,49 @@ func (r *nameReader) words(function string, ends func(string) bool) bool {
 			}
 		case t.kind != wordToken && t.kind != quotedToken:
 			r.pos++
+		case r.called() && r.at(r.pos-1).text == "." && r.at(r.pos-1).kind == symbolToken || neverCalled[w] && r.called():
+			// A function with a schema is one somebody made
+			return false
 		case w == "in":
-			// Some dialects take a table's name after it
-			if r.pos++; !r.next("(") {
+			// Some dialects take a table's name after it, in brackets too, and have it as a function
+			before := r.pos - 1
+			if r.word(before) == "not" {
+				before--
+			}
+			if before < 0 || startValue[r.word(before)] || r.at(before).kind == symbolToken && r.at(before).text != ")" || !r.called() || r.nameAlone(r.pos+1) {
 				return false
+			}
+			r.pos++
+		case w == "exists":
+			inner := r.pos + 1
+			for r.at(inner).kind == symbolToken && r.at(inner).text == "(" {
+				inner++
+			}
+			if !r.called() || r.word(inner) != "select" {
+				return false
+			}
+			r.pos++
+		case w == "start" && r.word(r.pos+1) != "with" && !r.called() && (!r.valueBefore() || listed && r.lastName()):
+			r.pos++
+		case w == "fetch":
+			if r.pos++; !r.take("first") && !r.take("next") {
+				return false
+			}
+			if r.at(r.pos).kind != numberToken {
+				return false
+			}
+			if r.pos++; !r.take("rows") && !r.take("row") || !r.take("only") {
+				return false
+			}
+		case w == "window":
+			r.pos++
+			for {
+				if _, ok := r.name(); !ok || !r.take("as") || !r.brackets("") {
+					return false
+				}
+				if !r.take(",") {
+					break
+				}
 			}
 		case w == "as":
 			// A type or a name, which may be any word
@@ -318,20 +391,34 @@ func (r *nameReader) words(function string, ends func(string) bool) bool {
 				return false
 			}
 			r.pos++
-		case w != "" && plainFunctions[w] && r.called():
+		case w != "" && plainFunctions[w] && r.called() && (!r.mysql || !notInMySQL[w]):
 			r.pos++
 			if !r.brackets(w) {
 				return false
 			}
 		case plainWords[w]:
 			r.pos++
-		case !r.common(r.pos) && !r.called() && (!r.valueBefore() || r.lastName()):
+		case !r.common(r.pos) && !r.called() && (!r.valueBefore() || listed && r.lastName()):
 			r.pos++
 		default:
 			return false
 		}
 	}
 	return true
+}
+
+// nameAlone reports whether the brackets at i hold a name and nothing else, however many there are.
+func (r *nameReader) nameAlone(i int) bool {
+	for r.at(i).kind == symbolToken && r.at(i).text == "(" {
+		i++
+	}
+	if !r.isName(i) {
+		return false
+	}
+	for r.isName(i) && r.at(i+1).kind == symbolToken && r.at(i+1).text == "." {
+		i += 2
+	}
+	return r.at(i+1).kind == symbolToken && r.at(i+1).text == ")"
 }
 
 // valueBefore reports whether the word being read follows a value, so that it is no column.
