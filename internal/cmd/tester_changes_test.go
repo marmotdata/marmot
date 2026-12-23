@@ -352,3 +352,19 @@ func TestTesterEveryWayToWriteAnIDIsTheSame(t *testing.T) {
 		assert.Empty(t, s.asked)
 	}
 }
+
+// A server that cannot tell what depends on the target says nothing of it, and that is never shown as nothing depending on it.
+func TestTesterNotKnowingWhatDependsOnItIsNotNothing(t *testing.T) {
+	for name, without := range map[string]func(*changeServer){
+		"the card does not say": func(s *changeServer) { s.change.Card.Dependents = nil },
+		"no card":               func(s *changeServer) { s.change.Card = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newChangeServer(t)
+			without(s)
+			out, _, err := survives(t, changesShowCmd, s.change.ID)
+			require.NoError(t, err)
+			assert.NotContains(t, out, "Depends on it: nothing in the catalog")
+		})
+	}
+}
