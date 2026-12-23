@@ -196,9 +196,9 @@ func TestPartsNotRead(t *testing.T) {
 		}, []string{"VM Manager isn't running", "add vms to"}},
 		"an error":               {func(f *fakeUnraid) { f.refuse[partShares] = [2]string{"INTERNAL_SERVER_ERROR", canary} }, []string{"the shares can't be read, because Unraid answered with an error"}},
 		"array stopped":          {stopped, []string{"the shares can't be read while the array is stopped"}},
-		"array starting":         {func(f *fakeUnraid) { f.vars()["fsState"], f.data["shares"] = "Starting", []obj{} }, []string{"the shares can't be read while the array is starting", "add shares to"}},
+		"array starting":         {func(f *fakeUnraid) { f.vars()["fsState"], f.data["shares"] = "Starting", []obj{} }, []string{"the shares can't be read while the array is starting. Run it again once the array is started, or add shares to"}},
 		"maintenance":            {func(f *fakeUnraid) { f.vars()["startMode"] = "Maintenance" }, []string{"while the array is in maintenance mode"}},
-		"no right to the state":  {func(f *fakeUnraid) { f.refuse[partState] = denies }, []string{"the list of shares isn't certain, because the key may not read the state of the array, which needs the right to read VARS. ", "add shares to"}},
+		"no right to the state":  {func(f *fakeUnraid) { f.refuse[partState] = denies }, []string{"the list of shares isn't certain, because the key may not read the state of the array, which needs the right to read VARS. Mend that in Unraid", "add shares to"}},
 		"an older API":           {func(f *fakeUnraid) { f.without("autoStart") }, []string{"needs version 7.2 or later"}},
 		"no list of containers":  {func(f *fakeUnraid) { f.data["docker"].(obj)["containers"] = nil }, []string{"the containers can't be read"}},
 		"no list of VMs":         {func(f *fakeUnraid) { f.data["vms"].(obj)["domains"] = nil }, []string{"the virtual machines can't be read"}},
@@ -234,7 +234,7 @@ func TestLeaveOut(t *testing.T) {
 
 	// Without the shares the state is only a detail.
 	f.refuse[partState] = denies
-	discoverFake(t, f, obj{"leave_out": []string{"shares"}})
+	assert.NotContains(t, byName(t, discoverFake(t, f, obj{"leave_out": []string{"shares"}}))["Server Tower"].Metadata, "array_state")
 }
 
 // Before 7.2.5 Unraid doesn't tell about updates, and everything else is there.

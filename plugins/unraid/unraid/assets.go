@@ -32,17 +32,21 @@ const (
 // notRead decides what a run does about the parts Unraid gave no answer for. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
 func notRead(s *server) error {
 	var says, parts []string
+	advice := "Run it again once the array is started"
 	for _, g := range s.gaps {
 		// The shares are a gap too when they depend on it.
 		if g.part == partState {
 			continue
+		}
+		if g.array == "" {
+			advice = "Mend that in Unraid"
 		}
 		says, parts = append(says, g.String()), append(parts, string(g.part))
 	}
 	if len(says) == 0 {
 		return nil
 	}
-	return errors.New(strings.Join(says, ", and ") + ". Mend that in Unraid, or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
+	return errors.New(strings.Join(says, ", and ") + ". " + advice + ", or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
 }
 
 // discovery builds the assets of one server.
@@ -89,7 +93,9 @@ func (d *discovery) build() {
 	s, home := d.server, d.serverMRN()
 	fields := ServerFields{HostName: s.name, Version: s.version, API: s.api}
 	if s.array != nil {
-		fields.ArrayState = s.arrayWords()
+		if words := s.arrayWords(); words != diskUnknown {
+			fields.ArrayState = words
+		}
 	}
 	d.add(typeServer, provider, s.name, home, fields)
 	if s.array != nil {

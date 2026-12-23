@@ -237,6 +237,9 @@ func (s *server) arrayWords() string {
 		words, onlyPools = stateWords(s.array.State), len(s.array.Parities)+len(s.array.Data) == 0
 	}
 	if s.facts == nil {
+		if words == started {
+			return diskUnknown
+		}
 		return words
 	}
 	switch state := plain(s.facts.State); state {

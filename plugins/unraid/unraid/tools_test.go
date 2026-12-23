@@ -133,6 +133,12 @@ func TestArrayStatus(t *testing.T) {
 	assert.Equal(t, "2026-12-01", out.Parity.LastDate)
 	assert.Equal(t, "not measured while the disk is at rest", out.Disks[2].Temperature)
 
+	// STARTED alone doesn't say that the disks are mounted.
+	f.refuse[partState] = denies
+	run(t, f, toolArray, nil, &out)
+	assert.Equal(t, "unknown", out.State)
+	assert.Empty(t, out.Problems)
+
 	f.refuse[partDisks] = denies
 	assert.Equal(t, codes.FailedPrecondition, status.Code(refused(t, f, toolArray, nil)))
 	assert.ErrorContains(t, refused(t, home(t), toolArray, nil, obj{"leave_out": []string{"disks"}}), "left out in the plugin's settings")

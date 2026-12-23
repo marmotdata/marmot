@@ -207,7 +207,7 @@ func (s *server) arrayStatus() (*arrayAnswer, string) {
 	}
 	problem := func(format string, args ...any) { out.Problems = append(out.Problems, fmt.Sprintf(format, args...)) }
 
-	if out.State != started {
+	if out.State != started && out.State != diskUnknown {
 		problem("The array is %s", out.State)
 	}
 	listed := 0
@@ -494,7 +494,7 @@ type spaceAnswer struct {
 	Full string   `json:"full"`
 	Used []string `json:"used_by_containers,omitempty"`
 	// Reach are the containers with a folder above the shares.
-	Reach []string `json:"also_reached_by_containers,omitempty"`
+	Reach []string `json:"may_also_be_used_by_containers,omitempty"`
 
 	percent float64
 }
