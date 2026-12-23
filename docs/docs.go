@@ -9166,6 +9166,71 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "Create a knowledge entry",
+                "operationId": "postKnowledgeEntry",
+                "parameters": [
+                    {
+                        "description": "The entry",
+                        "name": "entry",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeCreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeEntry"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/LimitErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeEntryExistsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/api/v1/knowledge/entries/{asset_id}": {
@@ -27953,6 +28018,85 @@ const docTemplate = `{
                 }
             }
         },
+        "KnowledgeCreateRequest": {
+            "type": "object",
+            "required": [
+                "content",
+                "kind",
+                "title"
+            ],
+            "properties": {
+                "content": {
+                    "description": "Content is the entry's text in Markdown.",
+                    "type": "string"
+                },
+                "effective_from": {
+                    "description": "EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.",
+                    "type": "string"
+                },
+                "fields": {
+                    "description": "Fields are the kind's own fields, such as a decision's decided_at. GET /knowledge/kinds lists them.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "policy",
+                        "decision",
+                        "runbook",
+                        "incident",
+                        "guide",
+                        "reference",
+                        "fact",
+                        "brand-voice",
+                        "writing-style",
+                        "design-system"
+                    ],
+                    "example": "decision"
+                },
+                "links": {
+                    "description": "Links are the assets the entry is about.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnowledgeLinkInput"
+                    }
+                },
+                "owners": {
+                    "description": "Owners are the people and teams who keep it true. Leave it out for the person making it, or send an empty list for none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnowledgeEntryOwner"
+                    }
+                },
+                "review_by": {
+                    "type": "string"
+                },
+                "rules": {
+                    "description": "Rules link the entry to every asset with a tag, of a type or from a provider.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnowledgeRuleInput"
+                    }
+                },
+                "status": {
+                    "description": "Status is one of the kind's statuses. Leave it out for a draft, which someone sets live later.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is one sentence saying what the entry is for.",
+                    "type": "string"
+                },
+                "supersedes": {
+                    "description": "Supersedes is the asset ID of the entry of the same kind that this one replaces.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is what people would search for, at most 255 characters. No other entry of the kind may have it.",
+                    "type": "string"
+                }
+            }
+        },
         "KnowledgeEntriesResponse": {
             "type": "object",
             "properties": {
@@ -28052,6 +28196,37 @@ const docTemplate = `{
                 },
                 "updated_by": {
                     "type": "string"
+                }
+            }
+        },
+        "KnowledgeEntryExistsResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "existing_id": {
+                    "description": "ExistingID is the asset ID of the entry that has the title.",
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeEntryOwner": {
+            "type": "object",
+            "required": [
+                "id",
+                "type"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "team"
+                    ]
                 }
             }
         },
@@ -28439,6 +28614,26 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "LimitErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "current": {
+                    "type": "integer"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "resource": {
                     "type": "string"
                 }
             }

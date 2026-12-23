@@ -11,8 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
+	"github.com/marmotdata/marmot/internal/core/limits"
 )
 
 // fakeService answers status changes; every other method is left to the embedded nil interface, so a test that reaches one fails loudly.
@@ -53,7 +56,7 @@ func serve(h *Handler, method, path, body string, p auth.Principal) *httptest.Re
 }
 
 func TestEveryRouteIsAuthenticatedAndGated(t *testing.T) {
-	for _, route := range NewHandler(nil, nil, nil, nil).Routes() {
+	for _, route := range NewHandler(nil, nil, nil, nil, nil).Routes() {
 		assert.GreaterOrEqual(t, len(route.Middleware), 2, "%s %s", route.Method, route.Path)
 	}
 }
@@ -107,6 +110,68 @@ func TestChangingStatusSaysWhatWentWrong(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := serve(&Handler{service: &fakeService{err: tc.err}}, http.MethodPost, "/api/v1/knowledge/entries/d1/status", `{"to":"accepted"}`, bob)
 			assert.Equal(t, tc.want, w.Code)
+			assert.NotContains(t, w.Body.String(), assert.AnError.Error(), "internal errors stay in the log")
+		})
+	}
+}
+
+type fakeNotes struct {
+	err  error
+	made []notes.CreateInput
+}
+
+func (f *fakeNotes) Create(_ context.Context, _ auth.Principal, in notes.CreateInput) (*knowledge.Entry, error) {
+	f.made = append(f.made, in)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &knowledge.Entry{AssetID: "e1", Kind: in.Kind, Status: "proposed"}, nil
+}
+
+const newEntry = `{"kind":"decision","title":"Read refunds from refunds_v2","content":"Sam and Bob decided it.","links":[{"target_id":"a1"}]}`
+
+func TestCreatingAnEntryNeedsManage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		perms []string
+		want  int
+	}{
+		"view is not enough": {[]string{"assets:view"}, http.StatusForbidden},
+		"no permissions":     {nil, http.StatusForbidden},
+		"manage":             {[]string{"assets:manage"}, http.StatusCreated},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := &fakeNotes{}
+			w := serve(&Handler{notes: n}, http.MethodPost, "/api/v1/knowledge/entries", newEntry, auth.NewServiceAccountPrincipal("sa1", "release-bot", nil, tc.perms))
+			assert.Equal(t, tc.want, w.Code, w.Body.String())
+			if tc.want != http.StatusCreated {
+				assert.Empty(t, n.made)
+				return
+			}
+			assert.Equal(t, []notes.CreateInput{{Kind: "decision", Title: "Read refunds from refunds_v2", Content: "Sam and Bob decided it.", Links: []knowledge.LinkInput{{TargetID: "a1"}}, Via: "api"}}, n.made)
+			assert.Contains(t, w.Body.String(), `"asset_id":"e1"`)
+		})
+	}
+	n := &fakeNotes{}
+	assert.Equal(t, http.StatusUnauthorized, serve(&Handler{notes: n}, http.MethodPost, "/api/v1/knowledge/entries", newEntry, nil).Code)
+	assert.Empty(t, n.made)
+}
+
+func TestCreatingAnEntrySaysWhatWentWrong(t *testing.T) {
+	bob := auth.NewServiceAccountPrincipal("sa1", "release-bot", nil, []string{"assets:manage"})
+	for name, tc := range map[string]struct {
+		err  error
+		want int
+		says string
+	}{
+		"invalid":        {knowledge.ErrInvalid, http.StatusBadRequest, ""},
+		"the title used": {&asset.ExistsError{Asset: &asset.Asset{ID: "e0"}}, http.StatusConflict, `"existing_id":"e0"`},
+		"over the limit": {&limits.ErrLimitExceeded{Resource: limits.ResourceAssets, Current: 20, Limit: 20}, http.StatusForbidden, "limit_exceeded"},
+		"database error": {assert.AnError, http.StatusInternalServerError, "Failed to create the knowledge entry"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := serve(&Handler{notes: &fakeNotes{err: tc.err}}, http.MethodPost, "/api/v1/knowledge/entries", newEntry, bob)
+			assert.Equal(t, tc.want, w.Code)
+			assert.Contains(t, w.Body.String(), tc.says)
 			assert.NotContains(t, w.Body.String(), assert.AnError.Error(), "internal errors stay in the log")
 		})
 	}

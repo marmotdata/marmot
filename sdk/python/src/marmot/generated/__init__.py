@@ -285,8 +285,11 @@ __all__ = [
     "KnowledgeAboutPage",
     "KnowledgeAssetRef",
     "KnowledgeCounts",
+    "KnowledgeCreateRequest",
     "KnowledgeEntriesResponse",
     "KnowledgeEntry",
+    "KnowledgeEntryExistsResponse",
+    "KnowledgeEntryOwner",
     "KnowledgeField",
     "KnowledgeFieldType",
     "KnowledgeKind",
@@ -307,6 +310,7 @@ __all__ = [
     "KnowledgeSummary",
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
+    "LimitErrorResponse",
     "LineageEdge",
     "LineageNode",
     "LineageResponse",
@@ -1153,10 +1157,19 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef as KnowledgeAssetRef
     from marmot.generated.models.knowledge_counts import KnowledgeCounts as KnowledgeCounts
+    from marmot.generated.models.knowledge_create_request import (
+        KnowledgeCreateRequest as KnowledgeCreateRequest,
+    )
     from marmot.generated.models.knowledge_entries_response import (
         KnowledgeEntriesResponse as KnowledgeEntriesResponse,
     )
     from marmot.generated.models.knowledge_entry import KnowledgeEntry as KnowledgeEntry
+    from marmot.generated.models.knowledge_entry_exists_response import (
+        KnowledgeEntryExistsResponse as KnowledgeEntryExistsResponse,
+    )
+    from marmot.generated.models.knowledge_entry_owner import (
+        KnowledgeEntryOwner as KnowledgeEntryOwner,
+    )
     from marmot.generated.models.knowledge_field import KnowledgeField as KnowledgeField
     from marmot.generated.models.knowledge_field_type import (
         KnowledgeFieldType as KnowledgeFieldType,
@@ -1194,6 +1207,9 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.knowledge_transition_input import (
         KnowledgeTransitionInput as KnowledgeTransitionInput,
+    )
+    from marmot.generated.models.limit_error_response import (
+        LimitErrorResponse as LimitErrorResponse,
     )
     from marmot.generated.models.lineage_edge import LineageEdge as LineageEdge
     from marmot.generated.models.lineage_node import LineageNode as LineageNode
@@ -2066,8 +2082,11 @@ else:
         "KnowledgeAboutPage": ".models.knowledge_about_page",
         "KnowledgeAssetRef": ".models.knowledge_asset_ref",
         "KnowledgeCounts": ".models.knowledge_counts",
+        "KnowledgeCreateRequest": ".models.knowledge_create_request",
         "KnowledgeEntriesResponse": ".models.knowledge_entries_response",
         "KnowledgeEntry": ".models.knowledge_entry",
+        "KnowledgeEntryExistsResponse": ".models.knowledge_entry_exists_response",
+        "KnowledgeEntryOwner": ".models.knowledge_entry_owner",
         "KnowledgeField": ".models.knowledge_field",
         "KnowledgeFieldType": ".models.knowledge_field_type",
         "KnowledgeKind": ".models.knowledge_kind",
@@ -2088,6 +2107,7 @@ else:
         "KnowledgeSummary": ".models.knowledge_summary",
         "KnowledgeTeamCount": ".models.knowledge_team_count",
         "KnowledgeTransitionInput": ".models.knowledge_transition_input",
+        "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",
         "LineageNode": ".models.lineage_node",
         "LineageResponse": ".models.lineage_response",

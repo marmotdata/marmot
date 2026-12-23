@@ -92,6 +92,12 @@ type ClientService interface {
 	// GetKnowledgeKindsContext list knowledge kinds.
 	GetKnowledgeKindsContext(ctx context.Context, params *GetKnowledgeKindsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeKindsOK, error)
 
+	// PostKnowledgeEntry create a knowledge entry.
+	PostKnowledgeEntry(params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error)
+
+	// PostKnowledgeEntryContext create a knowledge entry.
+	PostKnowledgeEntryContext(ctx context.Context, params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error)
+
 	// PostKnowledgeEntryReviewed mark a knowledge entry reviewed.
 	PostKnowledgeEntryReviewed(params *PostKnowledgeEntryReviewedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryReviewedOK, error)
 
@@ -488,6 +494,73 @@ func (a *Client) GetKnowledgeKindsContext(ctx context.Context, params *GetKnowle
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getKnowledgeKinds: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntry creates a knowledge entry.
+//
+// Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryContext] instead.
+func (a *Client) PostKnowledgeEntry(params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryContext creates a knowledge entry.
+//
+// Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID..
+//
+// Do not use the deprecated [PostKnowledgeEntryParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryContext(ctx context.Context, params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntry",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntry: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

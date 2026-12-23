@@ -239,8 +239,11 @@ __all__ = [
     "KnowledgeAboutPage",
     "KnowledgeAssetRef",
     "KnowledgeCounts",
+    "KnowledgeCreateRequest",
     "KnowledgeEntriesResponse",
     "KnowledgeEntry",
+    "KnowledgeEntryExistsResponse",
+    "KnowledgeEntryOwner",
     "KnowledgeField",
     "KnowledgeFieldType",
     "KnowledgeKind",
@@ -261,6 +264,7 @@ __all__ = [
     "KnowledgeSummary",
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
+    "LimitErrorResponse",
     "LineageEdge",
     "LineageNode",
     "LineageResponse",
@@ -831,8 +835,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_about_page import KnowledgeAboutPage
     from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef
     from marmot.generated.models.knowledge_counts import KnowledgeCounts
+    from marmot.generated.models.knowledge_create_request import KnowledgeCreateRequest
     from marmot.generated.models.knowledge_entries_response import KnowledgeEntriesResponse
     from marmot.generated.models.knowledge_entry import KnowledgeEntry
+    from marmot.generated.models.knowledge_entry_exists_response import KnowledgeEntryExistsResponse
+    from marmot.generated.models.knowledge_entry_owner import KnowledgeEntryOwner
     from marmot.generated.models.knowledge_field import KnowledgeField
     from marmot.generated.models.knowledge_field_type import KnowledgeFieldType
     from marmot.generated.models.knowledge_kind import KnowledgeKind
@@ -853,6 +860,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_summary import KnowledgeSummary
     from marmot.generated.models.knowledge_team_count import KnowledgeTeamCount
     from marmot.generated.models.knowledge_transition_input import KnowledgeTransitionInput
+    from marmot.generated.models.limit_error_response import LimitErrorResponse
     from marmot.generated.models.lineage_edge import LineageEdge
     from marmot.generated.models.lineage_node import LineageNode
     from marmot.generated.models.lineage_response import LineageResponse
@@ -1412,8 +1420,11 @@ else:
         "KnowledgeAboutPage": ".knowledge_about_page",
         "KnowledgeAssetRef": ".knowledge_asset_ref",
         "KnowledgeCounts": ".knowledge_counts",
+        "KnowledgeCreateRequest": ".knowledge_create_request",
         "KnowledgeEntriesResponse": ".knowledge_entries_response",
         "KnowledgeEntry": ".knowledge_entry",
+        "KnowledgeEntryExistsResponse": ".knowledge_entry_exists_response",
+        "KnowledgeEntryOwner": ".knowledge_entry_owner",
         "KnowledgeField": ".knowledge_field",
         "KnowledgeFieldType": ".knowledge_field_type",
         "KnowledgeKind": ".knowledge_kind",
@@ -1434,6 +1445,7 @@ else:
         "KnowledgeSummary": ".knowledge_summary",
         "KnowledgeTeamCount": ".knowledge_team_count",
         "KnowledgeTransitionInput": ".knowledge_transition_input",
+        "LimitErrorResponse": ".limit_error_response",
         "LineageEdge": ".lineage_edge",
         "LineageNode": ".lineage_node",
         "LineageResponse": ".lineage_response",

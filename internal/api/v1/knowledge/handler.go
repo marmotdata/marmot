@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,22 +9,31 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
 )
 
+// Notes makes an entry with its asset and text, or nothing.
+type Notes interface {
+	Create(ctx context.Context, who auth.Principal, in notes.CreateInput) (*knowledge.Entry, error)
+}
+
 type Handler struct {
 	service     knowledge.Service
+	notes       Notes
 	userService user.Service
 	authService auth.Service
 	config      *config.Config
 }
 
-func NewHandler(service knowledge.Service, userService user.Service, authService auth.Service, config *config.Config) *Handler {
-	return &Handler{service: service, userService: userService, authService: authService, config: config}
+func NewHandler(service knowledge.Service, notes Notes, userService user.Service, authService auth.Service, config *config.Config) *Handler {
+	return &Handler{service: service, notes: notes, userService: userService, authService: authService, config: config}
 }
 
 func (h *Handler) Routes() []common.Route {
@@ -39,6 +49,7 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/knowledge/kinds", Method: http.MethodGet, Handler: h.listKinds, Middleware: view},
 		{Path: "/api/v1/knowledge/counts", Method: http.MethodGet, Handler: h.counts, Middleware: view},
 		{Path: "/api/v1/knowledge/entries", Method: http.MethodGet, Handler: h.listEntries, Middleware: view},
+		{Path: "/api/v1/knowledge/entries", Method: http.MethodPost, Handler: h.createEntry, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodGet, Handler: h.getEntry, Middleware: view},
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodPut, Handler: h.saveEntry, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/reviewed", Method: http.MethodPost, Handler: h.markReviewed, Middleware: manage},
@@ -133,6 +144,63 @@ func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	common.RespondJSON(w, http.StatusOK, EntriesResponse{Entries: entries, Total: total})
+}
+
+type EntryExistsResponse struct {
+	Error string `json:"error"`
+	// ExistingID is the asset ID of the entry that has the title.
+	ExistingID string `json:"existing_id,omitempty"`
+} // @name KnowledgeEntryExistsResponse
+
+// createEntry makes a knowledge entry with its text, or nothing.
+//
+// @Summary  Create a knowledge entry
+// @Description Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID.
+// @Tags     knowledge
+// @Accept   json
+// @Produce  json
+// @Param    entry body notes.CreateInput true "The entry"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  201 {object} knowledge.Entry
+// @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.LimitErrorResponse
+// @Failure  409 {object} EntryExistsResponse
+// @Failure  500 {object} common.ErrorResponse
+// @ID postKnowledgeEntry
+// @Router   /api/v1/knowledge/entries [post]
+func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
+	var in notes.CreateInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	p, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+		return
+	}
+	in.Via = "api"
+	e, err := h.notes.Create(r.Context(), p, in)
+	var exists *asset.ExistsError
+	limit, limited := limits.AsLimitExceeded(err)
+	switch {
+	case err == nil:
+		common.RespondJSON(w, http.StatusCreated, e)
+	case limited:
+		common.RespondLimitExceeded(w, limit)
+	case errors.Is(err, asset.ErrAlreadyExists):
+		out := EntryExistsResponse{Error: "An entry of this kind already has this title"}
+		if errors.As(err, &exists) && exists.Asset != nil {
+			out.ExistingID = exists.Asset.ID
+		}
+		common.RespondJSON(w, http.StatusConflict, out)
+	case errors.Is(err, knowledge.ErrInvalid):
+		respondEntry(w, nil, err)
+	default:
+		log.Error().Err(err).Msg("Failed to create a knowledge entry")
+		common.RespondError(w, http.StatusInternalServerError, "Failed to create the knowledge entry")
+	}
 }
 
 // getEntry returns an asset's knowledge entry.

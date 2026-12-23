@@ -95,6 +95,18 @@ class TestKnowledgeApi(unittest.IsolatedAsyncioTestCase):
         List knowledge kinds
         """
 
+    async def test_post_knowledge_entry(self) -> None:
+        """Test case for post_knowledge_entry
+
+        Create a knowledge entry
+        """
+
+    def test_post_knowledge_entry_sync(self) -> None:
+        """Test case for post_knowledge_entry (synchronous)
+
+        Create a knowledge entry
+        """
+
     async def test_post_knowledge_entry_reviewed(self) -> None:
         """Test case for post_knowledge_entry_reviewed
 
