@@ -226,7 +226,10 @@ func TestWhatIsOnlyReservedRestsNobody(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h.svc.store.db.Exec(ctx, `UPDATE model_usage SET reserved_usd = 999, reserved_until = NOW() + interval '20 minutes' WHERE task_id = $1`, task.ID)
 	require.NoError(t, err)
-	require.Equal(t, agent.CodeBudgetReached, h.queued(t, task).ErrorCode)
+	run := h.queued(t, task)
+	require.Equal(t, agent.CodeBudgetReached, run.ErrorCode)
+	assert.Contains(t, run.Error, "once they end")
+	assert.NotContains(t, run.Error, "January")
 	got, err := h.svc.Get(ctx, task.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.LimitReachedUntil)
@@ -268,4 +271,55 @@ func TestEventsStartNothingWhileAnAgentRests(t *testing.T) {
 	a.exec(t, `UPDATE tasks SET limit_reached_until = NOW() - interval '1 second' WHERE id = $1`, task.ID)
 	require.NoError(t, a.svc.HandleTriggerEvent(ctx, runnerEvent("web", "oom_killed", a.clock)))
 	assert.Equal(t, 1, a.eventRuns(t, task.ID, StatusPending))
+}
+
+// A task with one time to run has no later one, so it keeps that until its rest ends, and then runs once.
+func TestATaskThatRunsOnceWaitsForItsRestToEnd(t *testing.T) {
+	for name, wake := range map[string]func(*harness, Input, *Task){
+		"the month ends": func(h *harness, _ Input, _ *Task) {
+			now := h.svc.now
+			h.svc.now = func() time.Time { return now().AddDate(0, 1, 0) }
+		},
+		"the limit is raised": func(h *harness, in Input, task *Task) {
+			in.MonthlyBudgetUSD = new(1000.0)
+			_, err := h.svc.Update(t.Context(), h.alice, task.ID, in)
+			require.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, in, task := resting(t, 0.05)
+			ctx := t.Context()
+			at := h.svc.now().Add(-time.Minute).UTC().Truncate(time.Second)
+			in.Trigger = Trigger{Type: TriggerOnce, RunAt: &at}
+			task, err := h.svc.Update(ctx, h.alice, task.ID, in)
+			require.NoError(t, err)
+			require.NotNil(t, task.LimitReachedUntil)
+			for range 2 {
+				n, err := h.svc.store.enqueueDue(ctx, h.svc.now())
+				require.NoError(t, err)
+				assert.Zero(t, n)
+			}
+			got, err := h.svc.Get(ctx, task.ID)
+			require.NoError(t, err)
+			require.NotNil(t, got.NextRunAt)
+			assert.True(t, got.NextRunAt.Equal(at))
+
+			// One that was waiting to start when the rest began waits as well
+			_, err = h.svc.store.db.Exec(ctx, `INSERT INTO task_runs (task_id, status, triggered_by, scheduled_for) VALUES ($1, 'pending', 'once', $2)`, task.ID, at)
+			require.NoError(t, err)
+			claimed, err := h.svc.store.claimRun(ctx, h.svc.replica, 1)
+			require.NoError(t, err)
+			require.Nil(t, claimed)
+			_, err = h.svc.store.db.Exec(ctx, `DELETE FROM task_runs WHERE task_id = $1 AND triggered_by = 'once' AND status = 'pending'`, task.ID)
+			require.NoError(t, err)
+
+			wake(h, in, task)
+			n, err := h.svc.store.enqueueDue(ctx, h.svc.now())
+			require.NoError(t, err)
+			assert.Equal(t, 1, n)
+			n, err = h.svc.store.enqueueDue(ctx, h.svc.now())
+			require.NoError(t, err)
+			assert.Zero(t, n, "once is once")
+		})
+	}
 }

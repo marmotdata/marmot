@@ -909,6 +909,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT `+taskColumns+` FROM tasks t
 		WHERE t.enabled AND t.next_run_at IS NOT NULL AND t.next_run_at <= $1
+		  AND NOT (t.trigger_type = 'once' AND COALESCE(t.limit_reached_until > $1, false))
 		ORDER BY t.next_run_at
 		LIMIT 200
 		FOR UPDATE SKIP LOCKED`, now)
@@ -943,7 +944,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 				next = &at
 			}
 		}
-		// One whose limit is reached misses the slot, which is not made up for
+		// One whose limit is reached misses the slot, which is not made up for. A once task has no other, so it is not due until its rest ends
 		if (t.Trigger.Type == TriggerOnce || t.Trigger.Type == TriggerSchedule) && !t.resting(now) {
 			tag, err := tx.Exec(ctx, `
 				INSERT INTO task_runs (task_id, status, triggered_by, scheduled_for)
@@ -981,10 +982,10 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		FROM tasks t WHERE t.id = r.task_id AND NOT t.enabled AND r.status = 'pending'`, agent.CodeCancelled, reasonPausedFirst); err != nil {
 		return nil, fmt.Errorf("cancelling the runs of paused tasks: %w", err)
 	}
-	// One asked for by hand goes on to say why it cannot run
+	// One asked for by hand goes on to say why it cannot run, and the only one of a once task waits for the rest to end
 	if _, err := tx.Exec(ctx, `
 		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()
-		FROM tasks t WHERE t.id = r.task_id AND `+restingCond+` AND r.status = 'pending' AND r.triggered_by <> 'manual'`, agent.CodeCancelled, reasonLimitReached); err != nil {
+		FROM tasks t WHERE t.id = r.task_id AND `+restingCond+` AND r.status = 'pending' AND r.triggered_by NOT IN ('manual', 'once')`, agent.CodeCancelled, reasonLimitReached); err != nil {
 		return nil, fmt.Errorf("cancelling the runs of tasks at their limit: %w", err)
 	}
 	var running int
@@ -998,7 +999,7 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 	err = tx.QueryRow(ctx, `
 		WITH next AS (
 			SELECT r.id, t.run_as_type, t.run_as_id, t.run_as_name FROM task_runs r JOIN tasks t ON t.id = r.task_id
-			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled
+			WHERE r.status = 'pending' AND r.scheduled_for <= NOW() AND t.enabled AND NOT (r.triggered_by = 'once' AND `+restingCond+`)
 			  AND (r.heartbeat_at IS NULL OR r.heartbeat_at <= NOW() - make_interval(secs => CASE WHEN r.started_at > NOW() - make_interval(secs => $4) THEN $3::float8 ELSE $2::float8 END))
 			  AND NOT EXISTS (SELECT 1 FROM task_runs x WHERE x.task_id = r.task_id AND x.status = 'running')
 			ORDER BY r.scheduled_for, r.created_at

@@ -23,11 +23,15 @@ export function modelOfMonth(used: AgentMonth['models'][number]): string {
 	return used.slot === 'sensitive' ? m.agents_month_slot_sensitive({ name }) : name;
 }
 
-/** Until when the monthly limit pauses the agent, or empty while it may run. */
-export function limitReached(agent: Pick<Agent, 'limit_reached_until'>): string {
-	if (!agent.limit_reached_until) return '';
-	return m.agents_limit_paused({
-		date: new Date(agent.limit_reached_until).toLocaleDateString(getLocale(), {
+/** Until when the monthly limit pauses the agent, or empty while it may run. One whose only time comes before that runs then. */
+export function limitReached(
+	agent: Pick<Agent, 'limit_reached_until' | 'next_run_at' | 'trigger'>
+): string {
+	const { limit_reached_until: until, next_run_at: next, trigger } = agent;
+	if (!until) return '';
+	const waits = trigger?.type === 'once' && !!next && new Date(next) < new Date(until);
+	return (waits ? m.agents_limit_paused_once : m.agents_limit_paused)({
+		date: new Date(until).toLocaleDateString(getLocale(), {
 			day: 'numeric',
 			month: 'long',
 			timeZone: 'UTC'

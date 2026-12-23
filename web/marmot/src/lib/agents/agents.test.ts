@@ -541,6 +541,10 @@ test('an agent whose limit is reached says until when, in UTC, and its last run 
 		/1 January|January 1/
 	);
 	assert.equal(limitReached({}), '');
+	const once = { limit_reached_until: '2027-01-01T00:00:00Z', trigger: { type: 'once' } } as const;
+	assert.match(limitReached({ ...once, next_run_at: '2026-12-24T00:00:00Z' }), /runs then/);
+	assert.doesNotMatch(limitReached({ ...once, next_run_at: '2027-02-01T00:00:00Z' }), /runs then/);
+	assert.doesNotMatch(limitReached(once), /runs then/);
 	const badge = outcomeBadge({ status: 'failed', error_code: 'budget_reached' });
 	assert.equal(badge.state, 'cancelled');
 	assert.equal(outcomeBadge({ status: 'failed', error_code: 'no_price' }).state, 'failed');

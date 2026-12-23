@@ -433,6 +433,7 @@
 	"agents_limit_help": "What it may spend on models in a month. Leave empty for no limit.",
 	"agents_limit_error": "Enter an amount such as 25 or 12.50, or leave it empty.",
 	"agents_limit_paused": "Paused until {date}: monthly limit reached",
+	"agents_limit_paused_once": "Paused until {date}: monthly limit reached. It runs then.",
 	"agents_limit_raise": "Raise the limit",
 	"agents_model_default": "The default model for agents",
 	"agents_model_default_named": "{name}, the default for agents",
