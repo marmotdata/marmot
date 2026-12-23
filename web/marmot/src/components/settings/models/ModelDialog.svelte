@@ -25,6 +25,7 @@
 		defaultPrices,
 		inferProtocol,
 		nameFor,
+		shownName,
 		onLocalhost,
 		onThisMachine,
 		startingContext,
@@ -430,7 +431,7 @@
 				const small = !contextTokens && served > 0 && served < MIN_CONTEXT;
 				if (!contextTokens && served >= MIN_CONTEXT) next.context_tokens = served;
 				else if (result.ok) problem = result.warning ?? '';
-				if (small) problem = raiseWindow(result.service, next.model, served);
+				if (small && result.service) problem = raiseWindow(result.service, next.model, served);
 				if (!result.ok) problem = result.message;
 				if (problem) {
 					tried = true;
@@ -495,9 +496,9 @@
 			<mm-button class="found" icon="bolt" onclick={() => use(f)}>
 				{f.here
 					? own
-						? m.models_use_here({ model: f.model })
-						: m.models_use_on_server({ model: f.model })
-					: m.models_use_from({ model: f.model, service: f.service })}
+						? m.models_use_here({ model: shownName(f.model) })
+						: m.models_use_on_server({ model: shownName(f.model) })
+					: m.models_use_from({ model: shownName(f.model), service: f.service })}
 			</mm-button>
 		{/each}
 		{#if tooSmall}
@@ -766,6 +767,13 @@
 	/* Room for the focus ring, which the dialog's edge would cut off */
 	.found {
 		margin-block-start: var(--space-1);
+	}
+	/* Names of model files are long */
+	.found::part(button) {
+		block-size: auto;
+		padding-block: var(--space-2);
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.outcome:focus {
 		outline: none;

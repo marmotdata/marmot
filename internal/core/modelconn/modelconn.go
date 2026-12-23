@@ -206,7 +206,7 @@ type TestResult struct {
 	LatencyMS     int64  `json:"latency_ms"`
 	// ServerContextTokens is the context window the server runs the model with, when it says (Ollama and llama.cpp do).
 	ServerContextTokens int `json:"server_context_tokens,omitempty"`
-	// Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.
+	// Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it. It is empty when the model supports no more.
 	Service string `json:"service,omitempty"`
 	// Warning is set when the connection works but is set up in a way that will cause trouble.
 	Warning string `json:"warning,omitempty"`
@@ -416,7 +416,7 @@ func missingRights(message string) string {
 	if found == nil {
 		return ""
 	}
-	scopes := strings.TrimRight(found[1], ".")
+	scopes := short(strings.TrimRight(found[1], "."))
 	var tick []string
 	if strings.Contains(scopes, "model.request") {
 		tick = append(tick, "Model capabilities to Request")

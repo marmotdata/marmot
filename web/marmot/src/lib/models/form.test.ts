@@ -10,6 +10,7 @@ import {
 	onLocalhost,
 	onThisMachine,
 	pricesOf,
+	shownName,
 	startingContext,
 	withScheme
 } from './form.ts';
@@ -57,6 +58,7 @@ test('a key names its service only when no other service gives out its form', ()
 
 test('a model nobody named is called by its own name, once', () => {
 	assert.equal(nameFor(' qwen3 ', []), 'qwen3');
+	assert.equal(shownName('Qwen3-Q4_K_M.gguf'), 'Qwen3-Q4_K_M');
 	assert.equal(nameFor('qwen3', ['Qwen3', 'qwen3 2']), 'qwen3 3');
 });
 

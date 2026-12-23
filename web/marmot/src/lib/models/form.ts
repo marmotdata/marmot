@@ -47,6 +47,9 @@ export const onThisMachine = (typed: string): boolean =>
 export const startingContext = (offered: number | undefined) =>
 	offered ? Math.min(offered, 200_000) : 0;
 
+/** A model's name for people. llama.cpp calls a model by the name of its file. */
+export const shownName = (model: string) => model.trim().replace(/\.gguf$/i, '');
+
 /** A name for a model nobody named: its own, with a number when that is taken. */
 export function nameFor(model: string, taken: string[]): string {
 	const base = model.trim();

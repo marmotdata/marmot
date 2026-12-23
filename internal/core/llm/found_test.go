@@ -83,14 +83,14 @@ func tag(name, more string) string {
 func list(tags ...string) string { return `{"models":[` + strings.Join(tags, ",") + `]}` }
 
 func TestLookingForModelsTriesAFewAddressesAndNoOther(t *testing.T) {
-	want := []string{"127.0.0.1:11434", "127.0.0.1:1234", "127.0.0.1:8080", "host.docker.internal:11434", "host.docker.internal:1234", "host.docker.internal:8080"}
+	want := []string{"127.0.0.1:11434", "127.0.0.1:1234", "127.0.0.1:8080", "127.0.0.1:9931", "host.docker.internal:11434", "host.docker.internal:1234", "host.docker.internal:8080", "host.docker.internal:9931"}
 	redirect := func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://127.0.0.1:5432/", http.StatusTemporaryRedirect)
 	}
 	for name, listens := range map[string]map[string]http.HandlerFunc{
 		"nothing there": nil,
 		"something that sends elsewhere": {
-			"127.0.0.1:11434": redirect, "127.0.0.1:1234": redirect, "127.0.0.1:8080": redirect, "host.docker.internal:11434": redirect,
+			"127.0.0.1:11434": redirect, "127.0.0.1:1234": redirect, "127.0.0.1:9931": redirect, "127.0.0.1:8080": redirect, "host.docker.internal:11434": redirect,
 		},
 		"models there": {"127.0.0.1:11434": fakeOllama(list(tag("gpt-oss:20b", "")), none, map[string]string{"gpt-oss:20b": works})},
 	} {
@@ -103,7 +103,7 @@ func TestLookingForModelsTriesAFewAddressesAndNoOther(t *testing.T) {
 				slices.Sort(m.dialled)
 				want := want
 				if bare {
-					want = want[:3]
+					want = want[:4]
 				}
 				if got := slices.Compact(m.dialled); !slices.Equal(got, want) {
 					t.Errorf("outside a container %t: dialled %v, want %v", bare, got, want)
@@ -247,17 +247,23 @@ func TestWhichLlamaServerModelIsOffered(t *testing.T) {
 		{"one that does not say", models(entry("q.gguf", "llamacpp", "32768")), nil, nil},
 		{"still loading", models(`{"id":"q.gguf","owned_by":"llamacpp","meta":null}`), map[string]string{"q.gguf": tools}, nil},
 		{"a name that is no name", models(entry("free money <b>", "llamacpp", "32768")), map[string]string{"free money <b>": tools}, nil},
+		{"one that supports too little, whatever it is started with", `{"object":"list","data":[{"id":"q.gguf","owned_by":"llamacpp","meta":{"n_ctx":8192,"n_ctx_train":8192,"size":16000000000}}]}`, map[string]string{"q.gguf": tools}, nil},
 		{"another server with the same list", models(entry("q", "someone", "32768")), map[string]string{"q": tools}, nil},
 		{"a web page", `<!doctype html><title>Marmot</title>`, nil, nil},
 		{"a server that needs a sign-in", "", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for i := range tc.want {
-				tc.want[i].Service, tc.want[i].BaseURL, tc.want[i].Here = "llama.cpp", "http://127.0.0.1:8080/v1", true
+				tc.want[i].Service, tc.want[i].BaseURL, tc.want[i].Here = "llama.cpp", "http://127.0.0.1:9931/v1", true
 			}
-			got := (&machine{t: t, listens: map[string]http.HandlerFunc{"127.0.0.1:8080": fakeLlamaServer(tc.models, tc.props)}}).find()
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("got %+v, want %+v", got, tc.want)
+			for _, port := range []string{"9931", "8080"} {
+				got := (&machine{t: t, listens: map[string]http.HandlerFunc{"127.0.0.1:" + port: fakeLlamaServer(tc.models, tc.props)}}).find()
+				for i := range tc.want {
+					tc.want[i].BaseURL = "http://127.0.0.1:" + port + "/v1"
+				}
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("on %s got %+v, want %+v", port, got, tc.want)
+				}
 			}
 		})
 	}

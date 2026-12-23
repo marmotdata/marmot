@@ -24,7 +24,7 @@ type ContextLength struct {
 	Tokens int
 	// Max is the most the model supports, when known.
 	Max int
-	// Service is the program that said so, Ollama or llama.cpp.
+	// Service is the program that said so, Ollama or llama.cpp, for telling how to raise the window. ContextNote leaves it out when nothing would.
 	Service string
 }
 
@@ -48,11 +48,11 @@ func DiscoverContextLength(ctx context.Context, baseURL, model string) (*Context
 		out.Service = serviceOllama
 		return out, nil
 	}
-	tokens, listErr := llamaContextLength(ctx, base, model)
+	tokens, trained, listErr := llamaContextLength(ctx, base, model)
 	if listErr != nil {
 		return nil, fmt.Errorf("the server did not say: %w", errors.Join(psErr, showErr, listErr))
 	}
-	out.Tokens, out.Service = tokens, serviceLlama
+	out.Tokens, out.Max, out.Service = tokens, trained, serviceLlama
 	return out, nil
 }
 
@@ -64,8 +64,11 @@ func ContextNote(ctx context.Context, baseURL, model string, entered int) (serve
 		return ContextLength{}, "", fmt.Sprintf("Marmot could not check the size of the server's context window, so make sure that it is at least the %d tokens entered here.", entered)
 	case cl.Tokens < entered:
 		raise := "Raise num_ctx in Ollama"
-		if cl.Service == serviceLlama {
-			raise = fmt.Sprintf("Start llama-server with -c %d", entered)
+		switch {
+		case cl.Max > 0 && cl.Max < entered:
+			raise, cl.Service = "The model supports no more, so use another", ""
+		case cl.Service == serviceLlama:
+			raise = fmt.Sprintf("Start llama-server with -c %d, times -np if you set it,", entered)
 		}
 		return *cl, fmt.Sprintf("The server runs this model with a %d-token context window, smaller than the %d set here, so long conversations will be cut off. %s or lower the number here.", cl.Tokens, entered, raise), ""
 	}
@@ -81,8 +84,10 @@ type llamaModels struct {
 		// Meta is there for a model that is loaded
 		Meta struct {
 			// ContextTokens is the window one conversation gets, however many the server holds at once
-			ContextTokens int   `json:"n_ctx"`
-			Size          int64 `json:"size"`
+			ContextTokens int `json:"n_ctx"`
+			// Trained is the most the model supports. The server gives it no more, whatever it is told
+			Trained int   `json:"n_ctx_train"`
+			Size    int64 `json:"size"`
 		} `json:"meta"`
 	} `json:"data"`
 }
@@ -90,18 +95,18 @@ type llamaModels struct {
 // llamaOwner is what llama.cpp's server says owns each of its models.
 const llamaOwner = "llamacpp"
 
-// llamaContextLength is the context window llama.cpp's server runs a model with, or zero when it is not loaded. Any other server is an error. One with one model answers with it whatever name is asked for.
-func llamaContextLength(ctx context.Context, base, model string) (int, error) {
+// llamaContextLength is the context window llama.cpp's server runs a model with, or zero when it is not loaded, and the most the model supports. Any other server is an error. One with one model answers with it whatever name is asked for.
+func llamaContextLength(ctx context.Context, base, model string) (tokens, trained int, err error) {
 	var list llamaModels
 	if err := askOllama(ctx, http.MethodGet, base+"/v1/models", http.NoBody, &list); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	for _, m := range list.Data {
 		if m.OwnedBy == llamaOwner && (len(list.Data) == 1 || m.ID == model || slices.Contains(m.Aliases, model)) {
-			return m.Meta.ContextTokens, nil
+			return m.Meta.ContextTokens, m.Meta.Trained, nil
 		}
 	}
-	return 0, errors.New("the list is not one of llama.cpp's server with this model")
+	return 0, 0, errors.New("the list is not one of llama.cpp's server with this model")
 }
 
 // loadedContextLength is the context window Ollama has a model loaded with, or zero when it is not loaded. Ollama lists a model by its full name, which adds the tag latest to one given without a tag.

@@ -186,7 +186,7 @@ type openAIMessage struct {
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	// IsError is kept in the stored history only, so TrimResults can report it; it is never sent.
 	IsError bool `json:"is_error,omitempty"`
-	// Reasoned is what DeepSeek thought before this reply. It is stored and goes back to DeepSeek only, and is never shown or logged.
+	// Reasoned is what DeepSeek thought before this reply. It is stored and goes back to DeepSeek only, and is never shown or logged. It can repeat a result that TrimResults has since cut, and it cannot be cut itself, or DeepSeek refuses the rest.
 	Reasoned string `json:"reasoning_content,omitempty"`
 	// thought is the reasoning a reply came with in a field its server takes back. It is held in memory only: never stored, shown or logged, and never sent to another model.
 	thought thought

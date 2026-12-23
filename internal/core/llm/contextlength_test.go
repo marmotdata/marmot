@@ -117,3 +117,10 @@ func llamaServerAt(t *testing.T, models string) string {
 	t.Cleanup(srv.Close)
 	return srv.URL + "/v1"
 }
+
+func TestAWindowTheModelCannotHaveIsNotAskedFor(t *testing.T) {
+	served, warning, _ := ContextNote(t.Context(), llamaServerAt(t, `{"data":[{"id":"q","owned_by":"llamacpp","meta":{"n_ctx":8192,"n_ctx_train":8192}}]}`), "q", 32768)
+	if served.Tokens != 8192 || served.Service != "" || strings.Contains(warning, "-c") || !strings.Contains(warning, "supports no more") {
+		t.Errorf("%+v %q", served, warning)
+	}
+}

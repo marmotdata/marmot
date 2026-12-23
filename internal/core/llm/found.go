@@ -46,13 +46,15 @@ const (
 	leastWeights = 100 << 20
 )
 
-// lookupAddresses are the only places looked at: the usual ports of Ollama, LM Studio and llama.cpp's server on this machine and, only when Marmot runs in a container, on the machine underneath. It is a list and not a pattern so that looking never becomes scanning. Port 8080 is the usual one of much else, Marmot too, so what answers there has to name itself.
+// lookupAddresses are the only places looked at: the usual ports of Ollama, LM Studio and llama.cpp's server on this machine and, only when Marmot runs in a container, on the machine underneath. It is a list and not a pattern so that looking never becomes scanning. llama.cpp's server was at 8080 before it moved to 9931, and many still start it there. That is the usual port of much else too, Marmot included, so what answers has to name itself.
 var lookupAddresses = []struct{ address, service string }{
 	{"127.0.0.1:11434", serviceOllama},
 	{"127.0.0.1:1234", serviceLMStudio},
+	{"127.0.0.1:9931", serviceLlama},
 	{"127.0.0.1:8080", serviceLlama},
 	{dockerHost + ":11434", serviceOllama},
 	{dockerHost + ":1234", serviceLMStudio},
+	{dockerHost + ":9931", serviceLlama},
 	{dockerHost + ":8080", serviceLlama},
 }
 
@@ -277,7 +279,7 @@ func lookLMStudio(ctx context.Context, client *http.Client, root string) *FoundM
 	return small
 }
 
-// lookLlama picks a model llama.cpp's server has loaded. It runs its models itself, from weights whose size it gives. One that is not loaded is left alone, since asking about it can load it.
+// lookLlama picks a model llama.cpp's server has loaded. Its weights are on its own machine, and it gives their size. One that is not loaded is left alone, since asking about it can load it.
 func lookLlama(ctx context.Context, client *http.Client, root string) *FoundModel {
 	var list llamaModels
 	if ask(ctx, client, firstAnswer, root+"/v1/models", nil, &list) != nil {
@@ -286,7 +288,7 @@ func lookLlama(ctx context.Context, client *http.Client, root string) *FoundMode
 	var small *FoundModel
 	asked := 0
 	for _, m := range list.Data {
-		if m.OwnedBy != llamaOwner || m.Meta.ContextTokens <= 0 || m.Meta.Size < leastWeights || !plainName.MatchString(m.ID) {
+		if m.OwnedBy != llamaOwner || m.Meta.ContextTokens <= 0 || (m.Meta.Trained > 0 && m.Meta.Trained < MinContextTokens) || m.Meta.Size < leastWeights || !plainName.MatchString(m.ID) {
 			continue
 		}
 		if asked++; asked > maxShown {

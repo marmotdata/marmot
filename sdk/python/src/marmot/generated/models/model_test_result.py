@@ -41,7 +41,7 @@ class ModelTestResult(BaseModel):
     )
     service: StrictStr | None = Field(
         default=None,
-        description="Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it.",
+        description="Service is the program that said it, Ollama or llama.cpp, so that a form can tell how to raise it. It is empty when the model supports no more.",
     )
     warning: StrictStr | None = Field(
         default=None,
