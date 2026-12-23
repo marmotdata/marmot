@@ -246,7 +246,6 @@ func TestAnApprovalInAdvanceCountsForEveryChangeOfARunThatReadNothingElse(t *tes
 		t.Run(name, func(t *testing.T) {
 			a := newActionHarness(t)
 			task := a.inAdvance(t)
-			a.models.classifier = a.svc.sensitive
 			a.model.replies = []func(llm.Turn) *llm.Reply{reply(first), reply(scales("c2", 4)), reply(toolCall("c3", "get_asset", map[string]any{})), reply(scales("c4", 5)), done("Done as asked.")}
 			_, err := a.svc.RunNow(t.Context(), a.alice, task.ID)
 			require.NoError(t, err)

@@ -316,6 +316,8 @@ func newActionHarness(t *testing.T) *actionHarness {
 	// Alice owns the pipeline, so she may say who else approves for it.
 	a.ownedBy(t, servedSource, a.aliceU)
 	a.rebuild(a.hub, fakeBox{})
+	// A real model has one, and a run without counts everything as sensitive
+	a.models.classifier = a.svc.sensitive
 	return a
 }
 
