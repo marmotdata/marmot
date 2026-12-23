@@ -244,7 +244,7 @@ func TestTesterAClaimAboutAnotherAssetPutsNoWordsAboutTheTarget(t *testing.T) {
 	req.ForTarget = h.catalog("Deployment", "payments/unrelated", map[string]any{"managed_by": []any{map[string]any{"manager": "helm", "name": "elsewhere"}}}, true)
 	p := h.propose(req)
 	for _, line := range h.card(p).Lines(p) {
-		if strings.Contains(line, "manages it") {
+		if strings.Contains(line, "Helm") {
 			assert.Contains(t, line, "unrelated", "it reads as if Helm managed payments/api")
 		}
 	}

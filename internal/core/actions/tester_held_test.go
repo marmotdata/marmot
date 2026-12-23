@@ -299,19 +299,22 @@ func TestTesterAWaitingChangeFromBeforeCanStillBeApproved(t *testing.T) {
 	assert.Empty(t, h.card(done).How)
 }
 
-// Recorded, not judged: a rule somebody made while the change was said to be for another asset covers one that says nothing of it.
+// A change said to be for another asset neither makes a rule nor runs on one.
 func TestTesterARuleMadeForARepositoryKeepsToItsTool(t *testing.T) {
 	h := newStanding(t)
 	api := h.catalog("Deployment", "payments/api", map[string]any{"managed_by": []any{map[string]any{"manager": "flux", "source": "https://github.com/acme/deploy"}}}, false)
+	h.catalog("Repository", "acme/deploy", map[string]any{"url": "https://github.com/acme/deploy"}, true)
 	h.pullRequests("acme/deploy")
 	req := h.request("bob", "scale")
 	req.ForTarget = api
 	p := h.propose(req)
 	require.Equal(t, PathSource, p.Path)
 	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
-	require.NoError(t, err)
-	next := h.propose(h.request("bob", "scale"))
-	t.Logf("without for_target: path %s, status %s", next.Path, next.Status)
+	require.ErrorIs(t, err, ErrNotInAdvance)
+
+	h.dontAsk("alice", "scale")
+	assert.Equal(t, StatusSucceeded, h.propose(h.request("bob", "scale")).Status, "it says nothing of another asset")
+	assert.Equal(t, StatusPending, h.propose(req).Status)
 	assert.Equal(t, StatusPending, h.propose(h.request("bob", "label")).Status)
 }
 
