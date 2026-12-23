@@ -157,7 +157,7 @@ Each message sends the model:
 - in Slack, the thread you mention Marmot in, and in Discord and Telegram the message you reply to: names, times and text, but no files;
 - the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
-With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them.
+With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them, except for personal and confidential data. That goes only to models your administrator [lets have it](Configure/models.md#choose-where-sensitive-data-may-go), and Marmot says so when it stops for that reason.
 
 Your sign-in is never sent. Marmot also looks for credentials, such as private keys, access tokens and passwords in URLs:
 
@@ -167,7 +167,7 @@ Your sign-in is never sent. Marmot also looks for credentials, such as private k
 | In a chat thread | The whole message is left out, and Marmot is told that one was. |
 | In a lookup's result or the page you're on | The credential is replaced with `[redacted]` or `[redacted credential]` before the model sees it. |
 
-This check recognises common formats and can miss a credential in another form. It doesn't remove personal data. To keep rows away from the model, leave `assets:query` out of people's roles.
+This check recognises common formats and can miss a credential in another form. It doesn't look for personal data in a message or a row. To keep every row away from the model, whatever it holds, leave `assets:query` out of people's roles.
 
 ## Conversations and privacy
 
