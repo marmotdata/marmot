@@ -46,6 +46,13 @@ type TaskCapabilitiesWithOptions struct {
 	// reason
 	// Enum: ["no_model","no_default","model_unavailable","disabled"]
 	Reason string `json:"reason,omitempty"`
+
+	// SensitiveDataBlocked is set when no connected model may receive sensitive data, so an agent that reads any stops there. Say so before an agent is saved.
+	SensitiveDataBlocked bool `json:"sensitive_data_blocked,omitempty"`
+
+	// SensitiveDataReason says what stops an agent then: sensitive for data marked so, and untraced when what a tool returned, an alert or a webhook said counts too, because it cannot be traced to the catalog.
+	// Enum: ["sensitive","untraced"]
+	SensitiveDataReason string `json:"sensitive_data_reason,omitempty"`
 }
 
 // Validate validates this task capabilities with options
@@ -65,6 +72,10 @@ func (m *TaskCapabilitiesWithOptions) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateReason(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateSensitiveDataReason(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -185,6 +196,48 @@ func (m *TaskCapabilitiesWithOptions) validateReason(formats strfmt.Registry) er
 
 	// value enum
 	if err := m.validateReasonEnum("reason", "body", m.Reason); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+var taskCapabilitiesWithOptionsTypeSensitiveDataReasonPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["sensitive","untraced"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		taskCapabilitiesWithOptionsTypeSensitiveDataReasonPropEnum = append(taskCapabilitiesWithOptionsTypeSensitiveDataReasonPropEnum, v)
+	}
+}
+
+const (
+
+	// TaskCapabilitiesWithOptionsSensitiveDataReasonSensitive captures enum value "sensitive"
+	TaskCapabilitiesWithOptionsSensitiveDataReasonSensitive string = "sensitive"
+
+	// TaskCapabilitiesWithOptionsSensitiveDataReasonUntraced captures enum value "untraced"
+	TaskCapabilitiesWithOptionsSensitiveDataReasonUntraced string = "untraced"
+)
+
+// prop value enum
+func (m *TaskCapabilitiesWithOptions) validateSensitiveDataReasonEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, taskCapabilitiesWithOptionsTypeSensitiveDataReasonPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *TaskCapabilitiesWithOptions) validateSensitiveDataReason(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.SensitiveDataReason) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateSensitiveDataReasonEnum("sensitive_data_reason", "body", m.SensitiveDataReason); err != nil {
 		return err
 	}
 

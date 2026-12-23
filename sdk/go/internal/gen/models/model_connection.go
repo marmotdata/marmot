@@ -4,18 +4,23 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ModelConnection model connection
 //
 // swagger:model ModelConnection
 type ModelConnection struct {
+
+	// AgentCount is how many agents name this model. Those that follow the default are not counted.
+	AgentCount int64 `json:"agent_count,omitempty"`
 
 	// API key source
 	APIKeySource *ModelAPIKeySource `json:"api_key_source,omitempty"`
@@ -57,17 +62,19 @@ type ModelConnection struct {
 	LastTestOK bool `json:"last_test_ok,omitempty"`
 
 	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
-	Location struct {
-		ModelLocation
-	} `json:"location,omitempty"`
+	// Enum: ["local","private","external"]
+	Location string `json:"location,omitempty"`
 
 	// location reason
 	LocationReason string `json:"location_reason,omitempty"`
 
+	// LocationReasonCode is the same reason for a program, or for a translation.
+	// Enum: ["no_base_url","unreadable","not_your_network","hosted_behind_local","this_machine","private_network","local_name","no_domain"]
+	LocationReasonCode string `json:"location_reason_code,omitempty"`
+
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
-	LocationSuggested struct {
-		ModelLocation
-	} `json:"location_suggested,omitempty"`
+	// Enum: ["local","private","external"]
+	LocationSuggested string `json:"location_suggested,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -103,6 +110,10 @@ func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateLocation(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateLocationReasonCode(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -143,17 +154,151 @@ func (m *ModelConnection) validateAPIKeySource(formats strfmt.Registry) error {
 	return nil
 }
 
+var modelConnectionTypeLocationPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["local","private","external"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		modelConnectionTypeLocationPropEnum = append(modelConnectionTypeLocationPropEnum, v)
+	}
+}
+
+const (
+
+	// ModelConnectionLocationLocal captures enum value "local"
+	ModelConnectionLocationLocal string = "local"
+
+	// ModelConnectionLocationPrivate captures enum value "private"
+	ModelConnectionLocationPrivate string = "private"
+
+	// ModelConnectionLocationExternal captures enum value "external"
+	ModelConnectionLocationExternal string = "external"
+)
+
+// prop value enum
+func (m *ModelConnection) validateLocationEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, modelConnectionTypeLocationPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *ModelConnection) validateLocation(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Location) { // not required
 		return nil
 	}
 
+	// value enum
+	if err := m.validateLocationEnum("location", "body", m.Location); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+var modelConnectionTypeLocationReasonCodePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["no_base_url","unreadable","not_your_network","hosted_behind_local","this_machine","private_network","local_name","no_domain"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		modelConnectionTypeLocationReasonCodePropEnum = append(modelConnectionTypeLocationReasonCodePropEnum, v)
+	}
+}
+
+const (
+
+	// ModelConnectionLocationReasonCodeNoBaseURL captures enum value "no_base_url"
+	ModelConnectionLocationReasonCodeNoBaseURL string = "no_base_url"
+
+	// ModelConnectionLocationReasonCodeUnreadable captures enum value "unreadable"
+	ModelConnectionLocationReasonCodeUnreadable string = "unreadable"
+
+	// ModelConnectionLocationReasonCodeNotYourNetwork captures enum value "not_your_network"
+	ModelConnectionLocationReasonCodeNotYourNetwork string = "not_your_network"
+
+	// ModelConnectionLocationReasonCodeHostedBehindLocal captures enum value "hosted_behind_local"
+	ModelConnectionLocationReasonCodeHostedBehindLocal string = "hosted_behind_local"
+
+	// ModelConnectionLocationReasonCodeThisMachine captures enum value "this_machine"
+	ModelConnectionLocationReasonCodeThisMachine string = "this_machine"
+
+	// ModelConnectionLocationReasonCodePrivateNetwork captures enum value "private_network"
+	ModelConnectionLocationReasonCodePrivateNetwork string = "private_network"
+
+	// ModelConnectionLocationReasonCodeLocalName captures enum value "local_name"
+	ModelConnectionLocationReasonCodeLocalName string = "local_name"
+
+	// ModelConnectionLocationReasonCodeNoDomain captures enum value "no_domain"
+	ModelConnectionLocationReasonCodeNoDomain string = "no_domain"
+)
+
+// prop value enum
+func (m *ModelConnection) validateLocationReasonCodeEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, modelConnectionTypeLocationReasonCodePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *ModelConnection) validateLocationReasonCode(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LocationReasonCode) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateLocationReasonCodeEnum("location_reason_code", "body", m.LocationReasonCode); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+var modelConnectionTypeLocationSuggestedPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["local","private","external"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		modelConnectionTypeLocationSuggestedPropEnum = append(modelConnectionTypeLocationSuggestedPropEnum, v)
+	}
+}
+
+const (
+
+	// ModelConnectionLocationSuggestedLocal captures enum value "local"
+	ModelConnectionLocationSuggestedLocal string = "local"
+
+	// ModelConnectionLocationSuggestedPrivate captures enum value "private"
+	ModelConnectionLocationSuggestedPrivate string = "private"
+
+	// ModelConnectionLocationSuggestedExternal captures enum value "external"
+	ModelConnectionLocationSuggestedExternal string = "external"
+)
+
+// prop value enum
+func (m *ModelConnection) validateLocationSuggestedEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, modelConnectionTypeLocationSuggestedPropEnum, true); err != nil {
+		return err
+	}
 	return nil
 }
 
 func (m *ModelConnection) validateLocationSuggested(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.LocationSuggested) { // not required
 		return nil
+	}
+
+	// value enum
+	if err := m.validateLocationSuggestedEnum("location_suggested", "body", m.LocationSuggested); err != nil {
+		return err
 	}
 
 	return nil
@@ -188,14 +333,6 @@ func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Re
 		res = append(res, err)
 	}
 
-	if err := m.contextValidateLocation(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.contextValidateLocationSuggested(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -227,16 +364,6 @@ func (m *ModelConnection) contextValidateAPIKeySource(ctx context.Context, forma
 			return err
 		}
 	}
-
-	return nil
-}
-
-func (m *ModelConnection) contextValidateLocation(ctx context.Context, formats strfmt.Registry) error {
-
-	return nil
-}
-
-func (m *ModelConnection) contextValidateLocationSuggested(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

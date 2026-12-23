@@ -16,11 +16,19 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
-from marmot.generated.models.model_location import ModelLocation
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -40,7 +48,7 @@ class TestModelRequest(BaseModel):
     effort: StrictStr | None = None
     id: StrictStr | None = None
     input_price_per_mtok: StrictFloat | StrictInt | None = None
-    location: ModelLocation | None = Field(
+    location: StrictStr | None = Field(
         default=None,
         description="Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
     )
@@ -65,6 +73,16 @@ class TestModelRequest(BaseModel):
         "output_price_per_mtok",
         "protocol",
     ]
+
+    @field_validator("location")
+    def location_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["local", "private", "external"]):
+            raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,

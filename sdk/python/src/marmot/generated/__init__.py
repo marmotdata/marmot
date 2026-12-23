@@ -335,13 +335,20 @@ __all__ = [
     "MfaSetupResult",
     "MfaStatus",
     "ModelAPIKeySource",
+    "ModelAgentUsage",
     "ModelConnection",
     "ModelConnectionInput",
+    "ModelConnectionUsage",
     "ModelDefaults",
     "ModelDefaultsState",
-    "ModelLocation",
+    "ModelLocationSuggestion",
     "ModelProtocol",
+    "ModelSensitiveDataRequest",
+    "ModelSensitiveDataState",
     "ModelTestResult",
+    "ModelUsageResponse",
+    "ModelUsageTotal",
+    "ModelUseUsage",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
@@ -489,6 +496,7 @@ __all__ = [
     "StepUpSSOResponse",
     "StepUpTOTPRequest",
     "StepUpTokenResponse",
+    "SuggestModelLocationRequest",
     "SysinfoBuild",
     "SysinfoDatabase",
     "SystemResponse",
@@ -1240,17 +1248,34 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
     from marmot.generated.models.model_api_key_source import ModelAPIKeySource as ModelAPIKeySource
+    from marmot.generated.models.model_agent_usage import ModelAgentUsage as ModelAgentUsage
     from marmot.generated.models.model_connection import ModelConnection as ModelConnection
     from marmot.generated.models.model_connection_input import (
         ModelConnectionInput as ModelConnectionInput,
+    )
+    from marmot.generated.models.model_connection_usage import (
+        ModelConnectionUsage as ModelConnectionUsage,
     )
     from marmot.generated.models.model_defaults import ModelDefaults as ModelDefaults
     from marmot.generated.models.model_defaults_state import (
         ModelDefaultsState as ModelDefaultsState,
     )
-    from marmot.generated.models.model_location import ModelLocation as ModelLocation
+    from marmot.generated.models.model_location_suggestion import (
+        ModelLocationSuggestion as ModelLocationSuggestion,
+    )
     from marmot.generated.models.model_protocol import ModelProtocol as ModelProtocol
+    from marmot.generated.models.model_sensitive_data_request import (
+        ModelSensitiveDataRequest as ModelSensitiveDataRequest,
+    )
+    from marmot.generated.models.model_sensitive_data_state import (
+        ModelSensitiveDataState as ModelSensitiveDataState,
+    )
     from marmot.generated.models.model_test_result import ModelTestResult as ModelTestResult
+    from marmot.generated.models.model_usage_response import (
+        ModelUsageResponse as ModelUsageResponse,
+    )
+    from marmot.generated.models.model_usage_total import ModelUsageTotal as ModelUsageTotal
+    from marmot.generated.models.model_use_usage import ModelUseUsage as ModelUseUsage
     from marmot.generated.models.o_auth_error_response import (
         OAuthErrorResponse as OAuthErrorResponse,
     )
@@ -1539,6 +1564,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest as StepUpTOTPRequest
     from marmot.generated.models.step_up_token_response import (
         StepUpTokenResponse as StepUpTokenResponse,
+    )
+    from marmot.generated.models.suggest_model_location_request import (
+        SuggestModelLocationRequest as SuggestModelLocationRequest,
     )
     from marmot.generated.models.sysinfo_build import SysinfoBuild as SysinfoBuild
     from marmot.generated.models.sysinfo_database import SysinfoDatabase as SysinfoDatabase
@@ -2092,13 +2120,20 @@ else:
         "MfaSetupResult": ".models.mfa_setup_result",
         "MfaStatus": ".models.mfa_status",
         "ModelAPIKeySource": ".models.model_api_key_source",
+        "ModelAgentUsage": ".models.model_agent_usage",
         "ModelConnection": ".models.model_connection",
         "ModelConnectionInput": ".models.model_connection_input",
+        "ModelConnectionUsage": ".models.model_connection_usage",
         "ModelDefaults": ".models.model_defaults",
         "ModelDefaultsState": ".models.model_defaults_state",
-        "ModelLocation": ".models.model_location",
+        "ModelLocationSuggestion": ".models.model_location_suggestion",
         "ModelProtocol": ".models.model_protocol",
+        "ModelSensitiveDataRequest": ".models.model_sensitive_data_request",
+        "ModelSensitiveDataState": ".models.model_sensitive_data_state",
         "ModelTestResult": ".models.model_test_result",
+        "ModelUsageResponse": ".models.model_usage_response",
+        "ModelUsageTotal": ".models.model_usage_total",
+        "ModelUseUsage": ".models.model_use_usage",
         "OAuthErrorResponse": ".models.o_auth_error_response",
         "OAuthLinkRequest": ".models.o_auth_link_request",
         "OAuthScopeDescription": ".models.o_auth_scope_description",
@@ -2246,6 +2281,7 @@ else:
         "StepUpSSOResponse": ".models.step_up_sso_response",
         "StepUpTOTPRequest": ".models.step_up_totp_request",
         "StepUpTokenResponse": ".models.step_up_token_response",
+        "SuggestModelLocationRequest": ".models.suggest_model_location_request",
         "SysinfoBuild": ".models.sysinfo_build",
         "SysinfoDatabase": ".models.sysinfo_database",
         "SystemResponse": ".models.system_response",

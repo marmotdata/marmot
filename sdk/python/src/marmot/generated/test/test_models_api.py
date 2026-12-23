@@ -71,6 +71,30 @@ class TestModelsApi(unittest.IsolatedAsyncioTestCase):
         Get the default models
         """
 
+    async def test_get_model_sensitive_data(self) -> None:
+        """Test case for get_model_sensitive_data
+
+        Get where sensitive data may go
+        """
+
+    def test_get_model_sensitive_data_sync(self) -> None:
+        """Test case for get_model_sensitive_data (synchronous)
+
+        Get where sensitive data may go
+        """
+
+    async def test_get_model_usage(self) -> None:
+        """Test case for get_model_usage
+
+        Get what models used and cost
+        """
+
+    def test_get_model_usage_sync(self) -> None:
+        """Test case for get_model_usage (synchronous)
+
+        Get what models used and cost
+        """
+
     async def test_list_models(self) -> None:
         """Test case for list_models
 
@@ -117,6 +141,30 @@ class TestModelsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for set_model_defaults (synchronous)
 
         Set the default models
+        """
+
+    async def test_set_model_sensitive_data(self) -> None:
+        """Test case for set_model_sensitive_data
+
+        Set where sensitive data may go
+        """
+
+    def test_set_model_sensitive_data_sync(self) -> None:
+        """Test case for set_model_sensitive_data (synchronous)
+
+        Set where sensitive data may go
+        """
+
+    async def test_suggest_model_location(self) -> None:
+        """Test case for suggest_model_location
+
+        Suggest where a model runs
+        """
+
+    def test_suggest_model_location_sync(self) -> None:
+        """Test case for suggest_model_location (synchronous)
+
+        Suggest where a model runs
         """
 
     async def test_update_model(self) -> None:

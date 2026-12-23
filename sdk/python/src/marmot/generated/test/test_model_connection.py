@@ -33,6 +33,7 @@ class TestModelConnection(unittest.TestCase):
         model = ModelConnection()
         if include_optional:
             return ModelConnection(
+                agent_count = 56,
                 api_key_source = marmot.generated.models.model_api_key_source.ModelAPIKeySource(
                     name = '',
                     type = 'value', ),
@@ -50,6 +51,7 @@ class TestModelConnection(unittest.TestCase):
                 last_test_ok = True,
                 location = 'local',
                 location_reason = '',
+                location_reason_code = 'no_base_url',
                 location_suggested = 'local',
                 max_output_tokens = 56,
                 model = '',

@@ -64,7 +64,9 @@ class TestTaskCapabilitiesWithOptions(unittest.TestCase):
                     ''
                     ],
                 model = '',
-                reason = 'no_model'
+                reason = 'no_model',
+                sensitive_data_blocked = True,
+                sensitive_data_reason = 'sensitive'
             )
         else:
             return TaskCapabilitiesWithOptions(

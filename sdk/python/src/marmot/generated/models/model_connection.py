@@ -16,12 +16,20 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.model_api_key_source import ModelAPIKeySource
-from marmot.generated.models.model_location import ModelLocation
 from marmot.generated.models.model_protocol import ModelProtocol
 
 
@@ -30,6 +38,10 @@ class ModelConnection(BaseModel):
     ModelConnection
     """
 
+    agent_count: StrictInt | None = Field(
+        default=None,
+        description="AgentCount is how many agents name this model. Those that follow the default are not counted.",
+    )
     api_key_source: ModelAPIKeySource | None = None
     base_url: StrictStr | None = None
     cached_input_price_per_mtok: StrictFloat | StrictInt | None = Field(
@@ -46,12 +58,16 @@ class ModelConnection(BaseModel):
     last_test_at: StrictStr | None = None
     last_test_message: StrictStr | None = None
     last_test_ok: StrictBool | None = None
-    location: ModelLocation | None = Field(
+    location: StrictStr | None = Field(
         default=None,
         description="Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.",
     )
     location_reason: StrictStr | None = None
-    location_suggested: ModelLocation | None = Field(
+    location_reason_code: StrictStr | None = Field(
+        default=None,
+        description="LocationReasonCode is the same reason for a program, or for a translation.",
+    )
+    location_suggested: StrictStr | None = Field(
         default=None,
         description="LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.",
     )
@@ -67,6 +83,7 @@ class ModelConnection(BaseModel):
     read_only: StrictBool | None = None
     updated_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "agent_count",
         "api_key_source",
         "base_url",
         "cached_input_price_per_mtok",
@@ -82,6 +99,7 @@ class ModelConnection(BaseModel):
         "last_test_ok",
         "location",
         "location_reason",
+        "location_reason_code",
         "location_suggested",
         "max_output_tokens",
         "model",
@@ -92,6 +110,49 @@ class ModelConnection(BaseModel):
         "read_only",
         "updated_at",
     ]
+
+    @field_validator("location")
+    def location_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["local", "private", "external"]):
+            raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
+
+    @field_validator("location_reason_code")
+    def location_reason_code_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(
+            [
+                "no_base_url",
+                "unreadable",
+                "not_your_network",
+                "hosted_behind_local",
+                "this_machine",
+                "private_network",
+                "local_name",
+                "no_domain",
+            ]
+        ):
+            raise ValueError(
+                "must be one of enum values ('no_base_url', 'unreadable', 'not_your_network', 'hosted_behind_local', 'this_machine', 'private_network', 'local_name', 'no_domain')"
+            )
+        return value
+
+    @field_validator("location_suggested")
+    def location_suggested_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["local", "private", "external"]):
+            raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -164,6 +225,7 @@ class ModelConnection(BaseModel):
 
         return cls.model_validate(
             {
+                "agent_count": obj.get("agent_count"),
                 "api_key_source": ModelAPIKeySource.from_dict(obj["api_key_source"])
                 if obj.get("api_key_source") is not None
                 else None,
@@ -181,6 +243,7 @@ class ModelConnection(BaseModel):
                 "last_test_ok": obj.get("last_test_ok"),
                 "location": obj.get("location"),
                 "location_reason": obj.get("location_reason"),
+                "location_reason_code": obj.get("location_reason_code"),
                 "location_suggested": obj.get("location_suggested"),
                 "max_output_tokens": obj.get("max_output_tokens"),
                 "model": obj.get("model"),

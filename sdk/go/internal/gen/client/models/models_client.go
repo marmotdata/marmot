@@ -80,6 +80,18 @@ type ClientService interface {
 	// GetModelDefaultsContext get the default models.
 	GetModelDefaultsContext(ctx context.Context, params *GetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelDefaultsOK, error)
 
+	// GetModelSensitiveData get where sensitive data may go.
+	GetModelSensitiveData(params *GetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelSensitiveDataOK, error)
+
+	// GetModelSensitiveDataContext get where sensitive data may go.
+	GetModelSensitiveDataContext(ctx context.Context, params *GetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelSensitiveDataOK, error)
+
+	// GetModelUsage get what models used and cost.
+	GetModelUsage(params *GetModelUsageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelUsageOK, error)
+
+	// GetModelUsageContext get what models used and cost.
+	GetModelUsageContext(ctx context.Context, params *GetModelUsageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelUsageOK, error)
+
 	// ListModels list model connections.
 	ListModels(params *ListModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListModelsOK, error)
 
@@ -103,6 +115,18 @@ type ClientService interface {
 
 	// SetModelDefaultsContext set the default models.
 	SetModelDefaultsContext(ctx context.Context, params *SetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelDefaultsOK, error)
+
+	// SetModelSensitiveData set where sensitive data may go.
+	SetModelSensitiveData(params *SetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelSensitiveDataOK, error)
+
+	// SetModelSensitiveDataContext set where sensitive data may go.
+	SetModelSensitiveDataContext(ctx context.Context, params *SetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelSensitiveDataOK, error)
+
+	// SuggestModelLocation suggest where a model runs.
+	SuggestModelLocation(params *SuggestModelLocationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SuggestModelLocationOK, error)
+
+	// SuggestModelLocationContext suggest where a model runs.
+	SuggestModelLocationContext(ctx context.Context, params *SuggestModelLocationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SuggestModelLocationOK, error)
 
 	// UpdateModel update a model connection.
 	UpdateModel(params *UpdateModelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UpdateModelOK, error)
@@ -316,7 +340,7 @@ func (a *Client) GetModelContext(ctx context.Context, params *GetModelParams, au
 
 // GetModelDefaults gets the default models.
 //
-// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected..
+// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected. planning_model_id is the model that decides on changes in an agent's run; empty means the run's own model does..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -335,7 +359,7 @@ func (a *Client) GetModelDefaults(params *GetModelDefaultsParams, authInfo runti
 
 // GetModelDefaultsContext gets the default models.
 //
-// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected..
+// Get the models used for chat and for agents when a request names none. An empty id means no default is chosen. chat_from_config and tasks_from_config mark a default that the server's configuration sets, and chat_removed and tasks_removed one whose model is no longer connected. chat_in_use_id and tasks_in_use_id are the models that answer, which without a default is the only one connected. planning_model_id is the model that decides on changes in an agent's run; empty means the run's own model does..
 //
 // Do not use the deprecated [GetModelDefaultsParams.Context] with this method: it would be ignored.
 func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelDefaultsOK, error) {
@@ -381,9 +405,143 @@ func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDe
 	panic(msg)
 }
 
+// GetModelSensitiveData gets where sensitive data may go.
+//
+// Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetModelSensitiveDataContext] instead.
+func (a *Client) GetModelSensitiveData(params *GetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelSensitiveDataOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetModelSensitiveDataContext(ctx, params, authInfo, opts...)
+}
+
+// GetModelSensitiveDataContext gets where sensitive data may go.
+//
+// Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
+//
+// Do not use the deprecated [GetModelSensitiveDataParams.Context] with this method: it would be ignored.
+func (a *Client) GetModelSensitiveDataContext(ctx context.Context, params *GetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelSensitiveDataOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetModelSensitiveDataParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getModelSensitiveData",
+		Method:             "GET",
+		PathPattern:        "/api/v1/models/sensitive-data",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetModelSensitiveDataReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetModelSensitiveDataOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getModelSensitiveData: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetModelUsage gets what models used and cost.
+//
+// Get the calls, tokens and cost of a calendar month in UTC, for each model, for each kind of work and for each agent whose results the caller may read. The other agents are one line. A cost is worked out when a call is made and does not change with later prices. Usage is kept for 24 months..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetModelUsageContext] instead.
+func (a *Client) GetModelUsage(params *GetModelUsageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelUsageOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetModelUsageContext(ctx, params, authInfo, opts...)
+}
+
+// GetModelUsageContext gets what models used and cost.
+//
+// Get the calls, tokens and cost of a calendar month in UTC, for each model, for each kind of work and for each agent whose results the caller may read. The other agents are one line. A cost is worked out when a call is made and does not change with later prices. Usage is kept for 24 months..
+//
+// Do not use the deprecated [GetModelUsageParams.Context] with this method: it would be ignored.
+func (a *Client) GetModelUsageContext(ctx context.Context, params *GetModelUsageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelUsageOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetModelUsageParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getModelUsage",
+		Method:             "GET",
+		PathPattern:        "/api/v1/models/usage",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetModelUsageReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetModelUsageOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getModelUsage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // ListModels lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -402,7 +560,7 @@ func (a *Client) ListModels(params *ListModelsParams, authInfo runtime.ClientAut
 
 // ListModelsContext lists model connections.
 //
-// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
+// List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409..
 //
 // Do not use the deprecated [ListModelsParams.Context] with this method: it would be ignored.
 func (a *Client) ListModelsContext(ctx context.Context, params *ListModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListModelsOK, error) {
@@ -584,7 +742,7 @@ func (a *Client) RunModelTestContext(ctx context.Context, params *RunModelTestPa
 
 // SetModelDefaults sets the default models.
 //
-// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged..
+// Choose the models used for chat and for agents when a request names none, and the one that decides on changes in an agent's run. Each id names a connection or is empty. Leave planning_model_id out to keep the one chosen. A default the server's configuration sets must be sent unchanged..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -603,7 +761,7 @@ func (a *Client) SetModelDefaults(params *SetModelDefaultsParams, authInfo runti
 
 // SetModelDefaultsContext sets the default models.
 //
-// Choose the models used for chat and for agents when a request names none. Each id names a connection or is empty. A default the server's configuration sets must be sent unchanged..
+// Choose the models used for chat and for agents when a request names none, and the one that decides on changes in an agent's run. Each id names a connection or is empty. Leave planning_model_id out to keep the one chosen. A default the server's configuration sets must be sent unchanged..
 //
 // Do not use the deprecated [SetModelDefaultsParams.Context] with this method: it would be ignored.
 func (a *Client) SetModelDefaultsContext(ctx context.Context, params *SetModelDefaultsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelDefaultsOK, error) {
@@ -646,6 +804,140 @@ func (a *Client) SetModelDefaultsContext(ctx context.Context, params *SetModelDe
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for setModelDefaults: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// SetModelSensitiveData sets where sensitive data may go.
+//
+// Choose which models may receive sensitive data. A part the server's configuration sets must be sent unchanged, and the model to go on with must be one the rule lets sensitive data go to..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SetModelSensitiveDataContext] instead.
+func (a *Client) SetModelSensitiveData(params *SetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelSensitiveDataOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SetModelSensitiveDataContext(ctx, params, authInfo, opts...)
+}
+
+// SetModelSensitiveDataContext sets where sensitive data may go.
+//
+// Choose which models may receive sensitive data. A part the server's configuration sets must be sent unchanged, and the model to go on with must be one the rule lets sensitive data go to..
+//
+// Do not use the deprecated [SetModelSensitiveDataParams.Context] with this method: it would be ignored.
+func (a *Client) SetModelSensitiveDataContext(ctx context.Context, params *SetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetModelSensitiveDataOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetModelSensitiveDataParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "setModelSensitiveData",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/models/sensitive-data",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SetModelSensitiveDataReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetModelSensitiveDataOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for setModelSensitiveData: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// SuggestModelLocation suggests where a model runs.
+//
+// Suggest whether a model is local or external from its address and name, for a form to offer. Nothing is called or stored, and a local address does not prove that the model runs there, so ask the person to confirm..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SuggestModelLocationContext] instead.
+func (a *Client) SuggestModelLocation(params *SuggestModelLocationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SuggestModelLocationOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SuggestModelLocationContext(ctx, params, authInfo, opts...)
+}
+
+// SuggestModelLocationContext suggests where a model runs.
+//
+// Suggest whether a model is local or external from its address and name, for a form to offer. Nothing is called or stored, and a local address does not prove that the model runs there, so ask the person to confirm..
+//
+// Do not use the deprecated [SuggestModelLocationParams.Context] with this method: it would be ignored.
+func (a *Client) SuggestModelLocationContext(ctx context.Context, params *SuggestModelLocationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SuggestModelLocationOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSuggestModelLocationParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "suggestModelLocation",
+		Method:             "POST",
+		PathPattern:        "/api/v1/models/suggest-location",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SuggestModelLocationReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SuggestModelLocationOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for suggestModelLocation: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

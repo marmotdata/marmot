@@ -4,12 +4,14 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // TestModelRequest test model request
@@ -42,9 +44,8 @@ type TestModelRequest struct {
 	InputPricePerMtok *float64 `json:"input_price_per_mtok,omitempty"`
 
 	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
-	Location struct {
-		ModelLocation
-	} `json:"location,omitempty"`
+	// Enum: ["local","private","external"]
+	Location string `json:"location,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -80,9 +81,46 @@ func (m *TestModelRequest) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
+var testModelRequestTypeLocationPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["local","private","external"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		testModelRequestTypeLocationPropEnum = append(testModelRequestTypeLocationPropEnum, v)
+	}
+}
+
+const (
+
+	// TestModelRequestLocationLocal captures enum value "local"
+	TestModelRequestLocationLocal string = "local"
+
+	// TestModelRequestLocationPrivate captures enum value "private"
+	TestModelRequestLocationPrivate string = "private"
+
+	// TestModelRequestLocationExternal captures enum value "external"
+	TestModelRequestLocationExternal string = "external"
+)
+
+// prop value enum
+func (m *TestModelRequest) validateLocationEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, testModelRequestTypeLocationPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *TestModelRequest) validateLocation(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Location) { // not required
 		return nil
+	}
+
+	// value enum
+	if err := m.validateLocationEnum("location", "body", m.Location); err != nil {
+		return err
 	}
 
 	return nil
@@ -113,10 +151,6 @@ func (m *TestModelRequest) validateProtocol(formats strfmt.Registry) error {
 func (m *TestModelRequest) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.contextValidateLocation(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -124,11 +158,6 @@ func (m *TestModelRequest) ContextValidate(ctx context.Context, formats strfmt.R
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
-	return nil
-}
-
-func (m *TestModelRequest) contextValidateLocation(ctx context.Context, formats strfmt.Registry) error {
-
 	return nil
 }
 

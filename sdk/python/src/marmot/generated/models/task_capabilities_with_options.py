@@ -49,6 +49,14 @@ class TaskCapabilitiesWithOptions(BaseModel):
         default=None, description="Model is the name of the default model connection for tasks."
     )
     reason: StrictStr | None = None
+    sensitive_data_blocked: StrictBool | None = Field(
+        default=None,
+        description="SensitiveDataBlocked is set when no connected model may receive sensitive data, so an agent that reads any stops there. Say so before an agent is saved.",
+    )
+    sensitive_data_reason: StrictStr | None = Field(
+        default=None,
+        description="SensitiveDataReason says what stops an agent then: sensitive for data marked so, and untraced when what a tool returned, an alert or a webhook said counts too, because it cannot be traced to the catalog.",
+    )
     __properties: ClassVar[list[str]] = [
         "actions",
         "alert_providers",
@@ -59,6 +67,8 @@ class TaskCapabilitiesWithOptions(BaseModel):
         "events",
         "model",
         "reason",
+        "sensitive_data_blocked",
+        "sensitive_data_reason",
     ]
 
     @field_validator("reason")
@@ -71,6 +81,16 @@ class TaskCapabilitiesWithOptions(BaseModel):
             raise ValueError(
                 "must be one of enum values ('no_model', 'no_default', 'model_unavailable', 'disabled')"
             )
+        return value
+
+    @field_validator("sensitive_data_reason")
+    def sensitive_data_reason_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["sensitive", "untraced"]):
+            raise ValueError("must be one of enum values ('sensitive', 'untraced')")
         return value
 
     model_config = ConfigDict(
@@ -147,5 +167,7 @@ class TaskCapabilitiesWithOptions(BaseModel):
                 "events": obj.get("events"),
                 "model": obj.get("model"),
                 "reason": obj.get("reason"),
+                "sensitive_data_blocked": obj.get("sensitive_data_blocked"),
+                "sensitive_data_reason": obj.get("sensitive_data_reason"),
             }
         )

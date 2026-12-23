@@ -4,12 +4,14 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ModelConnectionInput model connection input
@@ -39,9 +41,8 @@ type ModelConnectionInput struct {
 	InputPricePerMtok *float64 `json:"input_price_per_mtok,omitempty"`
 
 	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
-	Location struct {
-		ModelLocation
-	} `json:"location,omitempty"`
+	// Enum: ["local","private","external"]
+	Location string `json:"location,omitempty"`
 
 	// max output tokens
 	MaxOutputTokens int64 `json:"max_output_tokens,omitempty"`
@@ -77,9 +78,46 @@ func (m *ModelConnectionInput) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
+var modelConnectionInputTypeLocationPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["local","private","external"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		modelConnectionInputTypeLocationPropEnum = append(modelConnectionInputTypeLocationPropEnum, v)
+	}
+}
+
+const (
+
+	// ModelConnectionInputLocationLocal captures enum value "local"
+	ModelConnectionInputLocationLocal string = "local"
+
+	// ModelConnectionInputLocationPrivate captures enum value "private"
+	ModelConnectionInputLocationPrivate string = "private"
+
+	// ModelConnectionInputLocationExternal captures enum value "external"
+	ModelConnectionInputLocationExternal string = "external"
+)
+
+// prop value enum
+func (m *ModelConnectionInput) validateLocationEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, modelConnectionInputTypeLocationPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *ModelConnectionInput) validateLocation(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Location) { // not required
 		return nil
+	}
+
+	// value enum
+	if err := m.validateLocationEnum("location", "body", m.Location); err != nil {
+		return err
 	}
 
 	return nil
@@ -110,10 +148,6 @@ func (m *ModelConnectionInput) validateProtocol(formats strfmt.Registry) error {
 func (m *ModelConnectionInput) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.contextValidateLocation(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -121,11 +155,6 @@ func (m *ModelConnectionInput) ContextValidate(ctx context.Context, formats strf
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
-	return nil
-}
-
-func (m *ModelConnectionInput) contextValidateLocation(ctx context.Context, formats strfmt.Registry) error {
-
 	return nil
 }
 

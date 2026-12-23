@@ -36,6 +36,7 @@ class TestListModelsResponse(unittest.TestCase):
                 managed = True,
                 models = [
                     marmot.generated.models.model_connection.ModelConnection(
+                        agent_count = 56,
                         api_key_source = marmot.generated.models.model_api_key_source.ModelAPIKeySource(
                             name = '',
                             type = 'value', ),
@@ -51,9 +52,10 @@ class TestListModelsResponse(unittest.TestCase):
                         last_test_at = '',
                         last_test_message = '',
                         last_test_ok = True,
-                        location = null,
+                        location = 'local',
                         location_reason = '',
-                        location_suggested = null,
+                        location_reason_code = 'no_base_url',
+                        location_suggested = 'local',
                         max_output_tokens = 56,
                         model = '',
                         name = '',

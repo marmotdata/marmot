@@ -29,7 +29,7 @@ class ModelDefaults(BaseModel):
     chat_model_id: StrictStr | None = None
     planning_model_id: StrictStr | None = Field(
         default=None,
-        description="PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
+        description="PlanningModelID is the model that decides on changes in an agent's run; empty means the run's own model does. Leave it out to keep the one chosen.",
     )
     tasks_model_id: StrictStr | None = None
     __properties: ClassVar[list[str]] = ["chat_model_id", "planning_model_id", "tasks_model_id"]
@@ -66,11 +66,17 @@ class ModelDefaults(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if planning_model_id (nullable) is None
+        # and model_fields_set contains the field
+        if self.planning_model_id is None and "planning_model_id" in self.model_fields_set:
+            _dict["planning_model_id"] = None
+
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
