@@ -118,6 +118,33 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 	return c, nil
 }
 
+// Seed implements SeededModel.
+func (m *openAIModel) Seed(scope, system string, tools []ToolDef, past []Exchange) (Chat, error) {
+	chat, err := m.Chat(scope, system, tools, nil)
+	if err != nil {
+		return nil, err
+	}
+	c := chat.(*openAIConversation) //nolint:errcheck,forcetypeassert // Chat returns nothing else
+	past, c.seed, err = seedPast(past, c.names)
+	if err != nil {
+		return nil, fmt.Errorf("seeding the conversation: %w", err)
+	}
+	for _, e := range past {
+		if c.messages, err = c.append(e.Turn); err != nil {
+			return nil, fmt.Errorf("seeding the conversation: %w", err)
+		}
+		reply := openAIMessage{Role: "assistant"}
+		if text := e.Reply.Text; text != "" {
+			reply.Content = &text
+		}
+		for _, call := range e.Reply.Calls {
+			reply.ToolCalls = append(reply.ToolCalls, openAIToolCall{ID: call.ID, Type: "function", Function: openAIFunctionCall{Name: call.Name, Arguments: string(call.Input)}})
+		}
+		c.messages = append(c.messages, reply)
+	}
+	return c, nil
+}
+
 type openAIHistory struct {
 	Protocol string          `json:"protocol"`
 	Messages []openAIMessage `json:"messages"`
@@ -205,6 +232,8 @@ type openAIResponse struct {
 }
 
 type openAIConversation struct {
+	// seed is set until the server has taken a history another model began
+	seed   *seeding
 	model  *openAIModel
 	system string
 	// scope is unique to this conversation and leads the system prompt, so a prompt cache shared between conversations never matches across them.
@@ -253,6 +282,17 @@ func (c *openAIConversation) TrimResults(trim func(PastResult) (string, bool)) {
 
 // next is the history with turn appended, not yet kept.
 func (c *openAIConversation) next(turn Turn) ([]openAIMessage, error) {
+	if c.seed != nil {
+		var err error
+		if turn, err = c.seed.answer(turn); err != nil {
+			return nil, err
+		}
+	}
+	return c.append(turn)
+}
+
+// append is the history with turn appended as it stands.
+func (c *openAIConversation) append(turn Turn) ([]openAIMessage, error) {
 	if len(turn.Results) == 0 && turn.Text == "" {
 		return nil, errors.New("empty turn")
 	}
@@ -299,7 +339,7 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	}
 	resp, err := c.model.post(ctx, c.request(messages, false))
 	if err != nil {
-		return nil, err
+		return nil, c.failed(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // read in full below
 	var out openAIResponse
@@ -328,7 +368,7 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 	}
 	resp, err := c.model.post(ctx, c.request(messages, true))
 	if err != nil {
-		return nil, err
+		return nil, c.failed(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // read to the end below
 
@@ -396,6 +436,14 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 	return c.keep(messages, model, text.String(), calls, finish, usage), nil
 }
 
+// failed is what a call that failed with err returns.
+func (c *openAIConversation) failed(err error) error {
+	if c.seed != nil {
+		return c.seed.refused(err)
+	}
+	return err
+}
+
 // mergeCallDeltas adds the parts of tool calls in one streamed chunk to those already read. A part names its call by index; servers that leave the index out send each call whole, so a part with no index and a new id starts a call of its own.
 func mergeCallDeltas(calls []openAIToolCall, deltas []openAIToolCall) []openAIToolCall {
 	for _, d := range deltas {
@@ -446,6 +494,7 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 	if answer != "" || len(kept) == 0 {
 		assistant.Content = &answer
 	}
+	c.seed = nil
 	c.messages = append(messages, assistant) //nolint:gocritic // messages is c.messages plus this turn, kept only now that it was answered
 
 	if usage != nil {

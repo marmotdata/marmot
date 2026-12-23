@@ -189,7 +189,36 @@ func (m *anthropicModel) Chat(scope, system string, tools []ToolDef, history jso
 	return c, nil
 }
 
+// Seed implements SeededModel.
+func (m *anthropicModel) Seed(scope, system string, tools []ToolDef, past []Exchange) (Chat, error) {
+	chat, err := m.Chat(scope, system, tools, nil)
+	if err != nil {
+		return nil, err
+	}
+	c := chat.(*anthropicConversation) //nolint:errcheck,forcetypeassert // Chat returns nothing else
+	past, c.seed, err = seedPast(past, c.names)
+	if err != nil {
+		return nil, fmt.Errorf("seeding the conversation: %w", err)
+	}
+	for _, e := range past {
+		if c.messages, err = c.append(e.Turn); err != nil {
+			return nil, fmt.Errorf("seeding the conversation: %w", err)
+		}
+		var blocks []anthropic.ContentBlockParamUnion
+		if e.Reply.Text != "" {
+			blocks = append(blocks, anthropic.NewTextBlock(e.Reply.Text))
+		}
+		for _, call := range e.Reply.Calls {
+			blocks = append(blocks, anthropic.NewToolUseBlock(call.ID, call.Input, call.Name))
+		}
+		c.messages = append(c.messages, anthropic.NewAssistantMessage(blocks...))
+	}
+	return c, nil
+}
+
 type anthropicConversation struct {
+	// seed is set until the server has taken a history another model began
+	seed   *seeding
 	model  *anthropicModel
 	system string
 	// scope is unique to this conversation and leads the system prompt.
@@ -266,9 +295,25 @@ func resultText(r *anthropic.ToolResultBlockParam) (string, bool) {
 
 // next is the history with turn appended, not yet kept.
 func (c *anthropicConversation) next(turn Turn) ([]anthropic.MessageParam, error) {
+	if c.seed != nil {
+		var err error
+		if turn, err = c.seed.answer(turn); err != nil {
+			return nil, err
+		}
+	}
+	return c.append(turn)
+}
+
+// append is the history with turn appended as it stands.
+func (c *anthropicConversation) append(turn Turn) ([]anthropic.MessageParam, error) {
 	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(turn.Results)+1)
 	for _, r := range turn.Results {
-		blocks = append(blocks, anthropic.NewToolResultBlock(r.CallID, r.Content, r.IsError))
+		block := anthropic.NewToolResultBlock(r.CallID, r.Content, r.IsError)
+		if strings.TrimSpace(r.Content) == "" {
+			// A tool that returned nothing is sent with no content, which is how the API documents it, and not as an empty text block
+			block.OfToolResult.Content = nil
+		}
+		blocks = append(blocks, block)
 	}
 	if turn.Text != "" {
 		blocks = append(blocks, anthropic.NewTextBlock(turn.Text))
@@ -309,7 +354,7 @@ func (c *anthropicConversation) Send(ctx context.Context, turn Turn) (*Reply, er
 	}
 	resp, err := c.model.client.Messages.New(ctx, c.params(messages))
 	if err != nil {
-		return nil, c.model.apiError(err)
+		return nil, c.failed(err)
 	}
 	return c.keep(messages, resp), nil
 }
@@ -337,7 +382,7 @@ func (c *anthropicConversation) SendStream(ctx context.Context, turn Turn, onTex
 		}
 	}
 	if err := stream.Err(); err != nil {
-		return nil, c.model.apiError(err)
+		return nil, c.failed(err)
 	}
 	// keep logs a section left open; here it only has to be dropped
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
@@ -429,6 +474,15 @@ func withoutNulls(input json.RawMessage) json.RawMessage {
 	return out
 }
 
+// failed is what a call that failed with err returns.
+func (c *anthropicConversation) failed(err error) error {
+	err = c.model.apiError(err)
+	if c.seed != nil {
+		return c.seed.refused(err)
+	}
+	return err
+}
+
 func (m *anthropicModel) apiError(err error) error {
 	var apiErr *anthropic.Error
 	if errors.As(err, &apiErr) {
@@ -455,6 +509,7 @@ func (m *anthropicModel) apiError(err error) error {
 // of the conversation only once it was answered, so a failed call can be
 // sent again.
 func (c *anthropicConversation) keep(messages []anthropic.MessageParam, resp *anthropic.Message) *Reply {
+	c.seed = nil
 	c.messages = append(messages, replayable(resp.ToParam(), c.names)) //nolint:gocritic // messages is c.messages plus this turn, kept only now that it was answered
 
 	reply := &Reply{
