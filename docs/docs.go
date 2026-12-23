@@ -33180,7 +33180,7 @@ const docTemplate = `{
                     }
                 },
                 "reports_to": {
-                    "description": "ReportsTo is the team the person said the results are for. Absent is the person themselves.",
+                    "description": "ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskReportsTo"

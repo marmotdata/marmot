@@ -264,6 +264,10 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	// Where results go: a chat the person named is connected and posted to
 	flagged := map[string]bool{}
 	for _, dest := range draftDestinations {
+		if c.reportsToChannel(d, func(ch draftChannel) bool { return ch.provider == dest.plugin }) {
+			flagged[dest.plugin] = true
+			continue
+		}
 		if !slices.ContainsFunc(dest.words, func(w string) bool { return containsWord(said, w) }) {
 			continue
 		}
@@ -285,7 +289,15 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	// A channel the person named is where a write is limited to
 	for _, m := range channelPattern.FindAllStringSubmatch(said, -1) {
 		channel := m[1]
+		if c.reportsToChannel(d, func(ch draftChannel) bool { return strings.EqualFold(ch.Name, "#"+channel) }) {
+			continue
+		}
 		if had("limit_value") || slices.ContainsFunc(d.Writes, func(a DraftAction) bool { return limitedTo(a, channel) }) {
+			continue
+		}
+		if len(c.channelsCalled(channel)) == 1 {
+			add("channel_unbound", fmt.Sprintf("The description names #%s, which is one of the catalogue's channels: give it as reports_to_team.", channel),
+				"The description names #%s, but the draft does not post there.", channel)
 			continue
 		}
 		if len(c.writesOn(func(_ string, t draftTool) bool { return t.takes(channel) })) == 0 {

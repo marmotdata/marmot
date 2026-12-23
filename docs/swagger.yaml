@@ -7034,8 +7034,8 @@ definitions:
       reports_to:
         allOf:
         - $ref: '#/definitions/TaskReportsTo'
-        description: ReportsTo is the team the person said the results are for. Absent
-          is the person themselves.
+        description: ReportsTo is the team or channel the person said the results
+          are for. Absent is the person themselves.
       runs_on:
         allOf:
         - $ref: '#/definitions/TaskDraftModel'

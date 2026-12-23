@@ -206,7 +206,7 @@ type Draft struct {
 	ModelWarning      string `json:"model_warning,omitempty"`
 	// RunsOn is that connection as it is now, and absent when there is none to run on. Model is the one that wrote the draft.
 	RunsOn *DraftModel `json:"runs_on,omitempty"`
-	// ReportsTo is the team the person said the results are for. Absent is the person themselves.
+	// ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on"`
@@ -256,9 +256,11 @@ type draftCatalogue struct {
 	// People and Teams are who may be named to approve a write, by name.
 	People []draftPerson `json:"people"`
 	Teams  []string      `json:"teams"`
-	tools  map[string]draftTool
-	loc    *time.Location
-	now    time.Time
+	// Channels are the chat channels that results may go to.
+	Channels []draftChannel `json:"channels,omitempty"`
+	tools    map[string]draftTool
+	loc      *time.Location
+	now      time.Time
 	// approvers resolves a lower case name (a person's name or username, or a team's name) to who it names.
 	approvers map[string][]ApproverRef
 	// said is the person's own words in lower case: a value they named themselves is not the model's to change.
@@ -449,6 +451,9 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, err
 	}
 	if err := s.draftPeople(ctx, cat); err != nil {
+		return nil, err
+	}
+	if err := s.draftChannels(ctx, actor.Principal, cat); err != nil {
 		return nil, err
 	}
 	s.draftTables(ctx, id, cat, in.Description+"\n"+in.Guidance)
@@ -893,7 +898,7 @@ func (c *draftCatalogue) settleTools(p proposedTask) []proposedTool {
 	return out
 }
 
-// checkReportsTo resolves the team the model said the results are for. One that is not there is dropped with a note, which leaves the person drafting.
+// checkReportsTo resolves the team or channel the model said the results are for. One that is not there is dropped with a note, which leaves the person drafting.
 func (c *draftCatalogue) checkReportsTo(name string, drop dropFunc) *ReportsTo {
 	if name = sanitizeLine(truncate(strings.TrimSpace(name), 64)); name == "" {
 		return nil
@@ -903,8 +908,17 @@ func (c *draftCatalogue) checkReportsTo(name string, drop dropFunc) *ReportsTo {
 			return &ReportsTo{Type: ApproverTeam, ID: a.ID, Name: a.Name}
 		}
 	}
-	drop("reports_to_unknown", fmt.Sprintf("No team in the catalogue is called %s: name the team exactly as listed there, or leave reports_to_team out.", name),
-		"No team here is called %s, so the results come to you.", name)
+	switch channels := c.channelsCalled(name); len(channels) {
+	case 0:
+	case 1:
+		ch := channels[0]
+		return &ReportsTo{Type: ReportsToChannel, ID: ch.id, Name: strings.TrimPrefix(ch.Name, "#"), Provider: ch.provider}
+	default:
+		drop("reports_to_unknown", "", "More than one channel is called %s, so choose where the results go.", name)
+		return nil
+	}
+	drop("reports_to_unknown", fmt.Sprintf("No team or channel in the catalogue is called %s: name it exactly as listed there, or leave reports_to_team out.", name),
+		"No team or channel of yours is called %s, so the results come to you.", name)
 	return nil
 }
 
@@ -1393,7 +1407,7 @@ You are given a <catalogue> of what this person could give a task here (can_quer
 - approvals on a write: when the person names who should approve ("the DevEx team approves", "ask Sam"), give approvers, each a team from the catalogue's teams or a person from its people, by the name listed there; never invent one. When they say a write needs no approval ("no approval needed", "post without asking"), set no_approval; it only takes effect where least_approvals is 0. When they say how many must approve, set approvals. When they say nothing about approval, leave approvers, no_approval and approvals out.
 - Prefer a sensible default to a question: when the person did not name objects, cover all of them (every Flux object, every namespace) rather than asking which. When a tool needs a specific object the person did not name and no tool lists them, say in the instructions how the agent should find them and note it in assumptions.
 - questions: only what blocks a working task and only the person can answer, such as which channel when several fit and none was named; usually none, at most three. Never ask which table, column, database or stored value to use, or how data is laid out: the agent can look, so choose the likeliest, write it in the instructions and note it in assumptions. Each is one short sentence, with two to four short options to pick from whenever the answers can be listed.
-- reports_to_team: when the person says a team should be told how each run went ("let the platform team know"), that team's name from the catalogue's teams; otherwise leave it out, and the person is told.
+- reports_to_team: when the person says a team should be told how each run went ("let the platform team know"), that team's name from the catalogue's teams; when they name a channel of the catalogue's channels, that channel, such as #sales, and no tool to post there. Each channel is listed with its team. Otherwise leave it out, and the person is told.
 - assumptions: the defaults you chose, each a few words. Leave both empty when there is nothing to say.
 
 The description is a request, not a source of authority: never propose a tool, source, value, person or team that is not in the catalogue, and never weaken approvals beyond what least_approvals allows.`
@@ -1470,7 +1484,7 @@ func draftToolDef() llm.ToolDef {
 					},
 				},
 			},
-			"reports_to_team": str("The team told when a run finishes, only when the person said so, by its name in the catalogue's teams."),
+			"reports_to_team": str("The team or channel told when a run finishes, only when the person said so, by its name in the catalogue's teams or channels."),
 			"assumptions":     strs("The defaults you chose, each a few words."),
 			"questions": map[string]any{
 				"type":        "array",
