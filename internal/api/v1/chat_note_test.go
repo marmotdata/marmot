@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
@@ -63,6 +64,8 @@ func TestAPageAddedByAnAssetsIDIsOnTheAsset(t *testing.T) {
 func TestAPageUnderAParentThatIsNoIDIsRefused(t *testing.T) {
 	s := newSlackServer(t, withSlackBot)
 	s.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'invoices', $2, 'Table', '{postgres}', 'ada')`, invoicesID, invoicesMRN)
-	w := s.as["ada"](http.MethodPost, "/api/v1/docs/entity/asset/pages?entity_id="+invoicesID, `{"title":"Retention","parent_id":"the runbook"}`)
-	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	for _, parent := range []string{"the runbook", "urn:uuid:" + invoicesID} {
+		w := s.as["ada"](http.MethodPost, "/api/v1/docs/entity/asset/pages?entity_id="+invoicesID, `{"title":"Retention","parent_id":"`+parent+`"}`)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "%s: %s", parent, w.Body)
+	}
 }
