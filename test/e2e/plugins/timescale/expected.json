@@ -2,9 +2,9 @@
   "plugin": "timescale",
   "trace": [
     "2026-12-08 (isolate): the fixture database was renamed from shop to tsshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner), the database comment text and every assertion are otherwise unchanged",
-    "volatile_metadata kinds from the plugin source: size integer (timescale/client.go:239 *size int64)",
+    "size_bytes: pg_database_size of the database and the relation size of a table or hypertable, a view having none, sent as the asset.size_bytes statistic and not as metadata, since it moves between runs over the same data",
     "plugins/timescale/timescale/source.go: provider is PostgreSQL, so MRNs are mrn://asset/<type>/postgresql@<zone>/<db>.<schema>.<name>, the same identity the postgresql plugin gives; parseConfig ApplyDefaults (include_chunks off); the pipeline signs in as catalog_reader, a SELECT-only role, as the postgresql test does",
-    "client.go discoverDatabases: every non-template database that allows connections (postgres, tsshop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
+    "client.go discoverDatabases: every non-template database that allows connections (postgres, tsshop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, comment when set; no description",
     "client.go discoverObjects + object.metadata: pg_class r/p/v/m outside pg_*, information_schema and the TimescaleDB internal schemas, partitions excluded; metadata database, schema, table_name, object_type (a continuous aggregate is relkind v, so 'view'), owner, comment when set; no host/port and no row count in metadata",
     "source.go buildAssets/describeKind: description '<TimescaleDB hypertable|TimescaleDB continuous aggregate|PostgreSQL view|PostgreSQL table> schema.name in database db'",
     "timescale.go applyHypertableMetadata: hypertable, timescaledb_version, num_dimensions, num_chunks, compression_enabled, time_column, time_column_type, time_interval (formatInterval), time_interval_seconds, compression_segment_by, compression_order_by (formatOrderBy: DESC with its default NULLS FIRST has no suffix); is_distributed, tablespaces, space_partitions, policies only when present",
@@ -39,9 +39,7 @@
         "connection_limit": -1,
         "comment": "E2E fixture shop"
       },
-      "volatile_metadata": {
-        "size": "integer"
-      }
+      "size_bytes": "positive"
     },
     {
       "mrn": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
@@ -52,6 +50,7 @@
       ],
       "description": "TimescaleDB hypertable public.conditions in database tsshop",
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
         "foreign_keys": [
           {"name": "conditions_device_id_fkey", "columns": ["device_id"], "referenced_table": "public.devices", "referenced_columns": ["id"]}
@@ -145,6 +144,7 @@
       ],
       "description": "PostgreSQL table public.customers in database tsshop",
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
         "database": "tsshop",
         "schema": "public",
@@ -210,6 +210,7 @@
       ],
       "description": "PostgreSQL table public.devices in database tsshop",
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
         "database": "tsshop",
         "schema": "public",

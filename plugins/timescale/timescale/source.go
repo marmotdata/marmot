@@ -165,14 +165,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	defer s.disconnect()
 
-	databaseAssets, err := s.discoverDatabases(ctx)
+	databaseAssets, statistics, err := s.discoverDatabases(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering databases: %w", err)
 	}
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
-	var statistics []pluginsdk.Statistic
 
 	assets = append(assets, databaseAssets...)
 

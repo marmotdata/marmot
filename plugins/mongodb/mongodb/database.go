@@ -9,16 +9,18 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, error) {
+// discoverDatabases returns one asset per database, with their sizes as asset.size_bytes statistics. A size is no metadata, because it moves with every write and would rewrite the asset on every run.
+func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
 	dbs, err := s.client.ListDatabaseNames(timeoutCtx, bson.D{})
 	if err != nil {
-		return nil, fmt.Errorf("listing database names: %w", err)
+		return nil, nil, fmt.Errorf("listing database names: %w", err)
 	}
 
 	var assets []pluginsdk.Asset
+	var statistics []pluginsdk.Statistic
 
 	for _, dbName := range dbs {
 		if s.config.ExcludeSystemDbs && (dbName == "admin" || dbName == "config" || dbName == "local") {
@@ -36,10 +38,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		metadata["database"] = dbName
 
 		if err == nil {
-			if size, ok := asInt64(dbStats["dataSize"]); ok {
-				metadata["size"] = size
-			}
-
 			if collections, ok := asInt64(dbStats["collections"]); ok {
 				metadata["collection_count"] = collections
 			}
@@ -54,6 +52,9 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		}
 
 		mrnValue := assetMRN(s.config, "Database", dbName)
+		if size, ok := asInt64(dbStats["dataSize"]); ok {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size)})
+		}
 
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
@@ -73,5 +74,5 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		})
 	}
 
-	return assets, nil
+	return assets, statistics, nil
 }

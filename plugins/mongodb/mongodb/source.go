@@ -156,13 +156,15 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var statistics []pluginsdk.Statistic
 
 	if s.config.IncludeDatabases {
-		databaseAssets, err := s.discoverDatabases(ctx)
+		databaseAssets, sizes, err := s.discoverDatabases(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover databases")
 		} else {
 			assets = append(assets, databaseAssets...)
+			statistics = append(statistics, sizes...)
 			log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 		}
 
@@ -179,13 +181,14 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 
 			if s.config.IncludeCollections {
-				collectionAssets, err := s.discoverCollections(ctx, dbName)
+				collectionAssets, sizes, err := s.discoverCollections(ctx, dbName)
 				if err != nil {
 					log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover collections")
 					continue
 				}
 
 				assets = append(assets, collectionAssets...)
+				statistics = append(statistics, sizes...)
 				log.Debug().Str("database", dbName).Int("count", len(collectionAssets)).Msg("Discovered collections")
 
 				lineages = append(lineages, buildCollectionLineage(dbName, dbAsset, collectionAssets)...)
@@ -201,6 +204,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:       assets,
 		Lineage:      lineages,
+		Statistics:   statistics,
 		ZoneBindings: bindings,
 	}, nil
 }

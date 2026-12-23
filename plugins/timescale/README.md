@@ -6,6 +6,8 @@ Objects in TimescaleDB's internal schemas (`_timescaledb_internal`, `_timescaled
 
 With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
 
+Sizes of databases, tables and hypertables are recorded as the `asset.size_bytes` statistic while `include_statistics` is on, the default, and the asset's page shows the last one. They are not metadata, because they move between runs even when nothing else has changed.
+
 ## Required permissions
 
 The user needs read access to the catalog and to the tables being described:

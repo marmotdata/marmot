@@ -142,6 +142,7 @@ What `expected.json` holds for each asset, and how it is compared:
 | `mrn`, `type`, `name`, `providers`, `description`, `tags` | exactly |
 | `metadata` | key for key; an extra key fails |
 | `volatile_metadata` | an object of key to kind (`string`, `nonempty`, `number`, `integer`, `boolean`, `object`, `array`, `timestamp`): the key must be present with a value of that kind, and is not otherwise compared. A dotted key reaches into nested objects. A list of keys is refused. A scan time is not volatile: a `created` that is the time of the run is a plugin bug to record, not to hide |
+| `size_bytes` | the size the plugin measured, exactly, or `"positive"` where the fixture cannot fix it; once one asset in the file has it, an asset without it must have none |
 | `columns` | `schema.columns`, exactly and in order |
 | `schema` | every other schema key, exactly (the stored JSON string is decoded first) |
 | `volatile_schema` | schema keys that must be present with a value of the declared kind |

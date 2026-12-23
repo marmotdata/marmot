@@ -194,6 +194,7 @@ func TestSource_Discover(t *testing.T) {
 			})
 
 		case r.URL.Path == "/_cat/indices":
+			assert.Equal(t, "b", r.URL.Query().Get("bytes"), "sizes are asked for in bytes")
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
 				{
 					"index":                "logs-2024.01",
@@ -203,7 +204,7 @@ func TestSource_Discover(t *testing.T) {
 					"pri":                  "1",
 					"rep":                  "0",
 					"docs.count":           "1000",
-					"store.size":           "10mb",
+					"store.size":           "10485760",
 					"creation.date.string": "2024-01-01T00:00:00.000Z",
 				},
 				{
@@ -214,7 +215,7 @@ func TestSource_Discover(t *testing.T) {
 					"pri":        "1",
 					"rep":        "0",
 					"docs.count": "50",
-					"store.size": "1mb",
+					"store.size": "1048576",
 				},
 			})
 
@@ -317,6 +318,9 @@ func TestSource_Discover(t *testing.T) {
 	assert.GreaterOrEqual(t, len(result.Statistics), 1)
 	assert.Equal(t, "docs_count", result.Statistics[0].MetricName)
 	assert.Equal(t, float64(1000), result.Statistics[0].Value)
+	size := result.Statistics[1]
+	assert.Equal(t, "asset.size_bytes", size.MetricName)
+	assert.Equal(t, float64(10485760), size.Value)
 }
 
 // assertLineageOnlyReferencesDiscoveredAssets is the guard for the bug
@@ -356,8 +360,8 @@ func TestSource_Discover_AliasOverSystemIndexEmitsNoDanglingEdge(t *testing.T) {
 
 		case "/_cat/indices":
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"},
-				{"index": ".internal-index", "health": "green", "status": "open", "uuid": "b", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"},
+				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1024"},
+				{"index": ".internal-index", "health": "green", "status": "open", "uuid": "b", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1024"},
 			})
 
 		case "/_data_stream":
@@ -415,7 +419,7 @@ func TestDiscover_ZoneAppearsInEveryMRN(t *testing.T) {
 			})
 		case r.URL.Path == "/_cat/indices":
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1mb"},
+				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1048576"},
 			})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{})
@@ -464,10 +468,10 @@ func TestDiscover_ReadsIndexCreationDate(t *testing.T) {
 		case "/":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "2.12.0"}})
 		case "/_cat/indices":
-			row := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
+			row := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "docs.deleted": "0", "store.size": "1024", "pri.store.size": "1024"}
 			if h := r.URL.Query().Get("h"); h != "" {
 				row = map[string]interface{}{}
-				full := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1kb", "creation.date.string": "2026-01-02T03:04:05.678Z"}
+				full := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1024", "creation.date.string": "2026-01-02T03:04:05.678Z"}
 				for _, col := range strings.Split(h, ",") {
 					if v, ok := full[col]; ok {
 						row[col] = v
@@ -500,7 +504,7 @@ func TestDiscover_ReadsIndexCreationDate(t *testing.T) {
 			found = true
 			assert.Equal(t, "2026-01-02T03:04:05.678Z", a.Metadata["creation_date"])
 			assert.Equal(t, int64(5), a.Metadata["docs_count"])
-			assert.Equal(t, "1kb", a.Metadata["store_size"])
+			assert.NotContains(t, a.Metadata, "store_size")
 			assert.Equal(t, "green", a.Metadata["health"])
 		}
 	}
@@ -523,7 +527,7 @@ func TestDiscover_SendsOnlyItsOwnRequests(t *testing.T) {
 		case "/":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "3.0.0", "distribution": "opensearch"}})
 		case "/_cat/indices":
-			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "orders", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1kb"}})
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "orders", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1024"}})
 		case "/orders/_mapping":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"orders": map[string]interface{}{"mappings": map[string]interface{}{"properties": map[string]interface{}{"id": map[string]interface{}{"type": "keyword"}}}}})
 		case "/_data_stream":
@@ -563,7 +567,7 @@ func TestDiscover_KeepsSchemaWithAFieldTypeTheClientDoesNotKnow(t *testing.T) {
 		case "/":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "3.0.0"}})
 		case "/_cat/indices":
-			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "docs", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"}})
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "docs", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1024"}})
 		case "/docs/_mapping":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"docs": map[string]interface{}{"mappings": map[string]interface{}{"properties": map[string]interface{}{
 				"title":     map[string]interface{}{"type": "text", "analyzer": "english"},

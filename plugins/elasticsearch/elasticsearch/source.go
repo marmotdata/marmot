@@ -263,6 +263,7 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 	res, err := s.client.Cat.Indices(
 		s.client.Cat.Indices.WithContext(ctx),
 		s.client.Cat.Indices.WithFormat("json"),
+		s.client.Cat.Indices.WithBytes("b"),
 		s.client.Cat.Indices.WithH("index", "health", "status", "uuid", "pri", "rep", "docs.count", "store.size", "creation.date.string"),
 	)
 	if err != nil {
@@ -307,7 +308,6 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 			"shards":        getInt(idx, "pri"),
 			"replicas":      getInt(idx, "rep"),
 			"docs_count":    getInt64(idx, "docs.count"),
-			"store_size":    getString(idx, "store.size"),
 			"creation_date": getString(idx, "creation.date.string"),
 		}
 
@@ -363,6 +363,10 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 				MetricName: "docs_count",
 				Value:      float64(docsCount),
 			})
+			// The size is no metadata, because it moves as segments merge and would rewrite the asset every time. A closed index has none.
+			if getString(idx, "store.size") != "" {
+				statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(getInt64(idx, "store.size"))})
+			}
 		}
 	}
 

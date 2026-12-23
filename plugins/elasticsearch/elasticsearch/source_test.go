@@ -260,6 +260,7 @@ func TestSource_Discover(t *testing.T) {
 			})
 
 		case r.URL.Path == "/_cat/indices":
+			assert.Equal(t, "b", r.URL.Query().Get("bytes"), "sizes are asked for in bytes")
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
 				{
 					"index":                "logs-2024.01",
@@ -269,7 +270,7 @@ func TestSource_Discover(t *testing.T) {
 					"pri":                  "1",
 					"rep":                  "0",
 					"docs.count":           "1000",
-					"store.size":           "10mb",
+					"store.size":           "10485760",
 					"creation.date.string": "2024-01-01T00:00:00.000Z",
 				},
 				{
@@ -280,7 +281,7 @@ func TestSource_Discover(t *testing.T) {
 					"pri":                  "1",
 					"rep":                  "0",
 					"docs.count":           "50",
-					"store.size":           "1mb",
+					"store.size":           "1048576",
 					"creation.date.string": "2024-01-01T00:00:00.000Z",
 				},
 			})
@@ -395,6 +396,9 @@ func TestSource_Discover(t *testing.T) {
 	assert.GreaterOrEqual(t, len(result.Statistics), 1, "should have statistics")
 	assert.Equal(t, "docs_count", result.Statistics[0].MetricName)
 	assert.Equal(t, float64(1000), result.Statistics[0].Value)
+	size := result.Statistics[1]
+	assert.Equal(t, "asset.size_bytes", size.MetricName)
+	assert.Equal(t, float64(10485760), size.Value)
 }
 
 func TestSource_Discover_SystemIndicesIncluded(t *testing.T) {
@@ -418,7 +422,7 @@ func TestSource_Discover_SystemIndicesIncluded(t *testing.T) {
 					"pri":        "1",
 					"rep":        "0",
 					"docs.count": "100",
-					"store.size": "1mb",
+					"store.size": "1048576",
 				},
 				{
 					"index":      ".kibana",
@@ -428,7 +432,7 @@ func TestSource_Discover_SystemIndicesIncluded(t *testing.T) {
 					"pri":        "1",
 					"rep":        "0",
 					"docs.count": "50",
-					"store.size": "500kb",
+					"store.size": "512000",
 				},
 			})
 
@@ -502,8 +506,8 @@ func TestSource_Discover_AliasOverSystemIndexEmitsNoDanglingEdge(t *testing.T) {
 
 		case "/_cat/indices":
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"},
-				{"index": ".kibana", "health": "green", "status": "open", "uuid": "b", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"},
+				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1024"},
+				{"index": ".kibana", "health": "green", "status": "open", "uuid": "b", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1024"},
 			})
 
 		case "/_data_stream":
@@ -556,7 +560,7 @@ func TestDiscover_ZoneAppearsInEveryMRN(t *testing.T) {
 		switch {
 		case r.URL.Path == "/_cat/indices":
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1mb"},
+				{"index": "logs", "health": "green", "status": "open", "uuid": "a", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1048576"},
 			})
 		case r.URL.Path == "/_cat/aliases":
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"alias": "current", "index": "logs", "is_write_index": "true"}})

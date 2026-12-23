@@ -10,7 +10,6 @@ type OpenSearchIndexFields struct {
 	Shards       int    `json:"shards" metadata:"shards" description:"Number of primary shards"`
 	Replicas     int    `json:"replicas" metadata:"replicas" description:"Number of replica shards"`
 	DocsCount    int64  `json:"docs_count" metadata:"docs_count" description:"Number of documents in the index"`
-	StoreSize    string `json:"store_size" metadata:"store_size" description:"Total store size of the index"`
 	CreationDate string `json:"creation_date" metadata:"creation_date" description:"Date and time when the index was created"`
 }
 

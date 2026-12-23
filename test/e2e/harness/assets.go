@@ -20,6 +20,7 @@ type Asset struct {
 	Metadata    map[string]any    `json:"metadata"`
 	Tags        []string          `json:"tags"`
 	IsStub      bool              `json:"is_stub"`
+	SizeBytes   *int64            `json:"size_bytes"`
 }
 
 // Resolve looks an MRN up and returns the asset id, or "" when nothing has that MRN.

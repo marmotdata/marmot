@@ -254,6 +254,7 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 	var indices []catIndex
 	err := getJSON(ctx, s.client, "/_cat/indices", url.Values{
 		"format": {"json"},
+		"bytes":  {"b"},
 		"h":      {"health,status,index,uuid,pri,rep,docs.count,store.size,creation.date.string"},
 	}, &indices)
 	if err != nil {
@@ -299,10 +300,6 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 		if idx.DocsCount != nil {
 			docsCount = int64(*idx.DocsCount)
 		}
-		var storeSize string
-		if idx.StoreSize != nil {
-			storeSize = *idx.StoreSize
-		}
 
 		metadata := map[string]interface{}{
 			"cluster":       clusterName,
@@ -313,7 +310,6 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 			"shards":        shards,
 			"replicas":      replicas,
 			"docs_count":    docsCount,
-			"store_size":    storeSize,
 			"creation_date": idx.CreationDateString,
 		}
 
@@ -370,6 +366,10 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 				MetricName: "docs_count",
 				Value:      float64(docsCount),
 			})
+			// The size is no metadata, because it moves as segments merge and would rewrite the asset every time. A closed index has none.
+			if idx.StoreSize != nil {
+				statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(*idx.StoreSize)})
+			}
 		}
 	}
 
@@ -613,15 +613,15 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 
 // catIndex is one row of _cat/indices in JSON format, which gives every column as a string or null.
 type catIndex struct {
-	Health             string  `json:"health"`
-	Status             string  `json:"status"`
-	Index              string  `json:"index"`
-	UUID               string  `json:"uuid"`
-	Primary            *int    `json:"pri,string"`
-	Replica            *int    `json:"rep,string"`
-	DocsCount          *int    `json:"docs.count,string"`
-	CreationDateString string  `json:"creation.date.string"`
-	StoreSize          *string `json:"store.size"`
+	Health             string `json:"health"`
+	Status             string `json:"status"`
+	Index              string `json:"index"`
+	UUID               string `json:"uuid"`
+	Primary            *int   `json:"pri,string"`
+	Replica            *int   `json:"rep,string"`
+	DocsCount          *int   `json:"docs.count,string"`
+	CreationDateString string `json:"creation.date.string"`
+	StoreSize          *int64 `json:"store.size,string"`
 }
 
 // rawRequest is a GET the typed client cannot express, sent through the same client so it keeps the configured addresses, credentials, TLS and retries.

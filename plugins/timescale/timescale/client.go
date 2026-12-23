@@ -167,8 +167,8 @@ func (s *Source) disconnect() {
 	}
 }
 
-// discoverDatabases lists the databases this run should read, one asset each.
-func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, error) {
+// discoverDatabases lists the databases this run should read, one asset each, with their sizes as asset.size_bytes statistics. A size is no metadata, because pg_database_size moves between identical runs and would rewrite the asset every time.
+func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -193,7 +193,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 
 	rows, err := s.pool.Query(queryCtx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying databases: %w", err)
+		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
 	defer rows.Close()
 
@@ -203,6 +203,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	}
 
 	var assets []pluginsdk.Asset
+	var statistics []pluginsdk.Statistic
 
 	for rows.Next() {
 		var (
@@ -235,15 +236,15 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 			"ctype":            ctype,
 			"connection_limit": connectionLimit,
 		}
-		if size != nil {
-			metadata["size"] = *size
-		}
 		if comment != nil && *comment != "" {
 			metadata["comment"] = *comment
 		}
 
 		mrnValue := assetMRN(s.config, "Database", name)
 		dbName := name
+		if size != nil && s.config.IncludeStatistics {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(*size)})
+		}
 
 		assets = append(assets, pluginsdk.Asset{
 			Name:      &dbName,
@@ -262,11 +263,11 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating database rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
 	}
 
 	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, nil
+	return assets, statistics, nil
 }
 
 // discoverObjects reads the tables, views and materialized views of the
@@ -593,6 +594,7 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 
 		rowCount := float64(obj.RowEstimate)
 		sizeBytes := float64(obj.SizeBytes)
+		sized := obj.Kind != kindView // a view stores nothing itself, which is no size of 0
 
 		if ts != nil {
 			if size, ok := ts.sizes[obj.key()]; ok {
@@ -600,7 +602,7 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 					rowCount = float64(*size.Rows)
 				}
 				if size.Bytes != nil {
-					sizeBytes = float64(*size.Bytes)
+					sizeBytes, sized = float64(*size.Bytes), true
 				}
 			}
 			if ht, ok := ts.hypertables[obj.key()]; ok {
@@ -612,10 +614,10 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 			}
 		}
 
-		statistics = append(statistics,
-			pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.row_count", Value: rowCount},
-			pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.size_bytes", Value: sizeBytes},
-		)
+		statistics = append(statistics, pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.row_count", Value: rowCount})
+		if sized {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.size_bytes", Value: sizeBytes})
+		}
 
 		if count, ok := counts[obj.key()]; ok {
 			statistics = append(statistics, pluginsdk.Statistic{

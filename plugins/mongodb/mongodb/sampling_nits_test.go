@@ -33,7 +33,7 @@ func TestIndexesTextAndZeroTTL(t *testing.T) {
 		_, err := s.Validate(pluginsdk.RawConfig{"host": "localhost", "sample_schema": false})
 		require.NoError(mt, err)
 		s.client = mt.Client
-		assets, err := s.discoverCollections(context.Background(), "shop")
+		assets, _, err := s.discoverCollections(context.Background(), "shop")
 		require.NoError(mt, err)
 		require.Len(mt, assets, 1)
 		assert.JSONEq(mt, `[
@@ -58,7 +58,7 @@ func TestSamplingKeepsWhatWasReadWhenCutShort(t *testing.T) {
 		_, err := s.Validate(pluginsdk.RawConfig{"host": "localhost", "sample_size": -1, "include_indexes": false})
 		require.NoError(mt, err)
 		s.client = mt.Client
-		assets, err := s.discoverCollections(context.Background(), "shop")
+		assets, _, err := s.discoverCollections(context.Background(), "shop")
 		require.NoError(mt, err)
 		require.Len(mt, assets, 1)
 		assert.JSONEq(mt, `[
@@ -83,7 +83,7 @@ func TestSamplingCapsColumns(t *testing.T) {
 		_, err := s.Validate(pluginsdk.RawConfig{"host": "localhost", "max_columns": 2, "include_indexes": false})
 		require.NoError(mt, err)
 		s.client = mt.Client
-		assets, err := s.discoverCollections(context.Background(), "shop")
+		assets, _, err := s.discoverCollections(context.Background(), "shop")
 		require.NoError(mt, err)
 		require.Len(mt, assets, 1)
 		assert.JSONEq(mt, `[

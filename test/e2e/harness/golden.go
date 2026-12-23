@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -30,17 +31,19 @@ type Expected struct {
 
 // ExpectedAsset is one asset. Metadata must match key for key; keys in VolatileMetadata must be present with a value of the declared kind but are not compared, because they hold timestamps or sizes the fixture cannot fix. The schema must match too: Columns is schema.columns, Schema holds every other schema key exactly, VolatileSchema names keys that must be present with a value of the declared kind, and any other non-empty schema key, columns included when Columns is absent, fails.
 type ExpectedAsset struct {
-	MRN              string           `json:"mrn"`
-	Type             string           `json:"type"`
-	Name             string           `json:"name"`
-	Providers        []string         `json:"providers"`
-	Description      *string          `json:"description"`
-	Tags             []string         `json:"tags"`
-	Metadata         map[string]any   `json:"metadata"`
-	VolatileMetadata VolatileKeys     `json:"volatile_metadata,omitempty"`
-	Columns          []map[string]any `json:"columns,omitempty"`
-	Schema           map[string]any   `json:"schema,omitempty"`
-	VolatileSchema   VolatileKeys     `json:"volatile_schema,omitempty"`
+	MRN              string         `json:"mrn"`
+	Type             string         `json:"type"`
+	Name             string         `json:"name"`
+	Providers        []string       `json:"providers"`
+	Description      *string        `json:"description"`
+	Tags             []string       `json:"tags"`
+	Metadata         map[string]any `json:"metadata"`
+	VolatileMetadata VolatileKeys   `json:"volatile_metadata,omitempty"`
+	// SizeBytes is the size the plugin measured, or "positive" where the fixture cannot fix it. Where any asset of the file states one, an asset without it must have none.
+	SizeBytes      any              `json:"size_bytes,omitempty"`
+	Columns        []map[string]any `json:"columns,omitempty"`
+	Schema         map[string]any   `json:"schema,omitempty"`
+	VolatileSchema VolatileKeys     `json:"volatile_schema,omitempty"`
 }
 
 // VolatileKeys maps each key whose value the fixture cannot fix to the kind of value it must hold: string, nonempty (a non-empty string), number, integer, boolean, object, array or timestamp (a string in RFC 3339 form, also with an offset written without a colon such as +0000, or in "2006-01-02 15:04:05" form). A dotted key (athena.created) reaches into nested objects.
@@ -293,6 +296,7 @@ func firstN(s []string, n int) []string {
 func AssertCatalog(t testing.TB, c *Client, e *Expected, absent ...string) {
 	t.Helper()
 	ids := map[string]string{}
+	sized := slices.ContainsFunc(e.Assets, func(a ExpectedAsset) bool { return a.SizeBytes != nil })
 	for _, want := range e.Assets {
 		got := c.AssetByMRN(t, want.MRN)
 		if got == nil {
@@ -301,6 +305,9 @@ func AssertCatalog(t testing.TB, c *Client, e *Expected, absent ...string) {
 		}
 		ids[want.MRN] = got.ID
 		compareAsset(t, want, got)
+		if sized && want.SizeBytes == nil && got.SizeBytes != nil {
+			t.Errorf("%s: size %d, want none", want.MRN, *got.SizeBytes)
+		}
 	}
 	for _, m := range absent {
 		if id := c.Resolve(t, m); id != "" {
@@ -327,6 +334,17 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 	}
 	if !equalSorted(got.Tags, want.Tags) {
 		t.Errorf("%s: tags %v, want %v", p, got.Tags, want.Tags)
+	}
+	switch size := got.SizeBytes; {
+	case want.SizeBytes == nil:
+	case size == nil:
+		t.Errorf("%s: no size was measured, want %v", p, want.SizeBytes)
+	case want.SizeBytes == "positive":
+		if *size <= 0 {
+			t.Errorf("%s: size %d, want a positive one", p, *size)
+		}
+	case fmt.Sprint(want.SizeBytes) != fmt.Sprint(*size):
+		t.Errorf("%s: size %d, want %v", p, *size, want.SizeBytes)
 	}
 	// A volatile key may be nested with dots (athena.created): it must be present, and it is removed from both sides before the rest is compared exactly.
 	gotMeta := deepCopy(got.Metadata)

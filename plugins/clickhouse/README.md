@@ -1,5 +1,7 @@
 The ClickHouse plugin reads databases, tables, views and their columns from ClickHouse's `system.databases`, `system.tables` and `system.columns`, with each table's row count and storage size. Tables are named `database.table`, and each database contains its tables.
 
+Table sizes are recorded as the `asset.size_bytes` statistic while `enable_metrics` is on, the default, and the asset's page shows the last one. They are not metadata, because they move between runs even when nothing else has changed.
+
 ## Required permissions
 
 The user needs read access to the system tables, and the `SHOW` grants to see every database:

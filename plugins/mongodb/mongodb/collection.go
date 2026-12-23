@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]pluginsdk.Asset, error) {
+func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
@@ -22,11 +22,12 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 	collOptions := options.ListCollections().SetNameOnly(false)
 	cursor, err := db.ListCollections(timeoutCtx, filter, collOptions)
 	if err != nil {
-		return nil, fmt.Errorf("listing collections in %s: %w", dbName, err)
+		return nil, nil, fmt.Errorf("listing collections in %s: %w", dbName, err)
 	}
 	defer cursor.Close(ctx)
 
 	var assets []pluginsdk.Asset
+	var statistics []pluginsdk.Statistic
 
 	for cursor.Next(timeoutCtx) {
 		var collInfo struct {
@@ -66,10 +67,6 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 		statsCancel()
 
 		if err == nil {
-			if size, ok := asInt64(collStats["size"]); ok {
-				metadata["size"] = size
-			}
-
 			if count, ok := asInt64(collStats["count"]); ok {
 				metadata["document_count"] = count
 			}
@@ -131,6 +128,9 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 		}
 
 		mrnValue := assetMRN(s.config, assetType, dbName, collName)
+		if size, ok := asInt64(collStats["size"]); ok {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size)})
+		}
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		asset := pluginsdk.Asset{
@@ -155,10 +155,10 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 	}
 
 	if err := cursor.Err(); err != nil {
-		return nil, fmt.Errorf("iterating collections in %s: %w", dbName, err)
+		return nil, nil, fmt.Errorf("iterating collections in %s: %w", dbName, err)
 	}
 
-	return assets, nil
+	return assets, statistics, nil
 }
 
 // asInt64 normalizes the numeric BSON types collStats/dbStats return

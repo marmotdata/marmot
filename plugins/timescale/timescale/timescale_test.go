@@ -657,6 +657,15 @@ func TestCollectStatistics_KeepsThePostgreSQLNumbersForAPlainTable(t *testing.T)
 	assert.False(t, present)
 }
 
+func TestCollectStatistics_AViewHasNoSize(t *testing.T) {
+	objects := []object{{Database: "shop", Schema: "public", Name: "conditions_daily", Kind: kindView}}
+
+	statistics := statisticsByName(buildStatistics(&Config{}, objects, nil, nil))
+
+	assert.Contains(t, statistics, "asset.row_count")
+	assert.NotContains(t, statistics, "asset.size_bytes")
+}
+
 func TestCollectStatistics_EmitsAColumnCount(t *testing.T) {
 	objects := []object{{Database: "shop", Schema: "public", Name: "customers", Kind: kindTable}}
 

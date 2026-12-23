@@ -87,7 +87,7 @@ func TestDiscoverCollectionsStoresViewPipeline(t *testing.T) {
 		require.NoError(mt, err)
 		s.client = mt.Client
 
-		assets, err := s.discoverCollections(context.Background(), "shop")
+		assets, _, err := s.discoverCollections(context.Background(), "shop")
 		require.NoError(mt, err)
 		require.Len(mt, assets, 1)
 		assert.Equal(mt, "View", assets[0].Type)

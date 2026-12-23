@@ -1,9 +1,9 @@
 {
   "plugin": "clickhouse",
   "trace": [
-    "volatile_metadata kinds from the plugin source: size_bytes integer (clickhouse/source.go:385 totalBytes.Int64)",
+    "size_bytes: total_bytes of system.tables, which depends on the part layout, sent as the asset.size_bytes statistic and not as metadata, since it moves between runs over the same data",
     "plugins/clickhouse/clickhouse/source.go discoverDatabases: one Database per system.databases row except system and information_schema (so default and shop), metadata host, port, database, engine and comment when non-empty; no description",
-    "source.go discoverTables: every system.tables row of each database, minus names starting with '.' when exclude_system_tables is on; engine View or MaterializedView gives a View, anything else a Table; metadata host, port, database, table_name, engine, row_count and size_bytes when system.tables has them (MergeTree family: exact rows, bytes depend on part layout so volatile; views: NULL so absent), comment when non-empty",
+    "source.go discoverTables: every system.tables row of each database, minus names starting with '.' when exclude_system_tables is on; engine View or MaterializedView gives a View, anything else a Table; metadata host, port, database, table_name, engine, row_count when system.tables has it (MergeTree family: exact rows; views: NULL so absent), comment when non-empty",
     "source.go getColumnsForTables (include_columns): schema.columns in system.columns position order with column_name, data_type, is_primary_key, is_sorting_key, default_kind and default_expression when a default exists, comment when set; ClickHouse spells Decimal(10,2) as 'Decimal(10, 2)' and sum of Decimal(10, 2) is Decimal(38, 2)",
     "source.go Discover: a CONTAINS edge from each database to each of its tables and views; nothing else",
     "source.go assetMRN -> BaseConfig.AssetMRN(type, ClickHouse, db, table): mrn://asset/<table|view|database>/clickhouse@<zone>/shop.<name>",
@@ -91,9 +91,7 @@
           "is_sorting_key": false
         }
       ],
-      "volatile_metadata": {
-        "size_bytes": "integer"
-      }
+      "size_bytes": "positive"
     },
     {
       "mrn": "mrn://asset/table/clickhouse@${ZONE}/shop.customers",
@@ -132,9 +130,7 @@
           "is_sorting_key": false
         }
       ],
-      "volatile_metadata": {
-        "size_bytes": "integer"
-      }
+      "size_bytes": "positive"
     },
     {
       "mrn": "mrn://asset/table/clickhouse@${ZONE}/shop.daily_revenue",
@@ -167,9 +163,7 @@
           "is_sorting_key": false
         }
       ],
-      "volatile_metadata": {
-        "size_bytes": "integer"
-      }
+      "size_bytes": "positive"
     },
     {
       "mrn": "mrn://asset/view/clickhouse@${ZONE}/shop.daily_revenue_mv",
