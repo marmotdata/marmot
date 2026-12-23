@@ -41,6 +41,7 @@ var secretPatterns = []secretPattern{
 	{kind: "an API key", re: regexp.MustCompile(`\bsk-(?:proj-|svcacct-|or-v1-)?[A-Za-z0-9_-]{32,}`)},
 	{kind: "a Google API key", re: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 	{kind: "a Stripe key", re: regexp.MustCompile(`\b(?:sk|rk)_live_[0-9A-Za-z]{20,}`)},
+	{kind: "a Marmot API key", re: regexp.MustCompile(`\bmrmt_[a-z]_[A-Za-z0-9_-]{16,}`)},
 	{kind: "a signed token (JWT)", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
 	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+)@`), value: 1},
 	{kind: "a password or secret", re: regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|token)\\*["']?\s*[:=]\s*\\*["']?((?:\\*[^\s"',;\\]){8,})`), value: 1},

@@ -23,9 +23,11 @@ import (
 // fakeService answers status changes; every other method is left to the embedded nil interface, so a test that reaches one fails loudly.
 type fakeService struct {
 	knowledge.Service
-	err   error
-	calls []knowledge.TransitionInput
-	by    []knowledge.Actor
+	err    error
+	calls  []knowledge.TransitionInput
+	by     []knowledge.Actor
+	saved  []knowledge.SaveInput
+	saidBy string
 }
 
 func (f *fakeService) Transition(_ context.Context, assetID string, in knowledge.TransitionInput, by knowledge.Actor) (*knowledge.Entry, error) {
@@ -35,6 +37,11 @@ func (f *fakeService) Transition(_ context.Context, assetID string, in knowledge
 		return nil, f.err
 	}
 	return &knowledge.Entry{AssetID: assetID, Kind: "decision", Status: in.To}, nil
+}
+
+func (f *fakeService) MarkReviewed(_ context.Context, assetID string, _ *string, by knowledge.Actor) (*knowledge.Entry, error) {
+	f.by = append(f.by, by)
+	return &knowledge.Entry{AssetID: assetID}, f.err
 }
 
 func serve(h *Handler, method, path, body string, p auth.Principal) *httptest.ResponseRecorder {
@@ -300,4 +307,48 @@ func TestSuggestionsAndReadableAreAskedFor(t *testing.T) {
 		assert.Equal(t, want.readable, svc.about[i].Readable)
 	}
 	assert.Equal(t, http.StatusNotFound, serveAs(h, http.MethodGet, "/api/v1/knowledge/entries/f1", "", alice, session).Code)
+}
+
+func (f *fakeService) GetSuggested(context.Context, string) (*knowledge.Entry, error) {
+	return &knowledge.Entry{Origin: &knowledge.Origin{SaidBy: f.saidBy, Statement: "in pence", Evidence: "no, in pence", ConversationID: "c1", TurnID: "2"}}, nil
+}
+
+func (f *fakeService) Save(_ context.Context, _ string, in knowledge.SaveInput, _ string) (*knowledge.Entry, error) {
+	f.saved = append(f.saved, in)
+	return &knowledge.Entry{}, nil
+}
+
+func TestOnlyWhoSaidItIsShownTheirWords(t *testing.T) {
+	alice, session := asPerson(t)
+	for saidBy, shown := range map[string]bool{"u1": true, "u2": false} {
+		w := serveAs(&Handler{service: &fakeService{saidBy: saidBy}, authService: tokens{}}, http.MethodGet, "/api/v1/knowledge/entries/f1?suggested=true", "", alice, session)
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), "in pence")
+		assert.Equal(t, shown, strings.Contains(w.Body.String(), "no, in pence"), saidBy)
+		assert.Equal(t, shown, strings.Contains(w.Body.String(), "c1"), saidBy)
+	}
+}
+
+func TestASaveSaysWhetherAPersonMakesIt(t *testing.T) {
+	for name, c := range callers(t) {
+		svc := &fakeService{}
+		w := serveAs(&Handler{service: svc, authService: tokens{}}, http.MethodPut, "/api/v1/knowledge/entries/f1", `{"status":"active","Person":true}`, c.as, c.how)
+		require.Equal(t, http.StatusOK, w.Code, name)
+		assert.Equal(t, c.person, svc.saved[0].Person, name)
+	}
+}
+
+func TestARequestSaysWhetherAPersonDecides(t *testing.T) {
+	for name, c := range callers(t) {
+		svc := &fakeService{}
+		w := serveAs(&Handler{service: svc, authService: tokens{}}, http.MethodPost, "/api/v1/knowledge/entries/f1/status", `{"to":"active"}`, c.as, c.how)
+		require.Equal(t, http.StatusOK, w.Code, name)
+		assert.Equal(t, c.person, svc.by[0].Person, name)
+		w = serveAs(&Handler{service: svc, authService: tokens{}}, http.MethodPost, "/api/v1/knowledge/entries/f1/reviewed", "", c.as, c.how)
+		require.Equal(t, http.StatusOK, w.Code, name)
+		assert.Equal(t, c.person, svc.by[1].Person, name)
+	}
+	alice, session := asPerson(t)
+	h := &Handler{service: &fakeService{err: knowledge.ErrNeedsPerson}, authService: tokens{}}
+	assert.Equal(t, http.StatusForbidden, serveAs(h, http.MethodPost, "/api/v1/knowledge/entries/f1/status", `{"to":"active"}`, alice, session).Code)
 }

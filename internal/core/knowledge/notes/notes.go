@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -62,12 +63,19 @@ type CreateInput struct {
 	Via string `json:"-"`
 } // @name KnowledgeCreateRequest
 
+// suggested is what an entry has that stays out of sight until a person confirms it.
+type suggested struct {
+	from      knowledge.Origin
+	confirmBy time.Time
+}
+
 // Service joins the services an entry is kept by.
 type Service struct {
-	assets  asset.Service
-	entries knowledge.Service
-	pages   *docs.Service
-	teams   *team.Service
+	assets     asset.Service
+	entries    knowledge.Service
+	pages      *docs.Service
+	teams      *team.Service
+	suggesting sync.Mutex
 }
 
 func New(assets asset.Service, entries knowledge.Service, pages *docs.Service, teams *team.Service) *Service {
@@ -131,6 +139,14 @@ func MRN(k knowledge.Kind, title string) string {
 
 // Create makes an entry with its asset and text, or nothing. An error wraps knowledge.ErrInvalid when the caller can put it right, and is an asset.ExistsError when the kind has an entry of that title.
 func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput) (*knowledge.Entry, error) {
+	return s.create(ctx, who, in, nil)
+}
+
+// unconfirmedTitle is the name of the asset of a fact nobody has confirmed.
+const unconfirmedTitle = "Suggested fact"
+
+// create makes an entry, or one that is only suggested when sg is set.
+func (s *Service) create(ctx context.Context, who auth.Principal, in CreateInput, sg *suggested) (*knowledge.Entry, error) {
 	k, err := in.Prepare()
 	if err != nil {
 		return nil, err
@@ -155,14 +171,19 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	id := MRN(k, in.Title)
+	title := in.Title
+	if sg != nil {
+		// Everything that lists, counts or links assets shows a name, so what is suggested stands only in the entry until it is confirmed
+		id, title = MRN(k, uuid.NewString()), unconfirmedTitle
+	}
 	made, err := s.assets.Create(ctx, asset.CreateInput{
-		Name: &in.Title, MRN: &id, Type: k.Type, Providers: []string{knowledge.Provider},
-		CreatedBy: who.DisplayName(), Writer: in.Via + ":" + string(who.Type()) + ":" + who.ID(), Role: asset.RoleManual,
+		Name: &title, MRN: &id, Type: k.Type, Providers: []string{knowledge.Provider},
+		CreatedBy: who.DisplayName(), Writer: in.Via + ":" + string(who.Type()) + ":" + who.ID(), Role: asset.RoleManual, IsStub: sg != nil,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating the entry's asset: %w", err)
 	}
-	entry, err := s.fill(ctx, made, in, owners, who.DisplayName(), author)
+	entry, err := s.fill(ctx, made, in, sg, owners, who.DisplayName(), author)
 	if err != nil {
 		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 		defer cancel()
@@ -176,7 +197,7 @@ func (s *Service) Create(ctx context.Context, who auth.Principal, in CreateInput
 }
 
 // fill gives an entry's new asset everything else it is made of. Its record comes last, since saving it may mark another entry superseded.
-func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, owners []Owner, by string, author *string) (*knowledge.Entry, error) {
+func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, sg *suggested, owners []Owner, by string, author *string) (*knowledge.Entry, error) {
 	if in.Summary != "" {
 		if _, err := s.assets.Update(ctx, made.ID, asset.UpdateInput{UserDescription: &in.Summary, SkipNotification: true}); err != nil {
 			return nil, fmt.Errorf("setting the entry's summary: %w", err)
@@ -190,6 +211,9 @@ func (s *Service) fill(ctx context.Context, made *asset.Asset, in CreateInput, o
 		if err != nil {
 			return nil, fmt.Errorf("setting the entry's owners: %w", err)
 		}
+	}
+	if sg != nil {
+		return s.entries.Suggest(ctx, made.ID, in.save(), sg.from, sg.confirmBy)
 	}
 	// An entry that had this title and was deleted left its text behind, which would read as part of this one
 	if err := s.clearPages(ctx, *made.MRN); err != nil {

@@ -317,15 +317,15 @@ func TestMarkingReviewedRecordsWhoAndMovesTheNextReview(t *testing.T) {
 	svc, ctx, _ := seed(t)
 	past, next := "2000-01-01", "2999-06-01"
 
-	_, err := svc.MarkReviewed(ctx, "p1", nil, "Alice")
+	_, err := svc.MarkReviewed(ctx, "p1", nil, Actor{Name: "Alice"})
 	assert.ErrorIs(t, err, ErrInvalid, "an entry never saved has nothing to vouch for")
 
 	_, err = svc.Save(ctx, "p1", SaveInput{Status: "active", ReviewBy: &past}, "Alice")
 	require.NoError(t, err)
-	_, err = svc.MarkReviewed(ctx, "p1", &past, "Bob")
+	_, err = svc.MarkReviewed(ctx, "p1", &past, Actor{Name: "Bob"})
 	assert.ErrorIs(t, err, ErrInvalid, "the next review is in the future")
 
-	e, err := svc.MarkReviewed(ctx, "p1", &next, "Bob")
+	e, err := svc.MarkReviewed(ctx, "p1", &next, Actor{Name: "Bob"})
 	require.NoError(t, err)
 	assert.Equal(t, "Bob", e.LastReviewedBy)
 	assert.NotNil(t, e.LastReviewedAt)

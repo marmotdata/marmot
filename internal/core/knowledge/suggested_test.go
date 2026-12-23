@@ -37,7 +37,9 @@ func suggest(t *testing.T, svc Service, db *pgxpool.Pool, id, title string, abou
 	if about == nil {
 		about = []LinkInput{{TargetID: "t1"}}
 	}
-	e, err := svc.Suggest(context.Background(), id, SaveInput{Status: "in_review", Links: &about}, said, time.Now().AddDate(0, 0, 14))
+	from := said
+	from.Statement = title
+	e, err := svc.Suggest(context.Background(), id, SaveInput{Status: "in_review", Links: &about}, from, time.Now().AddDate(0, 0, 14))
 	require.NoError(t, err)
 	return e
 }
@@ -54,7 +56,7 @@ func TestASuggestionIsFoundOnlyByWhoAsksForThem(t *testing.T) {
 	svc, ctx, db := seed(t)
 	fact(t, svc, db, "f0", "Orders are loaded at noon", LinkInput{TargetID: "t1"})
 	e := suggest(t, svc, db, "f1", "total is in pence")
-	assert.Equal(t, said, *e.Origin)
+	assert.Equal(t, said.Evidence, e.Origin.Evidence)
 	assert.Equal(t, time.Now().AddDate(0, 0, 14).Format(dateLayout), *e.ConfirmBy)
 	assert.Equal(t, StatePending, e.State)
 
@@ -99,8 +101,9 @@ func TestAFactDoesNotNameTheSuggestionThatWouldReplaceIt(t *testing.T) {
 	svc, ctx, db := seed(t)
 	fact(t, svc, db, "f0", "total is in pounds", LinkInput{TargetID: "t1"})
 	addFact(t, db, "f1", "total is in pence", true)
-	old := "f0"
-	_, err := svc.Suggest(ctx, "f1", SaveInput{Status: "in_review", Supersedes: &old}, said, time.Now())
+	old, from := "f0", said
+	from.Statement = "total is in pence"
+	_, err := svc.Suggest(ctx, "f1", SaveInput{Status: "in_review", Supersedes: &old}, from, time.Now())
 	require.NoError(t, err)
 	e, err := svc.Get(ctx, "f0")
 	require.NoError(t, err)

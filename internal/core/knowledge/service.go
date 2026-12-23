@@ -7,10 +7,15 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 )
 
 // ErrStale is returned when a status change names the status the caller saw and the entry has since moved on, so nobody approves something other than what they read.
 var ErrStale = errors.New("knowledge entry has changed")
+
+// ErrNeedsPerson is returned when something else than a person decides on what Marmot suggested, or says that a flagged entry still holds.
+var ErrNeedsPerson = errors.New("only a person can decide this")
 
 // ErrUnsaved is returned when marking an entry reviewed that has never been saved, since there is nothing yet to vouch for.
 var ErrUnsaved = errors.New("knowledge entry has not been saved")
@@ -26,6 +31,8 @@ type SaveInput struct {
 	// Links and Rules replace the entry's links and rules; leave both out to keep what is there. Only changes are written, so resending thousands of unchanged links is cheap.
 	Links *[]LinkInput `json:"links,omitempty"`
 	Rules *[]RuleInput `json:"rules,omitempty"`
+	// Person is Actor's, for the caller who saves it.
+	Person bool `json:"-"`
 } // @name KnowledgeSaveInput
 
 // LinkInput links the entry to an asset. Relation defaults to applies_to.
@@ -60,7 +67,11 @@ type TransitionInput struct {
 type Actor struct {
 	Name    string
 	Subject string
+	// Person is set by a caller that has made sure someone signed in as themselves decides, and not a key, an app or a model that acts for them.
+	Person bool
 }
+
+func (a Actor) isPerson(ctx context.Context) bool { return a.Person && !origin.IsAssistant(ctx) }
 
 const maxNote = 1000
 
@@ -70,7 +81,7 @@ const (
 )
 
 type Service interface {
-	// Get returns an entry, and ErrNotFound for one Marmot suggested that nobody has confirmed, so that nothing reads one by mistake.
+	// Get returns an entry without what is private to the person it was suggested from, and ErrNotFound for one Marmot suggested that nobody has confirmed, so that nothing reads one by mistake.
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	// GetSuggested is Get for a person who decides on it, and returns an unconfirmed entry too. What it returns must not reach a model.
 	GetSuggested(ctx context.Context, assetID string) (*Entry, error)
@@ -78,8 +89,11 @@ type Service interface {
 	Suggest(ctx context.Context, assetID string, in SaveInput, from Origin, confirmBy time.Time) (*Entry, error)
 	Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error)
 	Check(ctx context.Context, kindID string, in SaveInput) error
-	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error)
+	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by Actor) (*Entry, error)
+	// Transition changes the status of an entry. One Marmot suggested is set in force or retired by a person and nobody else.
 	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
+	// Noted returns the facts that already say something about the assets, or about none, with those a person retired since a day.
+	Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)
 	About(ctx context.Context, assetID string, f AboutFilter) (*AboutPage, error)
@@ -87,12 +101,25 @@ type Service interface {
 }
 
 type service struct {
-	repo Repository
-	now  func() time.Time
+	repo      Repository
+	now       func() time.Time
+	confirmed func(ctx context.Context, assetID string)
 }
 
-func NewService(repo Repository) Service {
-	return &service{repo: repo, now: time.Now}
+// ServiceOption sets something a service can do without.
+type ServiceOption func(*service)
+
+// OnConfirmed calls f with the asset of a suggestion once a person has confirmed it, which is when its asset comes into sight.
+func OnConfirmed(f func(ctx context.Context, assetID string)) ServiceOption {
+	return func(s *service) { s.confirmed = f }
+}
+
+func NewService(repo Repository, options ...ServiceOption) Service {
+	s := &service{repo: repo, now: time.Now}
+	for _, o := range options {
+		o(s)
+	}
+	return s
 }
 
 // stateOn is what a status means on a given day: a current entry whose effective date is still ahead is pending.
@@ -104,8 +131,8 @@ func stateOn(k Kind, status string, effectiveFrom *string, now time.Time) State 
 	return st
 }
 
-func (s *service) kindOf(ctx context.Context, assetID string) (Kind, error) {
-	t, err := s.repo.AssetType(ctx, assetID)
+func (s *service) kindOf(ctx context.Context, assetID string, unconfirmedToo bool) (Kind, error) {
+	t, err := s.repo.AssetType(ctx, assetID, unconfirmedToo)
 	if err != nil {
 		return Kind{}, err
 	}
@@ -118,14 +145,25 @@ func (s *service) kindOf(ctx context.Context, assetID string) (Kind, error) {
 
 func (s *service) Get(ctx context.Context, assetID string) (*Entry, error) {
 	e, err := s.GetSuggested(ctx, assetID)
-	if err == nil && e.ConfirmBy != nil {
+	if err != nil {
+		return nil, err
+	}
+	if e.ConfirmBy != nil {
 		return nil, ErrNotFound
 	}
-	return e, err
+	e.HidePrivate("")
+	return e, nil
+}
+
+// HidePrivate takes off an entry what only the person it was suggested from is shown, unless the reader is them.
+func (e *Entry) HidePrivate(readerID string) {
+	if e.Origin != nil && (readerID == "" || readerID != e.Origin.SaidBy) {
+		e.Origin.Evidence, e.Origin.ConversationID, e.Origin.TurnID = "", "", ""
+	}
 }
 
 func (s *service) GetSuggested(ctx context.Context, assetID string) (*Entry, error) {
-	k, err := s.kindOf(ctx, assetID)
+	k, err := s.kindOf(ctx, assetID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +178,7 @@ func (s *service) GetSuggested(ctx context.Context, assetID string) (*Entry, err
 }
 
 func (s *service) Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error) {
-	k, err := s.kindOf(ctx, assetID)
+	k, err := s.kindOf(ctx, assetID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +187,19 @@ func (s *service) Save(ctx context.Context, assetID string, in SaveInput, update
 		return nil, err
 	}
 	rec.updatedBy = updatedBy
+	if k.StateOf(rec.status) == StateCurrent && !(Actor{Person: in.Person}).isPerson(ctx) {
+		was, err := s.repo.Get(ctx, assetID)
+		if err != nil {
+			return nil, err
+		}
+		if was.Origin != nil && k.StateOf(was.Status) != StateCurrent {
+			return nil, ErrNeedsPerson
+		}
+	}
 	if err := s.repo.Save(ctx, assetID, *rec); err != nil {
 		return nil, err
 	}
-	return s.GetSuggested(ctx, assetID)
+	return s.Get(ctx, assetID)
 }
 
 func (s *service) Suggest(ctx context.Context, assetID string, in SaveInput, from Origin, confirmBy time.Time) (*Entry, error) {
@@ -160,6 +207,9 @@ func (s *service) Suggest(ctx context.Context, assetID string, in SaveInput, fro
 	rec, err := s.recordOf(ctx, k, assetID, in)
 	if err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(from.Statement) == "" {
+		return nil, invalid("a suggestion says something")
 	}
 	if k.StateOf(rec.status) != StatePending {
 		return nil, invalid("a suggestion has to wait for someone to confirm it")
@@ -296,9 +346,13 @@ func (s *service) recordOf(ctx context.Context, k Kind, assetID string, in SaveI
 	return rec, nil
 }
 
-func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error) {
-	if _, err := s.kindOf(ctx, assetID); err != nil {
+func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by Actor) (*Entry, error) {
+	e, err := s.Get(ctx, assetID)
+	if err != nil {
 		return nil, err
+	}
+	if e.ReviewReason != "" && !by.isPerson(ctx) {
+		return nil, ErrNeedsPerson
 	}
 	next, err := cleanDate("Next review", nextReviewBy)
 	if err != nil {
@@ -307,17 +361,17 @@ func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy
 	if next != nil && *next <= s.now().Format(dateLayout) {
 		return nil, invalid("the next review must be after today")
 	}
-	if err := s.repo.MarkReviewed(ctx, assetID, next, by); err != nil {
+	if err := s.repo.MarkReviewed(ctx, assetID, next, by.Name); err != nil {
 		if errors.Is(err, ErrUnsaved) {
 			return nil, invalid("save the entry with a status before marking it reviewed")
 		}
 		return nil, err
 	}
-	return s.GetSuggested(ctx, assetID)
+	return s.Get(ctx, assetID)
 }
 
 func (s *service) Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error) {
-	k, err := s.kindOf(ctx, assetID)
+	k, err := s.kindOf(ctx, assetID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -339,6 +393,13 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	}
 	if in.From != "" && in.From != e.Status {
 		return nil, ErrStale
+	}
+	suggested := e.ConfirmBy != nil
+	if (suggested || e.Origin != nil && to.State == StateCurrent) && !by.isPerson(ctx) {
+		return nil, ErrNeedsPerson
+	}
+	if suggested && (to.State == StatePending || to.Value == "superseded") {
+		return nil, invalid("a suggestion is either kept or turned down")
 	}
 	if e.Status == to.Value {
 		return nil, invalid("it is already %s", strings.ToLower(to.Label))
@@ -388,6 +449,7 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 		reviewBy:      e.ReviewBy,
 		supersedes:    supersedes,
 		updatedBy:     by.Name,
+		confirmed:     suggested && to.State == StateCurrent,
 		event: &statusEvent{
 			from:      e.Status,
 			to:        to.Value,
@@ -403,7 +465,14 @@ func (s *service) Transition(ctx context.Context, assetID string, in TransitionI
 	if err := s.repo.Save(ctx, assetID, rec); err != nil {
 		return nil, err
 	}
+	if rec.confirmed && s.confirmed != nil {
+		s.confirmed(ctx, assetID)
+	}
 	return s.GetSuggested(ctx, assetID)
+}
+
+func (s *service) Noted(ctx context.Context, assetIDs []string, declinedSince time.Time) ([]Noted, error) {
+	return s.repo.Noted(ctx, assetIDs, declinedSince)
 }
 
 // zone is the named time zone, or UTC for one that is empty or unknown, since a wrong guess at the caller's day is better than refusing the change.
@@ -427,7 +496,7 @@ func (s *service) List(ctx context.Context, f ListFilter) ([]Summary, int, error
 }
 
 func (s *service) Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error) {
-	if _, err := s.kindOf(ctx, assetID); err != nil {
+	if _, err := s.kindOf(ctx, assetID, false); err != nil {
 		return nil, err
 	}
 	if relation != "" {
@@ -440,7 +509,7 @@ func (s *service) Links(ctx context.Context, assetID, relation, cursor string, l
 
 // About lists the entries about any asset, knowledge entries included: linked to it, matched to it by a rule, or linked to something that contains it.
 func (s *service) About(ctx context.Context, assetID string, f AboutFilter) (*AboutPage, error) {
-	if _, err := s.repo.AssetType(ctx, assetID); err != nil {
+	if _, err := s.repo.AssetType(ctx, assetID, false); err != nil {
 		return nil, err
 	}
 	for _, k := range f.Kinds {

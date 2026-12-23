@@ -780,7 +780,11 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if querySvc != nil {
 		server.assistant.SetQueryLog(querySvc)
 	}
-	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
+	var knowledgeOptions []knowledgeService.ServiceOption
+	if syncSvc != nil {
+		knowledgeOptions = append(knowledgeOptions, knowledgeService.OnConfirmed(syncSvc.SyncAsset))
+	}
+	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db), knowledgeOptions...)
 	notesSvc := notes.New(assetSvc, knowledgeSvc, docsSvc, teamSvc)
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,

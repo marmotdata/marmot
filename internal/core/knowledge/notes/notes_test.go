@@ -45,9 +45,9 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func (w *world) exec(sql string) {
+func (w *world) exec(sql string, args ...any) {
 	w.t.Helper()
-	_, err := w.db.Exec(context.Background(), sql)
+	_, err := w.db.Exec(context.Background(), sql, args...)
 	require.NoError(w.t, err)
 }
 

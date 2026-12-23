@@ -9831,6 +9831,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/ErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -9955,6 +9961,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -30019,7 +30031,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "evidence": {
-                    "description": "Evidence is the person's own words it rests on.",
+                    "description": "Evidence is the person's own words it rests on. Only they are shown it and the conversation it comes from.",
                     "type": "string"
                 },
                 "reason": {
@@ -30030,6 +30042,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "said_by_name": {
+                    "type": "string"
+                },
+                "statement": {
+                    "description": "Statement is what was suggested, and what a person who confirms it is shown. Only once they have is the asset named by it.",
                     "type": "string"
                 },
                 "turn_id": {

@@ -69,6 +69,15 @@ func (h *Handler) isPerson(r *http.Request) bool {
 		!origin.IsAssistant(r.Context()) && !apiauth.IssuedToApp(r, h.authService)
 }
 
+// actor is who makes the request, as an entry's history names them.
+func (h *Handler) actor(r *http.Request) knowledge.Actor {
+	p, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		return knowledge.Actor{}
+	}
+	return knowledge.Actor{Name: p.DisplayName(), Subject: p.AuditSubject(), Person: h.isPerson(r)}
+}
+
 // asksForSuggested reads the suggested parameter, and answers the request when the caller may not see suggestions.
 func (h *Handler) asksForSuggested(w http.ResponseWriter, r *http.Request) (suggested, refused bool) {
 	if r.URL.Query().Get("suggested") != "true" {
@@ -228,7 +237,7 @@ func (h *Handler) createEntry(w http.ResponseWriter, r *http.Request) {
 		}
 		common.RespondJSON(w, http.StatusConflict, out)
 	case errors.Is(err, knowledge.ErrInvalid):
-		respondEntry(w, nil, err)
+		h.respondEntry(w, r, nil, err)
 	default:
 		log.Error().Err(err).Msg("Failed to create a knowledge entry")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create the knowledge entry")
@@ -267,7 +276,7 @@ func (h *Handler) getEntry(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "Failed to read the knowledge entry")
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, e)
+	h.respondEntry(w, r, e, nil)
 }
 
 // saveEntry sets an entry's status, typed fields, review date and links, replacing what was there.
@@ -282,6 +291,7 @@ func (h *Handler) getEntry(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success  200 {object} knowledge.Entry
 // @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
 // @Failure  404 {object} common.ErrorResponse
 // @ID putKnowledgeEntry
 // @Router   /api/v1/knowledge/entries/{asset_id} [put]
@@ -295,8 +305,9 @@ func (h *Handler) saveEntry(w http.ResponseWriter, r *http.Request) {
 	if p, ok := common.PrincipalFromContext(r.Context()); ok {
 		by = p.DisplayName()
 	}
+	in.Person = h.isPerson(r)
 	e, err := h.service.Save(r.Context(), r.PathValue("asset_id"), in, by)
-	respondEntry(w, e, err)
+	h.respondEntry(w, r, e, err)
 }
 
 type ReviewedRequest struct {
@@ -316,6 +327,7 @@ type ReviewedRequest struct {
 // @Security BearerAuth
 // @Success  200 {object} knowledge.Entry
 // @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
 // @Failure  404 {object} common.ErrorResponse
 // @ID postKnowledgeEntryReviewed
 // @Router   /api/v1/knowledge/entries/{asset_id}/reviewed [post]
@@ -327,12 +339,8 @@ func (h *Handler) markReviewed(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	by := ""
-	if p, ok := common.PrincipalFromContext(r.Context()); ok {
-		by = p.DisplayName()
-	}
-	e, err := h.service.MarkReviewed(r.Context(), r.PathValue("asset_id"), req.ReviewBy, by)
-	respondEntry(w, e, err)
+	e, err := h.service.MarkReviewed(r.Context(), r.PathValue("asset_id"), req.ReviewBy, h.actor(r))
+	h.respondEntry(w, r, e, err)
 }
 
 // changeStatus moves an entry to another status and changes nothing else: Publish, Approve, Request changes and Reject. A field the new status requires that has a default, such as a decision's date, is filled with the caller's today; any other missing one must be given in fields. Each change is recorded with who made it and the note.
@@ -364,7 +372,7 @@ func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusForbidden, "Permission denied")
 		return
 	}
-	e, err := h.service.Transition(r.Context(), r.PathValue("asset_id"), in, knowledge.Actor{Name: p.DisplayName(), Subject: p.AuditSubject()})
+	e, err := h.service.Transition(r.Context(), r.PathValue("asset_id"), in, h.actor(r))
 	if errors.Is(err, knowledge.ErrStale) {
 		common.RespondError(w, http.StatusConflict, "Someone changed this entry since you opened it. Reload it and try again.")
 		return
@@ -372,18 +380,25 @@ func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		log.Info().Str("asset_id", e.AssetID).Str("to", e.Status).Str("by", p.AuditSubject()).Msg("Knowledge entry status changed")
 	}
-	respondEntry(w, e, err)
+	h.respondEntry(w, r, e, err)
 }
 
-func respondEntry(w http.ResponseWriter, e *knowledge.Entry, err error) {
+func (h *Handler) respondEntry(w http.ResponseWriter, r *http.Request, e *knowledge.Entry, err error) {
 	switch {
 	case errors.Is(err, knowledge.ErrNotFound):
 		common.RespondError(w, http.StatusNotFound, "No knowledge entry has that asset ID")
 	case errors.Is(err, knowledge.ErrInvalid):
 		common.RespondError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": "))
+	case errors.Is(err, knowledge.ErrNeedsPerson):
+		common.RespondError(w, http.StatusForbidden, "Only a person signed in to Marmot can decide this")
 	case err != nil:
 		common.RespondError(w, http.StatusInternalServerError, "Failed to save the knowledge entry")
 	default:
+		reader := ""
+		if p, ok := common.PrincipalFromContext(r.Context()); ok && h.isPerson(r) {
+			reader = p.ID()
+		}
+		e.HidePrivate(reader)
 		common.RespondJSON(w, http.StatusOK, e)
 	}
 }
