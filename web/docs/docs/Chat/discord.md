@@ -27,7 +27,7 @@ Make a Discord application for Marmot alone and add its bot to one server. Anoth
 <Step title="Create the bot in Discord">
 
 1. In Marmot, open **Settings → Chat** and select **Connect Discord**.
-2. Select **Open developer portal** and create an application. Give it the name people should see, such as `Marmot`.
+2. Select **Open developer portal**, then **New Application**, and give it the name people should see, such as `Marmot`.
 3. Open the application's **Bot** page, select **Reset Token** and copy the token.
 
 Leave the privileged intents off, because Marmot doesn't use them.
@@ -72,9 +72,10 @@ The bot must already be in your server, so add it with Discord's own invite link
 
 Everyone who asks Marmot does this once:
 
-1. In Discord, send the bot a direct message, such as `hello`, and select **Get a code** in its reply. Marmot opens and shows the code.
-2. Enter `/marmot link` and give it the code. Only you see the command's answer.
-3. Send the bot a direct message with your question.
+1. In Discord, select the bot in your server's member list and send it a message such as `hello`.
+2. Select **Get a code** in its reply. Marmot opens and shows the code. If you signed in a while ago, it asks you to confirm it's you first.
+3. In the same direct message, enter `/marmot link` and give it the code.
+4. Ask your question there.
 
 A direct message is one conversation. It starts anew after 12 hours without a message, or when you enter `/marmot new`.
 
@@ -83,9 +84,8 @@ A direct message is one conversation. It starts anew after 12 hours without a me
 Marmot answers in a channel once the channel belongs to a team. The answers hold only what [every member of the team may see](index.md#who-sees-what).
 
 1. In Marmot, open **Settings → Chat** and select **Add channel**.
-2. Choose the **Channel** and the **Team**.
-3. Under **What Marmot does here**, select **Answer questions asked here**.
-4. Select **Add channel**.
+2. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+3. Select **Add channel**.
 
 Mention the bot in the channel to ask:
 

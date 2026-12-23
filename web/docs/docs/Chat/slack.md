@@ -6,6 +6,7 @@ description: Create Marmot's Slack app, connect it with two tokens, ask in a dir
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import { Steps, Step } from '@site/src/components/Steps';
+import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Connect Slack
 
@@ -35,7 +36,7 @@ If Slack's form is empty, choose **From a manifest**. In Marmot, select **Copy m
 </Step>
 <Step title="Install it and copy the bot token">
 
-1. In the app's settings in Slack, open **Install App** and install the app to your workspace.
+1. In the app's settings in Slack, open **Install App** and install the app to your workspace. Slack lists what the app may do, which includes seeing the people in the workspace. Marmot looks up only those who wrote in a thread it is asked about, to name them.
 2. Open **OAuth & Permissions** and copy the **Bot User OAuth Token**, which starts with `xoxb-`.
 
 </Step>
@@ -52,8 +53,17 @@ Slack doesn't create this token for you. Marmot uses it to open the connection t
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
 
-1. In **Settings → Chat**, paste the **Bot token** and the **App token**. Marmot checks them with Slack and shows the bot and the workspace it found.
+1. In **Settings → Chat**, paste the **Bot token** and the **App token**. Marmot checks them with Slack.
 2. Select **Connect Slack**.
+
+Check that Marmot found the right bot and workspace before you connect it:
+
+<ThemedImg
+  lightSrc="/img/chat-connect-slack-light.png"
+  darkSrc="/img/chat-connect-slack-dark.png"
+  alt="The Connect Slack form with three steps, both tokens pasted, the words Found marmot in Example and the Connect Slack button"
+  size="dialog"
+/>
 
   </TabItem>
   <TabItem value="config" label="Configuration">
@@ -83,19 +93,23 @@ Marmot never shows a token again. To change one, select **Replace token** in the
 
 Everyone who asks Marmot does this once:
 
-1. In Slack, find **Marmot** under **Apps** and send it a message, such as `hello`.
-2. Select **Get a code** in its reply. Marmot opens and shows what to send.
-3. Send it in the same direct message, outside a thread:
-
-   ```text
-   /marmot link <code>
-   ```
-
+1. In Slack, find **Marmot** under **Apps**, or search for it, and send it a message such as `hello`.
+2. Select **Get a code** in its reply. Marmot opens and shows what to send. If you signed in a while ago, it asks you to confirm it's you first.
+3. Copy the message and send it in the same direct message, outside a thread.
 4. Ask something:
 
    ```text
    Which dashboards use the orders table?
    ```
+
+Marmot shows the message to send like this:
+
+<ThemedImg
+  lightSrc="/img/chat-link-code-light.png"
+  darkSrc="/img/chat-link-code-dark.png"
+  alt="The Link Slack account panel with a message to send, slash marmot link and a code, a Copy button and the words Waiting for your message"
+  size="dialog"
+/>
 
 Marmot answers in a thread under your message. Reply in the thread to go on. A new message outside it starts a new conversation.
 
@@ -110,9 +124,17 @@ Marmot answers in a channel once the channel belongs to a team. The answers hold
    ```
 
 2. In Marmot, open **Settings → Chat** and select **Add channel**.
-3. Choose the **Channel** and the **Team**.
-4. Under **What Marmot does here**, select **Answer questions asked here**.
-5. Select **Add channel**.
+3. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+4. Select **Add channel**.
+
+The form also says who reads what Marmot posts there:
+
+<ThemedImg
+  lightSrc="/img/chat-add-channel-light.png"
+  darkSrc="/img/chat-add-channel-dark.png"
+  alt="The Add channel form with the channel data-help and the team Data, Answer questions asked here selected, and a note that everyone in the channel sees what Marmot posts there"
+  size="dialog"
+/>
 
 Mention the bot in the channel to ask:
 

@@ -65,14 +65,15 @@ chat:
 
 Everyone who asks Marmot does this once:
 
-1. In Telegram, send the bot a message and select **Get a code** in its reply. Marmot opens and shows a link.
-2. Open the link, then select **Start** and **Link** in Telegram. You can also send the code to the bot:
+1. In Telegram, search for the bot's username, open it and select **Start**.
+2. Select **Get a code** in its reply. Marmot opens and shows a link. If you signed in a while ago, it asks you to confirm it's you first.
+3. Open the link, then select **Start** and **Link** in Telegram. You can also send the code to the bot:
 
    ```text
    /start <code>
    ```
 
-3. Send the bot your question.
+4. Send the bot your question.
 
 A private chat is one conversation. It starts anew after 12 hours without a message, or when you send `/new`.
 
@@ -82,9 +83,8 @@ Marmot answers in a group once the group belongs to a team. The answers hold onl
 
 1. In Telegram, add the bot to the group. It doesn't need to be an administrator there.
 2. In Marmot, open **Settings → Chat** and select **Add channel**. Telegram has no list of a bot's groups, so a group appears once the bot has been added while connected.
-3. Choose the **Channel** and the **Team**.
-4. Under **What Marmot does here**, select **Answer questions asked here**.
-5. Select **Add channel**.
+3. Choose the **Channel** and the **Team**. If nobody is in the team yet, select **Add me**.
+4. Select **Add channel**.
 
 Ask in the group with `/ask`:
 
