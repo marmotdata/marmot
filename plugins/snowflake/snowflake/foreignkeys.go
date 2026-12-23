@@ -36,17 +36,26 @@ func (d *discovery) foreignKeys(ctx context.Context, db, schema string) {
 	type column struct {
 		table, name, column, refTable, refColumn string
 		position                                 int64
+		// nth tells keys of one name and referenced table apart: a position that comes again belongs to another key.
+		nth int
 	}
 	var columns []column
+	seen := map[column]int{}
 	res, err := d.query(ctx, "foreign keys of "+db+"."+schema, statement{SQL: "/* marmot:foreign_keys */ SHOW IMPORTED KEYS IN SCHEMA " + qualified(db, schema)})
 	if err == nil {
 		err = res.each(func(r row) error {
+			if r.str("pk_table_name") == "" {
+				return nil
+			}
 			ref := r.str("pk_schema_name") + "." + r.str("pk_table_name")
 			if other := r.str("pk_database_name"); other != "" && other != db {
 				ref = other + "." + ref
 			}
 			position, _ := r.num("key_sequence")
-			columns = append(columns, column{r.str("fk_table_name"), r.str("fk_name"), r.str("fk_column_name"), ref, r.str("pk_column_name"), position})
+			c := column{table: r.str("fk_table_name"), name: r.str("fk_name"), refTable: ref, position: position}
+			seen[c]++
+			c.nth, c.column, c.refColumn = seen[c], r.str("fk_column_name"), r.str("pk_column_name")
+			columns = append(columns, c)
 			return nil
 		})
 	}
@@ -57,12 +66,12 @@ func (d *discovery) foreignKeys(ctx context.Context, db, schema string) {
 		return
 	}
 	slices.SortStableFunc(columns, func(a, b column) int {
-		return cmp.Or(strings.Compare(a.table, b.table), strings.Compare(a.name, b.name), cmp.Compare(a.position, b.position))
+		return cmp.Or(strings.Compare(a.table, b.table), strings.Compare(a.name, b.name), strings.Compare(a.refTable, b.refTable), cmp.Compare(a.nth, b.nth), cmp.Compare(a.position, b.position))
 	})
 	keys := map[string][]tableKey{}
-	for _, c := range columns {
+	for i, c := range columns {
 		own := keys[c.table]
-		if n := len(own); n == 0 || own[n-1].Name != c.name {
+		if len(own) == 0 || columns[i-1].name != c.name || columns[i-1].refTable != c.refTable || columns[i-1].nth != c.nth {
 			own = append(own, tableKey{Name: c.name, ReferencedTable: c.refTable})
 		}
 		last := &own[len(own)-1]
