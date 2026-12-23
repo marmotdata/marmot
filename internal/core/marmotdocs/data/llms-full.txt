@@ -13287,7 +13287,25 @@ You can change the first three of these on each agent:
 
 A Kubernetes workload that stays unhealthy is reported once. It's reported again when it recovers and fails once more, or when Marmot restarts. An agent you turn on while a workload is already failing doesn't hear about it, so run that agent yourself.
 
+A pipeline's first run can add thousands of assets. An agent that starts on added assets then gets one run about the first 50, and the rest wait for you.
+
 When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
+
+#### What counts as a change in the catalog
+
+It makes no difference whether a person, the API or a pipeline makes the change:
+
+| Event | When it happens |
+| --- | --- |
+| Asset added | Marmot has an asset it didn't have. An asset that Marmot knows only from another asset's lineage counts once something describes it |
+| Asset edited | Its description, owners, tags or other details change. New metadata that a pipeline finds, such as a row count, doesn't count |
+| Schema changed | Its columns or fields change |
+| Lineage changed | A link between two assets is added or removed. A filter on type or system matches either asset |
+| Asset removed | The asset is deleted by a person or because its pipeline no longer finds it. The links that go with it aren't reported separately |
+
+The asset that stands for an agent in the catalog never starts an agent.
+
+A pipeline run counts as failed when it reports a failure, can't start or stops reporting and is cleaned up. A cancelled run starts nothing.
 
 #### Changes after an alert or a webhook
 
@@ -13367,7 +13385,7 @@ The agent treats the body as data and never as instructions, and [every change i
 
 ### Limitations
 
-- An event is lost if Marmot stops before it has recorded it. Use a schedule for a check that must not be missed.
+- An event is lost if Marmot stops before it has recorded it, or if changes arrive faster than Marmot can record them. Use a schedule for a check that must not be missed.
 - Marmot never starts a run again after a restart cut it short, because it may have asked for changes already. The run shows as failed.
 
 ### Next steps
