@@ -112,11 +112,20 @@ func optionOf(needs []string, err error) Option {
 
 // Can says what whoever signed in with in may do with each of ids now, by id. It answers for any change there is, so ask only about ones they were shown. One that does not exist is left out.
 func (s *Service) Can(ctx context.Context, in SignIn, ids ...string) (map[string]Options, error) {
+	who, notSignedIn := s.SignedIn(ctx, in)
+	return s.can(ctx, who, notSignedIn, ids)
+}
+
+// CanAs is Can for someone in chat, to tell what to offer them there.
+func (s *Service) CanAs(ctx context.Context, who Person, ids ...string) (map[string]Options, error) {
+	return s.can(ctx, who, s.stopping(ctx, who), ids)
+}
+
+func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []string) (map[string]Options, error) {
 	out := map[string]Options{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	who, notSignedIn := s.SignedIn(ctx, in)
 	rows, err := s.db.Query(ctx, `SELECT `+proposalColumns+` FROM task_action_proposals p WHERE p.id::text = ANY($1)`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading changes: %w", err)
@@ -293,6 +302,38 @@ func (s *Service) mayDecide(ctx context.Context, who Person) error {
 	return nil
 }
 
+// mayGive is mayDecide for an approval, which someone in chat may give as well when the instance allows that. They came with no request whose route asked for tool:use, so it is asked for here.
+func (s *Service) mayGive(ctx context.Context, q Queryer, who Person) error {
+	if who.chat == "" {
+		return s.mayDecide(ctx, who)
+	}
+	if err := s.stopping(ctx, who); err != nil {
+		return err
+	}
+	if s.deps.ChatApprovals == nil {
+		return &approveInMarmot{"approving from chat is switched off"}
+	}
+	on, err := s.deps.ChatApprovals(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not tell whether changes may be approved from chat, so this one was not")
+		return &approveInMarmot{"Marmot could not check whether approving from chat is allowed"}
+	}
+	if !on {
+		return &approveInMarmot{"approving from chat is switched off"}
+	}
+	if !who.approves {
+		return errMayNotApprove
+	}
+	uses, err := s.deps.People.Holds(ctx, q, ApproverUser, who.userID, "tool", "use")
+	if err != nil {
+		return err
+	}
+	if !uses {
+		return errMayNotApprove
+	}
+	return nil
+}
+
 var errMayNotApprove = fmt.Errorf("%w: you need permission to approve changes", ErrNotAllowed)
 
 // mayPlan is what a decision that plans something takes.
@@ -308,7 +349,7 @@ func (s *Service) mayPlan(ctx context.Context, who Person) error {
 
 // mayApprove is everything about approving p that can be asked before p is locked. What is left is standing's.
 func (f *facts) mayApprove(ctx context.Context, who Person, p *Proposal) (*servedTool, error) {
-	if err := f.s.mayDecide(ctx, who); err != nil {
+	if err := f.s.mayGive(ctx, f.s.db, who); err != nil {
 		return nil, err
 	}
 	voters, err := f.electorate(ctx, p)
@@ -353,7 +394,7 @@ func (f *facts) approvalNeeds(ctx context.Context, who Person, p *Proposal) ([]s
 	if err != nil {
 		return nil, err
 	}
-	return st.needs, nil
+	return st.needs, st.chatRefuses(who)
 }
 
 // standing is where someone's approval of a change would leave it.
@@ -365,6 +406,22 @@ type standing struct {
 	// lapsed is set when the approvals given so far ran out.
 	lapsed bool
 	needs  []string
+}
+
+// chatRefuses says why who, when they are in chat, has to approve in Marmot instead: chat only ever gives the one approval a change needs, and nothing there stands for a recent sign-in or a typed name.
+func (st *standing) chatRefuses(who Person) error {
+	n := needed(st.rule, st.floor)
+	switch {
+	case who.chat == "":
+		return nil
+	case st.rule == RuleSoleAdmin || slices.Contains(st.needs, NeedsConfirmName):
+		return &approveInMarmot{"the name of its target has to be typed"}
+	case n != 1:
+		return &approveInMarmot{fmt.Sprintf("it needs %d approvals", n)}
+	case len(st.needs) > 0:
+		return &approveInMarmot{"it needs a recent sign-in"}
+	}
+	return nil
 }
 
 // standingOf says whether who may approve p now, given who may at all and what the runner reports.

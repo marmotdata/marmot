@@ -3,6 +3,8 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 func (h *harness) inChat(name string) Person {
@@ -159,5 +162,243 @@ func TestAChangeIsTurnedDownFromChat(t *testing.T) {
 	_, err = h.Reject(ctx, bob, p.ID, "")
 	require.ErrorIs(t, err, ErrNotFound, "he was deactivated since")
 	assert.Equal(t, StatusPending, h.reload(p.ID).Status)
+	h.logVerifies()
+}
+
+// fromChat switches approving from chat on, with the seeded admin able to sign in.
+func (h *harness) fromChat() {
+	h.t.Helper()
+	h.deps.ChatApprovals = func(context.Context) (bool, error) { return true, nil }
+	h.exec(`UPDATE users SET must_change_password = false`)
+}
+
+// refusedInChat checks that name cannot approve p from chat, that nothing ran and that the change is as it was, and returns what they were told.
+func (h *harness) refusedInChat(name string, p *Proposal, want error) string {
+	h.t.Helper()
+	ran, was := h.executes(), h.reload(p.ID)
+	_, err := h.Approve(h.t.Context(), h.inChat(name), p.ID, confirmName(p))
+	require.ErrorIs(h.t, err, want)
+	now := h.reload(p.ID)
+	assert.Equal(h.t, ran, h.executes(), "it ran")
+	assert.Equal(h.t, was.Status, now.Status)
+	assert.Equal(h.t, len(was.Approvals), len(now.Approvals))
+	return err.Error()
+}
+
+func TestTheOneApprovalAChangeNeedsIsGivenFromChat(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	ctx := t.Context()
+	for _, name := range []string{"alice", "admin"} {
+		p := h.propose(h.request("bob", "scale"))
+		who := h.inChat(name)
+		can, err := h.CanAs(ctx, who, p.ID)
+		require.NoError(t, err)
+		assert.True(t, can[p.ID].Approve.Allowed)
+		assert.True(t, can[p.ID].Reject.Allowed)
+		assert.Equal(t, "decide_in_marmot", can[p.ID].Replan.Code)
+		got, err := h.Service.Approve(ctx, who, p.ID, p.Version, "")
+		require.NoError(t, err)
+		assert.Equal(t, StatusSucceeded, got.Status)
+		d := h.detail(p.ID, EventApproved)
+		assert.Equal(t, "chat:slack", d["via"])
+		assert.NotContains(t, d, "authenticated_at", "they did not sign in")
+		require.Len(t, got.Approvals, 1)
+		assert.Equal(t, int64(0), got.Approvals[0].AuthenticatedAt.Unix())
+	}
+	p := h.propose(h.request("bob", "scale"))
+	_, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	d := h.detail(p.ID, EventApproved)
+	assert.Equal(t, "marmot", d["via"])
+	assert.NotEmpty(t, d["authenticated_at"])
+	h.logVerifies()
+}
+
+func TestApprovingFromChatIsOffUnlessTheInstanceSaysSo(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	p := h.propose(h.request("bob", "scale"))
+	for name, on := range map[string]func(context.Context) (bool, error){
+		"unset":           nil,
+		"off":             func(context.Context) (bool, error) { return false, nil },
+		"unreadable":      func(context.Context) (bool, error) { return true, errors.New("database down") },
+		"unreadable, off": func(context.Context) (bool, error) { return false, errors.New("database down") },
+	} {
+		h.deps.ChatApprovals = on
+		assert.Contains(t, h.refusedInChat("alice", p, ErrDecideInMarmot), "in Marmot", name)
+		assert.NotContains(t, h.refusedInChat("alice", p, ErrDecideInMarmot), "database", name)
+		can, err := h.CanAs(t.Context(), h.inChat("alice"), p.ID)
+		require.NoError(t, err)
+		assert.False(t, can[p.ID].Approve.Allowed, name)
+		assert.True(t, can[p.ID].Reject.Allowed, name)
+	}
+	// Switched off between the press and the change being locked
+	asked := 0
+	h.deps.ChatApprovals = func(context.Context) (bool, error) { asked++; return asked < 3, nil }
+	h.refusedInChat("alice", p, ErrDecideInMarmot)
+	assert.Equal(t, 3, asked)
+}
+
+func TestWhatChatIsNotEnoughToApprove(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	check := func(t *testing.T, req Request, name, why string) {
+		t.Helper()
+		p := h.propose(req)
+		before := h.logged()
+		told := h.refusedInChat(name, p, ErrDecideInMarmot)
+		assert.Contains(t, told, "approve this change in Marmot")
+		assert.Contains(t, told, why)
+		assert.Equal(t, before, h.logged(), "they are only sent to Marmot")
+		can, err := h.CanAs(t.Context(), h.inChat(name), p.ID)
+		require.NoError(t, err)
+		assert.False(t, can[p.ID].Approve.Allowed)
+		assert.Equal(t, "decide_in_marmot", can[p.ID].Approve.Code)
+	}
+	t.Run("a second approval", func(t *testing.T) {
+		req := h.request("bob", "scale")
+		req.Rule.Approvals = 2
+		check(t, req, "alice", "it needs 2 approvals")
+
+		// Nor is the last of two: it is the change that needs two, however many it has.
+		p := h.propose(req)
+		_, err := h.approve("admin", p.ID)
+		require.NoError(t, err)
+		h.refusedInChat("alice", p, ErrDecideInMarmot)
+	})
+	t.Run("a runner that asks for two", func(t *testing.T) {
+		h.hub.policy("scale", func(s *pluginserve.ToolSummary) { s.Approvals = 2 })
+		defer h.hub.policy("scale", func(s *pluginserve.ToolSummary) { s.Approvals = 1 })
+		check(t, h.request("bob", "scale"), "alice", "it needs 2 approvals")
+	})
+	t.Run("a recent sign-in", func(t *testing.T) {
+		check(t, h.request("bob", "rollout_restart"), "alice", "it needs a recent sign-in")
+	})
+	t.Run("a destructive change", func(t *testing.T) {
+		check(t, h.request("bob", "delete_deployment"), "alice", "it needs 2 approvals")
+	})
+	t.Run("a typed name", func(t *testing.T) {
+		h.exec(`UPDATE ingestion_schedules SET owner_user_id = NULL`)
+		defer h.exec(`UPDATE ingestion_schedules SET owner_user_id = $1`, h.users["alice"].ID)
+		h.hub.policy("delete_deployment", func(s *pluginserve.ToolSummary) { s.Approvals = 1 })
+		check(t, h.request("bob", "delete_deployment"), "admin", "has to be typed")
+	})
+}
+
+func TestChatApprovesNothingThePersonMayNot(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	h.refusedInChat("bob", p, ErrNotAllowed)
+	assert.Equal(t, "chat:slack", h.detail(p.ID, EventApprovalRefused)["via"])
+	h.refusedInChat("carol", p, ErrNotFound)
+
+	named := h.request("bob", "scale")
+	named.Rule.Approvers = []ApproverRef{{Type: ApproverUser, ID: h.users["carol"].ID}}
+	waits := h.propose(named)
+	h.refusedInChat("admin", waits, ErrNotAllowed)
+	h.refusedInChat("alice", waits, ErrNotFound)
+
+	h.hub.policy("scale", func(s *pluginserve.ToolSummary) { s.Approvers = []string{"admin"} })
+	h.refusedInChat("alice", p, ErrNotAllowed)
+	h.hub.policy("scale", func(s *pluginserve.ToolSummary) { s.Approvers = nil })
+
+	alice := h.inChat("alice")
+	_, err := h.Approve(asAssistant(ctx), alice, p.ID, "")
+	require.ErrorIs(t, err, ErrNotSignedIn, "the assistant pressed it")
+
+	// Each is undone before the next, and alice was read before any of them, as when a message is old.
+	deny := func(why, sql, back string, want error) {
+		t.Helper()
+		h.exec(sql)
+		_, err := h.Approve(ctx, alice, p.ID, "")
+		require.ErrorIs(t, err, want, why)
+		h.exec(back)
+	}
+	deny("she no longer owns the pipeline", `UPDATE ingestion_schedules SET owner_user_id = NULL`, `UPDATE ingestion_schedules SET owner_user_id = (SELECT id FROM users WHERE username = 'alice')`, ErrNotFound)
+	for _, action := range []string{"approve", "use"} {
+		want := ErrNotAllowed
+		if action == "approve" {
+			want = ErrNotFound
+		}
+		role := `(SELECT id FROM roles WHERE name = 'user')`
+		perm := `(SELECT id FROM permissions WHERE resource_type = 'tool' AND action = '` + action + `')`
+		deny("she no longer holds tool:"+action, `DELETE FROM role_permissions WHERE role_id = `+role+` AND permission_id = `+perm, `INSERT INTO role_permissions (role_id, permission_id) VALUES (`+role+`, `+perm+`)`, want)
+	}
+	h.deactivate("alice")
+	_, err = h.Approve(ctx, alice, p.ID, "")
+	require.Error(t, err, "she was deactivated")
+	_, err = h.ChatPerson(ctx, h.users["alice"].ID, "slack")
+	require.ErrorIs(t, err, ErrNotSignedIn)
+	assert.Equal(t, StatusPending, h.reload(p.ID).Status)
+	assert.Zero(t, h.executes())
+	h.logVerifies()
+}
+
+func TestChatApprovesOnlyThePlanItShowed(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	shown := p.Version
+	_, err := h.Replan(ctx, h.person("alice"), p.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, shown, h.version(p.ID))
+	for _, version := range []string{shown, "", "nonsense"} {
+		_, err = h.Service.Approve(ctx, h.inChat("alice"), p.ID, version, "")
+		require.ErrorIs(t, err, ErrPlanChanged)
+	}
+	assert.Zero(t, h.executes())
+	assert.Equal(t, StatusPending, h.reload(p.ID).Status)
+}
+
+func TestAChangeAlreadyDecidedIsNotDecidedAgainFromChat(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	ctx := t.Context()
+	turnedDown := h.propose(h.request("bob", "scale"))
+	_, err := h.Reject(ctx, h.person("alice"), turnedDown.ID, "")
+	require.NoError(t, err)
+	h.refusedInChat("alice", turnedDown, ErrClosed)
+	ran := h.propose(h.request("bob", "scale"))
+	_, err = h.approve("alice", ran.ID)
+	require.NoError(t, err)
+	h.refusedInChat("admin", ran, ErrClosed)
+	late := h.propose(h.request("bob", "scale"))
+	h.clock = h.clock.Add(25 * time.Hour)
+	_, err = h.Approve(ctx, h.inChat("alice"), late.ID, "")
+	require.ErrorIs(t, err, ErrClosed)
+}
+
+func TestTwoPressesAtOnceApproveOnce(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	p := h.propose(h.request("bob", "scale"))
+	presses := []Person{h.inChat("alice"), h.inChat("alice"), h.inChat("admin"), h.inChat("admin")}
+	errs := make([]error, len(presses))
+	var wg sync.WaitGroup
+	for i, who := range presses {
+		wg.Go(func() { _, errs[i] = h.Service.Approve(t.Context(), who, p.ID, p.Version, "") })
+	}
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		if err == nil {
+			ok++
+			continue
+		}
+		require.ErrorIs(t, err, ErrClosed)
+	}
+	assert.Equal(t, 1, ok)
+	assert.Equal(t, 1, h.executes())
+	approvals := 0
+	for _, k := range kinds(h.events(p.ID)) {
+		if k == EventApproved {
+			approvals++
+		}
+	}
+	assert.Equal(t, 1, approvals)
 	h.logVerifies()
 }

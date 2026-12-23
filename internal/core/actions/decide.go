@@ -16,9 +16,11 @@ import (
 
 // Approve records a person's approval of a change and, once enough different people have approved, sends it and returns how it ended. version is the Proposal.Version the person was shown, and ErrPlanChanged says it has been planned again since. typed is what a sole admin typed for Proposal.ConfirmName, and is ignored otherwise.
 //
+// A ChatPerson may approve only what one approval lets run, with no recent sign-in and no typed name, and only while Deps.ChatApprovals says so. ErrDecideInMarmot is the answer to anything else, and says why.
+//
 // The first approval fixes the digest and the window, so everyone approves exactly the same thing. How many must approve is worked out again on each approval, in the same transaction, from who may approve at that moment.
 func (s *Service) Approve(ctx context.Context, who Person, id, version, typed string) (*Proposal, error) {
-	if err := s.mayDecide(ctx, who); err != nil {
+	if err := s.mayGive(ctx, s.db, who); err != nil {
 		return nil, err
 	}
 	p, err := s.load(ctx, id)
@@ -53,7 +55,7 @@ func (s *Service) Approve(ctx context.Context, who Person, id, version, typed st
 			if r.silent {
 				return nil
 			}
-			return Append(ctx, tx, now, p.entry(EventApprovalRefused, who.subject(), map[string]any{"reason": r.Error()}))
+			return Append(ctx, tx, now, p.entry(EventApprovalRefused, who.subject(), map[string]any{"reason": r.Error(), "via": who.via()}))
 		}
 		return err
 	})
@@ -78,7 +80,7 @@ type approvalRefusal struct {
 func (r *approvalRefusal) Unwrap() error { return r.error }
 
 func (s *Service) refuseApproval(ctx context.Context, p *Proposal, who Person, why error) error {
-	if err := s.logEvent(ctx, p.entry(EventApprovalRefused, who.subject(), map[string]any{"reason": cleanLine(why.Error(), 500)})); err != nil {
+	if err := s.logEvent(ctx, p.entry(EventApprovalRefused, who.subject(), map[string]any{"reason": cleanLine(why.Error(), 500), "via": who.via()})); err != nil {
 		return errors.Join(why, err)
 	}
 	return why
@@ -105,9 +107,18 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	if err != nil {
 		return false, err
 	}
+	// Asked again now that the change is locked, since they may have lost it after their press was read.
+	if who.chat != "" {
+		if err := s.mayGive(ctx, tx, who); err != nil {
+			return no(err)
+		}
+	}
 	st, err := standingOf(p, voters, sa, who, now)
 	if err != nil {
 		return no(err)
+	}
+	if err := st.chatRefuses(who); err != nil {
+		return ask(err)
 	}
 	if slices.Contains(st.needs, NeedsRecentSignInAgain) {
 		return ask(ErrReauthRequired)
@@ -146,13 +157,16 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	p.approvalsFloor, p.ApprovalRule = floor, rule
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO task_action_approvals (proposal_id, user_id, username, digest, authenticated_at, approved_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`, p.ID, who.userID, me.Username, p.approvalDigest, who.authenticatedAt, now); err != nil {
+		VALUES ($1, $2, $3, $4, $5, $6)`, p.ID, who.userID, me.Username, p.approvalDigest, who.signInOnRecord(), now); err != nil {
 		return false, fmt.Errorf("recording the approval: %w", err)
 	}
 	given, need := len(p.Approvals)+1, needed(rule, floor)
 	detail := map[string]any{
-		"user_id": who.userID, "authenticated_at": who.authenticatedAt.UTC().Format(time.RFC3339), "digest": hex.EncodeToString(p.approvalDigest),
+		"user_id": who.userID, "via": who.via(), "digest": hex.EncodeToString(p.approvalDigest),
 		"rule": rule, "given": given, "needed": need, "may_approve": usernames(pool),
+	}
+	if who.chat == "" {
+		detail["authenticated_at"] = who.authenticatedAt.UTC().Format(time.RFC3339)
 	}
 	if destructive {
 		if p.ApproverRecord, err = approverRecord(ctx, tx, p, voters.all); err != nil {

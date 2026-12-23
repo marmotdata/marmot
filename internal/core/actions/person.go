@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// Person is someone signed in to Marmot as themselves, the only one who decides an action, or someone who pressed a button in chat, who may only turn one down. Its fields are private and SignedIn and ChatPerson are all that fill them in, so holding one means who it is was checked here. The zero Person decides nothing.
+// Person is someone signed in to Marmot as themselves, the only one who decides an action, or someone who pressed a button in chat, who may turn one down and give the only approval one needs. Its fields are private and SignedIn and ChatPerson are all that fill them in, so holding one means who it is was checked here. The zero Person decides nothing.
 type Person struct {
 	userID          string
 	username        string
@@ -36,6 +36,14 @@ func (p Person) via() string {
 		return "chat:" + p.chat
 	}
 	return "marmot"
+}
+
+// signInOnRecord is when they signed in as an approval records it, which for someone in chat is the start of 1970: they did not.
+func (p Person) signInOnRecord() time.Time {
+	if p.chat != "" {
+		return time.Unix(0, 0).UTC()
+	}
+	return p.authenticatedAt
 }
 
 // SignIn is what a request authenticated with, from its context and Authorization header.
@@ -66,6 +74,12 @@ func (s *Service) SignedIn(ctx context.Context, in SignIn) (Person, error) {
 	}
 	return Person{userID: u.ID, username: u.Username, authenticatedAt: at, approves: in.Principal.HasPermission("tool", "approve"), views: in.Principal.HasPermission("assets", "view")}, nil
 }
+
+// approveInMarmot refuses an approval from chat that the same person may well give in Marmot. It is an ErrDecideInMarmot.
+type approveInMarmot struct{ why string }
+
+func (e *approveInMarmot) Error() string { return "approve this change in Marmot: " + e.why }
+func (e *approveInMarmot) Unwrap() error { return ErrDecideInMarmot }
 
 // chatPlatform is the shape of a chat platform's name.
 var chatPlatform = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,19}$`)
@@ -109,7 +123,7 @@ func (s *Service) deciding(ctx context.Context, who Person) error {
 	return nil
 }
 
-// stopping is deciding for what only ever stops a change, which someone in chat may do too.
+// stopping is deciding for what someone in chat may do too, such as turning a change down.
 func (s *Service) stopping(ctx context.Context, who Person) error {
 	if who.userID == "" || (who.authenticatedAt.IsZero() && who.chat == "") || s.assistantAsks(ctx) {
 		return ErrNotSignedIn
