@@ -280,18 +280,21 @@ func ExplainRefusal(err error, manages bool) string {
 		where = "runs at a provider under your own contract"
 	case LocationExternal:
 	default:
-		where = "has no location set and so counts as outside your network"
+		where = "may run outside your network"
+		if manages {
+			where = "has no location set and so counts as outside your network"
+		}
 	}
 	out := fmt.Sprintf("Marmot did not send this to %s, which %s. %s.", r.Connection.Name, where, strings.TrimRight(r.Why, "."))
 	switch r.Reason {
 	case ReasonUntraced:
-		out += " What Marmot cannot trace to its catalog counts as sensitive."
+		out += " Marmot cannot tell whether that is personal or confidential, so it does not send it there."
 	case ReasonUnrecorded:
 		// Whoever reads this can put it right themselves
 		return out + " It may hold sensitive data, so start a new conversation to go on with this model."
 	}
 	if !manages {
-		return out + " Ask an administrator which models may receive sensitive data."
+		return out + " Ask an administrator of Marmot to let this model read personal and confidential data, or to connect one that may."
 	}
 	if r.ContinueOn != "" {
 		out += " " + r.ContinueOn + "."
