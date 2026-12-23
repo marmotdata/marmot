@@ -230,6 +230,10 @@
 		"card": {
 			"$ref": "#/definitions/card"
 		},
+		"follow_up": {
+			"type": "string",
+			"enum": ["open", "done"]
+		},
 		"for_target": {
 			"type": "string"
 		},
@@ -276,6 +280,9 @@
 			"additionalProperties": false,
 			"required": ["name", "user_id", "username", "authenticated_at", "approved_at"],
 			"properties": {
+				"reason": {
+					"type": "string"
+				},
 				"approved_at": {
 					"type": "string",
 					"format": "date-time"
@@ -373,7 +380,7 @@
 					"type": "array",
 					"items": {
 						"type": "string",
-						"enum": ["recent_sign_in", "confirm_name"]
+						"enum": ["recent_sign_in", "confirm_name", "reason"]
 					}
 				},
 				"reason": {
@@ -384,7 +391,7 @@
 		"options": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["approve", "reject", "replan", "undo", "dont_ask_again"],
+			"required": ["approve", "reject", "replan", "undo", "follow_up", "dont_ask_again"],
 			"properties": {
 				"approve": {
 					"$ref": "#/definitions/option"
@@ -396,6 +403,9 @@
 					"$ref": "#/definitions/option"
 				},
 				"undo": {
+					"$ref": "#/definitions/option"
+				},
+				"follow_up": {
 					"$ref": "#/definitions/option"
 				},
 				"dont_ask_again": {

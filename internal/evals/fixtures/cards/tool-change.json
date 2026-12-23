@@ -92,6 +92,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -209,6 +212,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -324,6 +330,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -435,6 +444,9 @@
 									"reason": "This change is already decided."
 								},
 								"dont_ask_again": {
+									"allowed": false
+								},
+								"follow_up": {
 									"allowed": false
 								}
 							},
@@ -566,6 +578,9 @@
 									"allowed": true
 								},
 								"dont_ask_again": {
+									"allowed": false
+								},
+								"follow_up": {
 									"allowed": false
 								}
 							},
@@ -707,6 +722,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -834,6 +852,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -950,6 +971,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -1065,6 +1089,9 @@
 									"reason": "This change is already decided."
 								},
 								"dont_ask_again": {
+									"allowed": false
+								},
+								"follow_up": {
 									"allowed": false
 								}
 							},
@@ -1183,6 +1210,9 @@
 									"reason": "This change is already decided."
 								},
 								"dont_ask_again": {
+									"allowed": false
+								},
+								"follow_up": {
 									"allowed": false
 								}
 							},
@@ -1307,6 +1337,9 @@
 								},
 								"dont_ask_again": {
 									"allowed": false
+								},
+								"follow_up": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -1429,6 +1462,9 @@
 									"reason": "This change is already decided."
 								},
 								"dont_ask_again": {
+									"allowed": false
+								},
+								"follow_up": {
 									"allowed": false
 								}
 							},
