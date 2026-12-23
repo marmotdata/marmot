@@ -5,11 +5,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		createModel,
+		foundModels,
 		offeredModels,
 		updateModel,
 		suggestLocation,
 		testModelInput,
 		ModelApiError,
+		type FoundModel,
 		type LocationSuggestion,
 		type ModelConnection,
 		type ModelConnectionInput,
@@ -114,6 +116,43 @@
 			.catch(() => {}); // Then the name is typed, and saving says what is wrong with the address or the key
 	}
 
+	// A model that already runs on Marmot's machine, so the first one needs no typing. It waits for someone to press it, which is also their word on where it runs
+	let found = $state<FoundModel[]>([]);
+	let usable = $derived(found.filter((f) => !f.too_small));
+	let tooSmall = $derived(usable.length ? undefined : found.find((f) => f.too_small));
+	// The word given was for that model at that address, so it goes when either is changed
+	let vouched = false;
+	const own = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+	let looking: AbortController | null = null;
+
+	function look() {
+		looking?.abort();
+		found = [];
+		if (models.length || editing) return;
+		const stop = (looking = new AbortController());
+		foundModels(stop.signal)
+			.then((f) => {
+				// Nothing moves under someone who has begun to type
+				if (!stop.signal.aborted && !baseURL && !apiKey && !model) found = f;
+			})
+			.catch(() => {}); // Then the address is typed
+	}
+
+	async function use(f: FoundModel) {
+		if (saving) return;
+		baseURL = f.base_url;
+		model = f.model;
+		contextTokens = '';
+		errors = {};
+		problem = '';
+		tried = typing = false;
+		found = [];
+		if (!f.here) return askNow();
+		location = 'local';
+		vouched = true;
+		await save();
+	}
+
 	// Said once the field is left, not to someone still typing
 	let typing = $state(false);
 	let blamed = $derived(typing ? undefined : offered?.problem);
@@ -186,6 +225,7 @@
 		outputPrice = number(conn?.output_price_per_mtok);
 		cachedPrice = number(conn?.cached_input_price_per_mtok);
 		location = conn?.location ?? '';
+		vouched = false;
 		more = false;
 		apiKey = '';
 		removeKey = false;
@@ -198,6 +238,7 @@
 		opened = true;
 		dialog?.show();
 		if (conn) askNow();
+		look();
 	}
 
 	function price(value: string): number | undefined {
@@ -283,8 +324,10 @@
 				problem = '';
 				const result = await testModelInput(next, editing?.id ?? '', m.models_test_error());
 				const served = result.server_context_tokens ?? 0;
+				const small = !contextTokens && served > 0 && served < MIN_CONTEXT;
 				if (!contextTokens && served >= MIN_CONTEXT) next.context_tokens = served;
 				else if (result.ok) problem = result.warning ?? '';
+				if (small) problem = m.models_window_small({ model: next.model, served, min: MIN_CONTEXT });
 				if (!result.ok) problem = result.message;
 				if (problem) {
 					tried = true;
@@ -308,7 +351,12 @@
 	}
 
 	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) => {
+		const before = baseURL + ' ' + model;
 		set(e.detail.value);
+		if (vouched && before !== baseURL + ' ' + model) {
+			location = '';
+			vouched = false;
+		}
 		problem = '';
 		errors = {};
 		tried = false;
@@ -328,9 +376,34 @@
 		opened = false;
 		clearTimeout(timer);
 		asking?.abort();
+		looking?.abort();
 	}}
 >
 	<form bind:this={form} class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
+		{#each usable as f (f.base_url)}
+			<mm-button icon="bolt" onclick={() => use(f)}>
+				{f.here
+					? own
+						? m.models_use_here({ model: f.model })
+						: m.models_use_on_server({ model: f.model })
+					: m.models_use_from({ model: f.model, service: f.service })}
+			</mm-button>
+		{/each}
+		{#if tooSmall}
+			<mm-callout tone="info" compact>
+				{tooSmall.service === 'Ollama'
+					? m.models_window_small({
+							model: tooSmall.model,
+							served: tooSmall.context_tokens ?? 0,
+							min: MIN_CONTEXT
+						})
+					: m.models_window_small_lmstudio({
+							model: tooSmall.model,
+							served: tooSmall.context_tokens ?? 0,
+							min: MIN_CONTEXT
+						})}
+			</mm-callout>
+		{/if}
 		<mm-text-field
 			label={m.models_base_url_label()}
 			help={editing ? '' : m.models_base_url_help()}
@@ -401,8 +474,10 @@
 				<mm-segmented-control
 					label={m.models_location_label()}
 					value={location}
-					onmm-change={(e: CustomEvent<{ value: string }>) =>
-						(location = e.detail.value as ModelLocation)}
+					onmm-change={(e: CustomEvent<{ value: string }>) => (
+						(location = e.detail.value as ModelLocation),
+						(vouched = false)
+					)}
 				>
 					{#each locations as l (l.value)}
 						<mm-segment value={l.value}>{l.label()}</mm-segment>

@@ -184,6 +184,21 @@ export interface OfferedModels {
 	problem?: 'key_refused' | 'no_answer';
 }
 
+/** A model that already answers on the machine Marmot runs on. */
+export interface FoundModel {
+	service: string;
+	base_url: string;
+	model: string;
+	context_tokens?: number;
+	/** The service showed that it runs there. Without it a person has to say where it runs. */
+	here: boolean;
+	/** Its context window has to be raised first. */
+	too_small?: boolean;
+}
+
+export const foundModels = (signal: AbortSignal) =>
+	send<FoundModel[]>('/models/found', { signal }, '');
+
 export const offeredModels = (
 	service: { protocol: ModelProtocol; base_url: string; api_key?: string; id?: string },
 	signal: AbortSignal

@@ -3841,6 +3841,11 @@
 	"models_tokens": "{count} tokens",
 	"models_tokens_unit": "tokens",
 	"models_update_error": "The model could not be saved. Try again.",
+	"models_use_from": "Use {model} from {service}",
+	"models_use_here": "Use {model} on this machine",
+	"models_use_on_server": "Use {model} on Marmot's server",
+	"models_window_small": "Ollama runs {model} with a window of {served} tokens, and Marmot needs {min}. Set OLLAMA_CONTEXT_LENGTH={min} for Ollama and start it again.",
+	"models_window_small_lmstudio": "LM Studio runs {model} with a window of {served} tokens, and Marmot needs {min}. Raise its context length in LM Studio and load it again.",
 	"models_updated": "Saved {name}",
 	"models_usage_agents": "Agents",
 	"models_usage_calls": [
