@@ -14,6 +14,9 @@ import (
 // swagger:model AssistantDecisionRequest
 type AssistantDecisionRequest struct {
 
+	// DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days. Send it only when details.can.dont_ask_again allows it.
+	DontAskAgain bool `json:"dont_ask_again,omitempty"`
+
 	// Typed is the target's name as they typed it, where the change asks for that.
 	Typed string `json:"typed,omitempty"`
 

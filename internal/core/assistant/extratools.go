@@ -42,6 +42,8 @@ type Decision struct {
 	Version string
 	// Typed is what they typed to confirm it, where the card asks for that.
 	Typed string
+	// DontAskAgain also approves changes like it in advance, where the card offered that.
+	DontAskAgain bool
 	// ShownInFull is set from chat when the message showed all of what the change would write: its Body, since Display shortens long values and leaves lines out.
 	ShownInFull bool
 	// By is who approves a change of a channel's conversation in a direct message: the person the caller is, held to nothing. The change is made as them, and all else of the turn as the caller, who hears only whether it worked.

@@ -314,6 +314,18 @@ func TestAPluginToolsChangeInChat(t *testing.T) {
 	assert.Nil(t, a.Undo)
 }
 
+// The runner of the rig takes no approval in advance, so the tick is refused, which shows that it is passed on.
+func TestDontAskAgainInChat(t *testing.T) {
+	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("scaled"))
+	alice := r.as["alice"]
+	d := r.say(alice, "", "scale web to 3")
+	a := d.Actions[0]
+	w := alice(http.MethodPost, "/api/v1/assistant/actions/"+a.ID+"/approve", `{"version":"`+r.details(a).Version+`","dont_ask_again":true}`)
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Contains(t, w.Body.String(), `"code":"not_in_advance"`)
+	assert.Equal(t, assistant.ActionPending, r.conversation(alice, d.ID).Actions[0].Status)
+}
+
 func TestAChangeThatWaitsForSomeoneElseInChat(t *testing.T) {
 	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("asked"), says("fine"), says("ok"))
 	bob := r.as["bob"]

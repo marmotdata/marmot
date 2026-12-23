@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -83,10 +83,6 @@ class ToolAction(BaseModel):
     executed_at: StrictStr | None = None
     expires_at: StrictStr | None = None
     finished_at: StrictStr | None = None
-    follow_up: StrictStr | None = Field(
-        default=None,
-        description="FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.",
-    )
     for_target: StrictStr | None = None
     id: StrictStr | None = None
     manifest_digest: StrictStr | None = None
@@ -105,7 +101,7 @@ class ToolAction(BaseModel):
     params: dict[str, Any] | None = None
     path: StrictStr | None = Field(
         default=None,
-        description="Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.",
+        description="Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.",
     )
     path_evidence: list[ActionsEvidence] | None = None
     pipeline_id: StrictStr | None = Field(
@@ -198,7 +194,6 @@ class ToolAction(BaseModel):
         "executed_at",
         "expires_at",
         "finished_at",
-        "follow_up",
         "for_target",
         "id",
         "manifest_digest",
@@ -239,16 +234,6 @@ class ToolAction(BaseModel):
         "version",
         "waits_for",
     ]
-
-    @field_validator("follow_up")
-    def follow_up_validate_enum(cls, value):
-        """Validates the enum"""
-        if value is None:
-            return value
-
-        if value not in set(["open", "done"]):
-            raise ValueError("must be one of enum values ('open', 'done')")
-        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -372,7 +357,6 @@ class ToolAction(BaseModel):
                 "executed_at": obj.get("executed_at"),
                 "expires_at": obj.get("expires_at"),
                 "finished_at": obj.get("finished_at"),
-                "follow_up": obj.get("follow_up"),
                 "for_target": obj.get("for_target"),
                 "id": obj.get("id"),
                 "manifest_digest": obj.get("manifest_digest"),

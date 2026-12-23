@@ -34,10 +34,6 @@ class ToolActionOptions(BaseModel):
         description="DontAskAgain approves it and does not ask again about this tool on this target for 30 days: send dont_ask_again with the approval. Says is what the person agrees to, to show with it, and is empty when it is not allowed.",
     )
     dont_ask_again_says: StrictStr | None = None
-    follow_up: AllowedOption | None = Field(
-        default=None,
-        description="FollowUp says that the same change was made where the target is defined.",
-    )
     reject: AllowedOption | None = None
     replan: AllowedOption | None = None
     undo: AllowedOption | None = None
@@ -45,7 +41,6 @@ class ToolActionOptions(BaseModel):
         "approve",
         "dont_ask_again",
         "dont_ask_again_says",
-        "follow_up",
         "reject",
         "replan",
         "undo",
@@ -94,9 +89,6 @@ class ToolActionOptions(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of dont_ask_again
         if self.dont_ask_again:
             _dict["dont_ask_again"] = self.dont_ask_again.to_dict()
-        # override the default output from pydantic by calling `to_dict()` of follow_up
-        if self.follow_up:
-            _dict["follow_up"] = self.follow_up.to_dict()
         # override the default output from pydantic by calling `to_dict()` of reject
         if self.reject:
             _dict["reject"] = self.reject.to_dict()
@@ -126,9 +118,6 @@ class ToolActionOptions(BaseModel):
                 if obj.get("dont_ask_again") is not None
                 else None,
                 "dont_ask_again_says": obj.get("dont_ask_again_says"),
-                "follow_up": AllowedOption.from_dict(obj["follow_up"])
-                if obj.get("follow_up") is not None
-                else None,
                 "reject": AllowedOption.from_dict(obj["reject"])
                 if obj.get("reject") is not None
                 else None,

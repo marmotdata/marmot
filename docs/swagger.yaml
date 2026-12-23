@@ -804,6 +804,11 @@ definitions:
     type: object
   AssistantDecisionRequest:
     properties:
+      dont_ask_again:
+        description: DontAskAgain also lets Marmot make this kind of change to this
+          target by itself for 30 days. Send it only when details.can.dont_ask_again
+          allows it.
+        type: boolean
       typed:
         description: Typed is the target's name as they typed it, where the change
           asks for that.

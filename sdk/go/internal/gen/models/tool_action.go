@@ -4,7 +4,6 @@ package models
 
 import (
 	"context"
-	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -89,10 +88,6 @@ type ToolAction struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
-	// FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.
-	// Enum: ["open","done"]
-	FollowUp string `json:"follow_up,omitempty"`
-
 	// for target
 	ForTarget string `json:"for_target,omitempty"`
 
@@ -114,7 +109,7 @@ type ToolAction struct {
 	// params
 	Params any `json:"params,omitempty"`
 
-	// Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.
+	// Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.
 	Path string `json:"path,omitempty"`
 
 	// path evidence
@@ -234,10 +229,6 @@ func (m *ToolAction) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateCard(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.validateFollowUp(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -391,48 +382,6 @@ func (m *ToolAction) validateCard(formats strfmt.Registry) error {
 
 			return err
 		}
-	}
-
-	return nil
-}
-
-var toolActionTypeFollowUpPropEnum []any
-
-func init() {
-	var res []string
-	if err := json.Unmarshal([]byte(`["open","done"]`), &res); err != nil {
-		panic(err)
-	}
-	for _, v := range res {
-		toolActionTypeFollowUpPropEnum = append(toolActionTypeFollowUpPropEnum, v)
-	}
-}
-
-const (
-
-	// ToolActionFollowUpOpen captures enum value "open"
-	ToolActionFollowUpOpen string = "open"
-
-	// ToolActionFollowUpDone captures enum value "done"
-	ToolActionFollowUpDone string = "done"
-)
-
-// prop value enum
-func (m *ToolAction) validateFollowUpEnum(path, location string, value string) error {
-	if err := validate.EnumCase(path, location, value, toolActionTypeFollowUpPropEnum, true); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (m *ToolAction) validateFollowUp(formats strfmt.Registry) error {
-	if typeutils.IsZero(m.FollowUp) { // not required
-		return nil
-	}
-
-	// value enum
-	if err := m.validateFollowUpEnum("follow_up", "body", m.FollowUp); err != nil {
-		return err
 	}
 
 	return nil

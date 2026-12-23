@@ -33,6 +33,7 @@ class TestAssistantDecisionRequest(unittest.TestCase):
         model = AssistantDecisionRequest()
         if include_optional:
             return AssistantDecisionRequest(
+                dont_ask_again = True,
                 typed = '',
                 version = ''
             )

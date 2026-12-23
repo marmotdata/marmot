@@ -49,7 +49,6 @@ class TestTaskProposalList(unittest.TestCase):
                                 approved_at = '',
                                 authenticated_at = '',
                                 name = '',
-                                reason = '',
                                 user_id = '',
                                 username = '', )
                             ],
@@ -114,7 +113,6 @@ class TestTaskProposalList(unittest.TestCase):
                                 reason = '', ),
                             dont_ask_again = null,
                             dont_ask_again_says = '',
-                            follow_up = null,
                             reject = marmot.generated.models.allowed_option.AllowedOption(
                                 allowed = True,
                                 code = '',
@@ -167,7 +165,6 @@ class TestTaskProposalList(unittest.TestCase):
                         executed_at = '',
                         expires_at = '',
                         finished_at = '',
-                        follow_up = 'open',
                         for_target = '',
                         id = '',
                         manifest_digest = '',
