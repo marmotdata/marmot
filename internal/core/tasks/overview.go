@@ -35,6 +35,10 @@ type OverviewWaiting struct {
 	ApprovalsRequired int       `json:"approvals_required"`
 	CreatedAt         time.Time `json:"created_at"`
 	ExpiresAt         time.Time `json:"expires_at"`
+	// UndoOf is the change this one would undo. A person asked for that and not the agent, whose change it undoes.
+	UndoOf string `json:"undo_of,omitempty"`
+	// UndoAskedBy is the name of whoever asked for the undo, empty once they are gone.
+	UndoAskedBy string `json:"undo_asked_by,omitempty"`
 } // @name TaskOverviewWaiting
 
 // OverviewRun is a run that has not finished.
@@ -84,17 +88,28 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 		if err != nil {
 			return nil, err
 		}
+		var undos []string
 		for i := len(list) - 1; i >= 0 && len(out.Waiting) < overviewWaiting; i-- {
 			p := list[i]
 			if p.OriginKind() != actions.OriginTaskRun {
 				continue
 			}
+			if p.UndoOf != "" {
+				undos = append(undos, p.ID)
+			}
 			out.Waiting = append(out.Waiting, OverviewWaiting{
 				ID: p.ID, TaskID: p.TaskID, TaskName: p.TaskName, Summary: p.Summary, Target: p.Target,
 				Source: p.Source, Action: p.Action, ToolTitle: p.ToolTitle, Risk: p.Risk, Status: p.Status,
 				Approvals: len(p.Approvals), ApprovalsRequired: p.ApprovalsRequired,
-				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt,
+				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt, UndoOf: p.UndoOf,
 			})
+		}
+		askers, err := s.store.undoAskers(ctx, undos)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out.Waiting {
+			out.Waiting[i].UndoAskedBy = askers[out.Waiting[i].ID]
 		}
 	}
 	if owner != nil {

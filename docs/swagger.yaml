@@ -6675,6 +6675,14 @@ definitions:
         description: ToolTitle is what the plugin calls the tool, empty where that
           was not kept.
         type: string
+      undo_asked_by:
+        description: UndoAskedBy is the name of whoever asked for the undo, empty
+          once they are gone.
+        type: string
+      undo_of:
+        description: UndoOf is the change this one would undo. A person asked for
+          that and not the agent, whose change it undoes.
+        type: string
     type: object
   TaskOwner:
     properties:

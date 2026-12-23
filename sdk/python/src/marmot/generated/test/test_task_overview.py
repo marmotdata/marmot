@@ -92,7 +92,9 @@ class TestTaskOverview(unittest.TestCase):
                         target = '',
                         task_id = '',
                         task_name = '',
-                        tool_title = '', )
+                        tool_title = '',
+                        undo_asked_by = '',
+                        undo_of = '', )
                     ]
             )
         else:

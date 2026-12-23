@@ -55,6 +55,12 @@ type TaskOverviewWaiting struct {
 
 	// ToolTitle is what the plugin calls the tool, empty where that was not kept.
 	ToolTitle string `json:"tool_title,omitempty"`
+
+	// UndoAskedBy is the name of whoever asked for the undo, empty once they are gone.
+	UndoAskedBy string `json:"undo_asked_by,omitempty"`
+
+	// UndoOf is the change this one would undo. A person asked for that and not the agent, whose change it undoes.
+	UndoOf string `json:"undo_of,omitempty"`
 }
 
 // Validate validates this task overview waiting

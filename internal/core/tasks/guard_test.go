@@ -118,6 +118,13 @@ func TestChangesStayOnRecordAndUndoableWithoutTheirTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	open := a.propose(t, task, scaleCall("api", 5))
+	o, err := a.svc.Overview(ctx, nil, reader, auth.NewUserPrincipal(a.bob))
+	if err != nil || len(o.Waiting) != 1 || o.Waiting[0].UndoOf != "" || o.Waiting[0].UndoAskedBy != "" {
+		t.Errorf("one the agent asked for is no undo: %v %+v", err, o)
+	}
+	if _, err := a.svc.store.db.Exec(ctx, `UPDATE users SET name = 'Alice Liddell' WHERE id = $1`, a.aliceU.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.svc.PauseTaskActions(ctx, a.alice, task.ID, "it went wrong"); err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +141,10 @@ func TestChangesStayOnRecordAndUndoableWithoutTheirTask(t *testing.T) {
 	undo, err := a.actions.Undo(ctx, a.person(t, a.aliceU), ran.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	o, err = a.svc.Overview(ctx, nil, reader, auth.NewUserPrincipal(a.aliceU))
+	if err != nil || len(o.Waiting) != 1 || o.Waiting[0].ID != undo.ID || o.Waiting[0].UndoOf != ran.ID || o.Waiting[0].UndoAskedBy != "Alice Liddell" {
+		t.Errorf("the overview says it is an undo, and who asked: %v %+v", err, o)
 	}
 	if done, err := a.approve(t, a.aliceU, undo.ID); err != nil || done.Status != actions.StatusSucceeded {
 		t.Fatalf("undone: %v %+v", err, done)

@@ -216,14 +216,19 @@ func TestOverviewShowsWaitingRunningAndNext(t *testing.T) {
 	started := time.Now().Add(-10 * time.Minute)
 	next := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	svc := &stubTasks{overview: tasks.Overview{
-		Waiting:  []tasks.OverviewWaiting{{ID: "p1", TaskID: taskID, TaskName: "Tidy tags", Summary: "Add pii to orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour)}},
+		Waiting:  []tasks.OverviewWaiting{{ID: "p1", TaskID: taskID, TaskName: "Tidy tags", Summary: "Add pii to orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour)},
+			{ID: "p2", TaskID: taskID, TaskName: "Tidy tags", Summary: "Take pii off orders", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour), UndoOf: "p0", UndoAskedBy: "Ada Lovelace"},
+			{ID: "p3", TaskID: taskID, TaskName: "Tidy tags", Summary: "Take pii off customers", Risk: 2, ApprovalsRequired: 1, ExpiresAt: time.Now().Add(30 * time.Hour), UndoOf: "p9"}},
 		Running:  []tasks.OverviewRun{{ID: "r1", TaskID: taskID, TaskName: "Tidy tags", Status: "running", StartedAt: &started, Step: "Ran query q1\nNext: approve it"}},
 		Upcoming: []tasks.OverviewNext{{TaskID: task2ID, TaskName: "Weekly report", NextRunAt: &next}, {TaskID: taskID, TaskName: "Tidy tags", Acts: true}},
 		Usage:    tasks.PlanUsage{RunsToday: 3, RunsPerDay: 50},
 	}}
 	tt, _ := taskContext(approver, svc)
 	out := must(t)(tt.overview(t.Context(), nil, TaskOverviewInput{}))
-	assert.Contains(t, out, "Waiting for your approval (1):\n- [Add pii to orders](https://m.example/actions/p1), from [Tidy tags](https://m.example/agents/"+taskID+"): risk 2, 0 of 1 approvals, expires in 29 hours")
+	assert.Contains(t, out, "Waiting for your approval (3):\n- [Add pii to orders](https://m.example/actions/p1), from [Tidy tags](https://m.example/agents/"+taskID+"): risk 2, 0 of 1 approvals, expires in 29 hours")
+	tidy := "[Tidy tags](https://m.example/agents/" + taskID + ")"
+	assert.Contains(t, out, "- [Take pii off orders](https://m.example/actions/p2), an undo \"Ada Lovelace\" asked for, of a change by "+tidy+": risk 2")
+	assert.Contains(t, out, "- [Take pii off customers](https://m.example/actions/p3), an undo a person asked for, of a change by "+tidy+": risk 2")
 	assert.Contains(t, out, "- [Tidy tags](https://m.example/agents/"+taskID+"/runs/r1): running, started within the hour; last step: \"Ran query q1 Next: approve it\"")
 	assert.Contains(t, out, writtenByRuns)
 	assert.Contains(t, out, "- [Weekly report](https://m.example/agents/"+task2ID+"): 2026-12-08 09:00 UTC")

@@ -167,7 +167,7 @@ func (t *taskTools) overview(ctx context.Context, _ *mcpsdk.CallToolRequest, _ T
 			if what == "" {
 				what = w.Action
 			}
-			fmt.Fprintf(&b, "\n- %s, from %s: risk %d, %d of %d approvals, expires %s", t.link(what, actions.Path(w.ID)), t.agent(w.TaskID, w.TaskName), w.Risk, w.Approvals, w.ApprovalsRequired, until(w.ExpiresAt))
+			fmt.Fprintf(&b, "\n- %s, %s: risk %d, %d of %d approvals, expires %s", t.link(what, actions.Path(w.ID)), t.askedFor(w), w.Risk, w.Approvals, w.ApprovalsRequired, until(w.ExpiresAt))
 		}
 	}
 	if len(o.Running) > 0 {
@@ -445,7 +445,7 @@ func (t *taskTools) proposals(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 			}
 			fmt.Fprintf(&b, "), expires %s", until(p.ExpiresAt))
 		}
-		fmt.Fprintf(&b, "; from %s, %s on %s, risk %d, asked for %s", t.agent(p.TaskID, p.TaskName), named(p.Action), named(p.Source), p.Risk, ago(p.ProposedAt))
+		fmt.Fprintf(&b, "; %s, %s on %s, risk %d, asked for %s", t.askedFor(tasks.OverviewWaiting{TaskID: p.TaskID, TaskName: p.TaskName, UndoOf: p.UndoOf}), named(p.Action), named(p.Source), p.Risk, ago(p.ProposedAt))
 		if p.Target != "" {
 			fmt.Fprintf(&b, "\n  changes: %s", written(p.Target, 200))
 		}
@@ -457,6 +457,18 @@ func (t *taskTools) proposals(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		}
 	}
 	return textResult(b.String()), nil, nil
+}
+
+// askedFor says where a waiting change comes from. An undo is a person's own request and the agent is only who made the change it undoes.
+func (t *taskTools) askedFor(w tasks.OverviewWaiting) string {
+	agent := t.agent(w.TaskID, w.TaskName)
+	switch {
+	case w.UndoOf == "":
+		return "from " + agent
+	case w.UndoAskedBy == "":
+		return "an undo a person asked for, of a change by " + agent
+	}
+	return "an undo " + named(w.UndoAskedBy) + " asked for, of a change by " + agent
 }
 
 // readChanges lists the changes agents asked for, by the API's rule: someone who may read an agent's results sees all of its changes, and anyone else those they asked for or may approve. more is whether there are others the limit leaves out.

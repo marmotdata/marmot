@@ -43,6 +43,14 @@ class TaskOverviewWaiting(BaseModel):
         default=None,
         description="ToolTitle is what the plugin calls the tool, empty where that was not kept.",
     )
+    undo_asked_by: StrictStr | None = Field(
+        default=None,
+        description="UndoAskedBy is the name of whoever asked for the undo, empty once they are gone.",
+    )
+    undo_of: StrictStr | None = Field(
+        default=None,
+        description="UndoOf is the change this one would undo. A person asked for that and not the agent, whose change it undoes.",
+    )
     __properties: ClassVar[list[str]] = [
         "action",
         "approvals",
@@ -58,6 +66,8 @@ class TaskOverviewWaiting(BaseModel):
         "task_id",
         "task_name",
         "tool_title",
+        "undo_asked_by",
+        "undo_of",
     ]
 
     model_config = ConfigDict(
@@ -123,5 +133,7 @@ class TaskOverviewWaiting(BaseModel):
                 "task_id": obj.get("task_id"),
                 "task_name": obj.get("task_name"),
                 "tool_title": obj.get("tool_title"),
+                "undo_asked_by": obj.get("undo_asked_by"),
+                "undo_of": obj.get("undo_of"),
             }
         )

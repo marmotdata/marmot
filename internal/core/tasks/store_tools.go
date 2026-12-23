@@ -113,3 +113,23 @@ func (s *store) setTaskActionsPaused(ctx context.Context, taskID string, paused 
 	}
 	return tx.Commit(ctx)
 }
+
+// undoAskers returns the name of whoever asked for each of these undos, by the undo's id. Someone since deleted is left out.
+func (s *store) undoAskers(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT p.id::text, COALESCE(NULLIF(u.name, ''), u.username)
+		  FROM task_action_proposals p JOIN users u ON u.id::text = p.undo_asked_by
+		 WHERE p.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading who asked for an undo: %w", err)
+	}
+	var id, name string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { out[id] = name; return nil }); err != nil {
+		return nil, fmt.Errorf("reading who asked for an undo: %w", err)
+	}
+	return out, nil
+}
