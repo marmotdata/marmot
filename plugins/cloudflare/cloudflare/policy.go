@@ -93,6 +93,13 @@ func scopeOfRange(text string) scope {
 	if err != nil {
 		return unsure
 	}
+	// All of IPv4 can also be written as a part of IPv6.
+	if ip.Addr().Is4In6() && ip.Bits() >= 96 {
+		ip = netip.PrefixFrom(ip.Addr().Unmap(), ip.Bits()-96)
+	}
+	if slices.ContainsFunc(privateRanges, func(p netip.Prefix) bool { return p.Contains(ip.Addr()) && ip.Bits() >= p.Bits() }) {
+		return narrow
+	}
 	home, most := 24, 7
 	if ip.Addr().Is6() {
 		home, most = 48, 15
@@ -100,11 +107,13 @@ func scopeOfRange(text string) scope {
 	switch {
 	case ip.Bits() <= most:
 		return everybody
-	case ip.Bits() >= home || ip.Addr().IsPrivate():
+	case ip.Bits() >= home:
 		return narrow
 	}
 	return wide
 }
+
+var privateRanges = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("fc00::/7"), sharedRange}
 
 // settle makes an email ending narrow when it is one of the account's own domains, since nobody else can make such an address.
 func settle(conditions []condition, zones []zone) {
@@ -135,10 +144,11 @@ func (a *application) who() (who, why string) {
 	if !slices.Contains(guards, a.Type) {
 		return whoUnknown, "Marmot doesn't know what an Access application of the type " + a.Type + " does"
 	}
+	// Applications of this type have no policies of their own.
+	if a.Type == "end_user" && (a.Policies == nil || len(*a.Policies) == 0) {
+		return whoSignedIn, app + " lets in everyone who makes an account"
+	}
 	if a.Policies == nil {
-		if a.Type == "end_user" {
-			return whoSignedIn, app + " lets in everyone who makes an account"
-		}
 		return whoUnknown, "Cloudflare doesn't show the policies of the Access application " + a.Name
 	}
 	who, why = whoNobody, app+" has no policy that lets anyone in"

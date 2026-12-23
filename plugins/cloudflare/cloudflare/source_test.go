@@ -222,9 +222,10 @@ func TestTunnelWithoutSettingsOrRemovedMeanwhile(t *testing.T) {
 	assert.Equal(t, whoNobody, byName(t, discoverFake(t, f))["DNS Record photos.example.com (CNAME)"].Metadata["who_can_reach"])
 	delete(f.data, tunnelsPath+"/"+homeID+"/configurations")
 	delete(f.data, tunnelsPath+"/"+homeID+"/connections")
-	got := byName(t, discoverFake(t, f))
-	assert.Equal(t, whoAnyone, got["DNS Record books.example.com (CNAME)"].Metadata["who_can_reach"], "settings that weren't read are not settings that aren't there")
-	assert.Contains(t, got["Tunnel home"].Metadata["configured"], "no settings for it")
+	_, err := (&Source{}).Discover(t.Context(), f.config())
+	assert.ErrorContains(t, err, "lists the tunnel home and has no settings for it", "a run that went on would remove its routes")
+	books, _ := read[nameAnswer](t, f, toolName, map[string]any{"name": "books.example.com"})
+	assert.Equal(t, whoAnyone, books.Who, "settings that weren't read are not settings that aren't there")
 	f.data[tunnelsPath+"/"+homeID+"/configurations"] = obj{"tunnel_id": homeID, "source": "local", "config": nil}
 	assert.Contains(t, byName(t, discoverFake(t, f))["Tunnel home"].Metadata["configured"], "on the machine")
 }

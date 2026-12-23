@@ -25,12 +25,18 @@ const (
 )
 
 // notRead decides what a run does about the parts the token could not read. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
-func notRead(gaps []gap) error {
-	if len(gaps) == 0 {
+func notRead(e *estate) error {
+	// Whether Cloudflare answers so for a tunnel nobody set up isn't known.
+	for _, t := range e.tunnels {
+		if t.unset {
+			return errors.New("Cloudflare lists the tunnel " + t.Name + " and has no settings for it. If you removed it just now, run this again. If you never set it up, remove it in Cloudflare, or add tunnels to the parts to leave out in the advanced settings. The catalog keeps what it knew") //nolint:staticcheck // a sentence that starts with a name
+		}
+	}
+	if len(e.gaps) == 0 {
 		return nil
 	}
 	var says, parts []string
-	for _, g := range gaps {
+	for _, g := range e.gaps {
 		says = append(says, g.String())
 		if !slices.Contains(parts, string(g.part)) {
 			parts = append(parts, string(g.part))
@@ -51,7 +57,7 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	if err := notRead(e.gaps); err != nil {
+	if err := notRead(e); err != nil {
 		return nil, err
 	}
 	if warning := e.changeWarning(); warning != "" {
@@ -173,9 +179,6 @@ func (d *discovery) addTunnel(t *tunnel) {
 	fields := TunnelFields{ID: t.ID, Status: t.Status, Configured: "in Cloudflare"}
 	if !t.known() {
 		fields.Configured = "on the machine it runs on, so Marmot can't see where it leads"
-	}
-	if t.unset {
-		fields.Configured = "unknown, because Cloudflare has no settings for it"
 	}
 	conns := 0
 	for _, c := range t.connectors {

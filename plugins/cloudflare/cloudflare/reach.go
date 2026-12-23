@@ -37,6 +37,12 @@ type reach struct {
 	other     string
 	// proxied is whether visitors go through Cloudflare to get there.
 	proxied bool
+	// zone is the domain whose record leads there.
+	zone *zone
+	// apps are all Access applications with a say.
+	apps []*application
+	// doubt is why the records on the way may not be what the internet sees.
+	doubt string
 }
 
 // rrset is all records of one name and type, which is what DNS answers with.
@@ -171,7 +177,7 @@ const whyGone = "It leads to a tunnel that no longer exists"
 
 // reachOf follows a record and says who gets to what it ends at. host is the name a visitor asks for, which differs from the record's when that is a wildcard.
 func (a *atlas) reachOf(set *rrset, host string) reach {
-	var out reach
+	out := reach{zone: set.zone, doubt: a.doubt(set.zone, set.host)}
 	proxied := set.proxied && !set.zone.Paused
 	private := set.private
 	ends := []*rrset{set}
@@ -190,6 +196,9 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 			return a.placed(set, out)
 		}
 		next := a.recordsFor(target)
+		if z := a.zoneOf(target); z != nil && out.doubt == "" {
+			out.doubt = a.doubt(z, target)
+		}
 		if len(next) == 0 {
 			out.other = target
 			break
@@ -197,7 +206,7 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		ends = next
 		for _, end := range ends {
 			// A proxied name anywhere in the chain makes Cloudflare proxy the request.
-			proxied = proxied || end.proxied && !end.zone.Paused && !set.zone.Paused
+			proxied = proxied || end.proxied && !end.zone.Paused && end.zone.Status == "active" && !set.zone.Paused
 			private = private || end.private
 		}
 	}
@@ -234,8 +243,21 @@ func (a *atlas) placed(set *rrset, r reach) reach {
 		r.who, r.why = whoUnknown, "Cloudflare is paused for this domain, which turns off its tunnels and Access"
 	case set.zone.Status != "active":
 		r.who, r.why = whoUnknown, "The domain isn't active in Cloudflare, so its records may not be in use"
+	case r.doubt != "" && worse(whoUnknown, r.who):
+		r.who, r.why = whoUnknown, r.doubt
 	}
 	return r
+}
+
+// doubt says why the internet may not see a domain's record for a name as Cloudflare has it.
+func (a *atlas) doubt(z *zone, host string) string {
+	if z.Status != "active" {
+		return "The domain " + z.Name + " isn't active in Cloudflare, so its records may not be in use"
+	}
+	if name, ok := a.delegated(z, host); ok {
+		return "The NS record on " + name + " hands it to another DNS provider"
+	}
+	return ""
 }
 
 func privateAddress(text string) bool {
@@ -271,10 +293,14 @@ func (a *atlas) throughTunnel(out *reach, host string) {
 		return
 	}
 	const why = "The tunnel's connector turns away everyone whom Access didn't let in"
-	if out.app == nil {
-		out.who, out.why = whoAccess, why
-	} else if who, _ := out.app.who(); out.who == whoPartly && (who == whoSignedIn || who == whoAccess) {
-		out.who, out.why = who, why
+	most := whoAccess
+	for _, app := range out.apps {
+		if who, _ := app.who(); worse(who, most) {
+			most = who
+		}
+	}
+	if worse(out.who, most) && !worse(most, whoSignedIn) {
+		out.who, out.why = most, why
 	}
 }
 
@@ -291,9 +317,9 @@ func (a *atlas) throughSingles(out *reach, host string) bool {
 		if !r.serves() {
 			continue
 		}
-		one := reach{tunnel: out.tunnel}
+		one := reach{tunnel: out.tunnel, zone: out.zone}
 		if a.throughTunnel(&one, routeHost(r)); !found || worse(one.who, out.who) {
-			found, out.who, out.why, out.app = true, one.who, one.why, one.app
+			found, out.who, out.why, out.app, out.apps = true, one.who, one.why, one.app, one.apps
 		}
 	}
 	return found
@@ -397,9 +423,17 @@ func (c cover) String() string {
 	return c.host + "/" + c.path
 }
 
+// labels splits a name as people read it, because a pattern such as bü* has no meaning in the form DNS uses.
+func labels(host string) []string {
+	if name, err := toASCII.ToUnicode(host); err == nil {
+		host = name
+	}
+	return strings.Split(host, ".")
+}
+
 // covers compares label by label, since a * in an application's address stands for a part of one level only.
 func (c cover) covers(host string) bool {
-	want, have := strings.Split(c.host, "."), strings.Split(host, ".")
+	want, have := labels(c.host), labels(host)
 	if len(want) != len(have) {
 		return false
 	}
@@ -414,13 +448,10 @@ func (c cover) covers(host string) bool {
 	return true
 }
 
-// closer says whether c names a host more exactly than d. Of two that are the same, the more open one counts.
+// closer says whether c counts before d for a name both cover: the one that the other's pattern takes in. When neither is within the other, the more open one counts.
 func (c cover) closer(d cover) bool {
-	if stars := strings.Count(c.host, "*") - strings.Count(d.host, "*"); stars != 0 {
-		return stars < 0
-	}
-	if len(c.host) != len(d.host) {
-		return len(c.host) > len(d.host)
+	if in, around := d.covers(c.host), c.covers(d.host); in != around {
+		return in
 	}
 	who, _ := c.who()
 	than, _ := d.who()
@@ -435,28 +466,29 @@ func (c cover) who() (who, why string) {
 	return c.app.who()
 }
 
-// throughAccess says who gets past Access to a proxied name.
+// throughAccess says who gets past Access to a proxied name. The most open answer of all applications on it counts, those on a path of it included.
 func (a *atlas) throughAccess(out *reach, host string) {
 	if !a.has(partAccess) {
 		out.who, out.why = whoUnknown, "Marmot can't see your Access applications"
 		return
 	}
+	z := out.zone
+	if z == nil {
+		z = a.zoneOf(strings.TrimPrefix(host, "*."))
+	}
 	var whole *cover
+	// parts are the applications on a path of the name, and on single names below a wildcard.
 	var parts []cover
-	var open []string
 	for _, app := range a.apps {
 		// An application protects only domains of its own account.
-		if z := a.zoneOf(strings.TrimPrefix(host, "*.")); z != nil && app.account != z.Account.ID {
+		if z != nil && app.account != z.Account.ID {
 			continue
 		}
 		for _, c := range app.covers() {
 			switch {
 			case !c.covers(host):
-				// A wildcard record also answers for single names that have an application of their own.
 				if strings.HasPrefix(host, "*.") && strings.HasSuffix(c.host, host[1:]) {
-					if who, _ := c.who(); worse(who, whoSignedIn) {
-						open = append(open, c.String())
-					}
+					parts = append(parts, c)
 				}
 			case c.path != "":
 				parts = append(parts, c)
@@ -465,6 +497,9 @@ func (a *atlas) throughAccess(out *reach, host string) {
 			}
 		}
 	}
+	for _, p := range parts {
+		out.apps = append(out.apps, p.app)
+	}
 	if whole == nil {
 		if out.who, out.why = whoAnyone, "No Access application covers this name"; len(parts) > 0 {
 			out.app = parts[0].app
@@ -472,24 +507,26 @@ func (a *atlas) throughAccess(out *reach, host string) {
 		}
 		return
 	}
-	out.app = whole.app
-	out.who, out.why = whole.who()
-	if out.who == whoAnyone || out.who == whoUnknown {
+	out.app, out.apps = whole.app, append(out.apps, whole.app)
+	if out.who, out.why = whole.who(); out.who == whoAnyone {
 		return
 	}
-	open = append(open, whole.public...)
+	open := slices.Clone(whole.public)
 	for _, p := range parts {
-		if who, _ := p.who(); worse(who, whoSignedIn) {
-			open = append(open, "/"+p.path)
-		}
 		open = append(open, p.public...)
+		switch who, why := p.who(); {
+		case who == whoAnyone, who == whoPartly:
+			open = append(open, p.String())
+		case worse(who, out.who):
+			out.who, out.why = who, why+". It covers "+p.String()
+		}
 	}
 	slices.Sort(open)
 	open = slices.Compact(open)
 	switch {
 	case len(open) > 0:
 		out.who, out.why = whoPartly, "Access lets everyone in to "+strings.Join(open, ", ")
-	case strings.HasPrefix(host, "*."):
+	case strings.HasPrefix(host, "*.") && worse(whoPartly, out.who):
 		out.who, out.why = whoPartly, "Access covers only so many levels of names, so a name such as "+a.uncovered(host[1:])+" is open"
 	}
 }
@@ -515,8 +552,8 @@ func (a *atlas) unrecorded(z *zone, host string) reach {
 	case slices.ContainsFunc(a.byHost[host], func(s *rrset) bool { return s.kind == "HTTPS" || s.kind == "SVCB" || s.kind == "SRV" }):
 		return reach{who: whoUnknown, why: "It has a record that can lead some programs to another name, which Marmot doesn't follow"}
 	}
-	if name, ok := a.delegated(z, host); ok {
-		return reach{who: whoUnknown, why: "The NS record on " + name + " hands it to another DNS provider"}
+	if doubt := a.doubt(z, host); doubt != "" {
+		return reach{who: whoUnknown, why: doubt}
 	}
 	return reach{who: whoNobody, why: "It has no DNS record that leads to a service"}
 }

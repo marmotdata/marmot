@@ -359,7 +359,7 @@ func (a *atlas) names() []string {
 			return
 		}
 		z := a.zoneOf(host)
-		if len(a.recordsFor(host)) > 0 || z == nil || !a.canRead(partDNS, z.Name) {
+		if len(a.recordsFor(host)) > 0 || z == nil || !a.canRead(partDNS, z.Name) || a.unrecorded(z, host).who == whoUnknown {
 			out = append(out, host)
 		}
 	}
@@ -408,7 +408,9 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 				n.Through = "Cloudflare"
 			}
 		default:
-			n.Through = "a tunnel"
+			if n.Through = "a tunnel"; n.Who == whoUnknown {
+				n.Through = "unknown"
+			}
 		}
 		out.Counts[n.Who]++
 		out.Names = append(out.Names, n)

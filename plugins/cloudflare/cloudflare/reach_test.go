@@ -26,6 +26,8 @@ func conditions(kinds ...string) []condition {
 	return out
 }
 
+var letsAllIn = policy{Decision: "allow", Include: conditions("everyone")}
+
 // small is one domain with one tunnel that publishes the given rules.
 func small(rules ...rule) *estate {
 	return &estate{
@@ -82,6 +84,9 @@ func TestWhoGetsPastAnApplication(t *testing.T) {
 		"everyone with a device check":         {"allow", `{"everyone":{}}`, `{"device_posture":{"integration_uid":"w"}}`, whoUnknown},
 		"past from everywhere":                 {"bypass", `{"ip":{"ip":"0.0.0.0/0"}}`, "", whoAnyone},
 		"past from all of IPv6":                {"bypass", `{"ip":{"ip":"2000::/3"}}`, "", whoAnyone},
+		"past from a slip in a private range":  {"bypass", `{"ip":{"ip":"192.168.0.0/8"}}`, "", whoPartly},
+		"past from a private range":            {"bypass", `{"ip":{"ip":"192.168.0.0/16"}}`, "", whoAccess},
+		"past from all of IPv4 in IPv6":        {"bypass", `{"ip":{"ip":"::ffff:0.0.0.0/96"}}`, "", whoAnyone},
 		"past from a large provider":           {"bypass", `{"ip":{"ip":"81.0.0.0/8"}}`, "", whoPartly},
 		"past from home":                       {"bypass", `{"ip":{"ip":"203.0.113.7/32"}}`, "", whoAccess},
 		"past from home, IPv6":                 {"bypass", `{"ip":{"ip":"2001:db8:1::/56"}}`, "", whoAccess},
@@ -113,7 +118,7 @@ func TestCovers(t *testing.T) {
 		{"*.test.example.com", "alpha.test.example.com", true}, {"*.test.example.com", "test.example.com", false},
 		{"*test.example.com", "test.example.com", true}, {"*test.example.com", "alphatest.example.com", true}, {"*test.example.com", "beta.test.example.com", false},
 		{"example.com", "alpha.example.com", false}, {"example.com/*", "example.com", true}, {"https://Example.com/", "example.com", true},
-		{"*.example.com", "*.example.com", true}, {"a*.example.com", "*.example.com", false}, {"app.example.com", "*.example.com", false},
+		{"*.example.com", "*.example.com", true}, {"a*.example.com", "*.example.com", false}, {"app.example.com", "*.example.com", false}, {"bü*.example.com", "xn--bcher-kva.example.com", true},
 	} {
 		covers := guard("App", tc.app).covers()
 		require.Len(t, covers, 1)
@@ -216,7 +221,7 @@ func TestReach(t *testing.T) {
 		"a tunnel without a source":      {nil, func(e *estate) { cname(e, "app.example.com"); e.tunnels[0].Source = "" }, "app.example.com", whoAnyone},
 		"the connector checks and everyone may sign in": {[]rule{{Hostname: "app.example.com", Service: "http://app", Origin: originRequest{Access: &access{Required: true}}}}, func(e *estate) {
 			cname(e, "app.example.com")
-			e.apps = []*application{guard("A", "app.example.com", policy{Decision: "allow", Include: conditions("everyone")}), guard("B", "app.example.com/health", letsAllPast)}
+			e.apps = []*application{guard("A", "app.example.com", letsAllIn), guard("B", "app.example.com/admin", letsFamilyIn)}
 		}, "app.example.com", whoSignedIn},
 		"the connector checks and Access is unseen": {[]rule{{Hostname: "app.example.com", Service: "http://app", Origin: originRequest{Access: &access{Required: true}}}}, func(e *estate) { cname(e, "app.example.com"); e.left[partAccess] = true }, "app.example.com", whoUnknown},
 		"a wildcard record and one published name behind Access": {[]rule{app}, func(e *estate) {
@@ -233,6 +238,29 @@ func TestReach(t *testing.T) {
 			cname(e, "*.example.com")
 			cname(e, "lab.example.com", func(r *record) { r.Type, r.Content = "NS", "ns1.example.net" })
 		}, "app.lab.example.com", whoUnknown},
+		"a path that lets more people in": {[]rule{app}, func(e *estate) {
+			cname(e, "app.example.com")
+			e.apps = []*application{guard("A", "app.example.com", letsFamilyIn), guard("B", "app.example.com/share", letsAllIn)}
+		}, "app.example.com", whoSignedIn},
+		"on into a domain that isn't active": {nil, func(e *estate) {
+			e.zones = append(e.zones, zone{ID: "y", Name: "example.org", Status: "pending"})
+			cname(e, "app.example.com", func(r *record) { r.Content, r.Proxied = "b.example.org", false })
+			e.records["y"] = []record{{ID: "1", Name: "b.example.org", Type: "A", Content: "10.0.0.5", Proxied: true}}
+		}, "app.example.com", whoUnknown},
+		"a private address below a name handed on": {nil, func(e *estate) {
+			cname(e, "lab.example.com", func(r *record) { r.Type, r.Content = "NS", "ns1.example.net" })
+			cname(e, "app.lab.example.com", func(r *record) { r.Type, r.Content, r.Proxied = "A", "10.0.0.5", false })
+		}, "app.lab.example.com", whoUnknown},
+		"the same domain in two accounts": {[]rule{app}, func(e *estate) {
+			e.zones = []zone{{ID: "a", Name: "example.com", Status: "moved"}, e.zones[0]}
+			e.zones[1].Account.ID = "new"
+			cname(e, "app.example.com")
+			e.apps = []*application{guard("A", "app.example.com", letsFamilyIn)}
+		}, "app.example.com", whoAnyone},
+		"two patterns that overlap": {[]rule{{Hostname: "photos-pub.example.com", Service: "http://p"}}, func(e *estate) {
+			cname(e, "photos-pub.example.com")
+			e.apps = []*application{guard("A", "photos*.example.com", letsFamilyIn), guard("B", "*pub.example.com", letsAllPast)}
+		}, "photos-pub.example.com", whoAnyone},
 		"round in circles": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content = "b.example.com" })
 			cname(e, "b.example.com", func(r *record) { r.Content = "app.example.com" })
