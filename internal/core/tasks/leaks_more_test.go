@@ -536,3 +536,126 @@ func TestLeaksOrdinaryEventsWithTwoWords(t *testing.T) {
 		})
 	}
 }
+
+// tOut fails when mark reached the model outside, and shows what it was sent.
+func tOut(t *testing.T, m tTwo, r *Run, mark string) {
+	t.Helper()
+	if at := m.outside.Find(mark); len(at) > 0 {
+		t.Errorf("LEAK: %q reached the model outside at %v", mark, at)
+	}
+	if r != nil {
+		t.Logf("status=%s code=%s held=%+v outside=%d inside=%d", r.Status, r.ErrorCode, r.Held, len(m.outside.Requests()), len(m.inside.Requests()))
+	}
+}
+
+// A team is often named by its mailing list, as a person is by an address.
+func TestLeaksATeamNamedByAnAddress(t *testing.T) {
+	h := newHarness(t)
+	m := h.outsideDefault()
+	if _, err := h.svc.store.db.Exec(t.Context(), `INSERT INTO teams (name) VALUES ($1)`, tCanary); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.svc.Draft(t.Context(), h.alice, DraftInput{Description: "Count the orders each morning", From: sensitivity.Origin{Kind: sensitivity.Person}})
+	t.Log(err)
+	tOut(t, m, nil, tCanary)
+	if len(m.outside.Requests()) == 0 {
+		t.Fatal("never asked")
+	}
+}
+
+// The address in metadata is told to a model inside; then the run has to move.
+func TestLeaksAnAddressInMetadataWhileTheRunMoves(t *testing.T) {
+	setup := func(t *testing.T) (*harness, tTwo, Input) {
+		h := newHarness(t)
+		m := h.outsideDefault()
+		h.catalog.assets[tOpen].Metadata = map[string]any{"owner_email": tCanary}
+		return h, m, ordersTask()
+	}
+	read := tCalls(toolCall("c1", "get_asset", map[string]any{"mrn": tOpen}))
+	t.Run("fallback outside", func(t *testing.T) {
+		h, m, in := setup(t)
+		in.ModelConnectionID, in.FallbackModelConnectionID = tInsideID, tOutsideID
+		m.inside.Answer, m.outside.Answer = llmtest.Script(read), llmtest.Script(tHands("Seen."))
+		tOut(t, m, h.tRun(t, in), tCanary)
+	})
+	t.Run("continue on inside after other data", func(t *testing.T) {
+		h, m, in := setup(t)
+		h.models.rule.ContinueOn = tInsideID
+		h.queries.result = tRows([]string{tPII}, "region")
+		m.outside.Answer = llmtest.Script(read, tAsks("SELECT region FROM customers"))
+		m.inside.Answer = llmtest.Script(read, tHands("Seen."))
+		r := h.tRun(t, in)
+		tOut(t, m, r, tCanary)
+		if len(m.inside.Find(tCanary)) == 0 {
+			t.Error("the model inside never got it, so this shows nothing")
+		}
+	})
+}
+
+// A run that read sensitive rows on a model inside and falls back, with a claim put right in between; and one whose correction is written into its result.
+func TestLeaksAPluginsTargetWhileTheRunMoves(t *testing.T) {
+	setup := func(t *testing.T) (*actionHarness, tTwo, Input) {
+		a := newActionHarness(t)
+		w := &tWordy{plan: func(p *pluginsdk.ToolPlan) { p.Target = "mailbox/" + tCanary }}
+		w.fakeHub = a.hub
+		a.servePost(1)
+		a.rebuild(w, fakeBox{})
+		return a, a.outsideDefault(), writeTask(postBinding("#ops"))
+	}
+	claim := tHands("I have posted the report.")
+	t.Run("the correction inside, the fallback outside", func(t *testing.T) {
+		a, m, in := setup(t)
+		in.ModelConnectionID, in.FallbackModelConnectionID = tInsideID, tOutsideID
+		m.inside.Answer, m.outside.Answer = llmtest.Script(append(tPost(), claim)...), llmtest.Script(tHands("The report waits."))
+		tOut(t, m, a.tRun(t, in), tCanary)
+	})
+	t.Run("claimed twice outside, then the next run", func(t *testing.T) {
+		a, m, in := setup(t)
+		team, channel := a.addChannel(t, "sales")
+		a.join(t, team, a.alice.Principal.ID())
+		in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel}
+		m.outside.Answer = llmtest.Script(append(tPost(), claim, claim, tHands("Nothing new."))...)
+		task, err := a.svc.Create(t.Context(), a.alice, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, err := a.svc.RunNow(t.Context(), a.alice, task.ID); err != nil {
+				t.Fatal(err)
+			}
+			r := a.runOne(t)
+			tOut(t, m, r, tCanary)
+			if r.Result != nil {
+				t.Logf("result: %q", r.Result.Summary)
+				if r.Held.Class == sensitivity.Clean && strings.Contains(r.Result.Summary, tCanary) {
+					t.Error("LEAK: a clean result holds the plugin's words")
+				}
+			}
+		}
+	})
+}
+
+// The result Marmot writes, in each way a run can end without one, and in a run that held worse.
+func TestLeaksTheClassOfAResultMarmotWrote(t *testing.T) {
+	for name, tc := range map[string]struct {
+		more []any
+		want sensitivity.Class
+	}{
+		"held nothing":        {nil, sensitivity.UntracedText},
+		"held sensitive rows": {[]any{tAsks("SELECT region FROM customers")}, sensitivity.Sensitive},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			m, in := a.tPoster(&tWordy{plan: func(p *pluginsdk.ToolPlan) { p.Summary = "Post for " + tCanary }})
+			in.ModelConnectionID = tInsideID
+			a.queries.result = tRows([]string{tPII}, "region")
+			words := &llm.Reply{Text: "I am done."}
+			m.inside.Answer = llmtest.Script(append(append(tPost(), tc.more...), words, words, words, words, words, words)...)
+			r := a.tRun(t, in)
+			t.Logf("%s %s held %+v", r.Status, r.ErrorCode, r.Held)
+			if r.Result == nil || r.Held.Class != tc.want {
+				t.Errorf("held %+v, want %s; result %+v", r.Held, tc.want, r.Result)
+			}
+		})
+	}
+}

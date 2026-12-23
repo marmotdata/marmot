@@ -337,8 +337,10 @@ func (s *Service) draftPeople(ctx context.Context, cat *draftCatalogue) error {
 			return err
 		}
 		if a.Type == ApproverTeam {
-			cat.Teams = append(cat.Teams, a.Name)
+			shown := agent.NoAddress(a.Name)
+			cat.Teams = append(cat.Teams, shown)
 			add(a.Name, a)
+			add(shown, a)
 			continue
 		}
 		a.Name = cmp.Or(a.Name, a.Username)
