@@ -63,6 +63,7 @@ var commandAccess = map[string]Access{
 	"context list":                    AccessRead,
 	"context use":                     AccessLocal,
 	"credential-helper":               AccessLocal,
+	"docker-proxy":                    AccessWrite,
 	"generate-encryption-key":         AccessRead,
 	"glossary create":                 AccessWrite,
 	"glossary delete":                 AccessWrite,

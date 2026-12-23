@@ -1,0 +1,298 @@
+package dockerproxy
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const canary = "MARMOT_CANARY_7d1f"
+
+// fake is a Docker daemon on a socket of the test's own that records every call that reaches it.
+type fake struct {
+	mu    sync.Mutex
+	calls []*http.Request
+	reply http.HandlerFunc
+}
+
+func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.calls = append(f.calls, r)
+	f.mu.Unlock()
+	f.reply(w, r)
+}
+
+func (f *fake) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
+func says(body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }
+}
+
+func start(t *testing.T, level Level, reply http.HandlerFunc) (*fake, string, *bytes.Buffer) {
+	t.Helper()
+	socket := filepath.Join(t.TempDir(), "d.sock")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", socket)
+	require.NoError(t, err)
+	f := &fake{reply: reply}
+	daemon := &http.Server{Handler: f, ReadHeaderTimeout: time.Second}
+	go func() { _ = daemon.Serve(listener) }()
+	var logged bytes.Buffer
+	server := httptest.NewUnstartedServer(nil)
+	server.Config = newServer(Config{Socket: socket, Level: level, Log: zerolog.New(zerolog.SyncWriter(&logged))})
+	server.Start()
+	t.Cleanup(func() { server.Close(); _ = daemon.Close() })
+	return f, server.URL, &logged
+}
+
+func call(t *testing.T, method, url string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(body)
+}
+
+// raw sends bytes as they are and returns the status line.
+func raw(t *testing.T, url, request string) string {
+	t.Helper()
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(t.Context(), "tcp", strings.TrimPrefix(url, "http://"))
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, err = io.WriteString(conn, request)
+	require.NoError(t, err)
+	line, _ := bufio.NewReader(conn).ReadString('\n')
+	return line
+}
+
+func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
+	_, url, logged := start(t, LevelRead, says(`{
+		"Id":"abc","Name":"/web","RestartCount":2,"Path":"sh","Args":["-c","`+canary+`"],
+		"State":{"Status":"running","Error":"bad `+canary+`","Health":{"Status":"unhealthy","Log":[{"Output":"login with `+canary+`=x failed, code 1"}]}},
+		"Config":{"Image":"nginx","Env":["PASSWORD=`+canary+`","URL=a=`+canary+`=x","LINES=1\n`+canary+`","FLAG=1","EMPTY=","BARE"],"Cmd":["`+canary+`"],"Entrypoint":["env","A=`+canary+`"],"Healthcheck":{"Test":["`+canary+`"]},"CreateCommand":["-e","A=`+canary+`"],"Labels":{"env":"prod"}},
+		"ContainerConfig":{"Env":["A=`+canary+`"]},
+		"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"},"LogConfig":{"Config":{"splunk-token":"`+canary+`"}},"Env":["A=`+canary+`"]},
+		"Later":{"Environment":{"A":"`+canary+`"}}}`))
+	status, body := call(t, "GET", url+"/v1.47/containers/web/json")
+	require.Equal(t, 200, status)
+	assert.NotContains(t, body, canary)
+	assert.NotContains(t, logged.String(), canary)
+	var got containerDetail
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Equal(t, []string{"PASSWORD", "URL", "LINES", "FLAG", "EMPTY", "BARE"}, got.Config.Env)
+	assert.Equal(t, "prod", got.Config.Labels["env"])
+	assert.Equal(t, "always", got.HostConfig.RestartPolicy.Name)
+	assert.Equal(t, "bad [removed]", got.State.Error)
+	assert.Contains(t, got.State.Health.Log[0].Output, "failed, code 1")
+}
+
+func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {
+	answers := map[string]string{
+		"/info":            `{"Name":"nas","HttpProxy":"http://u:` + canary + `@p","Labels":["a=` + canary + `"],"RegistryConfig":{"Mirrors":["` + canary + `"]}}`,
+		"/volumes":         `{"Volumes":[{"Name":"nas","Options":{"o":"username=u,password=` + canary + `"},"Status":{"a":"` + canary + `"}}]}`,
+		"/networks":        `[{"Name":"nas","Options":{"key":"` + canary + `"}}]`,
+		"/containers/json": `[{"Names":["/nas"],"Command":"run --token ` + canary + `"}]`,
+		"/images/json":     `[{"RepoTags":["nas"],"History":"` + canary + `"}]`,
+		"/version":         `{"Version":"nas","Components":[{"Details":{"a":"` + canary + `"}}]}`,
+		"/events":          `{"Type":"container","Action":"start","Actor":{"Attributes":{"name":"nas"}}}` + "\n" + `{"Type":"container","Action":"exec_create: login ` + canary + `","status":"exec_create: login ` + canary + `"}` + "\n",
+	}
+	for target, answer := range answers {
+		_, url, _ := start(t, LevelRead, says(answer))
+		status, body := call(t, "GET", url+target)
+		assert.Equal(t, 200, status, target)
+		assert.Contains(t, body, "nas", target)
+		assert.NotContains(t, body, canary, target)
+	}
+}
+
+func TestAnswersThatCannotBeReadAreRefused(t *testing.T) {
+	for name, answer := range map[string]string{
+		"text":             canary,
+		"empty":            "",
+		"cut short":        `{"Config":{"Env":["A=` + canary,
+		"env as an object": `{"Config":{"Env":{"A":"` + canary + `"}}}`,
+		"env as a string":  `{"Config":{"Env":"A=` + canary + `"}}`,
+		"two documents":    `{"Id":"a"}{"Config":{"Env":["A=` + canary + `"]}}`,
+		"a list":           `[{"Config":{"Env":["A=` + canary + `"]}}]`,
+		"too large":        `{"Id":"` + canary + strings.Repeat("a", maxJSON) + `"}`,
+	} {
+		_, url, logged := start(t, LevelRead, says(answer))
+		status, body := call(t, "GET", url+"/containers/web/json")
+		assert.Equal(t, 502, status, name)
+		assert.NotContains(t, body, canary, name)
+		assert.NotContains(t, logged.String(), canary, name)
+	}
+}
+
+func TestStrangeStatusesAreRefused(t *testing.T) {
+	for _, status := range []int{201, 204, 206, 301, 302, 304} {
+		_, url, _ := start(t, LevelRead, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "/containers/web/archive")
+			w.WriteHeader(status)
+		})
+		got, _ := call(t, "GET", url+"/containers/web/json")
+		assert.Equal(t, 502, got, "%d", status)
+	}
+}
+
+func TestDockersOwnErrorsPass(t *testing.T) {
+	_, url, _ := start(t, LevelRead, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(404)
+		_, _ = io.WriteString(w, `{"message":"No such container: web"}`)
+	})
+	status, body := call(t, "GET", url+"/containers/web/json")
+	assert.Equal(t, 404, status)
+	assert.JSONEq(t, `{"message":"No such container: web"}`, body)
+}
+
+func TestRequestsWithMoreThanARequestLineNeverReachDocker(t *testing.T) {
+	f, url, logged := start(t, LevelLifecycle, says(`{}`))
+	const get, post = "GET /info HTTP/1.1\r\nHost: d\r\n", "POST /containers/web/stop HTTP/1.1\r\nHost: d\r\n"
+	for name, request := range map[string]string{
+		"body":                  post + "Content-Length: 5\r\n\r\n" + canary[:5],
+		"body on a get":         get + "Content-Length: 5\r\n\r\n" + canary[:5],
+		"chunked":               post + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+		"both lengths":          post + "Content-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+		"two lengths":           post + "Content-Length: 0\r\nContent-Length: 5\r\n\r\n",
+		"upgrade":               post + "Connection: Upgrade\r\nUpgrade: tcp\r\n\r\n",
+		"websocket":             get + "Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+		"http/2 upgrade":        get + "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAAA\r\n\r\n",
+		"http/2":                "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n",
+		"expect":                post + "Expect: 100-continue\r\n\r\n",
+		"web page":              post + "Origin: http://example.com\r\n\r\n",
+		"whole address":         "GET http://docker/info HTTP/1.1\r\nHost: d\r\n\r\n",
+		"options for all":       "OPTIONS * HTTP/1.1\r\nHost: d\r\n\r\n",
+		"connect":               "CONNECT docker:2375 HTTP/1.1\r\nHost: d\r\n\r\n",
+		"escaped slash":         "GET /containers%2fjson HTTP/1.1\r\nHost: d\r\n\r\n",
+		"method in a header":    "GET /containers/web/stop HTTP/1.1\r\nHost: d\r\nX-HTTP-Method-Override: POST\r\n\r\n",
+		"space before a header": "GET /info HTTP/1.1\r\nHost: d\r\nContent-Length : 5\r\n\r\n",
+	} {
+		line := raw(t, url, request)
+		assert.Regexp(t, `^HTTP/1\.1 (4\d\d|505) `, line, name)
+	}
+	assert.Zero(t, f.count())
+	assert.NotContains(t, logged.String(), canary[:5])
+}
+
+func TestDockerSeesOnlyMethodAndAddress(t *testing.T) {
+	f, url, _ := start(t, LevelLifecycle, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
+	raw(t, url, "POST /v1.47/containers/web/stop?t=5 HTTP/1.1\r\nHost: evil\r\nX-Registry-Auth: a\r\nConnection: keep-alive, X-A\r\nX-A: b\r\n\r\n")
+	require.Equal(t, 1, f.count())
+	got := f.calls[0]
+	assert.Equal(t, "POST /v1.47/containers/web/stop?t=5 docker", got.Method+" "+got.RequestURI+" "+got.Host)
+	assert.Empty(t, got.Header.Get("X-Registry-Auth")+got.Header.Get("X-A"))
+	assert.Zero(t, got.ContentLength)
+}
+
+func TestChangesPassOnTheStatus(t *testing.T) {
+	for _, want := range []int{204, 304} {
+		_, url, logged := start(t, LevelLifecycle, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(want) })
+		status, body := call(t, "POST", url+"/containers/web/start")
+		assert.Equal(t, want, status)
+		assert.Empty(t, body)
+		assert.Contains(t, logged.String(), "Passed on a change")
+	}
+}
+
+func TestLogsAreBoundedAndKeepTheirFraming(t *testing.T) {
+	_, url, _ := start(t, LevelRead, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+		for {
+			if _, err := w.Write(make([]byte, 64<<10)); err != nil {
+				return
+			}
+		}
+	})
+	res, err := http.Get(url + "/containers/web/logs?stdout=1&tail=5") //nolint:noctx // a test
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	n, err := io.Copy(io.Discard, res.Body)
+	require.NoError(t, err)
+	assert.EqualValues(t, maxLogs, n)
+	assert.Equal(t, "application/vnd.docker.multiplexed-stream", res.Header.Get("Content-Type"))
+}
+
+func TestStreamsEnd(t *testing.T) {
+	for i := range routes {
+		if strings.Contains(routes[i].path.String(), "events") || strings.Contains(routes[i].path.String(), "logs") {
+			old := routes[i].limit
+			routes[i].limit = 200 * time.Millisecond
+			t.Cleanup(func() { routes[i].limit = old })
+		}
+	}
+	for _, target := range []string{"/events", "/containers/web/logs?stdout=1&tail=5"} {
+		_, url, _ := start(t, LevelRead, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = fmt.Fprintln(w, `{"Type":"container","Action":"start"}`)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		})
+		began := time.Now()
+		_, body := call(t, "GET", url+target)
+		assert.Contains(t, body, "start")
+		assert.Less(t, time.Since(began), 3*time.Second)
+	}
+}
+
+func TestTooManyCallsAreTurnedAway(t *testing.T) {
+	release := make(chan struct{})
+	f, url, _ := start(t, LevelRead, func(w http.ResponseWriter, _ *http.Request) { <-release; _, _ = io.WriteString(w, `{}`) })
+	var wg sync.WaitGroup
+	for range maxCalls {
+		wg.Go(func() { call(t, "GET", url+"/info") })
+	}
+	require.Eventually(t, func() bool { return f.count() == maxCalls }, 5*time.Second, 10*time.Millisecond)
+	status, _ := call(t, "GET", url+"/info")
+	assert.Equal(t, 503, status)
+	close(release)
+	wg.Wait()
+	status, _ = call(t, "GET", url+"/info")
+	assert.Equal(t, 200, status)
+}
+
+func TestListenAddress(t *testing.T) {
+	for _, listen := range []string{":2375", "0.0.0.0:2375", "[::]:2375", "[::ffff:0.0.0.0]:2375", "0:2375"} {
+		_, err := listenAddress(listen, false)
+		assert.Error(t, err, listen)
+	}
+	for _, listen := range []string{":2375", "0.0.0.0:2375", "[::]:2375"} {
+		_, err := listenAddress(listen, true)
+		assert.NoError(t, err, listen)
+	}
+	addr, err := listenAddress("localhost:2375", false)
+	require.NoError(t, err)
+	assert.True(t, addr.IP.IsLoopback())
+}
+
+func TestServeStartsWithNothingAndStops(t *testing.T) {
+	assert.Error(t, Serve(t.Context(), Config{Listen: "127.0.0.1:0", Level: "all"}))
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() {
+		ended <- Serve(ctx, Config{Listen: "127.0.0.1:0", Level: LevelRead, Socket: filepath.Join(t.TempDir(), "none"), Log: zerolog.Nop()})
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	assert.NoError(t, <-ended)
+}
