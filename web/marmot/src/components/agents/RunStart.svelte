@@ -6,19 +6,25 @@
 	import type { TriggerDetail } from '#lib/agents/api.ts';
 	import LongText from '#components/changes/LongText.svelte';
 
-	// What started a run, folded away: the alerts or events and what each was about. All of it was sent by another system, so it is printed as plain text with unseen characters shown, and a payload that was cut says so.
+	// What started a run, folded away: the alerts or events and what each was about. Names and details in it may have been written by anyone, so it is printed as plain text with unseen characters shown, and a payload that was cut says so.
 	let { detail }: { detail: TriggerDetail | undefined } = $props();
 
 	const SHOWN = 10;
 
 	let events = $derived(startEvents(detail));
 	let shown = $derived(events.slice(0, SHOWN));
+	let allOutside = $derived(events.every((e) => e.outside));
 	let more = $derived(events.length - shown.length + (detail?.dropped ?? 0));
 </script>
+
+{#snippet unchecked()}
+	<mm-text variant="caption" tone="secondary" block>{m.agents_start_untrusted()}</mm-text>
+{/snippet}
 
 {#snippet one(event: StartEvent)}
 	<li>
 		<span class="title">{visible(event.title) || m.agents_run_trigger_event()}</span>
+		{#if event.outside && !allOutside}{@render unchecked()}{/if}
 		{#if event.facts.length}
 			<dl>
 				{#each event.facts as [name, value], i (i)}
@@ -44,7 +50,7 @@
 {#if events.length}
 	<mm-disclosure summary={m.agents_start_heading()}>
 		<div class="mm-stack" style="--mm-gap: var(--space-3)">
-			<mm-text variant="caption" tone="secondary" block>{m.agents_start_untrusted()}</mm-text>
+			{#if allOutside}{@render unchecked()}{/if}
 			<ul class="events" role="list">
 				{#each shown as event, i (i)}{@render one(event)}{/each}
 			</ul>

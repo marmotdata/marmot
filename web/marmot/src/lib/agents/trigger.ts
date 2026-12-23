@@ -4,7 +4,7 @@ import { eventSentence } from './events.ts';
 import { dayAt } from './times.ts';
 import type { AgentRun, TriggerDetail, TriggerEvent } from './api.ts';
 
-// What started a run, as the run's page lists it. Every word of it came from another system.
+// What started a run, as the run's page lists it: alerts and requests other systems sent, and events of Marmot's own catalog.
 
 export interface StartEvent {
 	title: string;
@@ -15,6 +15,8 @@ export interface StartEvent {
 	payload: string;
 	/** Only the start of the payload was kept. */
 	cut: boolean;
+	/** Another system sent it, so nobody has checked what it says. */
+	outside: boolean;
 }
 
 function targetText(target: TriggerEvent['target']): string {
@@ -36,7 +38,9 @@ function oneEvent(event: TriggerEvent): StartEvent {
 		facts,
 		detail: event.detail ?? '',
 		payload: event.payload ?? '',
-		cut: !!event.payload_cut
+		cut: !!event.payload_cut,
+		// A Marmot event has a type, and what another system sent has an event
+		outside: !event.type
 	};
 }
 

@@ -207,6 +207,21 @@ test('hidden characters in what started a run are shown', () => {
 	assert.ok(event.payload.includes('<b>x</b>'));
 });
 
+test('only what another system sent is said to be', () => {
+	const detail = {
+		events: [
+			{ type: 'asset.created', name: 'orders', at: '2026-12-01T09:00:00Z' },
+			{ type: 'ingestion.finished', pipeline: 'warehouse', at: '2026-12-01T09:00:00Z' },
+			{ event: 'webhook.received', source: 'shop', observed_at: '2026-12-01T09:00:00Z' }
+		],
+		alerts: [{ event: 'alert.firing', trigger: 'HighLag', observed_at: '2026-12-01T09:00:00Z' }]
+	} as unknown as TriggerDetail;
+	assert.deepEqual(
+		startEvents(detail).map((e) => e.outside),
+		[true, false, false, true]
+	);
+});
+
 test('a cost is an estimate, a free model costs nothing and no price says nothing', () => {
 	assert.equal(costWords(0.0099), 'About $0.01');
 	assert.equal(costWords(1.234), 'About $1.23');
