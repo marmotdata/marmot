@@ -196,7 +196,7 @@ var vetCases = []vetCase{
 }
 
 // vetLimits are what the rows, the statement and the question cannot tell or the rule does not read, so nothing is held to them.
-var vetLimits = []string{"same month last year", "this year's november against last year's", "old dogs", "month ends", "by clinic", "rare events"}
+var vetLimits = []string{"old dogs", "month ends", "by clinic", "rare events"}
 
 func TestTheStaleNoteOnAVetsQuestions(t *testing.T) {
 	for _, c := range vetCases {

@@ -11,15 +11,17 @@ import (
 // Asked how November compared with October, every model read a table of monthly totals that stops in June and gave the figures of the year before. The result itself shows it: its rows are one period after another and end well before the one asked about.
 
 var (
-	// longAgo is a question about the past, or one that names what is old, whose period this does not work out.
-	longAgo = regexp.MustCompile(`(?i)\b(?:19|20)\d\d\b|['’]\d\d\b|\bfy\s?\d\d|\b(?:previous|prior)\s+year\b|\b(?:before|until|till|ago|prior|previously|earlier|used to|ever|all[- ]time|history|historic(?:al)?|archived?|legacy|retired|old|half)\b|\bfirst\s+(?:\w+\s+)?(?:months|weeks|days)\b|\bsame\s+\w+\s+last\b`)
+	// longAgo is a question about the past, or one that names what is old or a time of year, whose period this does not work out.
+	longAgo = regexp.MustCompile(`(?i)\b(?:19|20)\d\d\b|['’]\d\d\b|\bfy\s?\d\d|\b(?:previous|prior)\s+year\b|\b(?:before|until|till|ago|prior|previously|earlier|used to|ever|all[- ]time|half)\b|\bfirst\s+(?:\w+\s+)?(?:months|weeks|days)\b|\b(?:spring|summer|autumn|winter|season|easter|christmas|weekend|(?:start|beginning|end) of|back in)\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s+\d\d\b|\bsame\s+\w+\s+last\b`)
 	// openPeriod is one that runs up to now.
 	openPeriod = regexp.MustCompile(`(?i)\b(?:so far|to date|ytd|recently|(?:this|current)\s+(?:year|quarter|month)|(?:last|past)\s+(?:\d+|two|three|four|five|six|twelve|few|couple of)\s+(?:weeks|months))\b`)
 	lastPeriod = regexp.MustCompile(`(?i)\b(?:last|past|previous)\s+(year|quarter|month)\b`)
 	quarter    = regexp.MustCompile(`(?i)\b(?:q([1-4])|(first|second|third|fourth)\s+quarter)\b`)
 	since      = regexp.MustCompile(`(?i)\bsince\b`)
 	// aMonth is a month whose name is also a word, where it can be no other.
-	aMonth = regexp.MustCompile(`(?i)\b(?:in|of|for|from|during|to|than|and|with|between|since|about|last)\s+(?:march|may)\b(?:\s+(?:i|we|be|have)\b)?`)
+	aMonth = regexp.MustCompile(`(?i)\b(?:in|of|for|from|during|to|than|and|with|between|since|about|last)\s+(?:march|may)\b|\b(?:march|may)\s+(?:was|were|had)\b`)
+	// meantOld is a question that names what is meant to be old.
+	meantOld = regexp.MustCompile(`(?i)\b(?:histor(?:y|ic|ical)|archived?|legacy|retired|old)\b`)
 	// byDate is a condition on a part of a date, which the reader of statements does not follow.
 	byDate = regexp.MustCompile(`(?i)^(?:extract|date_part|datepart|date_trunc|to_char|strftime|month|year|quarter|tomonth|toyear|toquarter|toyyyymm|tostartof\w+|format_date|interval|current_date|now|dateadd|date_add|date_sub|curdate)$`)
 )
@@ -27,8 +29,8 @@ var (
 // orderedBy is what a statement's rows are in the order of, with a bracket when that is worked out.
 var orderedBy = regexp.MustCompile("(?i)\\border\\s+by\\s+(?:\\w+\\.)?[\"`]?(\\w+\\s*\\(?)")
 
-// monthBefore is told from a period that is named, so it says no more of when.
-var monthBefore = regexp.MustCompile(`(?i)\bthe\s+(?:month|quarter)\s+before\b`)
+// compared is what a period that is named is held against, so it says no more of when.
+var compared = regexp.MustCompile(`(?i)\bthe\s+(?:month|quarter)\s+before\b|\b(?:the\s+)?same\s+(?:month|quarter|time|period)\s+last\s+year\b|\b(?:with|to|than|against|vs\.?|versus)\s+last\s+year\b`)
 
 func monthStart(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -38,12 +40,13 @@ func monthStart(t time.Time) time.Time {
 func askedFrom(asked string, now time.Time) (from time.Time, words string, ok bool) {
 	// The year it is now is no year of the past
 	asked = strings.ReplaceAll(asked, fmt.Sprint(now.Year()), "this year")
-	if longAgo.MatchString(monthBefore.ReplaceAllString(asked, "")) {
-		return from, "", false
-	}
+	asked = compared.ReplaceAllString(asked, "")
 	const today = "the time up to now"
-	if since.MatchString(asked) {
+	if since.MatchString(asked) && !meantOld.MatchString(asked) {
 		return now, today, true
+	}
+	if longAgo.MatchString(asked) || meantOld.MatchString(asked) {
+		return from, "", false
 	}
 	this := monthStart(now)
 	consider := func(month time.Month, long int, named func(time.Time) string) {
@@ -159,7 +162,10 @@ func (r *reading) newestFirst(columns []string, rows [][]string) bool {
 	}
 	by := strings.TrimSpace(m[1])
 	number := strings.Trim(by, "0123456789") == ""
-	return !strings.HasSuffix(by, "(") && (!number || by == "1") && !slices.ContainsFunc(columns[1:], func(c string) bool { return strings.EqualFold(c, by) })
+	if of, worked := strings.CutSuffix(by, "("); worked {
+		return byDate.MatchString(strings.TrimSpace(of))
+	}
+	return (!number || by == "1") && !slices.ContainsFunc(columns[1:], func(c string) bool { return strings.EqualFold(c, by) })
 }
 
 // picksOut reports whether a statement has a condition on anything but dates.
