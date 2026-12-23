@@ -76,6 +76,8 @@ type Meta struct {
 	Files map[string]string `json:"files,omitempty"`
 	// Seed is the number the data was made from
 	Seed string `json:"seed,omitempty"`
+	// SeedDay is the day its dates count back from
+	SeedDay string `json:"seed_day,omitempty"`
 	// PriceInput and PriceOutput are USD per million tokens, as read on PriceDate
 	PriceInput  float64 `json:"price_input,omitempty"`
 	PriceOutput float64 `json:"price_output,omitempty"`

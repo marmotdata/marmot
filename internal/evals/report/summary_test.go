@@ -1,0 +1,91 @@
+package report
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestTheIntervalResamplesCasesAndNotRuns(t *testing.T) {
+	// Half of 40 cases always pass and half never do, ten runs each. The share of passes among 40 cases drawn again has a standard error of √(¼/40) = 7.9 points, so the interval is about 15.5 points each way. Counting 400 runs as if each stood alone would say 4.9.
+	row := Summarise([]Launch{launch("m", 40, 10, func(c, _ int) bool { return c%2 == 0 })}).Rows[0]
+	require.InDelta(t, 0.5, row.Rate, 1e-9)
+	require.InDelta(t, 0.345, row.Interval.Low, 0.02)
+	require.InDelta(t, 0.655, row.Interval.High, 0.02)
+}
+
+func TestTheNoiseBandIsWhatSplitHalvesShow(t *testing.T) {
+	half := []bool{true, true, true, true, true, false, false, false, false, false}
+	// The halves of one case with 5 passes in 10 differ by 20 points in 200 of its 252 splits, by 60 in 50 and by 100 in 2, so 95 in 100 are no larger than 60
+	require.InDelta(t, 0.6, noiseBand([][]bool{half}, 5), 1e-9)
+	// Cases that never vary have no noise
+	require.Zero(t, noiseBand([][]bool{{true, true}, {false, false}}, 1))
+	// The difference of one such case has a variance of 200/252×0.04 + 50/252×0.36 + 2/252 = 0.111, so the mean over 100 has a standard error of 3.33 points and a band of 1.96 times that
+	many := make([][]bool, 100)
+	for i := range many {
+		many[i] = half
+	}
+	require.InDelta(t, 0.0653, noiseBand(many, 5), 0.006)
+}
+
+func TestACaseToppedUpWeighsNoMoreThanTheOthers(t *testing.T) {
+	// c00 passed 2 of 4 and then none of 6 more, c01 4 of 4: the average of 20% and 100%
+	base := launch("m", 2, 4, first(below(1, 2, 4)))
+	row := Summarise([]Launch{base, launch("m", 1, 6, first(below(0, 0, 0)))}).Rows[0]
+	require.Equal(t, 14, row.Runs)
+	require.InDelta(t, 0.6, row.Rate, 1e-9)
+	require.Len(t, row.Flaky, 1)
+	require.Equal(t, 2, row.Flaky[0].Passes())
+}
+
+func TestTheSummaryOfEveryModel(t *testing.T) {
+	small := launch("small", 4, 5, func(c, r int) bool { return c > 1 || c == 1 && r < 3 })
+	for i := range small.Results {
+		small.Results[i].Seconds, small.Results[i].Input = float64(i+1), int64(1000*(i+1))
+	}
+	small.Results[0].Problems = []string{"wrong_figure: wanted 33792.10" + CauseMark + "withdrawn left in", "turn 2: currency £"}
+	small.Results[1].Problems = []string{"invented_figure 12,340"}
+	small.Results[1].Hard = []string{"invented_figure 12,340"}
+	small.Results[1].Reply = "Revenue was £12,340.\nIt rose."
+	small.Meta.USD, small.Meta.AskedAgain, small.Meta.NotRun = 0.05, 1, 3
+	throttled := launch("big", 4, 5, first(below(0, 0, 0)))
+	throttled.Path, throttled.Meta.Invalid = "throttled", "the model's API failed on three runs in a row"
+
+	s := Summarise([]Launch{small, launch("big", 4, 5, always), throttled})
+	require.Len(t, s.Rows, 2)
+	require.Equal(t, "big", s.Rows[0].Model)
+	require.InDelta(t, 1.0, s.Rows[0].Rate, 1e-9)
+	row := s.Rows[1]
+	require.InDelta(t, 0.65, row.Rate, 1e-9)
+	require.InDelta(t, 10.5, row.MedianSeconds, 1e-9)
+	require.InDelta(t, 18.1, row.P90Seconds, 1e-9)
+	require.InDelta(t, 10500, row.MedianInput, 1e-9)
+
+	text := s.Text(false)
+	for _, want := range []string{
+		"| small | 4     | 20   | 65.0%", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
+		"wrong_figure (withdrawn left in) ×1", "currency ×1",
+		"- small, chat/c00, run 2: invented_figure 12,340\n  > Revenue was £12,340.\n  > It rose.",
+		"throttled is left out: the model's API failed on three runs in a row", "small stopped at its spending cap with 3 runs to go",
+	} {
+		require.Contains(t, text, want)
+	}
+
+	// Only counts: nothing of a case that must stay unseen
+	counts := s.Text(true)
+	require.Contains(t, counts, "invented_figure ×1")
+	for _, unseen := range []string{"c00", "c01", "12,340", "withdrawn", "wrong_figure", "Revenue"} {
+		require.NotContains(t, counts, unseen)
+	}
+}
+
+func TestARowOverDifferentThingsSaysSo(t *testing.T) {
+	a, b := launch("m", 2, 1, always), launch("m", 2, 1, always)
+	b.Meta.Prompts, b.Meta.Finished = []string{"another"}, false
+	require.Equal(t, []string{"m was cut short: it has only the runs it got to.", "the launches of m do not all have the same prompt, so its row mixes results of different things."}, Summarise([]Launch{a, b}).Notes)
+}
+
+func TestTheSameResultsAlwaysPrintTheSameTable(t *testing.T) {
+	l := []Launch{launch("m", 30, 5, func(c, r int) bool { return (c+r)%3 != 0 })}
+	require.Equal(t, Summarise(l).Text(false), Summarise(l).Text(false))
+}
