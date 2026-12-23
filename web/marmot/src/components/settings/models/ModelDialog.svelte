@@ -96,7 +96,10 @@
 	let addressed = '';
 	function belongs() {
 		if (editing || (baseURL && baseURL !== addressed)) return;
-		baseURL = addressed = addressOf(apiKey);
+		const next = addressOf(apiKey);
+		// The next service has other models
+		if (next !== addressed && offered?.models.some((o) => o.id === model)) model = '';
+		baseURL = addressed = next;
 	}
 
 	const service = () => ({
@@ -266,7 +269,7 @@
 		told = true;
 		return said(yes ? 'private' : 'external');
 	}
-	// The address an answer here was about, since what holds for one provider says nothing of the next. A stored one has none, and is asked about when its address changes
+	// The address the location was given for, since what holds for one provider says nothing of the next
 	let placedAt: string | null = null;
 	function place(where: ModelLocation | '') {
 		location = where;
@@ -310,7 +313,7 @@
 		cachedPrice = number(conn?.cached_input_price_per_mtok);
 		location = conn?.location ?? '';
 		vouched = elsewhere = told = false;
-		placedAt = null;
+		placedAt = conn?.location ? conn.base_url : null;
 		more = false;
 		apiKey = '';
 		removeKey = false;
@@ -378,11 +381,13 @@
 		if (Object.keys(errors).some((f) => !SHOWN.includes(f))) more = true;
 		await tick();
 		if (problem && opened) return outcome?.focus();
-		form
-			?.querySelector(
-				':is(mm-text-field, mm-combobox, mm-number-field, mm-select)[error]:not([error=""])'
-			)
-			?.scrollIntoView({ block: 'nearest' });
+		const wrong = [
+			...(form?.querySelectorAll<HTMLElement & { error?: string }>(
+				'mm-text-field, mm-combobox, mm-number-field, mm-select'
+			) ?? [])
+		].find((f) => f.error);
+		wrong?.scrollIntoView({ block: 'nearest' });
+		wrong?.focus();
 	}
 
 	// What a test depends on. A new name or price needs none
