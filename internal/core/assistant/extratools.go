@@ -116,6 +116,10 @@ func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonc
 	if r.Content == "" {
 		r.Content, r.From = waitsForOthers, byMarmot
 	}
+	if st != nil && (st.Status == ActionPending || st.Status == ActionWaiting) && r.From.Kind == sensitivity.Untraced {
+		// That it waits is Marmot's to say, so the model can go on without the plugin's words
+		r.From = sensitivity.Origin{Kind: sensitivity.Derived, Source: planned, From: withoutLookup.Classify(ctx, r.From)}
+	}
 	r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
 	return r, nil, true
 }

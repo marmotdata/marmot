@@ -116,6 +116,7 @@ const (
 	hasAddress = "an email address"
 	unplanned  = "what a source said of a query it could not plan"
 	itsErrors  = "what sources said of queries that failed"
+	planned    = "what a plugin said of a change that waits for approval"
 )
 
 // leavable is the origin of a text that is sensitive for part and nothing else. entries are the knowledge entries in it, which are judged once the part is left out.
@@ -124,7 +125,7 @@ func leavable(part string, entries ...string) sensitivity.Origin {
 }
 
 func canLeave(o sensitivity.Origin) bool {
-	return o.Kind == sensitivity.Derived && slices.Contains([]string{hasAddress, unplanned, itsErrors}, o.Source)
+	return o.Kind == sensitivity.Derived && slices.Contains([]string{hasAddress, unplanned, itsErrors, planned}, o.Source)
 }
 
 // What stands in a text for a part that was left out of it.
@@ -182,6 +183,9 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 	}
 	if from.Source == unplanned {
 		return "The source could not plan this query, so it did not run. What the source said is left out, because this model may not receive it.", byMarmot, true
+	}
+	if from.Source == planned {
+		return "The change was asked for and waits for a person to approve it. Nothing has changed yet. Do not ask for it again. What its plugin said it would do is left out, because this model may not receive it, and the person sees it with the change.", byMarmot, true
 	}
 	if from.Source == itsErrors {
 		text = errorField.ReplaceAllString(text, `"$1":"`+LeftOut+`"`)
