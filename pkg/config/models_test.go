@@ -40,20 +40,29 @@ models:
       effort: high
       input_price_per_mtok: 0
       output_price_per_mtok: 5.5
+      cached_input_price_per_mtok: 0
+      location: external
       api_key_env: ANTHROPIC_API_KEY
   defaults:
     chat: Claude
     agents: Local
+    planning: Claude
+  sensitive_data:
+    allowed: any
+    untraced: allowed
+    continue_on: Local
 `)
 	require.NoError(t, err)
 	zero, out := 0.0, 5.5
 	assert.Equal(t, []ModelConfig{
 		{Name: "Local", Protocol: "openai", BaseURL: "http://localhost:11434/v1", Model: "gpt-oss:20b", ContextTokens: 32768},
-		{Name: "Claude", Protocol: "anthropic", Model: "claude-haiku-5-5", ContextTokens: 200000, MaxOutputTokens: 4000, Effort: "high", InputPricePerMTok: &zero, OutputPricePerMTok: &out, APIKeyEnv: "ANTHROPIC_API_KEY"},
+		{Name: "Claude", Protocol: "anthropic", Model: "claude-haiku-5-5", ContextTokens: 200000, MaxOutputTokens: 4000, Effort: "high", InputPricePerMTok: &zero, OutputPricePerMTok: &out, CachedInputPricePerMTok: &zero, Location: "external", APIKeyEnv: "ANTHROPIC_API_KEY"},
 	}, m.Connections)
 	assert.Equal(t, ModelConfig{}, m.ModelConfig)
 	assert.Equal(t, "Claude", m.Defaults.Chat)
 	assert.Equal(t, "Local", m.Defaults.Agents)
+	assert.Equal(t, "Claude", m.Defaults.Planning)
+	assert.Equal(t, SensitiveDataConfig{Allowed: "any", Untraced: "allowed", ContinueOn: "Local"}, m.SensitiveData)
 }
 
 // Someone running the container sets variables and has no file, so one model must need nothing else.
@@ -61,20 +70,25 @@ func TestOneModelFromTheEnvironmentAlone(t *testing.T) {
 	for name, value := range map[string]string{
 		"NAME": "Hosted", "PROTOCOL": "openai", "BASE_URL": "https://models.example.com/v1", "MODEL": "gpt-oss:120b",
 		"CONTEXT_TOKENS": "131072", "MAX_OUTPUT_TOKENS": "4000", "EFFORT": "low", "INPUT_PRICE_PER_MTOK": "0.25", "OUTPUT_PRICE_PER_MTOK": "1",
-		"API_KEY": fakeModelKey, "DEFAULTS_CHAT": "Hosted", "DEFAULTS_AGENTS": "hosted",
+		"API_KEY": fakeModelKey, "DEFAULTS_CHAT": "Hosted", "DEFAULTS_AGENTS": "hosted", "DEFAULTS_PLANNING": "HOSTED",
+		"LOCATION": "private", "CACHED_INPUT_PRICE_PER_MTOK": "0.05",
+		"SENSITIVE_DATA_ALLOWED": "local", "SENSITIVE_DATA_UNTRACED": "allowed", "SENSITIVE_DATA_CONTINUE_ON": "Hosted",
 	} {
 		t.Setenv("MARMOT_MODELS_"+name, value)
 	}
 	m, err := loadModels(t, "logging:\n  level: info\n")
 	require.NoError(t, err)
-	in, out := 0.25, 1.0
+	in, out, cached := 0.25, 1.0, 0.05
 	assert.Equal(t, ModelConfig{
 		Name: "Hosted", Protocol: "openai", BaseURL: "https://models.example.com/v1", Model: "gpt-oss:120b", APIKey: fakeModelKey,
 		ContextTokens: 131072, MaxOutputTokens: 4000, Effort: "low", InputPricePerMTok: &in, OutputPricePerMTok: &out,
+		CachedInputPricePerMTok: &cached, Location: "private",
 	}, m.ModelConfig)
 	assert.Empty(t, m.Connections)
 	assert.Equal(t, "Hosted", m.Defaults.Chat)
 	assert.Equal(t, "hosted", m.Defaults.Agents)
+	assert.Equal(t, "HOSTED", m.Defaults.Planning)
+	assert.Equal(t, SensitiveDataConfig{Allowed: "local", Untraced: "allowed", ContinueOn: "Hosted"}, m.SensitiveData)
 }
 
 func TestTheEnvironmentAddsAModelToThoseInTheFile(t *testing.T) {
@@ -98,6 +112,7 @@ func TestAMisplacedModelKeyIsNotPrinted(t *testing.T) {
 		"models:\n  connections:\n    api_key: " + fakeModelKey + "\n":                                                   "models.connections",
 		"models:\n  api_key:\n    value: " + fakeModelKey + "\n":                                                         "models: api_key",
 		"models:\n  defaults:\n    chat: [" + fakeModelKey + "]\n":                                                       "models.defaults: chat",
+		"models:\n  sensitive_data:\n    continue_on: [" + fakeModelKey + "]\n":                                          "models.sensitive_data: continue_on",
 		"models: [" + fakeModelKey + "]\n":                                                                               "models",
 	} {
 		_, err := loadModels(t, yaml)

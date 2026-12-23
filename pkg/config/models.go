@@ -26,6 +26,20 @@ type ModelConfig struct {
 	Effort             string   `mapstructure:"effort"`
 	InputPricePerMTok  *float64 `mapstructure:"input_price_per_mtok"`
 	OutputPricePerMTok *float64 `mapstructure:"output_price_per_mtok"`
+	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost; without it they cost the input price.
+	CachedInputPricePerMTok *float64 `mapstructure:"cached_input_price_per_mtok"`
+	// Location is where the model runs: local, private or external. Left out it is not declared, which counts as external.
+	Location string `mapstructure:"location"`
+}
+
+// SensitiveDataConfig is where sensitive data may go. Each field that is set wins over the choice made in the console.
+type SensitiveDataConfig struct {
+	// Allowed is local_private, local or any.
+	Allowed string `mapstructure:"allowed"`
+	// Untraced says whether what cannot be traced to the catalog counts as sensitive: sensitive or allowed.
+	Untraced string `mapstructure:"untraced"`
+	// ContinueOn names the connection to go on with when the one in use may not receive something.
+	ContinueOn string `mapstructure:"continue_on"`
 }
 
 // ModelsConfig is the language models set in the configuration rather than in the console. The fields of one connection may sit directly in the section, because an environment variable cannot name an entry of a list: MARMOT_MODELS_BASE_URL, MARMOT_MODELS_MODEL and so on set up one model with no file. The internal/core/modelconn package checks the values.
@@ -38,7 +52,10 @@ type ModelsConfig struct {
 	Defaults struct {
 		Chat   string `mapstructure:"chat"`
 		Agents string `mapstructure:"agents"`
+		// Planning is the model that decides on changes in an agent's run; without it the run's own model does.
+		Planning string `mapstructure:"planning"`
 	} `mapstructure:"defaults"`
+	SensitiveData SensitiveDataConfig `mapstructure:"sensitive_data"`
 }
 
 // APIKeyEnvNames are the environment variables the section names as holding an API key, whether or not the rest of an entry is valid or the variable is set.
@@ -61,10 +78,16 @@ func bindModelsEnv(v *viper.Viper) {
 	_ = v.BindEnv("models.managed")
 	_ = v.BindEnv("models.defaults.chat")
 	_ = v.BindEnv("models.defaults.agents")
+	_ = v.BindEnv("models.defaults.planning")
+	_ = v.BindEnv("models.sensitive_data.allowed")
+	_ = v.BindEnv("models.sensitive_data.untraced")
+	_ = v.BindEnv("models.sensitive_data.continue_on")
 }
 
 // checkModelsShape refuses a list or a section where the models section wants a single value, because the decoder's own error would print what it found there, which may be an API key.
-func checkModelsShape(v *viper.Viper) error { return checkConnectionsShape(v, "models", "defaults") }
+func checkModelsShape(v *viper.Viper) error {
+	return checkConnectionsShape(v, "models", "defaults", "sensitive_data")
+}
 
 // checkConnectionsShape is checkModelsShape for the section named root, which holds single values, a list named connections and the named groups of single values.
 func checkConnectionsShape(v *viper.Viper, root string, groups ...string) error {

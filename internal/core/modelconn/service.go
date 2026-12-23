@@ -29,6 +29,8 @@ type Service struct {
 	provided []Provided
 	// fixed holds the defaults the configuration sets; an empty id leaves that default to the console.
 	fixed Defaults
+	// fixedRule holds what the configuration sets of where sensitive data may go; an empty field leaves that to the console.
+	fixedRule SensitiveData
 	// managed refuses every change to the connections, which then come only from AddProvided.
 	managed bool
 	// classifier tells sensitive data from the rest for the gate; nil counts everything as sensitive.
@@ -381,6 +383,7 @@ func (s *Service) DefaultsState(ctx context.Context) (DefaultsState, error) {
 	}{
 		{fixed.ChatModelID, stored.ChatModelID, &st.ChatModelID, &st.ChatFromConfig, &st.ChatRemoved},
 		{fixed.TasksModelID, stored.TasksModelID, &st.TasksModelID, &st.TasksFromConfig, &st.TasksRemoved},
+		{fixed.PlanningModelID, stored.PlanningModelID, &st.PlanningModelID, &st.PlanningFromConfig, &st.PlanningRemoved},
 	} {
 		if d.fixed != "" {
 			*d.id, *d.fromConfig = d.fixed, true
@@ -422,10 +425,12 @@ func (s *Service) DefaultsState(ctx context.Context) (DefaultsState, error) {
 func (s *Service) SetDefaults(ctx context.Context, d Defaults, by string) (Defaults, error) {
 	d.ChatModelID = strings.TrimSpace(d.ChatModelID)
 	d.TasksModelID = strings.TrimSpace(d.TasksModelID)
+	d.PlanningModelID = strings.TrimSpace(d.PlanningModelID)
 	fixed := s.fixedDefaults()
 	for _, f := range []struct{ field, setting, fixed, id string }{
 		{"chat_model_id", settingDefaultChat, fixed.ChatModelID, d.ChatModelID},
 		{"tasks_model_id", settingDefaultAgents, fixed.TasksModelID, d.TasksModelID},
+		{"planning_model_id", settingDefaultPlanning, fixed.PlanningModelID, d.PlanningModelID},
 	} {
 		if f.fixed != "" {
 			if f.id != f.fixed {
@@ -453,6 +458,9 @@ func (s *Service) SetDefaults(ctx context.Context, d Defaults, by string) (Defau
 		}
 		if fixed.TasksModelID == "" && (d.TasksModelID != "" || !st.TasksRemoved) {
 			stored.TasksModelID = d.TasksModelID
+		}
+		if fixed.PlanningModelID == "" && (d.PlanningModelID != "" || !st.PlanningRemoved) {
+			stored.PlanningModelID = d.PlanningModelID
 		}
 		return nil
 	})

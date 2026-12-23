@@ -172,54 +172,6 @@ type DecisionLog interface {
 	Decided(ctx context.Context, d Decision)
 }
 
-// SensitiveDataKey is the instance_settings key that holds SensitiveData.
-const SensitiveDataKey = "models.sensitive_data"
-
-const (
-	// AllowedLocalPrivate lets sensitive data go to local and private models. It is the default.
-	AllowedLocalPrivate = "local_private"
-	// AllowedLocal lets it go to local models only.
-	AllowedLocal = "local"
-	// AllowedAny lets it go to every model, which turns the rule off.
-	AllowedAny = "any"
-
-	// UntracedSensitive counts text that cannot be traced to the catalogue as sensitive. It is the default.
-	UntracedSensitive = "sensitive"
-	// UntracedAllowed lets such text go to every model.
-	UntracedAllowed = "allowed"
-)
-
-// SensitiveData is the instance's rule for where sensitive data may go. An empty field means its default.
-type SensitiveData struct {
-	Allowed  string `json:"allowed"`
-	Untraced string `json:"untraced"`
-	// ContinueOn is the connection to go on with when the one in use may not receive something; empty means to stop.
-	ContinueOn string `json:"continue_on"`
-	// Chosen is set once someone has chosen the rule, and not while it only keeps what an upgrade found.
-	Chosen bool `json:"chosen"`
-}
-
-// Permits reports whether a model at l may be sent a context that holds h. A rule with a value Marmot does not know permits only what is clean.
-func (r SensitiveData) Permits(l Location, h sensitivity.Held) bool {
-	switch h.Class.Known() {
-	case sensitivity.Clean:
-		return true
-	case sensitivity.UntracedText:
-		if r.Untraced == UntracedAllowed {
-			return true
-		}
-	}
-	switch r.Allowed {
-	case AllowedAny:
-		return true
-	case AllowedLocalPrivate, "":
-		return l.Effective() != LocationExternal
-	case AllowedLocal:
-		return l.Effective() == LocationLocal
-	}
-	return false
-}
-
 var (
 	// ErrSensitiveData is matched by every *RefusedError.
 	ErrSensitiveData = errors.New("the model may not receive sensitive data")
@@ -293,15 +245,6 @@ func (s *Service) SetClassifier(c sensitivity.Classifier) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.classifier = c
-}
-
-// sensitiveData is the rule in force.
-func (s *Service) sensitiveData(ctx context.Context) (SensitiveData, error) {
-	var r SensitiveData
-	if _, err := s.settings.Get(ctx, SensitiveDataKey, &r); err != nil {
-		return SensitiveData{}, fmt.Errorf("reading where sensitive data may go: %w", err)
-	}
-	return r, nil
 }
 
 var _ Gate = (*Service)(nil)

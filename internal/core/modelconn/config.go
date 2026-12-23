@@ -16,8 +16,12 @@ import (
 )
 
 const (
-	settingDefaultChat   = "models.defaults.chat"
-	settingDefaultAgents = "models.defaults.agents"
+	settingDefaultChat     = "models.defaults.chat"
+	settingDefaultAgents   = "models.defaults.agents"
+	settingDefaultPlanning = "models.defaults.planning"
+	settingAllowed         = SensitiveDataKey + ".allowed"
+	settingUntraced        = SensitiveDataKey + ".untraced"
+	settingContinueOn      = SensitiveDataKey + ".continue_on"
 	// envAPIKey is the variable that sets models.api_key.
 	envAPIKey = "MARMOT_MODELS_API_KEY" //nolint:gosec // G101: the name of a variable, not a credential
 )
@@ -27,12 +31,21 @@ type ConfigModels struct {
 	provided []Provided
 	defaults Defaults
 	managed  bool
+	rule     SensitiveData
+	// undeclared are the connections that do not say where they run, with the key that would.
+	undeclared []undeclared
+}
+
+type undeclared struct {
+	connection Connection
+	setting    string
 }
 
 // FromConfig checks the models section with the rules the API uses. An error names the entry and the field and never repeats a value that may be an API key, including one written where a file or variable name belongs.
 func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
 	out := ConfigModels{managed: cfg.Managed}
 	add := func(where string, m config.ModelConfig) error {
+		setting := where + ".location"
 		if name := strings.TrimSpace(m.Name); name != "" {
 			where = fmt.Sprintf("%s (%s)", where, name)
 		}
@@ -46,6 +59,9 @@ func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
 			}
 		}
 		out.provided = append(out.provided, p)
+		if p.Connection.Location == "" {
+			out.undeclared = append(out.undeclared, undeclared{connection: p.Connection, setting: setting})
+		}
 		return nil
 	}
 	if cfg.ModelConfig != (config.ModelConfig{}) {
@@ -68,6 +84,7 @@ func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
 	}{
 		{settingDefaultChat, cfg.Defaults.Chat, &out.defaults.ChatModelID},
 		{settingDefaultAgents, cfg.Defaults.Agents, &out.defaults.TasksModelID},
+		{settingDefaultPlanning, cfg.Defaults.Planning, &out.defaults.PlanningModelID},
 	} {
 		name := strings.TrimSpace(d.name)
 		if name == "" {
@@ -82,7 +99,34 @@ func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
 			return ConfigModels{}, fmt.Errorf("%s: no model in the configuration is named %q", d.setting, name)
 		}
 	}
+	if err := out.setRule(cfg.SensitiveData); err != nil {
+		return ConfigModels{}, err
+	}
 	return out, nil
+}
+
+// setRule checks what the configuration says of sensitive data.
+func (c *ConfigModels) setRule(cfg config.SensitiveDataConfig) error {
+	c.rule = SensitiveData{Allowed: strings.TrimSpace(cfg.Allowed), Untraced: strings.TrimSpace(cfg.Untraced)}
+	if err := c.rule.check(); err != nil {
+		return fmt.Errorf("%s.%w", SensitiveDataKey, err)
+	}
+	name := strings.TrimSpace(cfg.ContinueOn)
+	if name == "" {
+		return nil
+	}
+	for _, p := range c.provided {
+		if !strings.EqualFold(p.Connection.Name, name) {
+			continue
+		}
+		c.rule.ContinueOn = p.Connection.ID
+		// Without allowed here the console decides it, and what does not fit then is said when it is read
+		if c.rule.Allowed != "" && !c.rule.permitsSensitive(p.Connection.Location) {
+			return fmt.Errorf("%s: %s", settingContinueOn, continueOnNotAllowed)
+		}
+		return nil
+	}
+	return fmt.Errorf("%s: no model in the configuration has that name", settingContinueOn)
 }
 
 func fromConfig(m config.ModelConfig) (Provided, error) {
@@ -94,6 +138,7 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 		Name: m.Name, Protocol: Protocol(strings.TrimSpace(m.Protocol)), BaseURL: m.BaseURL, Model: m.Model,
 		ContextTokens: m.ContextTokens, MaxOutputTokens: m.MaxOutputTokens, Effort: m.Effort,
 		InputPricePerMTok: m.InputPricePerMTok, OutputPricePerMTok: m.OutputPricePerMTok, APIKey: &key,
+		CachedInputPricePerMTok: m.CachedInputPricePerMTok, Location: Location(m.Location),
 	}
 	if err := normalise(&in); err != nil {
 		return Provided{}, err
@@ -102,6 +147,7 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 		ID: configID(in.Name), Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model,
 		ContextTokens: in.ContextTokens, MaxOutputTokens: in.MaxOutputTokens, Effort: in.Effort,
 		InputPricePerMTok: in.InputPricePerMTok, OutputPricePerMTok: in.OutputPricePerMTok,
+		CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location,
 		HasAPIKey: *in.APIKey != "", APIKeySource: source, ReadOnly: true,
 	}
 	return Provided{Connection: c, Build: func(Purpose) (llm.ChatModel, error) { return build(c, *in.APIKey, 0) }}, nil
@@ -163,7 +209,13 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 	s.mu.Lock()
 	s.fixed = c.defaults
 	s.managed = s.managed || c.managed
+	s.fixedRule = c.rule
 	s.mu.Unlock()
+	for _, u := range c.undeclared {
+		suggested, why := SuggestLocation(u.connection.BaseURL, u.connection.Model)
+		log.Warn().Str("model", u.connection.Name).Str("suggested", string(suggested)).Str("reason", why).Str("setting", u.setting).
+			Msg("The configuration does not say where this model runs, so it counts as outside your network when Marmot decides where sensitive data may go. Set its location to local, private or external")
+	}
 	all, err := s.List(ctx)
 	if err != nil {
 		return err
@@ -172,6 +224,22 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 		if m.NameConflict {
 			log.Warn().Str("model", m.Name).Str("id", m.ID).Msg("A model added in Marmot has the same name as one in the configuration. The name now means the one in the configuration, and what already uses the other keeps it; rename or delete the one added in Marmot")
 		}
+	}
+	return s.warnOfRule(ctx)
+}
+
+// warnOfRule logs what an administrator should know of the rule on sensitive data at start-up.
+func (s *Service) warnOfRule(ctx context.Context) error {
+	st, err := s.SensitiveDataState(ctx)
+	if err != nil {
+		return err
+	}
+	// Only an upgrade leaves a rule nobody chose that lets everything through
+	if st.Allowed == AllowedAny && !st.Chosen {
+		log.Warn().Msg("Sensitive data may go to every connected model, as before the upgrade. Choose where it may go in Settings > Models, or with " + settingAllowed)
+	}
+	if st.ContinueOnRemoved || st.ContinueOnNotAllowed {
+		log.Warn().Str("id", st.ContinueOn).Bool("removed", st.ContinueOnRemoved).Msg("The model to continue on when another may not receive sensitive data cannot be used, because it is no longer connected or the rule does not let sensitive data go to it")
 	}
 	return nil
 }

@@ -63,14 +63,14 @@ var (
 	ErrNoEncryption = errors.New("an API key can only be stored once server.encryption_key is set")
 )
 
-// FixedDefaultError is returned for a change to a default that Marmot's configuration sets.
+// FixedDefaultError is returned for a change to a default, or to where sensitive data may go, that Marmot's configuration sets.
 type FixedDefaultError struct {
 	// Setting is the configuration key to change instead.
 	Setting string
 }
 
 func (e *FixedDefaultError) Error() string {
-	return "this default is set by " + e.Setting + " in Marmot's configuration, so change it there"
+	return "this is set by " + e.Setting + " in Marmot's configuration, so change it there"
 }
 
 // ValidationError says which field is wrong and why.
@@ -160,6 +160,8 @@ type Input struct {
 type Defaults struct {
 	ChatModelID  string `json:"chat_model_id"`
 	TasksModelID string `json:"tasks_model_id"`
+	// PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.
+	PlanningModelID string `json:"planning_model_id,omitempty"`
 } // @name ModelDefaults
 
 // DefaultsState is the defaults in force and where each comes from.
@@ -174,6 +176,9 @@ type DefaultsState struct {
 	// ChatInUseID and TasksInUseID are the models that answer when a request names none: the default, or without one the only model connected. Empty means nothing answers until a default is chosen.
 	ChatInUseID  string `json:"chat_in_use_id,omitempty"`
 	TasksInUseID string `json:"tasks_in_use_id,omitempty"`
+	// PlanningFromConfig and PlanningRemoved say of the planning model what the fields above say of the others. While it is removed the run's own model decides on changes.
+	PlanningFromConfig bool `json:"planning_from_config,omitempty"`
+	PlanningRemoved    bool `json:"planning_removed,omitempty"`
 } // @name ModelDefaultsState
 
 // Provided is a connection Marmot's configuration or a distribution supplies rather than a person: it is listed and can be chosen, but not changed or removed here. Build makes its model for a purpose, so a provider can treat agents' runs differently from chat.

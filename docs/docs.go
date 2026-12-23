@@ -28785,6 +28785,10 @@ const docTemplate = `{
                 "chat_model_id": {
                     "type": "string"
                 },
+                "planning_model_id": {
+                    "description": "PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
+                    "type": "string"
+                },
                 "tasks_model_id": {
                     "type": "string"
                 }
@@ -28806,6 +28810,17 @@ const docTemplate = `{
                 },
                 "chat_removed": {
                     "description": "ChatRemoved and TasksRemoved are set when the chosen model is no longer connected, such as one taken out of the configuration; its id is then empty and nothing answers until another is chosen.",
+                    "type": "boolean"
+                },
+                "planning_from_config": {
+                    "description": "PlanningFromConfig and PlanningRemoved say of the planning model what the fields above say of the others. While it is removed the run's own model decides on changes.",
+                    "type": "boolean"
+                },
+                "planning_model_id": {
+                    "description": "PlanningModelID is the model that decides on changes in an agent's run. Empty means the run's own model does.",
+                    "type": "string"
+                },
+                "planning_removed": {
                     "type": "boolean"
                 },
                 "tasks_from_config": {
