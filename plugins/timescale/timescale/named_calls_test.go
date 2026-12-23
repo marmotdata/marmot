@@ -79,6 +79,11 @@ func TestPlanIsNotCompleteWhenAFunctionIsRunWithoutACall(t *testing.T) {
 	check("between strings with a tag that is no letters, left out", `SELECT $👀$'$👀$, v FROM open UNION ALL SELECT peek(id, 1), $👀$'$👀$ FROM open`+leftOut)
 	check("the store of long values, left out", `SELECT v FROM open UNION ALL SELECT chunk_data::text FROM `+toast+leftOut)
 
+	// In a view a policy holds for the view's owner, even when the reader is exempt
+	_, err = conn.Exec(ctx, "CREATE VIEW seen AS SELECT v FROM guarded; GRANT ALL ON SCHEMA public TO pg_read_all_stats; ALTER VIEW seen OWNER TO pg_read_all_stats")
+	require.NoError(t, err)
+	check("a policy of a view's owner, left out", `SELECT v FROM open UNION ALL SELECT v FROM seen`+leftOut)
+
 	// A policy holds for a role that does not own the table
 	_, err = conn.Exec(ctx, "ALTER ROLE CURRENT_USER IN DATABASE "+database+" SET role = 'pg_read_all_stats'")
 	require.NoError(t, err)

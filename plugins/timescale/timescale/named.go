@@ -71,10 +71,12 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		return nil, fmt.Errorf("reading what the statement names: %w", err)
 	}
 
-	// A policy decides by its own expressions which rows of its table show
+	// A policy decides by its own expressions which rows of its table show. In a view it holds for the view's owner, whoever asks.
 	rows, err = tx.Query(ctx, `
 		SELECT concat_ws(' ', pg_catalog.pg_get_expr(polqual, polrelid), pg_catalog.pg_get_expr(polwithcheck, polrelid))
-		FROM pg_catalog.pg_policy WHERE polrelid = ANY ($1::oid[]) AND pg_catalog.row_security_active(polrelid)`, locked)
+		FROM pg_catalog.pg_policy JOIN pg_catalog.pg_class c ON c.oid = polrelid
+		WHERE polrelid = ANY ($1::oid[]) AND c.relrowsecurity
+			AND (pg_catalog.row_security_active(polrelid) OR EXISTS (SELECT FROM pg_catalog.pg_class v WHERE v.oid = ANY ($1::oid[]) AND v.relkind = 'v'))`, locked)
 	if err != nil {
 		return nil, fmt.Errorf("reading the policies of the tables: %w", err)
 	}
@@ -84,17 +86,47 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	texts = append(texts, policies...)
 
-	var unknown, safe, every []string
-	for _, text := range texts {
-		for _, name := range anyName.FindAllString(text, -1) {
-			every = append(every, plainName(name))
-		}
-		u, s, ok := calledNames(text)
-		if !ok {
-			out.opaque = append(out.opaque, "<unreadable name>")
-		}
-		unknown, safe = append(unknown, u...), append(safe, s...)
+	var conforming bool
+	if err := tx.QueryRow(ctx, `SELECT pg_catalog.current_setting('standard_conforming_strings') = 'on'`).Scan(&conforming); err != nil {
+		return nil, fmt.Errorf("reading how strings are written: %w", err)
 	}
+	var unknown, safe, every, codes []string
+	add := func(texts []string) {
+		for _, text := range texts {
+			code, ok := withoutStrings(text, conforming)
+			e, u, s, named := namesIn(code)
+			if !ok || !named {
+				out.opaque = append(out.opaque, "<unreadable text>")
+			}
+			codes = append(codes, code)
+			every, unknown, safe = append(every, e...), append(unknown, u...), append(safe, s...)
+		}
+	}
+	add(texts)
+
+	// A domain runs its checks on every value of it, and those are read like the statement. One that uses something else someone made is not followed further.
+	rows, err = tx.Query(ctx, `WITH RECURSIVE `+usedTypes+`
+		SELECT pg_catalog.pg_get_constraintdef(k.oid), EXISTS (
+			SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_constraint'::regclass AND d.objid = k.oid AND d.refobjid >= 16384 AND d.refobjid <> k.contypid)
+		FROM pg_catalog.pg_constraint k WHERE k.contypid IN (SELECT oid FROM used)`, every, locked)
+	if err != nil {
+		return nil, fmt.Errorf("reading the checks of the domains: %w", err)
+	}
+	var checks []string
+	var check string
+	var further bool
+	_, err = pgx.ForEachRow(rows, []any{&check, &further}, func() error {
+		checks = append(checks, check)
+		if further {
+			out.opaque = append(out.opaque, check)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading the checks of the domains: %w", err)
+	}
+	add(checks)
+
 	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row can be written like a column of it.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
@@ -104,7 +136,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
 				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
 			OR p.proname = ANY ($3::text[]) AND n.nspname <> 'pg_catalog' AND p.pronargs - p.pronargdefaults <= 1
-				AND EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'p'))`, unknown, safe, every)
+				AND EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))`, unknown, safe, every)
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
@@ -114,33 +146,22 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	out.opaque = append(out.opaque, functions...)
 
-	// An operator, a cast and a domain run a function without a call to see. Those of an extension are trusted when it says they work on their arguments alone. Those below 16384 came with PostgreSQL.
+	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run, unless it is an operator that has to be written and is not. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well.
 	rows, err = tx.Query(ctx, `
-		WITH RECURSIVE made AS (
+		WITH RECURSIVE `+usedTypes+`, made AS (
 			SELECT p.oid, p.proname::text AS name FROM pg_catalog.pg_proc p
-			WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND NOT (p.provolatile = 'i'
-				AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))
-		), used AS (
-			(SELECT oid FROM pg_catalog.pg_type WHERE typname = ANY ($1::text[])
-			UNION SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid = ANY ($3::oid[])
-			UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE proname = ANY ($1::text[]))
-			UNION
-			SELECT x.oid FROM used JOIN pg_catalog.pg_type t ON t.oid = used.oid
-			CROSS JOIN LATERAL (
-				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
-				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
-			) x WHERE x.oid <> 0
+			WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND NOT EXISTS (
+				SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
+				WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e' AND (p.provolatile = 'i' OR e.extname = 'pg_trgm'))
+		), hidden AS (
+			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other FROM pg_catalog.pg_operator
+			WHERE strpos($3, oprname) > 0 OR oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
+			UNION ALL SELECT castfunc, castsource, casttarget FROM pg_catalog.pg_cast
+			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype FROM pg_catalog.pg_amproc
+			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid FROM pg_catalog.pg_range
 		)
-		SELECT made.name FROM made JOIN pg_catalog.pg_operator o ON o.oprcode = made.oid
-		WHERE strpos($2, o.oprname) > 0 AND (greatest(o.oprleft, o.oprright) < 16384 OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (o.oprleft, o.oprright)))
-		UNION
-		SELECT made.name FROM made JOIN pg_catalog.pg_cast c ON c.castfunc = made.oid
-		WHERE greatest(c.castsource, c.casttarget) < 16384 OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (c.castsource, c.casttarget))
-		UNION
-		SELECT made.name FROM made
-		JOIN pg_catalog.pg_depend d ON d.refclassid = 'pg_catalog.pg_proc'::regclass AND d.refobjid = made.oid AND d.classid = 'pg_catalog.pg_constraint'::regclass
-		JOIN pg_catalog.pg_constraint k ON k.oid = d.objid
-		JOIN used ON used.oid = k.contypid`, every, strings.Join(texts, " "), locked)
+		SELECT DISTINCT made.name FROM made JOIN hidden USING (oid)
+		WHERE greatest(one, other) < 16384 OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (one, other))`, every, locked, strings.Join(codes, " "))
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions run without a call: %w", err)
 	}
@@ -152,55 +173,159 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	return out, nil
 }
 
+// usedTypes lists the types a statement can meet: those it names, those of its tables' columns, those its functions return and all that these are made of.
+const usedTypes = `used AS (
+			(SELECT oid FROM pg_catalog.pg_type WHERE typname = ANY ($1::text[])
+			UNION SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid = ANY ($2::oid[])
+			UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE proname = ANY ($1::text[]))
+			UNION
+			SELECT x.oid FROM used JOIN pg_catalog.pg_type t ON t.oid = used.oid
+			CROSS JOIN LATERAL (
+				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
+				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
+			) x WHERE x.oid <> 0
+		)`
+
 // To PostgreSQL every character beyond ASCII is a letter.
-const writtenName = `(?:"(?:[^"]|"")+"|[A-Za-z_\x{80}-\x{10FFFF}][A-Za-z0-9_$\x{80}-\x{10FFFF}]*)`
+const (
+	bareName    = `[A-Za-z_\x{80}-\x{10FFFF}][A-Za-z0-9_$\x{80}-\x{10FFFF}]*`
+	quotedName  = `"(?:[^"]|"")+"`
+	writtenName = `(?:` + quotedName + `|` + bareName + `)`
+)
 
 var (
 	// writtenCall is a call as a person writes one, with the whole of its name.
 	writtenCall = regexp.MustCompile(`(` + writtenName + `(?:\s*\.\s*` + writtenName + `)*)\s*\(`)
 	anyName     = regexp.MustCompile(writtenName)
-	// hardToSplit is what makes it uncertain where a string or a comment ends.
-	hardToSplit = regexp.MustCompile(`\$[A-Za-z0-9_\x{80}-\x{10FFFF}]*\$|\\|--|/\*`)
-	// quoted is a string or a quoted name, whichever starts first.
-	quoted = regexp.MustCompile(`'(?:[^']|'')*'|"(?:[^"]|"")*"`)
+	startsName  = regexp.MustCompile(`^` + bareName)
+	startsQuote = regexp.MustCompile(`^` + quotedName)
+	startsText  = regexp.MustCompile(`^'(?:[^']|'')*'`)
+	// startsEscaped is a string in which a backslash escapes.
+	startsEscaped = regexp.MustCompile(`^'(?:[^'\\]|''|\\[\s\S])*'`)
+	startsDollar  = regexp.MustCompile(`^\$(?:[A-Za-z_\x{80}-\x{10FFFF}][A-Za-z0-9_\x{80}-\x{10FFFF}]*)?\$`)
+	commentMark   = regexp.MustCompile(`/\*|\*/`)
 )
 
-// calledNames returns the last part of each name in a statement that may be a call, with those of functions known to be safe apart. Where strings and comments cannot be told from the rest, every name in it is unknown. It reports false for a name written in code points.
-func calledNames(statement string) (unknown, safe []string, ok bool) {
-	if strings.Contains(strings.ToLower(statement), `u&"`) {
-		return nil, nil, false
-	}
-	stripped := quoted.ReplaceAllStringFunc(statement, func(q string) string {
-		if q[0] == '\'' {
-			return "''"
+// withoutStrings is a statement with its strings emptied and its comments gone. conforming says that a backslash means nothing in an ordinary string. It reports false when it cannot tell for certain where one ends, or when a name is written in code points.
+func withoutStrings(statement string, conforming bool) (string, bool) {
+	var out strings.Builder
+	for rest := statement; rest != ""; {
+		if name := startsName.FindString(rest); name != "" {
+			rest = rest[len(name):]
+			lower := strings.ToLower(name)
+			if lower == "u" && strings.HasPrefix(rest, `&"`) {
+				return "", false
+			}
+			if lower != "e" || !strings.HasPrefix(rest, "'") {
+				out.WriteString(name)
+				continue
+			}
+			text := startsEscaped.FindString(rest)
+			rest = rest[len(text):]
+			// A string on the next line goes on with this one, escapes and all
+			if after := strings.TrimSpace(rest); text == "" || strings.HasPrefix(after, "'") || strings.HasPrefix(after, "--") {
+				return "", false
+			}
+			out.WriteString(" '' ")
+			continue
 		}
-		return q
-	})
-	split := !hardToSplit.MatchString(statement) && !strings.ContainsAny(quoted.ReplaceAllString(statement, ""), `'"`)
-	var found []string
-	if split {
-		for _, m := range writtenCall.FindAllStringSubmatch(stripped, -1) {
-			found = append(found, m[1])
+		switch {
+		case rest[0] == '\'':
+			text := startsText.FindString(rest)
+			if text == "" || !conforming && strings.Contains(text, `\`) {
+				return "", false
+			}
+			out.WriteString(" '' ")
+			rest = rest[len(text):]
+		case rest[0] == '"':
+			name := startsQuote.FindString(rest)
+			if name == "" {
+				return "", false
+			}
+			out.WriteString(name)
+			rest = rest[len(name):]
+		case strings.HasPrefix(rest, "--"):
+			end := strings.IndexAny(rest, "\r\n")
+			if end < 0 {
+				end = len(rest)
+			}
+			out.WriteByte(' ')
+			rest = rest[end:]
+		case strings.HasPrefix(rest, "/*"):
+			depth, end := 0, 0
+			for _, at := range commentMark.FindAllStringIndex(rest, -1) {
+				if end = at[1]; rest[at[0]] == '/' {
+					depth++
+				} else {
+					depth--
+				}
+				if depth == 0 {
+					break
+				}
+			}
+			if depth != 0 {
+				return "", false
+			}
+			out.WriteByte(' ')
+			rest = rest[end:]
+		default:
+			if tag := startsDollar.FindString(rest); tag != "" {
+				end := strings.Index(rest[len(tag):], tag)
+				if end < 0 {
+					return "", false
+				}
+				out.WriteString(" '' ")
+				rest = rest[2*len(tag)+end:]
+				continue
+			}
+			out.WriteByte(rest[0])
+			rest = rest[1:]
 		}
-	} else {
-		found = anyName.FindAllString(statement, -1)
 	}
-	for _, name := range found {
-		parts := anyName.FindAllString(name, -1)
-		last := plainName(parts[len(parts)-1])
-		if split && isSafeFunction(strings.Join(parts, ".")) || !split && safeFunctions[last] {
-			safe = append(safe, last)
-		} else {
-			unknown = append(unknown, last)
-		}
-	}
-	return unknown, safe, true
+	return out.String(), true
 }
 
-// plainName is a name as the catalog has it.
-func plainName(name string) string {
-	if rest, is := strings.CutPrefix(name, `"`); is {
-		return strings.ReplaceAll(strings.TrimSuffix(rest, `"`), `""`, `"`)
+// namesIn returns every name in a statement without its strings, and the last part of each that may be a call, with those of functions known to be safe apart. It reports false when one of them is uncertain.
+func namesIn(code string) (every, unknown, safe []string, ok bool) {
+	for _, name := range anyName.FindAllString(code, -1) {
+		stored, ok := storedAs(name)
+		if !ok {
+			return nil, nil, nil, false
+		}
+		every = append(every, stored...)
 	}
-	return strings.ToLower(name)
+	for _, m := range writtenCall.FindAllStringSubmatch(code, -1) {
+		parts := anyName.FindAllString(m[1], -1)
+		last, _ := storedAs(parts[len(parts)-1])
+		if isSafeFunction(strings.Join(parts, ".")) {
+			safe = append(safe, last...)
+		} else {
+			unknown = append(unknown, last...)
+		}
+	}
+	return every, unknown, safe, true
+}
+
+// storedAs is a written name as the catalog has it, in both ways where a server's encoding decides which capitals become small. PostgreSQL keeps 63 bytes of a name, and it reports false when it is uncertain which.
+func storedAs(name string) ([]string, bool) {
+	if rest, is := strings.CutPrefix(name, `"`); is {
+		name = strings.ReplaceAll(strings.TrimSuffix(rest, `"`), `""`, `"`)
+		kept, ok := cutShort(name)
+		return []string{kept}, ok
+	}
+	ascii := strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, name)
+	kept, ok := cutShort(ascii)
+	return []string{kept, strings.ToLower(kept)}, ok
+}
+
+func cutShort(name string) (string, bool) {
+	if len(name) <= 63 {
+		return name, true
+	}
+	return name[:63], strings.IndexFunc(name, func(r rune) bool { return r > 127 }) < 0
 }
