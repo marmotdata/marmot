@@ -750,7 +750,7 @@
             "mode": "040000"
           },
           {
-            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "id": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
             "name": ".gitlab-ci.yml",
             "type": "blob",
             "path": ".gitlab-ci.yml",
@@ -853,7 +853,7 @@
             "mode": "040000"
           },
           {
-            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "id": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
             "name": ".gitlab-ci.yml",
             "type": "blob",
             "path": ".gitlab-ci.yml",
@@ -956,7 +956,7 @@
             "mode": "040000"
           },
           {
-            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "id": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
             "name": ".gitlab-ci.yml",
             "type": "blob",
             "path": ".gitlab-ci.yml",
@@ -1059,7 +1059,7 @@
             "mode": "040000"
           },
           {
-            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "id": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
             "name": ".gitlab-ci.yml",
             "type": "blob",
             "path": ".gitlab-ci.yml",
@@ -1162,7 +1162,7 @@
             "mode": "040000"
           },
           {
-            "id": "550ecdd6ff49ec4baed07d9e1eb702a0acf974e1",
+            "id": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
             "name": ".gitlab-ci.yml",
             "type": "blob",
             "path": ".gitlab-ci.yml",
@@ -1247,6 +1247,37 @@
           "encoding": "base64",
           "content": "cmVwbGljYXM6IDEK",
           "sha": "3b3a9950e87cd299367ccf3355ef92980e582cb2"
+        }
+      }
+    },
+    {
+      "name": "blob .gitlab-ci.yml",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/blobs/ed321cc9155d718c4ed5ee93daf4847a52c9ef13",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-gitlab/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "size": 91,
+          "encoding": "base64",
+          "content": "aW5jbHVkZToKICAtIGxvY2FsOiBjaS90ZXN0LnltbAogICAgcnVsZXM6CiAgICAgIC0gaWY6ICRDSV9DT01NSVRfVEFHCnRlc3Q6CiAgc2NyaXB0OiBtYWtlCg==",
+          "sha": "ed321cc9155d718c4ed5ee93daf4847a52c9ef13"
         }
       }
     },
@@ -1441,14 +1472,14 @@
       }
     },
     {
-      "name": "no branch marmot/scale-api-api-replicas-e2e",
+      "name": "no branch marmot/api-replicas-e2e",
       "priority": 3,
       "request": {
         "method": "GET",
         "host": {
           "equalTo": "gitlab.com"
         },
-        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)scale-api-api-replicas-e2e",
+        "urlPathPattern": "/api/v4/projects/200/repository/branches/marmot(%2F|/)api-replicas-e2e",
         "headers": {
           "Authorization": {
             "equalTo": "Bearer glpat-e2e-token"
@@ -1469,7 +1500,7 @@
       }
     },
     {
-      "name": "no merge request from marmot/scale-api-api-replicas-e2e",
+      "name": "no merge request from marmot/api-replicas-e2e",
       "priority": 3,
       "request": {
         "method": "GET",
@@ -1490,7 +1521,7 @@
             "equalTo": "all"
           },
           "source_branch": {
-            "equalTo": "marmot/scale-api-api-replicas-e2e"
+            "equalTo": "marmot/api-replicas-e2e"
           }
         }
       },
@@ -1584,7 +1615,7 @@
         "bodyPatterns": [
           {
             "equalToJson": {
-              "branch": "marmot/scale-api-api-replicas-e2e",
+              "branch": "marmot/api-replicas-e2e",
               "start_sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
               "commit_message": "Scale the API\n\nMarmot-Origin: task_run:e2e\nMarmot-Actor: user:e2e@example.com\n",
               "actions": [
@@ -1681,7 +1712,7 @@
           {
             "matchesJsonPath": {
               "expression": "$.source_branch",
-              "equalTo": "marmot/scale-api-api-replicas-e2e"
+              "equalTo": "marmot/api-replicas-e2e"
             }
           },
           {
@@ -1721,7 +1752,7 @@
           "description": "x",
           "state": "opened",
           "draft": false,
-          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "source_branch": "marmot/api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,
@@ -1843,7 +1874,7 @@
           "description": "x",
           "state": "opened",
           "draft": false,
-          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "source_branch": "marmot/api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,
@@ -1925,7 +1956,7 @@
           {
             "id": 950,
             "sha": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-            "ref": "marmot/scale-api-api-replicas-e2e",
+            "ref": "marmot/api-replicas-e2e",
             "status": "running"
           }
         ]
@@ -1967,7 +1998,7 @@
           "description": "x",
           "state": "closed",
           "draft": false,
-          "source_branch": "marmot/scale-api-api-replicas-e2e",
+          "source_branch": "marmot/api-replicas-e2e",
           "target_branch": "main",
           "source_project_id": 200,
           "target_project_id": 200,

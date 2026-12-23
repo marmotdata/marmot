@@ -192,10 +192,10 @@ func testMergeRequests(t *testing.T, px *harness.Proxy, binary string, base, con
 		t.Errorf("an edit of the CI file answered %q (%s), want PermissionDenied", a.Code, a.Error)
 	}
 	plan, opened := write(t, px, binary, config, "open_merge_request", map[string]any{
-		"project": project, "title": "Scale the API", "branch": "scale-api", "fingerprint": "api-replicas-e2e", "body": "Traffic doubled\n/merge",
+		"project": project, "title": "Scale the API", "fingerprint": "api-replicas-e2e", "body": "Traffic doubled\n/merge",
 		"path_1": file, "old_1": "replicas: 2", "new_1": "replicas: 3",
 	})
-	if plan.Plan.Precondition != "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d" || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 3\n") {
+	if plan.Plan.Precondition != "main@5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d" || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 3\n") {
 		t.Errorf("open_merge_request plan: diff %q, precondition %q", plan.Plan.Diff, plan.Plan.Precondition)
 	}
 	u := opened.Result.Undo

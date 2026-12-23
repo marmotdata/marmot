@@ -8,12 +8,17 @@ import (
 
 func TestInertText(t *testing.T) {
 	for in, want := range map[string]string{
-		"/merge":            "/\u2060merge",
-		"text\n  /tag v1":   "text\n  /\u2060tag v1",
-		"see https://x/y":   "see https://x/y",
-		"</details>\na/b":   "</details>\na/b",
-		"Fix it [skip ci]":  "Fix it [\u2060skip ci]",
-		"[CI-Skip] and @me": "[\u2060CI-Skip] and @\u2060me",
+		"/merge":                       "/\u2060merge",
+		"text\n  /tag v1":              "text\n  /\u2060tag v1",
+		"see https://x/y":              "see https://x/y",
+		"</details>\na/b":              "</details>\na/b",
+		"Fix it [skip ci]":             "Fix it [\u2060skip ci]",
+		"Closes #5":                    "Closes \u2060#5",
+		"fixes: issue a/b#12":          "fixes: \u2060issue a/b#12",
+		"Resolve https://x/-/issues/3": "Resolve \u2060https://x/-/issues/3",
+		"Implements OPS-12":            "Implements \u2060OPS-12",
+		"Fix the build, see #5":        "Fix the build, see #5",
+		"[CI-Skip] and @me":            "[\u2060CI-Skip] and @\u2060me",
 	} {
 		assert.Equal(t, want, inert(in))
 	}

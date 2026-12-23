@@ -8,9 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -47,10 +47,11 @@ type treeWalker struct {
 	client  *client
 	project string
 	cache   map[string][]treeEntry
+	files   map[string][]string
 }
 
 func (e *engine) walker(p *project) *treeWalker {
-	return &treeWalker{client: e.client, project: projectPath(p), cache: map[string][]treeEntry{}}
+	return &treeWalker{client: e.client, project: projectPath(p), cache: map[string][]treeEntry{}, files: map[string][]string{}}
 }
 
 func (w *treeWalker) list(ctx context.Context, commit, dir string) ([]treeEntry, error) {
@@ -62,12 +63,34 @@ func (w *treeWalker) list(ctx context.Context, commit, dir string) ([]treeEntry,
 	if dir != "" {
 		query.Set("path", dir)
 	}
-	entries, err := getPaged[treeEntry](ctx, w.client, w.project+"/repository/tree", query, maxTreeEntries)
+	entries, err := getAll[treeEntry](ctx, w.client, w.project+"/repository/tree", query, maxTreeEntries)
 	if err != nil {
 		return nil, err
 	}
 	w.cache[key] = entries
 	return entries, nil
+}
+
+// allFiles lists every file in commit, and refuses a repository too large to list whole.
+func (w *treeWalker) allFiles(ctx context.Context, commit string) ([]string, error) {
+	const limit = 4 * maxTreeEntries
+	if w.files[commit] == nil {
+		entries, err := getAll[treeEntry](ctx, w.client, w.project+"/repository/tree", url.Values{"ref": {commit}, "recursive": {"true"}}, limit)
+		if err != nil {
+			return nil, fmt.Errorf("listing the repository: %w", err)
+		}
+		if len(entries) >= limit {
+			return nil, fmt.Errorf("the repository has more than the %d entries read to find which files are %w; set tools.allow_ci_changes to change YAML anyway", limit, ErrCIPath)
+		}
+		files := []string{}
+		for _, entry := range entries {
+			if entry.Type == "blob" {
+				files = append(files, entry.Path)
+			}
+		}
+		w.files[commit] = files
+	}
+	return w.files[commit], nil
 }
 
 // lookup returns the entry at path in commit.
@@ -163,7 +186,7 @@ func isBinary(data []byte) bool {
 
 // blobID is git's object id for a blob, in the repository's own hash.
 func blobID(data []byte, idLength int) string {
-	var h hash.Hash = sha1.New() //nolint:gosec // G401: git's object id
+	h := sha1.New() //nolint:gosec // G401: git's object id
 	if idLength == sha256.Size*2 {
 		h = sha256.New()
 	}
@@ -279,10 +302,16 @@ func (e *engine) applyEdits(ctx context.Context, w *treeWalker, commit string, e
 	return files, nil
 }
 
-// diffOf renders the changes for approval, refusing what a reader could not see whole: too long a diff, or characters that hide or reorder text.
+// strayBreak is a line break Marmot shows as a new line though the diff counts none there, which could pass for another diff line.
+var strayBreak = regexp.MustCompile("\r(?:[^\n]|$)|[\v\f\u0085\u2028\u2029]")
+
+// diffOf renders the changes for approval, refusing what a reader could not see whole: too long a diff, or characters that hide, break or reorder text.
 func diffOf(files []*fileChange) (string, error) {
 	var diff strings.Builder
 	for _, fc := range files {
+		if strayBreak.MatchString(fc.oldText) || strayBreak.MatchString(fc.newText) {
+			return "", fmt.Errorf("%s has line breaks other than LF and CRLF, which a diff cannot show", fc.path)
+		}
 		if r, ok := addsHidden(fc.oldText, fc.newText); ok {
 			return "", fmt.Errorf("the change to %s adds the invisible character %U, which a diff cannot show", fc.path, r)
 		}
@@ -294,28 +323,38 @@ func diffOf(files []*fileChange) (string, error) {
 	return diff.String(), nil
 }
 
-func isHidden(r rune) bool {
+// isHidden reports a character that shows as nothing or reorders what does. A variation selector is one when it follows another, as only the first can change what is seen.
+func isHidden(r, last rune) bool {
 	switch {
 	case r == '\n' || r == '\t' || r == '\r':
 		return false
-	case r == 0x2028, r == 0x2029, r == 0x034F, r == 0x115F, r == 0x1160, r == 0x3164, r == 0xFFA0, r >= 0xE0100 && r <= 0xE01EF:
+	case r == 0x034F, r == 0x115F, r == 0x1160, r == 0x17B4, r == 0x17B5, r == 0x2800, r == 0x3164, r == 0xFFA0,
+		r >= 0x180B && r <= 0x180F, r >= 0xE0000 && r <= 0xE01EF:
 		return true
+	case isSelector(r):
+		return isSelector(last)
 	}
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
-func addsHidden(before, after string) (rune, bool) {
-	left := map[rune]int{}
-	for _, r := range before {
-		if isHidden(r) {
-			left[r]++
+func isSelector(r rune) bool { return r >= 0xFE00 && r <= 0xFE0F }
+
+func hiddenIn(text string) map[rune]int {
+	found := map[rune]int{}
+	var last rune
+	for _, r := range text {
+		if isHidden(r, last) {
+			found[r]++
 		}
+		last = r
 	}
-	for _, r := range after {
-		if !isHidden(r) {
-			continue
-		}
-		if left[r]--; left[r] < 0 {
+	return found
+}
+
+func addsHidden(before, after string) (rune, bool) {
+	had := hiddenIn(before)
+	for r, n := range hiddenIn(after) {
+		if n > had[r] {
 			return r, true
 		}
 	}
@@ -323,27 +362,49 @@ func addsHidden(before, after string) (rune, bool) {
 }
 
 func fileDiff(fc *fileChange) string {
-	mode := ""
-	if fc.oldID != "" && fc.newID != "" && fc.oldMode != fc.newMode {
-		mode = fmt.Sprintf("%s: mode %s -> %s\n", fc.path, fc.oldMode, fc.newMode)
+	created, deleted := fc.oldID == "", fc.newID == ""
+	note := ""
+	switch {
+	case created && fc.newMode == executableMode:
+		note = fmt.Sprintf("%s: new file, mode %s\n", fc.path, fc.newMode)
+	case !created && !deleted && fc.oldMode != fc.newMode:
+		note = fmt.Sprintf("%s: mode %s -> %s\n", fc.path, fc.oldMode, fc.newMode)
+	}
+	before, after := fc.oldText, fc.newText
+	// Marmot shows CRLF and LF alike, so where a file has both, or is new or gone, CRLF is marked the way git does.
+	crlf := strings.Count(before+after, "\r\n")
+	if crlf > 0 && (created || deleted || crlf < strings.Count(before+after, "\n")) {
+		note += fc.path + ": ^M marks a line that ends in CRLF\n"
+		before, after = strings.ReplaceAll(before, "\r\n", "^M\n"), strings.ReplaceAll(after, "\r\n", "^M\n")
 	}
 	switch {
-	case fc.newID == "":
-		return fmt.Sprintf("--- a/%s\n+++ /dev/null\n%s", fc.path, prefixLines(fc.oldText, "-"))
-	case fc.oldID == "":
-		return fmt.Sprintf("--- /dev/null\n+++ b/%s\n%s", fc.path, prefixLines(fc.newText, "+"))
+	case deleted:
+		return fmt.Sprintf("%s--- a/%s\n+++ /dev/null\n%s", note, fc.path, prefixLines(before, "-"))
+	case created:
+		return fmt.Sprintf("%s--- /dev/null\n+++ b/%s\n%s", note, fc.path, prefixLines(after, "+"))
 	case fc.oldText == fc.newText:
-		return mode
+		return note
 	}
-	return mode + unifiedDiff(fc.path, fc.oldText, fc.newText)
+	return note + unifiedDiff(fc.path, before, after)
+}
+
+// linesOf splits text into lines. A last line without a newline carries git's note of it, so it differs from the same line with one.
+func linesOf(text string) []string {
+	if text == "" {
+		return nil
+	}
+	lines := strings.Split(text, "\n")
+	last := len(lines) - 1
+	if lines[last] == "" {
+		return lines[:last]
+	}
+	lines[last] += "\n\\ No newline at end of file"
+	return lines
 }
 
 func prefixLines(text, prefix string) string {
-	if text == "" {
-		return ""
-	}
 	var out strings.Builder
-	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+	for _, line := range linesOf(text) {
 		out.WriteString(prefix + line + "\n")
 	}
 	return out.String()
@@ -351,7 +412,7 @@ func prefixLines(text, prefix string) string {
 
 // unifiedDiff renders a change as a unified diff. An edit that keeps the line count is shown line by line; one that adds or removes lines is shown as the block between the lines both sides share at the start and end.
 func unifiedDiff(path, before, after string) string {
-	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")
+	a, b := linesOf(before), linesOf(after)
 	if len(a) != len(b) {
 		return blockDiff(path, a, b)
 	}
@@ -402,7 +463,8 @@ func blockDiff(path string, a, b []string) string {
 
 	var out strings.Builder
 	fmt.Fprintf(&out, "--- a/%s\n+++ b/%s\n", path, path)
-	fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", start+1, endA-start, start+1, endB-start)
+	// As in git, a side with no lines starts at 0.
+	fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", min(start+1, endA), endA-start, min(start+1, endB), endB-start)
 	for k := start; k < prefix; k++ {
 		fmt.Fprintf(&out, " %s\n", a[k])
 	}

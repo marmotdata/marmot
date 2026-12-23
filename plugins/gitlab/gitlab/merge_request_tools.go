@@ -32,15 +32,18 @@ const (
 	maxRevertFiles = 100
 	// maxProtectedBranches bounds the protection rules read.
 	maxProtectedBranches = 5000
-	cleanUpTimeout       = 30 * time.Second
-	stateOpened          = "opened"
-	stateClosed          = "closed"
-	stateMerged          = "merged"
+	// maxTitleBytes keeps a title within the 255 characters GitLab takes.
+	maxTitleBytes  = 255
+	cleanUpTimeout = 30 * time.Second
+	stateOpened    = "opened"
+	stateClosed    = "closed"
+	stateMerged    = "merged"
 )
 
 var (
 	branchPrefixPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,29}/$`)
 	nonSlug             = regexp.MustCompile(`[^a-z0-9]+`)
+	plainPath           = regexp.MustCompile(`^` + pathChars + `$`)
 	fullSHA             = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 )
 
@@ -77,7 +80,7 @@ func mergeRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Params: append([]pluginsdk.ToolParam{
 				projectParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title. Not used with a fingerprint, which names the branch itself", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Merge request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 240},
 				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. @-mentions and quick actions in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the merge request as a draft", Type: pluginsdk.ParamBool},
@@ -137,6 +140,7 @@ type changeRequest struct {
 type repoCommit struct {
 	ID        string   `json:"id"`
 	ParentIDs []string `json:"parent_ids"`
+	Message   string   `json:"message"`
 }
 
 func (e *engine) getMergeRequest(ctx context.Context, p *project, iid int64) (*changeRequest, error) {
@@ -155,18 +159,23 @@ func (e *engine) getCommit(ctx context.Context, p *project, ref string) (*repoCo
 	return &c, nil
 }
 
-// branchHead reads the commit a branch points at.
+// branchHead reads the id of the commit a branch points at.
 func (e *engine) branchHead(ctx context.Context, p *project, name string) (string, error) {
+	c, err := e.branchCommit(ctx, p, name)
+	return c.ID, err
+}
+
+func (e *engine) branchCommit(ctx context.Context, p *project, name string) (repoCommit, error) {
 	var b struct {
 		Commit repoCommit `json:"commit"`
 	}
 	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/repository/branches/"+url.PathEscape(name), nil, nil, &b); err != nil {
-		return "", fmt.Errorf("reading branch %s: %w", name, err)
+		return repoCommit{}, fmt.Errorf("reading branch %s: %w", name, err)
 	}
 	if !fullSHA.MatchString(b.Commit.ID) {
-		return "", fmt.Errorf("GitLab named no commit for branch %s", name)
+		return repoCommit{}, fmt.Errorf("GitLab named no commit for branch %s", name)
 	}
-	return b.Commit.ID, nil
+	return b.Commit, nil
 }
 
 // isOurs reports whether the plugin opened a merge request: from a branch under the prefix in this same project, never a fork's.
@@ -175,8 +184,11 @@ func (e *engine) isOurs(p *project, mr *changeRequest) bool {
 		strings.HasPrefix(mr.SourceBranch, e.config.Tools.branchPrefix())
 }
 
-// branchName is the same for a plan and its execution and differs for any other request, so executing twice finds the branch already there. With a fingerprint every request for one finding names one branch.
+// branchName is the same for a plan and its execution and differs for any other request, so executing twice finds the branch already there. With a fingerprint every request for one finding names one branch, whatever else it says.
 func branchName(req pluginsdk.ToolRequest) string {
+	if fp := req.StringParam("fingerprint"); fp != "" {
+		return fp
+	}
 	name := req.StringParam("branch")
 	if name == "" {
 		name = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(req.StringParam("title")), "-"), "-")
@@ -184,9 +196,6 @@ func branchName(req pluginsdk.ToolRequest) string {
 			name = strings.TrimRight(name[:40], "-")
 		}
 		name = cmp.Or(name, "change")
-	}
-	if fp := req.StringParam("fingerprint"); fp != "" {
-		return name + "-" + fp
 	}
 	params, _ := json.Marshal(req.Params)
 	sum := sha256.Sum256([]byte(req.Origin + "\x00" + string(params)))
@@ -208,11 +217,14 @@ func (e *engine) checkNewBranch(ctx context.Context, p *project, branch string) 
 	if !isNotFound(err) {
 		return err
 	}
-	rules, err := getPaged[struct {
+	rules, err := getAll[struct {
 		Name string `json:"name"`
 	}](ctx, e.client, projectPath(p)+"/protected_branches", nil, maxProtectedBranches)
 	if err != nil {
 		return fmt.Errorf("checking the project's protected branches: %w", err)
+	}
+	if len(rules) >= maxProtectedBranches {
+		return fmt.Errorf("the project has more than the %d protected branch rules that are read", maxProtectedBranches)
 	}
 	for _, rule := range rules {
 		pattern := strings.ReplaceAll(regexp.QuoteMeta(rule.Name), `\*`, `.*`)
@@ -231,7 +243,7 @@ type proposal struct {
 	files                 []*fileChange
 }
 
-// prepareProposal plans opening a merge request. It is bound to the base commit, on which the commit is built.
+// prepareProposal plans opening a merge request. It is bound to the base branch and its commit, on which the commit is built.
 func (e *engine) prepareProposal(p *project, req pluginsdk.ToolRequest, pr proposal, summary string) (*prepared, error) {
 	diff, err := diffOf(pr.files)
 	if err != nil {
@@ -250,7 +262,7 @@ func (e *engine) prepareProposal(p *project, req pluginsdk.ToolRequest, pr propo
 		before:       map[string]any{"base": pr.base, "base_sha": pr.baseSHA, "files": beforeFiles},
 		after:        map[string]any{"branch": pr.branch, "files": afterFiles, "merge_request": request},
 		diff:         diff,
-		precondition: pr.baseSHA,
+		precondition: pr.base + "@" + pr.baseSHA,
 		warnings:     warnings,
 		run: func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {
 			commit, mr, err := e.propose(ctx, p, req, pr)
@@ -268,9 +280,9 @@ func undoMergeRequest(p *project, iid int64) *pluginsdk.ToolRequest {
 	return &pluginsdk.ToolRequest{Tool: toolUndoMR, Params: map[string]any{"project": p.PathWithNamespace, "iid": iid}}
 }
 
-// propose commits the files on a new branch and opens the merge request. The branch is removed again when anything after the commit fails.
+// propose commits the files on a new branch and opens the merge request. The branch is removed again when that fails.
 func (e *engine) propose(ctx context.Context, p *project, req pluginsdk.ToolRequest, pr proposal) (string, *changeRequest, error) {
-	message := inert(pr.title) + "\n\n"
+	message := pr.title + "\n\n"
 	if pr.commitDetail != "" {
 		message += pr.commitDetail + "\n\n"
 	}
@@ -280,19 +292,45 @@ func (e *engine) propose(ctx context.Context, p *project, req pluginsdk.ToolRequ
 	if err := e.client.do(ctx, http.MethodPost, projectPath(p)+"/repository/commits", nil, map[string]any{
 		"branch": pr.branch, "start_sha": pr.baseSHA, "commit_message": message, "actions": commitActions(pr.files),
 	}, &commit); err != nil {
-		return "", nil, fmt.Errorf("committing to the new branch %s: %w", pr.branch, err)
-	}
-	mr, err := e.openFrom(ctx, p, pr, &commit)
-	if err != nil {
-		clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUpTimeout)
-		defer cancel()
-		if derr := e.client.do(clean, http.MethodDelete, projectPath(p)+"/repository/branches/"+url.PathEscape(pr.branch), nil, nil, nil); derr != nil {
-			log.Warn().Err(derr).Str("branch", pr.branch).Msg("Failed to delete the branch of a merge request that could not be opened")
-			return "", nil, fmt.Errorf("%w (branch %s could not be removed)", err, pr.branch)
+		err = fmt.Errorf("committing to the new branch %s: %w", pr.branch, err)
+		// A 4xx made nothing. After any other failure the branch may be there, and is this commit's if it says so.
+		if status := statusOf(err); status < 400 || status >= 500 {
+			err = e.cleanUp(ctx, p, pr, err, func(c repoCommit) bool { return strings.TrimSpace(c.Message) == strings.TrimSpace(message) })
 		}
 		return "", nil, err
 	}
+	mr, err := e.openFrom(ctx, p, pr, &commit)
+	if err != nil {
+		return "", nil, e.cleanUp(ctx, p, pr, err, func(c repoCommit) bool { return c.ID == commit.ID })
+	}
 	return commit.ID, mr, nil
+}
+
+// cleanUp removes the branch of a proposal that failed, and returns failed with what is left. A branch that holds anyone else's commit, or that a merge request was opened from after all, is kept.
+func (e *engine) cleanUp(ctx context.Context, p *project, pr proposal, failed error, ours func(repoCommit) bool) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUpTimeout)
+	defer cancel()
+	head, err := e.branchCommit(ctx, p, pr.branch)
+	if isNotFound(err) {
+		return failed
+	}
+	if err == nil && (!ours(head) || !slices.Equal(head.ParentIDs, []string{pr.baseSHA})) {
+		return fmt.Errorf("%w (branch %s is kept, as it holds other commits)", failed, pr.branch)
+	}
+	if err == nil {
+		var existing *prepared
+		if existing, err = e.proposed(ctx, p, pr.branch); existing != nil {
+			return fmt.Errorf("%w (a merge request from %s was opened all the same)", failed, pr.branch)
+		}
+	}
+	if err == nil {
+		err = e.client.do(ctx, http.MethodDelete, projectPath(p)+"/repository/branches/"+url.PathEscape(pr.branch), nil, nil, nil)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("branch", pr.branch).Msg("Failed to remove the branch of a merge request that could not be opened")
+		return fmt.Errorf("%w (branch %s may be left behind)", failed, pr.branch)
+	}
+	return failed
 }
 
 func (e *engine) openFrom(ctx context.Context, p *project, pr proposal, commit *repoCommit) (*changeRequest, error) {
@@ -332,6 +370,9 @@ func (e *engine) openMergeRequest(ctx context.Context, p *project, req pluginsdk
 	if err != nil {
 		return nil, err
 	}
+	if err := e.checkCINames(p, paths); err != nil {
+		return nil, err
+	}
 	base := cmp.Or(req.StringParam("base"), p.DefaultBranch)
 	if err := checkRef(base); err != nil {
 		return nil, err
@@ -343,6 +384,7 @@ func (e *engine) openMergeRequest(ctx context.Context, p *project, req pluginsdk
 	if req.BoolParam("draft") {
 		title = "Draft: " + title
 	}
+	title = capText(title, maxTitleBytes)
 	branch := e.config.Tools.branchPrefix() + branchName(req)
 	if req.StringParam("fingerprint") != "" {
 		if existing, err := e.proposed(ctx, p, branch); err != nil || existing != nil {
@@ -372,7 +414,7 @@ func (e *engine) openMergeRequest(ctx context.Context, p *project, req pluginsdk
 
 // proposed looks for the plugin's own merge requests from a branch. An open one is the change already proposed, so the plan is to do nothing and return it. A closed or merged one is a decision someone made, which a later run must not undo by opening another.
 func (e *engine) proposed(ctx context.Context, p *project, branch string) (*prepared, error) {
-	mrs, err := getPaged[changeRequest](ctx, e.client, projectPath(p)+"/merge_requests", url.Values{"state": {"all"}, "source_branch": {branch}}, 100)
+	mrs, err := getAll[changeRequest](ctx, e.client, projectPath(p)+"/merge_requests", url.Values{"state": {"all"}, "source_branch": {branch}}, 100)
 	if err != nil {
 		return nil, fmt.Errorf("looking for merge requests from %s: %w", branch, err)
 	}
@@ -422,13 +464,19 @@ func (e *engine) undoMergeRequest(ctx context.Context, p *project, req pluginsdk
 	case stateOpened:
 		return e.setMergeRequestState(p, mr, target, stateClosed), nil
 	case stateClosed:
-		if _, err := e.branchHead(ctx, p, mr.SourceBranch); err != nil {
+		head, err := e.branchHead(ctx, p, mr.SourceBranch)
+		if err != nil {
 			if isNotFound(err) {
 				return nil, fmt.Errorf("%s cannot be reopened: its branch %s has been deleted", target, mr.SourceBranch)
 			}
 			return nil, err
 		}
-		return e.setMergeRequestState(p, mr, target, stateOpened), nil
+		prep := e.setMergeRequestState(p, mr, target, stateOpened)
+		prep.precondition += "@" + head
+		if head != mr.SHA {
+			prep.warnings = append(prep.warnings, fmt.Sprintf("branch %s changed since %s was closed: it was at %s and is now at %s, and reopening proposes what it holds now", mr.SourceBranch, target, shortSHA(mr.SHA), shortSHA(head)))
+		}
+		return prep, nil
 	case stateMerged:
 		return e.revertMergeRequest(ctx, p, mr, target, req)
 	}
@@ -472,6 +520,10 @@ func (e *engine) mergedRange(ctx context.Context, p *project, mr *changeRequest)
 		}
 		if len(c.ParentIDs) == 0 {
 			return "", "", fmt.Errorf("%s has no parent", shortSHA(made))
+		}
+		// Only a merge commit or a squash holds the whole merge request in one commit.
+		if len(c.ParentIDs) == 1 && made != mr.SquashCommitSHA {
+			return "", "", errors.New("GitLab does not say which commits it merged; revert it by hand")
 		}
 		return c.ParentIDs[0], c.ID, nil
 	}
@@ -530,7 +582,7 @@ func (e *engine) revertMergeRequest(ctx context.Context, p *project, mr *changeR
 	merged := fmt.Sprintf("!%d, merged as %s", mr.IID, to)
 	return e.prepareProposal(p, req, proposal{
 		branch: branch, base: base, baseSHA: head, files: files,
-		title:        capText(inert(fmt.Sprintf("Revert !%d: %s", mr.IID, oneLine(mr.Title))), 240),
+		title:        capText(inert(fmt.Sprintf("Revert !%d: %s", mr.IID, oneLine(mr.Title))), maxTitleBytes),
 		description:  "Reverts " + merged + "." + footer(e.config.marmotRoot(), req.Origin),
 		commitDetail: "This reverts " + merged + ".",
 	}, fmt.Sprintf("%s is already merged, so open a merge request from %s into %s that reverts it, restoring %d file(s); nothing changes until a person merges it", target, branch, base, len(files)))
@@ -556,6 +608,9 @@ func (e *engine) restoreChanges(ctx context.Context, p *project, from, to, onto 
 		for _, path := range []string{d.OldPath, d.NewPath} {
 			if err := checkPath(path); err != nil {
 				return nil, err
+			}
+			if !plainPath.MatchString(path) {
+				return nil, fmt.Errorf("the path %q has characters the plugin's paths do not; revert it by hand", path)
 			}
 			if !slices.Contains(paths, path) {
 				paths = append(paths, path)

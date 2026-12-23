@@ -619,15 +619,18 @@ var (
 	quickAction = regexp.MustCompile(`(?m)^([\s>*+-]*/)`)
 	// skipCI is what makes GitLab skip the pipelines of a commit.
 	skipCI = regexp.MustCompile(`(?i)\[(ci[ _-]skip|skip[ _-]ci)`)
+	// closing is a word that closes the issue named after it once the text is merged, in GitLab or in a linked Jira.
+	closing = regexp.MustCompile(`(?i)\b((?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+)((?:issues?\s+)?(?:\S*#[0-9]|https?://|\[|[a-z][a-z0-9_]+-[0-9]))`)
 )
 
 // inert keeps what the plugin posts from doing anything: a word joiner,
 // which cannot be seen, breaks every @-mention, so nobody is notified,
-// every quick action, so /merge does not merge, and every request to skip
-// CI.
+// every quick action, so /merge does not merge, every request to skip CI
+// and every "Closes #1", so merging closes no issue.
 func inert(s string) string {
 	s = strings.ReplaceAll(s, "@", "@\u2060")
 	s = quickAction.ReplaceAllString(s, "${1}\u2060")
+	s = closing.ReplaceAllString(s, "${1}\u2060${2}")
 	return skipCI.ReplaceAllString(s, "[\u2060$1")
 }
 

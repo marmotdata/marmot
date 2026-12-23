@@ -261,17 +261,30 @@ var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 // run out. A next link is followed only on the instance's own API, so a
 // forged header cannot send the token elsewhere.
 func getPaged[T any](ctx context.Context, c *client, path string, query url.Values, limit int) ([]T, error) {
+	out, _, err := getPages[T](ctx, c, path, query, limit)
+	return out, err
+}
+
+// getAll is getPaged for a caller that must not miss an item: a next link it cannot follow is an error.
+func getAll[T any](ctx context.Context, c *client, path string, query url.Values, limit int) ([]T, error) {
+	out, foreign, err := getPages[T](ctx, c, path, query, limit)
+	if err == nil && foreign {
+		return nil, fmt.Errorf("GitLab gives the next page of %s at another address than instance_url, so not all of it can be read; set instance_url to GitLab's external URL", path)
+	}
+	return out, err
+}
+
+func getPages[T any](ctx context.Context, c *client, path string, query url.Values, limit int) (out []T, foreign bool, err error) {
 	if query == nil {
 		query = url.Values{}
 	}
 	query.Set("per_page", strconv.Itoa(min(max(limit, 1), pageSize)))
 	target := c.url(path, query)
-	var out []T
 	for target != "" && len(out) < limit {
 		var page []T
 		header, _, err := c.getURL(ctx, target, path, &page, false)
 		if err != nil {
-			return out, err
+			return out, false, err
 		}
 		out = append(out, page...)
 		target = ""
@@ -279,13 +292,15 @@ func getPaged[T any](ctx context.Context, c *client, path string, query url.Valu
 			next, err := url.Parse(m[1])
 			if err == nil && next.Scheme == c.base.Scheme && next.Host == c.base.Host && strings.HasPrefix(next.Path, c.base.Path+"/") {
 				target = next.String()
+			} else {
+				foreign = true
 			}
 		}
 	}
 	if len(out) > limit {
 		out = out[:limit]
 	}
-	return out, nil
+	return out, foreign, nil
 }
 
 // escapeID escapes a group or project path for use as an :id, which

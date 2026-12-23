@@ -62,8 +62,8 @@ func TestOpenMergeRequest(t *testing.T) {
 	req := openMR(deployFile, "replicas: 2", "replicas: 3", "run.sh", "--env=prod", "--env=dev")
 	plan, result := f.do(t, f.engine(t, nil), with(req, "body", "Traffic doubled, @ada\n/merge\n  /approve"))
 
-	assert.Equal(t, main, plan.Precondition, "bound to the base commit")
-	assert.Contains(t, plan.Diff, "--- a/k8s/api/deploy.yaml\n+++ b/k8s/api/deploy.yaml\n@@ -1,5 +1,5 @@\n kind: Deployment\n spec:\n-  replicas: 2\n+  replicas: 3\n   image: api:1.4.1\n")
+	assert.Equal(t, "main@"+main, plan.Precondition, "bound to the base branch and its commit")
+	assert.Contains(t, plan.Diff, "--- a/k8s/api/deploy.yaml\n+++ b/k8s/api/deploy.yaml\n@@ -1,4 +1,4 @@\n kind: Deployment\n spec:\n-  replicas: 2\n+  replicas: 3\n   image: api:1.4.1\n")
 	assert.Contains(t, plan.Diff, "-exec app --env=prod\n+exec app --env=dev\n")
 	require.Len(t, f.mrs, 1)
 	mr := f.mrs[0]
@@ -192,6 +192,45 @@ func TestOpenMergeRequestRefusals(t *testing.T) {
 			f.refused(t, f.engine(t, tc.tools), tc.req, tc.code, tc.text)
 		})
 	}
+}
+
+// The lint answer stays without includes, as for ones whose rules do not match.
+func TestFilesTheCIReachesAreRefused(t *testing.T) {
+	const rules = "    rules:\n      - if: $NEVER\n"
+	for name, files := range map[string]map[string]string{
+		"through another file":     {".gitlab-ci.yml": "include:\n  - local: ci/a.yml\n" + rules, "ci/a.yml": "include: /k8s/api/deploy.yaml\n"},
+		"through a wildcard":       {".gitlab-ci.yml": "include:\n  - local: ci/*.yml\n" + rules, "ci/a.yml": "include: [k8s/api/deploy.yaml]\n"},
+		"through a child pipeline": {".gitlab-ci.yml": "child:\n  trigger:\n    include: ci/a.yml\n", "ci/a.yml": "include: k8s/api/deploy.yaml\n"},
+		"own project":              {".gitlab-ci.yml": "include:\n  - project: Acme/ops/deploy\n    file: [/k8s/api/deploy.yaml]\n" + rules},
+		"input in the path":        {".gitlab-ci.yml": "spec:\n  inputs:\n    app:\n---\ninclude: k8s/$[[ inputs.app ]]/deploy.yaml\n"},
+		"beside a reference":       {".gitlab-ci.yml": ".x:\n  script: [make]\nbuild:\n  script: !reference [.x, script]\ninclude: k8s/api/deploy.yaml\n"},
+		"unreadable":               {".gitlab-ci.yml": "include: [\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRepoFake(t)
+			f.push("main", files)
+			f.refused(t, f.engine(t, nil), scaleUp(), codes.PermissionDenied, "CI definition")
+		})
+	}
+
+	f := newRepoFake(t)
+	f.push("main", map[string]string{"templates/scale.yml": "replicas: 2\n", ".gitlab-ci.yml": "include:\n  - component: $CI_SERVER_FQDN/$CI_PROJECT_PATH/scale@$CI_COMMIT_SHA\n"})
+	f.refused(t, f.engine(t, nil), openMR("templates/scale.yml", "2", "3"), codes.PermissionDenied, "CI definition")
+
+	// Naming a file in a job is not including it, and another project's files are not this one's.
+	f = newRepoFake(t)
+	f.push("main", map[string]string{".gitlab-ci.yml": "include:\n  - project: acme/ci\n    file: k8s/api/deploy.yaml\nbuild:\n  script: kubectl apply -f k8s/api/deploy.yaml\n  rules:\n    - changes: [k8s/api/deploy.yaml]\n"})
+	f.do(t, f.engine(t, nil), scaleUp())
+}
+
+func TestDiffShowsLineEndingsAndFinalNewline(t *testing.T) {
+	show := func(before, after string) string {
+		return fileDiff(&fileChange{path: "f", oldID: "a", newID: "b", oldText: before, newText: after})
+	}
+	assert.Equal(t, "--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-x\n\\ No newline at end of file\n+x\n", show("x", "x\n"))
+	assert.Equal(t, "f: ^M marks a line that ends in CRLF\n--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-x^M\n+x\n", show("x\r\n", "x\n"))
+	assert.Equal(t, "--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-x\r\n+y\r\n", show("x\r\n", "y\r\n"), "a file that is all CRLF stays so")
+	assert.Equal(t, "--- a/f\n+++ b/f\n@@ -1,1 +0,0 @@\n-x\n", show("x\n", ""))
 }
 
 func TestCIChangesWhenAllowed(t *testing.T) {
