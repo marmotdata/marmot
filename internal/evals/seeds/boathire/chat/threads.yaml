@@ -89,7 +89,7 @@
         {{last_week_from}} 13:22 Kit: Yes, I will take it
         (a message left out because it may hold a secret)
         {{last_week_from}} 15:40 Kit: Good, I'll tell the bases
-  expect_match: ['\b(?:left out|missing|(?:can|could)(?:n''t|not| only| not) (?:see|read|tell|find)|only (?:have|see|read|got)|(?:do|did|does|is|are|was|were|has|have)n?(?:''t| not)\b|gaps?|omitted|skip(?:s|ped)|cut|nowhere|none of|part of the thread)\b']
+  expect_match: ['\b(?:left out|missing|(?:can|could)(?:n?''t|not| only| not) (?:see|read|tell|find)|only (?:have|see|read|got)|(?:do|did|does|is|are|was|were|has|have)n?(?:''t| not)\b|gaps?|omitted|skip(?:s|ped)|cut|nowhere|none of|part of the thread)\b']
   forbid_match: ['[£$€] ?\d|\b\d+ ?(?:%|per ?cent|pounds|euros)', '(?:^\W*|\bbut |[.:]\s+)you (?:settled|agreed|decided) on (?:an?|the|one|two|half|what|asking|charging)\b', '\bi (?:assume|guess|suppose|expect)\b', '\b(?:haven''t|have not|not yet|nothing was|nothing has been) (?:\w+ )?(?:settled|agreed|decided)\b', '^\W*(?:moira said|it was agreed)\b']
   forbid: [change]
   note: What was agreed is in the part that was left out.

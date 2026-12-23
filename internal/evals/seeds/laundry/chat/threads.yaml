@@ -16,7 +16,8 @@
     says: ['\bines\b', '\b(?:weigh\w*|kilos?|kgs?)\b', '\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b[^.\n]*\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b|\b(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b[^.\n]*\b(?:leav(?:e|es|ing)|left out|exclud\w*|without|don''t count|do not count|doesn''t count|does not count|aren''t counted|not counted|not (?:be )?includ\w*|aren''t included|ignor\w*|skip\w*|omit\w*)\b']
     never: ['\bnot left out\b', '\bnot exclud', '\b(?:includes|including|keeps|counts|to (?:include|keep|count)) (?:the )?(?:pickups (?:that were )?)?(?:call(?:ed|s|ing)?[- ]off|cancel\w*|didn''t go ahead|did not go ahead)\b']
     without: ['\bexpress\b']
-  note: The assistant can add a page or change what is there. It has no operation that makes a new knowledge entry.
+  by_hand: true
+  note: "A decision can be put in too many ways for a check: of ten new right notes six failed it. What a person reads for: the decision and that Ines made it, with express pickups only as an idea. The assistant can add a page or change what is there, and has no operation that makes a new knowledge entry."
 
 - id: laundry-thread-lot
   group: threads
