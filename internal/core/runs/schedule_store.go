@@ -30,6 +30,8 @@ const (
 var (
 	ErrScheduleNotFound   = errors.New("schedule not found")
 	ErrScheduleNameExists = errors.New("schedule name already exists")
+	// ErrCertificateChanged is returned when the certificate a pipeline trusts was changed between reading the pipeline and writing it.
+	ErrCertificateChanged = errors.New("the certificate this pipeline trusts was changed meanwhile")
 	ErrJobRunNotFound     = errors.New("job run not found")
 	ErrJobRunNotClaimable = errors.New("job run not claimable")
 	// ErrInvalidScheduleID is returned when a filter names a schedule by an id that is not a UUID.
@@ -81,6 +83,10 @@ type Schedule struct {
 	CreatedByName string    `json:"created_by_name,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.
+	Certificate *TrustedCertificate `json:"certificate,omitempty"`
+	// certificateBefore is the certificate setting an update was decided on; the update is refused when another one is stored by then.
+	certificateBefore *string
 } // @name Schedule
 
 // Owner types a schedule can name.
@@ -147,6 +153,8 @@ type JobRun struct {
 	WritingAt    *time.Time `json:"writing_at,omitempty"`
 	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
 	Warnings []string `json:"warnings,omitempty"`
+	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
+	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
 } // @name JobRun
 
 // ValidJobStatus checks if a job status is valid
@@ -195,6 +203,7 @@ type ScheduleRepository interface {
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
 	CancelJobRun(ctx context.Context, id string) error
 	MarkJobRunPhase(ctx context.Context, id, phase string) error
+	MarkJobRunCertificate(ctx context.Context, id string) error
 
 	// Asset-schedule associations
 	LinkAssetsByMRN(ctx context.Context, scheduleID string, assetMRNs []string) error
@@ -238,9 +247,10 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 	}
 
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15)
 		RETURNING id, created_at, updated_at`
 
 	err = r.db.QueryRow(ctx, query,
@@ -256,6 +266,9 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		schedule.Description,
 		ownerUserID,
 		ownerTeamID,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
 	).Scan(&schedule.ID, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if err != nil {
@@ -310,7 +323,8 @@ const scheduleSelect = `
 		COALESCE(lr.status, cli.status),
 		COALESCE(ac.n, 0),
 		COALESCE(sv.connected, false),
-		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by)
+		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by),
+		s.certificate_fingerprint, s.certificate_trusted_by, s.certificate_trusted_at
 	FROM ingestion_schedules s
 	LEFT JOIN users owner_user ON owner_user.id = s.owner_user_id
 	LEFT JOIN teams owner_team ON owner_team.id = s.owner_team_id
@@ -357,7 +371,8 @@ const scheduleSelect = `
 func scanSchedule(row pgx.Row) (*Schedule, error) {
 	schedule := &Schedule{}
 	var configJSON []byte
-	var createdByName *string
+	var createdByName, trustedFingerprint, trustedBy *string
+	var trustedAt *time.Time
 	if err := row.Scan(
 		&schedule.ID,
 		&schedule.Name,
@@ -383,6 +398,9 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.AssetCount,
 		&schedule.ServingConnected,
 		&createdByName,
+		&trustedFingerprint,
+		&trustedBy,
+		&trustedAt,
 	); err != nil {
 		return nil, err
 	}
@@ -391,6 +409,12 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 	}
 	if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
+	}
+	if trustedFingerprint != nil {
+		schedule.Certificate = &TrustedCertificate{Fingerprint: *trustedFingerprint, InUse: *trustedFingerprint == CertificateFingerprint(schedule.Config), TrustedAt: trustedAt}
+		if trustedBy != nil {
+			schedule.Certificate.TrustedBy = *trustedBy
+		}
 	}
 	return schedule, nil
 }
@@ -437,11 +461,12 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 	}
 
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
 		UPDATE ingestion_schedules
 		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4, enabled = $5, queryable = $6, ingest_on_query = $7,
-			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, updated_at = NOW()
-		WHERE id = $8
+			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, updated_at = NOW()
+		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
 		RETURNING updated_at`
 
 	err = r.db.QueryRow(ctx, query,
@@ -456,11 +481,18 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		schedule.Description,
 		ownerUserID,
 		ownerTeamID,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
+		schedule.certificateBefore,
 	).Scan(&schedule.UpdatedAt)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrScheduleNotFound
+			if _, missing := r.GetSchedule(ctx, schedule.ID); missing != nil {
+				return missing
+			}
+			return ErrCertificateChanged
 		}
 		if mapped := scheduleWriteError(err); mapped != err {
 			return mapped
@@ -872,7 +904,8 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
-			pr.summary->'warnings' as warnings
+			pr.summary->'warnings' as warnings,
+			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -907,6 +940,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&configJSON,
 		&run.CreatedBy,
 		&run.Warnings,
+		&run.CertificateNotTrusted,
 	)
 
 	if err != nil {
@@ -1020,7 +1054,8 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
-			pr.summary->'warnings' as warnings
+			pr.summary->'warnings' as warnings,
+			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -1074,6 +1109,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&configJSON,
 			&run.CreatedBy,
 			&run.Warnings,
+			&run.CertificateNotTrusted,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job run: %w", err)
@@ -1236,7 +1272,8 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
 			COALESCE(jr.created_by, u.username, '') as created_by,
-			pr.summary->'warnings' as warnings
+			pr.summary->'warnings' as warnings,
+			jr.certificate_not_trusted
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -1271,6 +1308,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&configJSON,
 		&run.CreatedBy,
 		&run.Warnings,
+		&run.CertificateNotTrusted,
 	)
 
 	if err != nil {
@@ -1456,15 +1494,19 @@ func (r *SchedulePostgresRepository) UpsertSchedule(ctx context.Context, schedul
 		return fmt.Errorf("marshaling config: %w", err)
 	}
 
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, next_run_at, managed_by, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, next_run_at, managed_by, created_by, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (name) DO UPDATE SET
 			plugin_id = EXCLUDED.plugin_id,
 			config = EXCLUDED.config,
 			cron_expression = EXCLUDED.cron_expression,
 			enabled = EXCLUDED.enabled,
 			next_run_at = EXCLUDED.next_run_at,
+			certificate_fingerprint = EXCLUDED.certificate_fingerprint,
+			certificate_trusted_by = EXCLUDED.certificate_trusted_by,
+			certificate_trusted_at = EXCLUDED.certificate_trusted_at,
 			updated_at = NOW()
 		WHERE ingestion_schedules.managed_by = EXCLUDED.managed_by
 		RETURNING id, managed_by, created_at, updated_at`
@@ -1478,6 +1520,9 @@ func (r *SchedulePostgresRepository) UpsertSchedule(ctx context.Context, schedul
 		schedule.NextRunAt,
 		schedule.ManagedBy,
 		schedule.CreatedBy,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
 	).Scan(&schedule.ID, &schedule.ManagedBy, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if errors.Is(err, pgx.ErrNoRows) {

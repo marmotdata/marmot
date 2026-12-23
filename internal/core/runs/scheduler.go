@@ -599,6 +599,12 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	stopRun(nil)
 	if err != nil {
 		errorMsg := redact(fmt.Sprintf("Plugin discovery failed: %v", err))
+		// Before the run ends, since pages read it again when it does.
+		if untrustedCertificate(err) != nil {
+			if markErr := w.service.MarkJobRunCertificate(ctx, run.ID); markErr != nil {
+				log.Warn().Err(markErr).Str("job_run_id", run.ID).Msg("Failed to record that a run stopped at a certificate")
+			}
+		}
 		if errors.Is(w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0), ErrJobRunNotActive) {
 			w.abandonRun(ctx, run.ID, pluginRun.RunID)
 			return nil

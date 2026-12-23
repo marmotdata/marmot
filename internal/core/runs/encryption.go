@@ -69,6 +69,11 @@ func MaskScheduleConfig(schedule *Schedule) {
 // RedactScheduleConfig keeps only the settings every plugin shares, for callers who may view ingestion but not manage it
 func RedactScheduleConfig(schedule *Schedule) {
 	schedule.Config = plugin.SharedConfigFields(schedule.Config)
+	if schedule.Certificate != nil {
+		certificate := *schedule.Certificate
+		certificate.Fingerprint = ""
+		schedule.Certificate = &certificate
+	}
 }
 
 // RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error, warnings and log, for callers who may view ingestion but not manage it

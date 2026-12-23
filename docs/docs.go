@@ -8911,6 +8911,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -26667,6 +26673,14 @@ const docTemplate = `{
                 "assets": {
                     "type": "integer"
                 },
+                "certificate": {
+                    "description": "Certificate is set when the test stopped at a certificate that is not trusted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/UntrustedCertificate"
+                        }
+                    ]
+                },
                 "duration_ms": {
                     "type": "integer"
                 },
@@ -28526,6 +28540,10 @@ const docTemplate = `{
                 },
                 "assets_updated": {
                     "type": "integer"
+                },
+                "certificate_not_trusted": {
+                    "description": "CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.",
+                    "type": "boolean"
                 },
                 "claimed_at": {
                     "type": "string"
@@ -33067,6 +33085,14 @@ const docTemplate = `{
                     "description": "AssetCount counts the assets the pipeline's latest successful run cataloged that are still in the catalog; it is only filled in when schedules are read one at a time or listed.",
                     "type": "integer"
                 },
+                "certificate": {
+                    "description": "Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TrustedCertificate"
+                        }
+                    ]
+                },
                 "config": {
                     "type": "object",
                     "additionalProperties": true
@@ -36605,6 +36631,26 @@ const docTemplate = `{
                 }
             }
         },
+        "TrustedCertificate": {
+            "type": "object",
+            "properties": {
+                "fingerprint": {
+                    "description": "Fingerprint is left out for who may not see the pipeline's settings.",
+                    "type": "string"
+                },
+                "in_use": {
+                    "description": "InUse is false once the pipeline's settings no longer name this certificate.",
+                    "type": "boolean"
+                },
+                "trusted_at": {
+                    "type": "string"
+                },
+                "trusted_by": {
+                    "description": "TrustedBy and TrustedAt are empty when an older release wrote the setting, which kept neither.",
+                    "type": "string"
+                }
+            }
+        },
         "UIConfigResponse": {
             "type": "object",
             "properties": {
@@ -36619,6 +36665,39 @@ const docTemplate = `{
                 },
                 "encryption_configured": {
                     "type": "boolean"
+                }
+            }
+        },
+        "UntrustedCertificate": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "description": "Changed is true when another certificate was trusted before, which is also what someone between Marmot and the server looks like. A client warns and never offers to trust it in one step.",
+                    "type": "boolean"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "product": {
+                    "description": "Product is what the person calls the server, and Where completes \"compare it with\". Both are the plugin's words and either may be empty.",
+                    "type": "string"
+                },
+                "ran_before": {
+                    "description": "RanBefore is true when it counts as changed because the pipeline ran well before without trusting any certificate, so what the server showed then proved who it is or was not looked at.",
+                    "type": "boolean"
+                },
+                "trusted_at": {
+                    "type": "string"
+                },
+                "trusted_by": {
+                    "type": "string"
+                },
+                "trusted_fingerprint": {
+                    "description": "TrustedFingerprint is the one trusted before, with who trusted it and when where Marmot kept that.",
+                    "type": "string"
+                },
+                "where": {
+                    "type": "string"
                 }
             }
         },

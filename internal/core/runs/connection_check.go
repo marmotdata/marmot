@@ -39,6 +39,8 @@ type ConnectionTestResult struct {
 	Warnings []string `json:"warnings,omitempty"`
 	// Databases names the databases the tables found are in, once each, for plugins that record one.
 	Databases []string `json:"-"`
+	// Certificate is set when the test stopped at a certificate that is not trusted.
+	Certificate *UntrustedCertificate `json:"certificate,omitempty"`
 } // @name ConnectionTestResult
 
 // TestConnection runs a plugin's discovery against a validated config and reports what it could see, writing nothing to the catalog. The plugin process is stopped when the timeout passes, so a test never outlives its request.
@@ -56,6 +58,7 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 		out.TimedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
 		if !out.TimedOut {
 			out.Error = err.Error()
+			out.Certificate = untrustedCertificate(err)
 		}
 		return out
 	}

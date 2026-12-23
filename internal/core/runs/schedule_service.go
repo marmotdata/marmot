@@ -48,6 +48,10 @@ type ScheduleDetails struct {
 	Description *string
 	OwnerType   *string
 	OwnerID     *string
+	// ChangedBy is what people call whoever writes, kept when they trust a certificate.
+	ChangedBy string
+	// CheckedCertificate is the certificate setting an update was allowed on; an update is refused when another one is stored by then.
+	CheckedCertificate *string
 }
 
 // apply copies the set fields onto a schedule, rejecting an owner that is half given or of an unknown type.
@@ -97,9 +101,11 @@ func (s *ScheduleService) CreateScheduleWithDetails(ctx context.Context, name, p
 		return nil, err
 	}
 
+	written := stampCertificate(schedule, nil, details.ChangedBy)
 	if err := s.repo.CreateSchedule(ctx, schedule); err != nil {
 		return nil, err
 	}
+	written()
 
 	// Read back so the response carries the owner's name like every other read.
 	if created, err := s.repo.GetSchedule(ctx, schedule.ID); err == nil {
@@ -138,6 +144,12 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 		return nil, err
 	}
 
+	before := existing.Config
+	setting := CertificateSetting(before)
+	if details.CheckedCertificate != nil && *details.CheckedCertificate != setting {
+		return nil, ErrCertificateChanged
+	}
+	existing.certificateBefore = &setting
 	existing.Name = name
 	existing.PluginID = pluginID
 	existing.Config = config
@@ -146,9 +158,11 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 	existing.Queryable = queryable
 	existing.IngestOnQuery = ingestOnQuery
 
+	written := stampCertificate(existing, before, details.ChangedBy)
 	if err := s.repo.UpdateSchedule(ctx, existing); err != nil {
 		return nil, err
 	}
+	written()
 
 	if updated, err := s.repo.GetSchedule(ctx, id); err == nil {
 		return updated, nil
@@ -291,10 +305,20 @@ func (s *ScheduleService) SyncSchedule(ctx context.Context, name, pluginID strin
 		Enabled:        true,
 		ManagedBy:      &managedBy,
 	}
+	var before map[string]interface{}
+	existing, err := s.repo.GetScheduleByName(ctx, name)
+	switch {
+	case err == nil:
+		schedule.Certificate, before = existing.Certificate, existing.Config
+	case !errors.Is(err, ErrScheduleNotFound):
+		return nil, err
+	}
+	written := stampCertificate(schedule, before, managedBy)
 
 	if err := s.repo.UpsertSchedule(ctx, schedule); err != nil {
 		return nil, err
 	}
+	written()
 
 	return schedule, nil
 }

@@ -362,6 +362,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 
 	// The pipeline a test signs in as, when its config federates.
 	testedAs := &runs.Schedule{Name: strings.TrimSpace(req.Name), PluginID: req.PluginID}
+	var stored *runs.Schedule
 	if req.ScheduleID != "" {
 		existing, err := h.service.GetSchedule(r.Context(), req.ScheduleID)
 		if err != nil {
@@ -373,6 +374,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusInternalServerError, "Failed to get schedule")
 			return
 		}
+		stored = existing
 		testedAs.ID, testedAs.Name = existing.ID, existing.Name
 		var previous map[string]interface{}
 		if existing.PluginID == req.PluginID {
@@ -410,6 +412,11 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: pluginFieldErrors(err, entry.Meta.ConfigSpec, redact)})
 		return
 	}
+	// After the plugin, which says at the setting itself what is wrong with it.
+	if err := runs.CheckCertificateField(req.Config); err != nil {
+		common.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	select {
 	case connectionTests <- struct{}{}:
@@ -430,6 +437,14 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	result := runs.TestConnection(testCtx, entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
 	if result != nil {
 		result.Error = redact(result.Error)
+		if c := result.Certificate; c != nil {
+			c.Product, c.Where = redact(c.Product), redact(c.Where)
+			if err := h.service.CompareCertificate(r.Context(), c, req.Config, stored); err != nil {
+				log.Error().Err(err).Msg("Failed to compare a certificate with what the pipeline met before")
+				common.RespondError(w, http.StatusInternalServerError, "Failed to check the certificate")
+				return
+			}
+		}
 		if warning := dataquery.QueryDatabaseWarning(req.PluginID, req.Config, result.Databases); entry.Meta.SupportsQuery && warning != "" {
 			result.Warnings = append(result.Warnings, warning)
 		}
@@ -532,6 +547,10 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.mayTrust(w, r, req.Config, nil) {
+		return
+	}
+
 	user, _ := common.GetAuthenticatedUser(r.Context())
 	var createdBy *string
 	if user != nil {
@@ -564,7 +583,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Queryable,
 		req.IngestOnQuery,
 		createdBy,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID},
+		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r)},
 	)
 
 	if err != nil {
@@ -726,6 +745,7 @@ func (h *Handler) getSchedule(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID putIngestionSchedulesID
 // @Router /api/v1/ingestion/schedules/{id} [put]
@@ -780,6 +800,11 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	checked := runs.CertificateSetting(existing.Config)
+	if !h.mayTrust(w, r, req.Config, existing.Config) {
+		return
+	}
+
 	// Secrets are only ever returned masked, so an unchanged secret comes back as the mask and has to be restored from what is stored; switching plugin carries nothing over
 	var previous map[string]interface{}
 	if existing.PluginID == req.PluginID {
@@ -819,7 +844,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Enabled,
 		req.Queryable,
 		req.IngestOnQuery,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID},
+		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
 	)
 
 	if err != nil {
@@ -829,6 +854,10 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == runs.ErrScheduleNotFound {
 			common.RespondError(w, http.StatusNotFound, "Schedule not found")
+			return
+		}
+		if errors.Is(err, runs.ErrCertificateChanged) {
+			common.RespondError(w, http.StatusConflict, "Someone else changed the certificate this pipeline trusts while it was being saved. Reload the page, then make your changes again")
 			return
 		}
 		if err == runs.ErrScheduleNameExists {
