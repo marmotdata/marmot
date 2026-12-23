@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -106,7 +107,7 @@ type ProcessAssetsResponse struct {
 	// StaleContributionsWithdrawn are assets this run no longer found but another writer still describes, so they were kept.
 	StaleContributionsWithdrawn []string        `json:"stale_contributions_withdrawn,omitempty"`
 	Glossary                    *GlossaryResult `json:"glossary,omitempty"`
-	// Warnings are identity problems the run worked around, such as an old asset several new ones could be.
+	// Warnings are what a person should know of a run that went through: the parts it could not read, and identity problems it worked around, such as an old asset several new ones could be.
 	Warnings []string `json:"warnings,omitempty"`
 	// LineageDeleted and DocumentationDeleted count the edges and documents this run removed because it no longer sent them; each is also a deleted run entity.
 	LineageDeleted       int `json:"-"`
@@ -186,7 +187,8 @@ type Service interface {
 	RecordZoneBindings(ctx context.Context, runID string, bindings []asset.ZoneBinding) error
 	CompleteRun(ctx context.Context, runID string, status plugin.RunStatus, summary *plugin.RunSummary, errorMessage string) error
 	ProcessAssets(ctx context.Context, runID string, assets []CreateAssetInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
-	ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
+	// ProcessEntities writes what a run sent and removes what its pipeline's last run sent and this one did not, except from the parts in notRead.
+	ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error)
 	ProcessRunHistory(ctx context.Context, runID string, runHistory []RunHistoryInput) (int, error)
 	AddCheckpoint(ctx context.Context, runID, entityType, entityMRN, operation string, sourceFields []string) error
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName string) (map[string]*plugin.RunCheckpoint, error)
@@ -348,7 +350,7 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 	return nil
 }
 
-func (s *service) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error) {
+func (s *service) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error) {
 	run, err := s.repo.GetByRunID(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
@@ -371,6 +373,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 		cleanCommunityInputs(assets, lineage, docs, stats, terms)
+	}
+
+	notRead, err = checkNotRead(notRead, len(assets)+len(lineage)+len(docs)+len(terms))
+	if err != nil {
+		return nil, err
 	}
 
 	// This error must not be dropped. An empty checkpoint map reads as
@@ -582,11 +589,20 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 	}
 
-	if !inheritedBaseline {
+	kept, err := s.planKept(ctx, notRead, lastCheckpoints, assetCheckpoints, lineage, response)
+	if err != nil {
+		return nil, err
+	}
+	if inheritedBaseline {
+		s.takeOver(ctx, run, kept, assetCheckpoints, writer, legacyWriter)
+	} else {
+		if kept != nil {
+			maps.Copy(unresolved, kept.assets)
+		}
 		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
 	}
 	if glossarySynced {
-		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, sentTermIDs, response)
+		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, len(notRead) > 0, sentTermIDs, response)
 	}
 
 	owned := map[string]bool{}
@@ -723,9 +739,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 	}
 
-	if !inheritedBaseline {
-		s.removeWithdrawn(ctx, run, lastCheckpoints, current, response)
-	}
+	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
 
 	if community != nil {
 		stats = s.ownedStatistics(ctx, community, owned, stats, response)
@@ -799,8 +813,8 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 	return result.IDsByName, sent, true
 }
 
-// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline hands over that owner's terms instead of withdrawing anything, as it does for assets.
-func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline bool, sent []string, response *ProcessAssetsResponse) {
+// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline hands over that owner's terms instead of withdrawing anything, as it does for assets. A run with parts it could not read withdraws no term, since nothing says which part a term came from.
+func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline, partlyRead bool, sent []string, response *ProcessAssetsResponse) {
 	if err := s.glossaryService.RecordWriter(ctx, writer, sent); err != nil {
 		// Without the record of what this run sent, withdrawing would remove terms it still sends.
 		log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
@@ -814,6 +828,9 @@ func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter str
 				}
 			}
 		}
+		return
+	}
+	if partlyRead {
 		return
 	}
 

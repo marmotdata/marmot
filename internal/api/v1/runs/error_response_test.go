@@ -125,7 +125,7 @@ func (storeFailingRuns) RecordZoneBindings(context.Context, string, []asset.Zone
 	return nil
 }
 
-func (storeFailingRuns) ProcessEntities(context.Context, string, []runs.CreateAssetInput, []runs.LineageInput, []runs.DocumentationInput, []runs.StatisticInput, []runs.GlossaryTermInput, string, string) (*runs.ProcessAssetsResponse, error) {
+func (storeFailingRuns) ProcessEntities(context.Context, string, []runs.CreateAssetInput, []runs.LineageInput, []runs.DocumentationInput, []runs.StatisticInput, []runs.GlossaryTermInput, string, string, ...runs.NotReadInput) (*runs.ProcessAssetsResponse, error) {
 	return nil, errStoreDetail
 }
 

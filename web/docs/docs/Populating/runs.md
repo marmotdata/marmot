@@ -43,12 +43,24 @@ Select a run in the **Runs** table to open it:
 A run shows:
 
 - **The outcome and error**: a failed run shows the error the plugin reported, such as a timeout reaching the source.
+- **Warnings**: a run that succeeded without reading everything says which part it couldn't read and why.
 - **Phases**: when the run was queued, picked up, started, connecting, extracting, writing and finished, and how long each took. A failed or cancelled run marks the phase it stopped in. Runs from the CLI and older runs record only when they started and finished.
 - **Assets added, changed and removed**: how the run changed the catalog. **What it changed** lists the assets themselves.
 - **The log**: the end of the plugin's log. **Download full log** saves all of it.
 - **More details**: the run ID, the plugin's own run ID, the worker that ran it and the settings it ran with.
 
 A run that changed nothing reports 0 for each count. Marmot compares what the plugin found with what the catalog already holds, so an unchanged asset, lineage edge or documentation page doesn't count as changed.
+
+## When part of a source can't be read
+
+A plugin can read most of a source while one part is out of reach, such as a server that is off or a list the token has no permission for. The run then reads **Succeeded with a warning**. Marmot updates what the plugin read and keeps what earlier runs found in the other part, with its links and documentation.
+
+What Marmot kept stays until a run can read that part again. That run updates the assets that are still there and removes the ones that are gone. When the part is gone for good:
+
+- **Remove it from the source**, such as a retired node from its cluster. The next run no longer finds it and removes its assets.
+- **Delete the assets in Marmot** when you can't change the source. Later runs that can't read the part don't bring them back.
+
+A run that can read nothing at all fails, and so does one of a plugin that doesn't tell its parts apart. A failed run removes nothing.
 
 ## Find runs from the terminal
 

@@ -145,6 +145,8 @@ type JobRun struct {
 	ConnectingAt *time.Time `json:"connecting_at,omitempty"`
 	ExtractingAt *time.Time `json:"extracting_at,omitempty"`
 	WritingAt    *time.Time `json:"writing_at,omitempty"`
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings,omitempty"`
 } // @name JobRun
 
 // ValidJobStatus checks if a job status is valid
@@ -869,8 +871,10 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		WHERE jr.id = $1`
@@ -902,6 +906,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&run.SourceName,
 		&configJSON,
 		&run.CreatedBy,
+		&run.Warnings,
 	)
 
 	if err != nil {
@@ -1014,8 +1019,10 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		%s
@@ -1066,6 +1073,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&run.SourceName,
 			&configJSON,
 			&run.CreatedBy,
+			&run.Warnings,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job run: %w", err)
@@ -1227,8 +1235,10 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		WHERE jr.plugin_run_id = $1`
@@ -1260,6 +1270,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&run.SourceName,
 		&configJSON,
 		&run.CreatedBy,
+		&run.Warnings,
 	)
 
 	if err != nil {

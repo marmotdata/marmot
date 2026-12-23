@@ -299,16 +299,16 @@ func (s *service) currentAssetCheckpoints(ctx context.Context, checkpoints map[s
 }
 
 // removeStale withdraws this run's contribution from every asset its baseline had and this run did not find. An asset is deleted only when no other writer still contributes to it: another pipeline, an import, a person or Terraform.
-func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, writer string, baseline map[string]*plugin.RunCheckpoint, current []string, keep unresolvedHeirs, response *ProcessAssetsResponse) {
+func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, writer string, baseline map[string]*plugin.RunCheckpoint, current []string, keep map[string]bool, response *ProcessAssetsResponse) {
 	seen := make(map[string]bool, len(current))
 	for _, m := range current {
 		seen[m] = true
 	}
 	for m := range keep {
 		if cp, ok := baseline[m]; ok && cp.Operation != StatusDeleted && !seen[m] {
-			// Still in this run's baseline so the next run protects it again, until it is merged.
+			// Still in this run's baseline so the next run protects it again, until it is merged or its part of the source is read.
 			if err := s.AddCheckpoint(ctx, runID, "asset", m, StatusUnchanged, cp.SourceFields); err != nil {
-				log.Error().Err(err).Str("entity_mrn", m).Msg("Failed to keep an unresolved asset in the baseline")
+				log.Error().Err(err).Str("entity_mrn", m).Msg("Failed to keep an asset in the baseline")
 			}
 			seen[m] = true
 		}

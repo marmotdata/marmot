@@ -1,0 +1,317 @@
+package runs
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/glossary"
+	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+const pve2Off = "The node pve2 is off."
+
+func labMRN(kind, name string) string { return "mrn://asset/" + kind + "/proxmox/" + name }
+
+func lab(kind, name string) CreateAssetInput {
+	m := labMRN(kind, name)
+	return CreateAssetInput{Name: name, MRN: &m, Type: kind, Providers: []string{"Proxmox"}}
+}
+
+func edge(kind, source, target string) LineageInput {
+	return LineageInput{Source: source, Target: target, Type: kind}
+}
+
+type notReadEnv struct {
+	*docsTestEnv
+	assets asset.Service
+	owner  string
+}
+
+func newNotReadEnv(t *testing.T) *notReadEnv {
+	t.Helper()
+	pool := pgtest.TempDB(t)
+	recorder := recorderStub{}
+	assets := asset.NewService(asset.NewPostgresRepository(pool, recorder))
+	lineageService := lineage.NewService(lineage.NewPostgresRepository(pool), assets)
+	terms := glossary.NewService(glossary.NewPostgresRepository(pool, recorder))
+	env := &docsTestEnv{lineage: lineageService, pool: pool, pipeline: "lab"}
+	env.service = NewService(NewPostgresRepository(pool), assets, lineageService, terms, nil, recorder)
+	return &notReadEnv{docsTestEnv: env, assets: assets, owner: "schedule:1"}
+}
+
+type harvest struct {
+	assets []CreateAssetInput
+	edges  []LineageInput
+	terms  []GlossaryTermInput
+}
+
+func (e *notReadEnv) harvest(t *testing.T, h harvest, notRead ...NotReadInput) *ProcessAssetsResponse {
+	t.Helper()
+	ctx := context.Background()
+	run, err := e.service.StartRunAs(ctx, e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	response, err := e.service.ProcessEntities(ctx, run.RunID, h.assets, h.edges, nil, nil, h.terms, e.pipeline, "proxmox", notRead...)
+	require.NoError(t, err)
+	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{Warnings: response.Warnings}, ""))
+	return response
+}
+
+func (e *notReadEnv) has(t *testing.T, m string) bool {
+	t.Helper()
+	found, err := e.assets.GetByMRNs(context.Background(), []string{m})
+	require.NoError(t, err)
+	return found[m] != nil
+}
+
+var (
+	pve1, pve2  = labMRN("node", "pve1"), labMRN("node", "pve2")
+	vm101, vm20 = labMRN("vm", "101"), labMRN("vm", "20")
+	nas         = labMRN("storage", "nas")
+	disk        = labMRN("disk", "101-0")
+	off         = NotReadInput{Under: pve2, Reason: pve2Off}
+)
+
+// homelab is two nodes that share a storage; vm 101 with a disk of its own is on pve2 and vm 20 is on pve1.
+func homelab() harvest {
+	return harvest{
+		assets: []CreateAssetInput{lab("node", "pve1"), lab("node", "pve2"), lab("vm", "20"), lab("vm", "101"), lab("disk", "101-0"), lab("storage", "nas")},
+		edges: []LineageInput{
+			edge("CONTAINS", pve1, vm20), edge("CONTAINS", pve1, nas), edge("CONTAINS", pve2, vm101), edge("CONTAINS", pve2, nas), edge("CONTAINS", vm101, disk),
+			edge("DEPENDS_ON", nas, vm101), edge("DEPENDS_ON", nas, vm20),
+		},
+	}
+}
+
+// pve1Only is what the plugin can read while pve2 is off.
+func pve1Only() harvest {
+	return harvest{
+		assets: []CreateAssetInput{lab("node", "pve1"), lab("vm", "20"), lab("storage", "nas")},
+		edges:  []LineageInput{edge("CONTAINS", pve1, vm20), edge("CONTAINS", pve1, nas), edge("DEPENDS_ON", nas, vm20)},
+	}
+}
+
+func TestAnUnreadPartIsKeptForAsLongAsItIsUnread(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+
+	for range 3 {
+		r := e.harvest(t, pve1Only(), off)
+		assert.Equal(t, []string{pve2Off + " Marmot kept the 3 assets it already had from there."}, r.Warnings)
+		assert.Empty(t, r.StaleEntitiesRemoved)
+		assert.Zero(t, r.LineageDeleted)
+		for _, m := range []string{pve2, vm101, disk} {
+			assert.True(t, e.has(t, m), m)
+		}
+		for _, l := range [][2]string{{pve2, vm101}, {pve2, nas}, {vm101, disk}, {nas, vm101}} {
+			assert.True(t, e.edgeExists(t, l[0], l[1]), l)
+		}
+	}
+
+	back := e.harvest(t, homelab())
+	for m, status := range statusesOf(back) {
+		assert.Equal(t, StatusUnchanged, status, m)
+	}
+
+	e.harvest(t, pve1Only(), off)
+	gone := e.harvest(t, pve1Only())
+	assert.ElementsMatch(t, []string{pve2, vm101, disk}, gone.StaleEntitiesRemoved, "a part that was read and is empty goes, however long it was unread before")
+}
+
+func TestWhatWasReadStillGoesWhileAnotherPartIsUnread(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	r := e.harvest(t, harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas)}}, off)
+	assert.Equal(t, []string{vm20}, r.StaleEntitiesRemoved)
+	assert.True(t, e.has(t, vm101))
+}
+
+func TestAGuestThatMovedOffAnUnreadNode(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	e.harvest(t, pve1Only(), off)
+
+	moved := pve1Only()
+	moved.assets = append(moved.assets, lab("vm", "101"))
+	moved.edges = append(moved.edges, edge("CONTAINS", pve1, vm101))
+	r := e.harvest(t, moved, off)
+	assert.False(t, e.edgeExists(t, pve2, vm101), "it is on pve1 now")
+	assert.True(t, e.edgeExists(t, pve1, vm101))
+	assert.True(t, e.edgeExists(t, pve2, nas), "a shared storage has not moved")
+	assert.Equal(t, []string{disk}, r.StaleEntitiesRemoved, "pve1 was read and the guest has no disk there")
+
+	r = e.harvest(t, pve1Only(), off)
+	assert.Equal(t, []string{vm101}, r.StaleEntitiesRemoved, "it was deleted from pve1, which was read")
+}
+
+func TestATypeThatWasNotRead(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	without := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("node", "pve2"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas), edge("CONTAINS", pve2, nas)}}
+	r := e.harvest(t, without, NotReadInput{Type: "VM", Reason: "The token can't read guests."})
+	assert.Equal(t, []string{"The token can't read guests. Marmot kept the 3 assets it already had from there."}, r.Warnings)
+	assert.True(t, e.edgeExists(t, nas, vm20))
+
+	r = e.harvest(t, without, NotReadInput{Under: pve2, Type: "vm", Reason: "The token can't read the guests of pve2."})
+	assert.Equal(t, []string{vm20}, r.StaleEntitiesRemoved)
+	assert.True(t, e.has(t, disk))
+}
+
+func TestAnUnreadPartOnTheFirstRunOnlyWarns(t *testing.T) {
+	e := newNotReadEnv(t)
+	r := e.harvest(t, pve1Only(), off)
+	assert.Equal(t, []string{pve2Off}, r.Warnings)
+	assert.False(t, e.has(t, pve2))
+
+	r = e.harvest(t, harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas)}}, off)
+	assert.Equal(t, []string{vm20}, r.StaleEntitiesRemoved, "a node that was never read does not keep what another one lost")
+}
+
+func TestAParentAFilterLeavesOutStillKeepsWhatItHeld(t *testing.T) {
+	e := newNotReadEnv(t)
+	guests := harvest{assets: []CreateAssetInput{lab("vm", "20"), lab("vm", "101")}}
+	e.harvest(t, guests)
+	r := e.harvest(t, harvest{assets: guests.assets[:1]}, off)
+	assert.Empty(t, r.StaleEntitiesRemoved)
+}
+
+func TestAPersonCanDeleteAnAssetOfAnUnreadPart(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, vm101)))
+	for range 2 {
+		e.harvest(t, pve1Only(), off)
+		assert.False(t, e.has(t, vm101))
+		assert.True(t, e.has(t, disk))
+	}
+}
+
+func TestARunThatReadNothingFails(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	ctx := context.Background()
+	for _, tc := range []struct {
+		assets []CreateAssetInput
+		part   NotReadInput
+	}{
+		{nil, off},
+		{pve1Only().assets, NotReadInput{Reason: pve2Off}},
+		{pve1Only().assets, NotReadInput{Under: pve2}},
+		{pve1Only().assets, NotReadInput{Under: "pve2", Reason: pve2Off}},
+	} {
+		run, err := e.service.StartRunAs(ctx, e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		_, err = e.service.ProcessEntities(ctx, run.RunID, tc.assets, nil, nil, nil, nil, e.pipeline, "proxmox", tc.part)
+		require.ErrorIs(t, err, ErrInvalidInput)
+	}
+	assert.True(t, e.has(t, vm101))
+	assert.True(t, e.has(t, vm20))
+}
+
+func TestAnotherPipelinesAssetIsJudgedByEachPipelineAlone(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	e.pipeline = "other"
+	e.harvest(t, homelab())
+	e.harvest(t, pve1Only())
+	assert.True(t, e.has(t, vm101), "the first pipeline still describes it")
+	e.pipeline = "lab"
+	e.harvest(t, pve1Only(), off)
+	assert.True(t, e.has(t, vm101))
+	r := e.harvest(t, pve1Only())
+	assert.Contains(t, r.StaleEntitiesRemoved, vm101, "nobody describes it any more")
+}
+
+func TestTheFirstRunOfAnOwnerTakesOverTheUnreadPart(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.owner = ""
+	e.harvest(t, homelab())
+	e.owner = "schedule:1"
+	e.harvest(t, pve1Only(), off)
+	assert.True(t, e.has(t, vm101))
+	assert.True(t, e.edgeExists(t, pve2, vm101))
+	r := e.harvest(t, pve1Only())
+	assert.ElementsMatch(t, []string{pve2, vm101, disk}, r.StaleEntitiesRemoved)
+	assert.False(t, e.edgeExists(t, pve2, nas))
+}
+
+func TestAZoneSetWhileAPartIsUnread(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	zoned := pve1Only()
+	for i, a := range zoned.assets {
+		m := *a.MRN + "@home"
+		zoned.assets[i].MRN = &m
+	}
+	for i, l := range zoned.edges {
+		zoned.edges[i].Source, zoned.edges[i].Target = l.Source+"@home", l.Target+"@home"
+	}
+	r := e.harvest(t, zoned, NotReadInput{Under: pve2 + "@home", Reason: pve2Off})
+	assert.Empty(t, r.StaleEntitiesRemoved)
+	assert.True(t, e.has(t, disk))
+}
+
+func TestTermsStayWhileAPartIsUnread(t *testing.T) {
+	e := newNotReadEnv(t)
+	full := homelab()
+	full.terms = []GlossaryTermInput{{Name: "Guest", Definition: "A machine that runs on a node."}}
+	e.harvest(t, full)
+	assert.Nil(t, e.harvest(t, pve1Only(), off).Glossary)
+	r := e.harvest(t, pve1Only())
+	require.NotNil(t, r.Glossary)
+	assert.Equal(t, 1, r.Glossary.TermsRemoved)
+}
+
+// labSource returns one result a run.
+type labSource struct{ results []*plugin.DiscoveryResult }
+
+func (s *labSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, error) { return c, nil }
+
+func (s *labSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	result := s.results[0]
+	s.results = s.results[1:]
+	return result, nil
+}
+
+func TestAScheduledRunShowsWhatItCouldNotRead(t *testing.T) {
+	e := newNotReadEnv(t)
+	ctx := context.Background()
+	schedules := NewScheduleService(NewSchedulePostgresRepository(e.pool))
+	node := func(m string) asset.Asset {
+		name := m[len(m)-4:]
+		return asset.Asset{Name: &name, MRN: &m, Type: "node", Providers: []string{"Proxmox"}}
+	}
+	plugin.GetRegistry().Replace(pluginsdk.Meta{ID: "test-not-read"}, &labSource{results: []*plugin.DiscoveryResult{
+		{Assets: []asset.Asset{node(pve1), node(pve2)}},
+		{Assets: []asset.Asset{node(pve1)}, NotRead: []plugin.NotRead{{Under: pve2, Reason: "The node pve2 at 192.0.2.7 is off."}}},
+	}})
+	schedule, err := schedules.CreateSchedule(ctx, "lab", "test-not-read", map[string]interface{}{}, "", true, false, false, nil)
+	require.NoError(t, err)
+
+	var last *JobRun
+	for range 2 {
+		run, err := schedules.CreateJobRun(ctx, &schedule.ID, "scheduler")
+		require.NoError(t, err)
+		require.NoError(t, newWorker(schedules, e.service, nil, plugin.GetRegistry(), false).executeJob(ctx, run))
+		last, err = schedules.GetJobRun(ctx, run.ID)
+		require.NoError(t, err)
+	}
+
+	assert.Equal(t, JobStatusSucceeded, last.Status)
+	assert.Equal(t, []string{"The node pve2 at 192.0.2.7 is off. Marmot kept the asset it already had from there."}, last.Warnings)
+	assert.True(t, e.has(t, pve2))
+	listed, _, err := schedules.ListJobRuns(ctx, &schedule.ID, nil, 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, last.Warnings, listed[0].Warnings)
+	assert.Empty(t, listed[1].Warnings)
+
+	RedactJobRunConfig(listed[0])
+	assert.NotContains(t, listed[0].Warnings[0], "192.0.2.7", "a viewer sees it as they see an error")
+}

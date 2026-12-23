@@ -29,9 +29,14 @@ var portNumber = regexp.MustCompile(`(?i)\b(ports?\s+)\d{1,5}\b`)
 // connectionStringPair matches one setting of a key and value connection string, such as "user=etl" or "Server=sql01;".
 var connectionStringPair = regexp.MustCompile(`([A-Za-z][A-Za-z ]*?)\s*=\s*([^;\s]+)`)
 
-// RedactRunForViewer keeps only the settings every plugin shares and takes the connection detail out of the run's error, for callers who may view ingestion but not manage it
+// RedactRunForViewer keeps only the settings every plugin shares and takes the connection detail out of the run's error and warnings, for callers who may view ingestion but not manage it
 func RedactRunForViewer(run *plugin.Run) {
 	run.ErrorMessage = redactConnectionDetail(run.ErrorMessage, run.Config)
+	if run.Summary != nil {
+		summary := *run.Summary
+		summary.Warnings = redactWarnings(summary.Warnings, run.Config)
+		run.Summary = &summary
+	}
 	run.Config = plugin.SharedConfigFields(run.Config)
 }
 

@@ -72,6 +72,7 @@ type BatchCreateResponseBody struct {
 	Assets               []runs.AssetResult   `json:"assets"`
 	Lineage              []runs.LineageResult `json:"lineage"`
 	StaleEntitiesRemoved []string             `json:"stale_entities_removed"`
+	Warnings             []string             `json:"warnings"`
 }
 
 const twoTables = `{"assets":[
@@ -119,4 +120,21 @@ func TestBatchCreate_AcceptsAnEmptyBatchAndRemovesWhatTheSourceStoppedSending(t 
 	assert.ElementsMatch(t, []string{ordersMRN, customersMRN}, got.StaleEntitiesRemoved)
 	assert.False(t, e.exists(t, ordersMRN))
 	assert.False(t, e.exists(t, customersMRN))
+}
+
+func TestBatchCreate_KeepsThePartsTheRunCouldNotRead(t *testing.T) {
+	e := newBatchEnv(t)
+	code, _ := e.post(t, "warehouse", twoTables)
+	require.Equal(t, http.StatusOK, code)
+
+	code, got := e.post(t, "warehouse", `{"assets":[{"name":"orders","type":"Table","providers":["PostgreSQL"]}],"not_read":[{"under":"`+customersMRN+`","reason":"The role can't read customers."}]}`)
+
+	require.Equal(t, http.StatusOK, code)
+	assert.Empty(t, got.StaleEntitiesRemoved)
+	assert.Equal(t, []string{"The role can't read customers. Marmot kept the asset it already had from there."}, got.Warnings)
+	assert.True(t, e.exists(t, customersMRN))
+
+	code, _ = e.post(t, "warehouse", `{"not_read":[{"under":"`+customersMRN+`","reason":"The role can't read customers."}]}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.True(t, e.exists(t, ordersMRN))
 }

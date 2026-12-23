@@ -302,6 +302,33 @@ asset.PreviousMRNs = []string{"mrn://table/postgresql/orders"}
 
 Marmot already tries the older form built from the asset's type, provider and `Name`, and the same MRN without a zone, so list only names that differ from those.
 
+### Keep what a run could not read
+
+Marmot removes the assets a successful run no longer sends. When your plugin can't read one part of the source, such as a server that is off, name that part in `NotRead` instead of failing the run:
+
+```go
+result.NotRead = append(result.NotRead,
+    pluginsdk.NotRead{Under: nodeMRN, Reason: "The node pve2 is off."},
+    pluginsdk.NotRead{Type: "Tunnel", Reason: "The token can't read tunnels. Add the permission Cloudflare Tunnel Read."},
+)
+```
+
+Marmot keeps what earlier runs of the pipeline sent of each part, with its links and documentation, and shows the run as succeeded with a warning.
+
+| Field | What it covers |
+| --- | --- |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. |
+| `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
+| `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
+
+Three rules keep the catalog right:
+
+- **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
+- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets for good.
+- **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
+
+A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
+
 ### Add to assets other plugins own
 
 Set `AttachOnly` on an asset your plugin describes but does not discover, such as the table a data contract or an imported catalog entry covers. Send it at the MRN the owning plugin gives the asset:

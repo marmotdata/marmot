@@ -25061,6 +25061,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/CreateLineageRequest"
                     }
                 },
+                "not_read": {
+                    "description": "NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/NotRead"
+                    }
+                },
                 "pipeline_name": {
                     "type": "string"
                 },
@@ -25126,7 +25133,7 @@ const docTemplate = `{
                     }
                 },
                 "warnings": {
-                    "description": "Warnings are identity problems the run worked around.",
+                    "description": "Warnings are the parts the run could not read and the identity problems it worked around.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -28349,6 +28356,13 @@ const docTemplate = `{
                 "updated_at": {
                     "type": "string"
                 },
+                "warnings": {
+                    "description": "Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "writing_at": {
                     "type": "string"
                 }
@@ -30264,6 +30278,20 @@ const docTemplate = `{
                 }
             }
         },
+        "NotRead": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "under": {
+                    "type": "string"
+                }
+            }
+        },
         "OAuthErrorResponse": {
             "type": "object",
             "properties": {
@@ -30916,6 +30944,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "keeps_not_read": {
+                    "description": "KeepsNotRead is set on a run just started through the API: this server keeps the parts a batch says it could not read. A server that predates them leaves it out, and would remove those parts instead.",
+                    "type": "boolean"
                 },
                 "owner": {
                     "description": "Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.",
@@ -32593,6 +32625,13 @@ const docTemplate = `{
                 },
                 "total_entities": {
                     "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

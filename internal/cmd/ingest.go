@@ -88,7 +88,9 @@ type BatchCreateRequest struct {
 	RunHistory    []CreateRunHistoryRequest   `json:"run_history"`
 	GlossaryTerms []CreateGlossaryTermRequest `json:"glossary_terms,omitempty"`
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
-	ZoneBindings []asset.ZoneBinding    `json:"zone_bindings,omitempty"`
+	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
+	// NotRead are the parts of the source the plugin could not read, which the server keeps.
+	NotRead      []plugin.NotRead       `json:"not_read,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name"`
 	SourceName   string                 `json:"source_name"`
@@ -751,6 +753,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		})
 	}
 
+	for i := range result.NotRead {
+		result.NotRead[i].Reason = redactSecrets(result.NotRead[i].Reason)
+	}
+
 	batchReq := BatchCreateRequest{
 		Assets:        assets,
 		Lineage:       lineageBatch,
@@ -759,6 +765,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		RunHistory:    runHistory,
 		GlossaryTerms: glossaryTerms,
 		ZoneBindings:  result.ZoneBindings,
+		NotRead:       result.NotRead,
 		Config:        maskedConfig,
 		PipelineName:  pipeline,
 		SourceName:    sourceName,
@@ -778,6 +785,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
+	runSummary.Warnings = assetResponse.Warnings
 	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
 	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
 	processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)

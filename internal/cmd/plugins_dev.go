@@ -460,6 +460,9 @@ func writeDevResult(w io.Writer, result *plugin.DiscoveryResult) {
 		}
 	}
 	fmt.Fprintf(w, "\nDiscovered %s. Nothing was sent (--dry-run).\n", strings.Join(counts, ", "))
+	for _, part := range result.NotRead {
+		fmt.Fprintf(w, "Not read: %s\n", part.Reason)
+	}
 	if len(result.Assets) == 0 {
 		return
 	}

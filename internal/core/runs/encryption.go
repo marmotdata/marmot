@@ -71,11 +71,24 @@ func RedactScheduleConfig(schedule *Schedule) {
 	schedule.Config = plugin.SharedConfigFields(schedule.Config)
 }
 
-// RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error and log, for callers who may view ingestion but not manage it
+// RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error, warnings and log, for callers who may view ingestion but not manage it
 func RedactJobRunConfig(run *JobRun) {
 	run.ErrorMessage = redactConnectionDetailPtr(run.ErrorMessage, run.Config)
 	run.Log = redactConnectionDetailPtr(run.Log, run.Config)
+	run.Warnings = redactWarnings(run.Warnings, run.Config)
 	run.Config = plugin.SharedConfigFields(run.Config)
+}
+
+// redactWarnings returns a copy, since a run being broadcast shares its warnings with the callers who may see everything.
+func redactWarnings(warnings []string, config map[string]interface{}) []string {
+	if len(warnings) == 0 {
+		return nil
+	}
+	redacted := make([]string, len(warnings))
+	for i, warning := range warnings {
+		redacted[i] = redactConnectionDetail(warning, config)
+	}
+	return redacted
 }
 
 // RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached

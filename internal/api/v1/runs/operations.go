@@ -54,7 +54,9 @@ type BatchCreateRequest struct {
 	RunHistory    []CreateRunHistoryRequest   `json:"run_history"`
 	GlossaryTerms []CreateGlossaryTermRequest `json:"glossary_terms,omitempty"`
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
-	ZoneBindings []asset.ZoneBinding    `json:"zone_bindings,omitempty"`
+	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
+	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
+	NotRead      []plugin.NotRead       `json:"not_read,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name" validate:"required"`
 	SourceName   string                 `json:"source_name" validate:"required"`
@@ -148,7 +150,7 @@ type BatchCreateResponse struct {
 	StaleEntitiesRemoved []string           `json:"stale_entities_removed,omitempty"`
 	// StaleContributionsWithdrawn are assets the run no longer found that another writer still describes, so they were kept.
 	StaleContributionsWithdrawn []string `json:"stale_contributions_withdrawn,omitempty"`
-	// Warnings are identity problems the run worked around.
+	// Warnings are the parts the run could not read and the identity problems it worked around.
 	Warnings      []string              `json:"warnings,omitempty"`
 	Lineage       []LineageResult       `json:"lineage,omitempty"`
 	Documentation []DocumentationResult `json:"documentation,omitempty"`
@@ -216,6 +218,7 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	run.KeepsNotRead = true
 	common.RespondJSON(w, http.StatusOK, run)
 }
 
@@ -347,11 +350,15 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 			AssetMRNs:    term.AssetMRNs,
 		}
 	}
+	notRead := make([]runs.NotReadInput, len(req.NotRead))
+	for i, part := range req.NotRead {
+		notRead[i] = runs.NotReadInput{Under: part.Under, Type: part.Type, Reason: part.Reason}
+	}
 	// Bindings first, so this batch's own lineage can already resolve host hints to the zones they name.
 	if err := h.runService.RecordZoneBindings(r.Context(), req.RunID, req.ZoneBindings); err != nil {
 		log.Warn().Err(err).Msg("Failed to record zone bindings")
 	}
-	response, err := h.runService.ProcessEntities(r.Context(), req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName)
+	response, err := h.runService.ProcessEntities(r.Context(), req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName, notRead...)
 	if err != nil {
 		respondRunError(w, r, "Failed to process entities", err)
 		return

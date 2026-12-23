@@ -68,6 +68,11 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 	plugin.FilterDiscoveryResult(result, config)
 
 	out.Succeeded = true
+	for _, part := range result.NotRead {
+		if !slices.Contains(out.Warnings, part.Reason) {
+			out.Warnings = append(out.Warnings, part.Reason)
+		}
+	}
 	out.Assets = len(result.Assets)
 	out.Lineage = len(result.Lineage)
 	out.AssetTypes = map[string]int{}

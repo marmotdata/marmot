@@ -68,7 +68,7 @@ func (r *recordingRuns) RecordZoneBindings(context.Context, string, []asset.Zone
 	return nil
 }
 
-func (r *recordingRuns) ProcessEntities(context.Context, string, []CreateAssetInput, []LineageInput, []DocumentationInput, []StatisticInput, []GlossaryTermInput, string, string) (*ProcessAssetsResponse, error) {
+func (r *recordingRuns) ProcessEntities(context.Context, string, []CreateAssetInput, []LineageInput, []DocumentationInput, []StatisticInput, []GlossaryTermInput, string, string, ...NotReadInput) (*ProcessAssetsResponse, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.processed = true
@@ -260,10 +260,10 @@ func (r *writingRuns) StartRunAs(ctx context.Context, pipelineName, sourceName, 
 	return run, err
 }
 
-func (r *writingRuns) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error) {
+func (r *writingRuns) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error) {
 	close(r.writing)
 	<-r.release
-	return r.recordingRuns.ProcessEntities(ctx, runID, assets, lineage, docs, stats, terms, pipelineName, sourceName)
+	return r.recordingRuns.ProcessEntities(ctx, runID, assets, lineage, docs, stats, terms, pipelineName, sourceName, notRead...)
 }
 
 func (r *writingRuns) CompleteRun(ctx context.Context, runID string, status plugin.RunStatus, summary *plugin.RunSummary, msg string) error {

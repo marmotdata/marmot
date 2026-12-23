@@ -694,6 +694,11 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		})
 	}
 
+	notRead := make([]NotReadInput, 0, len(result.NotRead))
+	for _, p := range result.NotRead {
+		notRead = append(notRead, NotReadInput{Under: p.Under, Type: p.Type, Reason: redact(p.Reason)})
+	}
+
 	// Entering the writing phase only succeeds while the run is still running, in one statement, so a cancel lands either before it (and nothing is written) or after it (and whoever cancelled can see the run is writing and wait for it). Once writing starts it finishes, so a run never leaves half its entities behind.
 	if err := w.service.BeginJobRunWrite(ctx, run.ID); err != nil {
 		if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
@@ -715,6 +720,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		termsInput,
 		schedule.Name,
 		schedule.PluginID,
+		notRead...,
 	)
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to process entities: %v", err)
@@ -784,6 +790,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		LineageCreated:     lineageCreated,
 		DocumentationAdded: docsAdded,
 		TotalEntities:      len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+		Warnings:           response.Warnings,
 	}
 	if response.Glossary != nil {
 		summary.GlossaryTermsCreated = response.Glossary.TermsCreated

@@ -60,7 +60,16 @@ type DiscoveryResult struct {
 	GlossaryTerms []GlossaryTerm            `json:"glossary_terms,omitempty"`
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
+	// NotRead are the parts of the source this run could not read; what earlier runs sent of them is kept.
+	NotRead []NotRead `json:"not_read,omitempty"`
 }
+
+// NotRead mirrors pluginsdk.NotRead: a part of the source named by the asset it sits under, by asset type or by both, and the reason a person reads.
+type NotRead struct {
+	Under  string `json:"under,omitempty"`
+	Type   string `json:"type,omitempty"`
+	Reason string `json:"reason"`
+} // @name NotRead
 
 // GlossaryTerm mirrors pluginsdk.GlossaryTerm: a business definition the
 // source system curates. A term is identified by Name, which the plugin
@@ -117,6 +126,8 @@ type Run struct {
 	CreatedBy    string          `json:"created_by"`
 	// Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.
 	Owner string `json:"owner,omitempty"`
+	// KeepsNotRead is set on a run just started through the API: this server keeps the parts a batch says it could not read. A server that predates them leaves it out, and would remove those parts instead.
+	KeepsNotRead bool `json:"keeps_not_read,omitempty"`
 } // @name PluginRun
 
 type RunStatus string // @name RunStatus
@@ -147,6 +158,8 @@ type RunSummary struct {
 	AssetsTermsLinked    int `json:"assets_terms_linked,omitempty"`
 	// LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.
 	LineageDeleted int `json:"lineage_deleted,omitempty"`
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings,omitempty"`
 } // @name RunSummary
 
 // RunCheckpoint tracks what entities were processed in a run

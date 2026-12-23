@@ -79,3 +79,12 @@ func TestConnectionTestTimeout(t *testing.T) {
 	assert.Equal(t, MaxConnectionTestTimeout, ConnectionTestTimeout(pluginsdk.Meta{ConnectionTestTimeoutSeconds: 3600}), "capped")
 	assert.Equal(t, DefaultConnectionTestTimeout, ConnectionTestTimeout(pluginsdk.Meta{ConnectionTestTimeoutSeconds: -5}))
 }
+
+func TestConnectionTestSaysWhatItCouldNotRead(t *testing.T) {
+	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) {
+		return &plugin.DiscoveryResult{Assets: []asset.Asset{named("pve1", "Node")}, NotRead: []plugin.NotRead{{Type: "Tunnel", Reason: "The token can't read tunnels."}, {Type: "Tunnel Route", Reason: "The token can't read tunnels."}}}, nil
+	}}
+	got := TestConnection(context.Background(), source, plugin.RawPluginConfig{}, time.Second)
+	assert.True(t, got.Succeeded)
+	assert.Equal(t, []string{"The token can't read tunnels."}, got.Warnings)
+}

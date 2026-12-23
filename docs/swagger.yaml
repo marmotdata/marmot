@@ -1004,6 +1004,13 @@ definitions:
         items:
           $ref: '#/definitions/CreateLineageRequest'
         type: array
+      not_read:
+        description: NotRead are the parts of the source the run could not read. What
+          earlier runs of the pipeline sent of them is kept, and the run gets a warning
+          for each.
+        items:
+          $ref: '#/definitions/NotRead'
+        type: array
       pipeline_name:
         type: string
       run_history:
@@ -1054,7 +1061,8 @@ definitions:
           type: string
         type: array
       warnings:
-        description: Warnings are identity problems the run worked around.
+        description: Warnings are the parts the run could not read and the identity
+          problems it worked around.
         items:
           type: string
         type: array
@@ -3300,6 +3308,12 @@ definitions:
         type: string
       updated_at:
         type: string
+      warnings:
+        description: Warnings are what a person should know of a run that succeeded,
+          one line each, such as a part of the source it could not read.
+        items:
+          type: string
+        type: array
       writing_at:
         type: string
     type: object
@@ -4717,6 +4731,15 @@ definitions:
         - test
         type: string
     type: object
+  NotRead:
+    properties:
+      reason:
+        type: string
+      type:
+        type: string
+      under:
+        type: string
+    type: object
   OAuthErrorResponse:
     properties:
       error:
@@ -5199,6 +5222,11 @@ definitions:
         type: string
       id:
         type: string
+      keeps_not_read:
+        description: 'KeepsNotRead is set on a run just started through the API: this
+          server keeps the parts a batch says it could not read. A server that predates
+          them leaves it out, and would remove those parts instead.'
+        type: boolean
       owner:
         description: 'Owner is who started the run: the schedule for a scheduled run,
           the principal for a CLI or API run. Checkpoints and the run''s contributions
@@ -6363,6 +6391,12 @@ definitions:
         type: integer
       total_entities:
         type: integer
+      warnings:
+        description: Warnings are what a person should know of a run that succeeded,
+          one line each, such as a part of the source it could not read.
+        items:
+          type: string
+        type: array
     type: object
   RunsResponse:
     properties:
