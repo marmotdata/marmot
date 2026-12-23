@@ -5021,7 +5021,12 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "Choose a model for chat" | Models are connected, but none is the default. [Choose the model that answers](#choose-the-model-that-answers). |
 | "You don't have access to Ask Marmot" | Your role lacks `assistant:use`. Ask an administrator. |
 | "The connected model doesn't have room for Marmot's instructions." | Raise the context window the server runs the model with, then update **Context window** in **Settings → Models**. A lower **Maximum output tokens** also leaves more room. |
-| "Marmot couldn't finish that answer. Try again." | Select **Test** on the model in **Settings → Models**. The server's log has the model's error. |
+| A message that starts with "Marmot could not reach" or "The server" | The model did not answer. The message says why, in the words of **Test** in **Settings → Models**. See [fix connection errors](models.md#troubleshooting). |
+| "Ask an administrator to check the model in Settings." | The model did not answer. Someone who can manage models sees the full reason. |
+| "Marmot couldn't finish that answer. Try again." | The model answered, but not in a form Marmot can use. If it happens often, use a larger model. |
+| "Marmot could not get this figure" | The query failed, or the model never ran one. The message gives the reason. If it happens often, use a larger model. |
+| "The query ran, but the answer the model wrote about it gave figures that its result does not hold" | Read the figures on the query card under the message. |
+| "The model wrote out a lookup instead of an answer." | Ask again. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |
@@ -6437,7 +6442,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `no API key is set` | The server needs a key and the model has none. Enter one from the provider |
 | `The server does not know this model or path` | Check the model name. An OpenAI-compatible base URL ends where the API starts, often `/v1`. An Anthropic-compatible one leaves out `/v1`, because Marmot adds it |
 | `not as a model's API does` | The base URL leads to something else, such as a web page. Check the address and the **Protocol** |
-| `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |
+| `The model did not answer in time` | A local server may still be loading the model. Wait for it to load, then test again |
 | Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
 | **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
 | `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
@@ -13484,7 +13489,7 @@ An administrator can stop every change at once. Open **Settings → Plugins**, o
 
 ### Limitations
 
-- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong.
+- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong. When an agent looked nothing up before it asked, the reason says so.
 - Marmot removes the pipeline's own credentials from what a plugin returns. It doesn't remove what someone typed into the request. [What redaction covers](Configure/plugin-tools.md#what-redaction-covers) has the details.
 
 ### Next steps
@@ -13549,7 +13554,9 @@ The card for "How many orders did each country place?", with its SQL open:
 
 A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
 
-Check the SQL before you rely on a figure. A query can run without error and still answer a different question, for example by counting cancelled orders.
+Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
+
+Check the SQL before you rely on a figure. The comparison can't tell whether the query was the right one: it can run without error and still answer a different question, for example by counting cancelled orders.
 
 ### Changes
 
@@ -14384,9 +14391,9 @@ The result appears on the agent's page when the run ends. It names the pipelines
 
 Open the run and then **What it did** to see every step the agent took:
 
-When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it. If the agent had already asked for a change, the run says which change is waiting instead.
 
-If the answer isn't what you wanted, edit the instructions and run it again. You also get a [notification](Notifications/index.md) each time a run ends.
+If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends.
 
 ### Check that it worked
 
@@ -14399,6 +14406,7 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 | **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
 | **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
 | **Marmot could not draft this agent** | Fill in the page that opens yourself, or go back and try again. A larger model for chat drafts more reliably. |
+| **The model did not answer in time**, or another reason about the model | An administrator checks the model in [Settings](Configure/models.md). |
 | **Too many drafts in a short time** | Wait a minute, or select **Set up manually**. |
 | **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
