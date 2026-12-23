@@ -84,6 +84,22 @@ func TestUndoRevertsAMergedPullRequest(t *testing.T) {
 	}
 }
 
+// A rebase leaves out a commit that was empty, such as one pushed to run CI again, and the revert is still whole.
+func TestUndoAfterARebaseThatDroppedAnEmptyCommit(t *testing.T) {
+	f := toolFixture(t)
+	e := writeEngine(t, f, map[string]any{"allow_merge": true, "allow_merge_without_checks": true})
+	number := openOne(t, f, e)
+	planAndExecute(t, f, e, pushRequest(number, "run.sh", "--env=prod", "--env=dev"))
+	f.push("pipelines", branchOf(f, 1), nil)
+	_, merged := planAndExecute(t, f, e, mergeRequest(number, "rebase"))
+	require.NotNil(t, merged.Undo)
+	for _, req := range []pluginsdk.ToolRequest{undoRequest(number), stamped(merged.Undo)} {
+		plan, err := e.Plan(context.Background(), req)
+		require.NoError(t, err)
+		assert.Contains(t, plan.Summary, "restoring 2 file(s)")
+	}
+}
+
 func TestUndoRefusals(t *testing.T) {
 	f := toolFixture(t)
 	e := writeEngine(t, f, map[string]any{"allow_merge": true, "allow_merge_without_checks": true})

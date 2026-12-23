@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1112,6 +1113,12 @@ func (e *engine) beforeMerge(ctx context.Context, r *repository, pr *pullRequest
 	case len(last.Parents) != 1, pr.Commits < 1, pr.Commits > maxRevertCommits:
 		// Two other parents are a larger branch that held this one.
 		return "", unknown
+	}
+	if merged != pr.Head.SHA {
+		// A squash and a rebase make new commits, so a head that is on the base as it is was pushed there, with whatever came after it.
+		if pushed, err := e.isAncestor(ctx, r, pr.Head.SHA, merged); err != nil || pushed {
+			return "", cmp.Or(err, unknown)
+		}
 	}
 	own, err := getPaged[commitInfo](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls/"+strconv.Itoa(pr.Number)+"/commits", nil, maxRevertCommits)
 	if err != nil {

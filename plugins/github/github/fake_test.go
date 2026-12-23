@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -231,6 +232,12 @@ func (f *fakeGitHub) commit(repo, branch string, files map[string]string, modes 
 }
 
 func (f *fakeGitHub) storeTree(tree map[string]fakeFile) string {
+	// The same files are the same tree, as in git.
+	for id, known := range f.trees {
+		if maps.Equal(known, tree) {
+			return id
+		}
+	}
 	f.nextID++
 	id := fmt.Sprintf("T%d", f.nextID)
 	f.trees[id] = tree

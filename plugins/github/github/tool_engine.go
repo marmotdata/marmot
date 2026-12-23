@@ -546,6 +546,9 @@ func (e *engine) proposed(ctx context.Context, r *repository, branch string) (*p
 	}, nil
 }
 
+// endsInHash is a fingerprint no other one ends in, so a branch name that ends in it is its own.
+var endsInHash = regexp.MustCompile(`[0-9a-f]{8}$`)
+
 // proposedBefore is proposed for a pull request from an earlier release, which put the title of the first request in the branch's name as well.
 func (e *engine) proposedBefore(ctx context.Context, r *repository, fingerprint string) (*prepared, error) {
 	prs, err := getPaged[pullRequest](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls", url.Values{"state": {"all"}, "sort": {"created"}, "direction": {"desc"}}, maxEarlierPulls)
@@ -555,7 +558,7 @@ func (e *engine) proposedBefore(ctx context.Context, r *repository, fingerprint 
 	prefix := e.config.Tools.branchPrefix()
 	for i := range prs {
 		ref := prs[i].Head.Ref
-		if e.isOurs(r, &prs[i]) && strings.HasSuffix(ref, "-"+fingerprint) && !strings.HasPrefix(ref, prefix+"finding-") {
+		if e.isOurs(r, &prs[i]) && strings.HasSuffix(ref, "-"+fingerprint) && endsInHash.MatchString(fingerprint) && !strings.HasPrefix(ref, prefix+"finding-") {
 			return e.proposed(ctx, r, ref)
 		}
 	}
@@ -593,6 +596,9 @@ type treeWalker struct {
 	client *client
 	repo   string
 	cache  map[string]*tree
+	// paths holds every entry of a root tree listed whole.
+	paths map[string]map[string]treeEntry
+	blobs map[string][]byte
 }
 
 func (w *treeWalker) tree(ctx context.Context, sha string, recursive bool) (*tree, error) {
@@ -610,6 +616,15 @@ func (w *treeWalker) tree(ctx context.Context, sha string, recursive bool) (*tre
 		return nil, err
 	}
 	w.cache[key] = &t
+	if recursive && !t.Truncated {
+		if w.paths == nil {
+			w.paths = map[string]map[string]treeEntry{}
+		}
+		w.paths[sha] = make(map[string]treeEntry, len(t.Tree))
+		for _, e := range t.Tree {
+			w.paths[sha][e.Path] = e
+		}
+	}
 	return &t, nil
 }
 
@@ -618,6 +633,9 @@ func (w *treeWalker) lookup(ctx context.Context, rootTree, path string) (treeEnt
 	cur := treeEntry{Path: "", Type: "tree", SHA: rootTree, Mode: "040000"}
 	if path == "" {
 		return cur, nil
+	}
+	if entry, ok := w.paths[rootTree][path]; ok {
+		return entry, nil
 	}
 	for _, seg := range strings.Split(path, "/") {
 		if cur.Type != "tree" {
@@ -644,14 +662,25 @@ func (w *treeWalker) lookup(ctx context.Context, rootTree, path string) (treeEnt
 var errNoPath = errors.New("no such path")
 
 func (w *treeWalker) blob(ctx context.Context, sha string) ([]byte, error) {
+	if data, ok := w.blobs[sha]; ok {
+		return data, nil
+	}
 	var b blob
 	if err := w.client.do(ctx, "GET", w.repo+"/git/blobs/"+url.PathEscape(sha), nil, nil, &b); err != nil {
 		return nil, err
 	}
-	if b.Encoding != "base64" {
-		return []byte(b.Content), nil
+	data := []byte(b.Content)
+	if b.Encoding == "base64" {
+		var err error
+		if data, err = base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", "")); err != nil {
+			return nil, err
+		}
 	}
-	return base64.StdEncoding.DecodeString(strings.ReplaceAll(b.Content, "\n", ""))
+	if w.blobs == nil {
+		w.blobs = map[string][]byte{}
+	}
+	w.blobs[sha] = data
+	return data, nil
 }
 
 // blobSHA is git's object id for a blob, so the plan names the exact blob

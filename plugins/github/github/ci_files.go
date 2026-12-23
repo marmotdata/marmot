@@ -17,6 +17,7 @@ import (
 // maxCIFiles bounds the workflows, and the actions, read to find what they run.
 const maxCIFiles = 300
 
+// errNotYAML is a file GitHub cannot run either, or a link or a file too large to be one.
 var errNotYAML = errors.New("not YAML")
 
 // ciNames are files that define what an action, another CI system or a codespace runs, whatever directory they are in.
@@ -66,7 +67,7 @@ func (e *engine) checkActionFiles(ctx context.Context, w *treeWalker, rootTree s
 		}
 		for dir, at := path.Dir(p), ""; at != "."; dir = path.Dir(dir) {
 			at = dir
-			if !slices.ContainsFunc(uses, func(u string) bool { return u == dir || strings.HasSuffix(u, "/"+dir) }) {
+			if !slices.Contains(uses, dir) {
 				continue
 			}
 			names, err := w.names(ctx, rootTree, dir)
@@ -85,15 +86,19 @@ func (e *engine) checkActionFiles(ctx context.Context, w *treeWalker, rootTree s
 type action struct {
 	manifest string
 	files    []string
-	// all is an action at the root that can run anything in the repository.
+	// all is an action that runs from the root, so it can load anything in the repository.
 	all bool
+}
+
+func isProse(p string) bool {
+	return strings.EqualFold(path.Ext(p), ".md") || strings.EqualFold(path.Base(p), "LICENSE")
 }
 
 func (a action) runs(p string) bool {
 	if dir := path.Dir(a.manifest); dir != "." && within(p, dir) {
 		return true
 	}
-	return (a.all && !strings.EqualFold(path.Ext(p), ".md")) || slices.ContainsFunc(a.files, func(f string) bool { return within(p, f) })
+	return (a.all && !isProse(p)) || slices.ContainsFunc(a.files, func(f string) bool { return within(p, f) })
 }
 
 // actionsIn lists the actions with a manifest in the repository, and what its workflows and those actions use from it. When GitHub cuts the list of files short, only the actions in use are found.
@@ -102,7 +107,7 @@ func (e *engine) actionsIn(ctx context.Context, w *treeWalker, rootTree string) 
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing the repository's files: %w", err)
 	}
-	uses, err := e.workflowUses(ctx, w, rootTree)
+	asked, err := e.workflowUses(ctx, w, rootTree)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,27 +123,33 @@ func (e *engine) actionsIn(ctx context.Context, w *treeWalker, rootTree string) 
 		}
 	}
 	var actions []action
-	found := 0
-	for next := 0; ; next++ {
-		// A checkout can be in a directory of its own, so an action is also looked for under each shorter path.
-		for ; all.Truncated && found < len(uses); found++ {
-			for dir := uses[found]; ; {
-				names, err := w.names(ctx, rootTree, dir)
-				if err != nil {
-					return nil, nil, err
-				}
-				for _, n := range names {
-					add(path.Join(dir, n))
-				}
-				_, shorter, ok := strings.Cut(dir, "/")
-				if !ok {
-					break
-				}
-				dir = shorter
+	var uses []string
+	rootUsed := false
+	for next, found := 0, 0; ; next++ {
+		for ; found < len(asked); found++ {
+			dir, ok, err := w.usedDir(ctx, rootTree, asked[found])
+			if err != nil {
+				return nil, nil, err
+			}
+			// A path that is not there can be the repository checked out under another name.
+			rootUsed = rootUsed || !ok || dir == "."
+			if !ok || slices.Contains(uses, dir) {
+				continue
+			}
+			uses = append(uses, dir)
+			if !all.Truncated {
+				continue
+			}
+			names, err := w.names(ctx, rootTree, dir)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, n := range names {
+				add(path.Join(dir, n))
 			}
 		}
 		if next == len(manifests) {
-			return actions, uses, nil
+			break
 		}
 		if next == maxCIFiles {
 			return nil, nil, unknownCI("every action.yml")
@@ -147,8 +158,31 @@ func (e *engine) actionsIn(ctx context.Context, w *treeWalker, rootTree string) 
 		if err != nil {
 			return nil, nil, err
 		}
-		actions, uses = append(actions, a), append(uses, used...)
+		actions, asked = append(actions, a), append(asked, used...)
 	}
+	for i := range actions {
+		if path.Dir(actions[i].manifest) == "." {
+			actions[i].all = actions[i].all && rootUsed
+		}
+	}
+	return actions, uses, nil
+}
+
+// usedDir is the directory a workflow means by a local path. A checkout can be in a directory of its own, so when the path is not there each shorter one is tried.
+func (w *treeWalker) usedDir(ctx context.Context, rootTree, use string) (string, bool, error) {
+	if use == "." {
+		return use, true, nil
+	}
+	for dir, more := use, true; more; _, dir, more = strings.Cut(dir, "/") {
+		entry, err := w.lookup(ctx, rootTree, dir)
+		if err == nil && entry.Type == "tree" {
+			return dir, true, nil
+		}
+		if err != nil && !errors.Is(err, errNoPath) {
+			return "", false, err
+		}
+	}
+	return "", false, nil
 }
 
 func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -188,7 +222,7 @@ func (e *engine) yamlAt(ctx context.Context, w *treeWalker, rootTree, file strin
 		return nil, err
 	}
 	if entry.Type != "blob" || entry.Mode == symlinkMode || entry.Size > maxFileBytesCeiling {
-		return nil, unknownCI(file)
+		return nil, fmt.Errorf("%w: %w", errNotYAML, unknownCI(file))
 	}
 	data, err := w.blob(ctx, entry.SHA)
 	if err != nil {
@@ -248,7 +282,7 @@ func (e *engine) readAction(ctx context.Context, w *treeWalker, rootTree, manife
 		if beside := path.Dir(file); beside != "." {
 			a.files = append(a.files, beside)
 		} else {
-			a.all = a.all || dir == "."
+			a.all = true
 		}
 	}
 	return a, localUses(docs), nil
@@ -282,7 +316,6 @@ func (e *engine) workflowUses(ctx context.Context, w *treeWalker, rootTree strin
 		}
 		docs, err := e.yamlAt(ctx, w, rootTree, dir+"/"+name)
 		if errors.Is(err, errNotYAML) {
-			// GitHub does not run it either.
 			continue
 		}
 		if err != nil {
