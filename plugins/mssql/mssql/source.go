@@ -674,7 +674,7 @@ func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, exclu
 	seen := make(map[string]bool)
 
 	for _, key := range keys {
-		if excludedSchemas[strings.ToLower(key.Schema)] || excludedSchemas[strings.ToLower(key.TargetSchema)] {
+		if excludedSchemas[strings.ToLower(key.Schema)] {
 			continue
 		}
 
@@ -683,7 +683,7 @@ func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, exclu
 			tables.add(source.mrn(s.config), key.Name, key.Column, key.TargetSchema+"."+key.TargetTable, key.TargetColumn)
 		}
 		target, targetFound := objects[strings.ToLower(qualifiedName(databaseName, key.TargetSchema, key.TargetTable))]
-		if !sourceFound || !targetFound {
+		if !sourceFound || !targetFound || excludedSchemas[strings.ToLower(key.TargetSchema)] {
 			continue
 		}
 
