@@ -82,6 +82,7 @@ class TestTaskOverview(unittest.TestCase):
                         action = '',
                         approvals = 56,
                         approvals_required = 56,
+                        can_approve = True,
                         created_at = '',
                         expires_at = '',
                         id = '',

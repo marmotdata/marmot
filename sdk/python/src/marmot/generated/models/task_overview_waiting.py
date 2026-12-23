@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -29,6 +29,10 @@ class TaskOverviewWaiting(BaseModel):
     action: StrictStr | None = None
     approvals: StrictInt | None = None
     approvals_required: StrictInt | None = None
+    can_approve: StrictBool | None = Field(
+        default=None,
+        description="CanApprove is false while nobody can approve it, such as while its task is paused.",
+    )
     created_at: StrictStr | None = None
     expires_at: StrictStr | None = None
     id: StrictStr | None = None
@@ -55,6 +59,7 @@ class TaskOverviewWaiting(BaseModel):
         "action",
         "approvals",
         "approvals_required",
+        "can_approve",
         "created_at",
         "expires_at",
         "id",
@@ -122,6 +127,7 @@ class TaskOverviewWaiting(BaseModel):
                 "action": obj.get("action"),
                 "approvals": obj.get("approvals"),
                 "approvals_required": obj.get("approvals_required"),
+                "can_approve": obj.get("can_approve"),
                 "created_at": obj.get("created_at"),
                 "expires_at": obj.get("expires_at"),
                 "id": obj.get("id"),

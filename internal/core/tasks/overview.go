@@ -39,6 +39,8 @@ type OverviewWaiting struct {
 	UndoOf string `json:"undo_of,omitempty"`
 	// UndoAskedBy is the name of whoever asked for the undo, empty once they are gone.
 	UndoAskedBy string `json:"undo_asked_by,omitempty"`
+	// CanApprove is false while nobody can approve it, such as while its task is paused.
+	CanApprove bool `json:"can_approve"`
 } // @name TaskOverviewWaiting
 
 // OverviewRun is a run that has not finished.
@@ -97,7 +99,7 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 				ID: p.ID, TaskID: p.TaskID, TaskName: p.TaskName, Summary: p.Summary, Target: p.Target,
 				Source: p.Source, Action: p.Action, ToolTitle: p.ToolTitle, Risk: p.Risk, Status: p.Status,
 				Approvals: len(p.Approvals), ApprovalsRequired: p.ApprovalsRequired,
-				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt, UndoOf: p.UndoOf, UndoAskedBy: p.UndoAskedBy,
+				CreatedAt: p.ProposedAt, ExpiresAt: p.ExpiresAt, UndoOf: p.UndoOf, UndoAskedBy: p.UndoAskedBy, CanApprove: p.CanApprove,
 			})
 		}
 	}

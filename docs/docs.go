@@ -33769,6 +33769,10 @@ const docTemplate = `{
                 "approvals_required": {
                     "type": "integer"
                 },
+                "can_approve": {
+                    "description": "CanApprove is false while nobody can approve it, such as while its task is paused.",
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },

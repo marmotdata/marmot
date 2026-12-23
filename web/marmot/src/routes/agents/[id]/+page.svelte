@@ -29,6 +29,7 @@
 	import OutcomeBadge from '#components/agents/OutcomeBadge.svelte';
 	import RunHistory from '#components/agents/RunHistory.svelte';
 	import AgentLogos from '#components/agents/AgentLogos.svelte';
+	import { isStarting } from '#lib/changes/view.ts';
 	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
 	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
@@ -61,6 +62,8 @@
 
 	let busy = $state<'' | 'toggle' | 'actions' | 'run'>('');
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let waitingTimer: ReturnType<typeof setTimeout> | undefined;
+	let agentGone = false;
 
 	let agentName = $derived(agent?.name ?? m.agents_fallback_name());
 	let pill = $derived(agent ? agentPill(agent) : null);
@@ -120,7 +123,11 @@
 				status: ['pending', 'approving'],
 				limit: WAITING_LIMIT
 			});
-			if (id === agentId) waiting = list.proposals;
+			if (id !== agentId || agentGone) return;
+			waiting = list.proposals;
+			clearTimeout(waitingTimer);
+			// Whether it needs the viewer shows once the plugin has started
+			if (waiting.some(isStarting)) waitingTimer = setTimeout(() => loadWaiting(id), POLL_MS);
 		} catch {
 			// The page reads fine without them; each run lists its own
 		}
@@ -181,7 +188,11 @@
 		loadModels().then((found) => (models = found));
 	});
 
-	onDestroy(() => clearTimeout(pollTimer));
+	onDestroy(() => {
+		agentGone = true;
+		clearTimeout(pollTimer);
+		clearTimeout(waitingTimer);
+	});
 
 	// Pausing and resuming leave the agent's owner alone, unlike saving it
 	async function toggle() {

@@ -663,6 +663,8 @@ export interface WaitingProposal {
 	approvals_required: number;
 	created_at: string;
 	expires_at: string;
+	/** Whether the viewer may approve it now. */
+	can_approve: boolean;
 	/** The change it would undo, which a person asked for and not the agent. */
 	undo_of?: string;
 	undo_asked_by?: string;

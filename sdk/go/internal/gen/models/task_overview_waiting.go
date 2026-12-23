@@ -23,6 +23,9 @@ type TaskOverviewWaiting struct {
 	// approvals required
 	ApprovalsRequired int64 `json:"approvals_required,omitempty"`
 
+	// CanApprove is false while nobody can approve it, such as while its task is paused.
+	CanApprove bool `json:"can_approve,omitempty"`
+
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 

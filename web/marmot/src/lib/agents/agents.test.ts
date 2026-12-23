@@ -177,8 +177,10 @@ test('a waiting change says why nobody can approve it, before who would', () => 
 		approvals_required: 1,
 		task_name: 'On-call',
 		undo_of: 'c0',
-		undo_asked_by: 'Ada'
+		undo_asked_by: 'Ada',
+		can_approve: false
 	} as unknown as WaitingProposal);
+	assert.equal(inOverview.yours, false, 'the server says so, such as while its agent is paused');
 	assert.equal(inOverview.sub, 'Ada asked to undo a change');
 });
 

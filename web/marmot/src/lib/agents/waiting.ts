@@ -50,8 +50,7 @@ export function waitingItem(p: WaitingProposal): NeedsItem {
 		sub: waitingSub(p),
 		end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
 		urgency: expiry(p),
-		// The overview lists only what the viewer may approve
-		yours: true
+		yours: p.can_approve
 	};
 }
 
