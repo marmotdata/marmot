@@ -31,7 +31,7 @@ func TestUngroundedFigures(t *testing.T) {
 		// A currency the cards do not show
 		{"Spend was **£1,064.82**, about €470.", []string{"£1,064.82", "€470"}},
 	} {
-		if got := ungroundedFigures(c.answer, read, []string{"USD"}); !slices.Equal(got, c.want) {
+		if got := (&evidence{numbers: read}).invented(c.answer, false, []string{"USD"}); !slices.Equal(got, c.want) {
 			t.Errorf("%q: ungrounded = %q, want %q", c.answer, got, c.want)
 		}
 	}
@@ -68,7 +68,7 @@ func TestAnAnswerWithFiguresNothingHoldsIsAskedForAgain(t *testing.T) {
 
 // Without cards that name a currency, any sign stands
 func TestAnyCurrencyStandsWhenTheCardsNameNone(t *testing.T) {
-	if got := ungroundedFigures("Spend was £8.59.", []float64{8.59}, nil); got != nil {
+	if got := (&evidence{numbers: []float64{8.59}}).invented("Spend was £8.59.", false, nil); got != nil {
 		t.Errorf("ungrounded = %q", got)
 	}
 	card := &QueryCard{Columns: []string{"service", "total"}, Unit: "gbp"}

@@ -1285,7 +1285,7 @@ func TestAFigureGivenUpOnAfterEmptySearchesIsAskedToLookAgain(t *testing.T) {
 	h := dataHarness(t,
 		calls(call("s1", "search", filteredSearchIn{Query: "Acme Cloud instances"})),
 		answer("I couldn't locate any data on running instances."),
-		calls(call("s2", "search", filteredSearchIn{Query: "instances"}), call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT 75 AS running_percent"})),
+		calls(call("s2", "search", filteredSearchIn{Query: "instances"}), call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT running_percent FROM instances"})),
 		answer("**75%** of instances were running."),
 	)
 	e := &events{}
@@ -1352,7 +1352,7 @@ func TestLookingAgainIsNotAskedWhenTheTurnDidItsJob(t *testing.T) {
 			answer("There are **75**."),
 		}},
 		"a query that ran": {"How many instances are running in total?", []any{
-			calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT 75 AS running_percent"})),
+			calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT running_percent FROM instances"})),
 			answer("There are **75**."),
 		}},
 		"no search at all": {"How many instances are running in total?", []any{
@@ -1365,6 +1365,7 @@ func TestLookingAgainIsNotAskedWhenTheTurnDidItsJob(t *testing.T) {
 		}},
 	} {
 		h := dataHarness(t, tc.replies...)
+		h.api.get = map[string]string{"/api/v1/metrics/assets/total": `{"count":75}`}
 		e := &events{}
 		if err := h.svc.Send(t.Context(), h.alice, "", tc.question, nil, e); err != nil {
 			t.Fatal(err)

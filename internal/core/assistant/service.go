@@ -815,14 +815,18 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		narration string
 		// regrounded is set once a docs answer that named a place its pages do not was asked for again
 		regrounded bool
-		// disputed is set once an answer that claimed a change nobody was asked for was sent back
-		disputed bool
-		// read is every number the conversation has read, its history and the person's question first, then what each tool returned; refigured is set once an answer that gave a figure none of them is was asked for again
-		read      = numbersIn(string(state.history) + before)
-		refigured bool
+		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
+		again string
 	)
-	if q != nil {
-		read = append(read, numbersIn(q.text)...)
+	rv, err := s.reviewOf(saveCtx, convID, q, chat, turn, before)
+	if err != nil {
+		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read what the conversation has said")
+	}
+	rv.aboutData = rv.aboutData || q != nil && asksForData(q.text, matches)
+	rv.canQuery, rv.mayChange, rv.address = cat.has("query_data"), mayChange(matches, byName), s.address
+	rv.cards = func() []*QueryCard { return rows.cards }
+	if rv.withheldBefore {
+		turn.Text = answerWithheld + turn.Text
 	}
 	// said is a reply as it is stored, with the model that wrote it
 	said := func(text string) map[string]string {
@@ -837,11 +841,18 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		// Until a tool has been called, the answer may yet be asked for again
 		hold := check != nil && !called && !nudged
 		trimResults(chat, state.nonce, wholeResultsInHistory)
-		var shown strings.Builder
+		var written strings.Builder
+		shown, g := 0, gate{review: rv}
+		show := func(to int) {
+			if to > shown {
+				sink.Event("text", map[string]string{"text": written.String()[shown:to]})
+				shown = to
+			}
+		}
 		reply, err := chat.SendStream(ctx, turn, func(t string) {
+			written.WriteString(t)
 			if !hold {
-				shown.WriteString(t)
-				sink.Event("text", map[string]string{"text": t})
+				show(g.clear(written.String()))
 			}
 		})
 		if err != nil && moved && refusesRequest(err) {
@@ -850,7 +861,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			next, first, seen, cerr := s.carryOver(saveCtx, convID, state, sess, turn, q, told, sink)
 			if cerr == nil {
 				chat, turn, carried = next, first, true
-				read = append(read, numbersIn(seen)...)
+				rv.read.said(seen)
 				continue
 			}
 		}
@@ -869,7 +880,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			switch {
 			case errors.Is(ctx.Err(), context.Canceled):
 				// The person stopped it, so what they had read of it stays and nothing went wrong
-				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(shown.String(), s.address)), s.address)); text != "" && !leakedToolCall(shown.String()) {
+				partial := written.String()[:shown]
+				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(partial, s.address)), s.address)); text != "" && !leakedToolCall(partial) {
 					if _, serr := s.store.addMessage(saveCtx, convID, "assistant", said(text), s.now()); serr != nil {
 						log.Warn().Err(serr).Str("conversation", convID).Msg("Could not keep a stopped answer")
 					}
@@ -927,15 +939,6 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			text = ""
 		}
-		// gpt-oss looked an asset up and said its description had been updated, with no change asked for: it is asked once to make the call or take it back
-		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !disputed && claimsChange.MatchString(text) && mayChange(matches, byName) {
-			disputed = true
-			if !hold {
-				sink.Event("retract", map[string]string{})
-			}
-			turn = llm.Turn{Text: notChanged}
-			continue
-		}
 		// A docs answer that names a place the pages it read do not, such as a menu path, is asked for again once, and what streamed of it goes
 		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !regrounded {
 			if paths := ungroundedPaths(text, pagesRead(s.docs, rows.docsRead)); len(paths) > 0 {
@@ -947,31 +950,48 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 		}
-		// An answer from the data that gives a figure, to the cent or with a k or M after it, that nothing read holds, is asked for again once, and what streamed of it goes
-		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !refigured && len(rows.cards) > 0 {
-			var currencies []string
-			for _, card := range rows.cards {
-				if c := card.currency(); c != "" && !slices.Contains(currencies, c) {
-					currencies = append(currencies, c)
-				}
-			}
-			if figures := ungroundedFigures(text, read, currencies); len(figures) > 0 {
-				refigured = true
+		// An answer nothing read holds up is asked for again once, then not shown (review.go)
+		withheld := false
+		if text != "" && !leaked {
+			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})
 				}
-				turn = llm.Turn{Text: figuresAgain(figures, read)}
-				continue
+				switch {
+				case rv.told[f]:
+					withheld, text = f != faultAddress, rv.withheld(f, text)
+				case len(reply.Calls) == 0:
+					rv.told[f] = true
+					turn = llm.Turn{Text: problem}
+					continue
+				default:
+					rv.told[f] = true
+					again, text = problem, ""
+				}
+				hold = true
 			}
 		}
 		if text != "" {
 			if hold {
 				sink.Event("text", map[string]string{"text": text})
+			} else {
+				show(written.Len())
 			}
-			if m, err := s.store.addMessage(saveCtx, convID, "assistant", said(text), s.now()); err == nil {
+			body := said(text)
+			if withheld {
+				body[withheldKey] = "true"
+			}
+			if m, err := s.store.addMessage(saveCtx, convID, "assistant", body, s.now()); err == nil {
 				sink.Event("message", m)
 			}
 			answer = append(answer, text)
+		}
+		if withheld {
+			if rv.strict() && rv.canQuery && !slices.Contains(rows.navigated, queryPage) {
+				rows.navigated = append(rows.navigated, queryPage)
+				s.offerPage(ctx, saveCtx, convID, tr, queryPage, "Write the query", sink)
+			}
+			break
 		}
 		if worded.path != "" && !slices.Contains(rows.navigated, worded.path) {
 			rows.navigated = append(rows.navigated, worded.path)
@@ -1008,7 +1028,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
-				if narration != "" {
+				if f, _ := rv.fault(narration); narration != "" && f == noFault {
 					sink.Event("text", map[string]string{"text": narration})
 					if m, err := s.store.addMessage(saveCtx, convID, "assistant", said(narration), s.now()); err == nil {
 						sink.Event("message", m)
@@ -1051,6 +1071,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				asked = append(asked, held{CallID: call.ID, ActionID: action.ID, Pending: true})
 				continue
 			}
+			rv.ran(call, r)
+			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
 		if len(asked) > 0 {
@@ -1068,13 +1090,11 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			break
 		}
-		for _, r := range results {
-			read = append(read, numbersIn(r.Content)...)
-		}
-		turn = llm.Turn{Results: results}
+		turn = llm.Turn{Results: results, Text: again}
+		again = ""
 		if toolCalls >= s.cfg.MaxToolCalls && !capped {
 			capped = true
-			turn.Text = capReached(s.cfg.MaxToolCalls)
+			turn.Text = strings.TrimSpace(turn.Text + "\n\n" + capReached(s.cfg.MaxToolCalls))
 		}
 	}
 
@@ -1130,6 +1150,73 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	}
 	sink.Event("done", map[string]string{"status": status})
 	return nil
+}
+
+// queryPage is where a person writes a query of their own.
+const queryPage = "/query"
+
+// answerWithheld is what the model hears with the message after an answer of its that was not shown.
+const answerWithheld = "(The person was not shown your last answer, because nothing you read held up what it said. Do not repeat it.)\n\n"
+
+// withheldKey marks a message shown instead of an answer nothing held up.
+const withheldKey = "withheld"
+
+// reviewOf is what a turn's answers are held to, from what the conversation has read and done so far. A turn that carries on after a decision starts from its results.
+func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat llm.Chat, turn llm.Turn, before string) (*review, error) {
+	r := &review{read: &evidence{}, told: map[fault]bool{}}
+	msgs, err := s.store.messages(ctx, convID)
+	if err != nil {
+		return r, err
+	}
+	r.read = readSoFar(msgs, chat)
+	r.read.said(before)
+	for _, result := range turn.Results {
+		r.read.looked(result.Content)
+	}
+	if q != nil {
+		r.asked = q.text
+		r.read.said(q.text)
+	}
+	since := 0
+	for i, m := range msgs {
+		switch m.Role {
+		case "assistant":
+			var body map[string]string
+			r.withheldBefore = json.Unmarshal(m.Body, &body) == nil && body[withheldKey] != ""
+		case "query":
+			r.queried = true
+		case "user":
+			since = i
+		}
+	}
+	actions, err := s.store.actions(ctx, convID)
+	if err != nil {
+		return r, err
+	}
+	for i, m := range msgs {
+		var body struct {
+			ActionID string `json:"action_id"`
+		}
+		if m.Role != "action" || json.Unmarshal(m.Body, &body) != nil {
+			continue
+		}
+		// One that waits for someone else or whose state is kept elsewhere may have been made
+		j := slices.IndexFunc(actions, func(a *Action) bool { return a.ID == body.ActionID })
+		if j < 0 || slices.Contains([]string{ActionRejected, ActionDismissed, ActionExpired, ActionFailed}, actions[j].Status) {
+			continue
+		}
+		if i > since && q == nil {
+			r.changed = true
+		} else {
+			r.changedBefore = true
+		}
+	}
+	return r, nil
+}
+
+// readsOnly reports whether a tool of ExtraTools only looks things up.
+func readsOnly(name string) bool {
+	return strings.HasPrefix(name, "find_") || strings.HasPrefix(name, "describe_") || strings.HasPrefix(name, "list_") || strings.HasPrefix(name, "get_")
 }
 
 // refusesRequest reports whether a model's server answered that it will not take what it was sent, as one does for a history with another model's signatures or tool call ids in it.
@@ -1309,10 +1396,15 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 	fail := func(msg string) (llm.ToolResult, *Action) {
 		return llm.ToolResult{CallID: call.ID, Content: msg, IsError: true}, nil
 	}
+	// failure is why the call did not do what it was made for, for the person to read on its step
+	failure := ""
 	step := func(label, status string, ref ...string) {
 		body := map[string]string{"tool": call.Name, "label": label, "status": status}
 		if len(ref) > 0 && ref[0] != "" {
 			body["ref"] = ref[0]
+		}
+		if status == "error" && failure != "" {
+			body["reason"] = llm.RedactSecrets(shortReason(failure))
 		}
 		if m, err := s.store.addMessage(saveCtx, convID, "step", body, s.now()); err == nil {
 			sink.Event("message", m)
@@ -1395,6 +1487,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		// Only a bundled page is found, so this reads nothing from the network whatever address it is given
 		page, ok := s.docs.Page(in.URL)
 		if !ok {
+			failure = "there is no such page in the documentation"
 			step(call.Name, "error")
 			return fail("there is no page of Marmot's documentation at that address: find one with search_docs")
 		}
@@ -1463,6 +1556,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		res, err := tr.do(ctx, p.method, p.target, p.body)
 		if err != nil {
+			failure = err.Error()
 			if label, _, hidden := apiStep(ctx, tr, p.op, nil); !hidden {
 				step(label, "error")
 			}
@@ -1471,7 +1565,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		s.audit(saveCtx, c.UserID, convID, "", "call", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": res.Status})
 		status := "ok"
 		if res.Status >= 400 {
-			status = "error"
+			status, failure = "error", apiReason(res)
 		}
 		if label, ref, hidden := apiStep(ctx, tr, p.op, res); !hidden {
 			step(label, status, ref)
@@ -1490,6 +1584,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // an unreadable input is refused below as empty
 			if err := sqlguard.CheckReadOnly(in.Statement); err != nil {
 				s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": call.Name, "refused": err.Error()})
+				failure = err.Error()
 				step(call.Name, "error")
 				return fail("refused: " + err.Error())
 			}
@@ -1516,12 +1611,13 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": call.Name, "error": err != nil || isErr})
 		if err != nil {
+			failure = err.Error()
 			step(call.Name, "error")
 			return fail(err.Error())
 		}
 		status := "ok"
 		if isErr {
-			status = "error"
+			status, failure = "error", text
 		}
 		label := call.Name
 		if label == "get_my_attention" {
@@ -1586,7 +1682,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if !carded {
 			status := "ok"
 			if r.IsError {
-				status = "error"
+				status, failure = "error", r.Content
 			}
 			step("Used "+strings.ReplaceAll(call.Name, "_", " "), status)
 		}
@@ -1765,6 +1861,17 @@ func describeResult(res *apiResult) string {
 		body = "(no body)"
 	}
 	return fmt.Sprintf("HTTP %d\n%s", res.Status, truncate(body, maxResultRunes))
+}
+
+// apiReason is why the API refused a call, in its own words.
+func apiReason(res *apiResult) string {
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(res.Body, &body) == nil && body.Error != "" {
+		return body.Error
+	}
+	return fmt.Sprintf("HTTP %d", res.Status)
 }
 
 // digest covers exactly the request a change will send.

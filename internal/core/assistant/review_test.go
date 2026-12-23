@@ -1,0 +1,191 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
+)
+
+// failingQueries is a harness whose query_data refuses every statement with what a source said.
+func failingQueries(t *testing.T, text string, replies ...any) *harness {
+	t.Helper()
+	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "marmot-catalog", Version: "test"}, nil)
+	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "query_data", Description: "Query.", Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true}},
+		func(_ context.Context, _ *mcpsdk.CallToolRequest, _ queryIn) (*mcpsdk.CallToolResult, any, error) {
+			return nil, nil, errors.New(text)
+		})
+	h := newHarness(t, PlanLimits{}, replies...)
+	h.api.mcp = mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
+	return h
+}
+
+const queryRefused = "Query failed\n\nquery failed: planning statement: ERROR: relation \"sales\" does not exist (SQLSTATE 42P01)\n\nExamples:\n- Read only: Only read statements run"
+
+func ask(t *testing.T, h *harness, conv, text string) (*events, string, []string) {
+	t.Helper()
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, conv, text, nil, e); err != nil {
+		t.Fatal(err)
+	}
+	if conv != "" {
+		return e, "", nil
+	}
+	streamed, replies := shown(t, h, e)
+	return e, streamed, replies
+}
+
+// Seen in use: every query gpt-oss wrote failed, and it answered with a table of made up categories and amounts in pounds.
+func TestAFigureNoQueryGaveIsNeverShown(t *testing.T) {
+	made := answer("Here is our revenue:\n\n| Category | Revenue |\n| --- | --- |\n| A | £12,340 |\n| B | £8,720 |")
+	h := failingQueries(t, queryRefused,
+		calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT category, sum(total) FROM sales GROUP BY 1"})),
+		made, made,
+		answer("I have no figures for that."),
+	)
+	e, streamed, replies := ask(t, h, "", "What is our revenue by category?")
+	if len(replies) != 1 || !strings.Contains(replies[0], `the query failed: relation "sales" does not exist. Ask again and name the table`) {
+		t.Fatalf("replies = %q", replies)
+	}
+	if strings.Contains(streamed, "12,340") || strings.Contains(streamed, "8,720") {
+		t.Errorf("a made up figure was streamed: %q", streamed)
+	}
+	if told := h.model.Turns[2].Text; !strings.Contains(told, "£12,340 and £8,720") || !strings.Contains(told, `relation "sales" does not exist`) {
+		t.Errorf("the model was told %q", told)
+	}
+	// The step that failed says why, and the page to write a query on is offered
+	if step := messagesOf(t, e, "step"); len(step) != 1 || step[0]["reason"] != `relation "sales" does not exist` {
+		t.Errorf("steps = %v", step)
+	}
+	if nav := messagesOf(t, e, "navigate"); len(nav) != 1 || nav[0]["path"] != queryPage {
+		t.Errorf("navigate = %v", nav)
+	}
+	// The next turn does not take the refused figures for something that was read, and the model hears they were not shown
+	ask(t, h, conversationID(t, e), "And in pounds?")
+	if last := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(last, answerWithheld) {
+		t.Errorf("the model was told %q", last)
+	}
+}
+
+// A question about the data is held to it even when the model never tried a query, and a model that then gets the figure answers as usual.
+func TestAFigureWithNoQueryTriedIsAskedFor(t *testing.T) {
+	h := dataHarness(t,
+		calls(call("f1", "fetch", map[string]any{"ids": []string{"mrn://asset/table/postgres/orders"}})),
+		answer("There are 62 instances running."),
+		calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT count(*) FROM instances"})),
+		answer("There are **75** instances running."),
+	)
+	_, streamed, replies := ask(t, h, "", "How many instances are running in total?")
+	if !slices.Equal(replies, []string{"There are **75** instances running."}) || strings.Contains(streamed, "62") {
+		t.Errorf("replies %q, streamed %q", replies, streamed)
+	}
+}
+
+// A statement that reads no table gives back only the number the model wrote in it.
+func TestAQueryOfAConstantHoldsNothing(t *testing.T) {
+	h := dataHarness(t,
+		calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT 75 AS running"})),
+		answer("There are 75."), answer("There are 75."),
+	)
+	if _, _, replies := ask(t, h, "", "How many instances are running in total?"); len(replies) != 1 || strings.Contains(replies[0], "75") {
+		t.Errorf("replies = %q", replies)
+	}
+}
+
+// A figure written beside a call to show rows is an answer too.
+func TestAFigureBesideShownRowsIsReviewed(t *testing.T) {
+	h := dataHarness(t,
+		func(llm.Turn) *llm.Reply {
+			r := calls(call("s1", "show_items", map[string]any{"items": []map[string]string{{"kind": "asset", "id": "x"}}}))
+			r.Text = "We took €48,211 last month."
+			return r
+		},
+		answer("I could not find it."),
+	)
+	_, streamed, replies := ask(t, h, "", "How much did we take in total last month?")
+	if !slices.Equal(replies, []string{"I could not find it."}) || strings.Contains(streamed, "48,211") || !strings.Contains(h.model.Turns[1].Text, "€48,211") {
+		t.Errorf("replies %q, streamed %q", replies, streamed)
+	}
+}
+
+// A model that says twice that it made a change it never asked for is not believed.
+func TestAChangeNobodyMadeIsNeverShownAsMade(t *testing.T) {
+	made := answer("Done. The description of **orders** now reads \"All orders\".")
+	h := newHarness(t, PlanLimits{}, made, made, made)
+	_, streamed, replies := ask(t, h, "", "Set the description of orders to All orders")
+	if len(replies) != 1 || !strings.HasPrefix(replies[0], "Nothing was changed.") || strings.Contains(streamed, "now reads") {
+		t.Errorf("replies %q, streamed %q", replies, streamed)
+	}
+}
+
+func TestClaims(t *testing.T) {
+	for _, c := range []struct {
+		asked, answer string
+		want          bool
+	}{
+		{"Tag orders as pii", "I've tagged orders as pii.", true},
+		{"please mark the runbook as current", "The runbook has been marked as current.", true},
+		{"Can you update the description?", "The description was updated successfully.", true},
+		{"What does orders hold?", "I updated its description too.", true},
+		{"Tag orders as pii", "Shall I tag orders as pii?", false},
+		{"Tag orders as pii", "I could not tag it, as you may not change assets.", false},
+		{"When was orders last changed?", "It was updated on 3 December by Sam.", false},
+		{"Is orders tagged?", "Yes, it has been tagged pii since May.", false},
+		{"Show me the pipelines that failed", "I've added a link to the failed runs below.", false},
+		{"How do I add a tag?", "Open the asset and choose Add tag. The tag is saved at once.", false},
+	} {
+		r := &review{asked: c.asked, told: map[fault]bool{}}
+		if got := r.claims(c.answer); got != c.want {
+			t.Errorf("%q to %q: claims = %v", c.answer, c.asked, got)
+		}
+	}
+	made := &review{asked: "Tag orders as pii", changed: true, told: map[fault]bool{}}
+	if made.claims("I've tagged orders as pii.") {
+		t.Error("a change that was made may be said to be")
+	}
+	before := &review{asked: "Did you tag it?", changedBefore: true, told: map[fault]bool{}}
+	if before.claims("Yes, I've tagged it.") {
+		t.Error("a change an earlier turn made may be spoken of")
+	}
+}
+
+func TestShortReason(t *testing.T) {
+	for text, want := range map[string]string{
+		"Error: " + queryRefused: `relation "sales" does not exist`,
+		"<data-0123456789abcdef>\nHTTP 404\nnot found\n</data-0123456789abcdef>": "HTTP 404 not found",
+		"query failed: context deadline exceeded":                                 "context deadline exceeded",
+	} {
+		if got := shortReason(text); got != want {
+			t.Errorf("shortReason(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// An address nothing read holds is asked about once, and the sentence with it is then left out.
+func TestAnAddressOfItsOwnMakingIsLeftOut(t *testing.T) {
+	made := answer("Marmot can't pause a DAG. Open http://localhost:8080/dags/orders to pause it.")
+	h := newHarness(t, PlanLimits{}, calls(call("f1", "find_operation", map[string]string{"query": "pause"})), made, made)
+	if _, streamed, replies := ask(t, h, "", "Pause the orders DAG"); !slices.Equal(replies, []string{"Marmot can't pause a DAG."}) || strings.Contains(streamed, "localhost") {
+		t.Errorf("replies %q, streamed %q", replies, streamed)
+	}
+}
+
+func TestSteps(t *testing.T) {
+	raw, err := json.Marshal(map[string]string{"error": "you may not read this"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := apiReason(&apiResult{Status: http.StatusForbidden, Body: raw}); got != "you may not read this" {
+		t.Errorf("reason = %q", got)
+	}
+	if got := apiReason(&apiResult{Status: http.StatusBadGateway}); got != "HTTP 502" {
+		t.Errorf("reason = %q", got)
+	}
+}
