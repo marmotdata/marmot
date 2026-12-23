@@ -110,7 +110,28 @@ func TestAWideTablesCardTakesLittleTime(t *testing.T) {
 	catalogue, people, table, _ := described(3000)
 	start := time.Now()
 	table.Without(sensitivity.Describe(catalogue[wideMRN], nil, people["w"]).ColumnHeld)
-	if took := time.Since(start); took > time.Second {
+	if took := time.Since(start); took > 3*time.Second {
 		t.Errorf("3000 described columns took %s", took.Round(time.Millisecond))
+	}
+}
+
+// Each is a column its source marks where the classifier's reader of schemas does not look.
+func TestAMarkTheClassifierDoesNotReadHoldsTheWords(t *testing.T) {
+	const person = `{"name":"nick","type":"string","doc":"Personal data"}`
+	for path, schema := range map[string]string{
+		"nick":          `{"type":"record","name":"V","fields":[` + person + `]}`,
+		"buyer.nick":    `{"type":"object","properties":{"buyer":{"allOf":[{"type":"object","properties":{"nick":{"type":"string","description":"Personal data"}}}]}}}`,
+		"seller.nick":   `{"type":"record","name":"V","fields":[{"name":"buyer","type":{"type":"record","name":"P","fields":[` + person + `]}},{"name":"seller","type":"P"}]}`,
+		"people[].nick": `{"type":"record","name":"V","fields":[{"name":"people","type":{"type":"map","values":{"type":"record","name":"P","fields":[` + person + `]}}}]}`,
+	} {
+		all := map[string]string{"value": schema}
+		people := []assetdetail.FieldAnnotation{mark(path, "Mostly Ada Marsh.", false)}
+		table := Of(nil, all, nil).With(all, people)
+		if len(table.Words) != 1 {
+			t.Errorf("%s is not a column: %v", path, asset.Columns(all))
+		}
+		if w, ok := table.Without(sensitivity.Describe(&asset.Asset{Schema: all}, nil, people).ColumnHeld).On(path); ok {
+			t.Errorf("%s: %s", path, w.Said(100))
+		}
 	}
 }

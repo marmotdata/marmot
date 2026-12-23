@@ -63,7 +63,7 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 }
 
 // enforcing are the sources that refuse or replace a second row with the same primary key. Snowflake, Databricks, Unity Catalog, Hive and an Oracle key that is switched off only write it down, and so may any other.
-var enforcing = []string{"postgresql", "timescaledb", "mysql", "mariadb", "sql server", "cockroachdb", "sqlite", "cassandra", "doris", "starrocks", "spanner", "bigtable"}
+var enforcing = []string{"postgresql", "mysql", "mariadb", "sql server", "cockroachdb", "sqlite", "cassandra", "doris", "starrocks", "spanner", "bigtable"}
 
 // repeating are the sources whose marks are no key of their tables: ClickHouse's only orders the rows, a SageMaker record comes back with each event, RisingWave's view may hide a part of its key, MongoDB marks _id in a view that repeats it, Fivetran marks the key of the table it copied from, Neo4j joins two keys into one and a Kafka key is of a message.
 var repeating = []string{"clickhouse", "sagemaker", "risingwave", "mongodb", "fivetran", "neo4j", "kafka"}
@@ -80,14 +80,20 @@ func PrimaryKey(providers []string, schema map[string]string, metadata map[strin
 		return nil
 	}
 	var key []string
+	says := false
 	for _, name := range slices.Sorted(maps.Keys(schema)) {
-		marked, ok := markedKey(schema[name])
+		marked, marks, ok := markedKey(schema[name])
+		says = says || marks
 		if !ok || len(marked) > 0 && len(key) > 0 && !sameNames(key, marked) {
 			return nil
 		}
 		if len(key) == 0 {
 			key = marked
 		}
+	}
+	if says && len(key) == 0 {
+		// The columns say there is none, as those of a view do, so a list beside them is another plugin's or an old one
+		return nil
 	}
 	for _, name := range []string{"primary_key", "primary_key_columns"} {
 		listed := nameList(metadata[name])
@@ -107,15 +113,16 @@ func PrimaryKey(providers []string, schema map[string]string, metadata map[strin
 	return key
 }
 
-// markedKey is the columns a JSON list of columns marks as the primary key's, and false when one of them has no name.
-func markedKey(raw string) ([]string, bool) {
+// markedKey is the columns a JSON list of columns marks as the primary key's, whether it says of every column that it is or is not, and false when one of the key has no name.
+func markedKey(raw string) (key []string, marks, ok bool) {
 	var list []map[string]any
 	if json.Unmarshal([]byte(raw), &list) != nil {
-		return nil, true
+		return nil, false, true
 	}
-	var key []string
+	marks = len(list) > 0
 	for _, column := range list {
-		if part, _ := column["is_primary_key"].(bool); !part {
+		part, said := column["is_primary_key"].(bool)
+		if marks = marks && said; !part {
 			continue
 		}
 		called := ""
@@ -125,13 +132,13 @@ func markedKey(raw string) ([]string, bool) {
 			}
 		}
 		if called == "" {
-			return nil, false
+			return nil, marks, false
 		}
 		if !slices.Contains(key, called) {
 			key = append(key, called)
 		}
 	}
-	return key, true
+	return key, marks, true
 }
 
 // nameList is a list of names in metadata, or none when it is anything else.
@@ -235,8 +242,8 @@ func and(names []string) string {
 func name(s string) string {
 	s = line(s)
 	if strings.ContainsFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_.$[]", r)
-	}) {
+		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_.$[]-", r)
+	}) || strings.HasPrefix(s, "-") {
 		return `"` + strings.ReplaceAll(s, `"`, "'") + `"`
 	}
 	return s

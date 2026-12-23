@@ -232,7 +232,7 @@ func appendColumns(out []Column, above string, doc any) []Column {
 }
 
 func appendColumn(out []Column, name string, c map[string]any) []Column {
-	col := Column{Name: name, Description: firstString(c, "description", "comment"), Type: firstString(c, "data_type", "column_type", "type")}
+	col := Column{Name: name, Description: firstString(c, "description", "comment", "doc"), Type: firstString(c, "data_type", "column_type", "type")}
 	if tags, ok := c["tags"].([]any); ok {
 		for _, t := range tags {
 			if s, ok := t.(string); ok {

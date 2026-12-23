@@ -425,7 +425,7 @@ func TestWhatIsBesideIsJudgedByItself(t *testing.T) {
 
 func TestColumnHeld(t *testing.T) {
 	orders := Asset{Name: "orders", Columns: []Column{{Name: "id"}, {Name: "buyer"}, {Name: "buyer.town"}, {Name: "lines.sku"}, {Name: "note", Description: "Confidential."}, {Name: "ref", Labels: []string{"pii"}}}, Marked: []Column{{Name: "buyer.town", Labels: []string{"pii"}}, {Name: "agent", Labels: []string{"Personal data"}}}}
-	for name, want := range map[string]bool{"id": false, "ID": false, "lines[].sku": false, "email": true, "note": true, "ref": true, "agent": true, "buyer": true, "buyer.town": true, "Buyer.Town.name": true, "buy": false} {
+	for name, want := range map[string]bool{"id": false, "ID": false, "lines[].sku": false, "email": true, "note": true, "ref": true, "agent": true, "buyer": true, "buyer.town": true, "Buyer.Town.name": true, "buy": true} {
 		if got := orders.ColumnHeld(name); got != want {
 			t.Errorf("%s: %v", name, got)
 		}

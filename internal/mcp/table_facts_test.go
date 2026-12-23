@@ -37,6 +37,14 @@ func TestAssetCardSaysWhatOneRowIs(t *testing.T) {
 	got = card(unsure)
 	assert.NotContains(t, got, "One row for each")
 	assert.Contains(t, got, "primary_key", "what the source said is still there to read")
+
+	long := orderLines()
+	wide := strings.Repeat("k", 600)
+	long.Schema = map[string]string{"columns": `[{"column_name":"` + wide + `1","is_primary_key":true},{"column_name":"` + wide + `2","is_primary_key":true}]`}
+	long.Metadata = map[string]any{"primary_key": []any{wide + "1", wide + "2"}}
+	got = card(long)
+	assert.NotContains(t, got, "One row for each")
+	assert.Contains(t, got, "primary_key", "a key too long for a line is still there to read")
 }
 
 // answered is a query service whose query read these tables.

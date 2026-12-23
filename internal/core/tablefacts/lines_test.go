@@ -38,8 +38,11 @@ func TestAKeyIsSaidOnlyWhereTheSourceDeclaresIt(t *testing.T) {
 		"one column":                                {schema: columns("order_id*", "status"), want: "One row for each order_id (primary key)."},
 		"several":                                   {schema: columns("order_id*", "note", "line_no*"), want: "One row for each order_id and line_no together (primary key). One of them alone may repeat."},
 		"none, however a column is called":          {schema: columns("id", "order_id")},
-		"a list in the metadata":                    {schema: columns("region", "day"), metadata: map[string]any{"primary_key": []any{"region", "day"}}, want: "One row for each region and day together (primary key). One of them alone may repeat."},
+		"a list in the metadata":                    {schema: map[string]string{"region": "text", "day": "date"}, metadata: map[string]any{"primary_key": []any{"region", "day"}}, want: "One row for each region and day together (primary key). One of them alone may repeat."},
 		"the same said twice":                       {schema: columns("region*", "day*"), metadata: map[string]any{"primary_key": []string{"day", "REGION"}}, want: "One row for each region and day together (primary key). One of them alone may repeat."},
+		"a view with another plugin's list":         {schema: columns("id", "status"), metadata: map[string]any{"primary_key": []any{"id"}}},
+		"a list and no marks":                       {schema: map[string]string{"columns": `[{"column_name":"region"}]`}, metadata: map[string]any{"primary_key": []any{"region"}}, want: "One row for each region (primary key)."},
+		"a list and a mark on some":                 {schema: map[string]string{"columns": `[{"column_name":"region"},{"column_name":"day"},{"column_name":"qty","is_primary_key":false}]`}, metadata: map[string]any{"primary_key": []any{"region", "day"}}, want: "One row for each region and day together (primary key). One of them alone may repeat."},
 		"two that differ":                           {schema: columns("region*", "day"), metadata: map[string]any{"primary_key": []any{"region", "day"}}},
 		"two documents that differ":                 {schema: two},
 		"a column that was renamed":                 {schema: columns("region", "sold_on"), metadata: map[string]any{"primary_key": []any{"region", "day"}}},
@@ -114,6 +117,14 @@ func TestANameStartsNoLineOfItsOwn(t *testing.T) {
 	for _, l := range append(table.Lines("select * from x", Room), table.KeyLine()) {
 		if strings.ContainsAny(l, "\r\n\u2028\u202e") {
 			t.Errorf("%q", l)
+		}
+	}
+}
+
+func TestOnlyANameThatIsMoreThanAWordIsQuoted(t *testing.T) {
+	for in, want := range map[string]string{"my-project.shop.customers": "my-project.shop.customers", "größe": "größe", "order id": `"order id"`, "- x": `"- x"`, "-x": `"-x"`, `a"b`: `"a'b"`} {
+		if got := name(in); got != want {
+			t.Errorf("%s: %s", in, got)
 		}
 	}
 }

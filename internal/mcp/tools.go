@@ -698,7 +698,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 
 	metadata := writeLongMetadata(&long, a.Metadata)
-	if len(facts.Key) > 0 {
+	if facts.KeyLine() != "" {
 		delete(metadata, "primary_key")
 	}
 	if !isEntry {

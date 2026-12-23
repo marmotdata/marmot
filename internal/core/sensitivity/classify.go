@@ -26,8 +26,6 @@ type Asset struct {
 	Columns []Column
 	// Marked are columns with what people marked on them, whether or not the schema still lists them.
 	Marked []Column
-	// refers is whether its schema refers to parts of itself, which schemaColumns does not follow, so that a mark there goes unseen.
-	refers bool
 }
 
 // Lookup reads assets from the catalogue.
@@ -353,12 +351,15 @@ func labelled(a Asset) string {
 	return ""
 }
 
-// ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. What people wrote about such a column may quote what it holds.
+// ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. One that is not among the asset's columns is held too, since what its schema says of it was not read, as behind a reference. What people wrote about such a column may quote what it holds.
 func (a Asset) ColumnHeld(name string) bool {
-	if a.refers || labelled(a) != "" || sensitiveText(a.Description) || sensitiveColumnName(name) {
+	if labelled(a) != "" || sensitiveText(a.Description) || sensitiveColumnName(name) {
 		return true
 	}
 	name = strings.ReplaceAll(name, "[]", "")
+	if !slices.ContainsFunc(a.Columns, func(c Column) bool { return strings.EqualFold(c.Name, name) }) {
+		return true
+	}
 	held := func(c Column) bool {
 		return within(name, strings.ReplaceAll(c.Name, "[]", "")) && (sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description))
 	}
