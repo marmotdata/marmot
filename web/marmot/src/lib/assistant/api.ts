@@ -105,6 +105,8 @@ export interface MessageBody {
 	tool?: string;
 	label?: string;
 	status?: string;
+	/** On a failed step: why, in the source's own words on one line. */
+	reason?: string;
 	action_id?: string;
 	/** On a step that found something: its id, so a step that only found the target of a change shown as a card can be left out. */
 	ref?: string;

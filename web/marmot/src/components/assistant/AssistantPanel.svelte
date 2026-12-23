@@ -394,22 +394,32 @@
 	{/if}
 {/snippet}
 
+<!-- A failed step opens to why it failed. Steps in a line that the person opened show their reasons at once -->
+{#snippet oneStep(step: Message, open = false)}
+	{#if step.body.reason}
+		<mm-chat-step state="failed" {open}>
+			{stepLabel(step)}
+			<div slot="detail" class="reason">{step.body.reason}</div>
+		</mm-chat-step>
+	{:else}
+		<mm-chat-step state={step.body.status === 'error' ? 'failed' : 'done'}>
+			{stepLabel(step)}
+		</mm-chat-step>
+	{/if}
+{/snippet}
+
 {#snippet stepRow(row: Row)}
 	{#if 'steps' in row}
 		<mm-chat-step state={groupState(row.steps)}>
 			{groupLine(row.steps)}
 			<div slot="detail">
 				{#each row.steps as step (step.id)}
-					<mm-chat-step state={step.body.status === 'error' ? 'failed' : 'done'}>
-						{stepLabel(step)}
-					</mm-chat-step>
+					{@render oneStep(step, true)}
 				{/each}
 			</div>
 		</mm-chat-step>
 	{:else if 'msg' in row}
-		<mm-chat-step state={row.msg.body.status === 'error' ? 'failed' : 'done'}>
-			{stepLabel(row.msg)}
-		</mm-chat-step>
+		{@render oneStep(row.msg, true)}
 	{/if}
 {/snippet}
 
@@ -553,9 +563,7 @@
 				{:else if msg.role === 'notice' && msg.body.text}
 					<mm-text variant="caption" tone="secondary" block>{msg.body.text}</mm-text>
 				{:else if msg.role === 'step'}
-					<mm-chat-step state={msg.body.status === 'error' ? 'failed' : 'done'}>
-						{stepLabel(msg)}
-					</mm-chat-step>
+					{@render oneStep(msg)}
 				{:else if msg.role === 'action' && msg.body.action_id && assistant.actions[msg.body.action_id]}
 					{@const a = assistant.actions[msg.body.action_id]}
 					{#if isToolChange(a)}
@@ -675,6 +683,9 @@
 </mm-chat-panel>
 
 <style>
+	.reason {
+		overflow-wrap: anywhere;
+	}
 	.model {
 		max-inline-size: 9rem;
 		overflow: hidden;
