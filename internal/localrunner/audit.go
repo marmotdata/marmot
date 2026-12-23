@@ -63,19 +63,30 @@ const clockSlack = 10 * time.Second
 // auditRecord is a row of local_runner_audit that matters to the next start.
 type auditRecord struct {
 	pluginserve.AuditFile
-	fault     string
+	fault string
+	// faultedAt without a fault is when another server first found that it could not read the file.
 	faultedAt *time.Time
 	updatedAt time.Time
+	// recent is set for the file this replica is writing, for the last one anyone wrote to and for one that the database says was written to within missedWindow.
+	recent bool
 }
 
 // nextAudit decides the file the next child writes. It is the one the last child wrote while this replica has had the lock, as long as it is exactly what the database recorded or goes on from there, and otherwise a new file that names the last one.
 //
-// The database is what counts. An earlier file that does not match its record is marked as harmed and kept, with its record, as evidence: nothing is written to either again. It can no longer show which approvals were used, so every approval given before that was found is refused. So is one given before the last line of a file that another machine wrote and this one cannot read.
+// The database is what counts. An earlier file that does not match its record is marked as harmed and kept, with its record, as evidence: nothing is written to either again. It can no longer show which approvals were used, so every approval given before that was found is refused. So is one given before a file that another machine wrote was first found to be out of reach here.
+//
+// Every file that is still here is read back, except those oldAudit names, however long it takes: only the database has a time limit.
 func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
-	if err := r.saves.flush(ctx); err != nil {
+	firstCtx, cancel := context.WithTimeout(ctx, prepareTimeout)
+	defer cancel()
+	if err := r.saves.flush(firstCtx); err != nil {
 		return nil, fmt.Errorf("recording the audit log: %w", err)
 	}
-	records, err := r.recentAudit(ctx)
+	records, err := r.auditRecords(firstCtx)
+	if err != nil {
+		return nil, err
+	}
+	old, err := r.oldAudit()
 	if err != nil {
 		return nil, err
 	}
@@ -87,18 +98,38 @@ func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
 	}
 	current := r.auditFile
 	r.auditFile, r.auditLines = "", 0
-	listed := map[string]bool{}
+	listed, checks := map[string]bool{}, map[string]auditCheck{}
 	for _, rec := range records {
 		listed[rec.File] = true
+		if rec.fault != "" || rec.File != current && rec.Head != "" && old[rec.File] == rec.Head {
+			continue
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		path := filepath.Join(r.auditDir(), rec.File)
+		c := auditCheck{}
+		if c.lines, c.head, c.err = pluginserve.CheckAuditFile(path, rec.AuditFile); c.err == nil {
+			c.err = checkOwn(path)
+		}
+		checks[rec.File] = c
+	}
+	if err := r.unlistedAudit(ctx, listed, old, a, refuseBefore); err != nil {
+		return nil, err
+	}
+
+	ctx, cancel = context.WithTimeout(ctx, prepareTimeout)
+	defer cancel()
+	for _, rec := range records {
 		if rec.fault != "" {
 			refuseBefore(*rec.faultedAt)
 			continue
 		}
-		path := filepath.Join(r.auditDir(), rec.File)
-		lines, head, err := pluginserve.CheckAuditFile(path, rec.AuditFile)
-		if err == nil {
-			err = checkOwn(path)
+		c, checked := checks[rec.File]
+		if !checked {
+			continue
 		}
+		lines, head, err := c.lines, c.head, c.err
 		switch {
 		case errors.Is(err, fs.ErrNotExist) && rec.Head == "":
 			// The child it was for ended before it wrote anything.
@@ -106,6 +137,12 @@ func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
 				r.auditFile, a.PrevFile, a.PrevHead = rec.File, rec.PrevFile, rec.PrevHead
 			}
 		case errors.Is(err, fs.ErrNotExist) && rec.Replica != r.opts.Replica:
+			missed, err := r.markMissed(ctx, rec.File)
+			if err != nil {
+				return nil, err
+			}
+			refuseBefore(missed)
+		case errors.Is(err, fs.ErrNotExist) && !rec.recent:
 			refuseBefore(rec.updatedAt)
 		case err != nil:
 			if errors.Is(err, fs.ErrNotExist) {
@@ -121,15 +158,13 @@ func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
 					return nil, fmt.Errorf("recording the audit log: %w", err)
 				}
 			}
-			if rec.File == current {
+			// A long file is not written to again, so that it grows old and is no longer read at every start.
+			if rec.File == current && lines < maxAuditLines {
 				r.auditFile, r.auditLines, a.PrevFile, a.PrevHead = rec.File, lines, rec.PrevFile, rec.PrevHead
 			} else {
-				a.SpentIn = append(a.SpentIn, path)
+				a.SpentIn = append(a.SpentIn, filepath.Join(r.auditDir(), rec.File))
 			}
 		}
-	}
-	if err := r.unlistedAudit(ctx, listed, a, refuseBefore); err != nil {
-		return nil, err
 	}
 
 	if r.auditFile == "" {
@@ -143,18 +178,17 @@ func (r *Runner) nextAudit(ctx context.Context) (*auditFrame, error) {
 	return a, nil
 }
 
-// recentAudit reads the records of the files that may hold an approval still in force, of the last file anyone wrote to and of the one this replica is writing.
-func (r *Runner) recentAudit(ctx context.Context) ([]auditRecord, error) {
+// auditRecords reads the record of every audit file, in the order they were started.
+func (r *Runner) auditRecords(ctx context.Context) ([]auditRecord, error) {
 	rows, err := r.opts.DB.Query(ctx, `
-		SELECT file, replica_id, prev_file, prev_head, head, lines, fault, faulted_at, updated_at FROM local_runner_audit
-		WHERE file = $1 OR GREATEST(updated_at, faulted_at) > NOW() - make_interval(secs => $2)
-		   OR id = (SELECT max(id) FROM local_runner_audit WHERE head <> '')
-		ORDER BY id`, r.auditFile, spentWindow.Seconds())
+		SELECT file, replica_id, prev_file, prev_head, head, lines, fault, faulted_at, updated_at,
+		       file = $2 OR updated_at > NOW() - make_interval(secs => $1) OR COALESCE(id = (SELECT max(id) FROM local_runner_audit WHERE head <> ''), false)
+		FROM local_runner_audit ORDER BY id`, missedWindow.Seconds(), r.auditFile)
 	if err != nil {
 		return nil, fmt.Errorf("reading the audit files' records: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (rec auditRecord, err error) {
-		err = row.Scan(&rec.File, &rec.Replica, &rec.PrevFile, &rec.PrevHead, &rec.Head, &rec.Lines, &rec.fault, &rec.faultedAt, &rec.updatedAt)
+		err = row.Scan(&rec.File, &rec.Replica, &rec.PrevFile, &rec.PrevHead, &rec.Head, &rec.Lines, &rec.fault, &rec.faultedAt, &rec.updatedAt, &rec.recent)
 		return rec, err
 	})
 }
@@ -168,27 +202,29 @@ func (r *Runner) markHarmed(ctx context.Context, file, fault string) error {
 	return nil
 }
 
-// unlistedAudit takes in recent files here that the database does not know, as after it was restored from a backup. A sound one still shows which approvals were used, and one that is not refuses what came before.
-func (r *Runner) unlistedAudit(ctx context.Context, listed map[string]bool, a *auditFrame, refuseBefore func(time.Time)) error {
+// markMissed returns the time before which approvals are refused for another machine's file that is out of reach. When that was first found is noted once, so that later starts do not refuse what was approved since. The latest of the clocks at hand counts.
+func (r *Runner) markMissed(ctx context.Context, file string) (before time.Time, err error) {
+	err = r.opts.DB.QueryRow(ctx, `
+		UPDATE local_runner_audit SET faulted_at = COALESCE(faulted_at, GREATEST($2::timestamptz, NOW()))
+		WHERE file = $1 AND fault = '' RETURNING GREATEST(faulted_at, updated_at)`, file, time.Now()).Scan(&before)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("recording an audit file that is out of reach: %w", err)
+	}
+	return before, nil
+}
+
+// unlistedAudit takes in files here that the database does not know, as after it was restored from a backup. A sound one still shows which approvals were used, and one that is not refuses what came before.
+func (r *Runner) unlistedAudit(ctx context.Context, listed map[string]bool, old map[string]string, a *auditFrame, refuseBefore func(time.Time)) error {
 	entries, err := os.ReadDir(r.auditDir())
 	if err != nil {
 		return fmt.Errorf("listing audit files: %w", err)
 	}
 	for _, e := range entries {
-		if ok, _ := filepath.Match(pluginserve.LocalAuditPattern, e.Name()); !ok || listed[e.Name()] {
+		if ok, _ := filepath.Match(pluginserve.LocalAuditPattern, e.Name()); !ok || listed[e.Name()] || old[e.Name()] != "" {
 			continue
 		}
-		info, err := e.Info()
-		if err != nil || time.Since(info.ModTime()) > spentWindow {
-			continue
-		}
-		var known bool
-		if err := r.opts.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM local_runner_audit WHERE file = $1)`, e.Name()).Scan(&known); err != nil {
-			return fmt.Errorf("looking up an audit file: %w", err)
-		}
-		if known {
-			// Its last recorded line is too old for any approval in it to be in force.
-			continue
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		path := filepath.Join(r.auditDir(), e.Name())
 		if _, _, err := pluginserve.CheckAuditFile(path, pluginserve.AuditFile{}); err != nil || checkOwn(path) != nil {
@@ -199,6 +235,46 @@ func (r *Runner) unlistedAudit(ctx context.Context, listed map[string]bool, a *a
 		a.SpentIn = append(a.SpentIn, path)
 	}
 	return nil
+}
+
+// auditCheck is what CheckAuditFile and checkOwn said of a file.
+type auditCheck struct {
+	lines int64
+	head  string
+	err   error
+}
+
+// oldAudit returns the files here that are not read back, each with the hash of its last line: those whose last line is more than auditKeptFor older than the newest last line of any file here. No approval lives nearly that long. A line dated later than now does not count as the newest.
+func (r *Runner) oldAudit() (map[string]string, error) {
+	entries, err := os.ReadDir(r.auditDir())
+	if err != nil {
+		return nil, fmt.Errorf("listing audit files: %w", err)
+	}
+	var newest time.Time
+	now := time.Now()
+	times, old := map[string]time.Time{}, map[string]string{}
+	for _, e := range entries {
+		name := e.Name()
+		path := filepath.Join(r.auditDir(), name)
+		if ok, _ := filepath.Match(pluginserve.LocalAuditPattern, name); !ok || checkOwn(path) != nil {
+			continue
+		}
+		at, hash, err := pluginserve.LastAuditLine(path)
+		if err != nil || hash == "" {
+			// Reading the whole file says what is wrong with it.
+			continue
+		}
+		times[name], old[name] = at, hash
+		if at.After(newest) && !at.After(now) {
+			newest = at
+		}
+	}
+	for name, at := range times {
+		if newest.Sub(at) <= auditKeptFor {
+			delete(old, name)
+		}
+	}
+	return old, nil
 }
 
 // checkOwn fails when a file is a link, or when someone other than this user and root could have written it.

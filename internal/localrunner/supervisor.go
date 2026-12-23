@@ -33,7 +33,7 @@ const (
 	shutdownDrain = 10 * time.Second
 	// killAfter is how long a child that was told to stop at once has before it is killed.
 	killAfter = 2 * time.Second
-	// prepareTimeout bounds getting ready to start, which ends well before another replica could have taken over and started.
+	// prepareTimeout bounds what getting ready to start asks of the database, which ends well before another replica could have taken over and started.
 	prepareTimeout = 5 * time.Second
 	minBackoff     = time.Second
 	maxBackoff     = time.Minute
@@ -117,7 +117,7 @@ type backend interface {
 	openOnEveryReplica() bool
 	// tookLock is called when this replica takes the lock.
 	tookLock()
-	// prepare makes what the child is told, with a new credential.
+	// prepare makes what the child is told, with a new credential. It may take long, and keeps its own time limits.
 	prepare(ctx context.Context, w *wanted) (*frame, error)
 	// auditHead records the child's audit log growing.
 	auditHead(path, head string, lines int64)
@@ -469,9 +469,8 @@ func (s *supervisor) launch(ctx context.Context, w *wanted) {
 		s.poke()
 		return
 	}
-	prepareCtx, cancel := context.WithTimeout(ctx, prepareTimeout)
-	f, err := s.backend.prepare(prepareCtx, w)
-	cancel()
+	s.set(StatusLeading, "starting; it reads its audit log first, and no tool runs until that is done", w.problems)
+	f, err := s.backend.prepare(ctx, w)
 	if err != nil {
 		fail(err)
 		return

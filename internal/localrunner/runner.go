@@ -1,5 +1,7 @@
 // Package localrunner runs plugin tools for a Marmot that has no runner of its own. The server starts one child process, which is the same program serving over the same signed, mutually authenticated connection as any runner, and keeps it going while a pipeline has a tool or trigger switched on. The server itself never runs a tool.
 //
+// Not covered: a used approval may run again when a clock was wrong by about a month, when every clock at hand was behind as a server took over from one whose audit file it cannot read, or when the database's clock was behind and somebody then deleted the file.
+//
 // At most one local runner exists for a database. Its replica holds a Postgres advisory lock on a connection of its own, checks it every two seconds and kills the runner the moment it may be lost; a replica that takes the lock waits fifteen seconds before it starts one.
 package localrunner
 
@@ -40,9 +42,14 @@ const (
 	auditDirName   = "audit"
 	// maxPipelines is how many sources one runner can enrol.
 	maxPipelines = 100
-	// spentWindow is how far back an audit file may have been written and still hold an approval that has not expired.
-	spentWindow = 2 * time.Hour
+	// missedWindow is how recently an audit file must have been written to for its absence to be a fault. An older one may have been tidied away.
+	missedWindow = 2 * time.Hour
+	// auditKeptFor is how much older than the newest an audit file is before a start no longer reads it back. A policy's max_age is an hour at most.
+	auditKeptFor = 30 * 24 * time.Hour
 )
+
+// maxAuditLines is how many lines an audit file may have for the next child to go on with it.
+var maxAuditLines int64 = 100_000
 
 // Serving is what the child connects to on this replica.
 type Serving struct {
@@ -484,6 +491,12 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Reading a long audit log takes a while, and only the holder of the lock may replace the credential.
+	if err := r.sup.mayRoute(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, prepareTimeout)
+	defer cancel()
 	account, err := r.system.EnsureLocalRunner(ctx)
 	if err != nil {
 		return nil, err

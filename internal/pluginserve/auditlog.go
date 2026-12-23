@@ -310,6 +310,24 @@ func lastLine(f *os.File) ([]byte, error) {
 	return tail[:len(tail)-1], nil
 }
 
+// LastAuditLine returns the time of the last entry of the log at path and the hash of its line, without reading the rest. Both are zero for an empty file.
+func LastAuditLine(path string) (time.Time, string, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: an audit log of this server's own runner
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	defer func() { _ = f.Close() }()
+	line, err := lastLine(f)
+	if err != nil || len(line) == 0 {
+		return time.Time{}, "", err
+	}
+	var e AuditEntry
+	if err := json.Unmarshal(line, &e); err != nil {
+		return time.Time{}, "", fmt.Errorf("%w: a line does not parse", ErrAuditChainBroken)
+	}
+	return e.Time, lineHash(line), nil
+}
+
 // ErrAuditChainBroken is returned by VerifyAuditLog when a line does not follow from the one before it.
 var ErrAuditChainBroken = errors.New("audit log chain broken")
 
