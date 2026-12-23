@@ -94,9 +94,11 @@ type PipelineRuns interface {
 type Deps struct {
 	DB *pgxpool.Pool
 	// Models finds the model each run and draft uses. Nil lets tasks be managed while nothing runs.
-	Models          Models
-	Queries         QueryService
-	Catalog         Catalog
+	Models  Models
+	Queries QueryService
+	Catalog Catalog
+	// SourceSettings may be nil; then a table name without its database is trusted less.
+	SourceSettings  sensitivity.Settings
 	Access          Access
 	ServiceAccounts ServiceAccounts
 	// Knowledge and Docs are optional; without them the agent is told there is no knowledge to read.
@@ -234,7 +236,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		alertWatch: deps.AlertWatch,
 		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
-		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB))),
+		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB), deps.SourceSettings)),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
 		usage:      modelusage.New(deps.DB),

@@ -388,7 +388,7 @@ func TestLeaksACatalogThatCannotBeRead(t *testing.T) {
 			h := newHarness(t)
 			m := h.outsideDefault()
 			h.models.rule.ContinueOn = goOn
-			h.models.classifier = sensitivity.NewClassifier(sensitivity.NewLookup(tBlind{h.catalog}, assetdetail.NewStore(h.svc.store.db)))
+			h.models.classifier = sensitivity.NewClassifier(sensitivity.NewLookup(tBlind{h.catalog}, assetdetail.NewStore(h.svc.store.db), nil))
 			h.queries.result = tRows([]string{tOpen}, "region")
 			m.outside.Answer = llmtest.Script(tAsks("SELECT region FROM orders"), tHands("Seen."))
 			m.inside.Answer = llmtest.Script(tHands("Seen."))

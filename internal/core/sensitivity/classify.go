@@ -28,6 +28,19 @@ type Lookup interface {
 	Asset(ctx context.Context, mrn string) (*Asset, error)
 }
 
+// Settings tells what a data query source is set up with. A Lookup that is one too lets the classifier trust a table name without its database.
+type Settings interface {
+	// Setting reports false for a source it does not know.
+	Setting(ctx context.Context, source, key string) (string, bool)
+}
+
+func (c *classifier) setting(ctx context.Context, source, key string) (string, bool) {
+	if s, ok := c.catalog.(Settings); ok {
+		return s.Setting(ctx, source, key)
+	}
+	return "", false
+}
+
 // NewClassifier returns a Classifier that judges by names, tags, glossary terms and descriptions. It does not look at values.
 func NewClassifier(catalog Lookup) Classifier {
 	return &classifier{catalog: catalog}
@@ -107,7 +120,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		return held
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
-	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, slices.Compact(slices.Sorted(slices.Values(o.MRNs)))) {
+	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, slices.Compact(slices.Sorted(slices.Values(o.MRNs))), func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }) {
 		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
 	}
 	for _, a := range tables {

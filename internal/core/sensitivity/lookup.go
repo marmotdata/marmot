@@ -20,14 +20,22 @@ type FieldMarks interface {
 	ListFieldAnnotations(ctx context.Context, assetID string) ([]assetdetail.FieldAnnotation, error)
 }
 
-// NewLookup reads assets with their glossary terms and what people marked on their columns.
-func NewLookup(assets Assets, marks FieldMarks) Lookup {
-	return &lookup{assets: assets, marks: marks}
+// NewLookup reads assets with their glossary terms and what people marked on their columns. settings may be nil.
+func NewLookup(assets Assets, marks FieldMarks, settings Settings) Lookup {
+	return &lookup{assets: assets, marks: marks, settings: settings}
 }
 
 type lookup struct {
-	assets Assets
-	marks  FieldMarks
+	assets   Assets
+	marks    FieldMarks
+	settings Settings
+}
+
+func (l *lookup) Setting(ctx context.Context, source, key string) (string, bool) {
+	if l.settings == nil {
+		return "", false
+	}
+	return l.settings.Setting(ctx, source, key)
 }
 
 func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {

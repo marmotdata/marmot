@@ -18,10 +18,10 @@ func TestNamesAllIsNotCertainInAnyDialect(t *testing.T) {
 		"DuckDB reads a table with SUMMARIZE in brackets":                "SELECT v FROM open WHERE EXISTS (SUMMARIZE shut)",
 		"MySQL and SQL Server call a function of a schema by both names": "SELECT shop.lower(id) FROM open",
 	} {
-		t.Run(name, func(t *testing.T) { assert.False(t, namesAll(q, named), q) })
+		t.Run(name, func(t *testing.T) { assert.False(t, namesAll(q, named, unset), q) })
 	}
 	t.Run("MySQL has no initcap, so this is one somebody made", func(t *testing.T) {
-		assert.False(t, namesAll("SELECT initcap(v) FROM open", []string{"mrn://asset/table/mysql/shop.open"}))
+		assert.False(t, namesAll("SELECT initcap(v) FROM open", []string{"mrn://asset/table/mysql/shop.open"}, unset))
 	})
 }
 
@@ -32,7 +32,7 @@ func TestNamesAllKnowsOrdinaryQueries(t *testing.T) {
 		"SELECT start FROM open",
 		"SELECT v, rank() OVER w FROM open WINDOW w AS (PARTITION BY v)",
 	} {
-		assert.True(t, namesAll(q, named), q)
+		assert.True(t, namesAll(q, named, unset), q)
 	}
-	assert.False(t, namesAll("SELECT v FROM open --all\n", named), "MySQL reads this as two minus signs, so what follows is no comment there")
+	assert.False(t, namesAll("SELECT v FROM open --all\n", named, unset), "MySQL reads this as two minus signs, so what follows is no comment there")
 }

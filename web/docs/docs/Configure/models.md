@@ -360,7 +360,7 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 
 **More settings** below it has two more choices:
 
-- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
+- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.

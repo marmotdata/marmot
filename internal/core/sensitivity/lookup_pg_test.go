@@ -41,7 +41,7 @@ func TestTheCatalogueIsReadWhole(t *testing.T) {
 	require.NoError(t, marks.SetFieldAnnotation(t.Context(), "a1", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "note", PII: &yes}, "sam"))
 	require.NoError(t, marks.SetFieldAnnotation(t.Context(), "a1", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "ref", TermIDs: &terms}, "sam"))
 
-	c := NewClassifier(NewLookup(asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), marks))
+	c := NewClassifier(NewLookup(asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), marks, nil))
 	query := func(table, column string) Held {
 		return c.Classify(t.Context(), rows("SELECT "+column+" FROM "+table, []string{column}, "mrn://table/postgresql/shop."+table))
 	}

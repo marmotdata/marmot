@@ -769,7 +769,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
-	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db))))
+	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))))
 	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
 	if querySvc != nil {
@@ -778,7 +778,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 	notesSvc := notes.New(assetSvc, knowledgeSvc, docsSvc, teamSvc)
 	agentDeps := tasks.Deps{
-		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
+		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
 		Reporter: agentReporter, Mirror: tasks.NewAssetMirror(assetSvc),
 	}

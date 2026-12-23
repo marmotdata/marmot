@@ -6,6 +6,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // scheduleSourceProvider adapts the ingestion schedule service to the data query
@@ -18,6 +19,20 @@ type scheduleSourceProvider struct {
 // NewScheduleSourceProvider builds the provider used to wire data queries.
 func NewScheduleSourceProvider(schedules *runs.ScheduleService) dataquery.SourceProvider {
 	return &scheduleSourceProvider{schedules: schedules}
+}
+
+// NewSourceSettings tells the sensitivity check what a source is set up with.
+func NewSourceSettings(schedules *runs.ScheduleService) sensitivity.Settings {
+	return &scheduleSourceProvider{schedules: schedules}
+}
+
+func (p *scheduleSourceProvider) Setting(ctx context.Context, source, key string) (string, bool) {
+	s, err := p.schedules.GetScheduleByName(ctx, source)
+	if err != nil || s.Served() {
+		return "", false
+	}
+	value, _ := s.Config[key].(string)
+	return value, true
 }
 
 func (p *scheduleSourceProvider) ListQueryableSources(ctx context.Context, search string, limit, offset int) ([]*dataquery.Source, int, error) {

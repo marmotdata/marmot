@@ -8,6 +8,8 @@ import (
 
 var named = []string{"mrn://asset/table/postgresql/shop.public.open", "mrn://asset/table/postgresql/shop.public.orders"}
 
+func unset(string) (string, bool) { return "", false }
+
 func TestNamesAll(t *testing.T) {
 	for _, q := range []string{
 		"SELECT v FROM open",
@@ -31,7 +33,7 @@ func TestNamesAll(t *testing.T) {
 		"SELECT v FROM `shop.public.open`",
 		`SELECT "Some Column" FROM "public"."orders"`,
 	} {
-		assert.True(t, namesAll(q, named), q)
+		assert.True(t, namesAll(q, named, unset), q)
 	}
 }
 
@@ -75,12 +77,47 @@ func TestNamesAllIsNotCertain(t *testing.T) {
 		"SELECT v FROM [open] UNION ALL SELECT v FROM [shut]",
 		"FROM shut", "TABLE shut", "SHOW TABLES", "EXPLAIN SELECT v FROM open", "SELECT 1; DROP TABLE open", "", "SELECT v FROM",
 	} {
-		assert.False(t, namesAll(q, named), q)
+		assert.False(t, namesAll(q, named, unset), q)
 	}
-	assert.False(t, namesAll("SELECT v FROM open", nil))
-	assert.False(t, namesAll("SELECT v FROM open", []string{"mrn://asset/table/postgresql/a.open", "mrn://asset/table/postgresql/b.open"}), "it may be either")
+	assert.False(t, namesAll("SELECT v FROM open", nil, unset))
+	assert.False(t, namesAll("SELECT v FROM open", []string{"mrn://asset/table/postgresql/a.open", "mrn://asset/table/postgresql/b.open"}, unset), "it may be either")
 	for _, view := range []string{"mrn://asset/view/mysql/shop.v", "mrn://view/mysql/shop.v"} {
-		assert.False(t, namesAll("SELECT v FROM v", append([]string{view}, named...)), "the plan may have left out a table under it")
-		assert.True(t, namesAll("SELECT v FROM open", append([]string{view}, named...)))
+		assert.False(t, namesAll("SELECT v FROM v", append([]string{view}, named...), unset), "the plan may have left out a table under it")
+		assert.True(t, namesAll("SELECT v FROM open", append([]string{view}, named...), unset))
+	}
+}
+
+// A view can carry the name of a table in another schema, and a plan names only what is under it. So a name without its schema counts only when the source fills in that very one.
+func TestNamesAllKnowsWhatASourceFillsIn(t *testing.T) {
+	const at = "mrn://asset/table/"
+	for _, c := range []struct {
+		table, from string
+		set         map[string]string
+		want        bool
+	}{
+		{"duckdb/x.main.open", "open", nil, true},
+		{"duckdb/x.raw.open", "open", nil, false},
+		{"duckdb/x.raw.open", "raw.open", nil, true},
+		{"postgresql@eu/shop.public.open", "open", nil, true},
+		{"postgresql/shop.raw.open", "open", nil, false},
+		{"sqlite/shop.open", "open", nil, true},
+		{"mysql/shop.open", "open", map[string]string{"database": "Shop"}, true},
+		{"mysql/raw.open", "open", map[string]string{"database": "shop"}, false},
+		{"mysql/raw.open", "raw.open", map[string]string{"database": "shop"}, true},
+		{"mysql/shop.open", "open", nil, false},
+		{"clickhouse/default.open", "open", map[string]string{}, true},
+		{"clickhouse/default.open", "open", nil, false},
+		{"clickhouse/default.open", "open", map[string]string{"database": "shop"}, false},
+		{"sql-server/shop.dbo.open", "open", map[string]string{"query_database": "shop"}, true},
+		{"sql-server/raw.dbo.open", "dbo.open", map[string]string{"query_database": "shop"}, false},
+		{"sql-server/shop.dbo.open", "shop.dbo.open", nil, true},
+		{"bigquery/acme.sales.open", "sales.open", map[string]string{"project_id": "acme"}, true},
+		{"bigquery/other.sales.open", "sales.open", map[string]string{"project_id": "acme"}, false},
+		{"snowflake/shop.public.open", "public.open", nil, false},
+		{"snowflake/shop.public.open", "shop.public.open", nil, true},
+		{"trino/lake.sales.open", "open", nil, false},
+	} {
+		setting := func(key string) (string, bool) { v := c.set[key]; return v, c.set != nil }
+		assert.Equal(t, c.want, namesAll("SELECT v FROM "+c.from, []string{at + c.table}, setting), "%s from %s with %v", c.from, c.table, c.set)
 	}
 }

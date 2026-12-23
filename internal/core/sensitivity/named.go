@@ -1,9 +1,12 @@
 package sensitivity
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
 // A query is planned apart from its run, and a database leaves out of the plan what it can already tell gives no rows. This file finds the statements that name no table but those the plan named. It reads the whole statement against what SQL dialects share, and anything it cannot place, a function it does not know included, makes the statement uncertain. To allow more, teach it the word and never skip one it does not know.
@@ -62,23 +65,26 @@ type nameReader struct {
 	raw     []string
 	written map[*Asset]string
 	mysql   bool
+	// setting is what the source is set up with under a key, such as its database.
+	setting func(key string) (value string, known bool)
 }
 
-// namesAll reports whether it is certain that a statement reads no table but those given by their MRNs.
-func namesAll(statement string, mrns []string) bool {
+// namesAll reports whether it is certain that a statement reads no table but those given by their MRNs. setting answers what its source is set up with.
+func namesAll(statement string, mrns []string, setting func(key string) (string, bool)) bool {
 	statement, plain := withoutComments(statement)
 	toks, raw, ok := strictTokens(statement)
 	if !plain || !ok {
 		return false
 	}
-	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}}
-	for _, mrn := range mrns {
+	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}, setting: setting}
+	for _, id := range mrns {
 		// A view's name says nothing of the tables under it
-		if isView(mrn) {
+		if isView(id) {
 			continue
 		}
-		r.assets = append(r.assets, Asset{MRN: mrn})
-		r.mysql = r.mysql || strings.Contains(mrn, "/mysql/") || strings.Contains(mrn, "/mariadb/")
+		r.assets = append(r.assets, Asset{MRN: id})
+		provider := providerOf(id)
+		r.mysql = r.mysql || provider == "mysql" || provider == "mariadb"
 	}
 	if r.take("with") && !r.with() || !r.query() {
 		return false
@@ -296,12 +302,67 @@ func (r *nameReader) table() bool {
 			}
 		}
 		// Written in two ways it may be two tables, one of which the plan left out
-		if found == nil || r.written[found] != "" && r.written[found] != raw {
+		if found == nil || r.written[found] != "" && r.written[found] != raw || !r.filledIn(found.MRN, len(path)) {
 			return false
 		}
 		r.written[found] = raw
 	}
 	return r.alias()
+}
+
+// filledIn reports whether the parts of a table's path that the statement leaves out are those its source fills in. In another schema the same name can be a view, of which a plan shows only the tables.
+func (r *nameReader) filledIn(id string, written int) bool {
+	path := pathOf(id)
+	missing := len(path) - written
+	if missing <= 0 {
+		return true
+	}
+	set := func(key string) string { value, _ := r.setting(key); return value }
+	var filled []string
+	switch providerOf(id) {
+	case "postgresql", "postgres", "cockroachdb", "redshift", "risingwave":
+		// A connection sees one database, whichever that is
+		filled = []string{path[0], "public"}
+	case "duckdb":
+		filled = []string{path[0], "main"}
+	case "sqlite":
+		filled = []string{path[0]}
+	case "sql-server":
+		filled = []string{cmp.Or(set("query_database"), set("database")), "dbo"}
+	case "mysql", "mariadb":
+		filled = []string{set("database")}
+	case "clickhouse":
+		if database, known := r.setting("database"); known {
+			filled = []string{cmp.Or(database, "default")}
+		}
+	case "bigquery":
+		filled = []string{set("project_id")}
+	}
+	if missing > len(filled) {
+		return false
+	}
+	for i, part := range path[:missing] {
+		if !strings.EqualFold(part, filled[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func providerOf(name string) string {
+	m, err := mrn.ParseMRN(name)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(m.Provider)
+}
+
+func pathOf(name string) []string {
+	m, err := mrn.ParseMRN(name)
+	if err != nil {
+		return nil
+	}
+	return m.Path()
 }
 
 // alias reads the name a table may be given, with names for its columns.
