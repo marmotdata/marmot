@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -44,6 +45,9 @@ const (
 	// dropAuditInterval spaces the lines that sum dropped events.
 	dropAuditInterval = time.Minute
 	triggerMaxBackoff = time.Minute
+	// triggerReturnBackoff is the longest pause while a watch that had worked has been failing for less than triggerReturn. What it watches is most likely restarting, and nobody watches until it is tried again.
+	triggerReturnBackoff = 10 * time.Second
+	triggerReturn        = 10 * time.Minute
 	// watchSettled is how long a watch has to last to count as working.
 	watchSettled = 15 * time.Second
 )
@@ -138,9 +142,17 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 			w.told(w.source.Name, w.name, err)
 		}
 	}
+	var lastWorked time.Time
+	// failing is the reason logged last, so a host that stays away does not fill the log.
+	var failing atomic.Pointer[string]
 	for ctx.Err() == nil {
 		started := time.Now()
-		settled := time.AfterFunc(watchSettled, func() { tell(nil) })
+		settled := time.AfterFunc(watchSettled, func() {
+			tell(nil)
+			if failing.Swap(nil) != nil {
+				log.Info().Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch works again")
+			}
+		})
 		err := w.once(ctx)
 		unsettled := settled.Stop()
 		if ctx.Err() != nil {
@@ -153,15 +165,24 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 		first = false
 		if unsettled {
 			tell(err)
+		} else {
+			lastWorked = time.Now()
 		}
-		log.Warn().Err(err).Str("source", w.source.Name).Str("trigger", w.name).Dur("retry_in", backoff).Msg("Trigger watch ended")
+		why := fmt.Sprint(err)
+		if last := failing.Swap(&why); last == nil || *last != why {
+			log.Warn().Err(err).Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch ended, trying again until it works")
+		}
 		if !sleep(ctx, jitter(backoff)) {
 			return
 		}
 		if time.Since(started) > triggerMaxBackoff {
 			backoff = time.Second
 		} else {
-			backoff = min(backoff*2, triggerMaxBackoff)
+			limit := triggerMaxBackoff
+			if !lastWorked.IsZero() && time.Since(lastWorked) < triggerReturn {
+				limit = triggerReturnBackoff
+			}
+			backoff = min(backoff*2, limit)
 		}
 	}
 }

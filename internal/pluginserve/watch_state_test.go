@@ -69,3 +69,44 @@ func TestWhyAWatchDoesNotWorkIsTold(t *testing.T) {
 		assert.Equal(t, []string{"shop unhealthy: too many watchers", "shop unhealthy works"}, told, "one that ends after an hour is no problem")
 	})
 }
+
+// awayWatcher works for a time, if at all, and then fails whenever it is tried.
+type awayWatcher struct {
+	flakyWatcher
+	works time.Duration
+	tries *[]time.Time
+}
+
+func (w awayWatcher) WatchTrigger(ctx context.Context, _ string, _ map[string]any, _ string, _ map[string]any, _ func([]pluginsdk.TriggerSpec) error) (pluginsdk.TriggerStream, error) {
+	*w.tries = append(*w.tries, time.Now())
+	if len(*w.tries) > 1 || w.works == 0 {
+		return nil, errors.New("connection refused")
+	}
+	ctx, cancel := context.WithTimeout(ctx, w.works)
+	return &endingStream{ctx: ctx, cancel: cancel}, nil
+}
+
+func TestAWatchThatWorkedIsTriedMoreOftenForAWhile(t *testing.T) {
+	// pauses returns the longest pause between two tries that began in the span after the watch first failed.
+	pauses := func(t *testing.T, works, from, to time.Duration) (longest time.Duration) {
+		synctest.Test(t, func(t *testing.T) {
+			var tries []time.Time
+			failed := time.Now().Add(works)
+			w := &triggerWatch{source: LocalSource{Name: "shop", PluginID: "test"}, name: "unhealthy", watcher: awayWatcher{works: works, tries: &tries}, dispatcher: newTriggerDispatcher(nil)}
+			ctx, cancel := context.WithDeadline(t.Context(), failed.Add(time.Hour))
+			defer cancel()
+			w.run(ctx, make(chan error, 1))
+			for i := 1; i < len(tries); i++ {
+				if at := tries[i-1].Sub(failed); at >= from && at < to {
+					longest = max(longest, tries[i].Sub(tries[i-1]))
+				}
+			}
+		})
+		return longest
+	}
+	assert.LessOrEqual(t, pauses(t, time.Hour, 0, 9*time.Minute), 10*time.Second, "it worked and may be back soon")
+	assert.Greater(t, pauses(t, time.Hour, 0, 9*time.Minute), 5*time.Second, "but is not tried without a pause")
+	assert.Greater(t, pauses(t, time.Hour, 12*time.Minute, time.Hour), 30*time.Second, "it has been away for long")
+	assert.Greater(t, pauses(t, 0, 2*time.Minute, time.Hour), 30*time.Second, "it never worked")
+	assert.Greater(t, pauses(t, 5*time.Second, 2*time.Minute, 9*time.Minute), 30*time.Second, "it ended before it could count as working")
+}
