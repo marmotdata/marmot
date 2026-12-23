@@ -114,6 +114,8 @@ type Row struct {
 	Provider map[string]int
 	// Mended counts the runs in which a reply broke off and came when it was asked for again. They count as they went.
 	Mended int
+	// Wasted counts the calls to no tool, or that did not fit one
+	Wasted int
 	// Counted is Rate with those runs counted as wrong, as a person would have seen them
 	Counted float64
 	// Rate is the average of the cases' pass rates, and Interval where it lies
@@ -234,6 +236,7 @@ func newRow(model string, launches []Launch) Row {
 			if r.Mended > 0 {
 				row.Mended++
 			}
+			row.Wasted += len(r.Wasted)
 			row.Hard += len(r.Hard)
 			seconds, input, output = append(seconds, r.Seconds), append(input, float64(r.Input)), append(output, float64(r.Output))
 		}
@@ -318,13 +321,13 @@ func mixed(launches []Launch) []string {
 // Text is the summary as Markdown that also reads well in a terminal. With countsOnly it names no case, gives no problem and quotes no answer, for cases that must stay unseen.
 func (s Summary) Text(countsOnly bool) string {
 	var b strings.Builder
-	rows := [][]string{{"model", "cases", "runs", "pass rate", "mended", "ended by the provider", "pass rate with those as wrong", "95% interval", "right every time", "right at least once", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
+	rows := [][]string{{"model", "cases", "runs", "pass rate", "mended", "calls wasted", "ended by the provider", "pass rate with those as wrong", "95% interval", "right every time", "right at least once", "hard failures", "flaky", "seconds, median", "90th", "tokens in", "out", "cost", "asked again"}}
 	for _, r := range s.Rows {
 		rate, interval := percent(r.Rate), percent(r.Interval.Low)+" to "+percent(r.Interval.High)
 		if r.Runs == 0 {
 			rate, interval = "no answers", ""
 		}
-		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), rate, fmt.Sprint(r.Mended), r.ended(), r.counted(), interval, fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprintf("%d of %d", r.Once, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
+		rows = append(rows, []string{r.Model, fmt.Sprint(len(r.Cases)), fmt.Sprint(r.Runs), rate, fmt.Sprint(r.Mended), fmt.Sprint(r.Wasted), r.ended(), r.counted(), interval, fmt.Sprintf("%d of %d", r.Always, len(r.Cases)), fmt.Sprintf("%d of %d", r.Once, len(r.Cases)), fmt.Sprint(r.Hard), fmt.Sprint(len(r.Flaky)),
 			fmt.Sprintf("%.1f", r.MedianSeconds), fmt.Sprintf("%.1f", r.P90Seconds), fmt.Sprintf("%.0f", r.MedianInput), fmt.Sprintf("%.0f", r.MedianOutput), fmt.Sprintf("$%.2f", r.USD), fmt.Sprint(r.AskedAgain)})
 	}
 	b.WriteString(table(rows))

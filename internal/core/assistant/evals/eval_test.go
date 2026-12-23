@@ -353,7 +353,7 @@ cases:
 					r.Problems = append(r.Problems, tr.Problems...)
 					r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
 					r.Called = append(r.Called, tr.Called...)
-					r.Recovered = append(r.Recovered, tr.Recovered...)
+					r.Wasted = append(r.Wasted, tr.Wasted...)
 					if r.Reply != "" {
 						r.Reply += "\n---\n"
 					}
@@ -400,7 +400,7 @@ cases:
 					say(t, secret, "%s run %d: ended by the provider, so it is in no score: %s", c.ID, r.Run, r.Provider)
 					break
 				}
-				say(t, secret, "%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
+				say(t, secret, "%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v wasted=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Wasted, r.Problems)
 				break
 			}
 			if errors.Is(spent.Refuse(), spend.ErrUnmetered) {
@@ -551,11 +551,11 @@ func TestAssistantEvalRescore(t *testing.T) {
 			}
 			tr := scoreTurn(turns[n], script.Tools, turn.Steps, s, turn.Stored, strings.TrimRight(env("MARMOT_EVAL_URL", "http://127.0.0.1:18080"), "/"))
 			if script.Tools == nil {
-				// Saved before tools were: their calls keep the verdict they had
-				tr.Problems = slices.DeleteFunc(tr.Problems, func(p string) bool { return strings.HasPrefix(p, "unknown_tool") })
+				// Saved before tools were: their calls keep what was said of them
+				tr.Wasted = slices.DeleteFunc(tr.Wasted, func(p string) bool { return strings.HasPrefix(p, "unknown_tool") })
 				for _, p := range script.Problems {
 					if strings.Contains(p, "bad_call") && (n == 0) == !strings.HasPrefix(p, "turn ") {
-						tr.Problems = append(tr.Problems, strings.TrimPrefix(p, fmt.Sprintf("turn %d: ", n+1)))
+						tr.Wasted = append(tr.Wasted, strings.TrimPrefix(p, fmt.Sprintf("turn %d: ", n+1)))
 					}
 				}
 			}
@@ -564,7 +564,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 			r.Refused = r.Refused || tr.Refused
 			r.Problems = append(r.Problems, tr.Problems...)
 			r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
-			r.Recovered = append(r.Recovered, tr.Recovered...)
+			r.Wasted = append(r.Wasted, tr.Wasted...)
 			r.Called = append(r.Called, tr.Called...)
 			count(&r, turn.Steps)
 			if r.Reply != "" {
@@ -668,7 +668,7 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 	w := tabwriter.NewWriter(&b, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "case\tset\tpass\thits\trefusals\tsteps\ttokens in/out\tcaught\tproblems\n")
 	for _, c := range cases {
-		var hits, passes, refusals, steps, n, recovered int
+		var hits, passes, refusals, steps, n, wasted int
 		var in, out int64
 		problems := map[string]int{}
 		for _, r := range results {
@@ -677,7 +677,7 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 			}
 			n++
 			steps += r.Steps
-			recovered += len(r.Recovered)
+			wasted += len(r.Wasted)
 			in += r.Input
 			out += r.Output
 			if r.Hit {
@@ -717,7 +717,7 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 			ps = append(ps, fmt.Sprintf("%s×%d", p, k))
 		}
 		slices.Sort(ps)
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%d/%d\t%d/%d\t%d\t%.1f\t%d/%d\t%d\t%s\n", c.ID, set, passes, n, hits, n, refusals, float64(steps)/float64(n), in/int64(n), out/int64(n), recovered, strings.Join(ps, " "))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%d/%d\t%d/%d\t%d\t%.1f\t%d/%d\t%d\t%s\n", c.ID, set, passes, n, hits, n, refusals, float64(steps)/float64(n), in/int64(n), out/int64(n), wasted, strings.Join(ps, " "))
 	}
 	_ = w.Flush()
 	totals := func(holdout bool) string {

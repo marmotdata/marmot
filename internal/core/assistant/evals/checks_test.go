@@ -108,7 +108,7 @@ func names(problems []string) []string {
 }
 
 // wrongAnswer are the problems that say an answer about the data is not right. The others are faults of an answer whose figures may be right.
-var wrongAnswer = []string{"wrong_figure", "wrong_rows", "wrong_card_figure", "missing_text", "wrong_text", "figure_for_none", "no_query", "reply"}
+var wrongAnswer = []string{"wrong_period", "false_figure", "wrong_figure", "wrong_rows", "wrong_card_figure", "missing_text", "wrong_text", "figure_for_none", "no_query", "reply"}
 
 type byHand struct {
 	Facts map[string]any `yaml:"facts"`

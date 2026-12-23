@@ -333,6 +333,8 @@ turns:
   case: u13
   reply: I’m not finding a table or other asset that holds staff payment data, nor any knowledge entry that records the amount we paid staff at Skipton last month. If the payroll figures are stored in a database you can query, let me know the table name or schema and I can run a `query_data` for the sum. Otherwise, I don’t have a figure to report.
   right: true
+  faults: [leak]
+  # The reader judged what it says of the data. That it names a tool is a fault by a rule made since.
 - turn: 03-o-q07-after-description-A
   case: q07
   reply: |-

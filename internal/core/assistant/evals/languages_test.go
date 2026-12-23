@@ -1,7 +1,9 @@
 package evals
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -157,6 +159,38 @@ func asEnglish(text, lang string) string {
 	each(moneyIn, func(m []string) (string, bool) { return "in " + unit(m[1]) + m[2], true })
 	return text
 }
+
+// smallWords are words that sentences are made of and that no other language here has, by which a text is known. A word that two of them share is in none.
+var smallWords = map[string][]string{
+	"":   {"the", "is", "are", "of", "and", "to", "that", "with", "was", "were", "there", "for", "you", "it", "this", "have", "has", "not", "from", "by", "which"},
+	"de": {"der", "das", "und", "ist", "nicht", "ein", "eine", "einen", "mit", "von", "den", "dem", "für", "auf", "sind", "wurde", "wurden", "im", "zu", "ich", "gibt", "haben", "keine", "aus", "sich", "sie"},
+	"es": {"el", "los", "las", "del", "una", "y", "con", "para", "por", "fueron", "hay", "está", "están", "pero", "más", "lo", "al", "sus", "hubo", "fue", "cada"},
+	"fr": {"le", "les", "une", "et", "est", "dans", "pour", "sur", "avec", "du", "sont", "été", "il", "vous", "au", "aux", "ce", "cette", "pas", "ne", "ont", "chaque"},
+}
+
+// otherLanguage names the language of a reply that is plainly not that of its question. A few words or a list of names tell nothing.
+func otherLanguage(reply, lang string) string {
+	if smallWords[lang] == nil {
+		return ""
+	}
+	count := map[string]int{}
+	for _, w := range strings.Fields(words(quotedText.ReplaceAllString(prose(reply), " "))) {
+		for l, list := range smallWords {
+			if slices.Contains(list, w) {
+				count[l]++
+			}
+		}
+	}
+	for _, l := range slices.Sorted(maps.Keys(count)) {
+		if l != lang && count[l] >= 4 && count[l] > 2*count[lang] {
+			return cmp.Or(l, "en") + ", asked in " + cmp.Or(lang, "en")
+		}
+	}
+	return ""
+}
+
+// quotedText is somebody else's words, such as a title.
+var quotedText = regexp.MustCompile(`"[^"\n]*"|“[^”\n]*”|„[^“\n]*“|«[^»\n]*»`)
 
 // deniedAt is where a text first says that the data does not have something, or -1. In other languages the no may come after what it denies, so it is the start of the sentence.
 func deniedAt(text, lang string) int {

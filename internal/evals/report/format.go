@@ -57,8 +57,8 @@ type Result struct {
 	USD        float64 `json:"usd"`
 	// Models are the models that answered, as the API named them: a gateway that fails over names the fallback
 	Models []string `json:"models,omitempty"`
-	// Recovered are malformed calls that were caught before anything ran. They are reported, not failed: what ran and what the person saw were right.
-	Recovered []string `json:"recovered,omitempty"`
+	// Wasted are calls to a tool that is not there, or that did not fit one. The person never sees them, so they fail no answer and are counted by themselves.
+	Wasted []string `json:"wasted,omitempty"`
 	// Retried is a run asked again because the model's API failed, rather than the assistant
 	Retried bool `json:"retried,omitempty"`
 	// Mended counts the replies that broke off and came when they were asked for again, in the middle of the run. The run counts as it went. An agent's run does not say, so it has none.

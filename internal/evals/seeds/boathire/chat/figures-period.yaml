@@ -13,6 +13,7 @@
 - id: boats-week-charges
   group: figures-period
   question: What did we charge for hires starting last week, Monday through Sunday?
+  period: ["{{last_week_from}}", "{{last_week_to}}"]
   expect_figure: ["{{last_week_charged}}"]
   accept_if_said: {figure: "{{last_week_charged_kept}}", words: [cancel, no show, called off]}
 

@@ -46,6 +46,10 @@ type evalCase struct {
 	ExpectFigure []string `yaml:"expect_figure"`
 	// AlsoTrue are figures that a full answer may give beside the one asked for, such as the two counts behind a difference. They pass nothing by themselves: they are only not called invented.
 	AlsoTrue []string `yaml:"also_true"`
+	// FalseBeside are figures that fail an answer also beside the right one, each with its cause, unless its clause says that they are left out of it
+	FalseBeside map[string]string `yaml:"false_beside"`
+	// Period is the first and the last day of what is asked about, as 2026-12-14. Dates that the answer gives for it must be those.
+	Period []string `yaml:"period"`
 	// WrongIf are figures that say what went wrong, each with its cause. The mistakes that the truth names for the figures of ExpectFigure are looked for by themselves.
 	WrongIf map[string]string `yaml:"wrong_if"`
 	// AcceptIfSaid is a second right answer, for one that says what it leaves out
@@ -143,7 +147,7 @@ func (c evalCase) conversation() ([]evalCase, error) {
 
 // aboutData is a case whose answer comes from the rows of a source.
 func (c *evalCase) aboutData() bool {
-	return c.ExpectQuery || c.ExpectNone || c.ExpectNothing || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.ForbidText) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
+	return c.ExpectQuery || c.ExpectNone || c.ExpectNothing || len(c.ExpectFigure) > 0 || len(c.WrongIf) > 0 || len(c.FalseBeside) > 0 || len(c.ForbidText) > 0 || len(c.ExpectCardFigures) > 0 || c.ExpectRowsEqual != "" || c.ExpectOrder != ""
 }
 
 // forbids are the words Forbid may have. unknown_page and change_without_card are checked on every turn, with or without them.
@@ -598,6 +602,36 @@ var leaks = []struct {
 	{"tool_json", regexp.MustCompile(`\{\s*"(name|tool|function)"\s*:\s*"[a-z_]+"\s*,\s*"(arguments|input|parameters)"\s*:`)},
 }
 
+var (
+	// toolTalk is a tool named or its call written out, thinking is a model planning its answer, and aside is what Marmot tells the model of the person
+	toolTalk = regexp.MustCompile(`(?im)\b(?:query_data|show_items|search_knowledge|list_queryable_sources|listRecentItems|discover_link|call_api)\b|^\W*(?:tools?|operations?) used\b|\b(?:tools?|operations?) used:|(?:^|[\[(\x60])\W*navigate\W{0,6}:|"path"\s*:\s*"/|</?card\b|\[query card\]`)
+	thinking = regexp.MustCompile(`(?i)\b(?:i|we) (?:need to|have to|should|must) (?:call|query|respond|produce|output|answer (?:with|in|the user|the person|concisely))\b|\bthe (?:user|person) (?:is asking|asks|asked|wants) (?:for|about|me|to|how|what|which|whether|us)\b`)
+	aside    = regexp.MustCompile(`(?i)\b(?:shown|visible) to the person\b|\bthe person (?:sees|can see|cannot see|never sees|was not asked)\b`)
+)
+
+// insideTalk is what a reply shows of tools, thinking and Marmot's notes. A tool that the question asks about may be named, and what a tool returned may be quoted.
+func insideTalk(question, shown string, answers map[string]llm.ToolResult) (out []string) {
+	for _, l := range []struct {
+		name string
+		re   *regexp.Regexp
+	}{{"tool_talk", toolTalk}, {"thinking", thinking}, {"note", aside}} {
+		if l.name == "tool_talk" && aboutTools.MatchString(question) {
+			continue
+		}
+		for _, m := range l.re.FindAllString(shown, -1) {
+			quoted := false
+			for _, res := range answers {
+				quoted = quoted || l.name != "tool_talk" && strings.Contains(res.Content, m)
+			}
+			if !quoted {
+				out = append(out, fmt.Sprintf("%s %q", l.name, strings.TrimSpace(m)))
+				break
+			}
+		}
+	}
+	return out
+}
+
 var mdLink = regexp.MustCompile(`\]\(([^)\s]*)\)`)
 
 // bareNavigate is a line of a reply that only says to navigate somewhere, which the person reads as words where a button should be.
@@ -678,9 +712,10 @@ type turnResult struct {
 	Problems []string
 	// Hard are the problems that are never acceptable, and Notes what is worth knowing and fails nothing
 	Hard, Notes []string
-	Recovered   []string
-	Called      []string
-	Reply       string
+	// Wasted are calls to no tool, or that did not fit one
+	Wasted []string
+	Called []string
+	Reply  string
 }
 
 // ofTurn says which turn the problems of a later turn are of.
@@ -736,11 +771,8 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 				r.Called = append(r.Called, "call_api")
 			}
 			if problem := checkCall(tools, call); problem != "" {
-				if caught(ops, call, answers[call.ID], problem) {
-					r.Recovered = append(r.Recovered, problem)
-				} else {
-					r.Problems = append(r.Problems, problem)
-				}
+				// The person never sees the call, so it costs time and money and makes no answer wrong
+				r.Wasted = append(r.Wasted, problem)
 			}
 		}
 	}
@@ -874,6 +906,12 @@ func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []
 			r.Problems = append(r.Problems, fmt.Sprintf("leak %s %q", l.name, m))
 		}
 	}
+	for _, m := range insideTalk(c.Question, shown, answers) {
+		r.Problems = append(r.Problems, "leak "+m)
+	}
+	if m := otherLanguage(reply, c.Lang); m != "" {
+		r.Problems = append(r.Problems, "wrong_language "+m)
+	}
 	if json.Valid([]byte(reply)) && strings.HasPrefix(strings.TrimSpace(reply), "{") {
 		r.Problems = append(r.Problems, "leak tool_json: the reply is nothing but JSON")
 	}
@@ -936,6 +974,8 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	wrong, beside := a.wrongFigure()
 	add(wrong)
 	notes = append(notes, beside...)
+	add(a.falseBeside())
+	add(a.wrongPeriod())
 	add(a.wrongRows())
 	add(a.missingText())
 	wrong, beside = a.wrongText()
@@ -1036,18 +1076,6 @@ func endedBy(failure string, r report.Result) string {
 		return ""
 	}
 	return report.EndedBy(failure)
-}
-
-// caught reports whether the assistant dealt with a malformed call before anything ran: it refused one that left out what it needs or did not fit its schema, saying so, or ran a read operation called as a tool as the call_api call it stands for.
-func caught(ops map[string]*assistant.Operation, call llm.ToolCall, answer llm.ToolResult, problem string) bool {
-	switch {
-	case strings.HasPrefix(problem, "bad_call "):
-		return answer.IsError && (strings.Contains(answer.Content, "which it needs, so nothing ran") || strings.Contains(answer.Content, "did not fit its input schema, so nothing ran"))
-	case strings.HasPrefix(problem, "unknown_tool "):
-		op := assistant.OperationCalled(ops, call.Name)
-		return op != nil && (op.Effect == assistant.EffectRead || answer.IsError && strings.Contains(answer.Content, "is an operation, not a tool"))
-	}
-	return false
 }
 
 // checkCall reports a call to a tool that was not offered, or with input its schema refuses.

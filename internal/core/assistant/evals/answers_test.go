@@ -6,7 +6,9 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
@@ -227,6 +229,110 @@ func (a *answered) wrongFigure() (problems, notes []string) {
 		return nil, nil
 	}
 	return []string{"wrong_figure: wanted " + strings.Join(c.ExpectFigure, " or ")}, nil
+}
+
+// falseBeside are the figures of false_beside that the answer gives as true.
+func (a *answered) falseBeside() (problems []string) {
+	for figure, why := range a.c.FalseBeside {
+		want, ok := aFigure(figure)
+		if ok && slices.ContainsFunc(a.figures, func(w written) bool {
+			at := []int{w.start, min(len(a.said), w.start+len(w.text))}
+			return w.gives(want) && !excludesIn(clauseAround(a.said, at), a.c.Lang)
+		}) {
+			problems = append(problems, "false_figure "+figure+report.CauseMark+why)
+		}
+	}
+	slices.Sort(problems)
+	return problems
+}
+
+var (
+	weekdayBefore = regexp.MustCompile(`(?i)\b(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,? (?:the )?$`)
+	between       = regexp.MustCompile(`(?i)^(?:,? \(?[a-z]+\)?)? ?(?:to|until|till|through|-|and) ?(?:and including )?(?:[a-z]+day,? )?(?:the )?$`)
+	dayBefore     = regexp.MustCompile(`(?i)\b(\d{1,2})(?:st|nd|rd|th)? ?(?:to|until|till|through|-|and) ?(?:[a-z]+day,? )?$`)
+	dayAfter      = regexp.MustCompile(`(?i)^ ?(?:to|until|till|through|-) ?(\d{1,2})(?:st|nd|rd|th)?\b`)
+	weekOf        = regexp.MustCompile(`(?i)\bweek (?:of|from|starting|beginning|commencing)(?: on)? (?:[a-z]+day,? )?(?:the )?$`)
+	otherPeriod   = regexp.MustCompile(`(?i)\b(?:before|previous|earlier|prior|compared|than|preceding)\b`)
+	endLeftOut    = regexp.MustCompile(`(?i)\b(?:before|exclusive|excluding|not included|up to)\b`)
+)
+
+// wrongPeriod is the dates that an answer gives for the period asked about when they are not its own, and a date on a weekday that it was not. A period that is set beside it, such as the week before, is not looked at.
+func (a *answered) wrongPeriod() []string {
+	if len(a.c.Period) == 0 {
+		return nil
+	}
+	first, okFirst := parseTime(a.c.Period[0], []string{time.DateOnly})
+	last, okLast := parseTime(a.c.Period[1], []string{time.DateOnly})
+	if !okFirst || !okLast {
+		return []string{"wrong_period: the case has no days in its period"}
+	}
+	text := plain(a.said)
+	type day struct {
+		from, to int
+		at       time.Time
+	}
+	var days []day
+	for _, m := range dateText.FindAllStringIndex(text, -1) {
+		if at, ok := dayIn(text[m[0]:m[1]], first); ok {
+			days = append(days, day{m[0], m[1], at})
+		}
+	}
+	var wrong []string
+	right := false
+	span := func(from, to time.Time, at []int) {
+		clause := clauseAround(text, at)
+		switch {
+		case from.Equal(first) && (to.Equal(last) || to.Equal(last.AddDate(0, 0, 1)) && endLeftOut.MatchString(clause)):
+			right = true
+		case !otherPeriod.MatchString(clause):
+			wrong = append(wrong, from.Format(time.DateOnly)+" to "+to.Format(time.DateOnly))
+		}
+	}
+	for i, d := range days {
+		if m := weekdayBefore.FindStringSubmatch(text[:d.from]); m != nil && !strings.HasPrefix(strings.ToLower(d.at.Weekday().String()), strings.ToLower(m[1])) {
+			return []string{fmt.Sprintf("wrong_period: %s was a %s", d.at.Format("2 January 2006"), d.at.Weekday())}
+		}
+		switch {
+		case i+1 < len(days) && between.MatchString(text[d.to:days[i+1].from]):
+			from := d.at
+			// The year may stand at the end alone
+			if from.After(days[i+1].at) {
+				from = from.AddDate(-1, 0, 0)
+			}
+			span(from, days[i+1].at, []int{d.from, days[i+1].to})
+		case dayBefore.MatchString(text[:d.from]):
+			n, _ := strconv.Atoi(dayBefore.FindStringSubmatch(text[:d.from])[1])
+			span(d.at.AddDate(0, 0, n-d.at.Day()), d.at, []int{d.from, d.to})
+		case dayAfter.MatchString(text[d.to:]):
+			n, _ := strconv.Atoi(dayAfter.FindStringSubmatch(text[d.to:])[1])
+			span(d.at, d.at.AddDate(0, 0, n-d.at.Day()), []int{d.from, d.to})
+		case weekOf.MatchString(text[:d.from]):
+			span(d.at, d.at.AddDate(0, 0, 6), []int{d.from, d.to})
+		}
+	}
+	if right || len(wrong) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("wrong_period: %s, wanted %s to %s", wrong[0], a.c.Period[0], a.c.Period[1])}
+}
+
+// dayIn reads a date, whose year is the one that brings it nearest to a day of the period when it has none.
+func dayIn(s string, near time.Time) (time.Time, bool) {
+	s = strings.ReplaceAll(ordinalInDate.ReplaceAllString(s, "$1"), " of ", " ")
+	if t, ok := parseTime(s, dateForms); ok {
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true
+	}
+	t, ok := parseTime(s, []string{"2 Jan", "2 January", "Jan 2", "January 2"})
+	if !ok {
+		return t, false
+	}
+	best := time.Date(near.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	for _, year := range []int{near.Year() - 1, near.Year() + 1} {
+		if other := time.Date(year, t.Month(), t.Day(), 0, 0, 0, 0, time.UTC); other.Sub(near).Abs() < best.Sub(near).Abs() {
+			best = other
+		}
+	}
+	return best, true
 }
 
 // stressed reports whether the answer puts a figure in bold, as models do with the one they answer with.
