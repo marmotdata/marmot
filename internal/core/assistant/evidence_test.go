@@ -24,11 +24,12 @@ func TestInvented(t *testing.T) {
 		{"Boards made 12 400 euros from 310 orders.", nil},
 		{"All three made €24,220.75 from 446 orders, just under the 25,000 you aimed for.", nil},
 		{"Boards are 51.2% of the total and, at €12,400.50, beat cables, at €8,720.25, by €3,680.25.", nil},
+		{"Boards are 51.2\u202f% of the total, over the last\u00a030\u202fdays, from 1\u202fDecember\u202f2026.", nil},
 		{"Boards sold over 300 orders, nearly 100 for cables.", nil},
 		{"The export is 700 MB.", nil},
 		{"There are five assets, and four are not ok.", nil},
 		// Not figures
-		{"As of 19 December 2026 and between 1 and 24 December, in 2026 and 2025-11, at 04:31.", nil},
+		{"As of 19 December 2026 and between 1 and 24 December, in 2026 and 2025-11, from 2026‑11‑01 to 2026‑12‑01, at 04:31.", nil},
 		{"In the last 30 days, the top 5 categories, updated 12 days ago.", nil},
 		{"Use Postgres version 16.2, v9, port 5432, localhost:8080, gpt-4 and orders_2024, see #431 and the 3rd step.", nil},
 		{"1. Open Pipelines\n2. Pick step 7\n12. Save", nil},

@@ -157,10 +157,10 @@ func figureText(answer string) string {
 const monthNames = `(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`
 
 // dateText are dates and times as answers and results write them.
-var dateText = regexp.MustCompile(`\b\d{4}-\d{2}(?:-\d{2})?(?:[T ]\d{2}:\d{2}[\d:.]*)?(?:Z|[+-]\d{2}:?\d{2})?\b` +
-	`|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}\s?(?:am|pm)\b` +
-	`|\b\d{1,2}(?:st|nd|rd|th)?(?:\s?[–-]\s?\d{1,2}(?:st|nd|rd|th)?|\s(?:to|and)\s\d{1,2}(?:st|nd|rd|th)?)?(?:\sof)?[\s\x{00A0}\x{202F}]` + monthNames + `\b(?:,?[\s\x{00A0}\x{202F}]\d{4}\b)?` +
-	`|\b` + monthNames + `\.?[\s\x{00A0}\x{202F}](?:\d{1,2}(?:st|nd|rd|th)?\b(?:\s?[–-]\s?\d{1,2}\b|\s(?:to|and)\s\d{1,2}\b)?(?:,?\s\d{4}\b)?|\d{4}\b)`)
+var dateText = regexp.MustCompile(strings.ReplaceAll(`\b\d{4}[-‑–]\d{2}(?:[-‑–]\d{2})?(?:[T ]\d{2}:\d{2}[\d:.]*)?(?:Z|[+-]\d{2}:?\d{2})?\b`+
+	`|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}\s?(?:am|pm)\b`+
+	`|\b\d{1,2}(?:st|nd|rd|th)?(?:\s?[–-]\s?\d{1,2}(?:st|nd|rd|th)?|\s(?:to|and)\s\d{1,2}(?:st|nd|rd|th)?)?(?:\sof)?\s`+monthNames+`\b(?:,?\s\d{4}\b)?`+
+	`|\b`+monthNames+`\.?\s(?:\d{1,2}(?:st|nd|rd|th)?\b(?:\s?[–-]\s?\d{1,2}\b|\s(?:to|and)\s\d{1,2}\b)?(?:,?\s\d{4}\b)?|\d{4}\b)`, `\s`, `[\s\x{00A0}\x{2009}\x{202F}]`))
 
 func dateSpans(text string) [][]int { return dateText.FindAllStringIndex(text, -1) }
 
@@ -204,6 +204,11 @@ var (
 	numberWord   = regexp.MustCompile(`(?i)\b(?:(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-(one|two|three|four|five|six|seven|eight|nine))?|(four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))\b`)
 )
 
+// plainSpaces is text with its no-break and thin spaces as plain ones, which \s does not match: gpt-oss writes one before a % or a unit.
+func plainSpaces(text string) string {
+	return strings.NewReplacer("\u00a0", " ", "\u2009", " ", "\u202f", " ").Replace(text)
+}
+
 // namesThing reports whether a number in an answer names something, such as a day, a version or a step, and is no figure to hold it to.
 func namesThing(text string, f proseFigure, dates [][]int) bool {
 	if f.money {
@@ -212,7 +217,7 @@ func namesThing(text string, f proseFigure, dates [][]int) bool {
 	if within(dates, f.digits) || partOfName(text, f) {
 		return true
 	}
-	before, after := text[:f.start], text[f.end:]
+	before, after := plainSpaces(text[:f.start]), plainSpaces(text[f.end:])
 	line := before[strings.LastIndex(before, "\n")+1:]
 	switch {
 	case listMarker.MatchString(line) && markerAfter.MatchString(after) && f.value < 100:
@@ -305,7 +310,7 @@ func (e *evidence) invented(answer string, strict bool, currencies []string) []s
 		if namesThing(text, f, dates) {
 			continue
 		}
-		if roughBefore.MatchString(text[:f.start]) {
+		if roughBefore.MatchString(plainSpaces(text[:f.start])) {
 			f.slack = max(f.slack, roundedTo(text[f.digits:f.end]))
 		}
 		if wrongCurrency(f) {
@@ -316,10 +321,10 @@ func (e *evidence) invented(answer string, strict bool, currencies []string) []s
 			own, exact = append(own, f.value), append(exact, v)
 			continue
 		}
-		if percentAfter.MatchString(text[f.end:]) && (f.value == 0 || f.value == 100) {
+		if percentAfter.MatchString(plainSpaces(text[f.end:])) && (f.value == 0 || f.value == 100) {
 			continue
 		}
-		if strict || percentAfter.MatchString(text[f.end:]) || f.money || f.checked || f.value >= 1000 {
+		if strict || percentAfter.MatchString(plainSpaces(text[f.end:])) || f.money || f.checked || f.value >= 1000 {
 			open = append(open, f)
 		}
 	}
@@ -340,7 +345,7 @@ func (e *evidence) invented(answer string, strict bool, currencies []string) []s
 	}
 	var out []string
 	for _, f := range open {
-		after := text[f.end:]
+		after := plainSpaces(text[f.end:])
 		if wrongCurrency(f) {
 			out = append(out, f.text)
 			continue
