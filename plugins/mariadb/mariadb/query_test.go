@@ -455,17 +455,57 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 	err = run(ctx, 0, func(pluginsdk.QueryResultChunk) error { return gone })
 	require.ErrorIs(t, err, gone)
 
-	callCtx, stop := context.WithCancel(ctx)
-	defer stop()
-	err = run(callCtx, 0, func(pluginsdk.QueryResultChunk) error {
+	// Many times over, since losing a race between the caller's cancel and the rows closing is what would leave one reading.
+	for range 100 {
+		callCtx, stop := context.WithCancel(ctx)
+		err = run(callCtx, 0, func(pluginsdk.QueryResultChunk) error {
+			stop()
+			return nil
+		})
 		stop()
-		return nil
-	})
-	require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+		require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+	}
+
+	// This one works without sending a row, so the server cannot tell from the connection that the caller has gone.
+	short, cancelShort := context.WithTimeout(ctx, time.Second)
+	defer cancelShort()
+	const silent = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+		SELECT count(*) AS marmot_test_limit FROM n a, n b, n c, n d WHERE a.i * b.i + c.i * d.i = 0`
+	err = s.ExecuteQuery(short, raw, pluginsdk.QueryRequest{Statement: silent}, func(pluginsdk.QueryResultChunk) error { return nil })
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 
 	require.Eventually(t, func() bool {
 		var running int
 		err := admin.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.processlist WHERE id <> connection_id() AND info LIKE '%marmot_test_limit%'`).Scan(&running)
 		return err == nil && running == 0
 	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
+}
+
+func TestLimitAtServerKeepsAStricterLimit(t *testing.T) {
+	dsn := os.Getenv("MARMOT_TEST_MARIADB_DSN")
+	if dsn == "" {
+		t.Skip("this test does not run in CI, which has no MariaDB server for it; set MARMOT_TEST_MARIADB_DSN to run it")
+	}
+	db, err := sql.Open("mysql", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	limit := func() (v float64) {
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT @@SESSION.max_statement_time").Scan(&v))
+		return v
+	}
+	_, err = tx.ExecContext(ctx, "SET SESSION max_statement_time = 5")
+	require.NoError(t, err)
+	limitAtServer(ctx, tx)
+	assert.Equal(t, 5.0, limit(), "a limit the server already sets lower stays")
+
+	_, err = tx.ExecContext(ctx, "SET SESSION max_statement_time = 0")
+	require.NoError(t, err)
+	limitAtServer(ctx, tx)
+	assert.InDelta(t, 31, limit(), 2, "no limit becomes the time the call has left and a second")
 }

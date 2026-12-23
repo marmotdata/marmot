@@ -193,6 +193,19 @@ func readOnlyTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	return fn(tx)
 }
 
+// limitAtServer has the server itself end the statement soon after the call's deadline, since MariaDB only notices that the caller has gone when it next sends rows. The extra second lets the call report its own deadline first. A lower limit already set stays, and a server that refuses the setting runs the statement without it.
+func limitAtServer(ctx context.Context, tx *sql.Tx) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	left := time.Until(deadline) + time.Second
+	limit := fmt.Sprintf("%.3f", left.Seconds())
+	if _, err := tx.ExecContext(ctx, "SET SESSION max_statement_time = IF(@@SESSION.max_statement_time > 0, LEAST(@@SESSION.max_statement_time, "+limit+"), "+limit+")"); err != nil {
+		log.Debug().Err(err).Msg("The server did not take a time limit for the statement")
+	}
+}
+
 // readKeywords are the statements that only read. MariaDB has no shorthand
 // "TABLE tbl_name" statement the way some engines do, so it is left out.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true}
@@ -581,11 +594,13 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 	defer release()
 
+	// Closing the rows reads the rest of the result, so the call is cancelled first when no more rows are wanted. The transaction shares the context: with one of its own, a caller's cancel can close the rows before the driver sees it.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	return readOnlyTx(ctx, db, func(tx *sql.Tx) error {
-		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
-		queryCtx, stop := context.WithCancel(ctx)
-		defer stop()
-		rows, err := tx.QueryContext(queryCtx, req.Statement)
+		limitAtServer(ctx, tx)
+
+		rows, err := tx.QueryContext(ctx, req.Statement)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", err)
 		}
