@@ -38,7 +38,7 @@ func (c changes) Get(ctx context.Context, by auth.Principal, id string) (*action
 		return nil, actions.ErrNotFound
 	}
 	if p.Status != actions.StatusPending {
-		p.Approvals = []actions.Approval{{Username: "ada"}}
+		p.Approvals = []actions.Approval{{Username: "ada", Name: "Ada Byron"}}
 	}
 	p.CanApprove = by.HasPermission("tool", "approve")
 	return p, nil
@@ -367,7 +367,7 @@ func TestAMessageAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	require.Len(t, tl.cards(), 1, "the first message is edited")
 	last := tl.fake.Screen()[0]
 	assert.Equal(t, "Late orders made its change", last.Card.Title)
-	assert.Equal(t, "It was approved by ada.", last.Card.Body)
+	assert.Equal(t, "Approved by Ada Byron. Done.", last.Card.Body)
 	assert.Empty(t, last.Buttons)
 	assert.Len(t, tl.fake.Calls(), 3)
 	assert.Equal(t, 1, tl.count(`chat_posts WHERE kind = 'proposal' AND ref = $1 AND state = 'done'`, id))
@@ -379,7 +379,7 @@ func TestAMessageAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	}
 	last = tl.fake.Screen()[0]
 	assert.Equal(t, "A change by Late orders was undone", last.Card.Title)
-	assert.Equal(t, "It was approved by ada. It has since been undone.", last.Card.Body)
+	assert.Equal(t, "Approved by Ada Byron. It ran and was undone later.", last.Card.Body)
 	assert.Len(t, tl.fake.Calls(), 4, "it is said once")
 
 	// One decided before anyone could be told is told of nowhere, and one whose message is gone is left
@@ -432,7 +432,7 @@ func TestAChangeATeamMayNotSeeIsOnlyAnnounced(t *testing.T) {
 	assert.Empty(t, tl.cards()[0].Fields)
 	tl.exec(`UPDATE task_action_proposals SET status = 'rejected', decided_by = 'ada' WHERE id = $1`, id)
 	tl.notice()
-	assert.Equal(t, "It was declined.", tl.cards()[0].Body)
+	assert.Equal(t, "Declined. Nothing changed.", tl.cards()[0].Body)
 }
 
 func TestClaimingAChange(t *testing.T) {

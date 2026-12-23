@@ -70,7 +70,7 @@ func TestTheMessagesOfAChangeSayThatItWasUndoneSince(t *testing.T) {
 		w.svc.catchUp(w.ctx)
 	}
 	for _, channel := range []string{"C1", "DALICE"} {
-		assert.Contains(t, k.change(channel).text, "It was done, and undone since.", channel)
+		assert.Contains(t, k.change(channel).text, "It ran and was undone later.", channel)
 	}
 	assert.Len(t, k.fake.Requests("/chat.update"), edits+2, "it is said once in each")
 }

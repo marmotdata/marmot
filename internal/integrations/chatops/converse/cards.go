@@ -400,19 +400,16 @@ func toolChange(p *actions.Proposal) (title, brief, full string) {
 	return title, brief, full
 }
 
-// unknownOutcome is said of a change that was sent and that nobody heard the end of.
-const unknownOutcome = "It may or may not have run. Look at it in Marmot before you ask for it again."
-
 // stands says how a change in a conversation stands once it no longer waits for the person.
 func stands(a *assistant.Action) string {
 	if a.OutcomeUnknown {
-		return unknownOutcome
+		return actions.MayHaveRun
 	}
 	if a.UndoneAt != nil {
-		return "It was done, and undone since."
+		return actions.WasUndone
 	}
 	if a.UndoUnknown {
-		return "It was done, and may have been undone since. Look at it in Marmot before you ask for it again."
+		return actions.MayBeUndone
 	}
 	switch a.Status {
 	case assistant.ActionWaiting:
@@ -430,7 +427,7 @@ func stands(a *assistant.Action) string {
 	case assistant.ActionStale:
 		return "What it would change is no longer the same, so it did not run."
 	case assistant.ActionFailed:
-		return "It did not work. See it in Marmot."
+		return "It did not work."
 	}
 	return ""
 }

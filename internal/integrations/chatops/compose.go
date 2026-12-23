@@ -319,6 +319,18 @@ func (s *Service) composeChange(ctx context.Context, d *notice, l chat.Limits) (
 	return s.fit(ctx, d, l, changeCard(p, name, d.status, claimed, l), actions.Path(d.ref), buttons), nil
 }
 
+// WhatBecame is the sentence of actions.WhatBecame for a message, where the names in it are nobody's markup.
+func WhatBecame(p *actions.Proposal) string {
+	named := *p
+	named.DecidedByName = chat.Escape(p.DecidedByName)
+	named.Approvals = slices.Clone(p.Approvals)
+	for i := range named.Approvals {
+		named.Approvals[i].Name = chat.Escape(named.Approvals[i].Name)
+	}
+	_, text := actions.WhatBecame(&named)
+	return text
+}
+
 // changeCard says what a change is and how it stands. p is nil when the channel may not see it, and name is empty when it may not know which agent asked.
 func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits) *chat.Card {
 	who := "An agent"
@@ -335,21 +347,12 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 		whose := "a change by " + strings.Replace(who, "An agent", "an agent", 1)
 		asks, makes, made, subject = person+" asks to undo "+whose, person+" is undoing "+whose, person+" undid "+whose, "The undo of "+whose
 	}
-	by := func(did string, names ...string) string {
-		names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
-		if len(names) == 0 {
-			return did + "."
-		}
-		return did + " by " + chat.Escape(strings.Join(names, " and ")) + "."
-	}
-	approved, declined := "It was approved.", "It was declined."
+	stands := actions.Proposal{}
 	if p != nil {
-		var names []string
-		for _, a := range p.Approvals {
-			names = append(names, a.Username)
-		}
-		approved, declined = by("It was approved", names...), by("It was declined", p.DecidedBy)
+		stands = *p
 	}
+	stands.Status = status
+	became := WhatBecame(&stands)
 	c := &chat.Card{Kind: postProposal, Tone: chat.ToneInfo}
 	switch status {
 	case actions.StatusPending, actions.StatusApproving:
@@ -359,23 +362,32 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 			c.Body += "\n" + chat.Escape(claimed) + " is looking at it."
 		}
 	case actions.StatusExecuting:
-		c.Title, c.Body = makes, approved
+		c.Title, c.Body = makes, became
 	case actions.StatusSucceeded:
-		c.Title, c.Body = made, approved
+		c.Title, c.Body = made, became
+		if stands.UndoUnknown() {
+			c.Title, c.Tone = subject+" may have been undone", chat.ToneWarning
+		}
 	case actions.StatusUndone:
-		c.Title, c.Body = subject+" was undone", approved+" It has since been undone."
+		c.Title, c.Body = subject+" was undone", became
 	case actions.StatusRejected:
-		c.Title, c.Body = subject+" was declined", declined
+		c.Title, c.Body = subject+" was declined", became
+		if stands.Cancelled {
+			c.Title = subject + " was cancelled"
+		}
 	case actions.StatusExpired:
-		c.Title, c.Body = subject+" expired", "Nobody decided about it in time, so nothing was changed."
+		c.Title, c.Body = subject+" expired", became
 	case "":
 		c.Title, c.Body = subject+" is gone", "It is no longer in Marmot."
 	default:
 		if p != nil && p.OutcomeUnknown {
-			c.Title, c.Tone, c.Body = subject+" may or may not have run", chat.ToneWarning, "Look at it in Marmot before anyone asks for it again."
+			c.Title, c.Tone, c.Body = subject+" may have run", chat.ToneWarning, became
 			break
 		}
 		c.Title, c.Tone, c.Body = subject+" did not run as planned", chat.ToneDanger, "Open it in Marmot to see why."
+		if p != nil {
+			c.Body = became
+		}
 	}
 	if p == nil {
 		return c

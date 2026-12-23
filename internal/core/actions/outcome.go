@@ -9,6 +9,17 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// What is said of a change the same way everywhere, for the changes Marmot makes itself too.
+const (
+	WasUndone     = "It ran and was undone later."
+	MayBeUndone   = "It ran and may have been undone later. Look at it in Marmot before you ask for it again."
+	MayHaveRun    = "It may or may not have run. Look at it in Marmot before you ask for it again."
+	NobodyDecided = "Nobody decided in time, so nothing changed."
+)
+
+// UndoUnknown reports whether an undo of p was sent and nobody can say whether it ran.
+func (p *Proposal) UndoUnknown() bool { return p.undoUnknown }
+
 // WhatBecame says in Marmot's words how p stands once it no longer waits: title in a few words, and text with who decided. Every place outside the console that tells of a change reads it from here, so two of them never say different things about the same one. Both are empty while p waits. Why it failed is left out, since that is the plugin's to say and in Error.
 func WhatBecame(p *Proposal) (title, text string) {
 	approved := "Approved."
@@ -33,23 +44,26 @@ func WhatBecame(p *Proposal) (title, text string) {
 	case StatusExecuting:
 		return what + " is running", approved + " It is running."
 	case StatusSucceeded:
+		if p.undoUnknown {
+			return what + " may have been undone", approved + " " + MayBeUndone
+		}
 		return what + " was made", approved + " Done."
 	case StatusUndone:
-		return what + " was undone", approved + " It ran and was undone later."
+		return what + " was undone", approved + " " + WasUndone
 	case StatusRejected:
 		if p.Cancelled {
 			return what + " was cancelled", "Cancelled" + by + ". Nothing changed."
 		}
 		return what + " was declined", "Declined" + by + ". Nothing changed."
 	case StatusExpired:
-		return what + " expired", "Nobody decided in time, so nothing changed."
+		return what + " expired", NobodyDecided
 	case StatusStale:
 		return what + " is out of date", approved + " What it would change is no longer the same, so it did not run."
 	case StatusRefused:
 		return what + " was refused", "Marmot did not run it. Its page says why."
 	case StatusFailed:
 		if p.OutcomeUnknown {
-			return what + " may have run", approved + " It may or may not have run. Look at it in Marmot before you ask for it again."
+			return what + " may have run", approved + " " + MayHaveRun
 		}
 		return what + " failed", approved + " It did not work."
 	}

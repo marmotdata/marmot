@@ -616,7 +616,7 @@ func TestAPluginsChangeSaysThatItWasUndoneSince(t *testing.T) {
 		require.NoError(t, chatops.ReopenUndone(a.ctx, a.db, a.svc.now()))
 		a.svc.refresh(a.ctx, "")
 	}
-	assert.Contains(t, a.theirCard("carol").Card.Body, "Approved by carol. It was done, and undone since.")
+	assert.Contains(t, a.theirCard("carol").Card.Body, "Approved by carol. It ran and was undone later.")
 	assert.Len(t, a.platform.Calls(), edits+1, "it is said once")
 }
 

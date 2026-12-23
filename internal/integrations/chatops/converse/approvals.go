@@ -19,7 +19,7 @@ import (
 
 const (
 	// overdue is how a change stands that nobody decided on in time, and noLonger one that somebody may not see any more, such as after they left the team that approves it.
-	overdue  = "Nobody decided in time, so nothing changed. If it is still needed, ask for it again."
+	overdue  = actions.NobodyDecided
 	noLonger = "You are not one of the people who may decide it any more. If you should be, ask a Marmot administrator."
 	// askedWait is how long a card waits to say who was asked.
 	askedWait = 10 * time.Second
@@ -179,7 +179,7 @@ func bareOutcome(p *actions.Proposal, now time.Time) string {
 		return "It waits in Marmot."
 	}
 	bare := *p
-	bare.Approvals, bare.DecidedBy = nil, ""
+	bare.Approvals, bare.DecidedBy, bare.DecidedByName = nil, "", ""
 	return outcome(&bare, false)
 }
 
@@ -294,45 +294,14 @@ func listed(names []string) string {
 
 // outcome says what became of a change, and who decided. Why it failed is the plugin's to say and may tell more than a channel should read.
 func outcome(p *actions.Proposal, direct bool) string {
-	approved := "Approved."
-	var names []string
-	for _, a := range p.Approvals {
-		names = append(names, a.Username)
+	text := chatops.WhatBecame(p)
+	if text == "" {
+		return overdue
 	}
-	if len(names) > 0 {
-		approved = "Approved by " + listed(names) + "."
-	} else if p.ApprovalRule == actions.RuleNone || p.ApprovalRule == actions.RuleEarlier {
-		approved = "It needed no approval."
+	if direct && p.Error != "" && (p.Status == actions.StatusFailed && !p.OutcomeUnknown || p.Status == actions.StatusRefused) {
+		text += "\n" + chat.Escape(cut(p.Error, 300))
 	}
-	why := ""
-	if direct && p.Error != "" {
-		why = "\n" + chat.Escape(cut(p.Error, 300))
-	}
-	switch p.Status {
-	case actions.StatusExecuting:
-		return approved + " It is running."
-	case actions.StatusSucceeded:
-		return approved + " Done."
-	case actions.StatusUndone:
-		return approved + " It was done, and undone since."
-	case actions.StatusRejected:
-		by := strings.TrimPrefix(p.DecidedBy, "user:")
-		if by == "" {
-			return "Declined. Nothing changed."
-		}
-		if a := p.AskedBy(); a.Type == actions.ApproverUser && a.Name == by {
-			return "Cancelled by " + chat.Escape(by) + ". Nothing changed."
-		}
-		return "Declined by " + chat.Escape(by) + ". Nothing changed."
-	case actions.StatusStale:
-		return approved + " What it would change is no longer the same, so it did not run."
-	case actions.StatusFailed, actions.StatusRefused:
-		if p.OutcomeUnknown {
-			return approved + " " + unknownOutcome
-		}
-		return approved + " It did not work. See it in Marmot." + why
-	}
-	return overdue
+	return text
 }
 
 // pressOwn decides on a change from a message of its own.
