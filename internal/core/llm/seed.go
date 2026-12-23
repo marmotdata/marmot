@@ -60,12 +60,12 @@ func seedPast(past []Exchange, names []string) ([]Exchange, *seeding, error) {
 		}
 		open.calls = nil
 		text, _ := StripReasoning(e.Reply.Text)
-		reply := Reply{Text: strings.TrimSpace(text)}
+		reply := Reply{Text: PlainMarkers(strings.TrimSpace(text))}
 		for _, c := range e.Reply.Calls {
 			made++
 			id := seedID(made)
 			open.calls = append(open.calls, seedCall{from: c.ID, to: id})
-			reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: seedName(c.Name, names), Input: objectInput(c.Input)})
+			reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: seedName(c.Name, names), Input: plainJSON(objectInput(c.Input))})
 		}
 		if reply.Text == "" && len(reply.Calls) == 0 {
 			reply.Text = noReply

@@ -1,7 +1,10 @@
 package llm
 
 import (
+	"bytes"
+	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -46,7 +49,7 @@ var (
 
 // PlainMarkers rewrites a chat template's control tokens in text that did not come from Marmot, so that no server reads one as the start or end of a turn: <|im_end|> becomes ‹|im_end|› and [INST] becomes ‹INST›. Only the brackets change, so the text still reads as it did, and text with no marker in it is returned as it is. Odd case, spaces and fullwidth characters are seen through; characters that do not show are Scrub's, which comes first.
 //
-// WrapData calls it. Data sent to a model outside WrapData needs it too, and what a person is shown does not.
+// WrapData calls it, and so do both clients for all they send (plainTurn, plainTools), since a person's message, an error or the description of a plugin's tool reaches a model outside WrapData. What a person is shown does not need it.
 func PlainMarkers(s string) string {
 	if !strings.ContainsAny(s, "<＜[［") {
 		return s
@@ -72,6 +75,76 @@ func PlainMarkers(s string) string {
 		}
 		return m
 	})
+}
+
+// plainTurn is a turn without a chat template's control tokens.
+func plainTurn(turn Turn) Turn {
+	turn.Text = PlainMarkers(turn.Text)
+	turn.Results = slices.Clone(turn.Results)
+	for i := range turn.Results {
+		turn.Results[i].Content = PlainMarkers(turn.Results[i].Content)
+	}
+	return turn
+}
+
+// plainTools is tools without a chat template's control tokens in their descriptions and schemas, which can come from a plugin.
+func plainTools(tools []ToolDef) []ToolDef {
+	tools = slices.Clone(tools)
+	for i := range tools {
+		tools[i].Description = PlainMarkers(tools[i].Description)
+		schema, err := json.Marshal(tools[i].Schema)
+		if err != nil {
+			continue
+		}
+		var plain map[string]any
+		if out := plainJSON(schema); !bytes.Equal(out, schema) && json.Unmarshal(out, &plain) == nil {
+			tools[i].Schema = plain
+		}
+	}
+	return tools
+}
+
+// plainJSON is a JSON value without a chat template's control tokens in its strings, or the value as it is when it has none. It reads the value, since a string can spell < as \u003c.
+func plainJSON(raw json.RawMessage) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return raw
+	}
+	changed := false
+	plain := func(s string) string {
+		out := PlainMarkers(s)
+		changed = changed || out != s
+		return out
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch v := v.(type) {
+		case string:
+			return plain(v)
+		case []any:
+			for i := range v {
+				v[i] = walk(v[i])
+			}
+		case map[string]any:
+			out := make(map[string]any, len(v))
+			for k, x := range v {
+				out[plain(k)] = walk(x)
+			}
+			return out
+		}
+		return v
+	}
+	v = walk(v)
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // found is text shaped like a marker.

@@ -67,6 +67,8 @@ type protocol struct {
 	model SeededModel
 	// sent is the messages of the nth request, without the system prompt.
 	sent func(n int) []any
+	// body is the whole nth request.
+	body func(n int) map[string]any
 	// requests is how many requests there were.
 	requests func() int
 }
@@ -101,11 +103,13 @@ func bothProtocols(t *testing.T, answers ...answer) map[string]protocol {
 		"anthropic": {
 			model:    claude.(SeededModel),
 			sent:     func(n int) []any { return api.requests[n]["messages"].([]any) },
+			body:     func(n int) map[string]any { return api.requests[n] },
 			requests: func() int { return len(api.requests) },
 		},
 		"openai": {
 			model:    openai.(SeededModel),
 			sent:     func(n int) []any { return f.bodies[n]["messages"].([]any)[1:] },
+			body:     func(n int) map[string]any { return f.bodies[n] },
 			requests: func() int { return len(f.bodies) },
 		},
 	}

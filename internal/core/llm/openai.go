@@ -93,6 +93,7 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 	if strings.TrimSpace(scope) == "" {
 		return nil, errors.New("a conversation needs a scope")
 	}
+	system, tools = PlainMarkers(system), plainTools(tools)
 	c := &openAIConversation{model: m, system: system, scope: scope}
 	if trimmed := bytes.TrimSpace(history); len(trimmed) > 0 {
 		if trimmed[0] != '{' {
@@ -303,6 +304,7 @@ func (c *openAIConversation) next(turn Turn) ([]openAIMessage, error) {
 
 // append is the history with turn appended as it stands.
 func (c *openAIConversation) append(turn Turn) ([]openAIMessage, error) {
+	turn = plainTurn(turn)
 	if len(turn.Results) == 0 && turn.Text == "" {
 		return nil, errors.New("empty turn")
 	}

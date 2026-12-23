@@ -164,6 +164,7 @@ func (m *anthropicModel) Chat(scope, system string, tools []ToolDef, history jso
 	if strings.TrimSpace(scope) == "" {
 		return nil, errors.New("a conversation needs a scope")
 	}
+	system, tools = PlainMarkers(system), plainTools(tools)
 	c := &anthropicConversation{model: m, system: system, scope: scope}
 	if trimmed := bytes.TrimSpace(history); len(trimmed) > 0 {
 		if trimmed[0] != '[' {
@@ -310,6 +311,7 @@ func (c *anthropicConversation) next(turn Turn) ([]anthropic.MessageParam, error
 
 // append is the history with turn appended as it stands.
 func (c *anthropicConversation) append(turn Turn) ([]anthropic.MessageParam, error) {
+	turn = plainTurn(turn)
 	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(turn.Results)+1)
 	for _, r := range turn.Results {
 		block := anthropic.NewToolResultBlock(r.CallID, r.Content, r.IsError)
