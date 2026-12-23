@@ -55,13 +55,13 @@ func TestAClaimIsNotLostWhenTheModelSaysNoMore(t *testing.T) {
 	}
 }
 
-// Words beside the call that asks for the card are kept, since the change was asked for.
-func TestAClaimBesideItsOwnCardIsKept(t *testing.T) {
+// Words beside the card say that a change is made which waits for the person, so the card speaks for itself and the model is not told off.
+func TestAClaimBesideItsOwnCardIsLeftOut(t *testing.T) {
 	h := newHarness(t, PlanLimits{}, &llm.Reply{Text: vetClaim, Calls: []llm.ToolCall{vetPut}, Stop: llm.StopToolUse}, answer("Done."))
-	e, _, replies := ask(t, h, "", vetChange)
+	e, streamed, replies := ask(t, h, "", vetChange)
 	pendingAction(t, e)
-	if !slices.Contains(replies, vetClaim) {
-		t.Errorf("replies %q", replies)
+	if len(replies) != 0 || streamed != "" || sentBack(h) != 0 {
+		t.Errorf("streamed %q, replies %q", streamed, replies)
 	}
 }
 

@@ -924,7 +924,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			s.errorMessage(saveCtx, convID, errTooLong, sink)
 			break
 		}
-		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls
+		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls || used+int64(overhead) >= s.cfg.MaxTurnTokens
 		// Until a tool has been called, the answer may yet be asked for again
 		hold := check != nil && !called && !nudged || first.text != ""
 		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
@@ -1124,12 +1124,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			text = first.over(text, rv.cards())
 		}
 		if text != "" && !leaked {
-			f, problem := rv.fault(text)
-			if f == faultClaim && slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return c.Name == toolCallAPI || sess.extra[c.Name] && !readsOnly(c.Name) }) {
-				// It speaks of the change it asks for in the same reply
-				f = noFault
-			}
-			if f != noFault {
+			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})
 				}
