@@ -27,6 +27,9 @@ func TestARunThatAskedForAChangeAndWroteNothingSaysWhatWaits(t *testing.T) {
 	if run.Status != StatusSucceeded || run.Outcome != "partial" || run.Result == nil || !strings.Contains(run.Result.Summary, "waits for approval") {
 		t.Fatalf("run: %s %s %s %+v", run.Status, run.Outcome, run.Error, run.Result)
 	}
+	if !run.WaitsForApproval || strings.Contains(run.Result.Summary, "scale on") {
+		t.Errorf("waits %v: %q", run.WaitsForApproval, run.Result.Summary)
+	}
 	list, _, err := a.actions.ListForTask(ctx, task.ID, actions.Filter{})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("%v %d", err, len(list))

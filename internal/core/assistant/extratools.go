@@ -425,6 +425,8 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 			continue
 		}
 		status, undone := a.Status, a.UndoneAt != nil
+		// Why it was declined may be said after the model heard that it was
+		explained := st.Status == ActionRejected && st.DecidedAt != nil && a.DecidedAt != nil && !st.DecidedAt.Equal(*a.DecidedAt)
 		waits := st.Status == ActionPending || st.Status == ActionWaiting
 		if !owed[a.ID] && len(open)+len(moved) >= maxStayingNoted {
 			break
@@ -443,7 +445,7 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 			open = append(open, "- "+oneLine(title))
 			opened = append(opened, a)
 			continue
-		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone:
+		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone || explained:
 			moved = append(moved, "- "+oneLine(title)+": "+truncate(oneLine(st.Result), 500))
 			movedPlain = append(movedPlain, "- "+unnamed+": "+a.ended())
 			movedFrom = append(movedFrom, titleOrigin(a, state.holds), st.origin())

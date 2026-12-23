@@ -509,3 +509,25 @@ func TestTheNameToTypeComesFromThePlanAndNothingAModelChose(t *testing.T) {
 	_, err := h.Propose(t.Context(), h.request("bob", "delete_deployment"))
 	require.ErrorContains(t, err, "no name to type")
 }
+
+func TestWhyAChangeWasDeclinedMayBeSaidAfterwards(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	p := h.propose(h.request("bob", "scale"))
+	first, err := h.Reject(ctx, h.person("alice"), p.ID, "")
+	require.NoError(t, err)
+	h.clock = h.clock.Add(time.Minute)
+
+	_, err = h.Reject(ctx, h.person("alice"), p.ID, " ")
+	require.ErrorIs(t, err, ErrClosed, "nothing is said")
+	_, err = h.Reject(ctx, h.person("bob"), p.ID, "it was not me")
+	require.ErrorIs(t, err, ErrClosed, "somebody else declined it")
+	got, err := h.Reject(ctx, h.person("alice"), p.ID, "not before the sale ends")
+	require.NoError(t, err)
+	assert.Equal(t, StatusRejected, got.Status)
+	assert.Equal(t, "not before the sale ends", got.Error)
+	assert.True(t, got.DecidedAt.After(*first.DecidedAt))
+	_, err = h.Reject(ctx, h.person("alice"), p.ID, "or for another reason")
+	require.ErrorIs(t, err, ErrClosed, "once")
+	h.logVerifies()
+}

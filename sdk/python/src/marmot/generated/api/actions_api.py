@@ -2835,7 +2835,7 @@ class ActionsApi:
     ) -> ToolAction:
         """Reject a change
 
-        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.
+        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str
@@ -2905,7 +2905,7 @@ class ActionsApi:
     ) -> ApiResponse[ToolAction]:
         """Reject a change
 
-        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.
+        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str
@@ -2975,7 +2975,7 @@ class ActionsApi:
     ) -> RESTResponseType:
         """Reject a change
 
-        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.
+        Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can.
 
         :param id: Change ID (required)
         :type id: str

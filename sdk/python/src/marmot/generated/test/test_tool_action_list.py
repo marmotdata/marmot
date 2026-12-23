@@ -172,6 +172,7 @@ class TestToolActionList(unittest.TestCase):
                             marmot.generated.models.actions_evidence.ActionsEvidence(
                                 about = '',
                                 from = 'catalog',
+                                manager = '',
                                 ref = '',
                                 says = '', )
                             ],

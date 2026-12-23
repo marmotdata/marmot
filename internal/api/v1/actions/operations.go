@@ -221,7 +221,7 @@ func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
 
 // reject turns a change down
 // @Summary Reject a change
-// @Description Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.
+// @Description Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can.
 // @Tags actions
 // @Accept json
 // @Produce json

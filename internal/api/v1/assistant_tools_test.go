@@ -326,6 +326,22 @@ func TestDontAskAgainInChat(t *testing.T) {
 	assert.Equal(t, assistant.ActionPending, r.conversation(alice, d.ID).Actions[0].Status)
 }
 
+func TestWhyAChangeWasDeclinedIsHeardInChat(t *testing.T) {
+	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("a pity"), says("I see"), says("ok"))
+	alice := r.as["alice"]
+	d := r.say(alice, "", "scale web to 3")
+	a := d.Actions[0]
+	id := r.details(a).ID
+	w := decide(alice, a, "reject", "", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	w = alice(http.MethodPost, "/api/v1/actions/"+id+"/reject", `{"reason":"not before the sale ends"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	r.say(alice, d.ID, "fine")
+	assert.Contains(t, r.heard(), "not before the sale ends")
+	r.say(alice, d.ID, "thanks")
+	assert.NotContains(t, r.heard(), "moved on", "it is told once")
+}
+
 func TestAChangeThatWaitsForSomeoneElseInChat(t *testing.T) {
 	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("asked"), says("fine"), says("ok"))
 	bob := r.as["bob"]

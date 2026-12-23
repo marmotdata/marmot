@@ -31,9 +31,13 @@ class ActionsEvidence(BaseModel):
         description="About is the MRN of the asset it is about, empty when several fit the target, and Ref that of the asset that manages it, when the catalog has one.",
     )
     var_from: StrictStr | None = Field(default=None, alias="from")
+    manager: StrictStr | None = Field(
+        default=None,
+        description="Manager is what manages it in a word or two, as in Argo CD (payments). Empty when Says is not about one, and on changes from before it was kept.",
+    )
     ref: StrictStr | None = None
     says: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["about", "from", "ref", "says"]
+    __properties: ClassVar[list[str]] = ["about", "from", "manager", "ref", "says"]
 
     @field_validator("var_from")
     def var_from_validate_enum(cls, value):
@@ -96,6 +100,7 @@ class ActionsEvidence(BaseModel):
             {
                 "about": obj.get("about"),
                 "from": obj.get("from"),
+                "manager": obj.get("manager"),
                 "ref": obj.get("ref"),
                 "says": obj.get("says"),
             }

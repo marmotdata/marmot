@@ -351,7 +351,9 @@ func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*P
 	now := s.now().UTC()
 	reason = cleanLine(reason, 1000)
 	err := s.locked(ctx, id, func(tx pgx.Tx, p *Proposal) error {
-		if err := s.facts().mayReject(ctx, tx, who, p); err != nil {
+		// Said after the fact, which moves the decision's time so that whoever was told of it hears why
+		explains := p.Status == StatusRejected && p.Error == "" && reason != "" && p.DecidedBy == cleanLine(who.subject(), 255)
+		if err := s.facts().mayReject(ctx, tx, who, p); err != nil && (!explains || !errors.Is(err, ErrClosed)) {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `

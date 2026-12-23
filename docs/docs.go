@@ -961,7 +961,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can.",
+                "description": "Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can.",
                 "consumes": [
                     "application/json"
                 ],
@@ -35207,6 +35207,10 @@ const docTemplate = `{
                 },
                 "usage": {
                     "$ref": "#/definitions/TaskUsage"
+                },
+                "waits_for_approval": {
+                    "description": "WaitsForApproval is whether a change the run asked for still waits for someone to approve it.",
+                    "type": "boolean"
                 }
             }
         },
@@ -35425,6 +35429,10 @@ const docTemplate = `{
                 },
                 "usage": {
                     "$ref": "#/definitions/TaskUsage"
+                },
+                "waits_for_approval": {
+                    "description": "WaitsForApproval is whether a change the run asked for still waits for someone to approve it.",
+                    "type": "boolean"
                 }
             }
         },
@@ -37586,6 +37594,10 @@ const docTemplate = `{
                     "enum": [
                         "catalog"
                     ]
+                },
+                "manager": {
+                    "description": "Manager is what manages it in a word or two, as in Argo CD (payments). Empty when Says is not about one, and on changes from before it was kept.",
+                    "type": "string"
                 },
                 "ref": {
                     "type": "string"

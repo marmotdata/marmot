@@ -42,6 +42,8 @@ const FromCatalog = "catalog"
 type Evidence struct {
 	From string `json:"from" enums:"catalog"`
 	Says string `json:"says"`
+	// Manager is what manages it in a word or two, as in Argo CD (payments). Empty when Says is not about one, and on changes from before it was kept.
+	Manager string `json:"manager,omitempty"`
 	// About is the MRN of the asset it is about, empty when several fit the target, and Ref that of the asset that manages it, when the catalog has one.
 	About string `json:"about"`
 	Ref   string `json:"ref,omitempty"`
@@ -217,8 +219,8 @@ func targetAsset(ctx context.Context, q Queryer, p *Proposal) (*catalogued, int,
 // managers returns what the catalog says manages a, and the repositories it says define it.
 func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidence, repositories []repository, err error) {
 	evidence = []Evidence{}
-	add := func(says, ref string) {
-		e := Evidence{From: FromCatalog, Says: cleanLine(says, 500), About: a.mrn, Ref: ref}
+	add := func(by, says, ref string) {
+		e := Evidence{From: FromCatalog, Says: cleanLine(says, 500), Manager: cleanLine(by, 200), About: a.mrn, Ref: ref}
 		if len(evidence) < maxEvidence && !slices.Contains(evidence, e) {
 			evidence = append(evidence, e)
 		}
@@ -229,7 +231,7 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 		}
 	}
 	for _, m := range namedManagers(a.metadata) {
-		add(m.says(), "")
+		add(m.title("Another tool"), m.says(), "")
 		// It may be a file, as for a compose project
 		if strings.Contains(m.source, "@") || strings.Contains(m.source, "://") {
 			defined(m.source)
@@ -265,7 +267,7 @@ func managers(ctx context.Context, q Queryer, a *catalogued) (evidence []Evidenc
 		if path := text(by.metadata, "path"); path != "" {
 			says += ", folder " + path
 		}
-		add(says, by.mrn)
+		add(by.kind+" "+by.name, says, by.mrn)
 		// A chart or an image repository feeds it too, and is not where someone would change it
 		if strings.EqualFold(fedByType, "Repository") || strings.EqualFold(fedByType, "GitRepository") {
 			defined(cmp.Or(from, fedBy))
@@ -283,12 +285,17 @@ type manager struct{ by, name, namespace, key, source string }
 
 var managerTitles = map[string]string{"argocd": "Argo CD", "flux": "Flux", "helm": "Helm", "kustomize": "Kustomize", "compose": "Docker Compose", "portainer": "Portainer", "watchtower": "Watchtower", "operator": "An operator"}
 
-func (m manager) says() string {
-	out := cmp.Or(managerTitles[strings.ToLower(m.by)], m.by, "Something")
+// title is the manager with the name it has there, and unknown for one that is not known.
+func (m manager) title(unknown string) string {
+	out := cmp.Or(managerTitles[strings.ToLower(m.by)], m.by, unknown)
 	if m.name != "" {
 		out += " (" + strings.TrimPrefix(m.namespace+"/"+m.name, "/") + ")"
 	}
-	out += " manages it"
+	return out
+}
+
+func (m manager) says() string {
+	out := m.title("Something") + " manages it"
 	if m.key != "" {
 		out += ", by " + m.key
 	}

@@ -681,7 +681,7 @@ func (a *Client) ListToolActionsContext(ctx context.Context, params *ListToolAct
 
 // RejectToolAction rejects a change.
 //
-// Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can..
+// Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -700,7 +700,7 @@ func (a *Client) RejectToolAction(params *RejectToolActionParams, authInfo runti
 
 // RejectToolActionContext rejects a change.
 //
-// Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Only a person signed in to Marmot can..
+// Close a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, who needs no permission to. Send it again with a reason to say why afterwards, once. Only a person signed in to Marmot can..
 //
 // Do not use the deprecated [RejectToolActionParams.Context] with this method: it would be ignored.
 func (a *Client) RejectToolActionContext(ctx context.Context, params *RejectToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RejectToolActionOK, error) {

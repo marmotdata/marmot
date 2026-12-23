@@ -103,6 +103,9 @@ type TaskRunWithOptions struct {
 
 	// usage
 	Usage *TaskUsage `json:"usage,omitempty"`
+
+	// WaitsForApproval is whether a change the run asked for still waits for someone to approve it.
+	WaitsForApproval bool `json:"waits_for_approval,omitempty"`
 }
 
 // Validate validates this task run with options

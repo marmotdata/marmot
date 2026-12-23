@@ -25,6 +25,9 @@ type ActionsEvidence struct {
 	// Enum: ["catalog"]
 	From string `json:"from,omitempty"`
 
+	// Manager is what manages it in a word or two, as in Argo CD (payments). Empty when Says is not about one, and on changes from before it was kept.
+	Manager string `json:"manager,omitempty"`
+
 	// ref
 	Ref string `json:"ref,omitempty"`
 

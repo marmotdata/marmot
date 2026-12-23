@@ -681,7 +681,8 @@ func runColumns(withResult bool) string {
 	return `r.id, r.task_id, t.name, r.status, r.triggered_by, r.trigger_detail, r.requested_by,
 	r.scheduled_for, r.run_as_type, r.run_as_id, r.run_as_name, r.model, r.error_code, r.error, r.outcome, ` + result + `,
 	r.steps_used, r.queries_used, r.input_tokens, r.output_tokens, r.estimated_cost_usd, r.cancel_requested,
-	r.created_at, r.started_at, r.finished_at, COALESCE(r.connection_id, ''), r.connection_name, r.held_class, r.held_why`
+	r.created_at, r.started_at, r.finished_at, COALESCE(r.connection_id, ''), r.connection_name, r.held_class, r.held_why,
+	EXISTS (SELECT 1 FROM task_action_proposals w WHERE w.run_id = r.id AND w.status IN ('pending', 'approving') AND w.expires_at > NOW())`
 }
 
 func scanRun(row pgx.Row) (*Run, error) {
@@ -694,7 +695,7 @@ func scanRun(row pgx.Row) (*Run, error) {
 		&r.ID, &r.TaskID, &r.TaskName, &r.Status, &r.Trigger, &detail, &r.RequestedBy,
 		&r.ScheduledFor, &r.RunAs.Type, &r.RunAs.ID, &r.RunAs.Name, &r.Model, &r.ErrorCode, &r.Error, &r.Outcome, &result,
 		&r.Usage.Steps, &r.Usage.Queries, &r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.EstimatedCostUSD, &r.cancelRequested,
-		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.ModelConnectionID, &r.ModelConnectionName, &r.Held.Class, &r.Held.Why,
+		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.ModelConnectionID, &r.ModelConnectionName, &r.Held.Class, &r.Held.Why, &r.WaitsForApproval,
 	)
 	if err != nil {
 		return nil, err

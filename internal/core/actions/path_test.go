@@ -100,7 +100,7 @@ func TestWhatDeploysATargetIsEvidenceToo(t *testing.T) {
 	app := h.catalog("Application", "argocd/payments", map[string]any{"repo_url": "https://bot:hunter2@github.com/acme/deploy.git", "path": "apps/payments"}, false)
 	h.link(app, api, "DEPLOYS")
 	p := h.propose(h.overMCP("label"))
-	assert.Equal(t, []Evidence{{From: FromCatalog, Says: "Application argocd/payments deploys it from https://github.com/acme/deploy.git, folder apps/payments", About: api, Ref: app}}, p.PathEvidence)
+	assert.Equal(t, []Evidence{{From: FromCatalog, Says: "Application argocd/payments deploys it from https://github.com/acme/deploy.git, folder apps/payments", Manager: "Application argocd/payments", About: api, Ref: app}}, p.PathEvidence)
 	assert.Equal(t, StatusPending, p.Status)
 }
 

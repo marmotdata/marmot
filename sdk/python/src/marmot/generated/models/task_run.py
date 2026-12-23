@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -82,6 +82,10 @@ class TaskRun(BaseModel):
     trigger: StrictStr | None = None
     trigger_detail: dict[str, Any] | None = None
     usage: TaskUsage | None = None
+    waits_for_approval: StrictBool | None = Field(
+        default=None,
+        description="WaitsForApproval is whether a change the run asked for still waits for someone to approve it.",
+    )
     __properties: ClassVar[list[str]] = [
         "created_at",
         "error",
@@ -109,6 +113,7 @@ class TaskRun(BaseModel):
         "trigger",
         "trigger_detail",
         "usage",
+        "waits_for_approval",
     ]
 
     @field_validator("held_class")
@@ -238,5 +243,6 @@ class TaskRun(BaseModel):
                 "usage": TaskUsage.from_dict(obj["usage"])
                 if obj.get("usage") is not None
                 else None,
+                "waits_for_approval": obj.get("waits_for_approval"),
             }
         )

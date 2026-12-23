@@ -459,6 +459,8 @@ type Run struct {
 	Error               string `json:"error"`
 	// Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.
 	Outcome string `json:"outcome"`
+	// WaitsForApproval is whether a change the run asked for still waits for someone to approve it.
+	WaitsForApproval bool `json:"waits_for_approval,omitempty"`
 	// Excerpt is the start of the result as plain text, on lists, for callers who may read results.
 	Excerpt string `json:"excerpt,omitempty"`
 	// Knowledge is the knowledge the result rests on, kept beside the excerpt on lists, where the result itself is left out.

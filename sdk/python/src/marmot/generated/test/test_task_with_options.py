@@ -147,7 +147,8 @@ class TestTaskWithOptions(unittest.TestCase):
                         input_tokens = 56,
                         output_tokens = 56,
                         queries = 56,
-                        steps = 56, ), ),
+                        steps = 56, ),
+                    waits_for_approval = True, ),
                 latest_result = marmot.generated.models.task_run.TaskRun(
                     created_at = '',
                     error = '',
@@ -215,8 +216,8 @@ class TestTaskWithOptions(unittest.TestCase):
                         input_tokens = 56,
                         output_tokens = 56,
                         queries = 56,
-                        steps = 56, ), ),
-                limit_reached_until = '',
+                        steps = 56, ),
+                    waits_for_approval = True, ),
                 limits = marmot.generated.models.task_limits.TaskLimits(
                     max_queries = 56,
                     max_rows = 56,

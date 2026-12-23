@@ -35,6 +35,7 @@ class TestActionsEvidence(unittest.TestCase):
             return ActionsEvidence(
                 about = '',
                 var_from = 'catalog',
+                manager = '',
                 ref = '',
                 says = ''
             )

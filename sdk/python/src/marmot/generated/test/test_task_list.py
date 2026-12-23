@@ -154,7 +154,8 @@ class TestTaskList(unittest.TestCase):
                                 input_tokens = 56,
                                 output_tokens = 56,
                                 queries = 56,
-                                steps = 56, ), ),
+                                steps = 56, ),
+                            waits_for_approval = True, ),
                         latest_result = null,
                         limit_reached_until = '',
                         limits = marmot.generated.models.task_limits.TaskLimits(

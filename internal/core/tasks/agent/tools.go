@@ -190,8 +190,9 @@ func Account(changes []Change, words bool) string {
 			c.withoutWords()
 		}
 		line := fmt.Sprintf("%s on %s %s", clean(sanitizeText(cmp.Or(c.Action, "The change"))), clean(sanitizeText(cmp.Or(c.Target, c.Source))), c.Plainly())
+		// The plan names its target in the plugin's own words, so a reader needs no tool's name
 		if plan := strings.TrimSuffix(strings.Join(strings.Fields(clean(sanitizeText(c.Summary))), " "), "."); plan != "" {
-			line += ": " + plan
+			line = plan + ": " + c.Plainly()
 		}
 		out = append(out, line+".")
 	}
