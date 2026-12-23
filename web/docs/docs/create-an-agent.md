@@ -39,11 +39,11 @@ The draft shows when the agent runs, what it may use, what it may ask to change 
 <ThemedImg
   lightSrc="/img/agent-draft-light.png"
   darkSrc="/img/agent-draft-dark.png"
-  alt="The draft of an agent named Failed pipelines, with its instructions, a schedule of every weekday at 09:00 UTC, what it may use, that it changes nothing, and the Save agent button"
+  alt="The draft of an agent named Failed pipelines, with its instructions, a schedule of every weekday at 09:00 London time, what it may use, that it changes nothing, and the Save agent button"
   size="panel"
 />
 
-A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. Marmot picks the tables and columns from the catalog and lists its choice among what it assumed, such as which date a week is counted by. The schedule keeps to your time zone, so 9:00 stays 9:00 when the clocks change. To go by another place's clock, name it, as in "every Monday at 9:00 Toronto time".
+A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. Marmot picks the tables and columns from the catalog and lists its choice among what it assumed, such as which date a week is counted by. The schedule keeps to your time zone, so 9:00 stays 9:00 when the clocks change. To go by another place's clock, name it, as in "every Monday at 9:00 Toronto time". If Marmot can't tell whose clock you mean, it asks.
 
 Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
 
