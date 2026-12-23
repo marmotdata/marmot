@@ -244,6 +244,8 @@ type inline struct {
 	pieces []piece
 	// unclosed is where the first mark that was opened and not closed stands, plus one; 0 when every mark is closed.
 	unclosed int
+	// steps counts the characters looked at, looks ahead included, so that a test can tell that reading stays linear.
+	steps int
 }
 
 func (p *inline) open(at int) {
@@ -266,6 +268,7 @@ func (p *inline) span(s string, at int, f Format) []Span {
 	}
 	missing := map[string]bool{}
 	for i := 0; i < len(s); {
+		p.steps++
 		c := s[i]
 		switch {
 		case c == '\\' && i+1 < len(s) && escapable(rune(s[i+1])):
@@ -283,7 +286,7 @@ func (p *inline) span(s string, at int, f Format) []Span {
 			mark := s[i : i+n]
 			end := -1
 			if !missing[mark] {
-				end = closeCode(s, i+n, n)
+				end = p.closeCode(s, i+n, n)
 			}
 			if end < 0 {
 				missing[mark] = true
@@ -298,7 +301,7 @@ func (p *inline) span(s string, at int, f Format) []Span {
 			i = end + n
 			continue
 		case c == '[':
-			label, target, end, cut := readLink(s, i)
+			label, target, end, cut := p.readLink(s, i)
 			if cut {
 				p.open(at + i)
 			}
@@ -339,7 +342,7 @@ func (p *inline) span(s string, at int, f Format) []Span {
 			}
 			end := -1
 			if !missing[mark] {
-				end = closeMark(s, i+len(mark), mark)
+				end = p.closeMark(s, i+len(mark), mark)
 			}
 			if end < 0 {
 				missing[mark] = true
@@ -375,8 +378,9 @@ func (p *inline) link(label, target string, f Format) []Span {
 	return []Span{{Text: label + " (", Format: f}, {Text: target, Format: Code}, {Text: ")", Format: f}}
 }
 
-func closeCode(s string, from, n int) int {
+func (p *inline) closeCode(s string, from, n int) int {
 	for i := from; i < len(s); {
+		p.steps++
 		if s[i] != '`' {
 			i++
 			continue
@@ -394,9 +398,10 @@ func closeCode(s string, from, n int) int {
 }
 
 // readLink reads [label](address) at i. end is 0 when it is not a link, and cut is true when the text stops before that is known.
-func readLink(s string, i int) (label, target string, end int, cut bool) {
+func (p *inline) readLink(s string, i int) (label, target string, end int, cut bool) {
 	j := i + 1
 	for ; j < len(s) && s[j] != ']'; j++ {
+		p.steps++
 		if s[j] == '[' {
 			return "", "", 0, false
 		}
@@ -413,6 +418,7 @@ func readLink(s string, i int) (label, target string, end int, cut bool) {
 	label = s[i+1 : j]
 	k := j + 2
 	for ; k < len(s) && s[k] != ')'; k++ {
+		p.steps++
 		if s[k] == ' ' || s[k] == '(' || s[k] == '<' {
 			return "", "", 0, false
 		}
@@ -438,9 +444,10 @@ func opens(s string, i, n int) bool {
 	return (run-i == n || run-i == 3 && n == 2) && run < len(s) && s[run] != ' ' && !wordByte(s, i-1)
 }
 
-func closeMark(s string, from int, mark string) int {
+func (p *inline) closeMark(s string, from int, mark string) int {
 	n := len(mark)
 	for i := from; i+n <= len(s); i++ {
+		p.steps++
 		switch {
 		case s[i] == '\\':
 			i++
@@ -449,7 +456,7 @@ func closeMark(s string, from int, mark string) int {
 			for j < len(s) && s[j] == '`' {
 				j++
 			}
-			if end := closeCode(s, j, j-i); end >= 0 && end-j < 4096 {
+			if end := p.closeCode(s, j, j-i); end >= 0 && end-j < 4096 {
 				i = end + (j - i) - 1
 			} else {
 				i = j - 1

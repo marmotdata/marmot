@@ -153,24 +153,23 @@ func TestEscapedDataIsShownAsItIs(t *testing.T) {
 	assert.Equal(t, "abc", PlainText("a\u202eb\x00c"))
 }
 
-// TestParseIsLinearOnHostileText compares four times the text with the text, since a time alone depends on the machine: a quadratic read takes 16 times as long.
+// TestParseIsLinearOnHostileText counts the characters the reader of a line looks at, since a time depends on what else the machine does. Four times the text takes four times as many; a quadratic read takes 16 times.
 func TestParseIsLinearOnHostileText(t *testing.T) {
-	best := func(text string) time.Duration {
-		least := time.Hour
-		for range 3 {
-			start := time.Now()
-			Parse(text, ParseOptions{LinkBase: base})
-			Settled(text)
-			least = min(least, time.Since(start))
-		}
-		return least
+	steps := func(text string) int {
+		p := &inline{base: linkBase(base)}
+		p.parse(text, 0)
+		return p.steps
 	}
 	for _, s := range []string{"*a ", "[", "[a](", "`", "`` ` ", "_a *b ~~c ", "**", "a@", "a.", "\\", "***a", "[a]( ` ", "** ", "~~~~a "} {
-		long := best(strings.Repeat(s, 80_000/len(s)))
-		if long < 100*time.Millisecond {
-			continue
-		}
-		assert.Less(t, long, 10*best(strings.Repeat(s, 20_000/len(s))), "%q", s)
+		short, long := steps(strings.Repeat(s, 20_000/len(s))), steps(strings.Repeat(s, 80_000/len(s)))
+		t.Logf("%q: %d and %d", s, short, long)
+		require.Less(t, long, 6*short, "%q", s)
+
+		// What is done around that has no count, so it gets a large text and far more time than the fraction of a second it needs.
+		text, start := strings.Repeat(s, 320_000/len(s)), time.Now()
+		Parse(text, ParseOptions{LinkBase: base})
+		Settled(text)
+		require.Less(t, time.Since(start), 20*time.Second, "%q", s)
 	}
 }
 
