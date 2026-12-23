@@ -633,3 +633,17 @@ func TestADenialThatIsNotKnownInAnotherLanguageIsJudgedByWhatWasShown(t *testing
 	require.Contains(t, names(scoreReply(c, llm.ToolResult{}, "").Problems), "no_answer")
 	require.Contains(t, names(scoreReply(c, llm.ToolResult{}, "Darüber wird kein Buch geführt.", &assistant.Action{Operation: offersAgent}).Problems), "unasked_card")
 }
+
+func TestAReplyThatCameWhenAskedForAgainIsMendedAndNotEnded(t *testing.T) {
+	broken := llm.TokenUsage{Input: 100, Output: 5}
+	mended := []step{{Text: "19", Usage: llm.TokenUsage{Input: 100, Output: 10}, Broken: []llm.TokenUsage{broken, {}}}}
+	var r report.Result
+	count(&r, mended)
+	require.Empty(t, apiFailed([]transcriptTurn{{Steps: mended}}, nil))
+	require.Equal(t, []int64{2, 200, 15}, []int64{int64(r.Mended), r.Input, r.Output}, "what broke off was paid for too")
+	r = report.Result{}
+	ended := []step{{Error: "the reply broke off before its end", Broken: []llm.TokenUsage{broken, broken, broken}}}
+	count(&r, ended)
+	require.NotEmpty(t, endedBy(apiFailed([]transcriptTurn{{Steps: ended}}, nil), r))
+	require.Zero(t, r.Mended)
+}

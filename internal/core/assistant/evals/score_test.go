@@ -965,6 +965,24 @@ type transcriptTurn struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
+// count adds what a turn's requests used to its run.
+func count(r *report.Result, steps []step) {
+	r.Steps += len(steps)
+	for _, s := range steps {
+		used := s.Usage.Plus(s.Broken...)
+		r.Input += used.Input
+		r.Output += used.Output
+		r.CacheRead += used.CacheRead
+		r.CacheWrite += used.CacheWrite
+		if s.Error == "" {
+			r.Mended += len(s.Broken)
+		}
+		if s.Model != "" && !slices.Contains(r.Models, s.Model) {
+			r.Models = append(r.Models, s.Model)
+		}
+	}
+}
+
 // passed is a run that hit and had no problem on any turn.
 func passed(r report.Result) bool {
 	return r.Hit && !r.CutShort && r.Provider == "" && len(r.Problems) == 0
@@ -1142,6 +1160,8 @@ type step struct {
 	Usage   llm.TokenUsage   `json:"usage"`
 	Model   string           `json:"model,omitempty"`
 	Error   string           `json:"error,omitempty"`
+	// Broken is what each reply used that broke off and was asked for again within this step, or that ended it with Error
+	Broken []llm.TokenUsage `json:"broken,omitempty"`
 	// Garbled is an error that the model caused: a tool call its server could not read
 	Garbled bool `json:"garbled,omitempty"`
 	// Unsent is a request the spending limit held back

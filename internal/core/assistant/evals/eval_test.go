@@ -365,20 +365,6 @@ cases:
 	say(t, secret, "runs asked again after the model's API failed: %d", meta.AskedAgain)
 }
 
-// count adds what a turn's requests used to its run.
-func count(r *report.Result, steps []step) {
-	r.Steps += len(steps)
-	for _, s := range steps {
-		r.Input += s.Usage.Input
-		r.Output += s.Usage.Output
-		r.CacheRead += s.Usage.CacheRead
-		r.CacheWrite += s.Usage.CacheWrite
-		if s.Model != "" && !slices.Contains(r.Models, s.Model) {
-			r.Models = append(r.Models, s.Model)
-		}
-	}
-}
-
 // say prints a line about the launch, unless it holds the model's key.
 func say(t *testing.T, secret report.Secret, format string, args ...any) {
 	t.Helper()
@@ -759,8 +745,10 @@ func (c *recordingChat) SendStream(ctx context.Context, turn llm.Turn, onText fu
 	st := step{Results: turn.Results}
 	if err != nil {
 		st.Error, st.Garbled, st.Unsent = err.Error(), llm.UnreadableCall(err), errors.Is(err, spend.ErrSpent) || errors.Is(err, spend.ErrUnmetered)
+		st.Broken = llm.Broken(err)
 	} else {
 		st.Text, st.Calls, st.Stop, st.Detail, st.Usage, st.Model = reply.Text, reply.Calls, reply.Stop, reply.Detail, reply.Usage, reply.Model
+		st.Broken = reply.Broken
 	}
 	c.rec.mu.Lock()
 	c.rec.steps = append(c.rec.steps, st)

@@ -116,6 +116,15 @@ func TestARunTheSpendingLimitCutShortCountsForNothing(t *testing.T) {
 	require.Contains(t, got.Text(false), "reached its spending limit in the middle of 2 run")
 }
 
+func TestARunWithAMendedReplyCountsAsItWent(t *testing.T) {
+	l := launch("m", 4, 2, always)
+	plain := Summarise([]Launch{l}).Rows[0]
+	l.Results[0].Mended, l.Results[3].Mended = 2, 1
+	row := Summarise([]Launch{l}).Rows[0]
+	require.Equal(t, 2, row.Mended)
+	require.Equal(t, []any{plain.Rate, plain.Counted, plain.Runs, 0}, []any{row.Rate, row.Counted, row.Runs, row.Ended()})
+}
+
 func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {
 	with := launch("m", 4, 2, always)
 	for run := range 2 {

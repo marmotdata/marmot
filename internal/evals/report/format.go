@@ -56,6 +56,8 @@ type Result struct {
 	Recovered []string `json:"recovered,omitempty"`
 	// Retried is a run asked again because the model's API failed, rather than the assistant
 	Retried bool `json:"retried,omitempty"`
+	// Mended counts the replies that broke off and came when they were asked for again, in the middle of the run. The run counts as it went. An agent's run does not say, so it has none.
+	Mended int `json:"mended,omitempty"`
 	// Provider is why the model's API ended a run that was also asked again, starting with broke_off, busy or failed. Such a run is no answer, so it is counted apart from right and wrong ones.
 	Provider string `json:"provider,omitempty"`
 	// CutShort is a run the spending limit stopped on its way: it is kept for reading, and no table or comparison counts it
