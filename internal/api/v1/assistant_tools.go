@@ -78,6 +78,7 @@ func toolDef(name, description string, input any) (llm.ToolDef, error) {
 
 // Call runs one of the tools for a turn. A change becomes a card that stays when the person writes on, since others may be asked to approve it too.
 func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
+	ctx = actions.InConversation(ctx, c.ConversationID)
 	got := p.tools.Call(ctx, c.Principal, actions.Origin(actions.OriginChatTurn, turnID), call.Name, call.Input)
 	result := llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}
 	if got.Change == nil {
@@ -181,6 +182,7 @@ func (p *pluginTools) State(ctx context.Context, c assistant.Caller, refs []stri
 	if c.Principal == nil {
 		return nil
 	}
+	ctx = actions.InConversation(ctx, c.ConversationID)
 	var changes []*actions.Proposal
 	for _, ref := range refs[max(0, len(refs)-maxStates):] {
 		change, err := p.broker.Get(ctx, c.Principal, ref)

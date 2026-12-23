@@ -37,13 +37,29 @@ type viewer struct {
 	admin bool
 	// task limits what is seen to one task's changes, for a caller that is nobody in particular.
 	task string
+	// shared is set for someone who asks where others read the answer. They then see only what was asked for in conversation, and what agents asked for where those others may read all that agents do.
+	shared       bool
+	conversation string
+	agents       bool
 }
 
-func (s *Service) viewerOf(by auth.Principal) (viewer, error) {
+type conversationKey struct{}
+
+// InConversation says which conversation with the assistant ctx is about. Someone who asks where others read the answer sees the changes of that conversation, and not those they asked for elsewhere.
+func InConversation(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, conversationKey{}, id)
+}
+
+func (s *Service) viewerOf(ctx context.Context, by auth.Principal) (viewer, error) {
 	if by == nil || !by.HasPermission("tool", "use") {
 		return viewer{}, denied("You need permission to use tools.")
 	}
-	return viewer{kind: string(by.Type()), id: by.ID(), admin: s.deps.People.SeesAll(by)}, nil
+	v := viewer{kind: string(by.Type()), id: by.ID(), admin: s.deps.People.SeesAll(by)}
+	if auth.IsNarrowed(by) {
+		v.shared, v.agents = true, by.HasPermission("tasks", "read")
+		v.conversation, _ = ctx.Value(conversationKey{}).(string)
+	}
+	return v, nil
 }
 
 func (v viewer) isPerson() bool { return v.kind == string(auth.PrincipalTypeUser) }
@@ -74,6 +90,13 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	if !v.admin && v.task == "" {
 		conds = append(conds, `((p.run_as_type = $2 AND p.run_as_id = $1) OR (`+approvable+`))`)
 	}
+	if v.shared && !v.admin {
+		here := `p.origin IN (SELECT 'chat_turn:' || t.id FROM assistant_turns t WHERE t.conversation_id::text = ` + arg(v.conversation) + `)`
+		if v.agents {
+			here += ` OR p.origin LIKE 'task\_run:%'`
+		}
+		conds = append(conds, `(`+here+`)`)
+	}
 	if f.id != "" {
 		conds = append(conds, `p.id::text = `+arg(f.id))
 	}
@@ -101,6 +124,9 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 
 // mayReadTask reports whether by may read everything a task did.
 func (s *Service) mayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error) {
+	if auth.IsNarrowed(by) && !by.HasPermission("tasks", "read") {
+		return false, nil
+	}
 	s.guardMu.RLock()
 	r, ok := s.guards[OriginTaskRun].(TaskReader)
 	s.guardMu.RUnlock()
@@ -116,7 +142,7 @@ func (s *Service) mayReadTask(ctx context.Context, by auth.Principal, taskID str
 
 // Get returns a change to someone who asked for it, may approve it, may read the task that asked for it or is an admin, and ErrNotFound to anyone else.
 func (s *Service) Get(ctx context.Context, by auth.Principal, id string) (*Proposal, error) {
-	v, err := s.viewerOf(by)
+	v, err := s.viewerOf(ctx, by)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +192,7 @@ func (s *Service) viewed(ctx context.Context, who Person, id string) (*Proposal,
 
 // List returns the changes someone may see, newest first, and how many there are.
 func (s *Service) List(ctx context.Context, by auth.Principal, f Filter) ([]*Proposal, int, error) {
-	v, err := s.viewerOf(by)
+	v, err := s.viewerOf(ctx, by)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -215,7 +241,7 @@ func (s *Service) list(ctx context.Context, v viewer, f Filter) ([]*Proposal, in
 
 // Counts returns how many of the changes someone may see are in each status, whatever f's own status.
 func (s *Service) Counts(ctx context.Context, by auth.Principal, f Filter) (map[string]int, error) {
-	v, err := s.viewerOf(by)
+	v, err := s.viewerOf(ctx, by)
 	if err != nil {
 		return nil, err
 	}

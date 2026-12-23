@@ -141,7 +141,16 @@ func (s *Service) settle(ctx context.Context, by auth.Principal, p *Proposal, ac
 	} else {
 		s.announceWaiting(ctx, p.ID)
 	}
-	out, err := s.Get(ctx, by, p.ID)
+	v, err := s.viewerOf(ctx, by)
+	if err != nil {
+		return nil, err
+	}
+	// They have just asked for it here, wherever that is
+	v.shared = false
+	out, err := s.get(ctx, v, p.ID)
+	if errors.Is(err, ErrNotFound) {
+		out, err = s.Get(ctx, by, p.ID)
+	}
 	if err != nil {
 		return nil, err
 	}

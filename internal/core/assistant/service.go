@@ -124,6 +124,8 @@ type Caller struct {
 	OwnToken string
 	// Via is where the turn came from and who else reads its answer.
 	Via Via
+	// ConversationID is the conversation ExtraTools are asked about. The assistant sets it on what it passes them, and reads it from nobody.
+	ConversationID string
 }
 
 // SurfaceWeb is the surface of a turn from Marmot's own pages. A chat platform's is its provider's name, such as slack.

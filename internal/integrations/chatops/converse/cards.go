@@ -407,7 +407,7 @@ func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assista
 			v.note = t.sendApart(ctx, a)
 		}
 	case id != "" && t.s.deps.Actions != nil:
-		p, err := t.s.deps.Actions.Get(ctx, c.Principal, id)
+		p, err := t.s.deps.Actions.Get(actions.InConversation(ctx, t.thread.conversationID), c.Principal, id)
 		if err != nil {
 			log.Warn().Err(err).Msg("A change could not be read for its message in chat")
 			v.title, v.brief, _ = apiChange(a)

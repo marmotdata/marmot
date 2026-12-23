@@ -82,6 +82,7 @@ const extraTimeout = 3 * time.Minute
 
 // extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
 func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
+	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
 	return s.extraCard(ctx, saveCtx, c, convID, nonce, call, r, asked, sink)
 }
@@ -99,6 +100,7 @@ func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonc
 		return notHeld, nil, false
 	}
 	a := extraAction(call.Name, asked)
+	c.ConversationID = convID
 	// Asked as the person rather than from Call, since what they may do about it is theirs
 	st := s.extras.State(ctx, c, []string{a.Ref})[a.Ref]
 	if err := s.holdWith(saveCtx, c, convID, call.ID, a, st, sink); err != nil {
@@ -132,6 +134,7 @@ func (s *Service) meant(ctx context.Context, c Caller, convID string, state *cla
 	}
 	call.ID = "meant"
 	s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
+	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, "", call)
 	if asked == nil || asked.Say == "" {
 		log.Info().Str("conversation", convID).Str("tool", call.Name).Str("why", llm.RedactSecrets(shortReason(r.Content))).Msg("A tool a message asked for gave no card, so the message goes to the model")
@@ -198,6 +201,7 @@ func (s *Service) states(ctx context.Context, c Caller, actions []*Action) map[s
 	if s.extras == nil || len(refs) == 0 {
 		return nil
 	}
+	c.ConversationID = actions[0].ConversationID
 	return s.extras.State(ctx, c, refs)
 }
 
@@ -221,6 +225,7 @@ func (s *Service) decideExtra(ctx context.Context, c Caller, a *Action, d Decisi
 	if s.extras == nil {
 		return "", false, ErrUnavailable
 	}
+	c.ConversationID = a.ConversationID
 	if digest(a.Method, a.Path, a.Body) != a.digest {
 		return "", false, ErrActionClosed
 	}
@@ -294,6 +299,7 @@ func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Deci
 	if s.extras == nil {
 		return ErrUnavailable
 	}
+	c.ConversationID = a.ConversationID
 	if digest(a.Method, a.Path, a.Body) != a.digest {
 		return ErrActionClosed
 	}
@@ -439,6 +445,7 @@ func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, st
 		var st *ActionState
 		err := ErrUnavailable
 		if s.extras != nil {
+			c.ConversationID = a.ConversationID
 			st, err = s.extras.Decide(ctx, c, a.Ref, Decision{})
 		}
 		switch {
@@ -480,6 +487,7 @@ func (s *Service) undoStaying(ctx context.Context, c Caller, a *Action) (*Action
 	if s.extras == nil {
 		return nil, ErrUnavailable
 	}
+	c.ConversationID = a.ConversationID
 	if err := s.admit(ctx, c); err != nil {
 		return nil, err
 	}
@@ -515,6 +523,7 @@ func (s *Service) undoExtra(ctx context.Context, c Caller, a *Action, now time.T
 	if s.extras == nil {
 		return nil, ErrUnavailable
 	}
+	c.ConversationID = a.ConversationID
 	if err := s.admit(ctx, c); err != nil {
 		return nil, err
 	}

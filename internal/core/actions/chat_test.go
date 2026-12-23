@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -417,4 +419,49 @@ func TestTwoPressesAtOnceApproveOnce(t *testing.T) {
 	}
 	assert.Equal(t, 1, approvals)
 	h.logVerifies()
+}
+
+// Where others read the answer, someone sees the changes of that conversation, and those of agents when the others may read what agents do.
+func TestAChannelSeesTheChangesOfItsOwnConversation(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	turn, conversation := uuid.NewString(), uuid.NewString()
+	h.exec(`INSERT INTO assistant_turns (id, conversation_id, user_id, model) VALUES ($1, $2, $3, 'm')`, turn, conversation, h.users["alice"].ID)
+	here, elsewhere, agents := h.request("alice", "scale"), h.request("alice", "scale"), h.request("alice", "scale")
+	here.Origin = Origin(OriginChatTurn, turn)
+	elsewhere.Params["name"] = "other"
+	agents.Params["name"], agents.Origin = "third", Origin(OriginTaskRun, uuid.NewString())
+	hereID, elsewhereID, agentsID := h.propose(here).ID, h.propose(elsewhere).ID, h.propose(agents).ID
+
+	team := func(more ...user.Permission) auth.Principal {
+		return auth.NewUserPrincipal(&user.User{ID: "team", Roles: []user.Role{{Name: "user", Permissions: append(more, user.Permission{ResourceType: "tool", Action: "use"}, user.Permission{ResourceType: "assets", Action: "view"})}}})
+	}
+	asker := h.principal("alice").AsUser()
+	asker.Roles[0].Permissions = append(asker.Roles[0].Permissions, user.Permission{ResourceType: "tasks", Action: "read"})
+	seen := func(ctx context.Context, by auth.Principal) []string {
+		list, total, err := h.List(ctx, by, Filter{})
+		require.NoError(t, err)
+		ids := []string{}
+		for _, p := range list {
+			ids = append(ids, p.ID)
+		}
+		assert.Len(t, ids, total)
+		for _, id := range []string{hereID, elsewhereID, agentsID} {
+			_, err := h.Get(ctx, by, id)
+			if slices.Contains(ids, id) {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrNotFound)
+			}
+		}
+		return ids
+	}
+	alice, in := auth.NewUserPrincipal(asker), InConversation(ctx, conversation)
+	assert.ElementsMatch(t, []string{hereID, elsewhereID, agentsID}, seen(ctx, alice), "alone she sees all of hers")
+	assert.ElementsMatch(t, []string{hereID}, seen(in, auth.Narrow(alice, team())))
+	assert.Empty(t, seen(ctx, auth.Narrow(alice, team())))
+	again := h.request("alice", "scale")
+	again.By, again.Params["name"] = auth.Narrow(alice, team()), "fourth"
+	assert.NotEmpty(t, h.propose(again).ID, "what is asked for is returned to whoever asked")
+	assert.ElementsMatch(t, []string{hereID, agentsID}, seen(in, auth.Narrow(alice, team(user.Permission{ResourceType: "tasks", Action: "read"}))))
 }

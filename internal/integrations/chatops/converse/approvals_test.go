@@ -183,7 +183,7 @@ func (b brokerTools) Undo(context.Context, assistant.Caller, string) (*assistant
 func (b brokerTools) State(ctx context.Context, c assistant.Caller, refs []string) map[string]*assistant.ActionState {
 	out := map[string]*assistant.ActionState{}
 	for _, ref := range refs {
-		p, err := b.broker.Get(ctx, c.Principal, ref)
+		p, err := b.broker.Get(actions.InConversation(ctx, c.ConversationID), c.Principal, ref)
 		if err != nil {
 			continue
 		}

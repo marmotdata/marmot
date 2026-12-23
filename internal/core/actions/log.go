@@ -311,7 +311,7 @@ func (s *Service) Events(ctx context.Context, by auth.Principal, id string) ([]E
 
 // EventsForTask returns a page of what the log holds about one task, newest first, and how many entries there are: at most limit, up to 100, after skipping offset. Whoever may read the task and admins get all of it, with the reads and the refused requests that became no change. Anyone else gets the entries of the changes they may see.
 func (s *Service) EventsForTask(ctx context.Context, by auth.Principal, taskID string, limit, offset int) ([]Event, int, error) {
-	v, err := s.viewerOf(by)
+	v, err := s.viewerOf(ctx, by)
 	if err != nil {
 		return nil, 0, err
 	}
