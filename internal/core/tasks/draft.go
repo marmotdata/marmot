@@ -281,6 +281,8 @@ type draftCatalogue struct {
 	otherZones []string
 	// unknownZone is the name of a clock the person gave that Marmot does not know.
 	unknownZone string
+	// askZone asks whose clock is meant, nil when the words leave no doubt.
+	askZone *proposedQuestion
 	// keep is the task the draft starts from, nil for a new one.
 	keep *draftKeep
 	// jobs are what the catalog has of what the person named as starting the agent, and jobsKnown is set once it was asked.
@@ -539,7 +541,12 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	}
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
 	cat.keep, cat.otherZones = newDraftKeep(in), others
-	cat.unknownZone = unknownZone(in.Description + "\n" + in.Guidance)
+	if said := in.Description + "\n" + in.Guidance; answeredZone(in) == "" {
+		if cat.unknownZone = unknownZone(said); len(zonesIn(said)) == 0 && (cat.unknownZone != "" || cat.strangeZone(said)) {
+			ask := zoneQuestion(in, in.TimeZone)
+			cat.unknownZone, cat.askZone = "", &ask
+		}
+	}
 	s.draftJobs(ctx, id, cat, in.Description+"\n"+in.Guidance)
 	cur := s.review(ctx, actor, cat, proposed, in.Description)
 	best, rounds := cur, 0

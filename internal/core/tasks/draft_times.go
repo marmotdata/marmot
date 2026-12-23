@@ -77,6 +77,9 @@ func severalTimes(cron, said string) (fix, note string, ok bool) {
 	if len(at) > 1 {
 		fix = fmt.Sprintf("One schedule cannot hold %s as the description gives them, and when.cron %q runs at times or on days nobody asked for. Set it to the first of them alone.", clockList(times), cron)
 	}
+	if len(kept) < len(at) {
+		return fix, fmt.Sprintf("One agent cannot keep %s, and this one runs at %s: change it under When. A second agent can take the rest.", clockList(times), clockList(at)), true
+	}
 	if len(missing) == 0 {
 		return fix, fmt.Sprintf("One agent cannot keep %s as you wrote them, so check when this one runs. A second agent can take one of them.", clockList(times)), true
 	}

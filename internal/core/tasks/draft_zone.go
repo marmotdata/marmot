@@ -11,14 +11,14 @@ import (
 
 // zonePlaces are places and zones people name that are not the name of a time zone themselves.
 var zonePlaces = map[string]string{
-	"eastern": "America/New_York", "us eastern": "America/New_York", "east coast": "America/New_York", "washington": "America/New_York", "boston": "America/New_York", "atlanta": "America/New_York", "miami": "America/New_York", "philadelphia": "America/New_York", "nyc": "America/New_York",
-	"central": "America/Chicago", "us central": "America/Chicago", "dallas": "America/Chicago", "houston": "America/Chicago", "austin": "America/Chicago",
-	"mountain": "America/Denver", "us mountain": "America/Denver",
+	"eastern": "America/New_York", "us eastern": "America/New_York", "east coast": "America/New_York", "washington": "America/New_York", "boston": "America/New_York", "atlanta": "America/New_York", "miami": "America/New_York", "philadelphia": "America/New_York", "nyc": "America/New_York", "ny": "America/New_York", "ohio": "America/New_York", "new jersey": "America/New_York", "massachusetts": "America/New_York",
+	"central": "America/Chicago", "us central": "America/Chicago", "dallas": "America/Chicago", "houston": "America/Chicago", "austin": "America/Chicago", "texas": "America/Chicago", "illinois": "America/Chicago",
+	"mountain": "America/Denver", "us mountain": "America/Denver", "colorado": "America/Denver", "arizona": "America/Phoenix",
 	"pacific": "America/Los_Angeles", "us pacific": "America/Los_Angeles", "west coast": "America/Los_Angeles", "seattle": "America/Los_Angeles", "san francisco": "America/Los_Angeles", "portland": "America/Los_Angeles", "san diego": "America/Los_Angeles", "l.a.": "America/Los_Angeles", "california": "America/Los_Angeles",
 	"mexico": "America/Mexico_City", "montreal": "America/Toronto", "ottawa": "America/Toronto", "calgary": "America/Edmonton", "rio": "America/Sao_Paulo", "rio de janeiro": "America/Sao_Paulo",
 	"uk": "Europe/London", "british": "Europe/London", "england": "Europe/London", "manchester": "Europe/London", "edinburgh": "Europe/London", "ireland": "Europe/Dublin", "irish": "Europe/Dublin",
 	"central european": "Europe/Berlin", "german": "Europe/Berlin", "germany": "Europe/Berlin", "munich": "Europe/Berlin", "hamburg": "Europe/Berlin", "frankfurt": "Europe/Berlin", "cologne": "Europe/Berlin", "french": "Europe/Paris", "france": "Europe/Paris", "lyon": "Europe/Paris",
-	"dutch": "Europe/Amsterdam", "nederland": "Europe/Amsterdam", "deutsch": "Europe/Berlin", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "rotterdam": "Europe/Amsterdam", "spain": "Europe/Madrid", "barcelona": "Europe/Madrid", "italy": "Europe/Rome", "milan": "Europe/Rome", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "swiss": "Europe/Zurich",
+	"dutch": "Europe/Amsterdam", "nederland": "Europe/Amsterdam", "deutsch": "Europe/Berlin", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "rotterdam": "Europe/Amsterdam", "spain": "Europe/Madrid", "lisboa": "Europe/Lisbon", "portugal": "Europe/Lisbon", "barcelona": "Europe/Madrid", "italy": "Europe/Rome", "milan": "Europe/Rome", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "swiss": "Europe/Zurich",
 	"sweden": "Europe/Stockholm", "norway": "Europe/Oslo", "denmark": "Europe/Copenhagen", "finland": "Europe/Helsinki", "poland": "Europe/Warsaw", "greece": "Europe/Athens", "turkey": "Europe/Istanbul", "kiev": "Europe/Kyiv",
 	"india": "Asia/Kolkata", "indian": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bangalore": "Asia/Kolkata", "bengaluru": "Asia/Kolkata", "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata", "pune": "Asia/Kolkata",
 	"china": "Asia/Shanghai", "beijing": "Asia/Shanghai", "shenzhen": "Asia/Shanghai", "japan": "Asia/Tokyo", "osaka": "Asia/Tokyo", "korea": "Asia/Seoul", "abu dhabi": "Asia/Dubai", "israel": "Asia/Jerusalem", "tel aviv": "Asia/Jerusalem", "hanoi": "Asia/Ho_Chi_Minh",
@@ -35,7 +35,7 @@ var zoneLetters = map[string]string{
 
 const (
 	// clockWord is a time of day as people write one. A number alone is one only after "at" and the like, as "10 CT scans" are no time.
-	clockWord = `(?:(?:(?:at|@) ?)?(?:\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|noon|midday|midnight)|(?:(?:at|@|\d{1,2} ?(?:to|until|-|\x{2013})) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))(?: (?:in the (?:morning|afternoon|evening)|at night))?`
+	clockWord = `(?:(?:(?:at|@) ?)?(?:\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:rs|ours))?|noon|midday|midnight)|(?:(?:at|@|\d{1,2} ?(?:to|until|-|\x{2013})) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))(?: (?:in the (?:morning|afternoon|evening)|at night))?`
 	placeWord = `[\p{L}'.\-]+`
 )
 
@@ -43,15 +43,21 @@ var (
 	// placeTime matches the words before "time", as in "Toronto time" and "Central European Summer Time".
 	placeTime = regexp.MustCompile(`(?i)((?:` + placeWord + ` ){0,3}` + placeWord + `) time(?:[ -]?zone)?(?:$|[^\p{L}\d])`)
 	// timePlace matches a place straight after a time, where nothing follows it that it could belong to, as "Toronto sales" would.
-	timePlace = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + ` \(?(?:in )?((?:` + placeWord + ` ){0,2}?` + placeWord + `)\)?(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|then|daily|please|time)\b)`)
-	// hourOf matches how other languages say it: hora de Madrid, heure de Paris, ora di Roma.
-	hourOf = regexp.MustCompile(`(?i)\b(?:hora|heure|ora)s? (?:locale? )?(?:de|di|d')\s?((?:` + placeWord + ` ){0,2}` + placeWord + `)`)
+	timePlace = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + ` \(?(?:in )?((?:` + placeWord + ` ){0,2}?` + placeWord + `)\)?(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|then|daily|please|time|and (?:again|then|at|\d))\b)`)
+	// alsoAt comes before a second time that is when it runs too.
+	alsoAt = regexp.MustCompile(`(?i)\band(?: again| then| also)?$`)
+	// hourOf matches how other languages say it: hora de Madrid, horário de Lisboa, heure de Paris, ora di Roma.
+	hourOf = regexp.MustCompile(`(?i)\b(?:hora|horário|heure|ora)s? (?:locale? )?(?:de|do|da|di|d')\s?((?:` + placeWord + ` ){0,2}` + placeWord + `)`)
 	// placeZeit matches how Dutch and German say it: Amsterdamse tijd, Berliner Zeit.
-	placeZeit = regexp.MustCompile(`(?i)(\p{L}{4,}?)(?:se|er|e) (?:tijd|zeit)(?:$|[^\p{L}\d])`)
+	placeZeit = regexp.MustCompile(`(?i)((?:\p{L}+ )?\p{L}{4,}?)(?:se|er|e) (?:tijd|zeit)(?:$|[^\p{L}\d])`)
 	// timeLetters matches the short name of a zone straight after a time, with any hours it adds.
 	timeLetters = regexp.MustCompile(`(?i)(?:^|[^\p{L}\d:.])` + clockWord + `\s?\(?([a-z]{2,4})(?:\s?([+-]\d{1,2})(?::?(\d\d))?)?(?:$|[^\p{L}\d+\-:])`)
 	// bareLetters matches a number with the short name of a zone and nothing it could count, as in "every day 9 ET". CT and MT are left out, as 10 MT is a weight.
 	bareLetters = regexp.MustCompile(`(?:^|\s)\d{1,2} ?([A-Z]{2,4})(?:$|\s*[,.;:!?\n)]|\s+(?:every|each|on|daily|please)\b)`)
+	// utcPlus is a zone by its hours from UTC, which says the same wherever it stands.
+	utcPlus = regexp.MustCompile(`(?i)\b(?:utc|gmt)\s?([+-]\d{1,2})(?::?([0-5]\d))?(?:$|[^\d:])`)
+	// zoneName is a zone by its own name, as Asia/Tokyo.
+	zoneName = regexp.MustCompile(`\b(?:Europe|America|Asia|Australia|Africa|Pacific|Atlantic|Indian)/[A-Z]\w+(?:/[A-Z]\w+)?\b`)
 	// unknownTime matches a time with a name for its clock.
 	unknownTime = regexp.MustCompile(clockWord + ` ((?:\p{Lu}\p{L}+ ){1,3})[Tt]ime\b`)
 	// dataTime are the words before a place that make its time one in the data, where another time says when it runs.
@@ -78,7 +84,9 @@ var plainLetters = strings.NewReplacer("á", "a", "à", "a", "ã", "a", "ä", "a
 const ownZone = "own"
 
 // zoneOf is the time zone of a place, empty for what is none.
-func zoneOf(place string) string {
+func zoneOf(typed string) string {
+	typed = strings.TrimSuffix(typed, "'s")
+	place := typed
 	// Written small it is an article in more than one language
 	if strings.TrimSpace(place) == "LA" {
 		return "America/Los_Angeles"
@@ -89,6 +97,13 @@ func zoneOf(place string) string {
 	}
 	if z := zoneLetters[place]; z != "" && len(place) > 2 {
 		return z
+	}
+	if strings.Contains(place, "/") {
+		zone, _, err := readZone(strings.TrimSpace(typed))
+		if err != nil {
+			return ""
+		}
+		return zone
 	}
 	if len(place) < 4 || slices.Contains(notPlaces, place) || strings.ContainsAny(place, ".'") {
 		return ""
@@ -140,7 +155,7 @@ func zonesIn(text string) []string {
 	}
 	for _, m := range timePlace.FindAllStringSubmatchIndex(text, -1) {
 		// A place where something happens at a second time, as in "at 8am list flights landing at noon in Dubai"
-		if strings.Contains(text[m[0]:m[2]], " in ") && len(clockTimes(strings.ToLower(text[:m[0]]))) > 0 {
+		if strings.Contains(text[m[0]:m[2]], " in ") && len(clockTimes(strings.ToLower(text[:m[0]]))) > 0 && !alsoAt.MatchString(text[:m[0]]) {
 			continue
 		}
 		if z := zoneOf(text[m[2]:m[3]]); z != "" && !(several && dataTime.MatchString(text[:m[3]]+" ")) {
@@ -148,7 +163,7 @@ func zonesIn(text string) []string {
 		}
 	}
 	for _, m := range placeZeit.FindAllStringSubmatchIndex(text, -1) {
-		if z := zoneOf(text[m[2]:m[3]]); z != "" {
+		if z := place(text[m[2]:m[3]], true); z != "" {
 			all = append(all, found{m[2], z})
 		}
 	}
@@ -178,6 +193,20 @@ func zonesIn(text string) []string {
 	for _, m := range bareLetters.FindAllStringSubmatchIndex(text, -1) {
 		if z := zoneLetters[strings.ToLower(text[m[2]:m[3]])]; z != "" && z != "America/Chicago" && z != "America/Denver" {
 			all = append(all, found{m[2], z})
+		}
+	}
+	for _, m := range utcPlus.FindAllStringSubmatchIndex(text, -1) {
+		part := ""
+		if m[4] >= 0 {
+			part = text[m[4]:m[5]]
+		}
+		if z := utcOffset(text[m[2]:m[3]], part); z != "" {
+			all = append(all, found{m[0], z})
+		}
+	}
+	for _, m := range zoneName.FindAllStringIndex(text, -1) {
+		if z := zoneOf(text[m[0]:m[1]]); z != "" {
+			all = append(all, found{m[0], z})
 		}
 	}
 	for _, m := range ownTime.FindAllStringIndex(text, -1) {
@@ -215,6 +244,9 @@ func utcOffset(hours, part string) string {
 
 // draftZone is the time zone a draft's times are on, and the other places whose time the person gave: one they newly name, else any they name, else that of the agent they change, else their own.
 func draftZone(in DraftInput) (string, []string) {
+	if zone := answeredZone(in); zone != "" {
+		return zone, nil
+	}
 	named := zonesIn(in.Description + "\n" + in.Guidance)
 	zone := in.TimeZone
 	if in.Current != nil {
