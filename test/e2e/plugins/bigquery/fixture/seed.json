@@ -190,6 +190,24 @@
       "type": "STRING"
      }
     ]
+   },
+   "tableConstraints": {
+    "foreignKeys": [
+     {
+      "name": "fk_tmp_customer",
+      "referencedTable": {
+       "projectId": "e2e-project",
+       "datasetId": "sales",
+       "tableId": "customers"
+      },
+      "columnReferences": [
+       {
+        "referencingColumn": "id",
+        "referencedColumn": "email"
+       }
+      ]
+     }
+    ]
    }
   }
  },

@@ -584,6 +584,10 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			assetMetadata["external_data_config"] = externalConfig
 		}
 
+		if metadata.TableConstraints != nil {
+			setForeignKeys(assetMetadata, s.tableKeys(metadata.TableConstraints.ForeignKeys))
+		}
+
 		var assetType string
 		var assetDesc string
 

@@ -1,5 +1,7 @@
 The BigQuery plugin catalogues the datasets, tables, views and external tables in a Google Cloud project, with their schemas, row counts and sizes. Each dataset contains its tables, and each view's SQL is parsed into lineage, down to columns, from the tables it reads. With job lineage on, the query jobs in `INFORMATION_SCHEMA.JOBS` over the lookback add a FEEDS edge from each table a job read to the table it wrote.
 
+Each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references, with the project when it is another one. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`. BigQuery does not enforce these keys, but they say how the tables join.
+
 ## Required permissions
 
 Grant `roles/bigquery.metadataViewer` on the project, or these permissions:

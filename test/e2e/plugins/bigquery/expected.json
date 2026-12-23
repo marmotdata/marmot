@@ -1,6 +1,7 @@
 {
   "plugin": "bigquery",
   "trace": [
+    "foreignkeys.go: staging.tmp lists the key fixture/seed.json declares in tableConstraints, id to sales.customers.email in the same project, read from the tables.get answer the plugin already asks for",
     "schema (P2-12): every table and view carries schema.json_schema, a draft-07 JSON schema built from the table fields (title = table name, one property per field, STRING -> string, REPEATED -> array of the type, description from the field, required = the REQUIRED fields, null when there are none). orders and big_orders are checked exactly by assertSchemas against expected_schemas.json, so they are declared as objects here; customers (email REQUIRED 'Login email', aliases REPEATED 'Other emails') and staging.tmp (id STRING) are declared exactly from fixture/seed.json",
     "run counters (P2-13): a first run into an empty zone creates every expected asset (6) and every expected edge (5); every edge joins two expected assets, so none is dropped for a missing endpoint",
     "volatile_metadata kinds from the plugin source: creation_time timestamp (bigquery/source.go:366,457 CreationTime.Format(RFC3339)); last_modified timestamp (bigquery/source.go:367,458 LastModifiedTime.Format(RFC3339))",
@@ -167,6 +168,18 @@
       "description": "BigQuery table staging.tmp in project e2e-project",
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {
+            "name": "fk_tmp_customer",
+            "columns": [
+              "id"
+            ],
+            "referenced_table": "sales.customers",
+            "referenced_columns": [
+              "email"
+            ]
+          }
+        ],
         "project_id": "e2e-project",
         "dataset_id": "staging",
         "table_id": "tmp",
