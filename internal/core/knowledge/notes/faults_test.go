@@ -30,6 +30,7 @@ func TestCreateSaysWhatTheCallerCanPutRight(t *testing.T) {
 		"a null character in a rule": func(in *notes.CreateInput) {
 			in.Rules = []knowledge.RuleInput{{SelectorType: "tag", SelectorValue: "a\x00b"}}
 		},
+		"a null character in a link":    func(in *notes.CreateInput) { in.Links = []knowledge.LinkInput{{TargetID: "a\x00b"}} },
 		"a text too long to be indexed": func(in *notes.CreateInput) { in.Content = long.String() },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -53,8 +54,8 @@ func (u unread) Save(ctx context.Context, id string, in knowledge.SaveInput, by 
 	return nil, errors.New("reading the entry back failed")
 }
 
-// Undoing an entry puts back the one it had replaced.
-func TestCreateLeavesTheReplacedEntryInForceWhenItIsUndone(t *testing.T) {
+// An entry that was saved but not read back stands whole, and so does its taking the place of another.
+func TestCreateKeepsAnEntryThatWasSavedButNotReadBack(t *testing.T) {
 	w := newWorld(t)
 	accepted := func(title string) notes.CreateInput {
 		return notes.CreateInput{Kind: "decision", Title: title, Content: "x", Status: "accepted", Fields: map[string]any{"decided_at": "2026-01-01"}}
@@ -64,8 +65,9 @@ func TestCreateLeavesTheReplacedEntryInForceWhenItIsUndone(t *testing.T) {
 	in := accepted("New")
 	in.Supersedes = &old.AssetID
 	broken := notes.New(asset.NewService(asset.NewPostgresRepository(w.db, quiet{})), unread{w.entries}, docs.NewService(docs.NewPostgresRepository(w.db)), team.NewService(team.NewPostgresRepository(w.db)))
-	_, err = broken.Create(t.Context(), w.alice, in)
-	require.Error(t, err)
-	assert.Equal(t, "1 1 0 1 1", w.left(), "the new entry is gone")
-	assert.Equal(t, "accepted", w.text(`SELECT status FROM knowledge_entries`))
+	made, err := broken.Create(t.Context(), w.alice, in)
+	require.NoError(t, err)
+	assert.Equal(t, "accepted", made.Status)
+	assert.Equal(t, "2 2 0 2 2", w.left(), "both entries are whole")
+	assert.Equal(t, "accepted superseded", w.text(`SELECT string_agg(k.status, ' ' ORDER BY a.name) FROM knowledge_entries k JOIN assets a ON a.id = k.asset_id`))
 }
