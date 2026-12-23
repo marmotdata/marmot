@@ -14,13 +14,19 @@ import (
 // killed ends hub as SIGKILL would: what it held is gone and its session's row stays, as fresh as it was.
 func (h *harness) killed(hub *Hub, on *toolServer) {
 	h.t.Helper()
+	h.killedAt(hub, on, hub.cfg.ReplicaAddress)
+}
+
+// killedAt is killed with the address its session's row names.
+func (h *harness) killedAt(hub *Hub, on *toolServer, address string) {
+	h.t.Helper()
 	s := h.sessionFor(hub, on.principal, on.source)
 	on.stop()
 	<-on.stopped
 	hub.Stop()
 	// It waits when the session is being closed already. The row is under an id of its own, since the hub may still delete its own as it winds down.
 	hub.closeSession(s)
-	require.NoError(h.t, h.store.upsertSession(h.ctx, s.enrolment.ID, uuid.NewString(), hub.cfg.ReplicaAddress))
+	require.NoError(h.t, h.store.upsertSession(h.ctx, s.enrolment.ID, uuid.NewString(), address))
 }
 
 func (h *harness) sessionRows(address string) (n int) {
@@ -72,8 +78,7 @@ func TestAForwardToAReplicaThatWasReplacedIsKnownNotToHaveRun(t *testing.T) {
 	dead, now, asking := h.startHub(), h.startHub(), h.startHub()
 	on := h.serveTools(dead, true, scalePolicy)
 	call := on.approvedScale(t, asking)
-	dead.cfg.ReplicaAddress = now.cfg.ReplicaAddress
-	h.killed(dead, on)
+	h.killedAt(dead, on, now.cfg.ReplicaAddress)
 
 	_, receipt, err := asking.ExecuteTool(h.ctx, call)
 	assert.Nil(t, receipt)
