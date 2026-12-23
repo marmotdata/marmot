@@ -103,7 +103,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		&p.Reason.Text, &p.Reason.WrittenBy, &plan, &p.Target, &p.TargetKind, &trig, &evidence, &p.Status, &p.approvalsFloor,
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
-		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.UndoAskedByID, &p.undoUnknown,
+		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.UndoAskedByID, &p.UndoUnknown,
 		&p.PipelineID, &configHash, &p.ToolTitle, &p.Path, &pathEvidence, &p.TargetMRN, &p.ForTarget, &p.StandingRuleID, &p.FollowUp, &p.UndoWaiting, &p.undoTaken, &p.UndoAskedBy, &p.DecidedByName, &p.Cancelled)
 	if err != nil {
 		return nil, err

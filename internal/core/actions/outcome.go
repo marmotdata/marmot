@@ -17,9 +17,6 @@ const (
 	NobodyDecided = "Nobody decided in time, so nothing changed."
 )
 
-// UndoUnknown reports whether an undo of p was sent and nobody can say whether it ran.
-func (p *Proposal) UndoUnknown() bool { return p.undoUnknown }
-
 // WhatBecame says in Marmot's words how p stands once it no longer waits: title in a few words, and text with who decided. Every place outside the console that tells of a change reads it from here, so two of them never say different things about the same one. Both are empty while p waits. Why it failed is left out, since that is the plugin's to say and in Error.
 func WhatBecame(p *Proposal) (title, text string) {
 	approved := "Approved."
@@ -47,7 +44,7 @@ func WhatBecame(p *Proposal) (title, text string) {
 	case StatusExecuting:
 		return what + " is running", approved + " It is running."
 	case StatusSucceeded:
-		if p.undoUnknown {
+		if p.UndoUnknown {
 			return what + " may have been undone", approved + " " + MayBeUndone
 		}
 		return what + " was made", approved + " Done."

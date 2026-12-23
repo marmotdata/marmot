@@ -365,7 +365,7 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 		c.Title, c.Body = makes, became
 	case actions.StatusSucceeded:
 		c.Title, c.Body = made, became
-		if stands.UndoUnknown() {
+		if stands.UndoUnknown {
 			c.Title, c.Tone = subject+" may have been undone", chat.ToneWarning
 		}
 	case actions.StatusUndone:

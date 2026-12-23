@@ -198,6 +198,9 @@ type ToolAction struct {
 	// undo of
 	UndoOf string `json:"undo_of,omitempty"`
 
+	// UndoUnknown is set when an undo of it may have run and nobody can say.
+	UndoUnknown bool `json:"undo_unknown,omitempty"`
+
 	// UndoWaiting is the change that would undo this one, while it waits or runs.
 	UndoWaiting string `json:"undo_waiting,omitempty"`
 

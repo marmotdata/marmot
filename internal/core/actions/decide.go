@@ -529,7 +529,7 @@ func (f *facts) isInverse(ctx context.Context, orig *Proposal, tool string) erro
 
 func undoable(p *Proposal) error {
 	switch {
-	case p.undoUnknown:
+	case p.UndoUnknown:
 		return fmt.Errorf("%w: an undo of it may already have run, and nobody can say. Look at the target", ErrNotUndoable)
 	case p.Status == StatusUndone || p.UndoneBy != "":
 		return fmt.Errorf("%w: it has been undone already", ErrNotUndoable)

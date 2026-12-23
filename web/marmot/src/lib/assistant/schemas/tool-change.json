@@ -26,6 +26,7 @@
 		"proposed_at",
 		"expires_at",
 		"outcome_unknown",
+		"undo_unknown",
 		"undoable",
 		"needs_recent_sign_in",
 		"can_approve",
@@ -124,6 +125,9 @@
 			"type": "string"
 		},
 		"outcome_unknown": {
+			"type": "boolean"
+		},
+		"undo_unknown": {
 			"type": "boolean"
 		},
 		"params": {

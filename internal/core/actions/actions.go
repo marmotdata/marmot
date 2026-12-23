@@ -436,8 +436,10 @@ type Proposal struct {
 	ErrorCode         string          `json:"error_code,omitempty"`
 	Error             string          `json:"error,omitempty"`
 	// OutcomeUnknown is set when it may have run and nobody can say: look at the target.
-	OutcomeUnknown bool   `json:"outcome_unknown"`
-	UndoOf         string `json:"undo_of,omitempty"`
+	OutcomeUnknown bool `json:"outcome_unknown"`
+	// UndoUnknown is set when an undo of it may have run and nobody can say.
+	UndoUnknown bool   `json:"undo_unknown"`
+	UndoOf      string `json:"undo_of,omitempty"`
 	// UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.
 	UndoAskedBy   string `json:"undo_asked_by,omitempty"`
 	UndoAskedByID string `json:"undo_asked_by_id,omitempty"`
@@ -473,8 +475,6 @@ type Proposal struct {
 	actor          string
 	// binding is what the pipeline pointed at when it was planned. Its hash goes to the runner and the database and nowhere else.
 	binding *pluginserve.Binding
-	// undoUnknown is set when an undo of it may have run and nobody can say.
-	undoUnknown bool
 	// undoTaken is set for an undo when another of the same change waits, runs or has been done.
 	undoTaken bool
 }

@@ -236,6 +236,15 @@ func TestStoppingAsksNothingAndResumingIsForTheBrowser(t *testing.T) {
 	assert.Len(t, s.opened, 1)
 }
 
+func TestAChangeWhoseUndoMayHaveRunIsNotSaidToStand(t *testing.T) {
+	s := newChangeServer(t)
+	s.change.Status, s.change.UndoUnknown = actions.StatusSucceeded, true
+	out, _, err := runChanges(t, changesShowCmd, s.change.ID)
+	require.NoError(t, err)
+	assert.Contains(t, out, actions.MayBeUndone)
+	assert.NotContains(t, out, "Done.")
+}
+
 func TestReadOnlyModeRefusesToStopOrDecide(t *testing.T) {
 	viper.Set("read_only", true)
 	t.Cleanup(func() { viper.Set("read_only", false) })
