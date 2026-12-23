@@ -90,7 +90,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	if err := tx.QueryRow(ctx, `SELECT pg_catalog.current_setting('standard_conforming_strings') = 'on'`).Scan(&conforming); err != nil {
 		return nil, fmt.Errorf("reading how strings are written: %w", err)
 	}
-	var unknown, safe, every, dotted, codes []string
+	var unknown, safe, every, dotted, bracketed, codes []string
 	add := func(texts []string) {
 		for _, text := range texts {
 			code, ok := withoutStrings(text, conforming)
@@ -102,6 +102,13 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			for _, m := range afterDot.FindAllStringSubmatch(code, -1) {
 				if stored, ok := storedAs(m[1]); ok {
 					dotted = append(dotted, stored...)
+				}
+			}
+			for _, chain := range afterBracket.FindAllString(code, -1) {
+				for _, name := range anyName.FindAllString(chain, -1) {
+					if stored, ok := storedAs(name); ok {
+						bracketed = append(bracketed, stored...)
+					}
 				}
 			}
 			every, unknown, safe = append(every, e...), append(unknown, u...), append(safe, s...)
@@ -132,7 +139,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	add(checks)
 
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it.
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it. After a bracket that goes for a value of any type.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
 		FROM pg_catalog.pg_proc p
@@ -140,10 +147,10 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
 				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-			OR p.proname = ANY ($3::text[]) AND n.nspname <> 'pg_catalog' AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1
+			OR (p.proname = ANY ($3::text[]) OR p.proname = ANY ($4::text[])) AND n.nspname <> 'pg_catalog' AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1
 				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))
-				AND (p.provariadic <> 0 OR EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))
-					OR EXISTS (SELECT FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_type a ON a.oid = c.castsource WHERE c.casttarget = p.proargtypes[0] AND c.castcontext = 'i' AND a.typtype IN ('c', 'd')))`, unknown, safe, dotted)
+				AND (p.proname = ANY ($4::text[]) OR p.provariadic <> 0 OR EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))
+					OR EXISTS (SELECT FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_type a ON a.oid = c.castsource WHERE c.casttarget = p.proargtypes[0] AND c.castcontext = 'i' AND a.typtype IN ('c', 'd')))`, unknown, safe, dotted, bracketed)
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
@@ -153,7 +160,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	out.opaque = append(out.opaque, functions...)
 
-	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run, unless it is an operator that has to be written and is not. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well.
+	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run, unless it is an operator that has to be written and is not. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
 	rows, err = tx.Query(ctx, `
 		WITH RECURSIVE `+usedTypes+`, made AS (
 			SELECT p.oid, p.proname::text AS name FROM pg_catalog.pg_proc p
@@ -164,8 +171,9 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other FROM pg_catalog.pg_operator
 			WHERE strpos($3, oprname) > 0 OR oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
 			UNION ALL SELECT castfunc, castsource, casttarget FROM pg_catalog.pg_cast
-			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr
-			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype FROM pg_catalog.pg_amproc
+			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr WHERE a.amopmethod IN (403, 405)
+			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily
+				WHERE f.opfmethod IN (403, 405) OR NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = amproc AND d.deptype = 'e')
 			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid FROM pg_catalog.pg_range
 		)
 		SELECT DISTINCT made.name FROM made JOIN hidden USING (oid)
@@ -206,9 +214,11 @@ var (
 	writtenCall = regexp.MustCompile(`(` + writtenName + `(?:\s*\.\s*` + writtenName + `)*)\s*\(`)
 	anyName     = regexp.MustCompile(writtenName)
 	afterDot    = regexp.MustCompile(`\.\s*(` + writtenName + `)`)
-	startsName  = regexp.MustCompile(`^` + bareName)
-	startsQuote = regexp.MustCompile(`^` + quotedName)
-	startsText  = regexp.MustCompile(`^'(?:[^']|'')*'`)
+	// afterBracket is the names that follow a value in brackets or an element of an array.
+	afterBracket = regexp.MustCompile(`[)\]](?:\s*\.\s*` + writtenName + `)+`)
+	startsName   = regexp.MustCompile(`^` + bareName)
+	startsQuote  = regexp.MustCompile(`^` + quotedName)
+	startsText   = regexp.MustCompile(`^'(?:[^']|'')*'`)
 	// startsEscaped is a string in which a backslash escapes.
 	startsEscaped = regexp.MustCompile(`^'(?:[^'\\]|''|\\[\s\S])*'`)
 	startsDollar  = regexp.MustCompile(`^\$(?:[A-Za-z_\x{80}-\x{10FFFF}][A-Za-z0-9_\x{80}-\x{10FFFF}]*)?\$`)
