@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	coreauth "github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -41,6 +42,9 @@ func (m *mockAuthService) ValidateToken(ctx context.Context, token string) (*cor
 	return nil, nil
 }
 
+func (m *mockAuthService) GenerateChatToken(context.Context, *user.User, string, time.Duration) (string, error) {
+	return "", errors.New("not implemented")
+}
 func (m *mockAuthService) RevokeToken(ctx context.Context, token string) error {
 	return nil
 }

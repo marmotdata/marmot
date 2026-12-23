@@ -197,6 +197,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	settingsStore := settingsService.NewPostgresStore(db)
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))
+	common.SetAudienceResolver(authService.NewFlatAudience(db))
 	roleStore := roleService.NewPostgresStore(db)
 	roleSvc := roleService.NewService(roleStore)
 	serviceAccountStore := serviceaccountService.NewPostgresRepository(db)

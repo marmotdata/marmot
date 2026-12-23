@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,9 +26,9 @@ import (
 )
 
 // newTestServer is a whole server on a fresh database, with alice, an ordinary person, signed in.
-func newTestServer(t *testing.T) (s *Server, token string, call caller) {
+func newTestServer(t *testing.T) (s *Server, db *pgxpool.Pool, token string, call caller) {
 	t.Helper()
-	db := pgtest.TempDB(t)
+	db = pgtest.TempDB(t)
 	cfg := &config.Config{}
 	cfg.Server.RootURL = "https://marmot.example.com"
 	cfg.Query.Enabled = true // as it is by default
@@ -44,7 +45,7 @@ func newTestServer(t *testing.T) (s *Server, token string, call caller) {
 	require.NoError(t, err)
 	token, err = auth.NewService(auth.NewPostgresRepository(db), users).GenerateToken(ctx, alice, nil)
 	require.NoError(t, err)
-	return s, token, signedIn(mux, token)
+	return s, db, token, signedIn(mux, token)
 }
 
 type caller = func(method, path, body string) *httptest.ResponseRecorder
@@ -62,10 +63,11 @@ func signedIn(h http.Handler, token string) caller {
 
 // A process can hold one server, since its metrics are registered once, so these share it. The server starts with no model and one is connected while it runs.
 func TestTheServerAndItsAssistant(t *testing.T) {
-	s, token, call := newTestServer(t)
+	s, db, token, call := newTestServer(t)
 	t.Run("everything else works with no model connected", func(t *testing.T) { testNoModel(t, call) })
 	t.Run("every allowed operation is served", func(t *testing.T) { testOperationsServed(t, s) })
 	t.Run("asking whether a change is allowed never makes it", func(t *testing.T) { testAccessChecks(t, s, token, call) })
+	t.Run("a chat token is held to its audience on every route", func(t *testing.T) { testChatTokens(t, s, db) })
 	connectFakeModel(s.modelConnections)
 	t.Run("a change runs through the server once approved", func(t *testing.T) { testChangeOnceApproved(t, call) })
 }

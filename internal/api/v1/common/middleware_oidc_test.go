@@ -28,6 +28,9 @@ func (m *mockAuthService) GenerateTokenForPrincipal(_ context.Context, _ auth.Pr
 func (m *mockAuthService) ValidateToken(_ context.Context, _ string) (*auth.Claims, error) {
 	return nil, auth.ErrNotFound
 }
+func (m *mockAuthService) GenerateChatToken(context.Context, *user.User, string, time.Duration) (string, error) {
+	return "", auth.ErrChatToken
+}
 func (m *mockAuthService) RevokeToken(_ context.Context, _ string) error {
 	return nil
 }

@@ -144,11 +144,15 @@ func TestConnectAdmitsWhatRESTAdmits(t *testing.T) {
 	blindKey, err := f.saSvc.CreateAPIKey(ctx, blind.ID, "ws", nil)
 	require.NoError(t, err)
 
+	chatToken, err := f.authSvc.GenerateChatToken(ctx, active, "", time.Minute)
+	require.NoError(t, err)
+
 	cases := []struct {
 		name  string
 		token string
 		admit bool
 	}{
+		{"token of a chat turn", chatToken, false},
 		{"member session", f.session(t, active), true},
 		{"member API key", f.apiKey(t, active), true},
 		{"session of a member who must change their password", pendingSession, false},

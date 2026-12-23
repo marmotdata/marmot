@@ -19,14 +19,49 @@ type Resolver interface {
 }
 
 type userResolver struct {
-	users user.Service
+	users    user.Service
+	audience AudienceResolver
 }
 
-func NewResolver(users user.Service) Resolver {
-	return &userResolver{users: users}
+// ResolverOption configures a Resolver.
+type ResolverOption func(*userResolver)
+
+// WithAudience says what a channel's audience may do. Without it a chat token for a channel is refused.
+func WithAudience(a AudienceResolver) ResolverOption {
+	return func(r *userResolver) { r.audience = a }
+}
+
+func NewResolver(users user.Service, opts ...ResolverOption) Resolver {
+	r := &userResolver{users: users}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
 func (r *userResolver) Resolve(ctx context.Context, claims *Claims) (Principal, error) {
+	teamID, isChat, err := claims.chat()
+	if err != nil {
+		return nil, err
+	}
+	p, err := r.resolve(ctx, claims)
+	if err != nil || !isChat || teamID == "" {
+		return p, err
+	}
+	if r.audience == nil {
+		return nil, ErrAudience
+	}
+	audience, err := r.audience.Audience(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("resolving the audience: %w", err)
+	}
+	if audience == nil {
+		return nil, ErrAudience
+	}
+	return Narrow(p, audience), nil
+}
+
+func (r *userResolver) resolve(ctx context.Context, claims *Claims) (Principal, error) {
 	switch PrincipalType(claims.PrincipalType) {
 	case PrincipalTypeOperator:
 		return NewOperatorPrincipal(), nil

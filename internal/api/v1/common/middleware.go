@@ -56,6 +56,21 @@ func SetServiceAccountService(svc serviceaccount.Service) {
 	globalServiceAccountService = svc
 }
 
+var globalAudience auth.AudienceResolver
+
+// SetAudienceResolver registers what says what a channel's audience may do. Until it is set, a chat token for a channel is refused.
+func SetAudienceResolver(a auth.AudienceResolver) { globalAudience = a }
+
+// currentAudience is the registered resolver at the time of each request, since routes may be built before it is registered.
+type currentAudience struct{}
+
+func (currentAudience) Audience(ctx context.Context, teamID string) (auth.Principal, error) {
+	if globalAudience == nil {
+		return nil, auth.ErrAudience
+	}
+	return globalAudience.Audience(ctx, teamID)
+}
+
 // LastSeenToucher records that a member made a request; it throttles its own writes.
 type LastSeenToucher interface {
 	Touch(userID string)
@@ -120,7 +135,7 @@ func passwordChangeGate(next http.HandlerFunc) http.HandlerFunc {
 
 // WithAuth middleware handles API key, JWT, and K8s ServiceAccount token authentication.
 func WithAuth(userService user.Service, authService auth.Service, cfg *config.Config) func(http.HandlerFunc) http.HandlerFunc {
-	resolver := auth.NewResolver(userService)
+	resolver := auth.NewResolver(userService, auth.WithAudience(currentAudience{}))
 	k8sValidator := globalK8sValidator
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		next = passwordChangeGate(next)
@@ -189,8 +204,16 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 							return
 						}
 					}
+					if auth.IsNarrowed(p) && !openToChannels(r, p) {
+						RespondError(w, http.StatusForbidden, "This is not available in a channel. Ask in a direct message or open Marmot")
+						return
+					}
+					kind := auth.CredentialSession
+					if claims.ClientID == auth.ChatClientID {
+						kind = auth.CredentialChat
+					}
 					ctx := setPrincipalContext(r.Context(), p)
-					ctx = withCredential(ctx, auth.Credential{Type: auth.CredentialSession, AuthMethod: claims.AuthMethod})
+					ctx = withCredential(ctx, auth.Credential{Type: kind, AuthMethod: claims.AuthMethod})
 					next(w, r.WithContext(ctx))
 					return
 				}
@@ -200,7 +223,8 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					RespondError(w, http.StatusInternalServerError, "Could not check your sign-in")
 					return
 				}
-				if errors.Is(err, auth.ErrTokenRevoked) {
+				// Nor is a chat token, which must not be sent on to anything that would check it elsewhere.
+				if errors.Is(err, auth.ErrTokenRevoked) || errors.Is(err, auth.ErrChatToken) {
 					setWWWAuthenticate(w, cfg)
 					RespondError(w, http.StatusUnauthorized, "Invalid token")
 					return
@@ -341,6 +365,12 @@ func setPrincipalContext(ctx context.Context, p auth.Principal) context.Context 
 func RequirePermission(userService user.Service, resourceType, action string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
+			// What follows reads the person's own permissions, which are only half of what a narrowed one needs.
+			if BeyondAudience(r.Context(), resourceType, action) {
+				RespondError(w, http.StatusForbidden, "Permission denied")
+				return
+			}
+
 			usr, userOk := r.Context().Value(UserContextKey).(*user.User)
 
 			if userOk {

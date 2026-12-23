@@ -31,6 +31,8 @@ type Claims struct {
 	GrantID  string `json:"grant_id,omitempty"`
 	// AuthTime is when the person last proved who they are, on a session made from a sign-in older than the session itself. Without it the session was made by the sign-in, at its issue time. Read it through SignInTime.
 	AuthTime *jwt.NumericDate `json:"auth_time,omitempty"`
+	// ChatAudience is set on a chat token only: the team it is narrowed to, or empty for a turn only its person reads. A chat token without it is refused.
+	ChatAudience *string `json:"chat_audience,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -63,6 +65,8 @@ type Service interface {
 	GenerateTokenForPrincipal(ctx context.Context, p Principal, preferencesClaims map[string]interface{}) (string, error)
 	// GenerateTokenForClient issues a user token on behalf of an OAuth client, tied to the grant the person gave it so revoking the grant ends the token.
 	GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string, preferencesClaims map[string]interface{}) (string, error)
+	// GenerateChatToken issues the token one chat turn acts with, which works only in calls the assistant makes inside the process and never counts as a sign-in.
+	GenerateChatToken(ctx context.Context, u *user.User, audienceTeamID string, ttl time.Duration) (string, error)
 	ValidateToken(ctx context.Context, tokenString string) (*Claims, error)
 	// RevokeToken signs one token out before it expires, leaving the person's other sessions alone. A token that does not verify returns ErrInvalidToken and is not recorded.
 	RevokeToken(ctx context.Context, tokenString string) error
@@ -186,10 +190,14 @@ func (s *service) generate(ctx context.Context, p Principal, preferencesClaims m
 	return token.SignedString(signingKey)
 }
 
-// ValidateToken validates the given JWT token and returns the claims. A signed-out token returns ErrTokenRevoked, and one whose sign-out state could not be read returns ErrTokenCheck.
+// ValidateToken validates the given JWT token and returns the claims. A signed-out token returns ErrTokenRevoked, one whose sign-out state could not be read returns ErrTokenCheck, and a chat token returns ErrChatToken anywhere but in a call the assistant makes inside the process.
 func (s *service) ValidateToken(ctx context.Context, tokenString string) (*Claims, error) {
 	claims, err := s.parse(ctx, tokenString)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := checkChat(ctx, claims); err != nil {
 		return nil, err
 	}
 

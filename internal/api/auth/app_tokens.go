@@ -14,7 +14,7 @@ func IssuedToApp(r *http.Request, svc coreauth.Service) bool {
 	if !ok {
 		return false
 	}
-	if cred.Type == coreauth.CredentialOIDC {
+	if cred.Type == coreauth.CredentialOIDC || cred.Type == coreauth.CredentialChat {
 		return true
 	}
 	if cred.Type != coreauth.CredentialSession || svc == nil {
