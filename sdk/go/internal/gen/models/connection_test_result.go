@@ -37,6 +37,9 @@ type ConnectionTestResult struct {
 
 	// timed out
 	TimedOut bool `json:"timed_out,omitempty"`
+
+	// Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this connection test result

@@ -42,7 +42,10 @@ class TestConnectionTestResult(unittest.TestCase):
                 lineage = 56,
                 succeeded = True,
                 tables = 56,
-                timed_out = True
+                timed_out = True,
+                warnings = [
+                    ''
+                    ]
             )
         else:
             return ConnectionTestResult(

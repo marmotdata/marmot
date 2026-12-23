@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -34,6 +34,10 @@ class ConnectionTestResult(BaseModel):
     succeeded: StrictBool | None = None
     tables: StrictInt | None = None
     timed_out: StrictBool | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.",
+    )
     __properties: ClassVar[list[str]] = [
         "asset_types",
         "assets",
@@ -43,6 +47,7 @@ class ConnectionTestResult(BaseModel):
         "succeeded",
         "tables",
         "timed_out",
+        "warnings",
     ]
 
     model_config = ConfigDict(
@@ -102,5 +107,6 @@ class ConnectionTestResult(BaseModel):
                 "succeeded": obj.get("succeeded"),
                 "tables": obj.get("tables"),
                 "timed_out": obj.get("timed_out"),
+                "warnings": obj.get("warnings"),
             }
         )
