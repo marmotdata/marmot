@@ -72,16 +72,17 @@ func TestExposure(t *testing.T) {
 		names = append(names, n.Name+": "+n.Who)
 	}
 	assert.Equal(t, []string{
-		"attic.example.com: anyone", "books.example.com: anyone", "old.example.com: anyone", "vpn.example.com: anyone",
+		"attic.example.com: anyone", "blog.example.com: anyone", "books.example.com: anyone", "old.example.com: anyone", "vpn.example.com: anyone",
 		"api.example.com: anyone, for part of it", "photos.example.com: only who Access lets in", "nas.example.com: only your own network",
 		"stray.example.com: nobody", "www.example.com: nobody",
 	}, names, "the most open first")
-	assert.Equal(t, "5 of 9 names that lead to your services are open to anyone, in full or in part", res.Summary)
-	assert.Equal(t, []elsewhere{{"blog.example.com", "hosting.example.net", whoAnyone}}, got.Elsewhere)
+	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part", res.Summary)
+	assert.Equal(t, []string{"hosting.example.net"}, got.Names[1].LeadsTo)
+	assert.Contains(t, got.Names[1].Note, "outside the domains Marmot sees")
 	assert.Equal(t, []string{"The tunnel home has a route for ghost.example.com, but no DNS record leads there", "The tunnel attic is down"}, got.Problems)
-	assert.Equal(t, "the tunnel home", got.Names[1].Through)
-	assert.Equal(t, []string{"http://192.0.2.10:8083"}, got.Names[1].LeadsTo)
-	assert.Equal(t, isHome, got.Names[3].Note)
+	assert.Equal(t, "the tunnel home", got.Names[2].Through)
+	assert.Equal(t, []string{"http://192.0.2.10:8083"}, got.Names[2].LeadsTo)
+	assert.Equal(t, isHome, got.Names[4].Note)
 	assert.Empty(t, got.NotRead)
 	assert.Empty(t, res.Warnings)
 }
@@ -90,9 +91,10 @@ func TestExposure(t *testing.T) {
 func TestToolsWithoutAPermission(t *testing.T) {
 	f := home(t)
 	f.fail[appsPath] = http.StatusForbidden
-	got, _ := read[exposureAnswer](t, f, toolExposure, nil)
+	got, res := read[exposureAnswer](t, f, toolExposure, nil)
+	assert.Contains(t, res.Summary, "and Marmot can't tell for 4")
 	assert.Equal(t, []string{"the token can't read the Access applications, which needs the permission Access: Apps and Policies Read"}, got.NotRead)
-	assert.Equal(t, 2, got.Counts[whoAnyone], "only what Access has no say in")
+	assert.Equal(t, 3, got.Counts[whoAnyone], "only what Access has no say in")
 
 	f = home(t)
 	f.fail[recordsPath] = http.StatusForbidden
@@ -132,4 +134,13 @@ func TestToolErrors(t *testing.T) {
 	}
 	_, err := (&Source{}).PlanTool(t.Context(), nil, pluginsdk.ToolRequest{Tool: toolName})
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+}
+
+func TestNamesAsPeopleTypeThem(t *testing.T) {
+	f := home(t)
+	f.record("A", "xn--bcher-kva.example.com", "203.0.113.7", true)
+	got, res := read[nameAnswer](t, f, toolName, map[string]any{"name": "https://Bücher.example.com/"})
+	assert.Equal(t, "xn--bcher-kva.example.com", res.Target)
+	assert.Equal(t, whoAnyone, got.Who)
+	assert.Contains(t, got.Note, "can go around Cloudflare", "a proxied address still answers for itself")
 }

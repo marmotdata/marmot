@@ -40,7 +40,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolExposure, Version: 1, Title: "Read what is open to the internet",
-			Description:   "Returns every name in Cloudflare that leads to an address or through a tunnel, the most open first, with who can reach it, why and where it leads. It also returns names that lead to other services, and what looks wrong, such as a tunnel that is down or an address that is no longer yours. Use it for questions about what is open, what is behind a sign-in and what points at your home address.",
+			Description:   "Returns every name in Cloudflare that leads to an address or through a tunnel, the most open first, with who can reach it, why and where it leads. A note says when a name leads outside your domains or to an address that may no longer be yours. It also returns what looks wrong, such as a tunnel that is down. Use it for questions about what is open, what is behind a sign-in and what points at your home address.",
 			Targets:       []pluginsdk.TargetKind{kindAccount},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
@@ -177,7 +177,7 @@ func (a *atlas) nameStatus(host string) (*nameAnswer, string, error) {
 		}
 		return nil, "", status.Errorf(codes.NotFound, "%s isn't in a domain the token sees. It sees %s", host, strings.Join(names, ", "))
 	}
-	out.Who, out.Why, out.Note = r.who, r.why, a.addressNote(r.addresses)
+	out.Who, out.Why, out.Note = r.who, r.why, a.note(r)
 	out.Problems = append(out.Problems, a.problems(host, r)...)
 	if len(sets) == 0 && r.who == whoNobody {
 		for _, t := range a.tunnels {
@@ -216,11 +216,19 @@ func (e *estate) canRead(p part, zone string) bool {
 
 // look says where a name leads. Without the DNS records of its domain, a tunnel's route for the name is taken for published.
 func (a *atlas) look(host string) ([]*rrset, reach) {
-	if sets := a.recordsFor(host); len(sets) > 0 {
+	z := a.zoneOf(host)
+	sets := a.recordsFor(host)
+	if z != nil && len(a.byHost[host]) == 0 {
+		// A wildcard above it doesn't answer for a name that was handed to other servers.
+		if _, ok := a.delegated(z, host); ok {
+			sets = nil
+		}
+	}
+	if len(sets) > 0 {
 		return sets, a.worst(sets, host)
 	}
-	if z := a.zoneOf(host); z != nil && a.canRead(partDNS, z.Name) {
-		return nil, reach{who: whoNobody, why: "It has no DNS record that leads to a service"}
+	if z != nil && a.canRead(partDNS, z.Name) {
+		return nil, a.unrecorded(z, host)
 	}
 	out, found := reach{who: whoUnknown, why: "Marmot can't see the DNS records of its domain"}, false
 	for _, t := range a.tunnels {
@@ -310,6 +318,21 @@ func (a *atlas) addressNote(addresses []string) string {
 	return ""
 }
 
+// note says what a person should know about where a name ends.
+func (a *atlas) note(r reach) string {
+	if r.other != "" {
+		return "It leads to " + r.other + ", outside the domains Marmot sees. That can be a hosting service, or your home through dynamic DNS"
+	}
+	note := a.addressNote(r.addresses)
+	if r.proxied && slices.ContainsFunc(r.addresses, func(ip string) bool { return !privateAddress(ip) }) {
+		if note != "" {
+			note += ". "
+		}
+		note += "Someone who knows the address can go around Cloudflare, unless your router or server lets in only Cloudflare"
+	}
+	return note
+}
+
 type exposedName struct {
 	Name     string   `json:"name"`
 	Who      string   `json:"who_can_reach"`
@@ -320,19 +343,12 @@ type exposedName struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
-type elsewhere struct {
-	Name    string `json:"name"`
-	LeadsTo string `json:"leads_to"`
-	Who     string `json:"who_can_reach"`
-}
-
 type exposureAnswer struct {
-	Counts    map[string]int `json:"names_by_who_can_reach"`
-	Names     []exposedName  `json:"names"`
-	More      int            `json:"names_not_shown,omitempty"`
-	Elsewhere []elsewhere    `json:"names_that_lead_to_other_services"`
-	Problems  []string       `json:"problems"`
-	NotRead   []string       `json:"not_read,omitempty"`
+	Counts   map[string]int `json:"names_by_who_can_reach"`
+	Names    []exposedName  `json:"names"`
+	More     int            `json:"names_not_shown,omitempty"`
+	Problems []string       `json:"problems"`
+	NotRead  []string       `json:"not_read,omitempty"`
 }
 
 // names lists every name a visitor could ask for: those with a record, and those a tunnel or an application knows that a wildcard record answers for.
@@ -368,15 +384,11 @@ func (a *atlas) names() []string {
 }
 
 func (a *atlas) exposure() (*exposureAnswer, string) {
-	out := &exposureAnswer{Counts: map[string]int{}, Names: []exposedName{}, Elsewhere: []elsewhere{}, Problems: []string{}, NotRead: a.notRead()}
+	out := &exposureAnswer{Counts: map[string]int{}, Names: []exposedName{}, Problems: []string{}, NotRead: a.notRead()}
 	hosts := a.names()
 	for _, host := range hosts {
-		sets, r := a.look(host)
-		if r.other != "" {
-			out.Elsewhere = append(out.Elsewhere, elsewhere{host, r.other, r.who})
-			continue
-		}
-		n := exposedName{Name: host, Who: r.who, Why: r.why, Note: a.addressNote(r.addresses)}
+		_, r := a.look(host)
+		n := exposedName{Name: host, Who: r.who, Why: r.why, Note: a.note(r)}
 		n.Problems = a.problems(host, r)
 		switch {
 		case r.tunnel != nil:
@@ -387,11 +399,13 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 			if !r.tunnel.known() {
 				n.LeadsTo = []string{"set on the machine the tunnel runs on, so Marmot can't see it"}
 			}
-		case len(r.addresses) > 0:
-			n.LeadsTo = r.addresses
-			n.Through = "Cloudflare"
-			if slices.ContainsFunc(sets, func(s *rrset) bool { return !s.proxied }) {
-				n.Through = "nothing, visitors go straight to the address"
+		case len(r.addresses) > 0 || r.other != "":
+			if n.LeadsTo = r.addresses; r.other != "" {
+				n.LeadsTo = []string{r.other}
+			}
+			n.Through = "nothing, visitors go straight there"
+			if r.proxied {
+				n.Through = "Cloudflare"
 			}
 		default:
 			n.Through = "a tunnel"
@@ -425,16 +439,15 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 		}
 	}
 	out.Problems = slices.Compact(out.Problems)
-	summary := fmt.Sprintf("%d of %d names that lead to your services are open to anyone, in full or in part", out.Counts[whoAnyone]+out.Counts[whoPartly], len(out.Names))
+	summary := fmt.Sprintf("%d of %d names are open to anyone, in full or in part", out.Counts[whoAnyone]+out.Counts[whoPartly], len(out.Names))
+	if unknown := out.Counts[whoUnknown]; unknown > 0 {
+		summary += fmt.Sprintf(", and Marmot can't tell for %d", unknown)
+	}
 	if !a.has(partDNS) {
 		summary = "Marmot can't tell all that is open without the DNS records"
 	}
 	if more := len(out.Names) - maxNames; more > 0 {
 		out.Names, out.More = out.Names[:maxNames], more
-	}
-	if len(out.Elsewhere) > maxNames {
-		out.More += len(out.Elsewhere) - maxNames
-		out.Elsewhere = out.Elsewhere[:maxNames]
 	}
 	return out, summary
 }

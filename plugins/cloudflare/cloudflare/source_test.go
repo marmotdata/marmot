@@ -182,6 +182,13 @@ func TestAFailedReadFailsTheRun(t *testing.T) {
 	_, err := (&Source{}).Discover(t.Context(), f.config())
 	assert.ErrorContains(t, err, "Try again in 42 seconds")
 
+	for _, path := range []string{"/zones", recordsPath, tunnelsPath, appsPath} {
+		f = home(t)
+		f.data[path] = []obj{nil}
+		_, err = (&Source{}).Discover(t.Context(), f.config())
+		assert.ErrorContains(t, err, "in a form this plugin doesn't know", path)
+	}
+
 	f = home(t)
 	f.data[tunnelsPath] = nil
 	_, err = (&Source{}).Discover(t.Context(), f.config())
@@ -215,7 +222,9 @@ func TestTunnelWithoutSettingsOrRemovedMeanwhile(t *testing.T) {
 	assert.Equal(t, whoNobody, byName(t, discoverFake(t, f))["DNS Record photos.example.com (CNAME)"].Metadata["who_can_reach"])
 	delete(f.data, tunnelsPath+"/"+homeID+"/configurations")
 	delete(f.data, tunnelsPath+"/"+homeID+"/connections")
-	discoverFake(t, f)
+	got := byName(t, discoverFake(t, f))
+	assert.Equal(t, whoAnyone, got["DNS Record books.example.com (CNAME)"].Metadata["who_can_reach"], "settings that weren't read are not settings that aren't there")
+	assert.Contains(t, got["Tunnel home"].Metadata["configured"], "no settings for it")
 	f.data[tunnelsPath+"/"+homeID+"/configurations"] = obj{"tunnel_id": homeID, "source": "local", "config": nil}
 	assert.Contains(t, byName(t, discoverFake(t, f))["Tunnel home"].Metadata["configured"], "on the machine")
 }

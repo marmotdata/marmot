@@ -8,9 +8,14 @@ Marmot needs an API token that can only read:
 
 1. Sign in to Cloudflare and open [this link](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22access%22%2C%22type%22%3A%22read%22%7D%5D&accountId=*&zoneId=all&name=Marmot). It fills in the form for a new token.
 2. Add the account permission **Cloudflare Tunnel** with **Read**, which a link can't fill in.
-3. Continue to the summary, create the token and copy it. Cloudflare shows it once.
+3. Select **Continue to summary**.
+4. Select **Create Token**.
+5. Copy the token. Cloudflare shows it once.
+6. In Marmot, add a Cloudflare pipeline, paste the token and run it.
 
-Paste the token into Marmot. The token should then have these four permissions:
+Then open any DNS record or tunnel route in the catalog to see who can reach it. You can also ask an assistant that may use the plugin's tools what is open to the internet.
+
+The token should have these four permissions:
 
 - **Zone Read** and **DNS Read** for your domains
 - **Cloudflare Tunnel Read** and **Access: Apps and Policies Read** for your account
@@ -30,9 +35,10 @@ Without the Access applications, Marmot says "unknown" for every name that Acces
 Marmot works it out from your settings in Cloudflare and never visits a name. When it can't be sure, it gives the more open answer or "unknown".
 
 - A DNS record that isn't proxied leads visitors straight to the address, and Access can't stop them. Whether something answers there depends on your router.
-- An Access policy that names only a sign-in method or a country lets in anyone who has an account there or is in that country. Marmot shows this as "anyone who signs in".
-- A wildcard such as `*.example.com` in Access covers one level of names. A wildcard DNS record answers for deeper ones too, such as `a.b.example.com`.
-- Marmot can't see inside a rule group, so check yourself that a group doesn't include everyone.
+- A proxied record hides an address and Access guards its name, but someone who knows the address can still go around both. Let only Cloudflare in at your router or server, or use a tunnel.
+- An Access policy keeps strangers out only when it names people, accounts, groups at a sign-in provider, service tokens or a small range of addresses. One for a country, a sign-in method or an email ending such as `gmail.com` lets in anyone who meets it.
+- A wildcard such as `*.example.com` in Access covers one level of names. A wildcard DNS record answers for deeper ones too, such as `a.b.example.com`, so it is shown as open in part.
+- Marmot can't see inside a rule group, an IP list or a device check, and it doesn't know who can get an address at a mail domain that isn't one of yours. A policy that rests on one of these is shown as "unknown".
 
 Names that Workers, Pages, load balancers or other Cloudflare products serve without a DNS record don't appear.
 
@@ -48,4 +54,4 @@ TXT records and other records that lead nowhere are left out, because they often
 
 ## Naming
 
-All DNS records of one name and type are one asset. A tunnel and an Access application are named by their ID, so they stay the same asset when you rename them.
+All DNS records of one name and type are one asset. Names with other letters than a to z are shown in the form DNS uses, such as `xn--bcher-kva.example.com`, and you can ask for them either way. A tunnel and an Access application are named by their ID, so they stay the same asset when you rename them.

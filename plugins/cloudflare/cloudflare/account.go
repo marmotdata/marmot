@@ -2,7 +2,6 @@ package cloudflare
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -51,13 +50,14 @@ type tunnel struct {
 	Status string `json:"status"`
 	Source string `json:"config_src"`
 
-	account    string
 	rules      []rule
 	connectors []connector
+	// unset is set when Cloudflare has no settings for a tunnel it lists.
+	unset bool
 }
 
-// known says whether Cloudflare can tell where the tunnel leads. For one configured in a file on its machine it can't.
-func (t *tunnel) known() bool { return t.Source != configuredLocally }
+// known says whether Cloudflare can tell where the tunnel leads. For one configured in a file on its machine it can't, which is also what a tunnel without a source is.
+func (t *tunnel) known() bool { return t.Source != configuredLocally && t.Source != "" && !t.unset }
 
 type access struct {
 	Required bool `json:"required"`
@@ -99,44 +99,25 @@ type application struct {
 	} `json:"destinations"`
 	// Policies is nil when Cloudflare didn't send any list, which is not the same as an empty one.
 	Policies *[]policy `json:"policies"`
-}
 
-type policy struct {
-	Name       string      `json:"name"`
-	Decision   string      `json:"decision"`
-	Precedence int         `json:"precedence"`
-	Include    []condition `json:"include"`
-	Exclude    []condition `json:"exclude"`
-	Require    []condition `json:"require"`
-}
-
-// condition is the kind of one condition of a policy, such as email or geo. Whom it names is not kept.
-type condition string
-
-func (c *condition) UnmarshalJSON(data []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-	kinds := make([]string, 0, len(fields))
-	for kind := range fields {
-		kinds = append(kinds, kind)
-	}
-	slices.Sort(kinds)
-	*c = condition(strings.Join(kinds, "+"))
-	return nil
+	account string
 }
 
 // gap is a part the token could not read, and the domain it was refused for when it isn't all of them.
 type gap struct {
 	part part
 	zone string
+	// account is a domain of the account that was refused, when there are several accounts.
+	account string
 }
 
 func (g gap) String() string {
 	where := ""
 	if g.zone != "" {
 		where = " of " + g.zone
+	}
+	if g.account != "" {
+		where = " of the account that has " + g.account
 	}
 	return fmt.Sprintf("the token can't read the %s%s, which needs the permission %s", g.part.what(), where, g.part.permission())
 }
@@ -175,7 +156,7 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 	}
 
 	var mu sync.Mutex
-	var accounts []string
+	var accounts, first []string
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(maxCalls)
 	// try runs one read, and takes a refusal for a gap.
@@ -196,9 +177,9 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 	}
 	for _, z := range e.zones {
 		if !slices.Contains(accounts, z.Account.ID) {
-			accounts = append(accounts, z.Account.ID)
+			accounts, first = append(accounts, z.Account.ID), append(first, z.Name)
 		}
-		try(gap{partDNS, z.Name}, func() error {
+		try(gap{part: partDNS, zone: z.Name}, func() error {
 			records, err := list(ctx, c, path("zones", z.ID, "dns_records"), url.Values{"per_page": {"5000"}}, func(r record) string { return r.ID })
 			mu.Lock()
 			defer mu.Unlock()
@@ -206,18 +187,25 @@ func gather(ctx context.Context, c *client, config *Config) (*estate, error) {
 			return err
 		})
 	}
-	for _, account := range accounts {
-		try(gap{part: partTunnels}, func() error {
+	for i, account := range accounts {
+		at := first[i]
+		if len(accounts) == 1 {
+			at = ""
+		}
+		try(gap{part: partTunnels, account: at}, func() error {
 			tunnels, err := c.tunnels(ctx, account)
 			mu.Lock()
 			defer mu.Unlock()
 			e.tunnels = append(e.tunnels, tunnels...)
 			return err
 		})
-		try(gap{part: partAccess}, func() error {
+		try(gap{part: partAccess, account: at}, func() error {
 			apps, err := list(ctx, c, path("accounts", account, "access", "apps"), url.Values{"per_page": {"1000"}}, func(a *application) string { return a.ID })
 			if errors.Is(err, errNoAccess) {
 				return nil
+			}
+			for _, a := range apps {
+				a.account = account
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -240,6 +228,10 @@ func (e *estate) tidy() {
 	for _, a := range e.apps {
 		if a.Policies != nil {
 			slices.SortStableFunc(*a.Policies, func(x, y policy) int { return x.Precedence - y.Precedence })
+			for _, p := range *a.Policies {
+				settle(p.Include, e.zones)
+				settle(p.Require, e.zones)
+			}
 		}
 	}
 	dns := 0
@@ -253,7 +245,9 @@ func (e *estate) tidy() {
 			e.gaps[i].zone = ""
 		}
 	}
-	slices.SortFunc(e.gaps, func(a, b gap) int { return strings.Compare(string(a.part)+a.zone, string(b.part)+b.zone) })
+	slices.SortFunc(e.gaps, func(a, b gap) int {
+		return strings.Compare(string(a.part)+a.zone+a.account, string(b.part)+b.zone+b.account)
+	})
 	e.gaps = slices.Compact(e.gaps)
 }
 
@@ -267,7 +261,6 @@ func (c *client) tunnels(ctx context.Context, account string) ([]*tunnel, error)
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(maxCalls)
 	for _, t := range all {
-		t.account = account
 		group.Go(func() error {
 			connectors, err := list(ctx, c, path("accounts", account, "cfd_tunnel", t.ID, "connections"), nil, func(c connector) string { return c.ID })
 			if hasStatus(err, http.StatusNotFound) {
@@ -276,7 +269,7 @@ func (c *client) tunnels(ctx context.Context, account string) ([]*tunnel, error)
 			t.connectors = connectors
 			return err
 		})
-		if !t.known() {
+		if t.Source == configuredLocally {
 			continue
 		}
 		group.Go(func() error {
@@ -288,19 +281,21 @@ func (c *client) tunnels(ctx context.Context, account string) ([]*tunnel, error)
 				} `json:"config"`
 			}
 			_, err := c.get(ctx, path("accounts", account, "cfd_tunnel", t.ID, "configurations"), nil, &out)
-			// A tunnel can be removed after it was listed.
 			if hasStatus(err, http.StatusNotFound) {
+				t.unset = true
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			if out.Source == configuredLocally {
-				t.Source = configuredLocally
-				return nil
+			if out.Source != "" {
+				t.Source = out.Source
 			}
 			if out.Config != nil {
 				t.rules = out.Config.Ingress
+				if t.Source == "" && len(t.rules) > 0 {
+					t.Source = "cloudflare"
+				}
 				for i := range t.rules {
 					if t.rules[i].Origin.Access == nil {
 						t.rules[i].Origin.Access = out.Config.Origin.Access

@@ -1,0 +1,177 @@
+package cloudflare
+
+import (
+	"encoding/json"
+	"net/netip"
+	"slices"
+	"strings"
+)
+
+type policy struct {
+	Name       string      `json:"name"`
+	Decision   string      `json:"decision"`
+	Precedence int         `json:"precedence"`
+	Include    []condition `json:"include"`
+	Exclude    []condition `json:"exclude"`
+	Require    []condition `json:"require"`
+}
+
+// scope is how many people meet a condition. Only a condition known to be narrow counts as one that keeps strangers out.
+type scope int
+
+const (
+	narrow scope = iota
+	// unsure is a condition whose content Marmot doesn't see, or a kind it doesn't know.
+	unsure
+	wide
+	everybody
+)
+
+// condition is one condition of a policy: its kind, such as email or geo, and how many people meet it. Whom it names is not kept.
+type condition struct {
+	kind  string
+	scope scope
+	// domain is the ending of an email condition, held only until it is known whether it is one of the account's own.
+	domain string
+}
+
+// narrowKinds name people, machines or groups that someone chose.
+var narrowKinds = []string{
+	"email", "email_list", "service_token", "any_valid_service_token", "service_token_tag", "certificate", "common_name", "github-organization", "gsuite", "azureAD", "okta", "cloudflare_account_member", "linked_app_token",
+}
+
+// wideKinds are met by people nobody chose. Anyone can have an account at most sign-in methods.
+var wideKinds = []string{"geo", "login_method", "auth_method"}
+
+// publicMail are providers where anyone can make an address. A provider that isn't here still counts as unsure, never as narrow.
+var publicMail = []string{"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "gmx.net", "web.de", "mail.com", "zoho.com"}
+
+func (c *condition) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	kinds := make([]string, 0, len(fields))
+	for kind := range fields {
+		kinds = append(kinds, kind)
+	}
+	slices.Sort(kinds)
+	c.kind, c.scope = strings.Join(kinds, "+"), unsure
+	switch {
+	case c.kind == "everyone":
+		c.scope = everybody
+	case slices.Contains(narrowKinds, c.kind):
+		c.scope = narrow
+	case slices.Contains(wideKinds, c.kind):
+		c.scope = wide
+	case c.kind == "ip":
+		var ip struct {
+			IP string `json:"ip"`
+		}
+		if json.Unmarshal(fields["ip"], &ip) == nil {
+			c.scope = scopeOfRange(ip.IP)
+		}
+	case c.kind == "email_domain":
+		var email struct {
+			Domain string `json:"domain"`
+		}
+		if json.Unmarshal(fields["email_domain"], &email) == nil {
+			if c.domain = normalHost(strings.TrimPrefix(email.Domain, "@")); slices.Contains(publicMail, c.domain) {
+				c.scope = wide
+			}
+		}
+	}
+	return nil
+}
+
+// scopeOfRange takes a range no larger than what one home or office gets for a narrow one.
+func scopeOfRange(text string) scope {
+	if ip, err := netip.ParseAddr(text); err == nil {
+		text = netip.PrefixFrom(ip, ip.BitLen()).String()
+	}
+	ip, err := netip.ParsePrefix(text)
+	if err != nil {
+		return unsure
+	}
+	home, most := 24, 7
+	if ip.Addr().Is6() {
+		home, most = 48, 15
+	}
+	switch {
+	case ip.Bits() <= most:
+		return everybody
+	case ip.Bits() >= home || ip.Addr().IsPrivate():
+		return narrow
+	}
+	return wide
+}
+
+// settle makes an email ending narrow when it is one of the account's own domains, since nobody else can make such an address.
+func settle(conditions []condition, zones []zone) {
+	for i := range conditions {
+		c := &conditions[i]
+		if c.domain != "" && slices.ContainsFunc(zones, func(z zone) bool { return z.Status == "active" && normalHost(z.Name) == c.domain }) {
+			c.scope = narrow
+		}
+		c.domain = ""
+	}
+}
+
+// scope says how many people a policy applies to: whoever meets one of the first conditions and all of the required ones. Whom it excludes doesn't count, since that still leaves nearly everyone.
+func (p *policy) scope() scope {
+	out := narrow
+	for _, c := range p.Include {
+		out = max(out, c.scope)
+	}
+	for _, c := range p.Require {
+		out = min(out, c.scope)
+	}
+	return out
+}
+
+// who says whom the application lets in. The most open of its policies counts.
+func (a *application) who() (who, why string) {
+	app := "The Access application " + a.Name
+	if !slices.Contains(guards, a.Type) {
+		return whoUnknown, "Marmot doesn't know what an Access application of the type " + a.Type + " does"
+	}
+	if a.Policies == nil {
+		if a.Type == "end_user" {
+			return whoSignedIn, app + " lets in everyone who makes an account"
+		}
+		return whoUnknown, "Cloudflare doesn't show the policies of the Access application " + a.Name
+	}
+	who, why = whoNobody, app+" has no policy that lets anyone in"
+	for _, p := range *a.Policies {
+		got, says := whoUnknown, app+" has a condition that Marmot can't look into, such as a rule group, so strangers may meet it"
+		s := p.scope()
+		switch p.Decision {
+		case "deny":
+			continue
+		case "bypass", "non_identity":
+			switch s {
+			case everybody:
+				got, says = whoAnyone, app+" lets everyone past without signing in"
+			case wide:
+				got, says = whoPartly, app+" lets visitors past without signing in on a condition many meet, such as their country"
+			case narrow:
+				got, says = whoAccess, app+" decides who gets in"
+			}
+		case "allow":
+			switch s {
+			case everybody:
+				got, says = whoSignedIn, app+" lets in everyone who signs in"
+			case wide:
+				got, says = whoSignedIn, app+" lets in everyone who signs in and meets a condition many do, such as an account at a sign-in method or their country"
+			case narrow:
+				got, says = whoAccess, app+" decides who gets in"
+			}
+		default:
+			says = app + " has a policy that Marmot doesn't know the effect of"
+		}
+		if worse(got, who) {
+			who, why = got, says
+		}
+	}
+	return who, why
+}

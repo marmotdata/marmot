@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/net/idna"
 )
 
 // The answers to who can reach a name from the internet, worst first. When in doubt the answer is the more open one or unknown, never the safer one.
@@ -33,6 +35,8 @@ type reach struct {
 	// addresses and other are where a name without a tunnel ends: at addresses, or at a name outside of what was read.
 	addresses []string
 	other     string
+	// proxied is whether visitors go through Cloudflare to get there.
+	proxied bool
 }
 
 // rrset is all records of one name and type, which is what DNS answers with.
@@ -61,8 +65,15 @@ type atlas struct {
 // kept are the types of record that say where something is. TXT, CAA and the like lead nowhere, and hold verification codes that change with every certificate.
 var kept = []string{"A", "AAAA", "CNAME", "HTTPS", "MX", "NS", "SRV", "SVCB"}
 
+var toASCII = idna.New(idna.MapForLookup(), idna.StrictDomainName(false), idna.Transitional(false))
+
+// normalHost gives a name the form DNS uses, so that bücher.example.com and its xn-- form are one name.
 func normalHost(host string) string {
-	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if ascii, err := toASCII.ToASCII(host); err == nil && strings.ContainsFunc(host, func(r rune) bool { return r > 127 }) {
+		return ascii
+	}
+	return host
 }
 
 func newAtlas(e *estate) *atlas {
@@ -77,14 +88,13 @@ func newAtlas(e *estate) *atlas {
 			host := normalHost(r.Name)
 			set := found[r.Type+" "+host]
 			if set == nil {
-				set = &rrset{zone: z, host: host, kind: r.Type, proxied: true, ttl: r.TTL}
+				set = &rrset{zone: z, host: host, kind: r.Type, ttl: r.TTL}
 				found[r.Type+" "+host] = set
 				a.sets = append(a.sets, set)
 				a.byHost[host] = append(a.byHost[host], set)
 			}
 			set.content = append(set.content, r.Content)
-			// One record that isn't proxied is a way around Cloudflare for the whole name.
-			set.proxied = set.proxied && r.Proxied
+			set.proxied = set.proxied || r.Proxied
 			set.private = set.private || r.PrivateRouting
 			for _, tag := range r.Tags {
 				if !slices.Contains(set.tags, tag) {
@@ -94,6 +104,12 @@ func newAtlas(e *estate) *atlas {
 		}
 	}
 	for _, s := range a.sets {
+		// One proxied address makes Cloudflare proxy all addresses of the name.
+		if s.kind == "A" || s.kind == "AAAA" {
+			for _, o := range a.byHost[s.host] {
+				s.proxied = s.proxied || o.proxied && o.zone == s.zone && (o.kind == "A" || o.kind == "AAAA")
+			}
+		}
 		slices.Sort(s.content)
 		slices.Sort(s.tags)
 	}
@@ -157,7 +173,7 @@ const whyGone = "It leads to a tunnel that no longer exists"
 func (a *atlas) reachOf(set *rrset, host string) reach {
 	var out reach
 	proxied := set.proxied && !set.zone.Paused
-	private := set.private && proxied
+	private := set.private
 	ends := []*rrset{set}
 	for range maxHops {
 		if len(ends) == 0 || ends[0].kind != "CNAME" {
@@ -179,12 +195,17 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 			break
 		}
 		ends = next
-		private = private || ends[0].private && proxied
+		for _, end := range ends {
+			// A proxied name anywhere in the chain makes Cloudflare proxy the request.
+			proxied = proxied || end.proxied && !end.zone.Paused && !set.zone.Paused
+			private = private || end.private
+		}
 	}
 	if out.other == "" && ends[0].kind == "CNAME" {
 		out.other = normalHost(ends[0].content[0])
 	}
-	inside := out.other == "" && !private
+	out.proxied = proxied
+	inside := out.other == "" && (!private || !proxied)
 	for _, end := range ends {
 		if out.other == "" {
 			out.addresses = append(out.addresses, end.content...)
@@ -236,17 +257,46 @@ func (a *atlas) throughTunnel(out *reach, host string) {
 		return
 	}
 	out.rules = t.rulesFor(host)
+	if a.throughSingles(out, host) {
+		return
+	}
 	serving := slices.DeleteFunc(slices.Clone(out.rules), func(r *rule) bool { return !r.serves() })
 	if len(serving) == 0 {
 		out.who, out.why = whoNobody, "The tunnel has no service for this name"
 		return
 	}
 	a.throughAccess(out, host)
-	// The connector itself can insist on a visitor whom Access let in.
-	checks := !slices.ContainsFunc(serving, func(r *rule) bool { return r.Origin.Access == nil || !r.Origin.Access.Required })
-	if checks && worse(out.who, whoAccess) && out.who != whoSignedIn {
-		out.who, out.why = whoAccess, "The tunnel's connector turns away everyone whom Access didn't let in"
+	// The connector itself can insist on a visitor whom Access let in, which closes the ways around the application.
+	if !a.has(partAccess) || slices.ContainsFunc(serving, func(r *rule) bool { return r.Origin.Access == nil || !r.Origin.Access.Required }) {
+		return
 	}
+	const why = "The tunnel's connector turns away everyone whom Access didn't let in"
+	if out.app == nil {
+		out.who, out.why = whoAccess, why
+	} else if who, _ := out.app.who(); out.who == whoPartly && (who == whoSignedIn || who == whoAccess) {
+		out.who, out.why = who, why
+	}
+}
+
+// throughSingles answers for a wildcard when the tunnel serves only single names below it, since every other name ends at nothing.
+func (a *atlas) throughSingles(out *reach, host string) bool {
+	below := strings.HasPrefix(host, "*.")
+	for _, r := range out.rules {
+		if below = below && (!r.serves() || !strings.HasPrefix(routeHost(r), "*")); !below {
+			return false
+		}
+	}
+	found := false
+	for _, r := range out.rules {
+		if !r.serves() {
+			continue
+		}
+		one := reach{tunnel: out.tunnel}
+		if a.throughTunnel(&one, routeHost(r)); !found || worse(one.who, out.who) {
+			found, out.who, out.why, out.app = true, one.who, one.why, one.app
+		}
+	}
+	return found
 }
 
 func (r *rule) serves() bool { return !strings.HasPrefix(r.Service, "http_status:") }
@@ -311,6 +361,9 @@ func (a *application) covers() []cover {
 		if path = strings.Trim(path, "/"); path == "*" {
 			path = ""
 		}
+		// Only the name counts. What stands before an @ could be a password.
+		host = host[strings.LastIndex(host, "@")+1:]
+		host, _, _ = strings.Cut(host, ":")
 		c := cover{app: a, host: normalHost(host), path: path, public: public}
 		if c.host != "" && !slices.ContainsFunc(out, func(o cover) bool { return o.host == c.host && o.path == c.path }) {
 			out = append(out, c)
@@ -361,10 +414,25 @@ func (c cover) covers(host string) bool {
 	return true
 }
 
-// closer says whether c names a host more exactly than d.
+// closer says whether c names a host more exactly than d. Of two that are the same, the more open one counts.
 func (c cover) closer(d cover) bool {
-	stars := strings.Count(c.host, "*") - strings.Count(d.host, "*")
-	return stars < 0 || (stars == 0 && len(c.host) > len(d.host))
+	if stars := strings.Count(c.host, "*") - strings.Count(d.host, "*"); stars != 0 {
+		return stars < 0
+	}
+	if len(c.host) != len(d.host) {
+		return len(c.host) > len(d.host)
+	}
+	who, _ := c.who()
+	than, _ := d.who()
+	return worse(who, than)
+}
+
+// who is that of the application, unless the whole of the address is public.
+func (c cover) who() (who, why string) {
+	if slices.ContainsFunc(c.public, func(p string) bool { return strings.Trim(p, "/*") == "" && p != "/" }) {
+		return whoAnyone, "The Access application " + c.app.Name + " makes every path of this name public"
+	}
+	return c.app.who()
 }
 
 // throughAccess says who gets past Access to a proxied name.
@@ -377,12 +445,16 @@ func (a *atlas) throughAccess(out *reach, host string) {
 	var parts []cover
 	var open []string
 	for _, app := range a.apps {
+		// An application protects only domains of its own account.
+		if z := a.zoneOf(strings.TrimPrefix(host, "*.")); z != nil && app.account != z.Account.ID {
+			continue
+		}
 		for _, c := range app.covers() {
 			switch {
 			case !c.covers(host):
 				// A wildcard record also answers for single names that have an application of their own.
 				if strings.HasPrefix(host, "*.") && strings.HasSuffix(c.host, host[1:]) {
-					if who, _ := app.who(); worse(who, whoSignedIn) {
+					if who, _ := c.who(); worse(who, whoSignedIn) {
 						open = append(open, c.String())
 					}
 				}
@@ -401,13 +473,13 @@ func (a *atlas) throughAccess(out *reach, host string) {
 		return
 	}
 	out.app = whole.app
-	out.who, out.why = whole.app.who()
+	out.who, out.why = whole.who()
 	if out.who == whoAnyone || out.who == whoUnknown {
 		return
 	}
 	open = append(open, whole.public...)
 	for _, p := range parts {
-		if who, _ := p.app.who(); worse(who, whoSignedIn) {
+		if who, _ := p.who(); worse(who, whoSignedIn) {
 			open = append(open, "/"+p.path)
 		}
 		open = append(open, p.public...)
@@ -417,57 +489,46 @@ func (a *atlas) throughAccess(out *reach, host string) {
 	switch {
 	case len(open) > 0:
 		out.who, out.why = whoPartly, "Access lets everyone in to "+strings.Join(open, ", ")
-	case strings.HasPrefix(host, "*.") && !a.coversDeeper(host):
-		out.who, out.why = whoPartly, "Access covers one level of names here, so a name such as a.b"+host[1:]+" is open"
+	case strings.HasPrefix(host, "*."):
+		out.who, out.why = whoPartly, "Access covers only so many levels of names, so a name such as "+a.uncovered(host[1:])+" is open"
 	}
 }
 
-// coversDeeper says whether names with one more level than a wildcard record are covered too, since the record answers for them.
-func (a *atlas) coversDeeper(host string) bool {
-	return slices.ContainsFunc(a.apps, func(app *application) bool {
-		return slices.ContainsFunc(app.covers(), func(c cover) bool { return c.path == "" && c.covers("a."+host) })
-	})
+// uncovered makes up a name that a wildcard record answers for and no application covers, since each * of an application stands for one level.
+func (a *atlas) uncovered(ending string) string {
+	for name := "a.b" + ending; ; name = "a." + name {
+		if len(name) > 253 || !slices.ContainsFunc(a.apps, func(app *application) bool {
+			return slices.ContainsFunc(app.covers(), func(c cover) bool { return c.covers(name) })
+		}) {
+			return name
+		}
+	}
 }
 
-// who says whom the application lets in, from the kinds of its conditions alone.
-func (a *application) who() (who, why string) {
-	if !slices.Contains(guards, a.Type) {
-		return whoUnknown, "Marmot doesn't know what an Access application of the type " + a.Type + " does"
-	}
-	if a.Policies == nil {
-		if a.Type == "end_user" {
-			return whoSignedIn, "The Access application " + a.Name + " lets in everyone who makes an account"
-		}
-		return whoUnknown, "Cloudflare doesn't show the policies of the Access application " + a.Name
-	}
-	allows, everyone, some := false, false, false
-	for _, p := range *a.Policies {
-		// What is excluded from a policy for everyone still leaves nearly everyone.
-		wide := slices.ContainsFunc(p.Include, condition.wide) && !slices.ContainsFunc(p.Require, func(c condition) bool { return !c.wide() })
-		switch p.Decision {
-		case "bypass", "non_identity":
-			if wide && slices.Contains(p.Include, "everyone") && len(p.Require) == 0 {
-				return whoAnyone, "The Access application " + a.Name + " lets everyone past without signing in"
-			}
-			allows, some = true, some || wide
-		case "allow":
-			allows, everyone = true, everyone || wide
-		}
-	}
+// unrecorded answers for a name without a record that leads to a service.
+func (a *atlas) unrecorded(z *zone, host string) reach {
 	switch {
-	case some:
-		return whoPartly, "The Access application " + a.Name + " lets visitors past without signing in on a condition many meet, such as their country"
-	case everyone:
-		return whoSignedIn, "The Access application " + a.Name + " lets in everyone who signs in"
-	case allows:
-		return whoAccess, "The Access application " + a.Name + " decides who gets in"
+	case z.Status != "active":
+		return reach{who: whoUnknown, why: "It has no DNS record in Cloudflare, but the domain isn't active there, so another provider may answer for it"}
+	case z.Type == "partial":
+		return reach{who: whoUnknown, why: "It has no DNS record in Cloudflare, but another provider answers for the rest of this domain"}
+	case slices.ContainsFunc(a.byHost[host], func(s *rrset) bool { return s.kind == "HTTPS" || s.kind == "SVCB" || s.kind == "SRV" }):
+		return reach{who: whoUnknown, why: "It has a record that can lead some programs to another name, which Marmot doesn't follow"}
 	}
-	return whoNobody, "The Access application " + a.Name + " has no policy that lets anyone in"
+	if name, ok := a.delegated(z, host); ok {
+		return reach{who: whoUnknown, why: "The NS record on " + name + " hands it to another DNS provider"}
+	}
+	return reach{who: whoNobody, why: "It has no DNS record that leads to a service"}
 }
 
-// wide says whether a condition holds for people nobody chose. A sign-in method alone is met by everyone with an account there.
-func (c condition) wide() bool {
-	return c == "everyone" || c == "geo" || c == "login_method" || c == "auth_method"
+// delegated returns the name below the domain that an NS record hands to other servers, if host is in it.
+func (a *atlas) delegated(z *zone, host string) (string, bool) {
+	for name, ok := host, true; ok && name != normalHost(z.Name); _, name, ok = strings.Cut(name, ".") {
+		if slices.ContainsFunc(a.byHost[name], func(s *rrset) bool { return s.kind == "NS" }) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 var defaultPorts = map[string]string{"http": "80", "https": "443", "ssh": "22", "rdp": "3389", "smb": "445"}
@@ -525,6 +586,12 @@ func (r *rule) leadsTo() string {
 // reachOfRoute says who gets to what a tunnel publishes under one name, by the records that lead there. The worst answer counts when there are several.
 func (a *atlas) reachOfRoute(t *tunnel, host string) reach {
 	best := reach{who: whoNobody, why: "No DNS record leads to this route"}
+	z := a.zoneOf(strings.TrimPrefix(host, "*."))
+	if z != nil {
+		if r := a.unrecorded(z, host); r.who == whoUnknown {
+			best = r
+		}
+	}
 	found := false
 	take := func(r reach) {
 		if !found || worse(r.who, best.who) {
@@ -548,7 +615,7 @@ func (a *atlas) reachOfRoute(t *tunnel, host string) reach {
 			take(r)
 		}
 	}
-	if found || (a.has(partDNS) && (host == "*" || a.zoneOf(strings.TrimPrefix(host, "*.")) != nil)) {
+	if found || (a.has(partDNS) && (host == "*" || z != nil)) {
 		return best
 	}
 	// Without the records of the domain, the name is taken for published.

@@ -153,10 +153,16 @@ func list[T any](ctx context.Context, c *client, path string, query url.Values, 
 		if n > 1 {
 			query.Set("page", strconv.Itoa(n))
 		}
-		var items []T
-		info, err := c.get(ctx, path, query, &items)
+		var sent []json.RawMessage
+		info, err := c.get(ctx, path, query, &sent)
 		if err != nil {
 			return nil, err
+		}
+		items := make([]T, len(sent))
+		for i, item := range sent {
+			if string(item) == "null" || json.Unmarshal(item, &items[i]) != nil {
+				return nil, fmt.Errorf("GET %s: Cloudflare answers in a form this plugin doesn't know", path)
+			}
 		}
 		before := len(all)
 		for _, item := range items {

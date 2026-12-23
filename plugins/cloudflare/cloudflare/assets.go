@@ -174,6 +174,9 @@ func (d *discovery) addTunnel(t *tunnel) {
 	if !t.known() {
 		fields.Configured = "on the machine it runs on, so Marmot can't see where it leads"
 	}
+	if t.unset {
+		fields.Configured = "unknown, because Cloudflare has no settings for it"
+	}
 	conns := 0
 	for _, c := range t.connectors {
 		conns += len(c.Conns)
@@ -262,6 +265,11 @@ func (d *discovery) addApplication(a *application, covers []cover) {
 	slices.Sort(fields.Public)
 	fields.Policies = a.policies()
 	fields.Who, _ = a.who()
+	for _, c := range covers {
+		if who, _ := c.who(); worse(who, fields.Who) {
+			fields.Who = who
+		}
+	}
 	if len(fields.Public) > 0 && worse(whoPartly, fields.Who) {
 		fields.Who = whoPartly
 	}
@@ -272,7 +280,7 @@ func (d *discovery) addApplication(a *application, covers []cover) {
 var decisions = map[string]string{"allow": "lets in after signing in", "deny": "turns away", "bypass": "lets past without signing in", "non_identity": "lets in with a service credential"}
 
 // kinds are the conditions a person may not know by their name in the API.
-var kinds = map[condition]string{
+var kinds = map[string]string{
 	"everyone": "everyone", "geo": "country", "ip": "IP range", "email": "email address", "email_domain": "email ending", "email_list": "email list", "ip_list": "IP list",
 	"group": "rule group", "login_method": "sign-in method", "auth_method": "authentication method", "service_token": "service token", "any_valid_service_token": "any service token",
 	"certificate": "client certificate", "common_name": "client certificate", "device_posture": "device check", "github-organization": "GitHub organisation", "gsuite": "Google group", "azureAD": "Entra ID group",
@@ -281,9 +289,9 @@ var kinds = map[condition]string{
 func words(conditions []condition) string {
 	var out []string
 	for _, c := range conditions {
-		word := kinds[c]
+		word := kinds[c.kind]
 		if word == "" {
-			word = string(c)
+			word = c.kind
 		}
 		if !slices.Contains(out, word) {
 			out = append(out, word)

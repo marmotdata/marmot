@@ -224,7 +224,7 @@ func testTools(t *testing.T, f *fake) {
 		NotRead  []string `json:"not_read"`
 	}
 	summary := read("exposure", nil, &all)
-	if summary != "3 of 4 names that lead to your services are open to anyone, in full or in part" || len(all.Names) != 4 || all.Names[3].Name != "photos.example.com" || all.Names[2].Note == "" || len(all.Problems) != 1 || len(all.NotRead) != 0 {
+	if summary != "3 of 4 names are open to anyone, in full or in part" || len(all.Names) != 4 || all.Names[3].Name != "photos.example.com" || all.Names[2].Note == "" || len(all.Problems) != 1 || len(all.NotRead) != 0 {
 		t.Errorf("exposure: %s %+v", summary, all)
 	}
 
