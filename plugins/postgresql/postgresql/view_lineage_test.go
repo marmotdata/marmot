@@ -62,24 +62,25 @@ func TestViewLineage_Integration(t *testing.T) {
 
 	// Talk to the same instance via the plugin's own connection path so
 	// the code under test uses its production wiring.
+	cc := conn.Config()
 	src := &Source{
 		config: &Config{
-			Host:                 "localhost",
-			Port:                 5433,
-			User:                 "airflow",
-			Password:             "airflow",
+			Host:                 cc.Host,
+			Port:                 int(cc.Port),
+			User:                 cc.User,
+			Password:             cc.Password,
 			SSLMode:              "disable",
 			IncludeColumns:       true,
 			ExcludeSystemSchemas: true,
 		},
 	}
-	require.NoError(t, src.initConnection(ctx, "airflow"))
+	require.NoError(t, src.initConnection(ctx, cc.Database))
 	t.Cleanup(src.closeConnection)
 
-	assets, err := src.discoverTablesAndViews(ctx, "airflow")
+	assets, err := src.discoverTablesAndViews(ctx, cc.Database)
 	require.NoError(t, err)
 
-	edges, err := src.discoverViewLineage(ctx, "airflow", assets)
+	edges, err := src.discoverViewLineage(ctx, cc.Database, assets)
 	require.NoError(t, err)
 
 	viewEdge := findEdgeByTargetSuffix(edges, "orders_by_customer", "orders")

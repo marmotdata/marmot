@@ -144,7 +144,7 @@ func TestQueryPoolsKeepOnePoolPerConfig(t *testing.T) {
 func TestQuery_Integration(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_TIMESCALE_DSN")
 	if dsn == "" {
-		t.Skip("set MARMOT_TEST_TIMESCALE_DSN to run the data query tests against a real TimescaleDB")
+		t.Skip("this test does not run in CI, which has no TimescaleDB server for it; set MARMOT_TEST_TIMESCALE_DSN to run it")
 	}
 
 	ctx := context.Background()

@@ -37,7 +37,7 @@ func e2eConfig(t *testing.T) pluginsdk.RawConfig {
 
 	host := os.Getenv("MARMOT_TEST_TIMESCALE_HOST")
 	if host == "" {
-		t.Skip("MARMOT_TEST_TIMESCALE_HOST is not set, skipping the TimescaleDB end to end tests")
+		t.Skip("this test does not run in CI, which has no TimescaleDB server for it; set MARMOT_TEST_TIMESCALE_HOST to run it")
 	}
 
 	port := 5432

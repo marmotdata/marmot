@@ -38,6 +38,21 @@ jobs:
       matrix:
         plugin: ${{ fromJSON(needs.discover.outputs.plugins) }}
     runs-on: ubuntu-latest
+    # The plugins whose tests run SQL on PostgreSQL get one; an empty image starts no service for the others.
+    services:
+      postgres:
+        image: ${{ contains(fromJSON('["postgresql", "timescale"]'), matrix.plugin) && 'postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8' || '' }}
+        env:
+          POSTGRES_USER: marmot
+          POSTGRES_PASSWORD: marmot
+          POSTGRES_DB: marmot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: plugins/${{ matrix.plugin }}
@@ -59,6 +74,10 @@ jobs:
 
       - name: Test
         run: go test ./...
+        env:
+          MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+          MARMOT_TEST_PG_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+          MARMOT_TEST_PG_QUERY_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
 
       - name: Vet
         run: go vet ./...
