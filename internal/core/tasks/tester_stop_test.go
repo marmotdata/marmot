@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,71 +12,85 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// Saving a running agent as paused holds its run and then waits for the log, and a stop holds the log and then waits for the run.
-func TestTesterAStopAndSavingAnAgentAsPausedDoNotDeadlock(t *testing.T) {
-	a := newActionHarness(t)
-	ctx := t.Context()
-	in := writeTask(scaleBinding())
-	task := a.mustCreate(t, in)
-	a.propose(t, task, scaleCall("api", 4))
-	if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
-		t.Fatal(err)
+// What takes an agent's runs also writes to the log, and so does a stop. Whichever of two comes first, with a claim between them and another entry keeping both from the log, each gets done.
+func TestTesterAStopDeadlocksWithNothingThatTakesRuns(t *testing.T) {
+	type act func(ctx context.Context, a *actionHarness, task *Task) error
+	others := map[string]act{
+		"saving it as paused": func(ctx context.Context, a *actionHarness, task *Task) error {
+			in, off := writeTask(scaleBinding()), false
+			in.Enabled = &off
+			_, err := a.svc.Update(ctx, a.alice, task.ID, in)
+			return err
+		},
+		"pausing it": func(ctx context.Context, a *actionHarness, task *Task) error {
+			_, err := a.svc.Pause(ctx, a.alice, task.ID)
+			return err
+		},
+		"deleting it": func(ctx context.Context, a *actionHarness, task *Task) error {
+			return a.svc.Delete(ctx, a.alice, task.ID)
+		},
 	}
-	if claimable(t, a.harness) == nil {
-		t.Fatal("nothing runs")
-	}
-	db := a.svc.store.db
-	// Any other entry being written makes both wait for the log, the stop first
-	busy, err := db.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer busy.Rollback(ctx) //nolint:errcheck // ended below
-	if err := actions.Append(ctx, busy, time.Now(), actions.Entry{Kind: actions.EventRead, Actor: "marmot"}); err != nil {
-		t.Fatal(err)
-	}
-	waiting := func(n int) {
-		t.Helper()
-		for range 200 {
-			var got int
-			if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&got); err != nil {
-				t.Fatal(err)
-			}
-			if got >= n {
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
+	for name, other := range others {
+		for _, stopFirst := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, the stop first %v", name, stopFirst), func(t *testing.T) {
+				a := newActionHarness(t)
+				ctx := t.Context()
+				task := a.mustCreate(t, writeTask(scaleBinding()))
+				a.propose(t, task, scaleCall("api", 4))
+				if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
+					t.Fatal(err)
+				}
+				if claimable(t, a.harness) == nil {
+					t.Fatal("nothing runs")
+				}
+				db := a.svc.store.db
+				busy, err := db.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer busy.Rollback(ctx) //nolint:errcheck // ended below
+				if err := actions.Append(ctx, busy, time.Now(), actions.Entry{Kind: actions.EventRead, Actor: "marmot"}); err != nil {
+					t.Fatal(err)
+				}
+				stop := func(ctx context.Context, a *actionHarness, _ *Task) error {
+					_, err := a.actions.Pause(ctx, auth.NewUserPrincipal(a.adminU), "incident")
+					return err
+				}
+				claim := func(ctx context.Context, a *actionHarness, _ *Task) error {
+					_, err := a.svc.store.claimRun(ctx, a.svc.replica, 5)
+					return err
+				}
+				order, names := []act{stop, claim, other}, []string{"the stop", "the claim", name}
+				if !stopFirst {
+					order, names = []act{other, claim, stop}, []string{name, "the claim", "the stop"}
+				}
+				errs := make([]chan error, len(order))
+				for i, do := range order {
+					errs[i] = make(chan error, 1)
+					go func() { errs[i] <- do(ctx, a, task) }()
+					// Long enough to wait for a lock, and short enough that all wait before Postgres looks for a deadlock
+					time.Sleep(150 * time.Millisecond)
+				}
+				if err := busy.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+				for i := range order {
+					if err := <-errs[i]; err != nil {
+						t.Errorf("%s: %v", names[i], err)
+					}
+				}
+				if set, err := a.actions.Settings(ctx); err != nil || !set.Paused {
+					t.Errorf("nothing is stopped: %+v %v", set, err)
+				}
+				if v, err := a.actions.VerifyLog(ctx, actions.LogHead{}); err != nil || !v.Valid {
+					t.Errorf("the log: %+v %v", v, err)
+				}
+			})
 		}
-		t.Fatalf("fewer than %d wait for the log", n)
-	}
-	stopped, saved := make(chan error, 1), make(chan error, 1)
-	go func() {
-		_, err := a.actions.Pause(ctx, auth.NewUserPrincipal(a.adminU), "incident")
-		stopped <- err
-	}()
-	waiting(1)
-	off := false
-	in.Enabled = &off
-	go func() {
-		_, err := a.svc.Update(ctx, a.alice, task.ID, in)
-		saved <- err
-	}()
-	waiting(2)
-	if err := busy.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-stopped; err != nil {
-		t.Errorf("the stop: %v", err)
-	}
-	if err := <-saved; err != nil {
-		t.Errorf("saving the agent: %v", err)
-	}
-	if set, err := a.actions.Settings(ctx); err != nil || !set.Paused {
-		t.Errorf("nothing is stopped: %+v %v", set, err)
 	}
 }
 
-// The same, with the stop first to find out: then it is the stop that fails, and nothing is stopped.
+// Somebody deciding on a waiting change holds up the save, which holds the run that the stop then waits for.
 func TestTesterAStopIsNotLostToSavingAnAgentAsPaused(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()

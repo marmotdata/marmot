@@ -243,3 +243,94 @@ func TestTesterEntriesOfTheReleaseBeforeStillVerify(t *testing.T) {
 	}))
 	h.logVerifies()
 }
+
+// Sweep closes a break-glass change whose server went away and leaves a follow-up. An answer that comes after all is worth more.
+func TestTesterALateAnswerAfterASweepAndItsFollowUp(t *testing.T) {
+	ran := func(h *harness, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		params := map[string]any{"namespace": "payments", "name": "api", "replicas": int64(3)}
+		return &pluginsdk.ToolResult{Target: target(call.Request), TargetKind: "kubernetes/deployment", Summary: "done", Undo: &pluginsdk.ToolRequest{Tool: call.Request.Tool, Params: params}}, verified(""), nil
+	}
+	refused := func(*harness, pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+		return nil, nil, status.Error(codes.PermissionDenied, "refused by the runner's policy")
+	}
+	for name, tc := range map[string]struct {
+		answer func(*harness, pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error)
+		done   bool
+		status string
+		want   string
+	}{
+		"it ran":                                  {answer: ran, status: StatusSucceeded, want: FollowUpOpen},
+		"it ran and somebody has followed up":     {answer: ran, done: true, status: StatusSucceeded, want: FollowUpDone},
+		"it never ran, so there is nothing to do": {answer: refused, status: StatusRefused, want: "not open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newBreakGlass(t)
+			p := h.breakGlass("bob")
+			h.hub.onExecute = func(call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+				h.clock = h.clock.Add(2 * executingStale)
+				require.NoError(t, h.Sweep(t.Context()))
+				swept := h.reload(p.ID)
+				assert.Equal(t, []string{CodeOutcomeUnknown, FollowUpOpen}, []string{swept.ErrorCode, swept.FollowUp})
+				if tc.done {
+					_, err := h.FollowedUp(t.Context(), h.person("bob"), p.ID)
+					require.NoError(t, err)
+				}
+				return tc.answer(h, call)
+			}
+			_, err := h.because("alice", p.ID, "Checkout is down")
+			require.NoError(t, err)
+			_, err = h.because("admin", p.ID, "")
+			require.NoError(t, err)
+			got := h.reload(p.ID)
+			assert.Equal(t, tc.status, got.Status)
+			if tc.want == "not open" {
+				assert.NotEqual(t, FollowUpOpen, got.FollowUp)
+			} else {
+				assert.Equal(t, tc.want, got.FollowUp)
+			}
+			opened := 0
+			for _, k := range kinds(h.events(p.ID)) {
+				if k == EventFollowUpOpened {
+					opened++
+				}
+			}
+			assert.Equal(t, 1, opened)
+			h.logVerifies()
+		})
+	}
+}
+
+func TestTesterAnUndoWhoseServerWentAway(t *testing.T) {
+	for _, followed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before anyone followed up", true: "after somebody did"}[followed], func(t *testing.T) {
+			h := newBreakGlass(t)
+			p := h.broken()
+			if followed {
+				_, err := h.FollowedUp(t.Context(), h.person("bob"), p.ID)
+				require.NoError(t, err)
+			}
+			u, err := h.Undo(t.Context(), h.person("alice"), p.ID)
+			require.NoError(t, err)
+			orig, undo := FollowUpOpen, ""
+			if followed {
+				orig, undo = FollowUpDone, FollowUpOpen
+			}
+			answer := h.hub.onExecute
+			h.hub.onExecute = func(call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+				h.clock = h.clock.Add(2 * executingStale)
+				require.NoError(t, h.Sweep(t.Context()))
+				require.NoError(t, h.Sweep(t.Context()))
+				assert.Equal(t, []string{orig, undo}, []string{h.reload(p.ID).FollowUp, h.reload(u.ID).FollowUp}, "swept")
+				h.logVerifies()
+				return answer(call)
+			}
+			_, err = h.because("alice", u.ID, "It is over")
+			require.NoError(t, err)
+			_, err = h.because("admin", u.ID, "")
+			require.NoError(t, err)
+			require.Equal(t, StatusUndone, h.reload(p.ID).Status)
+			assert.Equal(t, []string{FollowUpDone, undo}, []string{h.reload(p.ID).FollowUp, h.reload(u.ID).FollowUp}, "answered")
+			h.logVerifies()
+		})
+	}
+}
