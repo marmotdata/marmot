@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS chat_connections (
     workspace_name      VARCHAR(255) NOT NULL DEFAULT '',
     bot_user_id         VARCHAR(64) NOT NULL DEFAULT '',
     bot_name            VARCHAR(255) NOT NULL DEFAULT '',
+    -- Where a conversation with the bot is opened, on a platform that has such an address.
+    bot_url             TEXT NOT NULL DEFAULT '',
     bot_token_encrypted TEXT,
     app_token_encrypted TEXT,
     -- Marmot's address as the browser of whoever connected it saw it, for links in messages when server.root_url is not set.
@@ -66,6 +68,15 @@ CREATE TABLE IF NOT EXISTS chat_listener (
     connected  TEXT[] NOT NULL DEFAULT '{}',
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT chat_listener_single CHECK (id)
+);
+
+-- The channels a bot was added to, on a platform that tells of each as it happens and cannot list them.
+CREATE TABLE IF NOT EXISTS chat_channels (
+    connection_id VARCHAR(40) NOT NULL,
+    channel_id    VARCHAR(64) NOT NULL,
+    name          VARCHAR(255) NOT NULL DEFAULT '',
+    seen_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (connection_id, channel_id)
 );
 
 -- Events and button presses already taken in, so that one delivered twice is handled once.
@@ -285,6 +296,7 @@ DROP TABLE IF EXISTS chat_link_events;
 DROP FUNCTION IF EXISTS chat_link_events_append_only();
 DROP TABLE IF EXISTS chat_link_attempts;
 DROP TABLE IF EXISTS chat_seen;
+DROP TABLE IF EXISTS chat_channels;
 DROP TABLE IF EXISTS chat_listener;
 DROP TABLE IF EXISTS chat_connection_events;
 DROP FUNCTION IF EXISTS chat_connection_events_append_only();
