@@ -44,6 +44,7 @@ func TestPlanIsCompleteForOrdinaryStatements(t *testing.T) {
 		CREATE TRIGGER touched BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION touch();
 		CREATE FUNCTION total() RETURNS numeric LANGUAGE sql STABLE AS 'SELECT sum(amount) FROM orders';
 		CREATE VIEW paid AS SELECT id, code, mail, amount AS total FROM orders WHERE state = 'paid' AND code LIKE 'A%';
+		CREATE TABLE people (age int, date date, format text, name text, type text, status text, money money, system text, timezone text);
 		CREATE TABLE kept (tenant text, v text);
 		ALTER TABLE kept ENABLE ROW LEVEL SECURITY;
 		CREATE POLICY own ON kept USING (tenant = 'a');
@@ -58,6 +59,7 @@ func TestPlanIsCompleteForOrdinaryStatements(t *testing.T) {
 		"/* {\"app\": \"it's a dashboard\"} */ SELECT total FROM paid -- the user's own\nWHERE total > 1",
 		`SELECT DISTINCT 'x'::code, 'open'::state, coalesce(amount, 0) FROM orders`,
 		`SELECT v FROM own`,
+		`SELECT p.age, p.date, p.format, p.name, p.type, p.status, p.money, p.system, p.timezone FROM public.people p`,
 	} {
 		got, err := (&Source{}).PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
 		require.NoError(t, err, statement)

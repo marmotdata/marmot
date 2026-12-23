@@ -22,7 +22,7 @@ var safeFunctions = toSet(
 	"substring", "substr", "trim", "btrim", "ltrim", "rtrim", "replace", "concat", "concat_ws",
 	"left", "right", "lpad", "rpad", "position", "strpos", "split_part", "initcap", "md5", "repeat",
 	"reverse", "translate", "starts_with", "regexp_replace", "regexp_match", "regexp_matches",
-	"regexp_split_to_array", "regexp_split_to_table", "regexp_like", "regexp_count", "ascii", "chr", "to_hex",
+	"regexp_split_to_array", "regexp_split_to_table", "regexp_like", "regexp_count", "ascii", "chr", "to_hex", "format",
 	// numbers
 	"abs", "ceil", "ceiling", "floor", "round", "trunc", "mod", "power", "pow", "sqrt", "cbrt", "exp",
 	"ln", "log", "log10", "sign", "div", "pi", "degrees", "radians", "width_bucket", "random",
@@ -48,6 +48,7 @@ var safeFunctions = toSet(
 	// keywords and type names that deparse like calls
 	"coalesce", "nullif", "greatest", "least", "row", "exists", "array", "extract", "cast",
 	"character", "varying", "varchar", "char", "numeric", "decimal", "bit", "time", "timestamp", "interval", "float",
+	"timestamptz", "timetz", "money", "xml",
 )
 
 // watermarkFunctions are TimescaleDB's own, called by every continuous aggregate that adds the newest rows of its table. They read only how far it has been kept.
