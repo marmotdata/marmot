@@ -2,6 +2,8 @@ The CockroachDB plugin connects over the PostgreSQL wire protocol and catalogues
 
 Tables and views are named `database.schema.table`, since one cluster holds many databases. Hidden columns CockroachDB adds on its own (the `rowid` of a table without a primary key, the shard column of a hash-sharded index) are left out.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs to connect to each database and read its tables:

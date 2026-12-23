@@ -46,6 +46,15 @@ CREATE TABLE public.order_items (
     PRIMARY KEY (order_id, product_id)
 );
 
+-- A key to its own table over two columns: in the metadata, and no edge.
+CREATE TABLE public.shifts (
+    slot INT8 NOT NULL,
+    site INT8 NOT NULL,
+    previous_slot INT8,
+    PRIMARY KEY (site, slot),
+    CONSTRAINT shifts_previous FOREIGN KEY (site, previous_slot) REFERENCES public.shifts (site, slot)
+);
+
 CREATE VIEW public.order_totals AS
 SELECT o.id AS order_id, o.customer_id, sum(i.quantity * i.unit_price) AS total
 FROM public.orders o
@@ -60,6 +69,7 @@ INSERT INTO inventory.stock_levels VALUES (1, 'north', 10), (2, 'north', 5);
 INSERT INTO public.customers (id, email, name) VALUES (1, 'ada@example.com', 'Ada'), (2, 'bo@example.com', NULL);
 INSERT INTO public.orders (id, customer_id) VALUES (1, 1), (2, 1), (3, 2);
 INSERT INTO public.order_items VALUES (1, 1, 2, 9.99), (1, 2, 1, 19.50), (2, 3, 4, 4.25), (3, 1, 1, 9.99);
+INSERT INTO public.shifts VALUES (1, 1, NULL);
 REFRESH MATERIALIZED VIEW public.customer_emails;
 
 -- Row estimates come from table statistics; collecting them now makes the counts exact. A materialized view cannot be analysed, so its estimate stays 0. The statistics cache fills asynchronously, so the test waits for these counts before running the plugin.
@@ -68,3 +78,4 @@ ANALYZE inventory.stock_levels;
 ANALYZE public.customers;
 ANALYZE public.orders;
 ANALYZE public.order_items;
+ANALYZE public.shifts;

@@ -29,7 +29,7 @@ func sql(t *testing.T, file string) {
 	fx.Exec(t, "cockroach", fx.File(t, file), "cockroach", "sql", "--insecure")
 }
 
-// waitForStatistics waits until the statistics cache reports the row estimates ANALYZE collected for the five fixture tables, because CockroachDB fills that cache asynchronously and the plugin reads it. This waits for the fixture to settle; it never retries an assertion.
+// waitForStatistics waits until the statistics cache reports the row estimates ANALYZE collected for the six fixture tables, because CockroachDB fills that cache asynchronously and the plugin reads it. This waits for the fixture to settle; it never retries an assertion.
 func waitForStatistics(t *testing.T) {
 	t.Helper()
 	const query = `SELECT count(*) FROM crdb_internal.table_row_statistics s JOIN crdb_internal.tables t ON t.table_id = s.table_id WHERE t.database_name = 'shop' AND t.state = 'PUBLIC' AND s.estimated_row_count > 0`
@@ -37,7 +37,7 @@ func waitForStatistics(t *testing.T) {
 	for {
 		out := fx.Exec(t, "cockroach", nil, "cockroach", "sql", "--insecure", "-d", "shop", "--format=csv", "-e", query)
 		lines := strings.Split(strings.TrimSpace(out), "\n")
-		if lines[len(lines)-1] == "5" {
+		if lines[len(lines)-1] == "6" {
 			return
 		}
 		if time.Now().After(deadline) {

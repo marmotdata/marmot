@@ -267,10 +267,11 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName string) (*database
 	}
 
 	if s.config.DiscoverForeignKeys {
-		edges, err := listForeignKeys(ctx, s.config, conn, dbName, byKey)
+		edges, keys, err := listForeignKeys(ctx, s.config, conn, dbName, byKey)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign keys")
 		} else {
+			keys.attach(result.assets)
 			result.lineage = append(result.lineage, edges...)
 		}
 	}
@@ -617,29 +618,34 @@ func listColumnCounts(ctx context.Context, conn *pgx.Conn, dbName string) (map[s
 }
 
 // listForeignKeys turns every foreign key into an edge from the referencing
-// table to the referenced one. CockroachDB cannot reference a table in
-// another database, so both ends are always in the relations just listed.
-func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName string, known map[string]relation) ([]pluginsdk.LineageEdge, error) {
+// table to the referenced one, and returns each table's keys. CockroachDB
+// cannot reference a table in another database, so both ends are always in
+// the relations just listed.
+func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName string, known map[string]relation) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	rows, err := conn.Query(ctx, `
-		SELECT ns.nspname, s.relname, nt.nspname, t.relname
+		SELECT ns.nspname, s.relname, nt.nspname, t.relname, con.conname, sa.attname, ta.attname
 		FROM pg_catalog.pg_constraint con
 		JOIN pg_catalog.pg_class s ON s.oid = con.conrelid
 		JOIN pg_catalog.pg_namespace ns ON ns.oid = s.relnamespace
 		JOIN pg_catalog.pg_class t ON t.oid = con.confrelid
 		JOIN pg_catalog.pg_namespace nt ON nt.oid = t.relnamespace
+		CROSS JOIN LATERAL generate_subscripts(con.conkey, 1) AS k(position)
+		JOIN pg_catalog.pg_attribute sa ON sa.attrelid = con.conrelid AND sa.attnum = con.conkey[k.position]
+		JOIN pg_catalog.pg_attribute ta ON ta.attrelid = con.confrelid AND ta.attnum = con.confkey[k.position]
 		WHERE con.contype = 'f'
-		LIMIT 1000`)
+		ORDER BY ns.nspname, s.relname, con.conname, k.position`)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var edges []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	seen := make(map[string]struct{})
 
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var sourceSchema, sourceTable, targetSchema, targetTable, name, column, targetColumn string
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &name, &column, &targetColumn); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
@@ -658,6 +664,7 @@ func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName st
 			Target: assetMRN(cfg, target.assetType(), dbName, target.Schema, target.Name),
 			Type:   "FOREIGN_KEY",
 		}
+		keys.add(edge.Source, name, column, target.Schema+"."+target.Name, targetColumn)
 		if edge.Source == edge.Target {
 			continue
 		}
@@ -670,9 +677,9 @@ func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName st
 		edges = append(edges, edge)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
-	return edges, nil
+	return edges, keys, nil
 }
 
 // viewLineage links every view to the relations its definition reads from.
