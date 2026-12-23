@@ -33,11 +33,11 @@ func isDecision(err error) bool {
 	return errors.Is(err, ErrActionsUnavailable) || errors.Is(err, actions.ErrPaused) || errors.Is(err, ErrTaskActionsPaused)
 }
 
-// decide dispatches an event to a task it matched, and leaves it waiting when that fails.
-func (s *Service) decide(ctx context.Context, taskID string, ev *incoming, eventID string) {
-	err := s.dispatch(ctx, taskID, ev, eventID)
+// decide dispatches an event to a task it matched and returns the outcome, or leaves it waiting when that fails.
+func (s *Service) decide(ctx context.Context, taskID string, ev *incoming, eventID string) string {
+	outcome, err := s.dispatch(ctx, taskID, ev, eventID)
 	if err == nil {
-		return
+		return outcome
 	}
 	reason := "Marmot could not read what it needs to decide"
 	if errors.Is(err, errPauseUnknown) {
@@ -48,9 +48,10 @@ func (s *Service) decide(ctx context.Context, taskID string, ev *incoming, event
 	defer cancel()
 	first, perr := s.store.postpone(ctx, eventID, taskID, reason, s.now().Add(eventRetryEvery))
 	if perr == nil && !first {
-		return
+		return ""
 	}
 	log.Warn().Str("error", llm.RedactSecrets(err.Error())).Str("task_id", taskID).Str("event_id", eventID).Msg("An event could not be decided for an agent; it waits and is tried again")
+	return ""
 }
 
 // postpone sets when a waiting event is tried again and reports whether it is the first time it could not be decided.
@@ -118,11 +119,19 @@ func (s *store) dueEvents(ctx context.Context, now time.Time) ([]waitingEvent, e
 		if w.ev.alert != nil {
 			w.ev.alert.EventID = w.eventID
 		}
-		w.ev.assetType, w.ev.providers = assetType, providers
+		w.ev.assets = []assetKind{{typ: assetType, providers: providers}}
 		return w, nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading waiting events: %w", err)
+	}
+	// Only one end of an edge is stored
+	evs := make([]*incoming, len(out))
+	for i, w := range out {
+		evs[i] = w.ev
+	}
+	if err := s.resolveEnds(ctx, nil, evs); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

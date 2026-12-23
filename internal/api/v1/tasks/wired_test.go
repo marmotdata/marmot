@@ -124,4 +124,6 @@ agents:
 	}, 10*time.Second, 50*time.Millisecond, "its owner is told")
 
 	require.Error(t, server.Actions().SetGuard(actions.OriginTaskRun, actions.Unguarded{}), "agents have a guard of their own")
+
+	t.Run("agents hear of every event they are offered", func(t *testing.T) { hearsEveryEvent(t, r, admin, ada.ID) })
 }

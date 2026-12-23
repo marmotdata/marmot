@@ -473,10 +473,6 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 	scheduler := runService.NewScheduler(scheduleSvc, runsSvc, scheduleEncryptor, pluginRegistry, pluginLoadState, schedulerConfig)
 
-	if err := scheduler.Start(context.Background()); err != nil {
-		log.Error().Err(err).Msg("Failed to start scheduler")
-	}
-
 	oauthManager := authService.NewOAuthManager()
 	oauthManager.SetTeamService(teamSvc)
 	oauthManager.SetProviderSwitches(settingsService.Switches{Store: settingsStore})
@@ -750,6 +746,13 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		agentDeps.Search = syncSvc
 	}
 	server.agents = newAgents(config, agentDeps, server.actions, localRunner.runner, serveHub)
+	if server.agents != nil {
+		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc, runsSvc, scheduleSvc)
+	}
+	// Once everything that hears of what a run changes is in place
+	if err := scheduler.Start(context.Background()); err != nil {
+		log.Error().Err(err).Msg("Failed to start scheduler")
+	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
 	if workloadIssuer != nil {

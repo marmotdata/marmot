@@ -235,7 +235,7 @@ func TestTheAssetsOfTasksWakeNoTask(t *testing.T) {
 	all := func(a *asset.Asset, source, target string) func() {
 		return func() {
 			h.svc.AssetCreated(t.Context(), a)
-			h.svc.AssetUpdated(t.Context(), a, "asset_change", []string{"name"})
+			h.svc.AssetUpdated(t.Context(), a, []string{"name"})
 			h.svc.AssetDeleted(t.Context(), a)
 			h.svc.LineageChanged(t.Context(), source, target, true)
 		}

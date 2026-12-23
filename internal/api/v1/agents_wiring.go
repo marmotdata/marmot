@@ -8,13 +8,42 @@ import (
 
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/pkg/config"
 )
+
+// agentEvents is what agents hear of Marmot's own changes. None of it waits for an agent or fails a write.
+type agentEvents interface {
+	asset.ChangeObserver
+	lineage.EdgeObserver
+	runs.FinishObserver
+}
+
+// tellAgents has agents hear of every change to the catalog and every pipeline run that ends on this server, whichever way it came in. Each change is told once, by the server that made it.
+func tellAgents(agents agentEvents, assets asset.Service, teams *team.Service, edges lineage.Service, ingestion runs.Service, schedules *runs.ScheduleService) {
+	assets.SetChangeObserver(agents)
+	edges.SetEdgeObserver(agents)
+	ingestion.SetFinishObserver(agents)
+	schedules.SetFinishObserver(agents)
+	teams.OnAssetOwnersChanged(func(ctx context.Context, assetID string) {
+		a, err := assets.Get(ctx, assetID)
+		if err != nil {
+			log.Warn().Err(err).Str("asset_id", assetID).Msg("Agents are not told of a change of owners")
+			return
+		}
+		if !a.IsStub {
+			agents.AssetUpdated(ctx, a, []string{"owners"})
+		}
+	})
+}
 
 // agentToolSet names the tools for agents among the assistant's. It is stored with every agent drafted in chat.
 const agentToolSet = "agents"

@@ -344,13 +344,25 @@ type incoming struct {
 	target    *agent.AlertTarget
 	labels    map[string]string
 	// catalog is a catalogue or pipeline event, with the attributes its filters match on.
-	catalog   *CatalogEvent
-	assetType string
-	providers []string
-	result    string
-	alert     *AlertEvent
+	catalog *CatalogEvent
+	// assets is what a catalogue event is about: one asset, or the ends of an edge.
+	assets []assetKind
+	result string
+	alert  *AlertEvent
 	// fingerprint identifies the same problem from the same source.
 	fingerprint string
+}
+
+// assetKind is what a catalogue filter narrows by.
+type assetKind struct {
+	typ       string
+	providers []string
+}
+
+// in reports whether an asset passes a filter's types and providers.
+func (k assetKind) in(f *Filters) bool {
+	return (len(f.AssetTypes) == 0 || slices.Contains(f.AssetTypes, k.typ)) &&
+		(len(f.Providers) == 0 || slices.ContainsFunc(k.providers, func(p string) bool { return slices.Contains(f.Providers, p) }))
 }
 
 // matches reports whether an event starts a task with this trigger.
@@ -379,10 +391,7 @@ func (on *EventTrigger) matches(ev *incoming) bool {
 	f := on.Filter
 	switch ev.kind {
 	case SourceCatalogue:
-		if len(f.AssetTypes) > 0 && (ev.assetType == "" || !slices.Contains(f.AssetTypes, ev.assetType)) {
-			return false
-		}
-		if len(f.Providers) > 0 && !slices.ContainsFunc(ev.providers, func(p string) bool { return slices.Contains(f.Providers, p) }) {
+		if len(f.AssetTypes)+len(f.Providers) > 0 && !slices.ContainsFunc(ev.assets, func(k assetKind) bool { return k.in(&f) }) {
 			return false
 		}
 	case SourcePipelines:

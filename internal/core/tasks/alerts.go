@@ -192,8 +192,8 @@ func (s *Service) decideAll(ctx context.Context, matched []*Task, ev *incoming, 
 	}
 }
 
-// dispatch decides what one waiting event does for one task, and records it. An event decided already, or whose task is gone, is left as it is.
-func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eventID string) error {
+// dispatch decides what one waiting event does for one task, records it and returns the outcome. An event decided already, or whose task is gone, is left as it is.
+func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eventID string) (string, error) {
 	now := s.now()
 	key := truncate(ev.repeatKey(), 1000)
 	tripped, flooded := false, false
@@ -323,7 +323,7 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 		return record(matchStarted, runID)
 	})
 	if err != nil || outcome == "" {
-		return err
+		return "", err
 	}
 	if tripped {
 		s.events.invalidate()
@@ -337,7 +337,7 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 			map[string]any{"task_id": t.ID, "reason": "flood", "link": TaskPath(t.ID)})
 	}
 	log.Debug().Str("task_id", t.ID).Str("outcome", outcome).Msg("An event matched a task")
-	return nil
+	return outcome, nil
 }
 
 // gatherFor is how long a new event run waits before it may start. Marmot's own events come in bursts, so a run coalescing them waits for the rest; a cluster problem or an alert, or a queued run, may start at once.
@@ -472,6 +472,60 @@ func (s *store) inTx(ctx context.Context, fn func(pgx.Tx) (string, error)) (stri
 
 // recordEvent inserts an event unless the same fingerprint was recorded within alertWindow, waiting to be decided for each task it matched, and returns its id, or nothing when it was there already. Buckets alone would count an event twice when it is delivered on both sides of an edge, so the last one is looked up under a lock on the fingerprint and the unique key stays as the backstop.
 func recordEvent(ctx context.Context, tx pgx.Tx, ev *incoming, enrolment string, matched []*Task, now time.Time) (string, error) {
+	id := uuid.NewString()
+	args, err := eventArgs(id, ev, enrolment, now)
+	if err != nil {
+		return "", err
+	}
+	if ev.fingerprint != "" {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_trigger:' || $1))`, ev.fingerprint); err != nil {
+			return "", fmt.Errorf("locking an event: %w", err)
+		}
+		var seen bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_events WHERE fingerprint = $1 AND received_at > $2)`,
+			ev.fingerprint, now.Add(-alertWindow)).Scan(&seen); err != nil {
+			return "", fmt.Errorf("looking for the same event: %w", err)
+		}
+		if seen {
+			return "", nil
+		}
+	}
+	err = tx.QueryRow(ctx, insertEvent, args...).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("recording an event: %w", err)
+	}
+	if _, err := tx.Exec(ctx, insertMatches, matchArgs(id, matched, now)...); err != nil {
+		return "", fmt.Errorf("recording whom an event is for: %w", err)
+	}
+	return id, nil
+}
+
+const (
+	insertEvent = `
+		INSERT INTO task_trigger_events (id, kind, plugin, event, fingerprint, bucket, source, trigger,
+			target_kind, target_namespace, target_name, facts, detail, labels, observed_at, received_at, enrolment, payload, asset_type, providers)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+		ON CONFLICT (fingerprint, bucket) DO NOTHING
+		RETURNING id`
+	// One deleted since the list was read has nothing left to start
+	insertMatches = `
+		INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, created_at, next_try_at)
+		SELECT $1, t.id, '', 'waiting', $3, $4 FROM tasks t WHERE t.id = ANY($2::uuid[])`
+)
+
+func matchArgs(eventID string, matched []*Task, now time.Time) []any {
+	ids := make([]string, 0, len(matched))
+	for _, t := range matched {
+		ids = append(ids, t.ID)
+	}
+	return []any{eventID, ids, now, now.Add(eventRetryEvery)}
+}
+
+// eventArgs are insertEvent's.
+func eventArgs(id string, ev *incoming, enrolment string, now time.Time) ([]any, error) {
 	var (
 		payload []byte
 		facts   = []byte("{}")
@@ -485,22 +539,22 @@ func recordEvent(ctx context.Context, tx pgx.Tx, ev *incoming, enrolment string,
 	case ev.alert != nil:
 		a := ev.alert
 		if payload, err = json.Marshal(a); err != nil {
-			return "", err
+			return nil, err
 		}
 		if a.Facts != nil {
 			if facts, err = json.Marshal(a.Facts); err != nil {
-				return "", err
+				return nil, err
 			}
 		}
 		if a.Labels != nil {
 			if labels, err = json.Marshal(a.Labels); err != nil {
-				return "", err
+				return nil, err
 			}
 		}
 		detail, trigger, at = a.Detail, a.Trigger, a.ObservedAt
 	case ev.catalog != nil:
 		if payload, err = json.Marshal(ev.catalog); err != nil {
-			return "", err
+			return nil, err
 		}
 		at = ev.catalog.At
 	}
@@ -517,46 +571,15 @@ func recordEvent(ctx context.Context, tx pgx.Tx, ev *incoming, enrolment string,
 	if ev.condition != "" {
 		event += "/" + ev.condition
 	}
-	if ev.fingerprint != "" {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('task_trigger:' || $1))`, fingerprint); err != nil {
-			return "", fmt.Errorf("locking an event: %w", err)
-		}
-		var seen bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_trigger_events WHERE fingerprint = $1 AND received_at > $2)`,
-			fingerprint, now.Add(-alertWindow)).Scan(&seen); err != nil {
-			return "", fmt.Errorf("looking for the same event: %w", err)
-		}
-		if seen {
-			return "", nil
-		}
+	var about assetKind
+	if len(ev.assets) > 0 {
+		about = ev.assets[0]
 	}
-	var id string
-	err = tx.QueryRow(ctx, `
-		INSERT INTO task_trigger_events (kind, plugin, event, fingerprint, bucket, source, trigger,
-			target_kind, target_namespace, target_name, facts, detail, labels, observed_at, received_at, enrolment, payload, asset_type, providers)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-		ON CONFLICT (fingerprint, bucket) DO NOTHING
-		RETURNING id`,
-		ev.kind, truncate(ev.plugin, 100), truncate(event, 160), fingerprint, now.UTC().Truncate(alertWindow),
+	return []any{
+		id, ev.kind, truncate(ev.plugin, 100), truncate(event, 160), fingerprint, now.UTC().Truncate(alertWindow),
 		truncate(ev.source, 255), truncate(trigger, 100), truncate(kind, 100), truncate(ns, 253), truncate(name, 253),
-		facts, truncate(detail, 2000), labels, at, now, enrolment, payload, ev.assetType, append([]string{}, ev.providers...)).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("recording an event: %w", err)
-	}
-	ids := make([]string, 0, len(matched))
-	for _, t := range matched {
-		ids = append(ids, t.ID)
-	}
-	// One deleted since the list was read has nothing left to start
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO task_trigger_matches (event_id, task_id, target_key, outcome, created_at, next_try_at)
-		SELECT $1, t.id, '', 'waiting', $3, $4 FROM tasks t WHERE t.id = ANY($2::uuid[])`, id, ids, now, now.Add(eventRetryEvery)); err != nil {
-		return "", fmt.Errorf("recording whom an event is for: %w", err)
-	}
-	return id, nil
+		facts, truncate(detail, 2000), labels, at, now, enrolment, payload, about.typ, append([]string{}, about.providers...),
+	}, nil
 }
 
 // eventTasks returns the enabled event tasks listening to one kind of source, or to any when kind is empty.

@@ -145,7 +145,7 @@ func TestTriggerValidation(t *testing.T) {
 
 func TestMatches(t *testing.T) {
 	ev := func(typ string) *incoming {
-		return &incoming{kind: SourceCatalogue, event: typ, catalog: &CatalogEvent{Type: typ, MRN: "mrn://x"}, assetType: "table", providers: []string{"postgresql"}}
+		return &incoming{kind: SourceCatalogue, event: typ, catalog: &CatalogEvent{Type: typ, MRN: "mrn://x"}, assets: []assetKind{{typ: "table", providers: []string{"postgresql"}}}}
 	}
 	on := &EventTrigger{SourceKind: SourceCatalogue, Events: []string{EventAssetSchemaChanged}}
 	if !on.matches(ev(EventAssetSchemaChanged)) || on.matches(ev(EventAssetCreated)) {
