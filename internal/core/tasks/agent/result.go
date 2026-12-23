@@ -339,7 +339,7 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		return nil, rej
 	}
 
-	template = plainTimes(template)
+	template = placeTables(plainTimes(template), res.Tables)
 	asMoney(template, figures)
 	asLess(template, figures)
 	for i := range res.Figures {
@@ -357,6 +357,25 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 		}
 	}
 	return res, nil
+}
+
+// placeTables adds the tables a text defines and never places at its end. It often says "in the table below", and the reader would find none. An empty one, or a single value, adds nothing.
+func placeTables(template string, tables []Table) string {
+	for _, t := range tables {
+		if !strings.Contains(placeholders(template), "{{table:"+t.ID+"}}") && (len(t.Rows) > 1 || len(t.Rows) == 1 && len(t.Columns) > 1) {
+			template = strings.TrimRight(template, " \n") + "\n\n{{table:" + t.ID + "}}"
+		}
+	}
+	return template
+}
+
+// placeholders are those of a text, written one way.
+func placeholders(text string) string {
+	var b strings.Builder
+	for _, m := range placeholderPattern.FindAllStringSubmatch(text, -1) {
+		b.WriteString("{{" + m[1] + m[2] + "}}")
+	}
+	return b.String()
 }
 
 // uses reports whether a summary shows the figure or table with an id.

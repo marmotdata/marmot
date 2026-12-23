@@ -21,7 +21,7 @@
 	let lead = $derived(
 		Math.max(
 			0,
-			rendered.blocks.findIndex((block) => block.kind !== 'table')
+			rendered.blocks.findIndex((block) => block.kind !== 'table' && block.kind !== 'grid')
 		)
 	);
 	let blocks = $derived(
@@ -76,6 +76,27 @@
 							<li>{@render inline(item)}</li>
 						{/each}
 					</ul>
+				{:else if block.kind === 'grid'}
+					<div class="mm-table-wrap">
+						<table class="mm-table mm-table--compact">
+							<thead>
+								<tr>
+									{#each block.header as cell, cellIndex (cellIndex)}
+										<th scope="col">{@render inline(cell)}</th>
+									{/each}
+								</tr>
+							</thead>
+							<tbody>
+								{#each block.rows as row, rowIndex (rowIndex)}
+									<tr>
+										{#each row as cell, cellIndex (cellIndex)}
+											<td>{@render inline(cell)}</td>
+										{/each}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
 				{:else}
 					<ResultTable table={block.table} open={tablesOpen} />
 				{/if}

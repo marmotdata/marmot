@@ -2,7 +2,7 @@ import type { ResultFigure, ResultTable, RunResult } from './api.ts';
 
 // An agent result is text written by a model that read data nobody vetted, so it is never handed to
 // a markdown or HTML renderer. This module turns it into a small tree of plain values (paragraphs,
-// line breaks, simple lists, bold, figures and tables) and the components print each one as text.
+// line breaks, simple lists, typed tables, bold, figures and tables) and the components print each one as text.
 // Nothing here can produce a link, an image or markup: anything it does not recognise stays the
 // literal characters the model wrote.
 
@@ -13,6 +13,7 @@ export type Inline =
 export type Block =
 	| { kind: 'paragraph'; lines: Inline[][] }
 	| { kind: 'list'; ordered: boolean; start: number; items: Inline[][] }
+	| { kind: 'grid'; header: Inline[][]; rows: Inline[][][] }
 	| { kind: 'table'; table: ResultTable };
 
 export interface RenderedResult {
@@ -29,6 +30,52 @@ const PLACEHOLDER = /\{\{\s*(table:)?\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const MARK = /\\([!-/:-@[-`{-~])|\*\*/g;
 const LIST_ITEM = /^\s*(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
 const HEADING = /^\s*#{1,6}\s+(.*?)\s*#*\s*$/;
+
+// The line under the header of a table typed as Markdown
+const DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** The cells of a line of a typed table, or none when it is not one. A bar that is escaped or in code is part of its cell. */
+function cells(line: string): string[] | undefined {
+	const out = [''];
+	let bars = 0;
+	const text = line.trim();
+	for (const [part] of text.matchAll(/\\.|`[^`]*`|\||[^\\`|]+|[\\`]/g)) {
+		if (part === '|') {
+			bars += 1;
+			out.push('');
+		} else {
+			out[out.length - 1] += part;
+		}
+	}
+	if (bars === 0) return undefined;
+	if (out[0] === '') out.shift();
+	if (out.length > 1 && out[out.length - 1].trim() === '') out.pop();
+	return out.map((cell) => cell.trim());
+}
+
+/** The table typed from a line on, with the number of lines it takes. A table needs the rule under its header, or a bar at both ends of every line. */
+function typedTable(
+	lines: string[],
+	from: number
+): { rows: string[][]; length: number } | undefined {
+	const header = cells(lines[from]);
+	if (!header) return undefined;
+	const ruled = lines[from + 1]?.includes('|') && DELIMITER.test(lines[from + 1]);
+	const closed = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+	if (ruled) {
+		if (cells(lines[from + 1])?.length !== header.length) return undefined;
+	} else if (header.length < 2 || !closed(lines[from])) {
+		return undefined;
+	}
+	const rows = [header];
+	let at = from + (ruled ? 2 : 1);
+	for (; at < lines.length; at++) {
+		const row = cells(lines[at]);
+		if (!row || (!ruled && (!closed(lines[at]) || row.length !== header.length))) break;
+		rows.push(header.map((_, column) => row[column] ?? '').concat(row.slice(header.length)));
+	}
+	return ruled || rows.length > 1 ? { rows, length: at - from } : undefined;
+}
 
 interface Lookup {
 	figures: Map<string, ResultFigure>;
@@ -172,9 +219,30 @@ function parse(text: string, lookup: Lookup | null): Block[] {
 		emit();
 	};
 
-	for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+	const lines = text.replace(/\r\n?/g, '\n').split('\n');
+	for (let at = 0; at < lines.length; at++) {
+		const raw = lines[at];
 		if (raw.trim() === '') {
 			flush();
+			continue;
+		}
+		const typed = typedTable(lines, at);
+		if (typed) {
+			flush();
+			at += typed.length - 1;
+			const placed: ResultTable[] = [];
+			const [header, ...rows] = typed.rows.map((row) =>
+				row.map((cell) =>
+					inline(
+						pieces(cell, lookup).filter((piece) => {
+							if ('table' in piece) placed.push(piece.table);
+							return !('table' in piece);
+						})
+					)
+				)
+			);
+			blocks.push({ kind: 'grid', header, rows });
+			for (const table of placed) blocks.push({ kind: 'table', table });
 			continue;
 		}
 		const heading = HEADING.exec(raw);
@@ -212,6 +280,12 @@ function parse(text: string, lookup: Lookup | null): Block[] {
 	return blocks;
 }
 
+/** Whether a table the text never placed adds something: an empty one, or a single value, does not. */
+function worthShowing(table: ResultTable): boolean {
+	const rows = table.rows ?? [];
+	return rows.length > 1 || (rows.length === 1 && (table.columns ?? []).length > 1);
+}
+
 /**
  * The blocks to show for a result. The template is preferred, because its figures and tables keep
  * their link to the query that produced them. When it is missing or names a figure or table the
@@ -225,7 +299,13 @@ export function renderResult(result: RunResult): RenderedResult {
 			tables: new Map((result.tables ?? []).map((t) => [t.id, t]))
 		};
 		try {
-			return { blocks: parse(template, lookup), fromSummary: false };
+			const blocks = parse(template, lookup);
+			// A table the text forgot to place is still part of the answer. New results place it themselves
+			const shown = new Set(blocks.map((block) => (block.kind === 'table' ? block.table.id : '')));
+			for (const table of result.tables ?? []) {
+				if (!shown.has(table.id) && worthShowing(table)) blocks.push({ kind: 'table', table });
+			}
+			return { blocks, fromSummary: false };
 		} catch (err) {
 			if (!(err instanceof TemplateError)) throw err;
 		}

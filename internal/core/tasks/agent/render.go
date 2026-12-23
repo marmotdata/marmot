@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,7 +53,9 @@ func ChatText(res *Result, maxRunes int) string {
 // PlainText renders a result as one short piece of text with no markup,
 // for places that show an excerpt: tables are named, not shown.
 func PlainText(res *Result, maxRunes int) string {
-	text := fillTemplate(res,
+	short := *res
+	short.Template = withoutTypedTables(res.Template)
+	text := fillTemplate(&short,
 		func(f *Figure) string { return plainValue(f.Display) },
 		// A one-row table often stands in for a value in a sentence, so its
 		// cells are the excerpt; a longer table is named by its title, and an
@@ -72,6 +75,42 @@ func PlainText(res *Result, maxRunes int) string {
 		},
 	)
 	return ellipsize(strings.Join(strings.Fields(text), " "), maxRunes)
+}
+
+var (
+	// tableRule is the line under the header of a table typed as Markdown.
+	tableRule = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
+	tableRow  = regexp.MustCompile(`^\s*\|.*\|\s*$`)
+)
+
+// withoutTypedTables takes the tables typed as Markdown out of a text, whose bars and rules say nothing in an excerpt. When there is nothing else, their cells are the excerpt.
+func withoutTypedTables(text string) string {
+	lines := strings.Split(text, "\n")
+	var prose, cells []string
+	for i := 0; i < len(lines); i++ {
+		rule := func(at int) bool {
+			return at < len(lines) && strings.Contains(lines[at], "|") && tableRule.MatchString(lines[at])
+		}
+		if !tableRow.MatchString(lines[i]) && (!strings.Contains(lines[i], "|") || !rule(i+1)) {
+			prose = append(prose, lines[i])
+			continue
+		}
+		for ; i < len(lines) && strings.Contains(lines[i], "|"); i++ {
+			if rule(i) {
+				continue
+			}
+			for _, cell := range strings.Split(strings.Trim(strings.TrimSpace(lines[i]), "|"), "|") {
+				if cell = strings.TrimSpace(cell); cell != "" {
+					cells = append(cells, cell)
+				}
+			}
+		}
+		i--
+	}
+	if text = strings.Join(prose, "\n"); strings.TrimSpace(text) == "" {
+		return strings.Join(cells, ", ")
+	}
+	return text
 }
 
 // ellipsize shortens one line of text to at most maxRunes runes, at a word
