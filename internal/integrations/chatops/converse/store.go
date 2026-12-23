@@ -35,6 +35,9 @@ const (
 	stateDone = "done"
 )
 
+// proposalPage is how many messages about changes are read at once.
+const proposalPage = 500
+
 type store struct{ db *pgxpool.Pool }
 
 type threadKey struct{ connectionID, channelID, key, userID string }
@@ -145,6 +148,7 @@ type post struct {
 	threadKey, conversationID          string
 	// inThread is set for a message in a conversation, and direct for one only its reader sees.
 	inThread, direct bool
+	createdAt        time.Time
 }
 
 func (p post) ref() chat.Ref { return chat.Ref{ChannelID: p.channelID, MessageID: p.messageID} }
@@ -403,17 +407,22 @@ func (s *store) askedNames(ctx context.Context, proposalID, besides string) ([]s
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// openProposals are the messages about changes that are still to be edited, or only those about one. A notice in a channel is not among them: its reference has no space.
-func (s *store) openProposals(ctx context.Context, proposalID string) ([]post, error) {
+// openProposals are the messages about changes that are still to be edited, or only those about one, a page at a time from the oldest. A notice in a channel is not among them: its reference has no space.
+func (s *store) openProposals(ctx context.Context, proposalID string, after *post) ([]post, error) {
+	if after == nil {
+		after = &post{}
+	}
 	rows, err := s.db.Query(ctx, `
-		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
-		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' ')) ORDER BY p.created_at LIMIT 500`, proposalID)
+		SELECT p.connection_id, p.channel_id, p.message_id, p.kind, p.ref, COALESCE(t.conversation_id::text, ''), t.id IS NOT NULL, t.audience_team_id IS NULL, p.created_at FROM chat_posts p LEFT JOIN chat_threads t ON t.id = p.thread_id
+		WHERE p.kind = 'proposal' AND p.state = 'streaming' AND p.ref LIKE '% %' AND ($1::text = '' OR starts_with(p.ref, $1::text || ' '))
+			AND (p.created_at, p.connection_id, p.channel_id, p.message_id) > ($2, $3, $4, $5) ORDER BY p.created_at, p.connection_id, p.channel_id, p.message_id LIMIT $6`,
+		proposalID, after.createdAt, after.connectionID, after.channelID, after.messageID, proposalPage)
 	if err != nil {
 		return nil, fmt.Errorf("reading the messages about changes: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (post, error) {
 		var p post
-		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.conversationID, &p.inThread, &p.direct)
+		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo, &p.conversationID, &p.inThread, &p.direct, &p.createdAt)
 		return p, err
 	})
 }

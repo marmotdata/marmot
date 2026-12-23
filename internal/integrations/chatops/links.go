@@ -164,6 +164,7 @@ func (s *Service) LinkedUser(ctx context.Context, actor chat.Actor) (*user.User,
 
 const (
 	replyNotConnected = "This workspace is not connected to Marmot. Ask a Marmot administrator to connect it."
+	replyTooFast      = "You are doing that quickly. Wait a minute and try again."
 	replyTryLater     = "Something went wrong. Try again in a minute."
 )
 

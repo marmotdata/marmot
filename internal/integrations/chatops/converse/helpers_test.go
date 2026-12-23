@@ -222,7 +222,15 @@ func (w *world) mention(who, channel, thread, text string) chat.Inbound {
 // say hands a message over and waits for what comes of it.
 func (w *world) say(in chat.Inbound) {
 	w.t.Helper()
-	require.NoError(w.t, w.svc.Message(w.ctx, w.conn, in))
+	channel := in.Target.ChannelID
+	if in.Direct {
+		channel = ""
+	}
+	if w.svc.Allow(w.conn, in.Actor, channel) {
+		require.NoError(w.t, w.svc.Message(w.ctx, w.conn, in))
+	} else {
+		w.svc.TooFast(w.conn, in)
+	}
 	w.settle()
 }
 

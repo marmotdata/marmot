@@ -58,13 +58,11 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 	saving := context.WithoutCancel(base)
 	ended := s.now()
 	defer func() { s.store.release(saving, t.thread, ended) }()
-	select {
-	case s.turns <- struct{}{}:
-		defer func() { <-s.turns }()
-	default:
+	if !s.turns.take(t.at.connectionID) {
 		t.fail(base, "Marmot is answering many people right now. Try again in a minute.")
 		return
 	}
+	defer s.turns.give(t.at.connectionID)
 	ctx, stop := context.WithCancel(base)
 	defer stop()
 	t.stop = stop

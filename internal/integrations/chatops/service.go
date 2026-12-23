@@ -50,6 +50,10 @@ type Deps struct {
 
 // Conversation takes what people say to a bot and the buttons they press. It is set with SetConversation; until then a bot only links accounts. Each method is chat.Handler's own, for the connection it came in on. It hears each event once, and only from a workspace somebody connected.
 type Conversation interface {
+	// Allow reports whether an account may send or press anything more just now. It is asked before anything of an event is recorded. channelID is empty for a direct message.
+	Allow(connectionID string, from chat.Actor, channelID string) bool
+	// TooFast answers a message Allow held back.
+	TooFast(connectionID string, in chat.Inbound)
 	Message(ctx context.Context, connectionID string, in chat.Inbound) error
 	// Command takes every command but link and unlink.
 	Command(ctx context.Context, connectionID string, cmd chat.Command) chat.Outgoing

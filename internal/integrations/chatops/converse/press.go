@@ -33,9 +33,6 @@ func (s *Service) Press(ctx context.Context, connectionID string, p chat.Press) 
 		return chat.PressResult{Reply: tryLater}
 	}
 	at := place{connectionID: connectionID, target: chat.Target{ChannelID: p.On.ChannelID}, direct: p.Direct, actor: p.Actor}
-	if !s.accounts.Allow(at.account(), s.now()) {
-		return chat.PressResult{Reply: "You are pressing buttons quickly. Wait a minute and try again."}
-	}
 	u, _, err := s.deps.Bots.LinkedUser(ctx, p.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
 		// A reply to a press is plain text

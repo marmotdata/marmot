@@ -389,18 +389,24 @@ func (s *Service) decideProposal(ctx context.Context, at place, userID string, b
 
 // refresh edits the messages about changes that are not as they show, or only those about one.
 func (s *Service) refresh(ctx context.Context, id string) {
-	posts, err := s.store.openProposals(ctx, id)
-	if err != nil {
-		if ctx.Err() == nil {
-			log.Warn().Err(err).Msg("Reading the messages about changes in chat failed")
-		}
-		return
-	}
-	for _, p := range posts {
-		if ctx.Err() != nil {
+	for after := (*post)(nil); ; {
+		posts, err := s.store.openProposals(ctx, id, after)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Warn().Err(err).Msg("Reading the messages about changes in chat failed")
+			}
 			return
 		}
-		s.showProposal(ctx, p, "")
+		for _, p := range posts {
+			if ctx.Err() != nil {
+				return
+			}
+			s.showProposal(ctx, p, "")
+		}
+		if len(posts) < proposalPage {
+			return
+		}
+		after = &posts[len(posts)-1]
 	}
 }
 
@@ -411,9 +417,9 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 		return
 	}
 	id, userID, version := parts[0], parts[1], parts[2]
-	s.editing.Lock()
-	defer s.editing.Unlock()
-	key := m.connectionID + " " + m.channelID + " " + m.messageID
+	open := true
+	msg, done := s.messages.hold(m.connectionID + " " + m.channelID + " " + m.messageID)
+	defer func() { done(open) }()
 	p, err := s.visible(ctx, userID, id)
 	gone := errors.Is(err, actions.ErrNotFound)
 	if err != nil && !gone {
@@ -429,7 +435,7 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 			return
 		}
 	}
-	if problem == "" && s.showing[key] == shows {
+	if problem == "" && msg.shows == shows {
 		return
 	}
 	creds, platform, err := s.deps.Bots.Credentials(ctx, m.connectionID)
@@ -474,10 +480,7 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 			return
 		}
 	}
-	s.showing[key] = shows
-	if rec.state == stateDone {
-		delete(s.showing, key)
-	}
+	msg.shows, open = shows, rec.state != stateDone
 	if err := s.store.posted(context.WithoutCancel(ctx), m.connectionID, m.ref(), "", rec, s.now()); err != nil {
 		log.Warn().Err(err).Msg("Recording the message of a change in chat failed")
 	}

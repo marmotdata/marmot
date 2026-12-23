@@ -135,6 +135,17 @@ type talk struct {
 	commands []chat.Command
 	presses  []chat.Press
 	took     int
+	// full has it allow nothing, and heldBack counts the messages that met it.
+	full     bool
+	heldBack int
+}
+
+func (c *talk) Allow(string, chat.Actor, string) bool { return !c.full }
+
+func (c *talk) TooFast(string, chat.Inbound) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.heldBack++
 }
 
 func (c *talk) Message(_ context.Context, _ string, in chat.Inbound) error {

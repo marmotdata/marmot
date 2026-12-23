@@ -24,6 +24,8 @@ import (
 const (
 	// maxTurns is how many answers one replica writes at once.
 	maxTurns = 32
+	// turnsEach is how many of them one connection may have whatever the others do. Beyond that it takes only what leaves as many free for others.
+	turnsEach = 8
 	// accountPerMinute and channelPerMinute bound what one chat account and one channel may send before the assistant is asked anything.
 	accountPerMinute = 20
 	channelPerMinute = 60
@@ -99,7 +101,7 @@ type Service struct {
 	channels *ratelimit.Limiter
 	hints    *hints
 	names    *names
-	turns    chan struct{}
+	turns    slots
 
 	// base ends when the service closes, and every turn with it.
 	base   context.Context
@@ -116,9 +118,8 @@ type Service struct {
 	pressWait time.Duration
 	// asking holds, by change, a channel that is closed once everyone it waits on was sent it.
 	asking sync.Map
-	// editing is held for one edit of a message about a change at a time, and showing is what each still open reads.
-	editing sync.Mutex
-	showing map[string]string
+	// messages has one edit of a message about a change at a time, and what each still open reads.
+	messages messages
 }
 
 var _ chatops.Conversation = (*Service)(nil)
@@ -128,7 +129,7 @@ func New(deps Deps) *Service {
 	s := &Service{
 		deps: deps, store: &store{db: deps.DB}, now: time.Now,
 		accounts: ratelimit.New(accountPerMinute, accountPerMinute), channels: ratelimit.New(channelPerMinute, channelPerMinute),
-		hints: &hints{said: map[string]time.Time{}}, names: &names{known: map[string]knownName{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, pressWait: 5 * time.Second, showing: map[string]string{},
+		hints: &hints{said: map[string]time.Time{}}, names: &names{known: map[string]knownName{}}, turns: slots{by: map[string]int{}}, orphansEvery: time.Minute, changesEvery: 10 * time.Second, pressWait: 5 * time.Second, messages: messages{open: map[string]*message{}},
 	}
 	s.base, s.cancel = context.WithCancel(context.Background())
 	return s
@@ -175,13 +176,24 @@ func (p place) account() string {
 	return p.actor.Provider + " " + p.actor.WorkspaceID + " " + p.actor.UserID
 }
 
+// Allow implements chatops.Conversation.
+func (s *Service) Allow(connectionID string, from chat.Actor, channelID string) bool {
+	now := s.now()
+	return s.accounts.Allow(place{actor: from}.account(), now) && (channelID == "" || s.channels.Allow(connectionID+" "+channelID, now))
+}
+
+// TooFast implements chatops.Conversation.
+func (s *Service) TooFast(connectionID string, in chat.Inbound) {
+	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
+	if err := s.hint(at, "fast", time.Minute, "You are sending messages quickly. Wait a minute and try again."); err != nil {
+		log.Debug().Err(err).Msg("Nobody was told to slow down in chat")
+	}
+}
+
 // Message implements chatops.Conversation. It finds out who asks and which conversation it belongs to, holds that conversation and leaves the answer to a turn of its own.
 func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbound) error {
 	at := place{connectionID: connectionID, target: in.Target, direct: in.Direct, actor: in.Actor}
 	now := s.now()
-	if !s.accounts.Allow(at.account(), now) || !in.Direct && !s.channels.Allow(connectionID+" "+in.Target.ChannelID, now) {
-		return s.hint(at, "fast", time.Minute, "You are sending messages quickly. Wait a minute and try again.")
-	}
 	u, _, err := s.deps.Bots.LinkedUser(ctx, in.Actor)
 	if errors.Is(err, chatops.ErrNotLinked) {
 		return s.hint(at, "link", hintEvery, howToStart(in.Actor.Provider))
@@ -425,6 +437,73 @@ func (h *hints) due(key string, every time.Duration, now time.Time) bool {
 	}
 	h.said[key] = now.Add(every)
 	return true
+}
+
+// slots are the turns under way, by connection.
+type slots struct {
+	mu    sync.Mutex
+	total int
+	by    map[string]int
+}
+
+// take reports whether a connection may begin a turn. give ends it.
+func (l *slots) take(connectionID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	free := maxTurns - l.total
+	if free <= 0 || l.by[connectionID] >= turnsEach && free <= turnsEach {
+		return false
+	}
+	l.total++
+	l.by[connectionID]++
+	return true
+}
+
+func (l *slots) give(connectionID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.total--
+	if l.by[connectionID]--; l.by[connectionID] == 0 {
+		delete(l.by, connectionID)
+	}
+}
+
+// messages are the messages about changes that are being edited or still open.
+type messages struct {
+	mu   sync.Mutex
+	open map[string]*message
+}
+
+// message is held while it is edited, so that a slow platform keeps nobody waiting for another message.
+type message struct {
+	sync.Mutex
+	// shows is what it reads, once that is known.
+	shows string
+	users int
+}
+
+// hold waits for a message's turn to be edited. done says whether it is still to be edited later.
+func (l *messages) hold(key string) (m *message, done func(open bool)) {
+	l.mu.Lock()
+	m = l.open[key]
+	if m == nil {
+		m = &message{}
+		l.open[key] = m
+	}
+	m.users++
+	l.mu.Unlock()
+	m.Lock()
+	return m, func(open bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if !open {
+			m.shows = ""
+		}
+		if m.users--; m.users == 0 && m.shows == "" {
+			delete(l.open, key)
+		}
+		m.Unlock()
+	}
 }
 
 // caller is who a turn acts for. It is built from the token alone, so what the person may do is worked out as for any request, and no turn has one that was made elsewhere.

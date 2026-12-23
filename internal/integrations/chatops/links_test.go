@@ -350,6 +350,20 @@ func TestAnEventIsHandledOnce(t *testing.T) {
 	assert.True(t, h.Command(w.ctx, cmd).Empty(), "the same command again")
 }
 
+func TestNothingIsRecordedOfWhatComesTooFast(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	heard := &talk{full: true}
+	w.svc.SetConversation(heard)
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "1", Actor: actor("U1"), Text: "hello"}))
+	assert.Equal(t, replyTooFast, h.Command(w.ctx, chat.Command{EventID: "2", Actor: actor("U1"), Name: chat.CommandLink, Arg: "AAAA-AAAA"}).Text)
+	assert.Equal(t, replyTooFast, h.Press(w.ctx, chat.Press{EventID: "3", Actor: actor("U1"), ButtonID: "b"}).Reply)
+	assert.Equal(t, 1, heard.heldBack)
+	assert.Empty(t, heard.messages)
+	assert.Zero(t, w.count(`chat_seen`))
+	assert.Zero(t, w.count(`chat_link_attempts`))
+}
+
 func TestALinkCodeIsNotPrinted(t *testing.T) {
 	c := LinkCode{Provider: "slack", Code: "ABCD-EFGH", ExpiresAt: time.Now()}
 	assert.NotContains(t, c.String()+c.GoString(), "ABCD")

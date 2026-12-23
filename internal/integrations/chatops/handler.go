@@ -36,6 +36,10 @@ func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 	if err != nil {
 		return err
 	}
+	if !h.allow(id, in.Actor, in.Target.ChannelID, in.Direct) {
+		h.svc.talk.TooFast(id, in)
+		return nil
+	}
 	first, err := h.svc.store.firstTime(ctx, id, in.EventID, h.svc.now())
 	if err != nil || !first {
 		return err
@@ -47,6 +51,13 @@ func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 		return errors.Join(err, h.svc.store.notSeen(cctx, id, in.EventID))
 	}
 	return nil
+}
+
+func (h *handler) allow(id string, from chat.Actor, channelID string, direct bool) bool {
+	if direct {
+		channelID = ""
+	}
+	return h.svc.talk == nil || h.svc.talk.Allow(id, from, channelID)
 }
 
 // Command implements chat.Handler.
@@ -69,6 +80,9 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 	if err != nil {
 		log.Error().Err(err).Str("provider", h.provider).Msg("Finding the connection of a chat command failed")
 		return reply(replyTryLater)
+	}
+	if !h.allow(id, cmd.Actor, cmd.Target.ChannelID, cmd.Direct) {
+		return reply(replyTooFast)
 	}
 	// A link code works once, so its command delivered again would read as a wrong one
 	first, err := h.svc.store.firstTime(ctx, id, cmd.EventID, h.svc.now())
@@ -104,6 +118,9 @@ func (h *handler) Press(ctx context.Context, p chat.Press) chat.PressResult {
 	if err != nil {
 		log.Error().Err(err).Str("provider", h.provider).Msg("Finding the connection of a chat button failed")
 		return chat.PressResult{Reply: replyTryLater}
+	}
+	if !h.allow(id, p.Actor, "", true) {
+		return chat.PressResult{Reply: replyTooFast}
 	}
 	first, err := h.svc.store.firstTime(ctx, id, p.EventID, h.svc.now())
 	if err != nil {
