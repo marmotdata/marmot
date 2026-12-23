@@ -351,7 +351,7 @@ func stands(status string) string {
 	case assistant.ActionRejected:
 		return "Declined. Nothing changed."
 	case assistant.ActionExpired:
-		return "Nobody decided in time. Nothing changed."
+		return overdue
 	case assistant.ActionDismissed:
 		return "The conversation went on without it. Nothing changed."
 	case assistant.ActionStale:

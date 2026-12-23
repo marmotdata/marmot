@@ -23,7 +23,7 @@ const pressAgain = 200 * time.Millisecond
 const (
 	pressedLate  = "That button no longer does anything. Open Marmot to see how it stands."
 	notYours     = "Only the person this was shown to can press that."
-	pressElapsed = "It waited too long, so that button no longer works. Open Marmot to decide it."
+	pressElapsed = "The time to decide this is over. If it is still needed, ask for it again."
 )
 
 // Press implements chatops.Conversation. It answers at once: what comes of the press shows on the message, and what the assistant has to add follows in the conversation.

@@ -18,6 +18,8 @@ import (
 )
 
 const (
+	// overdue is how a change stands that nobody decided on in time.
+	overdue = "Nobody decided in time, so nothing changed. If it is still needed, ask for it again."
 	// askedWait is how long a card waits to say who was asked.
 	askedWait = 10 * time.Second
 	// decideWait bounds one decision, the change it runs included.
@@ -324,7 +326,7 @@ func outcome(p *actions.Proposal, direct bool) string {
 	case actions.StatusFailed, actions.StatusRefused:
 		return approved + " It did not work. See it in Marmot." + why
 	}
-	return "Nobody decided in time. Nothing changed."
+	return overdue
 }
 
 // pressOwn decides on a change from a message of its own.
