@@ -45,7 +45,7 @@ stop_marmot() {
     kill "$pid" 2>/dev/null || true
     for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
     kill -9 "$pid" 2>/dev/null || true
-    rm -f "$stack/marmot.pid"
+    rm -f "$stack/marmot.pid" "$stack/marmot.https_proxy"
   fi
 }
 
@@ -121,6 +121,8 @@ up() {
     export MARMOT_PLUGINS_DIR="$stack/plugins" MARMOT_PLUGINS_AUTOINSTALL=false MARMOT_PLUGINS_UPDATES_ENABLED=false MARMOT_PLUGIN_CACHE_DIR="$stack/plugin-cache"
     nohup "$stack/marmot" run > "$stack/marmot.log" 2>&1 &
     echo $! > "$stack/marmot.pid"
+    # Marmot hides its environment from other processes, so a test that must know its proxy reads it here.
+    echo "${HTTPS_PROXY:-}" > "$stack/marmot.https_proxy"
   )
   local url="http://127.0.0.1:$port"
   local ready=""
