@@ -6,10 +6,10 @@ The rules, with ids, are in [RULES.md](RULES.md); if the two disagree, RULES.md 
 ## Before handing work back
 
 `make verify` must pass (R-TEST-2). It needs `MARMOT_TEST_POSTGRES_DSN` pointing at a Postgres whose user can
-create databases, because without it the database tests skip. A throwaway one:
+create databases, because without it the database tests skip. A throwaway one, quick as it never syncs:
 
 ```
-docker run -d --rm --name marmot-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:19-alpine
+docker run -d --rm --name marmot-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:19-alpine -c fsync=off
 export MARMOT_TEST_POSTGRES_DSN='postgres://postgres:postgres@localhost:55432/postgres?sslmode=disable'
 ```
 
