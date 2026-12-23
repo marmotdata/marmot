@@ -125,6 +125,7 @@ func TestAnAnswerStoodByReadsAsItWasFirstWritten(t *testing.T) {
 	for name, tc := range map[string]struct{ first, second, want string }{
 		"it says the query was right": {"There were **120** loans in August.", "I checked and the statement is correct. The count is **120**.", "There were **120** loans in August."},
 		"it argues with the check":    {"August had 120 loans.", "Nothing needs changing: the filter already ends where it should, so the answer remains 120.", "August had 120 loans."},
+		"it adds what is counted too": {"There were **120** loans in August.", "There were **120** loans, and that takes in the 1st of September.", "There were **120** loans, and that takes in the 1st of September."},
 		"it takes the figure back":    {"There were **120** loans in August.", "I could not tell August from 1 September here.", "I could not tell August from 1 September here."},
 		"it keeps only part of it":    {"There were **120** loans in **August**.", "120, though that includes 1 September.", "120, though that includes 1 September."},
 	} {

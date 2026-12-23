@@ -108,7 +108,7 @@ func (s *stoodBy) keep(answer string, cards []*QueryCard) {
 	}
 }
 
-// over is the first answer when the one given after the check rests on the same query and holds everything the first said, its figures and what it put in bold, and otherwise the answer as it is: one that changed, or took something back, is the one to read.
+// over is the first answer when the one given after the check rests on the same query and holds everything the first said, its figures and what it put in bold, and otherwise the answer as it is: one that changed, took something back or gives a number the first did not, such as a day it now says is counted too, is the one to read.
 func (s *stoodBy) over(answer string, cards []*QueryCard) string {
 	if s.text == "" || answersFrom(cards, answer) != s.card {
 		return answer
@@ -127,6 +127,10 @@ func (s *stoodBy) over(answer string, cards []*QueryCard) string {
 		}
 	}
 	if len(figures) == 0 && len(bold) == 0 {
+		return answer
+	}
+	before := numbersIn(s.text)
+	if slices.ContainsFunc(numbersIn(answer), func(n float64) bool { return !slices.Contains(before, n) }) {
 		return answer
 	}
 	return s.text
