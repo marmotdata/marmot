@@ -215,7 +215,9 @@ func entry[In any](tool *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, any]) toolEntr
 // activityTools are the activity tools this caller may use. A tool whose service this build lacks, or whose route the caller may not read, is left out, so an agent never sees a tool it would be refused.
 func (s *Server) activityTools(ctx context.Context, tc *ToolContext) []toolEntry {
 	var out []toolEntry
-	if s.activity.Attention != nil || s.knowledgeService != nil || s.activity.Schedules != nil {
+	// In a channel the answer is read by others, so what is the caller's own, their inbox and what they viewed, is left out.
+	alone := !auth.IsNarrowed(tc.principal)
+	if alone && (s.activity.Attention != nil || s.knowledgeService != nil || s.activity.Schedules != nil) {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_my_attention", Title: "What needs me", Description: attentionDescription, Annotations: readOnlyTool, InputSchema: flatSchema[AttentionInput]()}, tc.getMyAttention))
 	}
 	if s.activity.Runs != nil && tc.may(ctx, "ingestion", "view") {
@@ -227,7 +229,7 @@ func (s *Server) activityTools(ctx context.Context, tc *ToolContext) []toolEntry
 	if _, ok := s.signals.(StaleLister); ok {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_stale_assets", Title: "Stale assets", Description: staleAssetsDescription, Annotations: readOnlyTool, InputSchema: flatSchema[StaleAssetsInput]()}, tc.getStaleAssets))
 	}
-	if s.activity.Recent != nil {
+	if alone && s.activity.Recent != nil {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_recent_items", Title: "Recently viewed", Description: recentDescription, Annotations: readOnlyTool, InputSchema: flatSchema[RecentInput]()}, tc.getRecentItems))
 	}
 	if s.activity.Metrics != nil && tc.may(ctx, "metrics", "view") {

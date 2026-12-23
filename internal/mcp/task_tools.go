@@ -118,7 +118,10 @@ type taskTools struct {
 	changes TaskChanges
 }
 
-func (t *taskTools) mayView(ctx context.Context) bool { return t.tc.may(ctx, "tasks", "view") }
+// mayView also asks, in a channel, that its audience may read what every agent found: otherwise these would answer with the results of the caller's own agents.
+func (t *taskTools) mayView(ctx context.Context) bool {
+	return t.tc.may(ctx, "tasks", "view") && (!auth.IsNarrowed(t.tc.principal) || t.tc.may(ctx, "tasks", "read"))
+}
 
 // refuse is the answer for a caller who may not see agents, checked again at call time as the route does.
 func (t *taskTools) refuse(ctx context.Context) *mcpsdk.CallToolResult {

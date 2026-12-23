@@ -422,3 +422,25 @@ func TestMdLinkEscapes(t *testing.T) {
 	assert.Equal(t, "plain", mdLink("plain", ""))
 	assert.Equal(t, "(unnamed)", mdLink(" ", ""))
 }
+
+// What a channel is told is read by others, so nothing that is the asker's alone is offered there.
+func TestToolsAboutTheCallerAreNotOfferedInAChannel(t *testing.T) {
+	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil).
+		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
+		WithTasks(&stubTasks{}, &stubChanges{})
+	list := func(asker auth.Principal, audience ...string) []string {
+		team := stubPrincipal{permissions: map[string]bool{}}
+		for _, p := range audience {
+			team.permissions[p] = true
+		}
+		return toolNames(t, s, auth.Narrow(asker, team))
+	}
+	admin := person{stubPrincipal{admin: true, permissions: map[string]bool{"assets:view": true, "ingestion:view": true, "metrics:view": true, "tasks:view": true, "tasks:read": true}}}
+	names := list(admin, "assets:view", "ingestion:view", "tasks:view")
+	assert.Contains(t, names, "get_runs")
+	for _, name := range []string{"get_my_attention", "get_recent_items", "get_catalog_metrics", "list_tasks", "list_task_runs"} {
+		assert.NotContains(t, names, name)
+	}
+	assert.Contains(t, list(admin, "tasks:view", "tasks:read"), "list_task_runs")
+	assert.Contains(t, toolNames(t, s, admin), "get_my_attention")
+}

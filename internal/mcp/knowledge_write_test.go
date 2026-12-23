@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/limits"
@@ -37,7 +38,13 @@ func (stubDocs) CreatePage(context.Context, docs.EntityType, string, docs.Create
 	return &docs.Page{}, nil
 }
 
-func listTools(t *testing.T, s *Server, p stubPrincipal) ([]string, string) {
+func toolNames(t *testing.T, s *Server, p auth.Principal) []string {
+	t.Helper()
+	names, _ := listTools(t, s, p)
+	return names
+}
+
+func listTools(t *testing.T, s *Server, p auth.Principal) ([]string, string) {
 	t.Helper()
 	server := s.CreateMCPServer(context.Background(), p, "")
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, nil)
