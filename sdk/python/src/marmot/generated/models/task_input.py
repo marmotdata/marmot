@@ -50,6 +50,10 @@ class TaskInput(BaseModel):
         default=None,
         description="Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.",
     )
+    posts_received: StrictBool | None = Field(
+        default=None,
+        description="PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.",
+    )
     prompt: StrictStr | None = None
     reports_to: TaskReportsTo | None = Field(
         default=None,
@@ -69,6 +73,7 @@ class TaskInput(BaseModel):
         "limits",
         "model_connection_id",
         "name",
+        "posts_received",
         "prompt",
         "reports_to",
         "run_as_service_account_id",
@@ -152,6 +157,7 @@ class TaskInput(BaseModel):
                 else None,
                 "model_connection_id": obj.get("model_connection_id"),
                 "name": obj.get("name"),
+                "posts_received": obj.get("posts_received"),
                 "prompt": obj.get("prompt"),
                 "reports_to": TaskReportsTo.from_dict(obj["reports_to"])
                 if obj.get("reports_to") is not None

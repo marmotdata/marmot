@@ -40,6 +40,9 @@ type TaskInput struct {
 	// Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.
 	Name string `json:"name,omitempty"`
 
+	// PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.
+	PostsReceived bool `json:"posts_received,omitempty"`
+
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 

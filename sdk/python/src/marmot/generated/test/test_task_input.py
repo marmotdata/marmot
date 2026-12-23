@@ -72,6 +72,7 @@ class TestTaskInput(unittest.TestCase):
                     timeout_seconds = 56, ),
                 model_connection_id = '',
                 name = '',
+                posts_received = True,
                 prompt = '',
                 reports_to = marmot.generated.models.task_reports_to.TaskReportsTo(
                     id = '',

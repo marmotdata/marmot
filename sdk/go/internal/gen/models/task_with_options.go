@@ -95,6 +95,9 @@ type TaskWithOptions struct {
 	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
 	PausedFor []*TaskPausedFor `json:"paused_for"`
 
+	// PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.
+	PostsReceived bool `json:"posts_received,omitempty"`
+
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 

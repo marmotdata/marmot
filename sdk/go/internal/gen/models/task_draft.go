@@ -52,7 +52,7 @@ type TaskDraft struct {
 	// Reads and Writes are the tools it would be bound to, each with the model's reason. Writes are only ever proposed and need approval.
 	Reads []*TaskDraftAction `json:"reads"`
 
-	// ReportsTo is the team the person said the results are for. Absent is the person themselves.
+	// ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.
 	ReportsTo struct {
 		TaskReportsTo
 	} `json:"reports_to,omitempty"`

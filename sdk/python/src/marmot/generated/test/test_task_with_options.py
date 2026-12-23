@@ -209,6 +209,7 @@ class TestTaskWithOptions(unittest.TestCase):
                         pipeline_id = '',
                         title = '', )
                     ],
+                posts_received = True,
                 prompt = '',
                 reach = marmot.generated.models.task_reach.TaskReach(
                     acts = True,

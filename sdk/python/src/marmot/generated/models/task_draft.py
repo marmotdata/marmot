@@ -64,7 +64,7 @@ class TaskDraft(BaseModel):
     )
     reports_to: TaskReportsTo | None = Field(
         default=None,
-        description="ReportsTo is the team the person said the results are for. Absent is the person themselves.",
+        description="ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.",
     )
     runs_on: TaskDraftModel | None = Field(
         default=None,

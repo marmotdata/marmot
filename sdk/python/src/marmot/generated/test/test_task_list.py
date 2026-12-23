@@ -164,6 +164,7 @@ class TestTaskList(unittest.TestCase):
                                 pipeline_id = '',
                                 title = '', )
                             ],
+                        posts_received = True,
                         prompt = '',
                         reach = null,
                         reports_to = null,

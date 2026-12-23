@@ -94,6 +94,10 @@ class TaskWithOptions(BaseModel):
         default=None,
         description="PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.",
     )
+    posts_received: StrictBool | None = Field(
+        default=None,
+        description="PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.",
+    )
     prompt: StrictStr | None = None
     reach: TaskReach | None = Field(default=None, description="Reach summarises Actions for lists.")
     reports_to: TaskReportsTo | None = Field(
@@ -138,6 +142,7 @@ class TaskWithOptions(BaseModel):
         "next_run_at",
         "owner",
         "paused_for",
+        "posts_received",
         "prompt",
         "reach",
         "reports_to",
@@ -298,6 +303,7 @@ class TaskWithOptions(BaseModel):
                 "paused_for": [TaskPausedFor.from_dict(_item) for _item in obj["paused_for"]]
                 if obj.get("paused_for") is not None
                 else None,
+                "posts_received": obj.get("posts_received"),
                 "prompt": obj.get("prompt"),
                 "reach": TaskReach.from_dict(obj["reach"])
                 if obj.get("reach") is not None
