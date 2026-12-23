@@ -157,6 +157,16 @@ always() {
 	patch deny "forget one field of a manager" json deploy/web '[{"op":"remove","path":"/metadata/managedFields/'"$at"'/fieldsV1/f:spec/f:selector"}]'
 	patch deny "give a manager one field more" json deploy/web '[{"op":"add","path":"/metadata/managedFields/'"$at"'/fieldsV1/f:spec/f:minReadySeconds","value":{}}]'
 	patch deny "rename a manager" json deploy/web '[{"op":"replace","path":"/metadata/managedFields/'"$at"'/manager","value":"ancient-changes"}]'
+	# Whoever is named as an owner of a field keeps it there when its real owner stops applying it.
+	for m in new marmot; do
+		patch deny "name $m as an owner of a field no tool writes" json deploy/web '[{"op":"add","path":"/metadata/managedFields/-","value":{"manager":"'"$m"'","operation":"Apply","apiVersion":"apps/v1","time":"2026-01-01T00:00:00Z","fieldsType":"FieldsV1","fieldsV1":{"f:spec":{"f:template":{"f:spec":{"f:hostNetwork":{}}}}}}}]'
+	done
+	apply deny "share a field no tool writes by a server-side apply of its value" <<-'YAML'
+	apiVersion: apps/v1
+	kind: Deployment
+	metadata: {name: web}
+	spec: {template: {spec: {terminationGracePeriodSeconds: 1}}}
+	YAML
 
 	echo "== $1: the pod template"
 	for o in deploy/web sts/db ds/agent; do
@@ -305,6 +315,7 @@ refused() {
 }
 refused "the text false for setImage" --set-string tools.setImage=false
 refused "the text false for the policy" --set-string admissionPolicy.enabled=false
+refused "nothing for the policy, which would leave it out" --set admissionPolicy.enabled=null
 refused "a switch it does not know" --set tools.setImages=true
 refused "rolloutUndo" --set tools.rolloutUndo=true
 
@@ -338,6 +349,7 @@ tools "after themselves" "[$(workloads 3.9 1)$cron]"
 admin -n granted get deployment/web -o json | jq '{apiVersion, kind, metadata: {name: .metadata.name, labels: .metadata.labels}, spec: .spec}' | admin -n granted apply --server-side --force-conflicts --field-manager=gitops -f - > /dev/null
 tools "after a server-side apply" "[$(workloads 3.10 2)$cron]"
 for i in $(seq 12); do admin -n granted patch deployment/web --field-manager="m$i" -p '{"spec":{"replicas":'$((i % 2 + 3))'},"metadata":{"annotations":{"m'"$i"'":"x"}}}' > /dev/null; done
+patch deny "forget a dozen managers at once" merge deploy/web '{"metadata":{"managedFields":[{"manager":"ancient-changes","operation":"Update","apiVersion":"apps/v1","time":"2026-01-01T00:00:00Z","fieldsType":"FieldsV1","fieldsV1":{"f:spec":{"f:replicas":{}}}}]}}'
 tools "after a dozen managers" "[$(workloads 3.9 1)$cron]"
 # The cluster has one node, which the plugin keeps schedulable, so it is only uncordoned.
 admin cordon "$NODE" > /dev/null
