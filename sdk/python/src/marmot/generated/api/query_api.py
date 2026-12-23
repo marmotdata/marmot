@@ -1743,7 +1743,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -1796,7 +1798,7 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
@@ -1905,7 +1907,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -1958,7 +1962,7 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
@@ -2067,7 +2071,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2120,7 +2126,7 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
@@ -2225,7 +2231,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2322,7 +2330,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2419,7 +2429,9 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,

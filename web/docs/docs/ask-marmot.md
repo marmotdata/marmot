@@ -64,7 +64,7 @@ The card for "How many orders did each country place?", with its SQL open:
   size="dialog"
 />
 
-A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
+A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with Ask Marmot as the client.
 
 Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
 

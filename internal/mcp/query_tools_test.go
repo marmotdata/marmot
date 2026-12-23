@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -60,6 +61,21 @@ func TestQueryToolsOnlyOfferedToQueryingPrincipals(t *testing.T) {
 	assert.NotContains(t, tools(withoutQuery, runner), "query_data")
 }
 
+func TestQueryDataRecordsWhoAsked(t *testing.T) {
+	var clients []string
+	tc := &ToolContext{
+		principal:    stubPrincipal{permissions: map[string]bool{"assets:query": true}},
+		queryService: stubQuery{ran: func(client string) { clients = append(clients, client) }},
+	}
+	args := QueryDataInput{Source: "warehouse", Statement: "SELECT 1"}
+	for _, ctx := range []context.Context{context.Background(), origin.WithAssistant(context.Background())} {
+		res, _, err := tc.queryData(ctx, nil, args)
+		require.NoError(t, err)
+		require.False(t, res.IsError)
+	}
+	assert.Equal(t, []string{"mcp", "assistant"}, clients, "a query Ask Marmot runs is not an AI client's")
+}
+
 func TestRenderQueryResult(t *testing.T) {
 	out := renderQueryResult(&dataquery.QueryResult{
 		QueryID:   "q-1",
@@ -96,7 +112,16 @@ func TestRenderQueryResultSingleValueAndLink(t *testing.T) {
 }
 
 // stubQuery satisfies dataquery.Service for tool registration tests.
-type stubQuery struct{ dataquery.Service }
+type stubQuery struct {
+	dataquery.Service
+	// ran hears which client each query was recorded for.
+	ran func(client string)
+}
+
+func (s stubQuery) Query(_ context.Context, _ auth.Principal, _ dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
+	s.ran(client)
+	return &dataquery.QueryResult{}, nil
+}
 
 // Admits mirrors the OSS authorizer, which lets in anyone holding assets:query.
 func (stubQuery) Admits(_ context.Context, p auth.Principal) bool {

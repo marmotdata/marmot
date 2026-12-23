@@ -266,7 +266,7 @@ func (h *Handler) query(w http.ResponseWriter, r *http.Request) {
 // @Param    principal_type query string false "Principal type"
 // @Param    principal_id query string false "Principal ID"
 // @Param    mine query bool false "Only the caller's own queries"
-// @Param    client query string false "Comma-separated clients to include: api, mcp, cli or editor"
+// @Param    client query string false "Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
 // @Param    from query string false "Only queries started at or after this time (RFC 3339)"
 // @Param    to query string false "Only queries started before this time (RFC 3339)"
 // @Param    q query string false "Matches the caller, agent, service account, source, statement or a referenced MRN"

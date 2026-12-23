@@ -70,7 +70,7 @@ type GetAPIV1QueryHistoryParams struct {
 
 	// Client.
 	//
-	// Comma-separated clients to include: api, mcp, cli or editor
+	// Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
 	Client *string
 
 	// Decision.

@@ -18289,7 +18289,8 @@ paths:
         in: query
         name: mine
         type: boolean
-      - description: 'Comma-separated clients to include: api, mcp, cli or editor'
+      - description: 'Comma-separated clients to include: api, mcp, cli, editor or
+          assistant (Ask Marmot)'
         in: query
         name: client
         type: string

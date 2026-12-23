@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
@@ -99,7 +100,11 @@ func (tc *ToolContext) queryData(
 	if credential, ok := common.CredentialFromContext(ctx); ok {
 		input.Credential = credential.Type
 	}
-	result, err := tc.queryService.Query(ctx, tc.principal, input, dataquery.ClientMCP)
+	client := dataquery.ClientMCP
+	if origin.IsAssistant(ctx) {
+		client = dataquery.ClientAssistant
+	}
+	result, err := tc.queryService.Query(ctx, tc.principal, input, client)
 	if err != nil {
 		switch {
 		case errors.Is(err, dataquery.ErrDenied):

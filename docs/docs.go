@@ -13375,7 +13375,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Comma-separated clients to include: api, mcp, cli or editor",
+                        "description": "Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)",
                         "name": "client",
                         "in": "query"
                     },

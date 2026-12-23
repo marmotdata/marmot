@@ -52,6 +52,8 @@ const (
 	ClientCLI = "cli"
 	// ClientEditor is a query run from the web UI's query editors.
 	ClientEditor = "editor"
+	// ClientAssistant is a query Ask Marmot ran for the person it was talking to. It reaches the data through the MCP tools, but no AI client of the person's has connected.
+	ClientAssistant = "assistant"
 )
 
 // QueryRunner dispatches plan and execute calls to long-running plugin

@@ -33,7 +33,7 @@ Each query keeps:
 
 - the statement and the source it ran against;
 - who ran it: a person, or a service account and the agent acting through it;
-- the client: the Query editor, the API, the CLI or MCP;
+- the client: the Query editor, Ask Marmot, the API, the CLI or MCP;
 - the tables it read, and their owners and personal data columns as the catalog had them;
 - the outcome, the row count and whether the result was cut off at the row limit.
 
