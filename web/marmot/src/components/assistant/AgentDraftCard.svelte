@@ -133,9 +133,9 @@
 					<mm-description term={m.agents_steps_starts()}>
 						{visible(startsLead(draft))}
 					</mm-description>
-					<mm-description term={m.agents_steps_looks()}>
-						{visible(short.uses) || m.assistant_draft_uses_none()}
-					</mm-description>
+					{#if short.uses}
+						<mm-description term={m.agents_steps_looks()}>{visible(short.uses)}</mm-description>
+					{/if}
 					<mm-description term={m.agents_steps_may()}>
 						{#each short.changes as change (change.key)}
 							<div>

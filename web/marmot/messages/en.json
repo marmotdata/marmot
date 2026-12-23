@@ -1492,7 +1492,6 @@
 			}
 		}
 	],
-	"assistant_draft_uses_none": "No pipeline tools",
 	"assistant_draft_you": "You",
 	"assistant_empty_body": "Ask about your data, or ask me to do something for you.",
 	"assistant_empty_heading": "What can I help with?",
@@ -1554,11 +1553,11 @@
 	"assistant_new": "New conversation",
 	"assistant_no_default_action": "Choose a model",
 	"assistant_no_default_ask_admin": "No model is chosen to answer here. Ask an administrator to choose the default model for chat.",
-	"assistant_no_default_body": "No model is chosen to answer here. Choose the default model for chat in Settings.",
+	"assistant_no_default_body": "No model is chosen to answer here.",
 	"assistant_no_default_heading": "Choose a model for chat",
 	"assistant_no_model_action": "Connect a model",
 	"assistant_no_model_ask_admin": "Marmot needs a language model to answer. Ask an administrator to connect one.",
-	"assistant_no_model_body": "Marmot needs a language model to answer. Connect one in Settings.",
+	"assistant_no_model_body": "Marmot needs a language model to answer.",
 	"assistant_no_model_heading": "No model connected",
 	"assistant_open": "Ask Marmot",
 	"assistant_page_chip": "Using this page: {title}",
