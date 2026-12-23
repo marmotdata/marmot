@@ -10,6 +10,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
 // What takes an agent's runs also writes to the log, and so does a stop. Whichever of two comes first, with a claim between them and another entry keeping both from the log, each gets done.
@@ -28,6 +29,14 @@ func TestTesterAStopDeadlocksWithNothingThatTakesRuns(t *testing.T) {
 		},
 		"deleting it": func(ctx context.Context, a *actionHarness, task *Task) error {
 			return a.svc.Delete(ctx, a.alice, task.ID)
+		},
+		"putting its run back": func(ctx context.Context, a *actionHarness, task *Task) error {
+			var id string
+			if err := a.svc.store.db.QueryRow(ctx, `SELECT id::text FROM task_runs WHERE status = 'running'`).Scan(&id); err != nil {
+				return err
+			}
+			_, _, err := a.svc.store.putBack(ctx, id, a.svc.replica, task, "its runner is away")
+			return err
 		},
 	}
 	for name, other := range others {
@@ -248,4 +257,47 @@ func TestTesterTheReleaseBeforePausesWithoutAStop(t *testing.T) {
 	if r, err := a.svc.store.claimRun(ctx, a.svc.replica, 5); r != nil || err != nil {
 		t.Errorf("a run started: %+v %v", r, err)
 	}
+}
+
+// A run that finds its tools away is put back to wait. A stop meanwhile ends it as it does any run under way, and one that comes later leaves it waiting.
+func TestTesterAStopAndARunThatWaitsForItsTools(t *testing.T) {
+	for name, letGoOn := range map[string]bool{"stopped while it looks": false, "stopped while it looks and let go on at once": true} {
+		t.Run(name, func(t *testing.T) {
+			a, h, m, _ := lateRun(t)
+			h.meanwhile = func() {
+				a.stopAll(t)
+				if letGoOn {
+					a.letGoOn(t)
+				}
+			}
+			if r := a.runOne(t); r.Status != StatusCancelled || r.ErrorCode != agent.CodeCancelled || r.Error != reasonStoppedAll {
+				t.Errorf("the run: %s %s %q", r.Status, r.ErrorCode, r.Error)
+			}
+			if !letGoOn {
+				a.letGoOn(t)
+			}
+			h.there.Store(true)
+			later(t, a, time.Minute)
+			if due(t, a) != nil || len(m.inside.Requests()) > 0 {
+				t.Error("it runs later")
+			}
+		})
+	}
+	t.Run("stopped while it waits", func(t *testing.T) {
+		a, h, m, _ := lateRun(t)
+		first := a.runOne(t)
+		if first.Status != StatusPending {
+			t.Fatalf("it does not wait: %s", first.Status)
+		}
+		a.stopAll(t)
+		h.there.Store(true)
+		later(t, a, time.Minute)
+		if r := due(t, a); r != nil || len(m.inside.Requests()) > 0 {
+			t.Fatalf("it starts while everything is stopped: %+v", r)
+		}
+		a.letGoOn(t)
+		if r := a.runOne(t); r.ID != first.ID || r.Status != StatusSucceeded || r.Error != "" {
+			t.Errorf("once let go on: %v %s %q", r.ID == first.ID, r.Status, r.Error)
+		}
+	})
 }
