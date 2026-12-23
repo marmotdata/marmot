@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { modelAndLocation } from '#lib/models/location.ts';
 	import { modelLabel, modelRemoved, type AgentModels } from '#lib/agents/models.ts';
 
 	// Which model connection the agent runs on. The default follows whatever Settings says; a removed one stays chosen until the person picks another, since moving an agent to a different model is their decision.
@@ -22,7 +23,10 @@
 >
 	<mm-option value="" label={modelLabel(models, '', defaultName)}></mm-option>
 	{#each models.connections as connection (connection.id)}
-		<mm-option value={connection.id} label={connection.name} description={connection.model}
+		<mm-option
+			value={connection.id}
+			label={connection.name}
+			description={modelAndLocation(connection)}
 		></mm-option>
 	{/each}
 </mm-select>
