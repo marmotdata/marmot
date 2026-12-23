@@ -1,6 +1,7 @@
 package kubernetes
 
 import (
+	"slices"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -19,8 +20,8 @@ import (
 
 func entry(kv ...string) map[string]interface{} {
 	m := map[string]interface{}{}
-	for i := 0; i < len(kv); i += 2 {
-		m[kv[i]] = kv[i+1]
+	for pair := range slices.Chunk(kv, 2) {
+		m[pair[0]] = pair[1]
 	}
 	return m
 }

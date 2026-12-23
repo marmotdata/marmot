@@ -26,6 +26,9 @@ const (
 const (
 	fluxKustomizePrefix = fluxKustomizeGroup + "/"
 	fluxHelmPrefix      = fluxHelmGroup + "/"
+	// The Flux Operator applies a ResourceSet's objects itself, and Flux's own controllers from a FluxInstance.
+	fluxResourceSetPrefix = "resourceset.fluxcd.controlplane.io/"
+	fluxInstancePrefix    = "fluxcd.controlplane.io/"
 
 	argoTrackingID    = "argocd.argoproj.io/tracking-id"
 	argoInstanceLabel = "argocd.argoproj.io/instance"
@@ -35,10 +38,23 @@ const (
 
 	managedByLabel = "app.kubernetes.io/managed-by"
 	instanceLabel  = "app.kubernetes.io/instance"
+
+	// kustomizeOrigin is written by the originAnnotations build option.
+	kustomizeOrigin = "config.kubernetes.io/origin"
+
+	managedFieldsKey = "metadata.managedFields"
 )
 
 // argoFieldManagers are the names Argo CD writes objects under. They tell its default tracking label, app.kubernetes.io/instance, from the same label set by a Helm chart.
 var argoFieldManagers = []string{"argocd-controller", "argocd-application-controller"}
+
+// fieldManagers are the names Flux and Helm write objects under, which stay on the object when someone removes the marks.
+var fieldManagers = map[string]managedBy{
+	"kustomize-controller": {manager: managerFlux, kind: "Kustomization", key: managedFieldsKey},
+	"helm-controller":      {manager: managerFlux, kind: "HelmRelease", key: managedFieldsKey},
+	"flux-operator":        {manager: managerFlux, key: managedFieldsKey},
+	"helm":                 {manager: managerHelm, key: managedFieldsKey},
+}
 
 // managedBy is one thing that defines a workload and would undo a change made to it directly.
 type managedBy struct {
@@ -54,11 +70,10 @@ func managersOf(kind string, obj metav1.Object) []managedBy {
 	labels, annotations := obj.GetLabels(), obj.GetAnnotations()
 
 	out := operatorManagers(obj)
-	if m, ok := fluxManager(fluxKustomizePrefix, "Kustomization", labels, annotations); ok {
-		out = append(out, m)
-	}
-	if m, ok := fluxManager(fluxHelmPrefix, "HelmRelease", labels, annotations); ok {
-		out = append(out, m)
+	for _, f := range []struct{ prefix, kind string }{{fluxKustomizePrefix, "Kustomization"}, {fluxHelmPrefix, "HelmRelease"}, {fluxResourceSetPrefix, "ResourceSet"}, {fluxInstancePrefix, "FluxInstance"}} {
+		if m, ok := fluxManager(f.prefix, f.kind, labels, annotations); ok {
+			out = append(out, m)
+		}
 	}
 	if m, ok := argoManager(kind, obj); ok {
 		out = append(out, m)
@@ -70,10 +85,22 @@ func managersOf(kind string, obj metav1.Object) []managedBy {
 	if name, ok := annotations[helmReleaseName]; ok {
 		out = append(out, managedBy{manager: managerHelm, name: safeName(name), namespace: safeName(annotations[helmReleaseNamespace]), key: helmReleaseName})
 	}
-	manager := strings.ToLower(labels[managedByLabel])
+	for _, f := range obj.GetManagedFields() {
+		if m, ok := fieldManagers[f.Manager]; ok && !has(m.manager) {
+			out = append(out, m)
+		}
+	}
+
+	manager, key := strings.ToLower(labels[managedByLabel]), managedByLabel
+	if _, ok := annotations[kustomizeOrigin]; ok && (manager == "" || manager == managerHelm && !has(managerHelm)) {
+		// Kustomize renders charts too, and those keep the chart's label.
+		manager, key = managerKustomize, kustomizeOrigin
+	}
 	switch {
 	case manager == "tiller":
 		manager = managerHelm
+	case manager == "flux-operator":
+		manager = managerFlux
 	case strings.HasPrefix(manager, "kustomize-"):
 		// The managedByLabel build option writes kustomize-v5.4.1.
 		manager = managerKustomize
@@ -81,7 +108,7 @@ func managersOf(kind string, obj metav1.Object) []managedBy {
 	rendered := manager == managerHelm || manager == managerKustomize
 	// Flux and Argo CD render charts and kustomizations themselves, so there these only name the format.
 	if manager != "" && !has(manager) && (!rendered || !has(managerFlux, managerArgoCD)) {
-		out = append(out, managedBy{manager: manager, key: managedByLabel})
+		out = append(out, managedBy{manager: manager, key: key})
 	}
 	return out
 }
@@ -134,7 +161,7 @@ func argoManager(kind string, obj metav1.Object) (managedBy, bool) {
 		if value := labels[instanceLabel]; value != "" {
 			return app(value, instanceLabel)
 		}
-		return managedBy{manager: managerArgoCD, key: "metadata.managedFields"}, true
+		return managedBy{manager: managerArgoCD, key: managedFieldsKey}, true
 	}
 	return managedBy{}, false
 }
@@ -145,7 +172,7 @@ func trackingIDCovers(id, kind string, obj metav1.Object) bool {
 	if len(parts) != 3 {
 		return true
 	}
-	_, idKind, ok := strings.Cut(parts[1], "/")
+	idGroup, idKind, ok := strings.Cut(parts[1], "/")
 	idNamespace, idName, ok2 := strings.Cut(parts[2], "/")
 	if !ok || !ok2 {
 		return true
@@ -153,15 +180,33 @@ func trackingIDCovers(id, kind string, obj metav1.Object) bool {
 	if idNamespace != "" && idNamespace != obj.GetNamespace() {
 		return false
 	}
-	if idKind == kind && idName == obj.GetName() {
+	if idGroup == workloadGroup(kind) && idKind == kind && idName == obj.GetName() {
 		return true
 	}
 	return slices.ContainsFunc(obj.GetOwnerReferences(), func(ref metav1.OwnerReference) bool {
-		return idKind == ref.Kind && idName == ref.Name
+		gv, err := schema.ParseGroupVersion(ref.APIVersion)
+		return err == nil && idGroup == gv.Group && idKind == ref.Kind && idName == ref.Name
 	})
 }
 
-// operatorManagers are the owners that rewrite the object from their own spec. Some operators leave the controller flag unset, so any owner of a custom resource type counts, while a plain ConfigMap or Service as owner only ties lifetimes together.
+func workloadGroup(kind string) string {
+	switch kind {
+	case "Pod", "Node":
+		return ""
+	case "Job", "CronJob":
+		return "batch"
+	}
+	return "apps"
+}
+
+// lifetimeGroups are the built-in API groups with a dot, whose objects define no workload, and SIG Apps' Application. They are named because operators' own groups can end in k8s.io too, such as the Gateway API's.
+var lifetimeGroups = []string{
+	"admissionregistration.k8s.io", "apiextensions.k8s.io", "apiregistration.k8s.io", "app.k8s.io", "authentication.k8s.io", "authorization.k8s.io",
+	"certificates.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "flowcontrol.apiserver.k8s.io", "networking.k8s.io",
+	"node.k8s.io", "rbac.authorization.k8s.io", "resource.k8s.io", "scheduling.k8s.io", "storage.k8s.io",
+}
+
+// operatorManagers are the owners that rewrite the object from their own spec. Some operators leave the controller flag unset, so any owner of a custom resource type counts, while a built-in type such as a ConfigMap or ClusterRole, or the SIG Apps Application, only ties lifetimes together.
 func operatorManagers(obj metav1.Object) []managedBy {
 	var out []managedBy
 	for _, ref := range obj.GetOwnerReferences() {
@@ -169,7 +214,7 @@ func operatorManagers(obj metav1.Object) []managedBy {
 		if err != nil {
 			continue
 		}
-		if controls := ref.Controller != nil && *ref.Controller; !controls && !strings.Contains(gv.Group, ".") {
+		if controls := ref.Controller != nil && *ref.Controller; !controls && (!strings.Contains(gv.Group, ".") || slices.Contains(lifetimeGroups, gv.Group)) {
 			continue
 		}
 		// The reference does not say whether the owner is cluster-scoped, so no namespace is given.
@@ -242,15 +287,18 @@ func (m managedBy) String() string {
 func (m managedBy) source() string {
 	switch m.manager {
 	case managerFlux:
-		if m.kind == "HelmRelease" {
+		switch m.kind {
+		case "HelmRelease":
 			return "in the values of the HelmRelease, in the Git repository that defines it"
+		case "ResourceSet", "FluxInstance":
+			return fmt.Sprintf("in the %s, in the Git repository that defines it", m.kind)
 		}
-		return "in the Git repository or other source that the Kustomization applies"
+		return "in the Git repository or other source that Flux applies"
 	case managerArgoCD:
 		return "in the source the application deploys from, usually a Git repository"
 	case managerHelm:
 		if m.name == "" {
-			return "in the chart's values, then apply the chart the way it was applied before"
+			return "in the chart's values, then apply the chart the way it was installed"
 		}
 		return "in the chart's values, then run helm upgrade for the release"
 	case managerKustomize:
@@ -270,7 +318,7 @@ func managedError(label string, managers []managedBy) error {
 			keys = append(keys, m.key)
 		}
 	}
-	return &plainError{fmt.Sprintf("%s was not changed: it is managed by %s, which would undo a direct change. Make the change %s. This was read from %s on the object. An administrator can allow direct changes with the pipeline's tools.allow_gitops_managed setting",
+	return &plainError{fmt.Sprintf("%s was not changed: it is managed by %s, which can undo a direct change. Make the change %s. This was read from %s on the object. An administrator can allow direct changes with the pipeline's tools.allow_gitops_managed setting",
 		label, strings.Join(names, " and "), managers[0].source(), strings.Join(keys, " and ")), ErrGitOpsManaged}
 }
 

@@ -65,9 +65,10 @@ The API server caps a service account token's lifetime whatever `kubectl create 
 
 ## Who manages a workload
 
-Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it misses two cases:
+Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it has limits:
 
-- `kubectl apply` from a repository, or Kustomize without its `managedByLabel` build option, leaves no name on the object. The list is then empty.
+- `kubectl apply` from a repository, or Kustomize without its `managedByLabel` or `originAnnotations` build option, leaves no name on the object. The list is then empty.
+- An operator that sets neither an owner reference nor that label leaves the list empty too.
 - A manifest copied from a Helm release or a Flux Kustomization keeps their marks, and the copy counts as managed until you remove them.
 
 A chart installed with `helm upgrade` counts for every change except a restart, which an upgrade leaves alone.
