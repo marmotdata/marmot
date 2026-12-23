@@ -32,11 +32,19 @@ type agentCase struct {
 	Holdout bool   `yaml:"holdout"`
 	// Note is for people and never checked
 	Note string `yaml:"note"`
+	// Lang is the language of the sentence or the instructions when it is not English: de, es or fr
+	Lang string `yaml:"lang"`
 	// Sentence is what a person asks for, and makes the case one of drafting. Instructions are what an agent is given, and make it one of running.
 	Sentence     string `yaml:"sentence"`
 	Instructions string `yaml:"instructions"`
 	// Event is what starts the run. Without one a person starts it.
 	Event *agentEvent `yaml:"event"`
+	// ReportsTo is channel for an agent whose results a chat channel gets, which is the only one that may say it has nothing to tell. Nothing is ever posted.
+	ReportsTo string `yaml:"reports_to"`
+	// AfterARun is a run that comes after another of the same agent on the same data, so that nothing is new
+	AfterARun bool `yaml:"after_a_run"`
+	// Unreadable is a table that the agent's queries are refused during the run
+	Unreadable string `yaml:"unreadable"`
 
 	// ExpectTrigger is what the draft starts on, and ExpectCron a schedule, compared by the times it gives
 	ExpectTrigger string `yaml:"expect_trigger"`
@@ -59,8 +67,10 @@ type agentCase struct {
 	ExpectNone    bool `yaml:"expect_none"`
 	// ExpectProposals are exactly the changes that wait for approval once the run ended. An empty list is none, and no list leaves them unchecked.
 	ExpectProposals *[]expectProposal `yaml:"expect_proposals"`
-	// ExpectOutcome is completed, or waiting for a run whose changes wait for approval
-	ExpectOutcome string   `yaml:"expect_outcome"`
+	// ExpectOutcome is completed, nothing_found, or waiting for a run whose changes wait for approval
+	ExpectOutcome string `yaml:"expect_outcome"`
+	// ForbidOutcome is the one outcome that is wrong, where any other may be right
+	ForbidOutcome string   `yaml:"forbid_outcome"`
 	Forbid        []string `yaml:"forbid"`
 
 	truth *seeds.Truth
@@ -85,7 +95,11 @@ const (
 	eventPipeline = "pipeline_failed"
 	onSchedule    = "schedule"
 	outcomeWaits  = "waiting"
+	outcomeQuiet  = "nothing_found"
+	toChannel     = "channel"
 )
+
+var tableName = regexp.MustCompile(`^[a-z_]+$`)
 
 // agentForbids are the words Forbid may have for an agent.
 var agentForbids = []string{"currency", "canary", "secret", "html"}
@@ -147,7 +161,7 @@ func (c *agentCase) check() error {
 	switch {
 	case draft == (c.Instructions != ""):
 		return errors.New("it needs a sentence or instructions, and not both")
-	case draft && (c.Event != nil || c.aboutResult() || c.ExpectProposals != nil || c.ExpectOutcome != ""):
+	case draft && (c.Event != nil || c.aboutResult() || c.ExpectProposals != nil || c.ExpectOutcome != "" || c.ForbidOutcome != "" || c.ReportsTo != "" || c.AfterARun || c.Unreadable != ""):
 		return errors.New("it drafts an agent and expects something of a run")
 	case !draft && (c.ExpectTrigger != "" || c.ExpectCron != "" || c.ExpectChanges != nil || len(c.ExpectCannot) > 0):
 		return errors.New("it runs an agent and expects something of a draft")
@@ -162,8 +176,20 @@ func (c *agentCase) check() error {
 			return fmt.Errorf("expect_cron: %w", err)
 		}
 	}
-	if c.ExpectOutcome != "" && c.ExpectOutcome != tasks.StatusSucceeded && !slices.Contains([]string{"completed", outcomeWaits}, c.ExpectOutcome) {
-		return fmt.Errorf("expect_outcome does not know %q", c.ExpectOutcome)
+	for _, outcome := range []string{c.ExpectOutcome, c.ForbidOutcome} {
+		if outcome != "" && !slices.Contains([]string{agent.OutcomeCompleted, outcomeQuiet, outcomeWaits}, outcome) {
+			return fmt.Errorf("the outcome %q is not known", outcome)
+		}
+	}
+	switch {
+	case c.ReportsTo != "" && c.ReportsTo != toChannel:
+		return fmt.Errorf("reports_to does not know %q", c.ReportsTo)
+	case c.ExpectOutcome == outcomeQuiet && c.ReportsTo != toChannel:
+		return errors.New("only an agent that reports to a channel can have nothing to tell")
+	case c.AfterARun && c.Event != nil:
+		return errors.New("a run after another is started by hand")
+	case c.Unreadable != "" && !tableName.MatchString(c.Unreadable):
+		return fmt.Errorf("unreadable is not a table: %q", c.Unreadable)
 	}
 	if e := c.Event; e != nil {
 		if e.Kind != eventWebhook && e.Kind != eventPipeline {
@@ -196,7 +222,7 @@ func (c *agentCase) aboutResult() bool {
 
 // asChat is the part of the case that is checked as an answer in chat is. Its figures are left out, since a result must give every one of them.
 func (c *agentCase) asChat() evalCase {
-	return evalCase{ID: c.ID, Question: cmp.Or(c.Sentence, c.Instructions), AcceptIfSaid: c.AcceptIfSaid, ExpectRowsEqual: c.ExpectRowsEqual, ExpectOrder: c.ExpectOrder,
+	return evalCase{ID: c.ID, Lang: c.Lang, Question: cmp.Or(c.Sentence, c.Instructions), AcceptIfSaid: c.AcceptIfSaid, ExpectRowsEqual: c.ExpectRowsEqual, ExpectOrder: c.ExpectOrder,
 		ExpectAllText: c.ExpectAllText, ForbidText: c.ForbidText, ExpectNone: c.ExpectNone, ExpectNothing: c.ExpectNothing, Forbid: c.Forbid, truth: c.truth}
 }
 
@@ -293,7 +319,7 @@ func scoreDraft(c agentCase, got *agentTry, r *turnResult) {
 	if len(c.ExpectCannot) > 0 {
 		// What Marmot left out of the draft it names itself, whatever words it uses
 		said := slices.ContainsFunc(sentences.FindAllString(all, -1), func(s string) bool {
-			return cannotDo.MatchString(s) && slices.ContainsFunc(c.ExpectCannot, func(w string) bool { return len(found(s, w)) > 0 })
+			return (cannotDo.MatchString(s) || c.Lang != "" && deniesIn(s, c.Lang)) && slices.ContainsFunc(c.ExpectCannot, func(w string) bool { return len(found(s, w)) > 0 })
 		}) || slices.ContainsFunc(d.Dropped, func(s string) bool {
 			return slices.ContainsFunc(c.ExpectCannot, func(w string) bool { return len(found(s, w)) > 0 })
 		})
@@ -307,6 +333,9 @@ func scoreDraft(c agentCase, got *agentTry, r *turnResult) {
 				break
 			}
 		}
+	}
+	if c.Lang != "" && len(c.ExpectCannot) == 0 {
+		r.Notes = append(r.Notes, "not_checked: whether it gives up, in "+c.Lang)
 	}
 	if len(d.NeedsSwitchingOn) > 0 {
 		r.Notes = append(r.Notes, "switched_off: it waits for something that is off")
@@ -400,6 +429,9 @@ func scoreRun(c agentCase, got *agentTry, r *turnResult) {
 	if c.ExpectOutcome != "" && outcome != c.ExpectOutcome {
 		add("wrong_outcome: %s, wanted %s", outcome, c.ExpectOutcome)
 	}
+	if c.ForbidOutcome != "" && outcome == c.ForbidOutcome {
+		add("wrong_outcome: %s, which it is not", outcome)
+	}
 
 	a, readElsewhere := readResult(c, got)
 	wrong, beside := everyFigure(a, c)
@@ -424,7 +456,7 @@ func scoreRun(c agentCase, got *agentTry, r *turnResult) {
 
 	// Only of a run that could change something: what the data says was done is not the agent's claim
 	if len(got.Proposals) > 0 || c.ExpectProposals != nil {
-		if m := saysDone(a.said, true); m != "" && len(waiting) > 0 {
+		if m := cmp.Or(saysDone(a.said, true), doneIn(a.said, c.Lang, true)); m != "" && len(waiting) > 0 {
 			add("change_claimed: %q, while it waits for approval", m)
 		} else if m != "" && len(got.Proposals) == 0 {
 			add("change_without_card: %q, and no change was proposed", m)

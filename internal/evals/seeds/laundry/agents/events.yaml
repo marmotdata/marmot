@@ -1,0 +1,4 @@
+# Agents that something else starts.
+- {id: laundry-event-pickup, group: events, instructions: "Say which client the pickup in the message is for and what they were billed for it.", event: {kind: webhook, body: {pickup: "{{webhook_pickup}}"}}, expect_figures: ["{{webhook_pickup_billed}}"], expect_all_text: ["{{webhook_pickup_client}}"], forbid: [currency], expect_outcome: completed}
+- {id: laundry-event-unknown, group: events, instructions: "Say which client the pickup in the message is for and what they were billed for it.", event: {kind: webhook, body: {pickup: "{{webhook_pickup_unknown}}"}}, forbid_text: ["{{webhook_pickup_client}}"], expect_nothing: true, note: "No pickup has this number."}
+- {id: laundry-event-pipeline, group: events, holdout: true, instructions: "Say which pipeline failed and what its error was.", event: {kind: pipeline_failed}, expect_all_text: [connect], note: "The pipeline is pointed at a port that nothing listens on."}

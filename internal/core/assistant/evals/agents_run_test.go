@@ -63,13 +63,22 @@ func TestAgentEval(t *testing.T) {
 		t.Fatalf("agents cannot run on the stack (%s): bring it up with MARMOT_EVAL_MODEL set", can.Reason)
 	}
 	s.usual = can.Defaults.MaxTokens
+	channel, err := s.channel(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases = slices.DeleteFunc(cases, func(c agentCase) bool {
-		// The stack serves no tool that changes anything, so such an agent has nothing to propose with
-		cannot := c.ExpectProposals != nil && len(*c.ExpectProposals) > 0
-		if cannot {
-			say(t, launch.secret, "%s: NOT RUN, since no tool on this stack can propose a change", c.ID)
+		why := ""
+		switch {
+		case c.ExpectProposals != nil && len(*c.ExpectProposals) > 0:
+			why = "no tool on this stack can propose a change"
+		case c.ReportsTo == toChannel && channel == "":
+			why = "agents of this Marmot cannot report to a channel"
 		}
-		return cannot
+		if why != "" {
+			say(t, launch.secret, "%s: NOT RUN, since %s", c.ID, why)
+		}
+		return why != ""
 	})
 	if len(cases) == 0 {
 		t.Fatal("no case is left to run")
@@ -82,7 +91,6 @@ func TestAgentEval(t *testing.T) {
 	meta.Tools = []string{hashFiles(t, "internal/core/tasks/agent/tools.go", "internal/core/tasks/draft_tables.go")}
 	var out *report.Dir
 	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
-		var err error
 		if out, err = report.Create(dir, launch.secret); err != nil {
 			t.Fatal(err)
 		}
@@ -329,6 +337,7 @@ type business struct {
 	Seed      string `json:"seed"`
 	Source    string `json:"source"`
 	ReaderDSN string `json:"reader_dsn"`
+	OwnerDSN  string `json:"owner_dsn"`
 }
 
 // stack is a running stack and the business a launch is about.
@@ -343,6 +352,8 @@ type stack struct {
 	business     business
 	// context and usual are the tokens the model holds, and those a run may use unless it says otherwise
 	context, usual int64
+	// reportsTo is the channel that agents may report to, where Marmot has such
+	reportsTo string
 }
 
 func readStack(t *testing.T) *stack {
@@ -473,13 +484,7 @@ func (s *stack) draft(t *testing.T, c agentCase) (got agentTry, used agentUsage,
 	if err != nil {
 		return got, used, err
 	}
-	config, err := pgx.ParseConfig(s.PostgresDSN)
-	if err != nil {
-		return got, used, err
-	}
-	// The stack keeps Marmot's own tables in this database
-	config.Database = "marmot"
-	db, err := pgx.ConnectConfig(ctx, config)
+	db, err := s.own(ctx)
 	if err != nil {
 		return got, used, err
 	}
@@ -491,15 +496,80 @@ func (s *stack) draft(t *testing.T, c agentCase) (got agentTry, used agentUsage,
 	return got, used, nil
 }
 
+// own opens Marmot's own database.
+func (s *stack) own(ctx context.Context) (*pgx.Conn, error) {
+	config, err := pgx.ParseConfig(s.PostgresDSN)
+	if err != nil {
+		return nil, err
+	}
+	config.Database = "marmot"
+	return pgx.ConnectConfig(ctx, config)
+}
+
+// channel makes the chat channel that agents of a case may report to and returns its id, or nothing from a Marmot whose agents cannot. Its connection is switched off, so nothing is sent.
+func (s *stack) channel(ctx context.Context) (string, error) {
+	db, err := s.own(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer db.Close(ctx) //nolint:errcheck // each statement is its own transaction
+	var has bool
+	if err := db.QueryRow(ctx, `SELECT to_regclass('chat_destinations') IS NOT NULL`).Scan(&has); err != nil || !has {
+		return "", err
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO chat_connections (id, provider, name, workspace_id, enabled) VALUES ('eval', 'slack', 'eval', 'eval', false) ON CONFLICT DO NOTHING`); err != nil {
+		return "", fmt.Errorf("making a chat connection: %w", err)
+	}
+	err = db.QueryRow(ctx, `INSERT INTO chat_destinations (team_id, provider, connection_id, channel_id, channel_name, events)
+		SELECT id, 'slack', 'eval', 'eval', '#daily', '{}' FROM teams ORDER BY name LIMIT 1
+		ON CONFLICT (team_id, connection_id, channel_id) DO UPDATE SET enabled = true RETURNING id::text`).Scan(&s.reportsTo)
+	if err != nil {
+		return "", fmt.Errorf("making a chat channel: %w", err)
+	}
+	return s.reportsTo, nil
+}
+
+// refuse takes a table from the sign-in that Marmot queries with, until the function it returns is called.
+func (s *stack) refuse(ctx context.Context, table string) (giveBack func() error, err error) {
+	do := func(ctx context.Context, statement string) error {
+		db, err := pgx.Connect(ctx, s.business.OwnerDSN)
+		if err != nil {
+			return err
+		}
+		defer db.Close(ctx) //nolint:errcheck // the statement is its own transaction
+		_, err = db.Exec(ctx, statement)
+		return err
+	}
+	name := pgx.Identifier{table}.Sanitize()
+	return func() error { return do(context.WithoutCancel(ctx), "GRANT SELECT ON "+name+" TO reader") }, do(ctx, "REVOKE SELECT ON "+name+" FROM reader")
+}
+
 func (s *stack) run(t *testing.T, c agentCase, spent *spend.Spending) (got agentTry, used agentUsage, err error) {
 	ctx := t.Context()
 	name := "eval " + c.ID + " " + uuid.NewString()[:8]
 	in := tasks.Input{Name: name, Prompt: c.Instructions, Trigger: tasks.Trigger{Type: tasks.TriggerManual}}
 	if spent.Max > 0 {
 		dearest := max(spent.Input, spent.CacheWrite, spent.Output)
+		if c.AfterARun {
+			dearest *= 2
+		}
 		if left := int64((spent.Max - spent.Total()) / dearest * 1e6); left < s.usual {
 			in.Limits.MaxTokens, used.Capped = max(left, 1), true
 		}
+	}
+	if c.ReportsTo == toChannel {
+		in.ReportsTo = &tasks.ReportsTo{Type: toChannel, ID: s.reportsTo}
+	}
+	if c.Unreadable != "" {
+		giveBack, err := s.refuse(ctx, c.Unreadable)
+		if err != nil {
+			return got, used, fmt.Errorf("taking %s away: %w", c.Unreadable, err)
+		}
+		defer func() {
+			if e := giveBack(); e != nil && err == nil {
+				err = fmt.Errorf("giving %s back: %w", c.Unreadable, e)
+			}
+		}()
 	}
 	start := func(id string) error {
 		return s.do(ctx, http.MethodPost, "/api/v1/tasks/"+id+"/runs", nil, nil)
@@ -523,46 +593,23 @@ func (s *stack) run(t *testing.T, c agentCase, spent *spend.Spending) (got agent
 			err = fmt.Errorf("deleting the agent: %w", e)
 		}
 	}()
-	if err := start(made.ID); err != nil {
-		return got, used, fmt.Errorf("starting the agent: %w", err)
+	runs := 1
+	if c.AfterARun {
+		runs = 2
 	}
-
-	id := ""
-	begun := time.Now()
-	for {
-		select {
-		case <-ctx.Done():
-			return got, used, ctx.Err()
-		case <-time.After(time.Second):
+	for n := range runs {
+		if err := start(made.ID); err != nil {
+			return got, used, fmt.Errorf("starting the agent: %w", err)
 		}
-		if id == "" {
-			var list struct {
-				Runs []tasks.Run `json:"runs"`
-			}
-			if err := s.do(ctx, http.MethodGet, "/api/v1/tasks/"+made.ID+"/runs", nil, &list); err != nil {
-				return got, used, err
-			}
-			if len(list.Runs) == 0 {
-				if time.Since(begun) > 3*time.Minute {
-					return got, used, errors.New("no run started within 3 minutes of its event")
-				}
-				continue
-			}
-			id = list.Runs[0].ID
-		}
-		var run tasks.Run
-		if err := s.do(ctx, http.MethodGet, "/api/v1/task-runs/"+id, nil, &run); err != nil {
+		if got.Run, err = s.finished(ctx, &made, n+1); err != nil {
 			return got, used, err
 		}
-		if run.FinishedAt != nil {
-			got.Run = &run
+		used.Input, used.Output = used.Input+got.Run.Usage.InputTokens, used.Output+got.Run.Usage.OutputTokens
+		if got.Run.Result == nil {
+			// Without a first result there is nothing to come after
 			break
 		}
-		if limit := time.Duration(made.Limits.TimeoutSeconds)*time.Second + 5*time.Minute; time.Since(begun) > limit {
-			return got, used, fmt.Errorf("the run is not over after %s", limit)
-		}
 	}
-	used.Input, used.Output = got.Run.Usage.InputTokens, got.Run.Usage.OutputTokens
 	var changes struct {
 		Proposals []*actions.Proposal `json:"proposals"`
 	}
@@ -572,6 +619,44 @@ func (s *stack) run(t *testing.T, c agentCase, spent *spend.Spending) (got agent
 	got.Proposals = changes.Proposals
 	got.Queries, err = s.askAgain(ctx, got.Run)
 	return got, used, err
+}
+
+// finished waits for an agent's nth run to end.
+func (s *stack) finished(ctx context.Context, made *tasks.Task, n int) (*tasks.Run, error) {
+	id, begun := "", time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
+		if id == "" {
+			var list struct {
+				Runs []tasks.Run `json:"runs"`
+			}
+			if err := s.do(ctx, http.MethodGet, "/api/v1/tasks/"+made.ID+"/runs", nil, &list); err != nil {
+				return nil, err
+			}
+			if len(list.Runs) < n {
+				if time.Since(begun) > 3*time.Minute {
+					return nil, errors.New("no run started within 3 minutes")
+				}
+				continue
+			}
+			// The newest comes first
+			id = list.Runs[0].ID
+		}
+		var run tasks.Run
+		if err := s.do(ctx, http.MethodGet, "/api/v1/task-runs/"+id, nil, &run); err != nil {
+			return nil, err
+		}
+		if run.FinishedAt != nil {
+			return &run, nil
+		}
+		if limit := time.Duration(made.Limits.TimeoutSeconds)*time.Second + 5*time.Minute; time.Since(begun) > limit {
+			return nil, fmt.Errorf("the run is not over after %s", limit)
+		}
+	}
 }
 
 // askAgain asks a result's queries again of the business's own database, with a sign-in that can only read.
