@@ -44,7 +44,7 @@ func TestAnApprovalGivenInAdvanceRunsTheNextOne(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
 	require.NoError(t, err)
 	until := h.clock.Add(standingFor)
-	want := "Except to set replicas to 0, Marmot will do this by itself here until " + until.Format("2 January") + ", whatever it is given for replicas."
+	want := "Until " + until.Format("2 January") + ", Marmot may scale payments/api without asking, with any replicas except 0."
 	assert.True(t, can[first.ID].DontAskAgain.Allowed)
 	assert.Equal(t, want, can[first.ID].Says)
 
@@ -369,4 +369,16 @@ func TestSettingANumberToNothingIsAskedAboutEachTime(t *testing.T) {
 	require.NoError(t, err)
 	req.Origin = Origin(OriginChatTurn, "00000000-0000-4000-8000-000000000001")
 	assert.Equal(t, StatusSucceeded, h.propose(req).Status)
+}
+
+func TestWhatASentenceSaysAToolDoes(t *testing.T) {
+	for _, tc := range []struct{ title, kind, want string }{
+		{"Scale", "deployment", "scale x/y"},
+		{"Restart deployment", "deployment", "restart deployment x/y"},
+		{"Merge pull request", "", "merge pull request on x/y"},
+		{"DAG pause", "", "DAG pause on x/y"},
+		{"", "", "drop it on x/y"},
+	} {
+		assert.Equal(t, tc.want, doing(&servedTool{spec: pluginsdk.ToolSpec{Name: "drop_it", Title: tc.title}}, tc.kind, "x/y"))
+	}
 }

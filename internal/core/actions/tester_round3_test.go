@@ -25,7 +25,7 @@ func (h *harness) open(tool, target string, kind pluginsdk.TargetKind, extra plu
 	can, err := h.Can(h.t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(h.t, err)
 	require.True(h.t, can[p.ID].DontAskAgain.Allowed, can[p.ID].DontAskAgain.Reason)
-	_, free, _ := strings.Cut(can[p.ID].Says, "whatever it is given for ")
+	_, free, _ := strings.Cut(can[p.ID].Says, " without asking, with ")
 	return free
 }
 
@@ -33,7 +33,7 @@ func (h *harness) open(tool, target string, kind pluginsdk.TargetKind, extra plu
 func TestTesterTheSentenceDoesNotCallTheKindFree(t *testing.T) {
 	h := newStanding(t)
 	kind := pluginsdk.ToolParam{Name: "kind", Description: "Kind", Type: pluginsdk.ParamEnum, Required: true, Enum: []string{"deployment", "statefulset"}}
-	assert.Equal(t, "replicas.", h.open("scale", "deployment/payments/api", "kubernetes/deployment", kind, map[string]any{"kind": "deployment"}))
+	assert.Equal(t, "any replicas except 0.", h.open("scale", "deployment/payments/api", "kubernetes/deployment", kind, map[string]any{"kind": "deployment"}))
 }
 
 // Targets as plugins that exist write them. The rule holds for exactly this one.
@@ -55,7 +55,7 @@ func TestTesterTheSentenceKnowsTheTargetsOfThePlugins(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newStanding(t)
-			assert.Equal(t, "replicas.", h.open("scale", tc.target, "x/thing", id(tc.param), map[string]any{tc.param: tc.value}))
+			assert.Equal(t, "any replicas except 0.", h.open("scale", tc.target, "x/thing", id(tc.param), map[string]any{tc.param: tc.value}))
 		})
 	}
 }

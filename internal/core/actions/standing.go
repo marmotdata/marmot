@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -148,6 +149,7 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 			name = parts[2]
 		}
 	}
+	shown := name
 	// A value a tool needs that is a part of the target's name only says which target it is, unless another value could be that part as well
 	spare := map[string]int{}
 	name = spelt(name)
@@ -179,25 +181,38 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 		parts := partsOf(said)
 		return len(parts) > 0 && strings.Contains(whole, edge+strings.Join(parts, edge)+edge) && !slices.ContainsFunc(parts, func(part string) bool { return spare[part] < 0 })
 	}
-	var free, asks []string
+	var free []string
 	for _, param := range sa.spec.Params {
 		if names(param) {
 			continue
 		}
-		free = append(free, paramWords(param))
+		words := "any " + paramWords(param)
 		if setsNumber(sa, param) && param.Min <= 0 {
-			asks = append(asks, paramWords(param))
+			words += " except 0"
 		}
+		free = append(free, words)
 	}
-	out := ""
-	if len(asks) > 0 {
-		out = "Except to set " + listed(asks) + " to 0, "
-	}
-	out += "Marmot will do this by itself here until " + until.UTC().Format("2 January")
+	out := "Until " + until.UTC().Format("2 January") + ", Marmot may " + doing(sa, kind, shown) + " without asking"
 	if len(free) > 0 {
-		out += ", whatever it is given for " + listed(free)
+		out += ", with " + listed(free)
 	}
 	return out + "."
+}
+
+// doing is what a tool does to the target name, as in scale deployment payments/api. A title of one word, or one that ends in what kind of thing the target is, needs no word between them.
+func doing(sa *servedTool, kind, name string) string {
+	title := cleanLine(sa.spec.Title, 60)
+	if title == "" {
+		title = strings.ReplaceAll(cleanLine(sa.spec.Name, 60), "_", " ")
+	}
+	// Not where it starts with an abbreviation, such as DAG
+	if r := []rune(title); len(r) > 1 && unicode.IsLower(r[1]) {
+		title = string(unicode.ToLower(r[0])) + string(r[1:])
+	}
+	if !strings.Contains(title, " ") || kind != "" && strings.HasSuffix(strings.ToLower(title), " "+strings.ToLower(kind)) {
+		return title + " " + name
+	}
+	return title + " on " + name
 }
 
 // partsOf splits a target's name, or a value that may be some of it, where plugins put one name after another, as in acme/deploy#12.

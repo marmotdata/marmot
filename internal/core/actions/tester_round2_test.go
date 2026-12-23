@@ -155,7 +155,7 @@ func TestTesterTheSentenceDoesNotCallTheTargetItselfFree(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)
 	require.True(t, can[p.ID].DontAskAgain.Allowed)
-	_, free, _ := strings.Cut(can[p.ID].Says, "whatever it is given for ")
+	_, free, _ := strings.Cut(can[p.ID].Says, " without asking, with ")
 	assert.NotContains(t, free, "name", "it reads as if the rule held for every repository")
 }
 

@@ -23,7 +23,7 @@ func (h *harness) openTo(target string, kind pluginsdk.TargetKind, params map[st
 	can, err := h.Can(h.t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(h.t, err)
 	require.True(h.t, can[p.ID].DontAskAgain.Allowed, can[p.ID].DontAskAgain.Reason)
-	_, free, _ := strings.Cut(can[p.ID].Says, "whatever it is given for ")
+	_, free, _ := strings.Cut(can[p.ID].Says, " without asking, with ")
 	return free
 }
 
@@ -68,6 +68,6 @@ func TestTesterARoleThatIsWrittenLikeTheDatabaseIsNamed(t *testing.T) {
 
 func TestTesterNamesThatHoldTheMarksBetweenNames(t *testing.T) {
 	h := newStanding(t)
-	assert.Equal(t, "replicas.", h.openTo("statefulset/pay.ments/web.api", "kubernetes/statefulset", map[string]any{"kind": "statefulset", "namespace": "pay.ments", "name": "web.api", "replicas": float64(3)},
+	assert.Equal(t, "any replicas except 0.", h.openTo("statefulset/pay.ments/web.api", "kubernetes/statefulset", map[string]any{"kind": "statefulset", "namespace": "pay.ments", "name": "web.api", "replicas": float64(3)},
 		textParam("kind", "deployment", "statefulset"), textParam("namespace"), textParam("name"), pluginsdk.ToolParam{Name: "replicas", Description: "Replicas", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: 20}))
 }
