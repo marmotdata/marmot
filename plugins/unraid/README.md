@@ -4,13 +4,13 @@ The Unraid plugin shows the disks, shares, containers and virtual machines of an
 
 Marmot needs an API key that can only read. Unraid 7.2 and later have the API built in.
 
-1. Sign in to Unraid and open [this link](http://tower.local/Tools/ApiKeyAuthorize?name=Marmot&description=Lets%20Marmot%20read%20this%20server&scopes=info:read,array:read,share:read,docker:read,vms:read,vars:read). If your server isn't at `tower.local`, put its own address there.
-2. Create the key and copy it.
+1. Sign in to Unraid and open [this link](http://tower.local/Tools/ApiKeyAuthorize?name=Marmot&description=Lets%20Marmot%20read%20this%20server&scopes=info:read_any,array:read_any,share:read_any,docker:read_any,vms:read_any,vars:read_any). If your server isn't at `tower.local`, put its own address there.
+2. Check that the page lists the six permissions named below, create the key and copy it.
 3. In Marmot, add an Unraid pipeline, enter the address and the key, and run it.
 
 Then open the server in the catalog to see what is on it.
 
-The key may read these and change nothing: `INFO`, `ARRAY`, `SHARE`, `DOCKER`, `VMS` and `VARS`. You can also make it yourself under **Settings**, **Management Access**, **API Keys**. The role `VIEWER` works too, but it can also read logs and settings that Marmot doesn't need.
+The key may read these and change nothing: `INFO`, `ARRAY`, `SHARE`, `DOCKER`, `VMS` and `VARS`. `VARS` is where Unraid says whether the array is started and how many disks are missing or can't be mounted. You can also make the key yourself under **Settings**, **Management Access**, **API Keys**. The role `VIEWER` works too, but it can also read logs and settings that Marmot doesn't need.
 
 Enter the address as your browser shows it. With `http` the key crosses your network unprotected. With `https` and a certificate that Unraid made itself, the first connection test shows a fingerprint. Compare it with the one the command in the message shows on your server, then enter it as the certificate fingerprint.
 
@@ -22,7 +22,7 @@ Enter the address as your browser shows it. With `http` the key crosses your net
 
 ## When a part can't be read
 
-A run fails and names the part when the key may not read it, when Docker or VM Manager is off, or when the array is stopped. The catalog keeps what it knew. If you don't use virtual machines, for example, add `vms` to the parts to leave out in the advanced settings. That takes the part out of the catalog.
+A run fails and names the part when the key may not read it, when Docker or VM Manager is off, or when the array isn't started. The catalog keeps what it knew. If you don't use virtual machines, for example, add `vms` to the parts to leave out in the advanced settings. That takes the part out of the catalog.
 
 ## Containers and the Docker plugin
 
@@ -34,7 +34,8 @@ This works when Docker calls the machine by the server's name, as it normally do
 
 - Unraid doesn't say how much a share holds. The space shown for a share is what is left on all the disks it may use.
 - SMART results and the health of a pool's file system aren't read. Unraid shows both itself.
-- Unraid's list leaves out a disk that is missing. Marmot sees that one is gone from a count, but not which. If the only parity disk goes missing, it looks the same as a server without parity, and Marmot says so.
+- Unraid's API leaves out a disk that is missing. Marmot sees from a count that one is gone from the array, but not which. A disk missing from a pool isn't in any count, so look at Unraid's **Main** page for that. If the only parity disk goes missing, it looks the same as a server without parity, and Marmot says so.
+- A container with a folder above the shares, such as `/mnt/user`, can use all of them, and Marmot can't tell which it does. It isn't linked to them in the catalog, but the tools name it.
 - Temperatures are compared with the limits Unraid comes with: 45 °C for hard disks and 60 °C for SSDs. Your own limits aren't in the API.
 
 Marmot never asks for a container's command, labels or environment, serial numbers, comments or logs. Disks are named by their place, such as `disk1`, so a new disk in the same place stays the same asset.

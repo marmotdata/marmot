@@ -40,19 +40,19 @@ const (
 	partShares     part = "shares"
 	partContainers part = "containers"
 	partVMs        part = "vms"
-	// partCounts are Unraid's counts of disks that are missing. Only a read uses them.
-	partCounts part = "counts"
+	// partState says whether the array is started and how many disks are missing. It is read along with the disks and shares.
+	partState part = "counts"
 )
 
 var optionalParts = []part{partDisks, partShares, partContainers, partVMs}
 
 // right is the resource Unraid lists when a key is made, and what how a person knows the part.
 func (p part) right() string {
-	return map[part]string{partServer: "INFO", partDisks: "ARRAY", partShares: "SHARE", partContainers: "DOCKER", partVMs: "VMS", partCounts: "VARS"}[p]
+	return map[part]string{partServer: "INFO", partDisks: "ARRAY", partShares: "SHARE", partContainers: "DOCKER", partVMs: "VMS", partState: "VARS"}[p]
 }
 
 func (p part) what() string {
-	return map[part]string{partServer: "server's name", partDisks: "array and disks", partShares: "shares", partContainers: "containers", partVMs: "virtual machines", partCounts: "count of missing disks"}[p]
+	return map[part]string{partServer: "server's name", partDisks: "array and disks", partShares: "shares", partContainers: "containers", partVMs: "virtual machines", partState: "state of the array"}[p]
 }
 
 func (c *Config) leavesOut(p part) bool { return slices.Contains(c.LeaveOut, string(p)) }

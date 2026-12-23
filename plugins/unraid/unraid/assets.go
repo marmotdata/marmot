@@ -31,12 +31,16 @@ const (
 
 // notRead decides what a run does about the parts Unraid gave no answer for. It is the one place for that: a run has no way yet to say that a part is unknown, and what a successful run leaves out is removed from the catalog, so the run fails and nothing is removed.
 func notRead(s *server) error {
-	if len(s.gaps) == 0 {
-		return nil
-	}
 	var says, parts []string
 	for _, g := range s.gaps {
+		// The shares are a gap too when they depend on it.
+		if g.part == partState {
+			continue
+		}
 		says, parts = append(says, g.String()), append(parts, string(g.part))
+	}
+	if len(says) == 0 {
+		return nil
 	}
 	return errors.New(strings.Join(says, ", and ") + ". Mend that in Unraid, or add " + strings.Join(parts, " and ") + " to the parts to leave out in the advanced settings. The catalog keeps what it knew")
 }
@@ -85,7 +89,7 @@ func (d *discovery) build() {
 	s, home := d.server, d.serverMRN()
 	fields := ServerFields{HostName: s.name, Version: s.version, API: s.api}
 	if s.array != nil {
-		fields.ArrayState = stateWords(s.array.State)
+		fields.ArrayState = s.arrayWords()
 	}
 	d.add(typeServer, provider, s.name, home, fields)
 	if s.array != nil {
@@ -178,14 +182,17 @@ func (d *discovery) count(mrn, metric string, value count) {
 	}
 }
 
-var onShare = regexp.MustCompile(`^/mnt/([^/]+)/([^/]+)`)
+var (
+	onShare = regexp.MustCompile(`^/mnt/([^/]+)/([^/]+)`)
+	above   = regexp.MustCompile(`^/mnt/([^/]+)$`)
+)
 
 // sharesOf returns the shares a container has a folder of. A share is reached through all disks at once, through one disk or through a pool.
 func (s *server) sharesOf(c *container) []string {
 	var out []string
 	for _, folder := range c.folders {
 		m := onShare.FindStringSubmatch(folder)
-		if m == nil || (m[1] != "user" && m[1] != "user0" && !wholeDisk.MatchString(m[1]) && !s.isPool(m[1])) {
+		if m == nil || !s.holdsShares(m[1]) {
 			continue
 		}
 		if slices.ContainsFunc(s.shares, func(sh share) bool { return sh.Name == m[2] }) && !slices.Contains(out, m[2]) {
@@ -196,8 +203,28 @@ func (s *server) sharesOf(c *container) []string {
 	return out
 }
 
-func (s *server) isPool(name string) bool {
-	return s.array != nil && slices.ContainsFunc(s.array.Pools, func(d *disk) bool { return d.pool() == name })
+// aboveShares returns the folders of a container that lie above the shares, as file managers and backups have them. They reach every share or every one on a disk, which says nothing about the ones it uses, so they make no links.
+func (s *server) aboveShares(c *container) []string {
+	var out []string
+	for _, folder := range c.folders {
+		m := above.FindStringSubmatch(folder)
+		if (folder == "/" || folder == "/mnt" || m != nil && s.holdsShares(m[1])) && !slices.Contains(out, folder) {
+			out = append(out, folder)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// holdsShares says whether shares lie in a folder of /mnt. When the disks weren't read, every folder counts that Unraid doesn't use for something else.
+func (s *server) holdsShares(folder string) bool {
+	switch {
+	case folder == "user", folder == "user0", wholeDisk.MatchString(folder):
+		return true
+	case s.array == nil:
+		return !slices.Contains([]string{"disks", "remotes", "rootshare", "addons"}, folder)
+	}
+	return slices.ContainsFunc(s.array.Pools, func(d *disk) bool { return d.pool() == folder })
 }
 
 // state reads what Docker says about a container, since Unraid's own state calls everything that isn't running or paused exited.
@@ -226,7 +253,7 @@ func (c *container) state() (state, health string) {
 
 func stateWords(state string) string {
 	if words, ok := map[string]string{
-		arrayStarted: "started", "STOPPED": "stopped", "NEW_ARRAY": "stopped, with a new set of disks", "RECON_DISK": "stopped, and a disk will be rebuilt when it starts",
+		"STARTED": started, "STOPPED": "stopped", "NEW_ARRAY": "stopped, with a new set of disks", "RECON_DISK": "stopped, and a disk will be rebuilt when it starts",
 		"DISABLE_DISK": "stopped, and it would start without a disk", "SWAP_DSBL": "stopped, to copy the parity disk to a larger one", "INVALID_EXPANSION": "stopped, because too many disks were changed at once",
 		"PARITY_NOT_BIGGEST": "stopped, because the parity disk is smaller than a data disk", "TOO_MANY_MISSING_DISKS": "stopped, because too many disks are missing or wrong",
 		"NEW_DISK_TOO_SMALL": "stopped, because a new disk is too small", "NO_DATA_DISKS": "stopped, because there is no data disk",

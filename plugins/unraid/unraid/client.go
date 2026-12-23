@@ -31,7 +31,7 @@ const (
 	askServer     = `query MarmotServer { info { os { hostname } versions { core { unraid api } } } }`
 	askArray      = `query MarmotArray { array { state parities { ` + diskFields + ` } disks { ` + diskFields + ` } caches { ` + diskFields + ` } boot { ` + diskFields + ` } parityCheckStatus { status date progress } } }`
 	askHistory    = `query MarmotParityHistory { parityHistory { date duration status errors } }`
-	askCounts     = `query MarmotCounts { vars { mdNumDisabled mdNumMissing } }`
+	askState      = `query MarmotState { vars { fsState startMode fsNumUnmountable mdNumDisabled mdNumMissing } }`
 	askShares     = `query MarmotShares { shares { name free used } }`
 	askContainers = `query MarmotContainers { docker { containers { names image state status autoStart ports { ip privatePort publicPort type } mounts } } }`
 	// askUpdates is apart because Unraid before 7.2.5 doesn't have the field.
@@ -120,6 +120,8 @@ func (e graphError) meaning() error {
 	switch {
 	case e.Extensions.Code == "UNAUTHENTICATED", has("API key validation failed", "Invalid API key format", "No API key provided", "User not found", "Unauthorized"):
 		return errKey
+	case has("ThrottlerException", "Too Many Requests"):
+		return errTooMany
 	case e.Extensions.Code == "FORBIDDEN", has("Forbidden"):
 		return &noAnswer{denied}
 	case has("Cannot query field"):
@@ -183,9 +185,12 @@ func (c *client) ask(ctx context.Context, question string, out any) error {
 	}
 	worst := error(&noAnswer{failed})
 	for _, e := range answer.Errors {
-		if m := e.meaning(); errors.Is(m, errKey) {
+		m := e.meaning()
+		w, one := why(m)
+		if !one {
 			return m
-		} else if w, _ := why(m); w != failed {
+		}
+		if w != failed {
 			worst = m
 		}
 	}

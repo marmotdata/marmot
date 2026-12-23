@@ -16,7 +16,7 @@ import (
 type certificateTrust struct{ fingerprint string }
 
 // certificateWhere says where a person finds the fingerprint on the server itself.
-const certificateWhere = "the one this command shows in Unraid's terminal: openssl x509 -noout -fingerprint -sha256 -in /boot/config/ssl/certs/*_unraid_bundle.pem"
+const certificateWhere = "the one this command shows in Unraid's terminal: for f in /boot/config/ssl/certs/*_unraid_bundle.pem; do openssl x509 -noout -fingerprint -sha256 -in \"$f\"; done"
 
 type certificateError struct{ message string }
 

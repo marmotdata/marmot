@@ -34,7 +34,8 @@ func refused(t *testing.T, f *fakeUnraid, tool string, params map[string]any, ex
 }
 
 func TestArrayStatus(t *testing.T) {
-	const fine = "The array is started, and Unraid reports no problem with it or its disks"
+	const fine = "The array is started, and Unraid reports no problem with it or the disks it lists. Unraid's API leaves out a disk that is missing from a pool, so look at Unraid's Main page for that"
+	const noFacts = "Marmot can't see Unraid's counts of missing disks, which its list leaves out, and of disks it can't mount"
 	for name, tc := range map[string]struct {
 		change   func(*fakeUnraid)
 		answer   string
@@ -45,30 +46,30 @@ func TestArrayStatus(t *testing.T) {
 		"an ordinary home": {nil, answerNone, nil, nil, fine},
 		"two parity disks": {func(f *fakeUnraid) {
 			f.array()["parities"] = []obj{parityOf("parity"), parityOf("parity2")}
-			f.data["vars"].(obj)["mdNumDisabled"] = 0
+			f.vars()["mdNumDisabled"] = 0
 		}, answerNone, nil, nil, fine},
 		"no parity": {func(f *fakeUnraid) {
 			f.array()["parities"] = []obj{}
-			f.data["vars"].(obj)["mdNumDisabled"] = 2
+			f.vars()["mdNumDisabled"] = 2
 		}, answerNone, nil, nil, fine + ". Unraid lists no parity disk, so what is on a disk is lost when it fails. If there was one, it is missing"},
 		"only pools": {func(f *fakeUnraid) {
 			f.array()["parities"], f.array()["disks"] = []obj{}, []obj{}
-			f.data["vars"].(obj)["mdNumDisabled"] = 2
+			f.vars()["mdNumDisabled"] = 2
 		}, answerNone, nil, nil, fine},
 		// Unraid's API leaves out a disk that isn't there, so only the count tells.
 		"a missing disk": {func(f *fakeUnraid) {
 			f.array()["disks"] = []obj{diskOf("disk1")}
-			f.data["vars"].(obj)["mdNumDisabled"] = 2
+			f.vars()["mdNumDisabled"] = 2
 		}, answerProblems, []string{"1 disk of the array is missing or disabled and not in Unraid's list"}, nil, ""},
 		"missing before the start": {func(f *fakeUnraid) {
 			f.array()["state"] = "DISABLE_DISK"
-			f.data["vars"].(obj)["mdNumMissing"] = 1
+			f.vars()["mdNumMissing"] = 1
 		}, answerProblems, []string{"The array is stopped, and it would start without a disk", "1 disk of the array is missing or disabled and not in Unraid's list"}, nil, ""},
 		"a disabled disk": {func(f *fakeUnraid) {
 			f.disk("disk2")["status"] = "DISK_DSBL"
-			f.data["vars"].(obj)["mdNumDisabled"] = 2
+			f.vars()["mdNumDisabled"] = 2
 		}, answerProblems, []string{"disk2 is disabled"}, nil, "disk2 is disabled"},
-		"no right to the count": {func(f *fakeUnraid) { f.refuse[partCounts] = denies }, answerUnknown, nil, []string{"Unraid leaves a missing disk out of its list, and Marmot can't see its count of them"}, "No problem in what Marmot sees, but it can't rule one out: Unraid leaves a missing disk out of its list, and Marmot can't see its count of them"},
+		"no right to the count": {func(f *fakeUnraid) { f.refuse[partState] = denies }, answerUnknown, nil, []string{noFacts}, "No problem in what Marmot sees, but it can't rule one out: " + noFacts + ". " + poolLimit},
 		"errors":                {func(f *fakeUnraid) { f.disk("disk1")["numErrors"] = "8" }, answerProblems, []string{"disk1 has 8 errors"}, nil, ""},
 		"no count of errors":    {func(f *fakeUnraid) { f.disk("disk1")["numErrors"] = nil }, answerUnknown, nil, []string{"Unraid doesn't say how many errors disk1 has"}, ""},
 		"no status":             {func(f *fakeUnraid) { f.disk("disk1")["status"] = nil }, answerUnknown, nil, []string{"Unraid doesn't say the status of disk1"}, ""},
@@ -84,6 +85,28 @@ func TestArrayStatus(t *testing.T) {
 			f.data["parityHistory"] = nil
 			f.array()["parityCheckStatus"].(obj)["status"] = "NEVER_RUN"
 		}, answerNone, nil, nil, fine},
+		// A server without an array may say STOPPED or something else for it, and Unraid's page goes by the state of the file systems.
+		"only pools, no array": {func(f *fakeUnraid) {
+			f.array()["parities"], f.array()["disks"], f.array()["state"] = []obj{}, []obj{}, "STOPPED"
+			f.vars()["mdNumDisabled"] = 0
+		}, answerNone, nil, nil, fine},
+		"starting":              {func(f *fakeUnraid) { f.vars()["fsState"] = "Starting" }, answerProblems, []string{"The array is starting"}, nil, ""},
+		"stopped but valid":     {func(f *fakeUnraid) { f.vars()["fsState"] = "Stopped" }, answerProblems, []string{"The array is stopped"}, nil, ""},
+		"maintenance":           {func(f *fakeUnraid) { f.vars()["startMode"] = "Maintenance" }, answerProblems, []string{"The array is in maintenance mode"}, nil, ""},
+		"no state of the disks": {func(f *fakeUnraid) { f.vars()["fsState"] = nil }, answerUnknown, nil, []string{noFacts}, ""},
+		"a disk that can't be mounted": {func(f *fakeUnraid) {
+			f.disk("disk2")["fsType"], f.disk("disk2")["fsSize"], f.vars()["fsNumUnmountable"] = "auto", 0, 1
+		}, answerProblems, []string{"Unraid can't mount 1 disk, so the files on it can't be reached. Those without a file system Marmot can see: disk2"}, nil, ""},
+		"a pool that can't be mounted": {func(f *fakeUnraid) {
+			f.disk("cache")["fsSize"], f.vars()["fsNumUnmountable"] = 0, 2
+		}, answerProblems, []string{"Unraid can't mount 2 disks, so the files on them can't be reached. Those without a file system Marmot can see: cache"}, nil, ""},
+		"a disk without a size":   {func(f *fakeUnraid) { f.disk("disk2")["fsSize"] = 0 }, answerUnknown, nil, []string{"Unraid doesn't say how big the file system of disk2 is, so it may not be mounted"}, ""},
+		"no count of unmountable": {func(f *fakeUnraid) { f.vars()["fsNumUnmountable"] = nil }, answerUnknown, nil, []string{"Unraid doesn't say whether there are disks it can't mount"}, ""},
+		"check cancelled":         {func(f *fakeUnraid) { f.data["parityHistory"].([]obj)[0]["status"] = "CANCELLED" }, answerNone, nil, nil, fine + ". The last parity check was cancelled"},
+		// Unraid makes this of a history file that is empty.
+		"history without a date": {func(f *fakeUnraid) {
+			f.data["parityHistory"] = []obj{{"date": nil, "duration": nil, "status": "FAILED", "errors": 0}}
+		}, answerUnknown, nil, []string{"Unraid doesn't say how the last parity check ended"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := home(t)
@@ -94,7 +117,7 @@ func TestArrayStatus(t *testing.T) {
 			res := run(t, f, toolArray, nil, &out)
 			assert.Equal(t, tc.answer, out.Answer)
 			assert.Equal(t, append([]string{}, tc.problems...), out.Problems)
-			assert.Equal(t, append([]string{}, tc.notKnown...), out.NotKnown)
+			assert.Equal(t, append(append([]string{}, tc.notKnown...), poolLimit), out.NotKnown)
 			if tc.summary != "" {
 				assert.Equal(t, tc.summary, res.Summary)
 			}
@@ -173,6 +196,45 @@ func TestShareUsage(t *testing.T) {
 
 	f.array()["state"] = "STOPPED"
 	assert.ErrorContains(t, refused(t, f, toolShares, nil), "while the array is stopped")
+}
+
+// A share is used by the containers with a folder of it, and those with a folder above the shares can use it too.
+func TestContainersAboveTheShares(t *testing.T) {
+	f := home(t)
+	f.data["docker"].(obj)["containers"] = []obj{
+		containerOf("files", "RUNNING", "Up 1 hour", obj{"mounts": []obj{bind("/mnt/user/"), bind("/mnt/user/media")}}), containerOf("backup", "RUNNING", "Up 1 hour", obj{"mounts": []obj{bind("/mnt/cache")}}),
+		containerOf("root", "RUNNING", "Up 1 hour", obj{"mounts": []obj{bind("/")}}), containerOf("usb", "RUNNING", "Up 1 hour", obj{"mounts": []obj{bind("/mnt/disks")}}),
+	}
+	var out sharesAnswer
+	run(t, f, toolShares, map[string]any{"name": "media"}, &out)
+	assert.Equal(t, []string{"files"}, out.Shares[0].Used)
+	assert.Equal(t, []string{"backup", "root"}, out.Shares[0].Reach)
+	var one containersAnswer
+	run(t, f, toolContainers, map[string]any{"name": "files"}, &one)
+	assert.Equal(t, []string{"/mnt/user"}, one.Containers[0].Above)
+}
+
+func TestSpaceThatIsNotKnown(t *testing.T) {
+	f := home(t)
+	f.data["shares"] = []obj{shareOf("new", 0, 0), shareOf("packed", 1000, 0)}
+	f.disk("disk2")["fsSize"], f.disk("cache")["fsSize"] = 0, nil
+	var out sharesAnswer
+	res := run(t, f, toolShares, nil, &out)
+	assert.Equal(t, "The disks packed may use are 100% full, with 0 B left. Unraid doesn't say how full it is for new, disk2, cache", res.Summary)
+	assert.Equal(t, spaceAnswer{Name: "new", Free: "unknown", Full: "unknown"}, out.Shares[1])
+	for _, s := range discoverFake(t, f).Statistics {
+		assert.NotContains(t, s.AssetMRN, ".new")
+	}
+}
+
+func TestToolsWhenCapitalsDiffer(t *testing.T) {
+	f := home(t)
+	f.data["docker"].(obj)["containers"] = []obj{containerOf("Web", "RUNNING", "Up 1 hour"), containerOf("web", "EXITED", "Exited (0) 1 hour ago")}
+	for asked, says := range map[string]string{"web": "web is exited", "Web": "Web is running", "WEB": "Web is running"} {
+		var out containersAnswer
+		assert.Equal(t, says, run(t, f, toolContainers, map[string]any{"name": asked}, &out).Summary)
+		assert.Len(t, out.Containers, 1)
+	}
 }
 
 func TestToolRequests(t *testing.T) {

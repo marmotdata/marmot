@@ -154,9 +154,12 @@ func TestZones(t *testing.T) {
 func TestNamesThatDifferInCase(t *testing.T) {
 	f := home(t)
 	f.data["docker"].(obj)["containers"] = []obj{containerOf("Web", "RUNNING", "Up 1 hour"), containerOf("web", "RUNNING", "Up 1 hour")}
-	assets := byName(t, discoverFake(t, f))
-	assert.Equal(t, "mrn://asset/container/docker/tower.web", *assets["Container Web"].MRN)
-	assert.Equal(t, "mrn://asset/container/docker/tower.web~4b5e57f6", *assets["Container web"].MRN)
+	for range 2 {
+		assets := byName(t, discoverFake(t, f))
+		assert.Equal(t, "mrn://asset/container/docker/tower.web", *assets["Container Web"].MRN)
+		assert.Equal(t, "mrn://asset/container/docker/tower.web~4b5e57f6", *assets["Container web"].MRN)
+		slices.Reverse(f.containers())
+	}
 }
 
 func TestLinkedContainerKeepsItsOwnName(t *testing.T) {
@@ -193,6 +196,9 @@ func TestPartsNotRead(t *testing.T) {
 		}, []string{"VM Manager isn't running", "add vms to"}},
 		"an error":               {func(f *fakeUnraid) { f.refuse[partShares] = [2]string{"INTERNAL_SERVER_ERROR", canary} }, []string{"the shares can't be read, because Unraid answered with an error"}},
 		"array stopped":          {stopped, []string{"the shares can't be read while the array is stopped"}},
+		"array starting":         {func(f *fakeUnraid) { f.vars()["fsState"], f.data["shares"] = "Starting", []obj{} }, []string{"the shares can't be read while the array is starting", "add shares to"}},
+		"maintenance":            {func(f *fakeUnraid) { f.vars()["startMode"] = "Maintenance" }, []string{"while the array is in maintenance mode"}},
+		"no right to the state":  {func(f *fakeUnraid) { f.refuse[partState] = denies }, []string{"the list of shares isn't certain, because the key may not read the state of the array, which needs the right to read VARS. ", "add shares to"}},
 		"an older API":           {func(f *fakeUnraid) { f.without("autoStart") }, []string{"needs version 7.2 or later"}},
 		"no list of containers":  {func(f *fakeUnraid) { f.data["docker"].(obj)["containers"] = nil }, []string{"the containers can't be read"}},
 		"no list of VMs":         {func(f *fakeUnraid) { f.data["vms"].(obj)["domains"] = nil }, []string{"the virtual machines can't be read"}},
@@ -217,12 +223,18 @@ func TestLeaveOut(t *testing.T) {
 	assert.NotContains(t, strings.Join(edges(res), "\n"), "elsewhere")
 	assert.NotContains(t, f.asked, askVMs)
 
-	// Without the array nobody says that it runs, so no shares at all are not believed.
+	// The state of the array is read even then, or a stopped one would pass for a server without shares.
 	f = home(t)
 	assert.Len(t, discoverFake(t, f, obj{"leave_out": []string{"disks"}}).Assets, 9)
+	assert.Contains(t, edges(discoverFake(t, f, obj{"leave_out": []string{"disks"}})), "Share appdata DEPENDS_ON Container plex")
 	f.data["shares"] = []obj{}
-	assert.Contains(t, fails(t, f, obj{"leave_out": []string{"disks"}}), "Unraid lists no shares, which it also does while the array is stopped")
 	assert.NotContains(t, byName(t, discoverFake(t, f)), "Share media")
+	f.vars()["fsState"] = "Stopping"
+	assert.Contains(t, fails(t, f, obj{"leave_out": []string{"disks"}}), "while the array is stopping")
+
+	// Without the shares the state is only a detail.
+	f.refuse[partState] = denies
+	discoverFake(t, f, obj{"leave_out": []string{"shares"}})
 }
 
 // Before 7.2.5 Unraid doesn't tell about updates, and everything else is there.
@@ -258,6 +270,7 @@ func TestServerThatDoesNotAnswer(t *testing.T) {
 		"sent to sign in":  {reply(302, "", "Location", "/login"), "not Unraid's API"},
 		"other form":       {reply(200, `{"data":{"info":"`+canary+`"}}`), "in a form the plugin doesn't know"},
 		"no name":          {reply(200, `{"data":{"info":{"os":{"hostname":null}}}}`), "doesn't say the server's name"},
+		"429 as an error":  {reply(200, `{"data":null,"errors":[{"message":"ThrottlerException: Too Many Requests"}]}`), "refuses more calls"},
 		"an unknown error": {reply(200, `{"data":null,"errors":[{"message":"`+canary+`"}]}`), "the server's name can't be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -364,7 +377,7 @@ func TestBuiltBinary(t *testing.T) {
 	assert.Len(t, res.Assets, 15)
 }
 
-// The link in the README asks for exactly what the plugin reads.
+// The link in the README asks for exactly what the plugin reads. Unraid's page drops a scope whose action isn't one of its own, such as read_any, without saying so.
 func TestReadmeLink(t *testing.T) {
 	text, err := os.ReadFile("../README.md")
 	require.NoError(t, err)
@@ -373,7 +386,7 @@ func TestReadmeLink(t *testing.T) {
 	scopes, _, _ = strings.Cut(scopes, ")")
 	var want []string
 	for _, p := range questions {
-		if scope := strings.ToLower(p.right()) + ":read"; !slices.Contains(want, scope) {
+		if scope := strings.ToLower(p.right()) + ":read_any"; !slices.Contains(want, scope) {
 			want = append(want, scope)
 		}
 	}

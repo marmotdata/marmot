@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,8 +21,6 @@ const (
 	// Unraid says how big a disk is in blocks of 1,024 bytes, and everything about file systems and shares in kB.
 	diskBlock = 1024
 	kilobyte  = 1000
-
-	arrayStarted = "STARTED"
 
 	roleParity = "parity"
 	roleData   = "data"
@@ -78,9 +77,13 @@ type parityCheck struct {
 	Errors   count  `json:"errors"`
 }
 
-type counts struct {
-	Disabled count `json:"mdNumDisabled"`
-	Missing  count `json:"mdNumMissing"`
+// facts are what Unraid itself goes by to say whether its disks are there and mounted. The state of the array alone says STARTED too early and may say STOPPED on a server that has only pools.
+type facts struct {
+	State       string `json:"fsState"`
+	Mode        string `json:"startMode"`
+	Unmountable count  `json:"fsNumUnmountable"`
+	Disabled    count  `json:"mdNumDisabled"`
+	Missing     count  `json:"mdNumMissing"`
 }
 
 // share is a folder that can lie on several disks. Free and Used are those of all the disks it may use: Unraid doesn't say how much a share itself holds.
@@ -122,16 +125,17 @@ type vm struct {
 type gap struct {
 	part part
 	why  trouble
-	// stopped is set when the array is stopped, so what Unraid says of the part is not to be trusted, and empty when it may be.
-	stopped, empty bool
+	// array is the state of the array when it isn't started, so what Unraid says of the part is not to be trusted. unsure is set when that state is not known.
+	array  string
+	unsure bool
 }
 
 func (g gap) String() string {
 	switch {
-	case g.stopped:
-		return fmt.Sprintf("the %s can't be read while the array is stopped", g.part.what())
-	case g.empty:
-		return fmt.Sprintf("Unraid lists no %s, which it also does while the array is stopped", g.part.what())
+	case g.array != "":
+		return fmt.Sprintf("the %s can't be read while the array is %s", g.part.what(), g.array)
+	case g.unsure:
+		return fmt.Sprintf("the list of %s isn't certain, because %s", g.part.what(), gap{part: partState, why: g.why})
 	case g.why == denied:
 		return fmt.Sprintf("the key may not read the %s, which needs the right to read %s", g.part.what(), g.part.right())
 	case g.why == off && g.part == partContainers:
@@ -150,11 +154,10 @@ type server struct {
 	version string
 	api     string
 
-	// array is nil when it was not read, and so are counts and history.
+	// array is nil when it was not read, and so are facts and history.
 	array      *array
-	counts     *counts
+	facts      *facts
 	history    []parityCheck
-	hasHistory bool
 	shares     []share
 	containers []*container
 	vms        []vm
@@ -178,7 +181,10 @@ func gather(ctx context.Context, c *client, config *Config, parts ...part) (*ser
 	var mu sync.Mutex
 	group, ctx := errgroup.WithContext(ctx)
 	read := map[part]func(context.Context, *client) error{
-		partDisks: s.readArray, partShares: s.readShares, partContainers: s.readContainers, partVMs: s.readVMs, partCounts: s.readCounts,
+		partDisks: s.readArray, partShares: s.readShares, partContainers: s.readContainers, partVMs: s.readVMs, partState: s.readState,
+	}
+	if slices.ContainsFunc(parts, func(p part) bool { return (p == partDisks || p == partShares) && !config.leavesOut(p) }) {
+		parts = append(slices.Clone(parts), partState)
 	}
 	for _, p := range parts {
 		if config.leavesOut(p) {
@@ -206,15 +212,49 @@ func gather(ctx context.Context, c *client, config *Config, parts ...part) (*ser
 	return s, nil
 }
 
-// doubtShares turns the shares into a gap when the array is stopped, since they are on it, and when there are none and nobody says that it runs.
+// doubtShares turns the shares into a gap unless the array is known to be started, since they are on it and Unraid lists none while it isn't.
 func (s *server) doubtShares() {
 	if !s.has(partShares) {
 		return
 	}
-	stopped, empty := s.array != nil && s.array.State != arrayStarted, s.array == nil && len(s.shares) == 0
-	if stopped || empty {
-		s.shares = nil
-		s.gaps = append(s.gaps, gap{part: partShares, stopped: stopped, empty: empty})
+	g := gap{part: partShares}
+	if s.facts == nil {
+		g.unsure, g.why = true, s.gaps[slices.IndexFunc(s.gaps, func(g gap) bool { return g.part == partState })].why
+	} else if g.array = s.arrayWords(); g.array == started {
+		return
+	}
+	s.shares = nil
+	s.gaps = append(s.gaps, g)
+}
+
+// started is the only state in words in which the disks are mounted.
+const started = "started"
+
+// arrayWords says what state the array is in, as Unraid's own page does.
+func (s *server) arrayWords() string {
+	words, onlyPools := started, true
+	if s.array != nil {
+		words, onlyPools = stateWords(s.array.State), len(s.array.Parities)+len(s.array.Data) == 0
+	}
+	if s.facts == nil {
+		return words
+	}
+	switch state := plain(s.facts.State); state {
+	case started:
+		if s.facts.Mode == "Maintenance" {
+			return "in maintenance mode"
+		}
+		if onlyPools {
+			return started
+		}
+		return words
+	case "stopped":
+		if words == started {
+			return state
+		}
+		return words
+	default:
+		return state
 	}
 }
 
@@ -279,17 +319,17 @@ func (s *server) readArray(ctx context.Context, c *client) error {
 	return nil
 }
 
-func (s *server) readCounts(ctx context.Context, c *client) error {
+func (s *server) readState(ctx context.Context, c *client) error {
 	var out struct {
-		Vars *counts `json:"vars"`
+		Vars *facts `json:"vars"`
 	}
-	if err := c.ask(ctx, askCounts, &out); err != nil {
+	if err := c.ask(ctx, askState, &out); err != nil {
 		return err
 	}
-	if out.Vars == nil || !out.Vars.Disabled.known || !out.Vars.Missing.known {
+	if out.Vars == nil || out.Vars.State == "" || !out.Vars.Disabled.known || !out.Vars.Missing.known {
 		return &noAnswer{failed}
 	}
-	s.counts = out.Vars
+	s.facts = out.Vars
 	return nil
 }
 
@@ -302,7 +342,8 @@ func (s *server) readHistory(ctx context.Context, c *client) error {
 	if _, known := why(err); known {
 		return nil
 	}
-	s.history, s.hasHistory = out.History, err == nil
+	// A line without a date is what Unraid makes of an empty file.
+	s.history = slices.DeleteFunc(out.History, func(p parityCheck) bool { return p.Date == "" })
 	return err
 }
 
@@ -322,6 +363,10 @@ func (s *server) readShares(ctx context.Context, c *client) error {
 			return &noAnswer{failed}
 		// Unraid also lists each disk that is shared as a whole, which is catalogued as a disk.
 		case !wholeDisk.MatchString(sh.Name):
+			// Unraid writes 0 for a number it can't work out, and no disk is both empty and full.
+			if sh.Free.n == 0 && sh.Used.n == 0 {
+				sh.Free, sh.Used = count{}, count{}
+			}
 			s.shares = append(s.shares, sh)
 		}
 	}
@@ -363,7 +408,7 @@ func (c *client) containers(ctx context.Context, question string) ([]*container,
 				Source string `json:"Source"`
 			}
 			if json.Unmarshal(raw, &m) == nil && m.Type == "bind" && m.Source != "" {
-				d.folders = append(d.folders, m.Source)
+				d.folders = append(d.folders, path.Clean(m.Source))
 			}
 		}
 	}
@@ -387,6 +432,8 @@ func (s *server) readContainers(ctx context.Context, c *client) error {
 			}
 		}
 	}
+	// The Docker plugin names them in this order, which decides which of Web and web gets the plain name.
+	slices.SortFunc(all, func(a, b *container) int { return cmp.Compare(a.name, b.name) })
 	s.containers = all
 	return nil
 }

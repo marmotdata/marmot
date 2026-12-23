@@ -24,7 +24,7 @@ type obj = map[string]any
 
 // questions is everything the plugin may ask, with the part it belongs to. The fake refuses any other text, and published_test.go holds the list against Unraid's own schema.
 var questions = map[string]part{
-	askServer: partServer, askArray: partDisks, askHistory: partDisks, askCounts: partCounts, askShares: partShares, askContainers: partContainers, askUpdates: partContainers, askVMs: partVMs,
+	askServer: partServer, askArray: partDisks, askHistory: partDisks, askState: partState, askShares: partShares, askContainers: partContainers, askUpdates: partContainers, askVMs: partVMs,
 }
 
 // field is one field of a question with the fields below it.
@@ -195,7 +195,7 @@ func home(t *testing.T) *fakeUnraid {
 	t.Helper()
 	f := &fakeUnraid{t: t, refuse: map[part][2]string{}, data: obj{
 		"info": obj{"os": obj{"hostname": "Tower", "serial": canary, "fqdn": canary}, "versions": obj{"core": obj{"unraid": "7.2.9", "api": "4.37.7", "kernel": "6.12.98-Unraid"}}, "machineId": canary},
-		"vars": obj{"csrfToken": canary, "regGuid": canary, "regTo": canary, "mdNumDisabled": 1, "mdNumInvalid": 1, "mdNumMissing": 0},
+		"vars": obj{"csrfToken": canary, "regGuid": canary, "regTo": canary, "fsState": "Started", "startMode": "Normal", "fsNumUnmountable": 0, "mdNumDisabled": 1, "mdNumInvalid": 1, "mdNumMissing": 0},
 		"array": obj{
 			"state":    "STARTED",
 			"parities": []obj{parityOf("parity")},
@@ -225,6 +225,8 @@ func home(t *testing.T) *fakeUnraid {
 	t.Cleanup(f.Close)
 	return f
 }
+
+func (f *fakeUnraid) vars() obj { return f.data["vars"].(obj) }
 
 func (f *fakeUnraid) array() obj { return f.data["array"].(obj) }
 

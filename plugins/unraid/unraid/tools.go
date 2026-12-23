@@ -39,7 +39,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolArray, Version: 1, Title: "Read the state of the array",
-			Description:   "Returns whether the array of the Unraid server is started, what is wrong with it or its disks, the status, temperature and errors of each disk, and the last parity check. Use it for questions about failing, missing or hot disks and about parity. It says when Marmot can't tell, and it doesn't see SMART results or the health of a pool's file system.",
+			Description:   "Returns whether the array of the Unraid server is started, what is wrong with it or its disks, the status, temperature and errors of each disk, and the last parity check. Use it for questions about failing, missing or hot disks and about parity. It says when Marmot can't tell, and it doesn't see SMART results, a disk missing from a pool or the health of a pool's file system.",
 			Targets:       []pluginsdk.TargetKind{kindServer},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
@@ -52,7 +52,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolShares, Version: 1, Title: "Read how full shares and disks are",
-			Description:   "Returns for each share of the Unraid server the space left on the disks it may use, how full those disks are and which containers have a folder of it, and how full each disk is. The fullest come first. Unraid doesn't say how much a share itself holds.",
+			Description:   "Returns for each share of the Unraid server the space left on the disks it may use, how full those disks are and which containers have a folder of it or can reach it, and how full each disk is. The fullest come first. Unraid doesn't say how much a share itself holds.",
 			Targets:       []pluginsdk.TargetKind{kindServer, kindShare},
 			Params:        name("Name of one share. Leave it empty for all shares and disks"),
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
@@ -79,11 +79,11 @@ func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req p
 	c := newClient(ctx, config)
 	defer c.close()
 
-	needs, more, kind := partDisks, []part{partCounts}, kindServer
+	needs, more, kind := partDisks, []part(nil), kindServer
 	name := strings.TrimSpace(req.StringParam("name"))
 	switch req.Tool {
 	case toolContainers:
-		needs, more = partContainers, nil
+		needs = partContainers
 		if name != "" {
 			more, kind = []part{partShares, partDisks}, kindContainer
 		}
@@ -155,7 +155,7 @@ func (s *server) reason(p part) string {
 // notRead names the parts an answer is without.
 func (s *server) notRead() []string {
 	var out []string
-	for _, p := range append(slices.Clone(optionalParts), partCounts) {
+	for _, p := range append(slices.Clone(optionalParts), partState) {
 		if s.left[p] || slices.Contains(s.asked, p) && !s.has(p) {
 			out = append(out, s.reason(p))
 		}
@@ -198,7 +198,7 @@ type arrayAnswer struct {
 
 func (s *server) arrayStatus() (*arrayAnswer, string) {
 	a := s.array
-	out := &arrayAnswer{Server: s.name, State: stateWords(a.State), Problems: []string{}, NotKnown: []string{}, Disks: []diskAnswer{}, NotRead: s.notRead()}
+	out := &arrayAnswer{Server: s.name, State: s.arrayWords(), Problems: []string{}, NotKnown: []string{}, Disks: []diskAnswer{}, NotRead: s.notRead()}
 	// unsure is set by what is missing to rule a problem out.
 	unsure := false
 	doubt := func(format string, args ...any) {
@@ -207,7 +207,7 @@ func (s *server) arrayStatus() (*arrayAnswer, string) {
 	}
 	problem := func(format string, args ...any) { out.Problems = append(out.Problems, fmt.Sprintf(format, args...)) }
 
-	if a.State != arrayStarted {
+	if out.State != started {
 		problem("The array is %s", out.State)
 	}
 	listed := 0
@@ -251,11 +251,13 @@ func (s *server) arrayStatus() (*arrayAnswer, string) {
 		out.Disks = append(out.Disks, answer)
 	}
 	if n, known := s.hiddenDisks(listed); !known {
-		doubt("Unraid leaves a missing disk out of its list, and Marmot can't see its count of them")
+		doubt("Marmot can't see Unraid's counts of missing disks, which its list leaves out, and of disks it can't mount")
 	} else if n > 0 {
 		problem("%s missing or disabled and not in Unraid's list", plural(n, "disk of the array is", "disks of the array are"))
 	}
+	s.mounts(out.State == started, problem, doubt)
 	s.parity(out, problem, doubt)
+	out.NotKnown = append(out.NotKnown, poolLimit)
 
 	summary := ""
 	switch {
@@ -264,21 +266,71 @@ func (s *server) arrayStatus() (*arrayAnswer, string) {
 	case unsure:
 		out.Answer, summary = answerUnknown, "No problem in what Marmot sees, but it can't rule one out: "+strings.Join(first(out.NotKnown, 5), ". ")
 	default:
-		out.Answer, summary = answerNone, "The array is started, and Unraid reports no problem with it or its disks"
+		out.Answer, summary = answerNone, "The array is started, and Unraid reports no problem with it or the disks it lists. "+poolLimit
 	}
 	if len(a.Parities) == 0 && len(a.Data) > 0 {
 		summary += ". Unraid lists no parity disk, so what is on a disk is lost when it fails. If there was one, it is missing"
 	}
+	if out.Parity.LastState == "cancelled" {
+		summary += ". The last parity check was cancelled"
+	}
 	return out, summary
+}
+
+// poolLimit is said with every answer, since no answer may pass for one about this.
+const poolLimit = "Unraid's API leaves out a disk that is missing from a pool, so look at Unraid's Main page for that"
+
+// mounts finds disks whose files can't be reached. Unraid gives only their number, and such a disk has no size of its file system.
+func (s *server) mounts(started bool, problem, doubt func(string, ...any)) {
+	if !started || s.facts == nil {
+		return
+	}
+	bare := s.withoutSize()
+	switch n := s.facts.Unmountable; {
+	case !n.known:
+		doubt("Unraid doesn't say whether there are disks it can't mount")
+	case n.n > 0:
+		text := "Unraid can't mount " + plural(int(n.n), "disk, so the files on it can't be reached", "disks, so the files on them can't be reached")
+		if len(bare) > 0 {
+			text += ". Those without a file system Marmot can see: " + strings.Join(bare, ", ")
+		}
+		problem("%s", text)
+	default:
+		for _, d := range s.array.Data {
+			if d.FSSize.n == 0 {
+				doubt("Unraid doesn't say how big the file system of %s is, so it may not be mounted", d.Name)
+			}
+		}
+	}
+}
+
+// withoutSize returns the data disks and pools that show no size of a file system. Of a pool only the first disk shows one.
+func (s *server) withoutSize() []string {
+	var out []string
+	sized := map[string]bool{}
+	for _, d := range s.array.Pools {
+		sized[d.pool()] = sized[d.pool()] || d.FSSize.n > 0
+	}
+	for _, d := range s.array.Data {
+		if d.FSSize.n == 0 {
+			out = append(out, d.Name)
+		}
+	}
+	for _, d := range s.array.Pools {
+		if !sized[d.pool()] && !slices.Contains(out, d.pool()) {
+			out = append(out, d.pool())
+		}
+	}
+	return out
 }
 
 // hiddenDisks returns how many disks of the array Unraid counts as missing or disabled beyond the listed ones. Unraid counts each of the two places for parity as disabled while it is empty.
 func (s *server) hiddenDisks(listed int) (int, bool) {
-	if s.counts == nil {
+	if s.facts == nil {
 		return 0, false
 	}
-	hidden := int(s.counts.Disabled.n) - listed - max(0, 2-len(s.array.Parities))
-	return max(hidden, int(s.counts.Missing.n), 0), true
+	hidden := int(s.facts.Disabled.n) - listed - max(0, 2-len(s.array.Parities))
+	return max(hidden, int(s.facts.Missing.n), 0), true
 }
 
 func (s *server) parity(out *arrayAnswer, problem, doubt func(string, ...any)) {
@@ -341,6 +393,7 @@ type containerAnswer struct {
 	Update    string   `json:"update_available"`
 	Ports     []string `json:"ports,omitempty"`
 	Shares    []string `json:"shares,omitempty"`
+	Above     []string `json:"reaches_all_shares_in,omitempty"`
 }
 
 type containersAnswer struct {
@@ -357,7 +410,10 @@ func (s *server) containerStatus(name string) (*containersAnswer, string, error)
 	running, updates, unknown := 0, 0, 0
 	for _, c := range s.containers {
 		names = append(names, c.name)
-		if name != "" && !strings.EqualFold(c.name, strings.TrimPrefix(name, "/")) {
+	}
+	name = named(names, strings.TrimPrefix(name, "/"))
+	for _, c := range s.containers {
+		if name != "" && c.name != name {
 			continue
 		}
 		state, health := c.state()
@@ -369,7 +425,7 @@ func (s *server) containerStatus(name string) (*containersAnswer, string, error)
 			updates++
 		}
 		if name != "" {
-			answer.Ports, answer.Shares = c.published(), s.sharesOf(c)
+			answer.Ports, answer.Shares, answer.Above = c.published(), s.sharesOf(c), s.aboveShares(c)
 		}
 		switch state {
 		case "running":
@@ -437,6 +493,8 @@ type spaceAnswer struct {
 	Free string   `json:"free"`
 	Full string   `json:"full"`
 	Used []string `json:"used_by_containers,omitempty"`
+	// Reach are the containers with a folder above the shares.
+	Reach []string `json:"also_reached_by_containers,omitempty"`
 
 	percent float64
 }
@@ -467,16 +525,20 @@ func (s *server) shareUsage(name string) (*sharesAnswer, string, error) {
 	var names []string
 	for _, sh := range s.shares {
 		names = append(names, sh.Name)
-		if name != "" && !strings.EqualFold(sh.Name, name) {
+	}
+	name = named(names, name)
+	for _, sh := range s.shares {
+		if name != "" && sh.Name != name {
 			continue
 		}
 		answer := space(sh.Name, sh.Used, sh.Free)
 		for _, c := range s.containers {
 			if slices.Contains(s.sharesOf(c), sh.Name) {
 				answer.Used = append(answer.Used, c.name)
+			} else if len(s.aboveShares(c)) > 0 {
+				answer.Reach = append(answer.Reach, c.name)
 			}
 		}
-		slices.Sort(answer.Used)
 		if answer.percent >= fullAt {
 			out.Problems = append(out.Problems, fmt.Sprintf("The disks %s may use are %s full, with %s left", sh.Name, answer.Full, answer.Free))
 		}
@@ -487,7 +549,7 @@ func (s *server) shareUsage(name string) (*sharesAnswer, string, error) {
 	}
 	if name == "" && s.array != nil {
 		for _, d := range s.array.all {
-			// Parity has no file system, and of a pool only its first disk shows one.
+			// Parity has no file system.
 			if d.FSSize.n == 0 {
 				continue
 			}
@@ -501,6 +563,9 @@ func (s *server) shareUsage(name string) (*sharesAnswer, string, error) {
 				out.Problems = append(out.Problems, fmt.Sprintf("%s is %s full, with %s left", d.Name, answer.Full, answer.Free))
 			}
 			out.Disks = append(out.Disks, answer)
+		}
+		for _, bare := range s.withoutSize() {
+			out.Disks = append(out.Disks, spaceAnswer{Name: bare, Free: diskUnknown, Full: diskUnknown, percent: -1})
 		}
 	}
 	for _, list := range [][]spaceAnswer{out.Shares, out.Disks} {
@@ -526,6 +591,14 @@ func (s *server) shareUsage(name string) (*sharesAnswer, string, error) {
 		summary += ". Unraid doesn't say how full it is for " + strings.Join(first(unsure, 5), ", ")
 	}
 	return out, summary, nil
+}
+
+// named finds the name that was meant. Capitals count only between names that differ in nothing else.
+func named(names []string, name string) string {
+	if i := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) }); i >= 0 && !slices.Contains(names, name) {
+		return names[i]
+	}
+	return name
 }
 
 func notFound(kind, name string, names []string) error {
