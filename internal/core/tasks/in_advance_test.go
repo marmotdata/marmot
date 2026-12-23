@@ -131,7 +131,7 @@ func TestWhatAnApprovalInAdvanceDoesNotCoverForAnAgent(t *testing.T) {
 			a.deployment(t, "green/payments/api", `{}`)
 		}},
 		"it ran out": {setUp: func(t *testing.T, a *actionHarness, _ *Task, _ *governed) {
-			a.exec(t, `UPDATE action_rules SET created_at = created_at - INTERVAL '720 hours', expires_at = NOW() - INTERVAL '1 second'`)
+			a.exec(t, `UPDATE action_rules SET created_at = created_at - INTERVAL '700 hours', expires_at = NOW() - INTERVAL '1 second'`)
 		}},
 		"it was withdrawn": {setUp: func(t *testing.T, a *actionHarness, _ *Task, _ *governed) {
 			a.exec(t, `UPDATE action_rules SET revoked_at = NOW(), revoked_by = 'user:alice'`)

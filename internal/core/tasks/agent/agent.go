@@ -164,7 +164,7 @@ type run struct {
 	from sensitivity.Origin
 	// returned is what the results of all calls so far hold, sent to the model or not: a result can take rows from a query no model has seen the answer of.
 	returned sensitivity.Held
-	// read is the same for what the run looked up, without what it was told of its own changes.
+	// read is the same for what the run was told as it started and looked up, without its last result and what it was told of its own changes.
 	read sensitivity.Held
 	// fellBack says that a fallback took over and why.
 	fellBack string
@@ -349,6 +349,12 @@ func (r *run) dataMap(ctx context.Context) string {
 func (r *run) loop(ctx context.Context) (*Result, *Failure) {
 	r.cfg.Alerts = r.toldAlerts(ctx)
 	turn := modelconn.Turn{Text: opening(r.cfg, r.nonce, r.dataMap(ctx))}
+	for _, p := range turn.Text {
+		// The last result is the one piece the backend judges, by what the run that wrote it read
+		if p.From.Kind != sensitivity.Derived {
+			r.read = r.read.With(r.session.Classify(ctx, p.From))
+		}
+	}
 	nudges := 0
 	// cutOffEarly counts replies in a row cut off almost at once
 	cutOffEarly := 0
