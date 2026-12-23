@@ -54,6 +54,8 @@ type fakeGitHub struct {
 	lose string
 	// before runs ahead of the request that starts so, as someone else's change in between would.
 	before map[string]func()
+	// truncate cuts every recursive tree short, as GitHub does for a very large repository.
+	truncate bool
 	// foreignNext makes list pages link to another host.
 	foreignNext bool
 	// installed is what /installation/repositories lists: every repository
@@ -648,7 +650,11 @@ func (f *fakeGitHub) serveTree(w http.ResponseWriter, id string, recursive bool)
 		}
 		entries = append(entries, map[string]any{"path": rel, "mode": file.mode, "type": typ, "sha": file.sha, "size": len(f.blobs[file.sha])})
 	}
-	writeJSON(w, 200, map[string]any{"sha": id, "tree": entries, "truncated": false})
+	cut := recursive && f.truncate
+	if cut {
+		entries = entries[:1]
+	}
+	writeJSON(w, 200, map[string]any{"sha": id, "tree": entries, "truncated": cut})
 }
 
 func (f *fakeGitHub) prJSON(repo string, pr *fakePR) map[string]any {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -109,7 +110,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Params: append([]pluginsdk.ToolParam{
 				repoParam, numberParam,
 				{Name: "event", Description: "What the review says", Type: pluginsdk.ParamEnum, Required: true, Enum: reviewEvents},
-				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and slash commands in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			}, reviewCommentParams()...),
 			Reversibility: pluginsdk.ReversibilityReversible,
 			// Costly rather than bounded: an approval can count towards a
@@ -489,6 +490,20 @@ func (e *engine) restoreFile(ctx context.Context, w *treeWalker, path string, fr
 	}
 	fc.newText, err = text(to)
 	return fc, err
+}
+
+// unseen warns of the files a plan's diff names without showing.
+func unseen(files []*fileChange) []string {
+	n := 0
+	for _, fc := range files {
+		if fc.opaque {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("the diff does not show the content of %d file(s), which it only names", n)}
 }
 
 func restoreEntries(files []*fileChange) []map[string]any {
@@ -931,7 +946,6 @@ func (e *engine) merge(ctx context.Context, r *repository, req pluginsdk.ToolReq
 	if pr.Base.Ref != r.DefaultBranch {
 		warnings = append(warnings, fmt.Sprintf("it merges into %s, not the default branch %s", pr.Base.Ref, r.DefaultBranch))
 	}
-	commits := pr.Commits
 	return &prepared{
 		target:  target,
 		kind:    kindPullRequest,
@@ -960,7 +974,7 @@ func (e *engine) merge(ctx context.Context, r *repository, req pluginsdk.ToolReq
 				return nil, nil, fmt.Errorf("merging %s: %w", target, err)
 			}
 			after := map[string]any{"state": "merged", "method": method, "merge_sha": result.SHA}
-			parent, err := e.mergeParent(ctx, r, result.SHA, method, commits)
+			parent, err := e.beforeMerge(ctx, r, pr, result.SHA, method)
 			if err != nil {
 				// The merge happened; without its parent the revert
 				// cannot be offered, but failing would report no merge.
@@ -971,31 +985,6 @@ func (e *engine) merge(ctx context.Context, r *repository, req pluginsdk.ToolReq
 			return after, undo, nil
 		},
 	}, nil
-}
-
-// mergeParent finds the base branch's commit before a merge: the first
-// parent of a merge or squash commit, or for a rebase, the parent of the
-// first of the commits GitHub replayed, one per commit of the pull request.
-func (e *engine) mergeParent(ctx context.Context, r *repository, merged, method string, commits int) (string, error) {
-	steps := 1
-	if method == "rebase" {
-		steps = commits
-	}
-	if steps < 1 {
-		return "", errors.New("the pull request has no commits")
-	}
-	sha := merged
-	for range steps {
-		c, err := e.getCommit(ctx, r, sha)
-		if err != nil {
-			return "", err
-		}
-		if len(c.Parents) == 0 {
-			return "", fmt.Errorf("%s has no parent", shortSHA(sha))
-		}
-		sha = c.Parents[0].SHA
-	}
-	return sha, nil
 }
 
 func (e *engine) openRevert(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
@@ -1050,8 +1039,11 @@ func (e *engine) revertMerged(ctx context.Context, r *repository, pr *pullReques
 	if err != nil {
 		return nil, err
 	}
+	if err := e.checkRevertIsWhole(ctx, r, number, restores); err != nil {
+		return nil, err
+	}
 	beforeFiles, afterFiles := restoreState(restores)
-	title := capText(inert(fmt.Sprintf("Revert #%d: %s", number, visible(stripControl(pr.Title)))), maxTitle)
+	title := capText(inert(fmt.Sprintf("Revert #%d: %s", number, oneLine(visible(stripControl(pr.Title))))), maxTitle)
 	body := fmt.Sprintf("Reverts #%d, merged as %s.", number, merged) + footer("Proposed", e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:       fmt.Sprintf("%s:%s", fullName, branch),
@@ -1061,7 +1053,7 @@ func (e *engine) revertMerged(ctx context.Context, r *repository, pr *pullReques
 		after:        map[string]any{"branch": branch, "files": afterFiles, "pull_request": map[string]any{"title": title, "base": base, "head": branch}},
 		diff:         diff,
 		precondition: basePrecondition(base, baseHead),
-		warnings:     []string{"workflows that run on pull_request will run against the new branch"},
+		warnings:     append([]string{"workflows that run on pull_request will run against the new branch"}, unseen(restores)...),
 		run: func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {
 			sha, err := e.createCommit(ctx, r, baseTree, baseHead, restoreEntries(restores), title, "This reverts #"+strconv.FormatInt(number, 10)+", merged as "+merged+".", req)
 			if err != nil {
@@ -1091,7 +1083,7 @@ func (e *engine) undoPullRequest(ctx context.Context, r *repository, req plugins
 	}
 	switch {
 	case pr.MergedAt != nil:
-		parent, err := e.beforeMerge(ctx, r, pr)
+		parent, err := e.beforeMerge(ctx, r, pr, pr.MergeCommitSHA, "")
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", target, err)
 		}
@@ -1102,23 +1094,23 @@ func (e *engine) undoPullRequest(ctx context.Context, r *repository, req plugins
 	return e.reopen(ctx, r, pr, target, toolUndoPullRequest)
 }
 
-// beforeMerge finds the base branch's commit before a pull request was merged. GitHub does not say how it was merged: a merge commit has two parents, a squash is one commit, and a rebase ends in copies of the pull request's own commits, which their messages tell.
-func (e *engine) beforeMerge(ctx context.Context, r *repository, pr *pullRequest) (string, error) {
-	unknown := errors.New("GitHub does not say which commits it merged; revert it by hand")
-	if !fullSHA.MatchString(pr.MergeCommitSHA) {
+// beforeMerge finds the base branch's commit before a pull request was merged as the commit merged. GitHub does not say how that was done, so without a method it is told from the commits: a merge commit has the pull request's head as its second parent, a rebase ends in copies of the pull request's own commits, and anything else is one squash commit.
+func (e *engine) beforeMerge(ctx context.Context, r *repository, pr *pullRequest, merged, method string) (string, error) {
+	unknown := errors.New("it cannot be told which commits its merge added; revert it by hand")
+	if !fullSHA.MatchString(merged) {
 		return "", unknown
 	}
-	last, err := e.getCommit(ctx, r, pr.MergeCommitSHA)
+	last, err := e.getCommit(ctx, r, merged)
 	if err != nil {
 		return "", err
 	}
-	if len(last.Parents) == 0 {
+	switch {
+	case len(last.Parents) == 0:
 		return "", unknown
-	}
-	if len(last.Parents) > 1 || pr.Commits == 1 {
+	case len(last.Parents) == 2 && last.Parents[1].SHA == pr.Head.SHA, len(last.Parents) == 1 && method == "squash":
 		return last.Parents[0].SHA, nil
-	}
-	if pr.Commits < 1 || pr.Commits > maxRevertCommits {
+	case len(last.Parents) != 1, pr.Commits < 1, pr.Commits > maxRevertCommits:
+		// Two other parents are a larger branch that held this one.
 		return "", unknown
 	}
 	own, err := getPaged[commitInfo](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls/"+strconv.Itoa(pr.Number)+"/commits", nil, maxRevertCommits)
@@ -1128,22 +1120,81 @@ func (e *engine) beforeMerge(ctx context.Context, r *repository, pr *pullRequest
 	if len(own) != pr.Commits {
 		return "", unknown
 	}
-	same := func(c *gitCommit, i int) bool {
-		return strings.TrimSpace(c.Message) == strings.TrimSpace(own[i].Commit.Message)
+	same := func(c *gitCommit, message string) bool {
+		return strings.TrimSpace(c.Message) == strings.TrimSpace(message)
 	}
-	if !same(last, len(own)-1) {
+	if method == "" && !slices.ContainsFunc(own, func(c commitInfo) bool { return same(last, c.Commit.Message) }) {
 		return last.Parents[0].SHA, nil
 	}
-	at := last
-	for i := len(own) - 1; ; i-- {
-		if len(at.Parents) != 1 || !same(at, i) {
+	replayed, err := e.replayed(ctx, r, own)
+	if err != nil {
+		return "", err
+	}
+	at, parent := last, ""
+	for i, message := range slices.Backward(replayed) {
+		if len(at.Parents) != 1 || !same(at, message) {
 			return "", unknown
 		}
-		if i == 0 {
-			return at.Parents[0].SHA, nil
-		}
-		if at, err = e.getCommit(ctx, r, at.Parents[0].SHA); err != nil {
-			return "", err
+		parent = at.Parents[0].SHA
+		if i > 0 {
+			if at, err = e.getCommit(ctx, r, parent); err != nil {
+				return "", err
+			}
 		}
 	}
+	if parent == "" {
+		return "", unknown
+	}
+	return parent, nil
+}
+
+// replayed lists the messages of the commits a rebase copies: GitHub leaves out merge commits and those that were empty to begin with.
+func (e *engine) replayed(ctx context.Context, r *repository, own []commitInfo) ([]string, error) {
+	trees := map[string]string{}
+	for _, c := range own {
+		trees[c.SHA] = c.Commit.Tree.SHA
+	}
+	var messages []string
+	for _, c := range own {
+		if len(c.Parents) != 1 {
+			continue
+		}
+		parent := c.Parents[0].SHA
+		if trees[parent] == "" {
+			before, err := e.getCommit(ctx, r, parent)
+			if err != nil {
+				return nil, err
+			}
+			trees[parent] = before.Tree.SHA
+		}
+		if trees[parent] != c.Commit.Tree.SHA {
+			messages = append(messages, c.Commit.Message)
+		}
+	}
+	return messages, nil
+}
+
+// checkRevertIsWhole refuses a revert that restores other files than the pull request changed, which would leave part of it or take back someone else's change.
+func (e *engine) checkRevertIsWhole(ctx context.Context, r *repository, number int64, restores []*fileChange) error {
+	files, err := getPaged[prFile](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls/"+strconv.FormatInt(number, 10)+"/files", nil, compareFilesCap)
+	if err != nil {
+		return fmt.Errorf("listing the files it changed: %w", err)
+	}
+	theirs := map[string]bool{}
+	for _, f := range files {
+		theirs[f.Filename] = true
+		if f.Status == "renamed" {
+			theirs[f.PreviousFilename] = true
+		}
+	}
+	for _, fc := range restores {
+		if !theirs[fc.path] {
+			return fmt.Errorf("the merge changed %s, which #%d did not; revert it by hand", fc.path, number)
+		}
+		delete(theirs, fc.path)
+	}
+	if len(theirs) > 0 {
+		return fmt.Errorf("#%d changed %s, which the merge did not; revert it by hand", number, slices.Sorted(maps.Keys(theirs))[0])
+	}
+	return nil
 }

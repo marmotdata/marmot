@@ -415,6 +415,8 @@ func stripControl(s string) string {
 	}, strings.ToValidUTF8(s, ""))
 }
 
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // capText cuts s to at most n bytes on a character boundary.
 func capText(s string, n int) string {
 	if len(s) <= n {

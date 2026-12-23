@@ -424,6 +424,9 @@ type commitInfo struct {
 			SHA string `json:"sha"`
 		} `json:"tree"`
 	} `json:"commit"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
 }
 
 type treeEntry struct {

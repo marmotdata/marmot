@@ -199,6 +199,23 @@ func TestFilesThatDefineCIAreRefused(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// GitHub cuts the list of a very large repository short, and the actions in use are still found.
+func TestActionsInAVeryLargeRepository(t *testing.T) {
+	f := toolFixture(t)
+	f.truncate = true
+	f.commit("pipelines", "main", map[string]string{
+		".github/workflows/x.yml": "jobs:\n  a:\n    steps:\n      - uses: ./src/save\n",
+		"save/action.yml":         "runs:\n  using: composite\n  steps:\n    - uses: ./load\n",
+		"load/action.yml":         "runs: {using: node24, main: ../dist/load/index.js}\n",
+		"dist/load/index.js":      "old\n", "other/a.js": "old\n",
+	}, nil)
+	e := writeEngine(t, f, nil)
+	_, err := e.Plan(context.Background(), openRequest("dist/load/index.js", "old", "new"))
+	require.ErrorIs(t, err, ErrCIPath)
+	_, err = e.Plan(context.Background(), openRequest("other/a.js", "old", "new"))
+	require.NoError(t, err)
+}
+
 func TestInertText(t *testing.T) {
 	for in, want := range map[string]string{
 		"@ada and @acme/data":         "@\u2060ada and @\u2060acme/data",

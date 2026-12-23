@@ -14,23 +14,27 @@ import (
 
 // A pull request from a branch in the same repository runs that branch's own workflows and actions, with the repository's secrets, before anyone reviews it. So a change to a file that defines CI is refused unless the runner allows it.
 
-// maxWorkflowFiles bounds the workflows read to find the actions they use.
-const maxWorkflowFiles = 100
+// maxCIFiles bounds the workflows, and the actions, read to find what they run.
+const maxCIFiles = 300
+
+var errNotYAML = errors.New("not YAML")
 
 // ciNames are files that define what an action, another CI system or a codespace runs, whatever directory they are in.
 var ciNames = []string{
-	"action.yml", "action.yaml", ".travis.yml", ".gitlab-ci.yml", ".cirrus.yml", ".drone.yml", ".woodpecker.yml", ".woodpecker.yaml", "appveyor.yml", ".appveyor.yml",
+	"action.yml", "action.yaml", ".travis.yml", ".gitlab-ci.yml", ".cirrus.yml", ".drone.yml", ".drone.yaml", ".drone.star", ".drone.jsonnet", ".cirrus.star", "atlantis.yaml", "netlify.toml", "vercel.json", "codemagic.yml", "screwdriver.yaml", ".zuul.yaml", ".readthedocs.yaml", ".pre-commit-config.yaml", ".woodpecker.yml", ".woodpecker.yaml", "appveyor.yml", ".appveyor.yml",
 	"azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml", "bitrise.yml", "buildspec.yml", "buildspec.yaml", "cloudbuild.yml", "cloudbuild.yaml", "cloudbuild.json",
 	"jenkinsfile", "codemagic.yaml", ".devcontainer.json",
 }
 
-var ciDirs = []string{".github", ".circleci", ".buildkite", ".woodpecker", ".semaphore", ".tekton", ".gitlab", ".devcontainer"}
+var ciDirs = []string{".github", ".circleci", ".buildkite", ".woodpecker", ".semaphore", ".tekton", ".gitlab", ".devcontainer", ".teamcity", ".harness", ".azure-pipelines"}
 
 // isCIPath reports whether a path defines CI by its name alone. Matched without case so no spelling slips past on a case-insensitive checkout.
 func isCIPath(p string) bool {
 	lower := strings.ToLower(p)
+	base := path.Base(lower)
 	top, _, nested := strings.Cut(lower, "/")
-	return (nested && slices.Contains(ciDirs, top)) || slices.Contains(ciNames, path.Base(lower))
+	return (nested && slices.Contains(ciDirs, top)) || slices.Contains(ciNames, base) ||
+		strings.HasPrefix(base, "jenkinsfile.") || strings.HasSuffix(base, ".jenkinsfile") || (strings.HasPrefix(base, "azure-pipelines") && slices.Contains([]string{".yml", ".yaml"}, path.Ext(base)))
 }
 
 func refuseCI(p, why string) error {
@@ -45,47 +49,106 @@ func (e *engine) checkCIPath(p string) error {
 	return nil
 }
 
-// checkActionFiles refuses a change to a file of an action kept in the repository, which can be in any directory: one with an action.yml, or one with only a Dockerfile that a workflow uses.
+// checkActionFiles refuses a change to a file of an action kept in the repository, which can be in any directory: one with an action.yml, with what that runs from elsewhere, or one with only a Dockerfile that a workflow or another action uses.
 func (e *engine) checkActionFiles(ctx context.Context, w *treeWalker, rootTree string, paths []string) error {
 	if e.config.Tools.AllowCIChanges {
 		return nil
 	}
-	var used []string
+	actions, uses, err := e.actionsIn(ctx, w, rootTree)
+	if err != nil {
+		return err
+	}
 	for _, p := range paths {
-		for dir := path.Dir(p); ; dir = path.Dir(dir) {
+		for _, a := range actions {
+			if a.runs(p) {
+				return refuseCI(p, " (run by "+a.manifest+")")
+			}
+		}
+		for dir, at := path.Dir(p), ""; at != "."; dir = path.Dir(dir) {
+			at = dir
+			if !slices.ContainsFunc(uses, func(u string) bool { return u == dir || strings.HasSuffix(u, "/"+dir) }) {
+				continue
+			}
 			names, err := w.names(ctx, rootTree, dir)
 			if err != nil {
 				return err
 			}
-			manifest := slices.IndexFunc(names, func(n string) bool { return n == "action.yml" || n == "action.yaml" })
-			switch {
-			case manifest >= 0 && dir != ".":
+			if slices.Contains(names, "Dockerfile") || slices.Contains(names, "dockerfile") {
 				return refuseCI(p, " (part of the action in "+dir+")")
-			case manifest >= 0:
-				// The repository is itself an action, so only what the manifest runs is one of its files.
-				runs, err := e.rootAction(ctx, w, rootTree, names[manifest])
-				if err != nil {
-					return err
-				}
-				if slices.ContainsFunc(runs, func(r string) bool { return within(p, r) }) {
-					return refuseCI(p, " (run by "+names[manifest]+")")
-				}
-			case slices.Contains(names, "Dockerfile"):
-				if used == nil {
-					if used, err = e.usedActions(ctx, w, rootTree); err != nil {
-						return err
-					}
-				}
-				if slices.Contains(used, dir) {
-					return refuseCI(p, " (part of the action in "+dir+")")
-				}
-			}
-			if dir == "." {
-				break
 			}
 		}
 	}
 	return nil
+}
+
+// action is an action kept in the repository: its manifest and the files and directories it runs.
+type action struct {
+	manifest string
+	files    []string
+	// all is an action at the root that can run anything in the repository.
+	all bool
+}
+
+func (a action) runs(p string) bool {
+	if dir := path.Dir(a.manifest); dir != "." && within(p, dir) {
+		return true
+	}
+	return (a.all && !strings.EqualFold(path.Ext(p), ".md")) || slices.ContainsFunc(a.files, func(f string) bool { return within(p, f) })
+}
+
+// actionsIn lists the actions with a manifest in the repository, and what its workflows and those actions use from it. When GitHub cuts the list of files short, only the actions in use are found.
+func (e *engine) actionsIn(ctx context.Context, w *treeWalker, rootTree string) ([]action, []string, error) {
+	all, err := w.tree(ctx, rootTree, true)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing the repository's files: %w", err)
+	}
+	uses, err := e.workflowUses(ctx, w, rootTree)
+	if err != nil {
+		return nil, nil, err
+	}
+	var manifests []string
+	add := func(p string) {
+		if base := path.Base(p); (base == "action.yml" || base == "action.yaml") && !slices.Contains(manifests, p) {
+			manifests = append(manifests, p)
+		}
+	}
+	for _, entry := range all.Tree {
+		if entry.Type == "blob" {
+			add(entry.Path)
+		}
+	}
+	var actions []action
+	found := 0
+	for next := 0; ; next++ {
+		// A checkout can be in a directory of its own, so an action is also looked for under each shorter path.
+		for ; all.Truncated && found < len(uses); found++ {
+			for dir := uses[found]; ; {
+				names, err := w.names(ctx, rootTree, dir)
+				if err != nil {
+					return nil, nil, err
+				}
+				for _, n := range names {
+					add(path.Join(dir, n))
+				}
+				_, shorter, ok := strings.Cut(dir, "/")
+				if !ok {
+					break
+				}
+				dir = shorter
+			}
+		}
+		if next == len(manifests) {
+			return actions, uses, nil
+		}
+		if next == maxCIFiles {
+			return nil, nil, unknownCI("every action.yml")
+		}
+		a, used, err := e.readAction(ctx, w, rootTree, manifests[next])
+		if err != nil {
+			return nil, nil, err
+		}
+		actions, uses = append(actions, a), append(uses, used...)
+	}
 }
 
 func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -138,7 +201,7 @@ func (e *engine) yamlAt(ctx context.Context, w *treeWalker, rootTree, file strin
 		case errors.Is(err, io.EOF):
 			return docs, nil
 		case err != nil:
-			return nil, unknownCI(file)
+			return nil, fmt.Errorf("%w: %w", errNotYAML, unknownCI(file))
 		}
 		docs = append(docs, &doc)
 	}
@@ -164,50 +227,68 @@ func valuesOf(nodes []*yaml.Node, keys ...string) []string {
 	return out
 }
 
-// rootAction lists what the action at the root of the repository runs: its entry points, with the directory each is in, as they load what is beside them.
-func (e *engine) rootAction(ctx context.Context, w *treeWalker, rootTree, manifest string) ([]string, error) {
+// readAction reads what an action runs: its entry points, with the directory each is in, as they load what is beside them.
+func (e *engine) readAction(ctx context.Context, w *treeWalker, rootTree, manifest string) (action, []string, error) {
+	a, dir := action{manifest: manifest}, path.Dir(manifest)
 	docs, err := e.yamlAt(ctx, w, rootTree, manifest)
-	if err != nil {
-		return nil, err
+	if errors.Is(err, errNotYAML) && dir != "." {
+		// It cannot run until its manifest is changed, which is refused.
+		return a, nil, nil
 	}
-	var out []string
-	for _, v := range valuesOf(docs, "main", "pre", "post", "image", "entrypoint", "pre-entrypoint", "post-entrypoint") {
-		if v == "" || strings.Contains(v, "://") {
+	if err != nil {
+		return a, nil, err
+	}
+	a.all = dir == "." && slices.Contains(valuesOf(docs, "using"), "composite")
+	for _, v := range valuesOf(docs, "main", "pre", "post", "image") {
+		file := path.Join(dir, v)
+		if v == "" || strings.Contains(v, "://") || strings.HasPrefix(file, "../") {
 			continue
 		}
-		file := path.Clean(strings.TrimPrefix(v, "/"))
-		out = append(out, file)
-		if dir := path.Dir(file); dir != "." {
-			out = append(out, dir)
+		a.files = append(a.files, file)
+		if beside := path.Dir(file); beside != "." {
+			a.files = append(a.files, beside)
+		} else {
+			a.all = a.all || dir == "."
 		}
 	}
-	return out, nil
+	return a, localUses(docs), nil
 }
 
-// usedActions lists the directories of this repository that its workflows use as actions.
-func (e *engine) usedActions(ctx context.Context, w *treeWalker, rootTree string) ([]string, error) {
+func localUses(docs []*yaml.Node) []string {
+	var out []string
+	for _, v := range valuesOf(docs, "uses") {
+		if strings.HasPrefix(v, "./") {
+			out = append(out, path.Clean(v))
+		}
+	}
+	return out
+}
+
+// workflowUses lists the directories of this repository that its workflows use as actions.
+func (e *engine) workflowUses(ctx context.Context, w *treeWalker, rootTree string) ([]string, error) {
 	const dir = ".github/workflows"
 	names, err := w.names(ctx, rootTree, dir)
 	if err != nil {
 		return nil, err
 	}
-	out, read := []string{}, 0
+	var out []string
+	read := 0
 	for _, name := range names {
 		if ext := path.Ext(name); ext != ".yml" && ext != ".yaml" {
 			continue
 		}
-		if read++; read > maxWorkflowFiles {
-			return nil, unknownCI("all of " + dir)
+		if read++; read > maxCIFiles {
+			return nil, unknownCI("every file in " + dir)
 		}
 		docs, err := e.yamlAt(ctx, w, rootTree, dir+"/"+name)
+		if errors.Is(err, errNotYAML) {
+			// GitHub does not run it either.
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
-		for _, v := range valuesOf(docs, "uses") {
-			if strings.HasPrefix(v, "./") {
-				out = append(out, path.Clean(v))
-			}
-		}
+		out = append(out, localUses(docs)...)
 	}
 	return out, nil
 }

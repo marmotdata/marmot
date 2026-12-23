@@ -35,7 +35,7 @@ func issueWriteSpecs() []pluginsdk.ToolSpec {
 			Params: []pluginsdk.ToolParam{
 				repoParam,
 				{Name: "title", Description: "Issue title", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
-				{Name: "body", Description: "Markdown. One short paragraph saying what is wrong and why it matters, then links to the evidence (assets, lineage, runs). No raw query rows. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. One short paragraph saying what is wrong and why it matters, then links to the evidence (assets, lineage, runs). No raw query rows. @-mentions, words that close an issue and slash commands in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "fingerprint", Description: "Names the finding this issue reports. With it, every request for one finding uses one issue: if it is open it is returned and nothing changes, and if it was closed the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			},
 			Reversibility: pluginsdk.ReversibilityReversible,
@@ -73,7 +73,7 @@ func issueWriteSpecs() []pluginsdk.ToolSpec {
 			Targets:     []pluginsdk.TargetKind{kindIssue},
 			Params: []pluginsdk.ToolParam{
 				repoParam, issueNumberParam,
-				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and slash commands in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			},
 			Reversibility: pluginsdk.ReversibilityReversible,
 			Risk:          pluginsdk.RiskBounded,

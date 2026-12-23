@@ -32,6 +32,8 @@ const (
 	// symlinkMode and submoduleType are git entries that are not files.
 	symlinkMode   = "120000"
 	submoduleType = "commit"
+	// maxEarlierPulls is how many of the newest pull requests are searched for one an earlier release opened.
+	maxEarlierPulls = 300
 )
 
 // engine plans and executes the plugin's tools against one owner.
@@ -360,12 +362,12 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 	fullName := e.config.Owner + "/" + r.Name
 	branch := e.config.Tools.branchPrefix() + branchName(req)
 	if req.StringParam("fingerprint") != "" {
-		// Earlier releases put the title in the name, so a pull request they opened is looked for under it too.
-		for _, name := range []string{branch, e.config.Tools.branchPrefix() + nameSlug(req) + "-" + req.StringParam("fingerprint")} {
-			existing, err := e.proposed(ctx, r, name)
-			if err != nil || existing != nil {
-				return existing, err
-			}
+		existing, err := e.proposed(ctx, r, branch)
+		if err == nil && existing == nil {
+			existing, err = e.proposedBefore(ctx, r, req.StringParam("fingerprint"))
+		}
+		if err != nil || existing != nil {
+			return existing, err
 		}
 	}
 	switch err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(branch), nil, nil, &gitRef{}); {
@@ -542,6 +544,22 @@ func (e *engine) proposed(ctx context.Context, r *repository, branch string) (*p
 			return state, nil, nil
 		},
 	}, nil
+}
+
+// proposedBefore is proposed for a pull request from an earlier release, which put the title of the first request in the branch's name as well.
+func (e *engine) proposedBefore(ctx context.Context, r *repository, fingerprint string) (*prepared, error) {
+	prs, err := getPaged[pullRequest](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls", url.Values{"state": {"all"}, "sort": {"created"}, "direction": {"desc"}}, maxEarlierPulls)
+	if err != nil {
+		return nil, fmt.Errorf("looking for earlier pull requests: %w", err)
+	}
+	prefix := e.config.Tools.branchPrefix()
+	for i := range prs {
+		ref := prs[i].Head.Ref
+		if e.isOurs(r, &prs[i]) && strings.HasSuffix(ref, "-"+fingerprint) && !strings.HasPrefix(ref, prefix+"finding-") {
+			return e.proposed(ctx, r, ref)
+		}
+	}
+	return nil, nil
 }
 
 func (e *engine) readForEdit(ctx context.Context, w *treeWalker, rootTree, path string) (*fileChange, error) {
