@@ -35,6 +35,7 @@ class TestKnowledgeLinkPage(unittest.TestCase):
             return KnowledgeLinkPage(
                 links = [
                     marmot.generated.models.knowledge_link.KnowledgeLink(
+                        field = '',
                         relation = '',
                         target = marmot.generated.models.knowledge_asset_ref.KnowledgeAssetRef(
                             id = '',

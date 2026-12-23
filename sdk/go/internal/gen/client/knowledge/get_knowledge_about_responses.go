@@ -34,6 +34,12 @@ func (o *GetKnowledgeAboutReader) ReadResponse(response runtime.ClientResponse, 
 			return nil, err
 		}
 		return nil, result
+	case 403:
+		result := NewGetKnowledgeAboutForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewGetKnowledgeAboutNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *GetKnowledgeAboutBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *GetKnowledgeAboutBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetKnowledgeAboutForbidden creates a GetKnowledgeAboutForbidden with default headers values
+func NewGetKnowledgeAboutForbidden() *GetKnowledgeAboutForbidden {
+	return &GetKnowledgeAboutForbidden{}
+}
+
+// GetKnowledgeAboutForbidden describes a response with status code 403, with default header values.
+//
+// Forbidden
+type GetKnowledgeAboutForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get knowledge about forbidden response has a 2xx status code
+func (o *GetKnowledgeAboutForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get knowledge about forbidden response has a 3xx status code
+func (o *GetKnowledgeAboutForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get knowledge about forbidden response has a 4xx status code
+func (o *GetKnowledgeAboutForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this get knowledge about forbidden response has a 5xx status code
+func (o *GetKnowledgeAboutForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get knowledge about forbidden response a status code equal to that given
+func (o *GetKnowledgeAboutForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the get knowledge about forbidden response
+func (o *GetKnowledgeAboutForbidden) Code() int {
+	return 403
+}
+
+func (o *GetKnowledgeAboutForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/knowledge/about/{asset_id}][%d] getKnowledgeAboutForbidden %s", 403, payload)
+}
+
+func (o *GetKnowledgeAboutForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/knowledge/about/{asset_id}][%d] getKnowledgeAboutForbidden %s", 403, payload)
+}
+
+func (o *GetKnowledgeAboutForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetKnowledgeAboutForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

@@ -23,6 +23,17 @@ type KnowledgeEntry struct {
 	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
+	// Checks are what has to be so for the entry to hold. Models are not given an entry with one that is false.
+	Checks []*KnowledgeCheck `json:"checks"`
+
+	// ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.
+	ConfirmBy string `json:"confirm_by,omitempty"`
+
+	// Confirmed is who last set the entry in force with a status change, and when.
+	Confirmed struct {
+		KnowledgeConfirmation
+	} `json:"confirmed,omitempty"`
+
 	// EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.
 	EffectiveFrom string `json:"effective_from,omitempty"`
 
@@ -49,11 +60,19 @@ type KnowledgeEntry struct {
 	// Links holds the first EntryLinkLimit links, and LinkCount how many there are; page through the rest with the entry's links endpoint.
 	Links []*KnowledgeLink `json:"links"`
 
+	// Origin says where an entry Marmot suggested came from. It is empty for one a person wrote.
+	Origin struct {
+		KnowledgeOrigin
+	} `json:"origin,omitempty"`
+
 	// review by
 	ReviewBy string `json:"review_by,omitempty"`
 
 	// review due
 	ReviewDue bool `json:"review_due,omitempty"`
+
+	// ReviewReason says why the entry has to be looked at now, such as a column it names that is gone. Models are not given a fact that has one.
+	ReviewReason string `json:"review_reason,omitempty"`
 
 	// rules
 	Rules []*KnowledgeRule `json:"rules"`
@@ -84,11 +103,23 @@ type KnowledgeEntry struct {
 func (m *KnowledgeEntry) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateChecks(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLastStatusChange(formats); err != nil {
 		res = append(res, err)
 	}
 
 	if err := m.validateLinks(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateOrigin(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -111,6 +142,44 @@ func (m *KnowledgeEntry) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeEntry) validateChecks(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Checks) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Checks); i++ {
+		if m.Checks[i] == nil {
+			return validate.Required("checks"+"."+strconv.Itoa(i), "body", m.Checks[i])
+		}
+
+		if m.Checks[i] != nil {
+			if err := m.Checks[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("checks" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("checks" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *KnowledgeEntry) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -147,6 +216,14 @@ func (m *KnowledgeEntry) validateLinks(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *KnowledgeEntry) validateOrigin(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Origin) { // not required
+		return nil
 	}
 
 	return nil
@@ -269,11 +346,23 @@ func (m *KnowledgeEntry) validateSupersedes(formats strfmt.Registry) error {
 func (m *KnowledgeEntry) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateChecks(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateLastStatusChange(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
 	if err := m.contextValidateLinks(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateOrigin(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -292,6 +381,40 @@ func (m *KnowledgeEntry) ContextValidate(ctx context.Context, formats strfmt.Reg
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeEntry) contextValidateChecks(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Checks); i++ {
+
+		if m.Checks[i] != nil {
+
+			if typeutils.IsZero(m.Checks[i]) { // not required
+				continue
+			}
+
+			if err := m.Checks[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("checks" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("checks" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *KnowledgeEntry) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 
@@ -325,6 +448,11 @@ func (m *KnowledgeEntry) contextValidateLinks(ctx context.Context, formats strfm
 		}
 
 	}
+
+	return nil
+}
+
+func (m *KnowledgeEntry) contextValidateOrigin(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

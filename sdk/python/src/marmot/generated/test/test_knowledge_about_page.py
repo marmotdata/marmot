@@ -42,7 +42,10 @@ class TestKnowledgeAboutPage(unittest.TestCase):
                 entries = [
                     marmot.generated.models.knowledge_about_item.KnowledgeAboutItem(
                         asset_id = '',
+                        check_failing = True,
+                        confirmed = null,
                         effective_from = '',
+                        field = '',
                         kind = '',
                         mrn = '',
                         name = '',
@@ -55,6 +58,7 @@ class TestKnowledgeAboutPage(unittest.TestCase):
                         relation = '',
                         review_by = '',
                         review_due = True,
+                        review_reason = '',
                         rule = marmot.generated.models.knowledge_rule.KnowledgeRule(
                             id = '',
                             matches = 56,
@@ -64,6 +68,7 @@ class TestKnowledgeAboutPage(unittest.TestCase):
                         source = '',
                         state = 'pending',
                         status = '',
+                        suggested = True,
                         summary = '',
                         updated_at = '',
                         via = marmot.generated.models.knowledge_asset_ref.KnowledgeAssetRef(

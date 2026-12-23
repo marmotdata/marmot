@@ -85,6 +85,11 @@ type GetKnowledgeAboutParams struct {
 	// Default: 25
 	Limit *int64
 
+	// Readable.
+	//
+	// Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+	Readable *bool
+
 	// Relation.
 	//
 	// Only entries linked by this relation
@@ -99,6 +104,11 @@ type GetKnowledgeAboutParams struct {
 	//
 	// Comma-separated states: current, pending, historical
 	State *string
+
+	// Suggested.
+	//
+	// Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot
+	Suggested *bool
 
 	HTTPClient *http.Client
 
@@ -212,6 +222,17 @@ func (o *GetKnowledgeAboutParams) SetLimit(limit *int64) {
 	o.Limit = limit
 }
 
+// WithReadable adds the readable to the get knowledge about params.
+func (o *GetKnowledgeAboutParams) WithReadable(readable *bool) *GetKnowledgeAboutParams {
+	o.SetReadable(readable)
+	return o
+}
+
+// SetReadable adds the readable to the get knowledge about params.
+func (o *GetKnowledgeAboutParams) SetReadable(readable *bool) {
+	o.Readable = readable
+}
+
 // WithRelation adds the relation to the get knowledge about params.
 func (o *GetKnowledgeAboutParams) WithRelation(relation *string) *GetKnowledgeAboutParams {
 	o.SetRelation(relation)
@@ -243,6 +264,17 @@ func (o *GetKnowledgeAboutParams) WithState(state *string) *GetKnowledgeAboutPar
 // SetState adds the state to the get knowledge about params.
 func (o *GetKnowledgeAboutParams) SetState(state *string) {
 	o.State = state
+}
+
+// WithSuggested adds the suggested to the get knowledge about params.
+func (o *GetKnowledgeAboutParams) WithSuggested(suggested *bool) *GetKnowledgeAboutParams {
+	o.SetSuggested(suggested)
+	return o
+}
+
+// SetSuggested adds the suggested to the get knowledge about params.
+func (o *GetKnowledgeAboutParams) SetSuggested(suggested *bool) {
+	o.Suggested = suggested
 }
 
 // WriteToRequest writes these params to a [runtime.ClientRequest].
@@ -308,6 +340,23 @@ func (o *GetKnowledgeAboutParams) WriteToRequest(r runtime.ClientRequest, reg st
 		}
 	}
 
+	if o.Readable != nil {
+
+		// query param readable
+		var qrReadable bool
+
+		if o.Readable != nil {
+			qrReadable = *o.Readable
+		}
+		qReadable := conv.FormatBool(qrReadable)
+		if qReadable != "" {
+
+			if err := r.SetQueryParam("readable", qReadable); err != nil {
+				return err
+			}
+		}
+	}
+
 	if o.Relation != nil {
 
 		// query param relation
@@ -354,6 +403,23 @@ func (o *GetKnowledgeAboutParams) WriteToRequest(r runtime.ClientRequest, reg st
 		if qState != "" {
 
 			if err := r.SetQueryParam("state", qState); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Suggested != nil {
+
+		// query param suggested
+		var qrSuggested bool
+
+		if o.Suggested != nil {
+			qrSuggested = *o.Suggested
+		}
+		qSuggested := conv.FormatBool(qrSuggested)
+		if qSuggested != "" {
+
+			if err := r.SetQueryParam("suggested", qSuggested); err != nil {
 				return err
 			}
 		}

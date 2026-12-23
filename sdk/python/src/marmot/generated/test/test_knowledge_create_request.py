@@ -41,6 +41,7 @@ class TestKnowledgeCreateRequest(unittest.TestCase):
                 kind = 'decision',
                 links = [
                     marmot.generated.models.knowledge_link_input.KnowledgeLinkInput(
+                        field = '',
                         relation = '',
                         target_id = '', )
                     ],

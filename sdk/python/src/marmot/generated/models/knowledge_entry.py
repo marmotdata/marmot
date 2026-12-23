@@ -21,7 +21,10 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef
+from marmot.generated.models.knowledge_check import KnowledgeCheck
+from marmot.generated.models.knowledge_confirmation import KnowledgeConfirmation
 from marmot.generated.models.knowledge_link import KnowledgeLink
+from marmot.generated.models.knowledge_origin import KnowledgeOrigin
 from marmot.generated.models.knowledge_rule import KnowledgeRule
 from marmot.generated.models.knowledge_status_change import KnowledgeStatusChange
 
@@ -32,6 +35,18 @@ class KnowledgeEntry(BaseModel):
     """
 
     asset_id: StrictStr | None = None
+    checks: list[KnowledgeCheck] | None = Field(
+        default=None,
+        description="Checks are what has to be so for the entry to hold. Models are not given an entry with one that is false.",
+    )
+    confirm_by: StrictStr | None = Field(
+        default=None,
+        description="ConfirmBy is the last day to confirm an entry Marmot suggested, as YYYY-MM-DD. An entry that has one was never confirmed, and nothing Marmot hands to a model holds it.",
+    )
+    confirmed: KnowledgeConfirmation | None = Field(
+        default=None,
+        description="Confirmed is who last set the entry in force with a status change, and when.",
+    )
     effective_from: StrictStr | None = Field(
         default=None, description="EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD."
     )
@@ -48,8 +63,16 @@ class KnowledgeEntry(BaseModel):
         default=None,
         description="Links holds the first EntryLinkLimit links, and LinkCount how many there are; page through the rest with the entry's links endpoint.",
     )
+    origin: KnowledgeOrigin | None = Field(
+        default=None,
+        description="Origin says where an entry Marmot suggested came from. It is empty for one a person wrote.",
+    )
     review_by: StrictStr | None = None
     review_due: StrictBool | None = None
+    review_reason: StrictStr | None = Field(
+        default=None,
+        description="ReviewReason says why the entry has to be looked at now, such as a column it names that is gone. Models are not given a fact that has one.",
+    )
     rules: list[KnowledgeRule] | None = None
     state: StrictStr | None = Field(
         default=None,
@@ -68,6 +91,9 @@ class KnowledgeEntry(BaseModel):
     updated_by: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "asset_id",
+        "checks",
+        "confirm_by",
+        "confirmed",
         "effective_from",
         "fields",
         "kind",
@@ -76,8 +102,10 @@ class KnowledgeEntry(BaseModel):
         "last_status_change",
         "link_count",
         "links",
+        "origin",
         "review_by",
         "review_due",
+        "review_reason",
         "rules",
         "state",
         "status",
@@ -134,6 +162,15 @@ class KnowledgeEntry(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in checks (list)
+        _items = []
+        if self.checks:
+            for _item_checks in self.checks:
+                _items.append(_item_checks.to_dict() if _item_checks is not None else None)
+            _dict["checks"] = _items
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
         # override the default output from pydantic by calling `to_dict()` of last_status_change
         if self.last_status_change:
             _dict["last_status_change"] = self.last_status_change.to_dict()
@@ -143,6 +180,9 @@ class KnowledgeEntry(BaseModel):
             for _item_links in self.links:
                 _items.append(_item_links.to_dict() if _item_links is not None else None)
             _dict["links"] = _items
+        # override the default output from pydantic by calling `to_dict()` of origin
+        if self.origin:
+            _dict["origin"] = self.origin.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in rules (list)
         _items = []
         if self.rules:
@@ -174,6 +214,13 @@ class KnowledgeEntry(BaseModel):
         return cls.model_validate(
             {
                 "asset_id": obj.get("asset_id"),
+                "checks": [KnowledgeCheck.from_dict(_item) for _item in obj["checks"]]
+                if obj.get("checks") is not None
+                else None,
+                "confirm_by": obj.get("confirm_by"),
+                "confirmed": KnowledgeConfirmation.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
                 "effective_from": obj.get("effective_from"),
                 "fields": obj.get("fields"),
                 "kind": obj.get("kind"),
@@ -186,8 +233,12 @@ class KnowledgeEntry(BaseModel):
                 "links": [KnowledgeLink.from_dict(_item) for _item in obj["links"]]
                 if obj.get("links") is not None
                 else None,
+                "origin": KnowledgeOrigin.from_dict(obj["origin"])
+                if obj.get("origin") is not None
+                else None,
                 "review_by": obj.get("review_by"),
                 "review_due": obj.get("review_due"),
+                "review_reason": obj.get("review_reason"),
                 "rules": [KnowledgeRule.from_dict(_item) for _item in obj["rules"]]
                 if obj.get("rules") is not None
                 else None,

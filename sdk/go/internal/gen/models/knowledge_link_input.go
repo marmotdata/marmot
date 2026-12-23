@@ -14,6 +14,9 @@ import (
 // swagger:model KnowledgeLinkInput
 type KnowledgeLinkInput struct {
 
+	// Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.
+	Field string `json:"field,omitempty"`
+
 	// relation
 	Relation string `json:"relation,omitempty"`
 

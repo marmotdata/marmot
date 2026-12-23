@@ -33,6 +33,7 @@ class TestKnowledgeLink(unittest.TestCase):
         model = KnowledgeLink()
         if include_optional:
             return KnowledgeLink(
+                var_field = '',
                 relation = '',
                 target = marmot.generated.models.knowledge_asset_ref.KnowledgeAssetRef(
                     id = '',

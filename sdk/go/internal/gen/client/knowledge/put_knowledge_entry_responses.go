@@ -34,6 +34,12 @@ func (o *PutKnowledgeEntryReader) ReadResponse(response runtime.ClientResponse, 
 			return nil, err
 		}
 		return nil, result
+	case 403:
+		result := NewPutKnowledgeEntryForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewPutKnowledgeEntryNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *PutKnowledgeEntryBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PutKnowledgeEntryBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPutKnowledgeEntryForbidden creates a PutKnowledgeEntryForbidden with default headers values
+func NewPutKnowledgeEntryForbidden() *PutKnowledgeEntryForbidden {
+	return &PutKnowledgeEntryForbidden{}
+}
+
+// PutKnowledgeEntryForbidden describes a response with status code 403, with default header values.
+//
+// Forbidden
+type PutKnowledgeEntryForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this put knowledge entry forbidden response has a 2xx status code
+func (o *PutKnowledgeEntryForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this put knowledge entry forbidden response has a 3xx status code
+func (o *PutKnowledgeEntryForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this put knowledge entry forbidden response has a 4xx status code
+func (o *PutKnowledgeEntryForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this put knowledge entry forbidden response has a 5xx status code
+func (o *PutKnowledgeEntryForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this put knowledge entry forbidden response a status code equal to that given
+func (o *PutKnowledgeEntryForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the put knowledge entry forbidden response
+func (o *PutKnowledgeEntryForbidden) Code() int {
+	return 403
+}
+
+func (o *PutKnowledgeEntryForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/knowledge/entries/{asset_id}][%d] putKnowledgeEntryForbidden %s", 403, payload)
+}
+
+func (o *PutKnowledgeEntryForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[PUT /api/v1/knowledge/entries/{asset_id}][%d] putKnowledgeEntryForbidden %s", 403, payload)
+}
+
+func (o *PutKnowledgeEntryForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PutKnowledgeEntryForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

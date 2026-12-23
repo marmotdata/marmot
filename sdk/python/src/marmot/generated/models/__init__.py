@@ -259,6 +259,9 @@ __all__ = [
     "KnowledgeAboutItem",
     "KnowledgeAboutPage",
     "KnowledgeAssetRef",
+    "KnowledgeCheck",
+    "KnowledgeCheckInput",
+    "KnowledgeConfirmation",
     "KnowledgeCounts",
     "KnowledgeCreateRequest",
     "KnowledgeEntriesResponse",
@@ -273,6 +276,7 @@ __all__ = [
     "KnowledgeLinkInput",
     "KnowledgeLinkPage",
     "KnowledgeOption",
+    "KnowledgeOrigin",
     "KnowledgeOwner",
     "KnowledgeRelation",
     "KnowledgeReviewedRequest",
@@ -889,6 +893,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_about_item import KnowledgeAboutItem
     from marmot.generated.models.knowledge_about_page import KnowledgeAboutPage
     from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef
+    from marmot.generated.models.knowledge_check import KnowledgeCheck
+    from marmot.generated.models.knowledge_check_input import KnowledgeCheckInput
+    from marmot.generated.models.knowledge_confirmation import KnowledgeConfirmation
     from marmot.generated.models.knowledge_counts import KnowledgeCounts
     from marmot.generated.models.knowledge_create_request import KnowledgeCreateRequest
     from marmot.generated.models.knowledge_entries_response import KnowledgeEntriesResponse
@@ -903,6 +910,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_link_input import KnowledgeLinkInput
     from marmot.generated.models.knowledge_link_page import KnowledgeLinkPage
     from marmot.generated.models.knowledge_option import KnowledgeOption
+    from marmot.generated.models.knowledge_origin import KnowledgeOrigin
     from marmot.generated.models.knowledge_owner import KnowledgeOwner
     from marmot.generated.models.knowledge_relation import KnowledgeRelation
     from marmot.generated.models.knowledge_reviewed_request import KnowledgeReviewedRequest
@@ -1508,6 +1516,9 @@ else:
         "KnowledgeAboutItem": ".knowledge_about_item",
         "KnowledgeAboutPage": ".knowledge_about_page",
         "KnowledgeAssetRef": ".knowledge_asset_ref",
+        "KnowledgeCheck": ".knowledge_check",
+        "KnowledgeCheckInput": ".knowledge_check_input",
+        "KnowledgeConfirmation": ".knowledge_confirmation",
         "KnowledgeCounts": ".knowledge_counts",
         "KnowledgeCreateRequest": ".knowledge_create_request",
         "KnowledgeEntriesResponse": ".knowledge_entries_response",
@@ -1522,6 +1533,7 @@ else:
         "KnowledgeLinkInput": ".knowledge_link_input",
         "KnowledgeLinkPage": ".knowledge_link_page",
         "KnowledgeOption": ".knowledge_option",
+        "KnowledgeOrigin": ".knowledge_origin",
         "KnowledgeOwner": ".knowledge_owner",
         "KnowledgeRelation": ".knowledge_relation",
         "KnowledgeReviewedRequest": ".knowledge_reviewed_request",

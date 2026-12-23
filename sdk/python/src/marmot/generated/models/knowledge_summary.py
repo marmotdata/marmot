@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.knowledge_confirmation import KnowledgeConfirmation
 from marmot.generated.models.knowledge_owner import KnowledgeOwner
 from marmot.generated.models.knowledge_state import KnowledgeState
 
@@ -30,6 +31,14 @@ class KnowledgeSummary(BaseModel):
     """
 
     asset_id: StrictStr | None = None
+    check_failing: StrictBool | None = Field(
+        default=None,
+        description="CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.",
+    )
+    confirmed: KnowledgeConfirmation | None = Field(
+        default=None,
+        description="Confirmed is who last set the entry in force with a status change, and when.",
+    )
     effective_from: StrictStr | None = None
     kind: StrictStr | None = None
     mrn: StrictStr | None = None
@@ -37,12 +46,22 @@ class KnowledgeSummary(BaseModel):
     owners: list[KnowledgeOwner] | None = None
     review_by: StrictStr | None = None
     review_due: StrictBool | None = None
+    review_reason: StrictStr | None = Field(
+        default=None,
+        description="ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.",
+    )
     state: KnowledgeState | None = None
     status: StrictStr | None = None
+    suggested: StrictBool | None = Field(
+        default=None,
+        description="Suggested is set on an entry Marmot suggested that nobody has confirmed. Only a list that asks for them holds any.",
+    )
     summary: StrictStr | None = None
     updated_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "asset_id",
+        "check_failing",
+        "confirmed",
         "effective_from",
         "kind",
         "mrn",
@@ -50,8 +69,10 @@ class KnowledgeSummary(BaseModel):
         "owners",
         "review_by",
         "review_due",
+        "review_reason",
         "state",
         "status",
+        "suggested",
         "summary",
         "updated_at",
     ]
@@ -93,6 +114,9 @@ class KnowledgeSummary(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
@@ -113,6 +137,10 @@ class KnowledgeSummary(BaseModel):
         return cls.model_validate(
             {
                 "asset_id": obj.get("asset_id"),
+                "check_failing": obj.get("check_failing"),
+                "confirmed": KnowledgeConfirmation.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
                 "effective_from": obj.get("effective_from"),
                 "kind": obj.get("kind"),
                 "mrn": obj.get("mrn"),
@@ -122,8 +150,10 @@ class KnowledgeSummary(BaseModel):
                 else None,
                 "review_by": obj.get("review_by"),
                 "review_due": obj.get("review_due"),
+                "review_reason": obj.get("review_reason"),
                 "state": obj.get("state"),
                 "status": obj.get("status"),
+                "suggested": obj.get("suggested"),
                 "summary": obj.get("summary"),
                 "updated_at": obj.get("updated_at"),
             }

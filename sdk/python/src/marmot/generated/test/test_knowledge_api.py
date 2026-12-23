@@ -23,6 +23,18 @@ class TestKnowledgeApi(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.api.api_client.close()
 
+    async def test_delete_knowledge_entry_check(self) -> None:
+        """Test case for delete_knowledge_entry_check
+
+        Remove a check from a knowledge entry
+        """
+
+    def test_delete_knowledge_entry_check_sync(self) -> None:
+        """Test case for delete_knowledge_entry_check (synchronous)
+
+        Remove a check from a knowledge entry
+        """
+
     async def test_get_knowledge_about(self) -> None:
         """Test case for get_knowledge_about
 
@@ -105,6 +117,18 @@ class TestKnowledgeApi(unittest.IsolatedAsyncioTestCase):
         """Test case for post_knowledge_entry (synchronous)
 
         Create a knowledge entry
+        """
+
+    async def test_post_knowledge_entry_checks(self) -> None:
+        """Test case for post_knowledge_entry_checks
+
+        Add a check to a knowledge entry
+        """
+
+    def test_post_knowledge_entry_checks_sync(self) -> None:
+        """Test case for post_knowledge_entry_checks (synchronous)
+
+        Add a check to a knowledge entry
         """
 
     async def test_post_knowledge_entry_reviewed(self) -> None:

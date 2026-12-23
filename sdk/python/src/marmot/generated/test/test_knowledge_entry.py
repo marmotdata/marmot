@@ -34,6 +34,25 @@ class TestKnowledgeEntry(unittest.TestCase):
         if include_optional:
             return KnowledgeEntry(
                 asset_id = '',
+                checks = [
+                    marmot.generated.models.knowledge_check.KnowledgeCheck(
+                        condition = 'matches_some',
+                        created_by = '',
+                        field = '',
+                        found = '',
+                        id = '',
+                        last_checked_at = '',
+                        selector_type = 'tag',
+                        selector_value = '',
+                        since = '',
+                        state = 'unknown',
+                        statement = '',
+                        value = '', )
+                    ],
+                confirm_by = '',
+                confirmed = marmot.generated.models.knowledge_confirmation.KnowledgeConfirmation(
+                    at = '',
+                    by = '', ),
                 effective_from = '',
                 fields = {
                     'key' : null
@@ -53,6 +72,7 @@ class TestKnowledgeEntry(unittest.TestCase):
                 link_count = 56,
                 links = [
                     marmot.generated.models.knowledge_link.KnowledgeLink(
+                        field = '',
                         relation = '',
                         target = marmot.generated.models.knowledge_asset_ref.KnowledgeAssetRef(
                             id = '',
@@ -62,8 +82,18 @@ class TestKnowledgeEntry(unittest.TestCase):
                             status = '',
                             type = '', ), )
                     ],
+                origin = marmot.generated.models.knowledge_origin.KnowledgeOrigin(
+                    conversation_id = '',
+                    evidence = '',
+                    reason = '',
+                    said_by = '',
+                    said_by_name = '',
+                    statement = '',
+                    turn_id = '',
+                    via = '', ),
                 review_by = '',
                 review_due = True,
+                review_reason = '',
                 rules = [
                     marmot.generated.models.knowledge_rule.KnowledgeRule(
                         id = '',

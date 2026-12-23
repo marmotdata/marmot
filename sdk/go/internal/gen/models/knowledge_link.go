@@ -17,6 +17,9 @@ import (
 // swagger:model KnowledgeLink
 type KnowledgeLink struct {
 
+	// Field is the one column of the target the entry is about, empty when it is about all of it.
+	Field string `json:"field,omitempty"`
+
 	// relation
 	Relation string `json:"relation,omitempty"`
 

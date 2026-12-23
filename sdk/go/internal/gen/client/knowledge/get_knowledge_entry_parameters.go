@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+	"github.com/go-openapi/swag/conv"
 )
 
 // NewGetKnowledgeEntryParams creates a new GetKnowledgeEntryParams object,
@@ -66,6 +67,11 @@ type GetKnowledgeEntryParams struct {
 	//
 	// Asset ID of the entry
 	AssetID string
+
+	// Suggested.
+	//
+	// Also return an entry Marmot suggested that nobody has confirmed, which otherwise is not found
+	Suggested *bool
 
 	HTTPClient *http.Client
 
@@ -135,6 +141,17 @@ func (o *GetKnowledgeEntryParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }
 
+// WithSuggested adds the suggested to the get knowledge entry params.
+func (o *GetKnowledgeEntryParams) WithSuggested(suggested *bool) *GetKnowledgeEntryParams {
+	o.SetSuggested(suggested)
+	return o
+}
+
+// SetSuggested adds the suggested to the get knowledge entry params.
+func (o *GetKnowledgeEntryParams) SetSuggested(suggested *bool) {
+	o.Suggested = suggested
+}
+
 // WriteToRequest writes these params to a [runtime.ClientRequest].
 func (o *GetKnowledgeEntryParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Registry) error {
 	if err := r.SetTimeout(o.inner.timeout); err != nil {
@@ -145,6 +162,23 @@ func (o *GetKnowledgeEntryParams) WriteToRequest(r runtime.ClientRequest, reg st
 	// path param asset_id
 	if err := r.SetPathParam("asset_id", o.AssetID); err != nil {
 		return err
+	}
+
+	if o.Suggested != nil {
+
+		// query param suggested
+		var qrSuggested bool
+
+		if o.Suggested != nil {
+			qrSuggested = *o.Suggested
+		}
+		qSuggested := conv.FormatBool(qrSuggested)
+		if qSuggested != "" {
+
+			if err := r.SetQueryParam("suggested", qSuggested); err != nil {
+				return err
+			}
+		}
 	}
 
 	if len(res) > 0 {

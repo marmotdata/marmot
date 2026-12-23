@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,9 +26,14 @@ class KnowledgeLinkInput(BaseModel):
     KnowledgeLinkInput
     """
 
+    var_field: StrictStr | None = Field(
+        default=None,
+        description="Field is the one column of the target the entry is about. Leave it out to keep the one the link names now, or send an empty text for the whole of it.",
+        alias="field",
+    )
     relation: StrictStr | None = None
     target_id: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["relation", "target_id"]
+    __properties: ClassVar[list[str]] = ["field", "relation", "target_id"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -78,5 +83,9 @@ class KnowledgeLinkInput(BaseModel):
             return cls.model_validate(obj)
 
         return cls.model_validate(
-            {"relation": obj.get("relation"), "target_id": obj.get("target_id")}
+            {
+                "field": obj.get("field"),
+                "relation": obj.get("relation"),
+                "target_id": obj.get("target_id"),
+            }
         )
