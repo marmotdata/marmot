@@ -113,7 +113,7 @@ type Deps struct {
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer
-	// ChatApprovals reports whether this instance lets people approve from chat. Unset, or when it fails, it does not.
+	// ChatApprovals reports whether this instance lets people approve from chat. Unset, or when it fails, it does not. It is asked again while the change is locked, so it should answer quickly.
 	ChatApprovals func(ctx context.Context) (bool, error)
 }
 

@@ -148,6 +148,9 @@ func (p *pluginTools) person(ctx context.Context, c assistant.Caller, needs ...[
 	)
 	if c.Credential.Type == auth.CredentialChat {
 		who, err = p.broker.ChatPerson(ctx, c.UserID, c.Via.Surface)
+		if c.Via.Direct {
+			who = who.Directly()
+		}
 	} else {
 		who, err = p.broker.SignedIn(ctx, signInOf(c))
 	}

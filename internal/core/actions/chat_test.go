@@ -21,7 +21,7 @@ func (h *harness) inChat(name string) Person {
 	h.t.Helper()
 	p, err := h.ChatPerson(h.t.Context(), h.users[name].ID, "slack")
 	require.NoError(h.t, err)
-	return p
+	return p.Directly()
 }
 
 // logged is how many entries the log has.
@@ -238,6 +238,22 @@ func TestApprovingFromChatIsOffUnlessTheInstanceSaysSo(t *testing.T) {
 	h.deps.ChatApprovals = func(context.Context) (bool, error) { asked++; return asked < 3, nil }
 	h.refusedInChat("alice", p, ErrDecideInMarmot)
 	assert.Equal(t, 3, asked)
+}
+
+func TestNothingIsApprovedInAChannel(t *testing.T) {
+	h := newHarness(t)
+	h.fromChat()
+	p := h.propose(h.request("bob", "scale"))
+	who, err := h.ChatPerson(t.Context(), h.users["alice"].ID, "slack")
+	require.NoError(t, err)
+	_, err = h.Service.Approve(t.Context(), who, p.ID, p.Version, "")
+	require.ErrorIs(t, err, ErrDecideInMarmot, "nobody said it was a direct message")
+	assert.Contains(t, err.Error(), "direct message")
+	assert.Zero(t, h.executes())
+	got, err := h.Reject(t.Context(), who, p.ID, "")
+	require.NoError(t, err)
+	assert.Equal(t, StatusRejected, got.Status)
+	assert.False(t, h.person("alice").Directly().direct, "it says nothing of a sign-in")
 }
 
 func TestWhatChatIsNotEnoughToApprove(t *testing.T) {

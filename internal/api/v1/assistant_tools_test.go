@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -136,6 +137,11 @@ type chatRig struct {
 	users  user.Service
 	as     map[string]caller
 	keys   map[string]string
+	tokens auth.Service
+	chat   *assistant.Service
+	broker *actions.Service
+	// fromChat is whether changes may be approved from a chat platform.
+	fromChat bool
 }
 
 func newChatRig(t *testing.T, replies ...any) *chatRig {
@@ -157,7 +163,8 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 	r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, owner_user_id) SELECT 'prod', 'kubernetes', '', id FROM users WHERE username = 'alice'`)
 	r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{delete,scale,status}' FROM ingestion_schedules`)
 
-	broker := actions.NewService(actions.Config{}, actions.Deps{DB: db, Hub: r.runner, Switches: everyToolOn{}, Bindings: pipelineBindings{db}, Tokens: authSvc, OnBehalf: origin.IsAssistant})
+	broker := actions.NewService(actions.Config{}, actions.Deps{DB: db, Hub: r.runner, Switches: everyToolOn{}, Bindings: pipelineBindings{db}, Tokens: authSvc, OnBehalf: origin.IsAssistant,
+		ChatApprovals: func(context.Context) (bool, error) { return r.fromChat, nil }})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
 		require.NoError(t, broker.SetGuard(kind, actions.Unguarded{}))
 	}
@@ -175,6 +182,7 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 	}))
 	chat := assistant.New(db, models, assistant.Config{BaseURL: cfg.Server.RootURL}).
 		WithTools(assistant.JoinTools(assistant.ToolSet{Name: pluginToolSet, Tools: &pluginTools{tools: tools, broker: broker, sources: sources, changes: changes}}))
+	r.tokens, r.chat, r.broker = authSvc, chat, broker
 	for _, h := range []interface{ Routes() []common.Route }{
 		changes, assistantAPI.NewHandler(chat, r.users, authSvc, cfg),
 		mcpAPI.NewHandler(noAssets{}, nil, r.users, nil, nil, nil, nil, nil, authSvc, cfg, nil, nil, nil).WithActions(tools),
@@ -344,6 +352,61 @@ func TestAChangeWithdrawnInChatWithNoPermissionToApprove(t *testing.T) {
 	a = r.conversation(bob, d.ID).Actions[0]
 	assert.Equal(t, assistant.ActionRejected, a.Status)
 	assert.True(t, r.details(a).Cancelled)
+}
+
+// A plugin's change is decided from a chat platform by whoever may approve it, as actions allows and no more.
+func TestAPluginToolsChangeOnAChatPlatform(t *testing.T) {
+	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("asked"), says("It ran."), toolCall("2", "scale", `{"replicas":5}`), says("asked"), says("fine"))
+	ctx := t.Context()
+	ask := func(text string) (assistant.Caller, *assistant.Action) {
+		t.Helper()
+		u, err := r.users.GetUserByUsername(ctx, "alice")
+		require.NoError(t, err)
+		token, err := r.tokens.GenerateChatToken(ctx, u, "", time.Minute)
+		require.NoError(t, err)
+		p, cred, status := common.AuthenticateChatToken(ctx, r.users, r.tokens, &config.Config{}, token)
+		require.Equal(t, http.StatusOK, status)
+		c := assistant.Caller{UserID: u.ID, Username: "alice", Token: token, Principal: p, Credential: cred, Via: assistant.Via{Surface: "slack", Direct: true}}
+		asked := &lastAction{}
+		require.NoError(t, r.chat.Send(ctx, c, "", text, nil, asked))
+		require.NotNil(t, asked.a)
+		return c, asked.a
+	}
+	change := func(a *assistant.Action) (id, version, status string) {
+		require.NoError(t, r.db.QueryRow(ctx, `SELECT id::text, version, status FROM task_action_proposals WHERE position(id::text IN $1) > 0`, a.Ref).Scan(&id, &version, &status))
+		return id, version, status
+	}
+	refused := func(c assistant.Caller, a *assistant.Action, d assistant.Decision) {
+		t.Helper()
+		var why *assistant.Refusal
+		require.ErrorAs(t, r.chat.DecideOn(ctx, c, a.ID, d, &lastAction{}), &why)
+		assert.Equal(t, "decide_in_marmot", why.Code)
+		_, ran := r.runner.now()
+		assert.Zero(t, ran)
+	}
+	c, a := ask("scale web to 3")
+	id, version, _ := change(a)
+	d := assistant.Decision{Approve: true, Version: version, ShownInFull: true}
+	refused(c, a, d) // the instance does not allow it
+	r.fromChat = true
+	unsaid := c
+	unsaid.Via.Direct = false
+	refused(unsaid, a, d)
+	_, err := (&pluginTools{broker: r.broker}).Decide(ctx, unsaid, id, d)
+	var why *assistant.Refusal
+	require.ErrorAs(t, err, &why, "nor by the tools themselves")
+	assert.Equal(t, "decide_in_marmot", why.Code)
+	refused(c, a, assistant.Decision{Approve: true, Version: d.Version})
+	require.NoError(t, r.chat.DecideOn(ctx, c, a.ID, d, &lastAction{}))
+	replicas, ran := r.runner.now()
+	assert.Equal(t, int64(3), replicas)
+	assert.Equal(t, 1, ran)
+
+	c, a = ask("scale web to 5")
+	c.Via.Direct = false
+	require.NoError(t, r.chat.DecideOn(ctx, c, a.ID, assistant.Decision{}, &lastAction{}))
+	_, _, status := change(a)
+	assert.Equal(t, actions.StatusRejected, status)
 }
 
 func TestStatesOfAChangeInChat(t *testing.T) {

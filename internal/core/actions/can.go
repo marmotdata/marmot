@@ -310,6 +310,9 @@ func (s *Service) mayGive(ctx context.Context, q Queryer, who Person) error {
 	if err := s.stopping(ctx, who); err != nil {
 		return err
 	}
+	if !who.direct {
+		return &approveInMarmot{"changes are only approved from chat in a direct message"}
+	}
 	if s.deps.ChatApprovals == nil {
 		return &approveInMarmot{"approving from chat is switched off"}
 	}

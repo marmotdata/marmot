@@ -23,6 +23,8 @@ type Person struct {
 	views    bool
 	// chat is the platform a ChatPerson pressed on, and empty for a sign-in. Nobody in chat has an authenticatedAt, so none is ever recently signed in.
 	chat string
+	// direct is set for a press in a direct message, see Directly.
+	direct bool
 }
 
 // ID is the person's user id.
@@ -36,6 +38,12 @@ func (p Person) via() string {
 		return "chat:" + p.chat
 	}
 	return "marmot"
+}
+
+// Directly is the ChatPerson p for a press on a message only they read, which is the only kind that approves. The platform's own word for the message being direct is what to go by.
+func (p Person) Directly() Person {
+	p.direct = p.chat != ""
+	return p
 }
 
 // signInOnRecord is when they signed in as an approval records it, which for someone in chat is the start of 1970: they did not.

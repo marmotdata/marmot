@@ -16,7 +16,7 @@ import (
 
 // Approve records a person's approval of a change and, once enough different people have approved, sends it and returns how it ended. version is the Proposal.Version the person was shown, and ErrPlanChanged says it has been planned again since. typed is what a sole admin typed for Proposal.ConfirmName, and is ignored otherwise.
 //
-// A ChatPerson may approve only what one approval lets run, with no recent sign-in and no typed name, and only while Deps.ChatApprovals says so. ErrDecideInMarmot is the answer to anything else, and says why.
+// A ChatPerson may approve, in a direct message, only what one approval lets run, with no recent sign-in and no typed name, and only while Deps.ChatApprovals says so. ErrDecideInMarmot is the answer to anything else, and says why.
 //
 // The first approval fixes the digest and the window, so everyone approves exactly the same thing. How many must approve is worked out again on each approval, in the same transaction, from who may approve at that moment.
 func (s *Service) Approve(ctx context.Context, who Person, id, version, typed string) (*Proposal, error) {
