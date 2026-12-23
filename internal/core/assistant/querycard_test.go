@@ -166,7 +166,7 @@ func TestNoiseIsJudgedAgainstItsColumn(t *testing.T) {
 		"| EC2 | 184900.25 | 12345678901234567890 |\n" +
 		"| S3 | -0.0000671 | 3 |\n"
 	want := "# Query result: 2 row(s)\n\n| service | total | id |\n| --- | --- | --- |\n" +
-		"| EC2 | 184900 | 12345678901234567890 |\n" +
+		"| EC2 | 184900.25 | 12345678901234567890 |\n" +
 		"| S3 | 0 | 3 |\n"
 	if got := cleanFigures(in, cardDisplay{}); got != want {
 		t.Errorf("cleanFigures =\n%s\nwant\n%s", got, want)

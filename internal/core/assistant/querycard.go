@@ -222,8 +222,9 @@ func splitCells(line string) []string {
 //   - Any other number is a float. One under 1e-9, or under 1e-9 times the
 //     largest value in its column, is the residue of floating point
 //     arithmetic, such as credits netted off against usage, and is 0.
-//   - Under 1e-6 or from 1e15 up it keeps 4 significant digits; from 1e6
-//     up it is rounded to a whole number; otherwise it keeps 6 significant digits.
+//   - Under 1e-6 or from 1e15 up it keeps 4 significant digits; from 1e12
+//     up it is rounded to a whole number; from 1e4 up it keeps two decimals,
+//     since it may be money under any name; otherwise it keeps 6 significant digits.
 //   - Rounding is half away from zero, on the value the double holds, as JavaScript's toPrecision rounds.
 //   - An exponent carries its sign, as every database driver writes one, so an id such as 123e4567 is text.
 var (
@@ -370,8 +371,10 @@ func roundFigure(v, scale float64) float64 {
 		return 0
 	case abs >= 1e15 || abs < 1e-6:
 		return roundSignificant(v, 4)
-	case abs >= 1e6:
+	case abs >= 1e12:
 		return math.Round(v)
+	case abs >= 1e4:
+		return roundSignificant(v, len(strconv.FormatInt(int64(abs), 10))+2)
 	default:
 		return roundSignificant(v, 6)
 	}

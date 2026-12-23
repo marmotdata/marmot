@@ -124,7 +124,7 @@ export function columnFormat(cells: (string | undefined)[]): FigureFormat | unde
 
 /**
  * A cell as the card shows it, in the person's locale: grouped thousands, no scientific notation for everyday sizes, money to the cent, noise as 0.
- * Integers stay integers, however big. A float is rounded to six significant digits, and one that is very large or very small is written in scientific notation.
+ * Integers stay integers, however big. A float is rounded to six significant digits or two decimals, whichever keeps more, and one that is very large or very small is written in scientific notation.
  * Anything that is not a number, and a date the model marked, comes back as written, or as a date in the locale.
  * The caller keeps the raw value for a tooltip, since this rounds.
  */
@@ -180,13 +180,14 @@ function isNoise(n: number, scale = 0): boolean {
 /**
  * A float rounded as the card shows it, with noise as 0. The server rounds the figures the model reads by the same rule
  * (internal/core/assistant/querycard.go, cleanFigures), and both test against internal/core/assistant/testdata/figures.json:
- * under 1e-6 or from 1e15 up, 4 significant digits; from 1e6 up, a whole number; otherwise 6 significant digits; half away from zero.
+ * under 1e-6 or from 1e15 up, 4 significant digits; from 1e12 up, a whole number; from 1e4 up, two decimals, since it may be money under any name; otherwise 6 significant digits; half away from zero.
  */
 export function roundFigure(n: number, scale = 0): number {
 	if (isNoise(n, scale)) return 0;
 	const abs = Math.abs(n);
 	if (abs >= 1e15 || abs < 1e-6) return Number(n.toPrecision(4)) || 0;
-	if (abs >= 1e6) return Math.sign(n) * Math.round(abs) || 0;
+	if (abs >= 1e12) return Math.sign(n) * Math.round(abs) || 0;
+	if (abs >= 1e4) return Number(n.toPrecision(String(Math.trunc(abs)).length + 2));
 	return Number(n.toPrecision(6)) || 0;
 }
 
@@ -196,7 +197,7 @@ function numberOptions(n: number): { value: number; options: Intl.NumberFormatOp
 	const value = roundFigure(n);
 	if (abs !== 0 && (abs >= 1e15 || abs < 1e-6))
 		return { value, options: { notation: 'scientific', maximumSignificantDigits: 4 } };
-	if (abs >= 1e6) return { value, options: { maximumFractionDigits: 0 } };
+	if (abs >= 1e12) return { value, options: { maximumFractionDigits: 0 } };
 	return { value, options: { maximumFractionDigits: 20 } };
 }
 
