@@ -3311,7 +3311,6 @@
 	"knowledge_new_kind_heading": "New {kind}",
 	"knowledge_new_kind_page_title": "New {kind} - Marmot",
 	"knowledge_new_open_existing": "Open the existing entry",
-	"knowledge_new_outline_failed": "The entry was created, but its outline could not be added.",
 	"knowledge_new_owners_help": "Who keeps this entry true. Questions and review reminders go to them.",
 	"knowledge_new_page_title": "New knowledge entry - Marmot",
 	"knowledge_new_summary_help": "One or two sentences. It is shown in lists and search results, and is what assistants read first.",
