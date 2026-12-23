@@ -127,3 +127,14 @@ func TestTheNewestDateOfAWithIsReadWhereTheOuterListPutsIt(t *testing.T) {
 		t.Errorf("not remarked on: %q", note)
 	}
 }
+
+// A subquery after FROM names its columns as a WITH does, and the outer list may put them anywhere.
+func TestTheNewestDateOfASubqueryAfterFromIsNotTakenFromAnotherColumn(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	note, _ := readTurnAt(now, honeyTables(), "How many jars did we sell in November?",
+		ranQuery{"SELECT sold, best FROM (SELECT max(sold_on) AS sold, max(best_before) AS best FROM jars) x", [][]string{{"sold", "best"}, {"2026-06-30", "2027-05-01"}}},
+		ranQuery{"SELECT count(*) AS n FROM jars WHERE sold_on >= '2026-11-01' AND sold_on < '2026-12-01'", one("n", "0")})
+	if !strings.Contains(note, "Nothing was found for") {
+		t.Errorf("not remarked on: %q", note)
+	}
+}

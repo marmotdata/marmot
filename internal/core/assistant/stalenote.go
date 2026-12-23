@@ -232,7 +232,7 @@ func (r *reading) reaches(table tableRef, column string, asked time.Time) bool {
 
 var union = regexp.MustCompile(`(?i)\bunion\b`)
 
-// itemAt is which item of the outermost select's list comes after the start of a statement, from 0: the commas of that list, not those in brackets or quotes. It is -1 inside a WITH, whose columns the select after it may put anywhere.
+// itemAt is which item of the outermost select's list comes after the start of a statement, from 0: the commas of that list, not those in brackets or quotes. It is -1 inside a WITH or a FROM, whose columns the outer select may put anywhere.
 func itemAt(start string) int {
 	tokens, _ := sqlTokens(start)
 	// Each bracket still open has the count of its own list, or -1 when it holds no select
@@ -248,6 +248,8 @@ func itemAt(start string) int {
 			counts[last]++
 		case t.is("select"):
 			counts[last] = 0
+		case t.is("from"):
+			counts[last] = -1
 		}
 	}
 	return counts[0]
