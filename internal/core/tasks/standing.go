@@ -32,6 +32,10 @@ var (
 	standingWatch = regexp.MustCompile(`^` + standingAsk + `(?:check|watch|monitor|keep an eye on|send|email|post|remind|refresh|run|re-?run)\b[^?]*\b` + standingWhen + `\W*$`)
 	standingEvent = regexp.MustCompile(`^(?:` + standingAsk + `)` + standingOn + ` (?P<what>[^,?.]{2,80}?) ` + standingHappens + `\b[^?.]{0,120}?(?:, ?|: ?| then | )` + standingAsk + standingWork + `\b`)
 	standingPress = regexp.MustCompile(`^` + standingAsk + `(?:(?:i|we)(?:'d| would)? (?:want|need|like)|give (?:me|us)|make(?: me| us)?|create|add|build|set up|draft) (?:to (?:have|be able to) )?(?:an? |some)?(?:[a-z]+ ){0,2}?(?:button\b|(?:something|thing|one) (?:that |which )?(?:i|we|anyone|people|the team) can (?:press|run|start|trigger|push|hit)\b|(?:one|single)[- ](?:click|press|tap) (?:way|report|check|list|action)\b|agent (?:that|to|which|who|for)\b)`)
+	standingTap   = regexp.MustCompile(`^` + standingAsk + `(?:i|we)(?:'d| would)? (?:want|need|like) to (?:be able to )?(?:just )?(?:press|push|tap|hit) (?:something|a button|one button|one thing)\b`)
+	// standingWill says that a system is going to call, and standingDo is the work asked for in the sentence after it.
+	standingWill = regexp.MustCompile(`^[^?]{2,80}? (?:will|is going to|are going to) (?:send|post|call|hit)\b[^?]*\b(?:webhook|request|alert)\b[^?]*$`)
+	standingDo   = regexp.MustCompile(`^` + standingAsk + standingWork + `\b[^?]*$`)
 	// notStanding is what makes the rest no request for an agent: a span of time that is over, a question of how or which, and work that points back at something said before.
 	notStanding = regexp.MustCompile(`\b(?:how (?:do|does|can|could|would|should|to)|what (?:happens|would happen)|why (?:do|does|did|is|are)|(?:every|each) (?:day|week|month|hour|quarter|night|morning) (?:last|this|in|since|of|between|during|from|over|for)|(?:mon|tues|wednes|thurs|fri|satur|sun)days? (?:last|this|in|since|between|during|over)|(?:last|past) (?:week|month|year|quarter)'?s? (?:every|each))\b`)
 	pointsBack  = regexp.MustCompile(`^(?:it|this|that|these|those|they|you|i|we|he|she|there)\b`)
@@ -41,11 +45,15 @@ var (
 // StandingRequest reports whether text asks for work to be done every so often, whenever something happens or at the press of a button, all of it in the one message.
 func StandingRequest(text string) bool {
 	text = strings.NewReplacer("\u2019", "'", "\u2018", "'", "\u201c", `"`, "\u201d", `"`).Replace(strings.ToLower(text))
-	for _, sentence := range standingSentences(text) {
+	sentences := standingSentences(text)
+	for i, sentence := range sentences {
 		if notStanding.MatchString(sentence) || workBack.MatchString(sentence) {
 			continue
 		}
-		if standingPress.MatchString(sentence) {
+		if standingPress.MatchString(sentence) || standingTap.MatchString(sentence) {
+			return true
+		}
+		if i > 0 && standingWill.MatchString(sentences[i-1]) && standingDo.MatchString(sentence) {
 			return true
 		}
 		if strings.HasSuffix(sentence, "?") && !politeAsk.MatchString(sentence) {
