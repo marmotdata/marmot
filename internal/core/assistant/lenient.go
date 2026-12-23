@@ -33,6 +33,12 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 	}
 	var left []string
 	for _, name := range slices.Sorted(maps.Keys(in)) {
+		if _, takes := def.Schema[name]; !takes && len(def.Schema) > 0 {
+			left = append(left, name+" (it takes no such field)")
+			delete(in, name)
+			changed = true
+			continue
+		}
 		if len(c.wrong(call.Name, name, in[name])) == 0 {
 			continue
 		}
@@ -51,7 +57,7 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 		set()
 	}
 	if len(left) > 0 {
-		note = fmt.Sprintf("\n\n[%s ran without %s, which did not fit and is optional.]", call.Name, strings.Join(left, " and "))
+		note = fmt.Sprintf("\n\n[%s ran without %s, which it does not need.]", call.Name, strings.Join(left, " and "))
 	}
 	return fit, note
 }

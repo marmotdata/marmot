@@ -32,6 +32,7 @@ func TestAnOptionalFieldThatDoesNotFitIsLeftOut(t *testing.T) {
 	for _, tc := range []struct{ name, tool, in, want, note string }{
 		{"left out", "query_data", `{"source":"s","statement":"SELECT 1","chart":"bar"}`, `{"source":"s","statement":"SELECT 1"}`, "ran without chart"},
 		{"left out in part", "query_data", `{"source":"s","statement":"SELECT 1","chart":{}}`, `{"source":"s","statement":"SELECT 1"}`, "ran without chart"},
+		{"no such field", "search", `{"query":"orders","owners":["me"]}`, `{"query":"orders"}`, "ran without owners"},
 		{"unwrapped", "query_data", `{"source":"s","statement":"SELECT 1","max_rows":"20","chart":"{\"kind\":\"bar\"}"}`, `{"source":"s","statement":"SELECT 1","max_rows":20,"chart":{"kind":"bar"}}`, ""},
 		{"one for a list", "search", `{"query":"orders","kinds":"asset"}`, `{"query":"orders","kinds":["asset"]}`, ""},
 		{"needed", "query_data", `{"source":"s","statement":7}`, `{"source":"s","statement":7}`, ""},

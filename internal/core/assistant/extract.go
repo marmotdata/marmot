@@ -361,6 +361,8 @@ type turnRows struct {
 	tables *noteTables
 }
 
+const knownIDsHeading = "\n\nThe ids found so far, to copy whole:"
+
 // knownIDs is what a lookup by an id that is not one is told: the ids the turn's searches found. gpt-oss cuts a long MRN short, as mrn://asset/table/post..., and then guesses at the rest of it.
 func (t *turnRows) knownIDs() string {
 	var ids []string
@@ -372,7 +374,7 @@ func (t *turnRows) knownIDs() string {
 	if len(ids) == 0 {
 		return ""
 	}
-	return "\n\nThe ids found so far, to copy whole:\n- " + strings.Join(ids, "\n- ")
+	return knownIDsHeading + "\n- " + strings.Join(ids, "\n- ")
 }
 
 // searchMore is how the catalogue's search says it returned only some of what matched.

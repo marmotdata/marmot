@@ -242,7 +242,7 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 
 var (
 	// reasonLead is what stands before a source's own words in an error.
-	reasonLead  = regexp.MustCompile(`(?i)^(?:(?:error|query failed|planning statement|executing statement|running statement|reading rows|rpc error|tool call failed|the call failed)\s*:?\s*)+`)
+	reasonLead  = regexp.MustCompile(`(?i)^(?:(?:error|query failed|planning statement|executing statement|running statement|reading rows|rpc error|tool call failed|the call failed|\([a-z_]+\)|validating "arguments"|validating root)\s*:?\s*)+`)
 	reasonCode  = regexp.MustCompile(`\s*\(SQLSTATE [0-9A-Z]+\)`)
 	dataTagLine = regexp.MustCompile(`(?m)^\s*</?data[^>\n]*>\s*$`)
 )
@@ -252,7 +252,7 @@ const maxReasonRunes = 200
 // shortReason is why a lookup failed, in the source's own words on one line, without what Marmot adds around them for the model.
 func shortReason(text string) string {
 	text = dataTagLine.ReplaceAllString(text, "")
-	for _, more := range []string{"\n\nExamples:", tableNoteHeading, "\n\nNext:"} {
+	for _, more := range []string{"\n\nExamples:", knownIDsHeading, tableNoteHeading, "\n\nNext:"} {
 		text, _, _ = strings.Cut(text, more)
 	}
 	text = catalogueLine(text)

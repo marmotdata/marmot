@@ -797,8 +797,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		status  = "done"
 		called  bool
 		nudged  bool
-		// pressed is set once the model was asked for the answer it ended without
+		// pressed is set once the model was asked for the answer it ended without, until it makes another lookup, and garbled is set once it was asked again for a call its server could not read
 		pressed bool
+		garbled bool
 		// toolCalls counts the lookups and changes made; capped is set once the model has been told to stop
 		toolCalls int
 		capped    bool
@@ -809,6 +810,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		replied bool
 		// looked is set once any read other than a catalogue search answered, and dataAsked once the model was asked to look again for a figure
 		looked, dataAsked bool
+		// tried is set once a query was run or refused by its source
+		tried bool
 		// answer is what the model wrote to the person this turn, which decides the rows of things it only read in full
 		answer []string
 		// narration is the last text the model wrote beside a lookup, kept only for a turn that ends with no other answer
@@ -869,6 +872,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				rv.read.said(seen)
 				continue
 			}
+		}
+		if err != nil && !garbled && ctx.Err() == nil && unreadableCall.MatchString(err.Error()) {
+			// Sent the same again it writes the same, so it is told
+			garbled = true
+			if !hold && shown > 0 {
+				sink.Event("retract", map[string]string{})
+			}
+			turn.Text = callAgain + turn.Text
+			continue
 		}
 		if err != nil {
 			status = "failed"
@@ -940,7 +952,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			leaked = leaked || written
 		}
 		if len(reply.Calls) > 0 {
-			called = true
+			called, pressed = true, false
 		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
 			nudged = true
 			turn = llm.Turn{Text: check.nudge(leaked)}
@@ -982,6 +994,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				turn = llm.Turn{Text: groundAgain(paths)}
 				continue
 			}
+		}
+		// A statement for the person to run is no answer to a question about the data
+		if text != "" && !leaked && len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && !dataAsked && rv.canQuery && !tried && unrunSQL(text) && fitsQuery(matches) && !asksForSQL.MatchString(q.text) {
+			dataAsked = true
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			turn = llm.Turn{Text: runIt}
+			continue
 		}
 		// An answer nothing read holds up is asked for again once, then not shown (review.go)
 		withheld := false
@@ -1107,6 +1128,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 			rv.ran(call, r)
+			tried = tried || call.Name == "query_data"
 			r.Content += note
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
@@ -1186,6 +1208,27 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	}
 	sink.Event("done", map[string]string{"status": status})
 	return nil
+}
+
+var (
+	selectText = regexp.MustCompile(`(?is)\bselect\b.+\bfrom\b`)
+	// asksForSQL is a message that wants a statement rather than what it returns.
+	asksForSQL = regexp.MustCompile(`(?i)\b(?:sql|statement|write|draft|syntax|how (?:do|can|would|should) i)\b`)
+)
+
+// unrunSQL reports whether an answer holds a statement in code.
+func unrunSQL(text string) bool {
+	for _, code := range slices.Concat(fence.FindAllString(text, -1), inlineCode.FindAllString(text, -1)) {
+		if selectText.MatchString(code) {
+			return true
+		}
+	}
+	return false
+}
+
+// fitsQuery reports whether query_data is among what fits a message.
+func fitsQuery(matches []*candidate) bool {
+	return slices.ContainsFunc(matches, func(c *candidate) bool { return c.Name == "query_data" })
 }
 
 // offersPage reports whether a reply wrote out a navigate to a page, which is offered as navigate would.
@@ -1339,7 +1382,16 @@ func presentational(name string) bool {
 }
 
 // answerNow is what the model hears when it ended a turn that looked things up without writing anything to the person.
-const answerNow = "You ended without writing anything to the person. Answer their question now, from what you found, as your reply to them. Do not call any more tools."
+const answerNow = "You ended without writing anything to the person. If you still need to look something up, such as a table's columns with fetch or its figures with query_data, make that call now. Otherwise answer their question from what you found, and when that does not hold the answer, say so. Never give a figure you have not read."
+
+// unreadableCall matches the error of a server that could not read the tool call its model wrote, as Ollama's is.
+var unreadableCall = regexp.MustCompile(`(?i)pars(?:e|ing) tool call`)
+
+// callAgain is what the model hears then, before what it was sent.
+const callAgain = "(Your last reply held a tool call that was not valid JSON, so nothing ran. Make one call, with a plain JSON object as its input.)\n\n"
+
+// runIt is what the model hears when it answers a question about the data with a statement for the person to run.
+const runIt = "Your answer gives the person a SQL statement to run, and they asked for what it returns. Run it yourself with query_data, with names from list_queryable_sources and fetch, and answer with the result. If you cannot, say why in one sentence."
 
 // capReached is what the model hears once an answer has made all the calls it may.
 func capReached(limit int) string {

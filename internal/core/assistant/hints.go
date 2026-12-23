@@ -383,7 +383,7 @@ func asksForData(text string, matches []*candidate) bool {
 	if !figureQuestion.MatchString(text) || sizeShaped(text) {
 		return false
 	}
-	return slices.ContainsFunc(matches, func(c *candidate) bool { return c.Name == "query_data" })
+	return fitsQuery(matches)
 }
 
 // claimsChange matches a reply that says a change was made.

@@ -189,3 +189,30 @@ func TestSteps(t *testing.T) {
 		t.Errorf("reason = %q", got)
 	}
 }
+
+// Seen in use: gpt-oss found the table and handed the person the statement to run.
+func TestAStatementForThePersonToRunIsRun(t *testing.T) {
+	h := dataHarness(t,
+		calls(call("s1", "search", filteredSearchIn{Query: "orders"})),
+		answer("You can run this:\n\n```sql\nSELECT count(*) FROM orders\n```"),
+		calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT running_percent FROM instances"})),
+		answer("**75** in all."),
+	)
+	if _, _, replies := ask(t, h, "", "How many orders were placed in total?"); !slices.Equal(replies, []string{"**75** in all."}) || h.model.Turns[2].Text != runIt {
+		t.Errorf("replies = %q", replies)
+	}
+	if asksForSQL.MatchString("How many orders do we have?") || !asksForSQL.MatchString("Write the SQL for daily orders") {
+		t.Error("asksForSQL")
+	}
+}
+
+// Ollama refuses a call its model wrote badly with a 500, and the same request again gets the same call.
+func TestAToolCallTheServerCouldNotReadIsAskedForAgain(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		errors.New("status 500: error parsing tool call: invalid character 'W' looking for beginning of value"),
+		answer("Hello."),
+	)
+	if _, _, replies := ask(t, h, "", "hello"); !slices.Equal(replies, []string{"Hello."}) || !strings.HasPrefix(h.model.Turns[len(h.model.Turns)-1].Text, callAgain) {
+		t.Errorf("replies = %q", replies)
+	}
+}
