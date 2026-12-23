@@ -832,6 +832,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	said := func(text string) map[string]string {
 		return map[string]string{"text": text, "model": model, "connection": conn.Name}
 	}
+	// overhead is what every call sends and leaves room for beside the conversation
+	overhead := llm.EstimateTokens(sess.system, tools) + modelconn.ReplyTokens(conn)
 	for step := 0; ; step++ {
 		if step >= s.cfg.MaxSteps || used >= s.cfg.MaxTurnTokens {
 			status = "failed"
@@ -840,7 +842,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		}
 		// Until a tool has been called, the answer may yet be asked for again
 		hold := check != nil && !called && !nudged
-		trimResults(chat, state.nonce, wholeResultsInHistory)
+		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
 		var written strings.Builder
 		shown, g := 0, gate{review: rv}
 		show := func(to int) {
@@ -1150,6 +1152,15 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	}
 	sink.Event("done", map[string]string{"status": status})
 	return nil
+}
+
+// turnTokens is about how many tokens a turn takes.
+func turnTokens(t llm.Turn) int {
+	n := textTokens(t.Text)
+	for _, r := range t.Results {
+		n += textTokens(r.Content)
+	}
+	return n
 }
 
 // queryPage is where a person writes a query of their own.

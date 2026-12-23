@@ -621,12 +621,17 @@ func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResu
 	return &res, nil
 }
 
+// ReplyTokens is how many tokens a model's reply may take.
+func ReplyTokens(c Connection) int {
+	if c.MaxOutputTokens == 0 {
+		return llm.DefaultMaxOutputTokens
+	}
+	return c.MaxOutputTokens
+}
+
 // CheckContext reports whether a model's context window can hold a prompt and tools that need about need tokens, plus room for a reply, as an error that says what to change.
 func CheckContext(c Connection, need int) error {
-	reply := c.MaxOutputTokens
-	if reply == 0 {
-		reply = llm.DefaultMaxOutputTokens
-	}
+	reply := ReplyTokens(c)
 	if need+reply > c.ContextTokens {
 		return fmt.Errorf("model %s has a %d-token context window, but this needs about %d tokens for its instructions and tools plus %d for the reply: connect a model with a larger window or raise the window the server runs it with", c.Name, c.ContextTokens, need, reply)
 	}

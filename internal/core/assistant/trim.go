@@ -3,21 +3,70 @@ package assistant
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
-// Every model call sends the whole conversation again, and with no prompt cache each call pays for all of it. Tool results are most of it: a docs page runs to 12,000 characters, an API response or a query's rows to 16,000. The model needs a result whole when it reads it and while it works from it, rarely several calls later.
+// Every model call sends the whole conversation again. Tool results are most of it: a docs page runs to 12,000 characters, an API response or a query's rows to 16,000.
 //
-// So within a turn the last two steps' results are sent whole: the results the call carries and the ones before them, the latest in the history. Older results longer than oldResultRunes keep their first keptRunes and a note of how long they were. When a turn ends, every result is cut the same way before the history is stored, so a later turn sends what was said in full and what was read only in part; the model looks again if it needs more. A turn that stops for an approval has not ended, and keeps its latest results whole for when it carries on.
+// So within a turn results stay whole for as long as they fit what the model's window leaves and maxWholeTokens (fitResults). When they no longer do, the oldest are cut first, to their outline: the names of the tables they found and of their columns, which a model writes its next statement from, or their first keptRunes when they name none. When a turn ends, every result longer than oldResultRunes is cut the same way before the history is stored, so a later turn sends what was said in full and what was read only in part; the model looks again if it needs more. A turn that stops for an approval has not ended, and keeps its results for when it carries on.
 const (
-	// wholeResultsInHistory is how many of the history's latest messages of results stay whole during a turn; with the results a call carries, that is two steps.
+	// wholeResultsInHistory is how many of the history's latest messages of results are cut last during a turn, since the model is working from them.
 	wholeResultsInHistory = 1
-	oldResultRunes        = 400
-	keptRunes             = 300
+	// maxWholeTokens bounds the results sent whole with each call, however large the window, since each call pays for all of them.
+	maxWholeTokens = 16_000
+	oldResultRunes = 400
+	keptRunes      = 300
+	// outlineRunes bounds the outline kept of a result that names tables or columns.
+	outlineRunes = 1500
 )
+
+// fitResults cuts the results in chat's history that do not fit: need is how many tokens the next call takes beside the history and the reply, and window the model's context.
+func fitResults(chat llm.Chat, nonce string, need, window int) {
+	history, err := chat.History()
+	if err != nil {
+		trimResults(chat, nonce, wholeResultsInHistory)
+		return
+	}
+	type past struct {
+		id        string
+		age, size int
+	}
+	var results []past
+	whole := 0
+	chat.TrimResults(func(r llm.PastResult) (string, bool) {
+		n := textTokens(r.Content)
+		results = append(results, past{r.CallID, r.Age, n})
+		whole += n
+		return "", false
+	})
+	over := max(need+textTokens(string(history))-window, whole-maxWholeTokens)
+	if over <= 0 {
+		return
+	}
+	slices.SortStableFunc(results, func(a, b past) int { return b.age - a.age })
+	for _, p := range results {
+		if over <= 0 {
+			return
+		}
+		chat.TrimResults(func(r llm.PastResult) (string, bool) {
+			if r.CallID != p.id {
+				return "", false
+			}
+			short, ok := shortenResult(r, nonce)
+			if ok {
+				over -= p.size - textTokens(short)
+			}
+			return short, ok
+		})
+	}
+}
+
+// textTokens is about how many tokens a text takes, as llm.EstimateTokens counts them.
+func textTokens(s string) int { return llm.EstimateTokens(s, nil) }
 
 // shortenedNote ends every result cut here, so one is never cut again.
 const shortenedNote = "Call the tool again if you need the rest.]"
@@ -34,7 +83,45 @@ func trimResults(chat llm.Chat, nonce string, keep int) {
 
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
-// shortenResult is r's first keptRunes and a note of its length, or false when it is short enough already. Data stays inside its data tag, so the part kept is still read as data; the note outside it is the harness's. Marmot's own text before or after the data, such as the note on an approved change, is kept whole outside the tag.
+var (
+	// outlineLine are the lines of a lookup's result that name something: a card's heading and MRN, a search result and its id.
+	outlineLine = regexp.MustCompile(`^(?:# .*|mrn: .*|- \S.*? \([a-z]+, [^)]*\)|  id: .*|- \*\*.*)`)
+	columnLine  = regexp.MustCompile(`^- [^:]+: [^,]*`)
+)
+
+// outline is what a result names, one to a line: the tables and other things it found, and a table's columns with their types. Empty when it names none.
+func outline(text string) string {
+	var out []string
+	columns := false
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, "\n")
+		switch {
+		case strings.HasPrefix(line, "## Schema"), strings.HasPrefix(line, "Columns ("):
+			columns = true
+			out = append(out, line)
+		case columns && columnLine.MatchString(line):
+			out = append(out, columnLine.FindString(line))
+		default:
+			columns = false
+			if name := outlineLine.FindString(line); name != "" {
+				out = append(out, name)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// kept is what stays of a result that is cut.
+func kept(tool, text string) string {
+	if tool == "fetch" || tool == "search" || tool == "list_queryable_sources" {
+		if names := outline(text); names != "" {
+			return truncate(names, outlineRunes)
+		}
+	}
+	return truncate(text, keptRunes)
+}
+
+// shortenResult is what is kept of r and a note of its length, or false when it is short enough already. Data stays inside its data tag, so the part kept is still read as data; the note outside it is the harness's. Marmot's own text before or after the data, such as the note on an approved change, is kept whole outside the tag.
 func shortenResult(r llm.PastResult, nonce string) (string, bool) {
 	n := utf8.RuneCountInString(r.Content)
 	if n <= oldResultRunes || strings.HasSuffix(r.Content, shortenedNote) {
@@ -45,13 +132,17 @@ func shortenResult(r llm.PastResult, nonce string) (string, bool) {
 	i, j := strings.Index(r.Content, open), strings.LastIndex(r.Content, end)
 	if i >= 0 && j >= i+len(open) {
 		body := r.Content[i+len(open) : j]
-		head = r.Content[:i] + llm.WrapData(nonce, truncate(body, keptRunes)) + r.Content[j+len(end):]
+		head = r.Content[:i] + llm.WrapData(nonce, kept(r.Tool, body)) + r.Content[j+len(end):]
 	} else {
-		head = truncate(r.Content, keptRunes)
+		head = kept(r.Tool, r.Content)
+	}
+	what := "its start"
+	if r.Tool == "fetch" || r.Tool == "search" {
+		what = "what it names"
 	}
 	tool := "tool"
 	if toolName.MatchString(r.Tool) {
 		tool = r.Tool
 	}
-	return fmt.Sprintf("%s\n[Shortened: this %s result had %d characters and only its start is kept. %s", head, tool, n, shortenedNote), true
+	return fmt.Sprintf("%s\n[Shortened: this %s result had %d characters and only %s is kept. %s", head, tool, n, what, shortenedNote), true
 }
