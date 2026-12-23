@@ -27,20 +27,19 @@ type token struct {
 // strictToken is every token the grammar knows. A quoted name holds nothing that a dialect which reads it as a string could read differently.
 var strictToken = regexp.MustCompile("^(?:([A-Za-z_][A-Za-z0-9_]*)|\"([A-Za-z0-9_ ]+)\"|`([A-Za-z0-9_ .-]+)`|('(?:[^'\\\\]|'')*')|([0-9]+(?:\\.[0-9]+)?)|(::|<>|<=|>=|!=|\\|\\||[-=<>+*/%(),.;]))")
 
-// strictTokens splits a statement, or reports false when it holds anything strictToken does not know: a comment, a backslash, a dollar, a bracket, a character outside ASCII that is not in a string, or a word or number that runs into the next token.
-func strictTokens(statement string) ([]token, bool) {
-	var out []token
+// strictTokens splits a statement, with each token as it is written there beside it, or reports false when it holds anything strictToken does not know: a comment, a backslash, a dollar, a bracket, a character outside ASCII that is not in a string, or a word or number that runs into the next token.
+func strictTokens(statement string) (toks []token, written []string, ok bool) {
 	for {
 		statement = strings.TrimLeft(statement, " \t\r\n")
 		if statement == "" {
-			return out, true
+			return toks, written, true
 		}
 		if strings.HasPrefix(statement, "--") || strings.HasPrefix(statement, "/*") {
-			return nil, false
+			return nil, nil, false
 		}
 		m := strictToken.FindStringSubmatchIndex(statement)
 		if m == nil {
-			return nil, false
+			return nil, nil, false
 		}
 		group := func(i int) string {
 			if m[2*i] < 0 {
@@ -63,11 +62,11 @@ func strictTokens(statement string) ([]token, bool) {
 		default:
 			t = token{symbolToken, group(6)}
 		}
-		out = append(out, t)
+		toks, written = append(toks, t), append(written, statement[:m[1]])
 		statement = statement[m[1]:]
 		// q'(it's)', 1e5 and "a""b" are read as something else by some dialects
 		if t.kind != symbolToken && statement != "" && strings.ContainsAny(statement[:1], "'\"`_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
-			return nil, false
+			return nil, nil, false
 		}
 	}
 }
@@ -97,7 +96,7 @@ type countReader struct {
 
 // onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
 func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
-	toks, ok := strictTokens(statement)
+	toks, _, ok := strictTokens(statement)
 	if !ok || len(assets) == 0 {
 		return false
 	}

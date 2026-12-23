@@ -212,7 +212,11 @@ func TestOrdinaryQueriesOnATableWithASensitiveColumnAreClean(t *testing.T) {
 		"SELECT extract(day FROM o.at) AS n FROM orders o",
 		"SELECT id FROM orders WHERE state = 'orders'",
 	} {
-		got := c.Classify(t.Context(), rows(q, []string{"n"}, orders))
+		read := []string{orders}
+		if strings.Contains(q, "stock") {
+			read = append(read, stock)
+		}
+		got := c.Classify(t.Context(), rows(q, []string{"n"}, read...))
 		assert.Equal(t, Clean, got.Class, "%s: %s", q, got.Why)
 	}
 }
@@ -252,15 +256,16 @@ func TestNestedAndStaleColumns(t *testing.T) {
 	assert.Equal(t, Clean, c.Classify(t.Context(), rows("SELECT odd AS x FROM orders", []string{"x"}, orders)).Class)
 }
 
-// Adding a table or a result column to a query never makes it cleaner.
+// Adding a table or a result column to a query never makes it cleaner, once it says it read the table its statement names.
 func TestMoreReadIsNeverCleaner(t *testing.T) {
 	c := NewClassifier(testCatalog())
 	all := []string{orders, leads, customers, events, stock, broken, missing, "mrn://source/warehouse"}
 	columns := []string{"id", "sku", "total", "customer_email", "country", "count"}
-	statements := []string{"SELECT count(*) FROM stock", "SELECT id FROM orders", "SELECT sku FROM stock", "SELECT * FROM events", "SELECT country FROM customers", ""}
+	statements := []struct{ query, reads string }{{"SELECT count(*) FROM stock", stock}, {"SELECT id FROM orders", orders}, {"SELECT sku FROM stock", stock}, {"SELECT * FROM events", events}, {"SELECT country FROM customers", customers}, {"", orders}}
 	for seed := range uint64(2000) {
 		r := rand.New(rand.NewPCG(seed, 2)) //nolint:gosec // a repeatable sequence, not a secret
-		o := rows(statements[r.IntN(len(statements))], []string{columns[r.IntN(len(columns))]}, all[r.IntN(len(all))])
+		statement := statements[r.IntN(len(statements))]
+		o := rows(statement.query, []string{columns[r.IntN(len(columns))]}, statement.reads, all[r.IntN(len(all))])
 		held := c.Classify(t.Context(), o)
 		for range 4 {
 			if r.IntN(2) == 0 {

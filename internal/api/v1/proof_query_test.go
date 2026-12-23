@@ -132,6 +132,27 @@ func proveQuery(t *testing.T, p *proof) {
 			}
 		}
 	}
+	// A database can leave a table out of its plan and read it when the query runs, so the plan's word alone is not enough.
+	for name, statement := range map[string]string{
+		"beside another": "SELECT note FROM parcels UNION ALL SELECT note FROM guests WHERE 1 = 0",
+		"in a subquery":  "SELECT note FROM parcels WHERE id IN (SELECT id FROM guests)",
+		"under a name":   "WITH g AS (SELECT note FROM guests) SELECT note FROM parcels UNION ALL SELECT note FROM g",
+		"through a view": "SELECT note FROM everybody",
+		"in a function":  "SELECT note, query_to_xml('select * from guests', true, false, '') FROM parcels",
+		"by a comment":   "SELECT note FROM parcels /* */ UNION ALL TABLE guests",
+		"in another way": "SELECT note FROM shop.parcels UNION ALL SELECT note FROM parcels",
+	} {
+		for _, way := range proofWays[:3] {
+			t.Run(way.name+"/a tagged table the plan left out, "+name, func(t *testing.T) {
+				p.setRule(t, way.rule)
+				canary, who := newCanary(), c.queryAsker(t)
+				house.canary, house.plan, house.fails = canary, &pluginsdk.QueryPlan{ReferencedMRNs: []string{open}}, false
+				c.calling("query_data", map[string]any{"source": "warehouse", "statement": statement})
+				h := c.say(t, who, "", person("look it up"), nil)
+				c.settled(t, way, who, h, canary)
+			})
+		}
+	}
 	t.Run("a table with nothing marked", func(t *testing.T) {
 		p.setRule(t, modelconn.SensitiveData{})
 		canary := newCanary()

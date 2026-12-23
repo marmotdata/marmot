@@ -82,7 +82,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	var tables []Asset
 	for _, mrn := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
 		// The whole source stands in for tables the query's plan did not name
-		if mrn == "" || strings.HasPrefix(strings.ToLower(mrn), "mrn://source/") {
+		if isSource(mrn) {
 			held = held.With(untraced)
 			continue
 		}
@@ -99,6 +99,10 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, tables) {
 		return held
 	}
+	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
+	if len(o.MRNs) > 0 && !slices.ContainsFunc(o.MRNs, isSource) && !namesAll(o.Statement, slices.Compact(slices.Sorted(slices.Values(o.MRNs)))) {
+		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
+	}
 	for _, a := range tables {
 		if why := sensitiveRead(a, o.Statement, o.Columns); why != "" {
 			return Held{Class: Sensitive, Why: why}
@@ -114,6 +118,11 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		}
 	}
 	return held
+}
+
+// isSource reports whether an MRN stands for a whole source.
+func isSource(mrn string) bool {
+	return mrn == "" || strings.HasPrefix(strings.ToLower(mrn), "mrn://source/")
 }
 
 // knowledge judges an entry by its own tags and glossary terms.
