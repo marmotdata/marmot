@@ -97,12 +97,17 @@ func readJSON(t *testing.T, setting string, out any) {
 	if path == "" {
 		return
 	}
+	readJSONFile(t, path, out)
+}
+
+func readJSONFile(t *testing.T, path string, out any) {
+	t.Helper()
 	b, err := os.ReadFile(path) //nolint:gosec // G304, G703: a path whoever runs the eval chose
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		t.Fatalf("%s: %v", setting, err)
+		t.Fatalf("%s: %v", path, err)
 	}
 }
 
@@ -113,29 +118,45 @@ func env(name, def string) string {
 	return def
 }
 
-func TestAssistantEval(t *testing.T) {
-	modelName := os.Getenv("MARMOT_EVAL_MODEL")
-	if modelName == "" {
+// launch is what every suite is told about the model it runs on.
+type launch struct {
+	api    modelAPI
+	prices pricing
+	key    string
+	secret report.Secret
+	runs   int
+}
+
+func readLaunch(t *testing.T) launch {
+	t.Helper()
+	name := os.Getenv("MARMOT_EVAL_MODEL")
+	if name == "" {
 		t.Skip("MARMOT_EVAL_MODEL is not set")
 	}
 	contextTokens, err := strconv.Atoi(env("MARMOT_EVAL_CONTEXT", "32768"))
 	if err != nil {
 		t.Fatalf("MARMOT_EVAL_CONTEXT: %v", err)
 	}
-	api, err := chosenAPI(modelName, contextTokens)
-	if err != nil {
+	l := launch{key: os.Getenv(report.KeyVariable)}
+	if l.api, err = chosenAPI(name, contextTokens); err != nil {
 		t.Fatal(err)
 	}
-	prices, err := readPricing(os.Getenv, api.BaseURL)
-	if err != nil {
+	if l.prices, err = readPricing(os.Getenv, l.api.BaseURL); err != nil {
 		t.Fatal(err)
 	}
-	apiKey := os.Getenv(report.KeyVariable)
-	secret, err := report.NewSecret(apiKey)
-	if err != nil {
+	if l.secret, err = report.NewSecret(l.key); err != nil {
 		t.Fatal(err)
 	}
-	model, err := newModel(api, apiKey)
+	if l.runs, _ = strconv.Atoi(env("MARMOT_EVAL_RUNS", "3")); l.runs <= 0 {
+		l.runs = 3
+	}
+	return l
+}
+
+func TestAssistantEval(t *testing.T) {
+	l := readLaunch(t)
+	modelName, api, prices, secret, runs := l.api.Model, l.api, l.prices, l.secret, l.runs
+	model, err := newModel(api, l.key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,10 +164,6 @@ func TestAssistantEval(t *testing.T) {
 	token := os.Getenv("MARMOT_EVAL_TOKEN")
 	if token == "" {
 		token = signIn(t, marmot)
-	}
-	runs, _ := strconv.Atoi(env("MARMOT_EVAL_RUNS", "3"))
-	if runs <= 0 {
-		runs = 3
 	}
 	cases, truth, hash := loadCases(t)
 	seedDir := os.Getenv("MARMOT_EVAL_SEED_DIR")
@@ -358,12 +375,12 @@ func say(t *testing.T, secret report.Secret, format string, args ...any) {
 type measured struct{ report.Meta }
 
 // measuredOn starts the record with what is known before the first run.
-func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth, cases string) *measured {
+func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth, cases string, more ...string) *measured {
 	t.Helper()
 	m := &measured{report.Meta{
 		Suite: "chat", Started: time.Now().UTC().Format(time.RFC3339), Commit: git(t, "rev-parse", "HEAD"), Dirty: git(t, "status", "--porcelain") != "",
 		Model: api.Model, Protocol: api.Protocol, Host: api.host(), Context: api.Context,
-		Files:      scoredWith(t, cases),
+		Files:      scoredWith(t, cases, more...),
 		PriceInput: prices.input, PriceOutput: prices.output, PriceCacheRead: prices.cacheRead, PriceCacheWrite: prices.cacheWrite, MaxUSD: prices.max, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
 	}}
 	if truth != nil {
@@ -378,11 +395,11 @@ func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth, 
 }
 
 // scoredWith is the cases and the checks a run is scored with, by hash. The file that builds the assistant and the tests of the checks are left out: neither changes a verdict.
-func scoredWith(t *testing.T, cases string) map[string]string {
+func scoredWith(t *testing.T, cases string, more ...string) map[string]string {
 	t.Helper()
 	files := map[string]string{"cases": cases}
 	var checks strings.Builder
-	for _, path := range []string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go", "languages_test.go"} {
+	for _, path := range append([]string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go", "languages_test.go"}, more...) {
 		checks.WriteString(hashFile(t, path))
 	}
 	files["checks"] = report.Hash([]byte(checks.String()))
