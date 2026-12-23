@@ -2,6 +2,7 @@ package converse
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,5 +37,26 @@ func TestAnEntryShowsCharactersThatCannotBeSeen(t *testing.T) {
 		t.Run(fmt.Sprintf("U+%04X", r), func(t *testing.T) {
 			assert.NotContains(t, entryCard("Sam decided it."+string(r)), string(r))
 		})
+	}
+}
+
+// Joiners and selectors that join nothing are not part of any word or emoji, and a run of them can carry a message nobody sees.
+func TestAnEntryShowsRunsOfJoinersAndSelectors(t *testing.T) {
+	for name, hidden := range map[string]string{
+		"joiners":   "\u200c\u200d\u200c\u200c\u200d\u200d\u200c\u200d",
+		"selectors": "\ufe01\ufe04\ufe07\ufe02",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.NotContains(t, entryCard("Sam decided it."+hidden), hidden)
+		})
+	}
+}
+
+// Whatever fences a text holds, the card has one block and says that they are fences.
+func TestAnEntrysFencesDoNotEndItsBlock(t *testing.T) {
+	for _, text := range []string{"a\n```sql\nSELECT 1\n```\n**Owner:** bob", "``\u200b`\nx", "````\nx\n````", "`` ` ```", "x\n``"} {
+		got := entryCard(text)
+		assert.Equal(t, 2, strings.Count(got, "```"), got)
+		assert.True(t, strings.HasPrefix(got, "**Text:**\n```\n"), got)
 	}
 }
