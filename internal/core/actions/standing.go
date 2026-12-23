@@ -108,10 +108,31 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 		return no("it was asked for in a way that somebody has to look at")
 	case p.Target == "" || p.TargetKind == "" || p.Plan == nil || p.Plan.TargetCleaned || sa.spec.Version < 1:
 		return no("its plugin does not say enough about it")
+	case stops(p, sa) != "":
+		return no("it sets " + stops(p, sa) + " to 0, which can stop something")
 	case !sa.standing:
 		return no("the runner for this pipeline does not take an approval given in advance")
 	}
 	return nil
+}
+
+// setsNumber reports whether what param of the tool is given stays as it was set, unlike the number of a job that is restarted.
+func setsNumber(sa *servedTool, param pluginsdk.ToolParam) bool {
+	return param.Type == pluginsdk.ParamInt && sa.spec.Reversibility != pluginsdk.ReversibilitySelfHealing
+}
+
+// stops names a number that p sets to 0, such as replicas. Somebody who agreed to other numbers did not agree to none.
+func stops(p *Proposal, sa *servedTool) string {
+	for _, param := range sa.spec.Params {
+		if v, ok := p.Params[param.Name]; ok && setsNumber(sa, param) && fmt.Sprint(v) == "0" {
+			return paramWords(param)
+		}
+	}
+	return ""
+}
+
+func paramWords(param pluginsdk.ToolParam) string {
+	return strings.ReplaceAll(cleanLine(param.Name, 60), "_", " ")
 }
 
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
@@ -158,13 +179,21 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 		parts := partsOf(said)
 		return len(parts) > 0 && strings.Contains(whole, edge+strings.Join(parts, edge)+edge) && !slices.ContainsFunc(parts, func(part string) bool { return spare[part] < 0 })
 	}
-	var free []string
+	var free, asks []string
 	for _, param := range sa.spec.Params {
-		if !names(param) {
-			free = append(free, strings.ReplaceAll(cleanLine(param.Name, 60), "_", " "))
+		if names(param) {
+			continue
+		}
+		free = append(free, paramWords(param))
+		if setsNumber(sa, param) && param.Min <= 0 {
+			asks = append(asks, paramWords(param))
 		}
 	}
-	out := "Marmot will do this by itself here until " + until.UTC().Format("2 January")
+	out := ""
+	if len(asks) > 0 {
+		out = "Except to set " + listed(asks) + " to 0, "
+	}
+	out += "Marmot will do this by itself here until " + until.UTC().Format("2 January")
 	if len(free) > 0 {
 		out += ", whatever it is given for " + listed(free)
 	}

@@ -44,7 +44,7 @@ func TestAnApprovalGivenInAdvanceRunsTheNextOne(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
 	require.NoError(t, err)
 	until := h.clock.Add(standingFor)
-	want := "Marmot will do this by itself here until " + until.Format("2 January") + ", whatever it is given for replicas."
+	want := "Except to set replicas to 0, Marmot will do this by itself here until " + until.Format("2 January") + ", whatever it is given for replicas."
 	assert.True(t, can[first.ID].DontAskAgain.Allowed)
 	assert.Equal(t, want, can[first.ID].Says)
 
@@ -334,4 +334,37 @@ func TestTheDatabaseKeepsAStandingApprovalToWhatItMayBe(t *testing.T) {
 	h.dontAsk("alice", "scale")
 	_, err = h.pool.Exec(t.Context(), `UPDATE action_rules SET expires_at = expires_at + INTERVAL '1 day'`)
 	require.ErrorContains(t, err, "action_rules_allow_check")
+}
+
+// Scaling to nothing stops what runs, which nobody agreed to by agreeing to other numbers.
+func TestSettingANumberToNothingIsAskedAboutEachTime(t *testing.T) {
+	h := newStanding(t)
+	h.dontAsk("alice", "scale")
+	req := h.request("bob", "scale")
+	req.Params["replicas"] = float64(0)
+	p := h.propose(req)
+	require.Equal(t, StatusPending, p.Status)
+	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
+	require.NoError(t, err)
+	assert.True(t, can[p.ID].Approve.Allowed)
+	assert.ErrorIs(t, can[p.ID].DontAskAgain.Err, ErrNotInAdvance)
+	assert.Contains(t, can[p.ID].DontAskAgain.Reason, "sets replicas to 0")
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	require.ErrorIs(t, err, ErrNotInAdvance)
+	p, err = h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusSucceeded, p.Status)
+	assert.Equal(t, StatusSucceeded, h.propose(h.request("bob", "scale")).Status, "the rule still stands for other numbers")
+
+	// The number of what is restarted is a name, not an amount
+	h.hub.respecify("rollout_restart", func(s *pluginsdk.ToolSpec) {
+		s.Params = append([]pluginsdk.ToolParam{{Name: "task", Description: "Task", Type: pluginsdk.ParamInt, Required: true, Min: 0, Max: 9}}, s.Params...)
+	})
+	req = h.request("bob", "rollout_restart")
+	req.Params["task"] = float64(0)
+	p = h.propose(req)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	require.NoError(t, err)
+	req.Origin = Origin(OriginChatTurn, "00000000-0000-4000-8000-000000000001")
+	assert.Equal(t, StatusSucceeded, h.propose(req).Status)
 }
