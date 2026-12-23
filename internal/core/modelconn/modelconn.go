@@ -313,12 +313,11 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 	res.OK = true
 	res.ReportedModel = reply.Model
 	res.Message = "The model answered."
-	if c.Protocol == ProtocolOpenAI {
-		if cl, err := llm.DiscoverContextLength(ctx, c.BaseURL, c.Model); err == nil && cl.Tokens > 0 {
-			res.ServerContextTokens = cl.Tokens
-			if cl.Tokens < c.ContextTokens {
-				res.Warning = fmt.Sprintf("The server runs this model with a %d-token context window, smaller than the %d set here, so long conversations will be cut off. Raise the server's context length (num_ctx in Ollama) or lower the number here.", cl.Tokens, c.ContextTokens)
-			}
+	if c.BaseURL != "" {
+		var unchecked string
+		res.ServerContextTokens, res.Warning, unchecked = llm.ContextNote(ctx, c.BaseURL, c.Model, c.ContextTokens)
+		if unchecked != "" {
+			res.Message += " " + unchecked
 		}
 	}
 	return res

@@ -455,3 +455,36 @@ func TestCostOfDocumentedUsage(t *testing.T) {
 		})
 	}
 }
+
+// A test compares the size entered with the one the server runs the model at, and says so when it cannot.
+func TestTestChecksTheServersContextWindow(t *testing.T) {
+	s := newService(t, true)
+	ps := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/chat/completions":
+			_, _ = io.WriteString(w, `{"model":"local","choices":[{"message":{"content":"OK"},"finish_reason":"stop"}]}`)
+		case r.URL.Path == "/api/ps" && ps != "":
+			_, _ = io.WriteString(w, ps)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	in := ollamaInput("Window")
+	in.BaseURL, in.Model = srv.URL+"/v1", "granite:3b"
+
+	res, err := s.TestInput(context.Background(), in, "")
+	require.NoError(t, err)
+	assert.True(t, res.OK)
+	assert.Empty(t, res.Warning, "not knowing is no fault of the connection")
+	assert.Contains(t, res.Message, "could not check")
+
+	ps = `{"models":[{"name":"granite:3b","model":"granite:3b","context_length":4096}]}`
+	res, err = s.TestInput(context.Background(), in, "")
+	require.NoError(t, err)
+	assert.True(t, res.OK)
+	assert.Equal(t, 4096, res.ServerContextTokens)
+	assert.Contains(t, res.Warning, "4096-token context window")
+	assert.Equal(t, "The model answered.", res.Message)
+}

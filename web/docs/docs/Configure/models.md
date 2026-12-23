@@ -157,7 +157,7 @@ FROM gpt-oss:20b
 PARAMETER num_ctx 32768
 ```
 
-When you test the connection, Marmot asks Ollama which context window it runs the model with. If it is smaller than the number you entered, the test passes with a warning that long conversations will be cut off.
+When you test the connection, Marmot asks Ollama which context window it runs the model with. If it is smaller than the number you entered, the test passes with a warning that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
 
 ### An OpenAI-compatible hosted API
 
