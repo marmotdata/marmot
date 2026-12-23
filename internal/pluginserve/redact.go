@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/text/unicode/norm"
 	"google.golang.org/grpc/codes"
@@ -434,7 +435,7 @@ func (r *redaction) value(v any, key string) any {
 		}
 		return r.clean(t)
 	case json.Number:
-		if r.holds(t.String()) {
+		if r.holds(t.String()) || keyItself.MatchString(key) && r.belongs(t.String(), false) {
 			return plugin.RedactedText
 		}
 	case []any:
@@ -524,38 +525,52 @@ func (r *redaction) field(v reflect.Value) {
 	}
 }
 
-// mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. An MRN changes the case and the punctuation of what it is built from, so a credential is looked for, there and in what was typed, by its letters and digits.
+// mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. A credential is looked for, there and in what was typed, as an MRN would write it.
 func (r *redaction) mrn(s string) string {
-	drop := r.holds(s)
-	in := inMRN(s)
+	write := inMRN
+	if m, err := mrn.ParseMRN(s); err == nil && (m.Kind == mrn.KindTeam || m.Kind == mrn.KindDataProduct) {
+		write = func(s string) string { return inMRN(mrn.Slug(s)) }
+	}
+	in := write(s)
+	drop, guessed := false, false
 	for i, c := range r.credentials {
-		held := slices.ContainsFunc(c.forms, func(f string) bool { return holdsWords(in, inMRN(f)) })
-		typed := slices.ContainsFunc(r.typed, func(t typedText) bool {
-			return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWords(inMRN(t.exact), inMRN(f)) })
-		})
+		holds := func(text string) bool {
+			return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWritten(text, write(f)) })
+		}
 		switch {
-		case !held:
+		case !holds(in):
 		case c.ordinary:
 			// It is shown here, so taking it out elsewhere would point to it.
 			r.known[i] = true
-		case !typed && !r.known[i]:
+		case r.known[i], slices.ContainsFunc(r.typed, func(t typedText) bool { return holds(write(t.exact)) }):
+			guessed = true
+		default:
 			drop = true
 		}
 	}
-	if drop {
+	if drop || !guessed && r.holds(s) {
 		return ""
 	}
 	return s
 }
 
-func inMRN(s string) string { return strings.Join(words(norm.NFC.String(s)), "-") }
+// inMRN is s in the case of an MRN, with one mark for all that separates its parts or takes the place of what would.
+func inMRN(s string) string {
+	s = norm.NFC.String(strings.ToLower(norm.NFC.String(s)))
+	return strings.Trim(strings.Map(func(r rune) rune {
+		switch {
+		case r == '"':
+			return -1
+		case r == '/' || r == '@' || r == '.' || unicode.IsSpace(r):
+			return '-'
+		}
+		return r
+	}, s), "-")
+}
 
-// holdsWords reports whether the words in w are in s, a short one only as a word of its own.
-func holdsWords(s, w string) bool {
-	if len(w) < minWithinWords {
-		return w != "" && strings.Contains("-"+s+"-", "-"+w+"-")
-	}
-	return strings.Contains(s, w)
+// holdsWritten reports whether w is in s, a short one only as a word of its own.
+func holdsWritten(s, w string) bool {
+	return w != "" && strings.Contains(s, w) && (len(w) >= minWithinWords || plugin.WholeWordPattern(w).MatchString(s))
 }
 
 // holds reports whether any of texts has something in it that must not be shown.

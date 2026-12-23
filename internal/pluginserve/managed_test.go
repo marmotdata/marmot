@@ -147,6 +147,13 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 	assert.JSONEq(t, `{"a":"x","n":12345678901234567}`, string(r.json(json.RawMessage(`{"a":"Zx81/Kq93vTr","a":"x","n":12345678901234567}`))))
 	assert.JSONEq(t, `{"n":"[redacted]"}`, string(LocalSource{PluginID: "probed", Config: map[string]any{"password": "8402957316"}}.redactJSON(json.RawMessage(`{"n":8402957316}`))))
 
+	for _, secret := range []string{"!@#/$%^&*()", "P@$$W0R!"} {
+		assert.Empty(t, redaction(secret).mrn(mrn.Asset("Queue", "RabbitMQ", "x"+secret+"x").String()), secret)
+	}
+	for _, secret := range []string{"RabbitMQ!", "Rabbit!", "v1#"} {
+		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/orders.v1"), "%s is not in it", secret)
+	}
+
 	for _, secret := range []string{"payments", "Orders", `"`, "abc1"} {
 		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/payments.orders-xabc1x"), "%s cannot be told from the same word, or was typed", secret)
 	}
