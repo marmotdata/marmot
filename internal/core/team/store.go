@@ -55,7 +55,8 @@ type Repository interface {
 	RecordSeenGroups(ctx context.Context, provider string, groups []string, retention time.Duration) error
 	ListSeenGroups(ctx context.Context, provider string, since time.Time) ([]*SeenGroup, error)
 
-	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
+	// AddAssetOwner reports whether the asset did not have the owner yet.
+	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) (bool, error)
 	RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
 	ListAssetOwners(ctx context.Context, assetID string) ([]*Owner, error)
 	ListAssetsByOwner(ctx context.Context, ownerType, ownerID string) ([]string, error)
@@ -826,7 +827,7 @@ func (r *PostgresRepository) SummariseTeams(ctx context.Context, teams []*Team) 
 	return out, rows.Err()
 }
 
-func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
+func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) (bool, error) {
 	var query string
 	if ownerType == OwnerTypeUser {
 		query = `
@@ -840,17 +841,17 @@ func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerTy
 			ON CONFLICT DO NOTHING`
 	}
 
-	_, err := r.db.Exec(ctx, query, assetID, ownerID)
+	tag, err := r.db.Exec(ctx, query, assetID, ownerID)
 	if err != nil {
-		return fmt.Errorf("failed to add asset owner: %w", err)
+		return false, fmt.Errorf("failed to add asset owner: %w", err)
 	}
 
 	_, err = r.db.Exec(ctx, `UPDATE assets SET updated_at = NOW() WHERE id = $1`, assetID)
 	if err != nil {
-		return fmt.Errorf("failed to update asset timestamp: %w", err)
+		return false, fmt.Errorf("failed to update asset timestamp: %w", err)
 	}
 
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 func (r *PostgresRepository) RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {

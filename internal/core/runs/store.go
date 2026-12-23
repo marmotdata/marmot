@@ -50,7 +50,8 @@ type Repository interface {
 	ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error)
 	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
 	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
-	CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error)
+	// CleanupStaleRuns fails the runs that started longer ago than timeout and never ended, and returns them.
+	CleanupStaleRuns(ctx context.Context, timeout time.Duration) ([]*plugin.Run, error)
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 }
@@ -337,7 +338,7 @@ func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityTy
 	return found, nil
 }
 
-func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {
+func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.Duration) ([]*plugin.Run, error) {
 	cutoffTime := time.Now().Add(-timeout)
 
 	query := `
@@ -346,14 +347,16 @@ func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.
 		    completed_at = NOW(), 
 		    error_message = 'Run timed out - CLI may have been terminated'
 		WHERE status = 'running' 
-		  AND started_at < $1`
+		  AND started_at < $1
+		RETURNING id, pipeline_name, source_name, run_id, status, started_at,
+		          completed_at, error_message, config, summary, created_by, owner`
 
-	commandTag, err := r.db.Exec(ctx, query, cutoffTime)
+	stale, err := r.scanMultipleRuns(ctx, query, cutoffTime)
 	if err != nil {
-		return 0, fmt.Errorf("cleaning up stale runs: %w", err)
+		return nil, fmt.Errorf("cleaning up stale runs: %w", err)
 	}
 
-	return int(commandTag.RowsAffected()), nil
+	return stale, nil
 }
 
 func (r *PostgresRepository) AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error {
@@ -471,6 +474,9 @@ func (r *PostgresRepository) scanMultipleRuns(ctx context.Context, query string,
 			return nil, err
 		}
 		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading runs: %w", err)
 	}
 
 	return runs, nil

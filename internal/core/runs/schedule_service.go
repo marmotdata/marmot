@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+
+	"github.com/marmotdata/marmot/internal/plugin"
 )
 
 // parseCronExpression parses a cron expression and returns the schedule
@@ -19,6 +21,7 @@ func parseCronExpression(cronExpr string) (cron.Schedule, error) {
 type ScheduleService struct {
 	repo        ScheduleRepository
 	broadcaster EventBroadcaster
+	finished    FinishObserver
 }
 
 func NewScheduleService(repo ScheduleRepository) *ScheduleService {
@@ -31,6 +34,11 @@ func NewScheduleService(repo ScheduleRepository) *ScheduleService {
 // SetBroadcaster sets the event broadcaster for this service
 func (s *ScheduleService) SetBroadcaster(broadcaster EventBroadcaster) {
 	s.broadcaster = broadcaster
+}
+
+// SetFinishObserver registers what hears of a scheduled run that failed before it could start, such as on a plugin that could not be installed. Service tells of all the others. Call it before any run can end.
+func (s *ScheduleService) SetFinishObserver(observer FinishObserver) {
+	s.finished = observer
 }
 
 // Schedule operations
@@ -372,9 +380,24 @@ func (s *ScheduleService) CompleteJobRun(ctx context.Context, id string, success
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
 		s.broadcaster.BroadcastJobRunCompleted(run)
+		if !success && run.PluginRunID == nil && s.finished != nil {
+			s.finished.IngestionFinished(ctx, failedBeforeStart(run))
+		}
 	}
 
 	return nil
+}
+
+// failedBeforeStart is a job run that failed with no plugin run to its name, as the plugin run it would have been.
+func failedBeforeStart(job *JobRun) *plugin.Run {
+	run := &plugin.Run{
+		PipelineName: job.PipelineName, SourceName: job.SourceName, Status: plugin.StatusFailed,
+		CompletedAt: job.FinishedAt, Config: job.Config, CreatedBy: job.CreatedBy,
+	}
+	if job.ErrorMessage != nil {
+		run.ErrorMessage = *job.ErrorMessage
+	}
+	return run
 }
 
 func (s *ScheduleService) CancelJobRun(ctx context.Context, id string) error {

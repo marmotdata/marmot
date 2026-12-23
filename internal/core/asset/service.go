@@ -109,6 +109,8 @@ type UpdateInput struct {
 	Query            *string                `json:"query,omitempty"`
 	QueryLanguage    *string                `json:"query_language,omitempty"`
 	SkipNotification bool                   `json:"-"`
+	// contributed marks an update worked out from the asset's contributions, which ChangeObserver hears of even when nobody is notified.
+	contributed bool
 }
 
 type Filter struct {
@@ -257,6 +259,8 @@ type Service interface {
 	AddMembershipObserver(observer MembershipObserver)
 	// SetNotificationObserver registers an observer for asset update notifications.
 	SetNotificationObserver(observer NotificationObserver)
+	// SetChangeObserver registers what hears of every change once it is saved. Call it before anything can change an asset.
+	SetChangeObserver(observer ChangeObserver)
 }
 
 // MembershipObserver is notified when assets are created or deleted.
@@ -270,6 +274,13 @@ type MembershipObserver interface {
 type NotificationObserver interface {
 	OnAssetUpdated(ctx context.Context, asset *Asset, changeType string, changedFields []string)
 	OnAssetDeleted(ctx context.Context, asset *Asset)
+}
+
+// ChangeObserver hears of every change to the catalog's assets once it is saved, also of those nobody is notified of, such as what a pipeline or OpenLineage finds. It is called from inside the write, so it must return at once. An asset counts as created when it stops being a stub and as deleted when it becomes one, since a stub is only a mention of an asset that search does not show.
+type ChangeObserver interface {
+	AssetCreated(ctx context.Context, asset *Asset)
+	AssetUpdated(ctx context.Context, asset *Asset, changedFields []string)
+	AssetDeleted(ctx context.Context, asset *Asset)
 }
 
 // summaryCache holds cached summary data with TTL
@@ -297,6 +308,7 @@ type service struct {
 	membershipObserver   MembershipObserver
 	membershipObservers  []MembershipObserver
 	notificationObserver NotificationObserver
+	changeObserver       ChangeObserver
 	summaryCache         summaryCache
 	metadataFieldsCache  metadataFieldsCache
 }
@@ -353,6 +365,10 @@ func (s *service) AddMembershipObserver(observer MembershipObserver) {
 
 func (s *service) SetNotificationObserver(observer NotificationObserver) {
 	s.notificationObserver = observer
+}
+
+func (s *service) SetChangeObserver(observer ChangeObserver) {
+	s.changeObserver = observer
 }
 
 func (s *service) GetRunHistoryHistogram(ctx context.Context, assetID string, days int) ([]HistogramBucket, error) {
@@ -572,6 +588,9 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	for _, observer := range s.membershipObservers {
 		observer.OnAssetCreated(ctx, asset)
 	}
+	if s.changeObserver != nil && !asset.IsStub {
+		s.changeObserver.AssetCreated(ctx, asset)
+	}
 
 	return asset, nil
 }
@@ -742,8 +761,38 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		}
 		s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields)
 	}
+	s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
 
 	return asset, nil
+}
+
+// observeUpdate tells the change observer what an update came to.
+func (s *service) observeUpdate(ctx context.Context, was, now *Asset, input *UpdateInput, changedFields []string) {
+	switch {
+	case s.changeObserver == nil:
+	case was.IsStub && !now.IsStub:
+		s.changeObserver.AssetCreated(ctx, now)
+	case !was.IsStub && now.IsStub:
+		s.changeObserver.AssetDeleted(ctx, was)
+	case now.IsStub:
+	case !input.SkipNotification:
+		if len(changedFields) > 0 {
+			s.changeObserver.AssetUpdated(ctx, now, changedFields)
+		}
+	case input.contributed:
+		// A source reports new values, such as a row count, each time it looks, so metadata alone is no edit. Any other quiet update is part of a write that is observed already.
+		if fields := slices.DeleteFunc(slices.Clone(changedFields), func(f string) bool { return f == FieldMetadata }); len(fields) > 0 {
+			s.changeObserver.AssetUpdated(ctx, now, fields)
+		}
+	}
+}
+
+// sameTags reports whether two lists hold the same tags. Their order says nothing: merging contributions puts the latest writer's first.
+func sameTags(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 func UpdateSources(existing, new []AssetSource) []AssetSource {
@@ -806,7 +855,7 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	}
 
 	// Complex fields using standard library comparisons
-	if input.Tags != nil && !slices.Equal(old.Tags, input.Tags) {
+	if input.Tags != nil && !sameTags(old.Tags, input.Tags) {
 		changedFields = append(changedFields, FieldTags)
 	}
 	if input.Schema != nil && !maps.Equal(old.Schema, input.Schema) {
@@ -869,6 +918,9 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
 	}
+	if s.changeObserver != nil && !asset.IsStub {
+		s.changeObserver.AssetDeleted(ctx, asset)
+	}
 
 	log.Info().
 		Str("asset_id", id).
@@ -913,6 +965,9 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 			return ErrAssetNotFound
 		}
 		return fmt.Errorf("failed to delete asset by MRN: %w", err)
+	}
+	if s.changeObserver != nil && !asset.IsStub {
+		s.changeObserver.AssetDeleted(ctx, asset)
 	}
 
 	log.Info().

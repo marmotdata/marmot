@@ -18,7 +18,8 @@ type Repository interface {
 	GetAssetLineage(ctx context.Context, assetID string, limit int, direction string) (*LineageResponse, error)
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
 	CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
-	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error
+	// BatchObservedLineage returns the edges that were not there before.
+	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error)
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
@@ -691,14 +692,14 @@ func (r *PostgresRepository) ChildJobs(ctx context.Context, runID string) ([]str
 // otherwise a fresh edge + event row is inserted. Caller must ensure both
 // asset MRNs exist; missing assets are skipped silently (best-effort runtime
 // telemetry should not fail an agent run because a tool returned a stale MRN).
-func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error {
+func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error) {
 	if len(edges) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("starting transaction: %w", err)
+		return nil, fmt.Errorf("starting transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -709,22 +710,23 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
 	}
 	rows, err := tx.Query(ctx, `SELECT mrn FROM assets WHERE mrn = ANY($1)`, mrns)
 	if err != nil {
-		return fmt.Errorf("checking asset existence: %w", err)
+		return nil, fmt.Errorf("checking asset existence: %w", err)
 	}
 	known := make(map[string]struct{})
 	for rows.Next() {
 		var m string
 		if err := rows.Scan(&m); err != nil {
 			rows.Close()
-			return fmt.Errorf("scanning asset mrn: %w", err)
+			return nil, fmt.Errorf("scanning asset mrn: %w", err)
 		}
 		known[m] = struct{}{}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterating asset rows: %w", err)
+		return nil, fmt.Errorf("iterating asset rows: %w", err)
 	}
 
+	var added []ObservedEdge
 	now := time.Now()
 	for _, e := range edges {
 		if e.Type == "" {
@@ -746,7 +748,7 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
 			"origin": "observed",
 		})
 		if err != nil {
-			return fmt.Errorf("marshaling event data: %w", err)
+			return nil, fmt.Errorf("marshaling event data: %w", err)
 		}
 
 		// Insert the event up-front. If the edge already exists we end up with
@@ -757,22 +759,31 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
             VALUES ($1, $2, $3, $4)`,
 			eventID, now, "OBSERVED", eventData,
 		); err != nil {
-			return fmt.Errorf("inserting lineage event: %w", err)
+			return nil, fmt.Errorf("inserting lineage event: %w", err)
 		}
 
-		if _, err := tx.Exec(ctx, `
+		// xmax is only set on a row that was there and got updated.
+		var isNew bool
+		if err := tx.QueryRow(ctx, `
             INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, observation_count, last_seen_at)
             VALUES ($1, $2, $3, $4, $5, 'observed', 1, $6)
             ON CONFLICT (source_mrn, target_mrn, type) WHERE origin = 'observed'
             DO UPDATE SET observation_count = lineage_edges.observation_count + 1,
-                          last_seen_at = EXCLUDED.last_seen_at`,
+                          last_seen_at = EXCLUDED.last_seen_at
+            RETURNING xmax = 0`,
 			edgeID, e.Source, e.Target, eventID, e.Type, now,
-		); err != nil {
-			return fmt.Errorf("upserting observed lineage edge: %w", err)
+		).Scan(&isNew); err != nil {
+			return nil, fmt.Errorf("upserting observed lineage edge: %w", err)
+		}
+		if isNew {
+			added = append(added, e)
 		}
 	}
 
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing transaction: %w", err)
+	}
+	return added, nil
 }
 
 func (r *PostgresRepository) GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error) {

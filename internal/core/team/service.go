@@ -129,6 +129,7 @@ type Service struct {
 	repo               Repository
 	membershipNotifier MembershipNotifier
 	searchObserver     SearchObserver
+	ownersChanged      func(ctx context.Context, assetID string)
 }
 
 func NewService(repo Repository) *Service {
@@ -143,6 +144,11 @@ func (s *Service) SetMembershipNotifier(notifier MembershipNotifier) {
 // SetSearchObserver registers an observer for search index sync.
 func (s *Service) SetSearchObserver(observer SearchObserver) {
 	s.searchObserver = observer
+}
+
+// OnAssetOwnersChanged registers what is told of an asset that gained or lost an owner, once that is saved. Call it before anything can change one.
+func (s *Service) OnAssetOwnersChanged(tell func(ctx context.Context, assetID string)) {
+	s.ownersChanged = tell
 }
 
 func (s *Service) CreateTeam(ctx context.Context, name, description string, createdBy *string) (*Team, error) {
@@ -604,11 +610,19 @@ func (s *Service) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID
 		}
 	}
 
-	return s.repo.AddAssetOwner(ctx, assetID, ownerType, ownerID)
+	added, err := s.repo.AddAssetOwner(ctx, assetID, ownerType, ownerID)
+	if err == nil && added && s.ownersChanged != nil {
+		s.ownersChanged(ctx, assetID)
+	}
+	return err
 }
 
 func (s *Service) RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
-	return s.repo.RemoveAssetOwner(ctx, assetID, ownerType, ownerID)
+	err := s.repo.RemoveAssetOwner(ctx, assetID, ownerType, ownerID)
+	if err == nil && s.ownersChanged != nil {
+		s.ownersChanged(ctx, assetID)
+	}
+	return err
 }
 
 func (s *Service) ListAssetOwners(ctx context.Context, assetID string) ([]*Owner, error) {

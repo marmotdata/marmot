@@ -18,6 +18,11 @@ type LineageChangeObserver interface {
 	OnEdgeDeleted(ctx context.Context, sourceMRN, targetMRN string)
 }
 
+// EdgeObserver hears of every edge that is added or removed once that is saved, also of those nobody is notified of, such as a read observed for the first time. The edges that go with a deleted asset are part of its deletion. It is called from inside the write, so it must return at once.
+type EdgeObserver interface {
+	LineageChanged(ctx context.Context, sourceMRN, targetMRN string, created bool)
+}
+
 type Service interface {
 	GetAssetLineage(ctx context.Context, assetID string, limit int, direction string) (*LineageResponse, error)
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
@@ -31,6 +36,8 @@ type Service interface {
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	SetLineageChangeObserver(observer LineageChangeObserver)
+	// SetEdgeObserver registers what hears of every edge added or removed. Call it before anything can change lineage.
+	SetEdgeObserver(observer EdgeObserver)
 	ProcessOpenLineageEvent(ctx context.Context, event *RunEvent, createdBy string) error
 	StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error
 }
@@ -51,6 +58,7 @@ type service struct {
 	metrics         MetricsClient
 	assetSvc        asset.Service
 	lineageObserver LineageChangeObserver
+	edgeObserver    EdgeObserver
 }
 
 type ServiceOption func(*service)
@@ -126,13 +134,16 @@ func (s *service) DeclareLineage(ctx context.Context, sourceMRN string, targetMR
 	if !outcome.Existed && s.lineageObserver != nil {
 		s.lineageObserver.OnEdgeCreated(ctx, sourceMRN, targetMRN, lineageType)
 	}
+	if !outcome.Existed && s.edgeObserver != nil {
+		s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, true)
+	}
 
 	return outcome, nil
 }
 
 func (s *service) DeleteDirectLineage(ctx context.Context, edgeID string) error {
 	var sourceMRN, targetMRN string
-	if s.lineageObserver != nil {
+	if s.lineageObserver != nil || s.edgeObserver != nil {
 		edge, err := s.repo.GetDirectLineage(ctx, edgeID)
 		if err != nil {
 			log.Warn().Err(err).Str("edge_id", edgeID).Msg("Failed to get edge details before deletion")
@@ -148,6 +159,9 @@ func (s *service) DeleteDirectLineage(ctx context.Context, edgeID string) error 
 
 	if s.lineageObserver != nil && sourceMRN != "" && targetMRN != "" {
 		s.lineageObserver.OnEdgeDeleted(ctx, sourceMRN, targetMRN)
+	}
+	if s.edgeObserver != nil && sourceMRN != "" && targetMRN != "" {
+		s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, false)
 	}
 
 	return nil
@@ -175,7 +189,16 @@ func (s *service) BatchObservedLineage(ctx context.Context, edges []ObservedEdge
 		e.Source, e.Target = resolved[2*i], resolved[2*i+1]
 		out[i] = e
 	}
-	return s.repo.BatchObservedLineage(ctx, out)
+	added, err := s.repo.BatchObservedLineage(ctx, out)
+	if err != nil {
+		return err
+	}
+	if s.edgeObserver != nil {
+		for _, e := range added {
+			s.edgeObserver.LineageChanged(ctx, e.Source, e.Target, true)
+		}
+	}
+	return nil
 }
 
 func (s *service) GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error) {
@@ -190,6 +213,10 @@ func (s *service) GetImmediateNeighbors(ctx context.Context, assetMRN string, di
 // Must be called during initialization before any lineage operations begin.
 func (s *service) SetLineageChangeObserver(observer LineageChangeObserver) {
 	s.lineageObserver = observer
+}
+
+func (s *service) SetEdgeObserver(observer EdgeObserver) {
+	s.edgeObserver = observer
 }
 
 func (s *service) StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error {

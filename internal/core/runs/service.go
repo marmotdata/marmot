@@ -197,6 +197,8 @@ type Service interface {
 	GetByRunID(ctx context.Context, runID string) (*plugin.Run, error)
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 	SetCompletionObserver(observer RunCompletionObserver)
+	// SetFinishObserver registers what hears of every run that ends. Call it before any run can.
+	SetFinishObserver(observer FinishObserver)
 	// SetCommunityApprovals sets where the approvals of community plugins are read from; without it every community plugin's run is refused.
 	SetCommunityApprovals(approvals CommunityApprovals)
 }
@@ -204,6 +206,11 @@ type Service interface {
 // RunCompletionObserver is notified when runs complete.
 type RunCompletionObserver interface {
 	OnRunCompleted(ctx context.Context, run *plugin.Run)
+}
+
+// FinishObserver hears of every pipeline run that ends once that is saved, also of one that is failed because it stopped reporting and of one that failed before it could start (see ScheduleService.SetFinishObserver). It is called by whoever ends the run, so it must return at once.
+type FinishObserver interface {
+	IngestionFinished(ctx context.Context, run *plugin.Run)
 }
 
 // GlossarySyncer upserts the terms a run discovered and reports where
@@ -232,6 +239,7 @@ type service struct {
 	metricsRecorder    metrics.Recorder
 	validator          *validator.Validate
 	completionObserver RunCompletionObserver
+	finishObserver     FinishObserver
 	communityApprovals CommunityApprovals
 }
 
@@ -249,6 +257,10 @@ func NewService(repo Repository, assetService asset.Service, lineageService line
 
 func (s *service) SetCompletionObserver(observer RunCompletionObserver) {
 	s.completionObserver = observer
+}
+
+func (s *service) SetFinishObserver(observer FinishObserver) {
+	s.finishObserver = observer
 }
 
 func (s *service) ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error) {
@@ -326,6 +338,9 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 
 	if s.completionObserver != nil {
 		s.completionObserver.OnRunCompleted(ctx, run)
+	}
+	if s.finishObserver != nil {
+		s.finishObserver.IngestionFinished(ctx, run)
 	}
 
 	return nil
@@ -1250,7 +1265,16 @@ func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[stri
 }
 
 func (s *service) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {
-	return s.repo.CleanupStaleRuns(ctx, timeout)
+	stale, err := s.repo.CleanupStaleRuns(ctx, timeout)
+	if err != nil {
+		return 0, err
+	}
+	if s.finishObserver != nil {
+		for _, run := range stale {
+			s.finishObserver.IngestionFinished(ctx, run)
+		}
+	}
+	return len(stale), nil
 }
 
 func (s *service) ListRuns(ctx context.Context, pipelineName string, limit, offset int) ([]*plugin.Run, int, error) {

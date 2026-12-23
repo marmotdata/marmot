@@ -236,6 +236,7 @@ func (s *Scheduler) jobDispatcher() {
 							Msg("Worker panic recovered")
 						errorMsg := fmt.Sprintf("Worker panic: %v", r)
 						_ = s.service.CompleteJobRun(context.Background(), j.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+						s.failPluginRun(context.Background(), j.ID, errorMsg)
 					}
 					<-s.semaphore
 					s.activeWorkers.Add(-1)
@@ -255,6 +256,21 @@ func (s *Scheduler) jobDispatcher() {
 				}
 			}(job)
 		}
+	}
+}
+
+// failPluginRun ends the plugin run of a job whose worker panicked, if it had started one.
+func (s *Scheduler) failPluginRun(ctx context.Context, jobRunID, errorMsg string) {
+	job, err := s.service.GetJobRun(ctx, jobRunID)
+	if err != nil || job.PluginRunID == nil {
+		return
+	}
+	run, err := s.runsService.GetRun(ctx, *job.PluginRunID)
+	if err != nil || run.Status != plugin.StatusRunning {
+		return
+	}
+	if err := s.runsService.CompleteRun(ctx, run.RunID, plugin.StatusFailed, nil, errorMsg); err != nil {
+		log.Warn().Err(err).Str("run_id", jobRunID).Msg("Failed to end the plugin run of a worker that panicked")
 	}
 }
 

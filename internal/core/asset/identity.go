@@ -715,6 +715,7 @@ func (s *service) recompute(ctx context.Context, assetID string, skipNotificatio
 		Query:            merged.Query,
 		QueryLanguage:    merged.QueryLanguage,
 		SkipNotification: skipNotification,
+		contributed:      true,
 	}
 	return s.Update(ctx, assetID, input)
 }
