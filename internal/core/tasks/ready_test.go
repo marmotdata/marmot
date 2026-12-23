@@ -414,3 +414,34 @@ func TestAnotherOwnerOfTheSameAccountEndsARunThatWaits(t *testing.T) {
 		})
 	}
 }
+
+// What a runner served stays known after it left; what somebody did to the pipeline since is said, not that the runner is away.
+func TestH3ARunnerThatLeft(t *testing.T) {
+	for name, c := range map[string]struct {
+		do, want, status string
+	}{
+		"gone":         {`DELETE FROM ingestion_schedules`, "which no longer exists", StatusFailed},
+		"switched off": {`UPDATE ingestion_schedules SET served_by_type = NULL, served_by_id = NULL`, "which is switched off", StatusFailed},
+		"only away":    {`SELECT 1`, "whose runner is not running yet", StatusPending},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, h, m, _ := lateRun(t)
+			h.left = true
+			a.exec(t, c.do)
+			if r := a.runOne(t); r.Status != c.status || !strings.Contains(r.Error, c.want) || len(m.inside.Requests()) != 0 {
+				t.Errorf("%s %q", r.Status, r.Error)
+			}
+		})
+	}
+}
+
+// A runner that is there is never waited for, whatever the local runner says of itself.
+func TestH3ARunnerThatIsThere(t *testing.T) {
+	a, h, m, _ := lateRun(t)
+	h.there.Store(true)
+	h.left = true
+	a.svc.starting = func(context.Context, string) (bool, bool, error) { return true, true, nil }
+	if r := a.runOne(t); r.Status != StatusSucceeded || !offers(m) {
+		t.Errorf("%s %q", r.Status, r.Error)
+	}
+}
