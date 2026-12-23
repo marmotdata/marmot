@@ -847,6 +847,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:clipboard-text-outline",
   },
   {
+    id: "proxmox",
+    name: "Proxmox VE",
+    description: "Discover nodes, virtual machines, containers and storage from Proxmox VE, linked to the Docker hosts inside them",
+    icon: "simple-icons:proxmox",
+  },
+  {
     id: "qdrant",
     name: "Qdrant",
     description: "Discover collections, their vector and payload index settings and aliases from Qdrant",

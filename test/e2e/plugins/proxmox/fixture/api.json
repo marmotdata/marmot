@@ -1,0 +1,382 @@
+{
+  "/access/permissions": {
+    "/": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    }
+  },
+  "/cluster/status": [
+    {
+      "type": "cluster",
+      "id": "cluster",
+      "name": "home",
+      "quorate": 1,
+      "nodes": 2
+    },
+    {
+      "type": "node",
+      "id": "node/pve1",
+      "name": "pve1",
+      "online": 1
+    },
+    {
+      "type": "node",
+      "id": "node/pve2",
+      "name": "pve2",
+      "online": 1
+    }
+  ],
+  "/cluster/resources": [
+    {
+      "type": "node",
+      "node": "pve1",
+      "status": "online"
+    },
+    {
+      "type": "node",
+      "node": "pve2",
+      "status": "online"
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve1/nas",
+      "node": "pve1",
+      "storage": "nas",
+      "plugintype": "nfs",
+      "content": "iso,backup",
+      "shared": 1,
+      "status": "available",
+      "disk": 900,
+      "maxdisk": 1000
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve2/nas",
+      "node": "pve2",
+      "storage": "nas",
+      "plugintype": "nfs",
+      "content": "iso,backup",
+      "shared": 1,
+      "status": "available",
+      "disk": 900,
+      "maxdisk": 1000
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve1/local-zfs",
+      "node": "pve1",
+      "storage": "local-zfs",
+      "plugintype": "zfspool",
+      "content": "images,rootdir",
+      "shared": 0,
+      "status": "available",
+      "disk": 10,
+      "maxdisk": 100
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve2/local-zfs",
+      "node": "pve2",
+      "storage": "local-zfs",
+      "plugintype": "zfspool",
+      "content": "images,rootdir",
+      "shared": 0,
+      "status": "available",
+      "disk": 20,
+      "maxdisk": 100
+    },
+    {
+      "type": "qemu",
+      "id": "qemu/101",
+      "vmid": 101,
+      "node": "pve1",
+      "name": "docker",
+      "status": "running",
+      "template": 0,
+      "maxmem": 2147483648,
+      "tags": "media;docker",
+      "cpu": 0.25,
+      "mem": 1073741824,
+      "uptime": 3600
+    },
+    {
+      "type": "lxc",
+      "id": "lxc/102",
+      "vmid": 102,
+      "node": "pve1",
+      "name": "dns",
+      "status": "running",
+      "template": 0,
+      "maxmem": 2147483648
+    },
+    {
+      "type": "qemu",
+      "id": "qemu/105",
+      "vmid": 105,
+      "node": "pve2",
+      "name": "test",
+      "status": "stopped",
+      "template": 0,
+      "maxmem": 2147483648
+    },
+    {
+      "type": "qemu",
+      "id": "qemu/9000",
+      "vmid": 9000,
+      "node": "pve2",
+      "name": "debian",
+      "status": "stopped",
+      "template": 1,
+      "maxmem": 2147483648
+    }
+  ],
+  "/cluster/backup-info/not-backed-up": [
+    {
+      "vmid": 105,
+      "name": "test",
+      "type": "qemu"
+    },
+    {
+      "vmid": 9000,
+      "name": "debian",
+      "type": "qemu"
+    }
+  ],
+  "/storage": [
+    {
+      "storage": "nas",
+      "type": "nfs",
+      "server": "192.0.2.5",
+      "export": "/mnt/tank/pve",
+      "path": "/mnt/pve/nas",
+      "options": "MARMOT_CANARY_e2e",
+      "username": "MARMOT_CANARY_e2e"
+    },
+    {
+      "storage": "local-zfs",
+      "type": "zfspool",
+      "pool": "rpool/data"
+    }
+  ],
+  "/nodes/pve1/status": {
+    "pveversion": "pve-manager/9.3.1/2d1a8e4b6f0c1a77",
+    "uptime": 86400,
+    "cpu": 0.05,
+    "loadavg": [
+      "0.42",
+      "0.30",
+      "0.25"
+    ],
+    "cpuinfo": {
+      "model": "Intel(R) N100",
+      "cpus": 4
+    },
+    "memory": {
+      "total": 16777216000,
+      "used": 8000000000
+    },
+    "rootfs": {
+      "total": 100,
+      "used": 40
+    }
+  },
+  "/nodes/pve2/status": {
+    "pveversion": "pve-manager/9.3.1/2d1a8e4b6f0c1a77",
+    "uptime": 86400,
+    "cpu": 0.05,
+    "loadavg": [
+      "0.42",
+      "0.30",
+      "0.25"
+    ],
+    "cpuinfo": {
+      "model": "Intel(R) N100",
+      "cpus": 4
+    },
+    "memory": {
+      "total": 16777216000,
+      "used": 8000000000
+    },
+    "rootfs": {
+      "total": 100,
+      "used": 40
+    }
+  },
+  "/nodes/pve1/qemu/101/config": {
+    "name": "docker",
+    "cores": 2,
+    "memory": "4096",
+    "ostype": "l26",
+    "onboot": 1,
+    "agent": "1",
+    "scsi0": "local-zfs:vm-101-disk-0,size=32G",
+    "ide2": "local-zfs:vm-101-cloudinit,media=cdrom",
+    "net0": "virtio=BC:24:11:00:00:01,bridge=vmbr0",
+    "description": "MARMOT_CANARY_e2e",
+    "ciuser": "MARMOT_CANARY_e2e",
+    "cipassword": "MARMOT_CANARY_e2e",
+    "sshkeys": "MARMOT_CANARY_e2e",
+    "args": "MARMOT_CANARY_e2e"
+  },
+  "/nodes/pve1/qemu/101/snapshot": [
+    {
+      "name": "before-update",
+      "snaptime": 1766000000,
+      "vmstate": 0,
+      "description": "MARMOT_CANARY_e2e"
+    },
+    {
+      "name": "current",
+      "description": "You are here!"
+    }
+  ],
+  "/nodes/pve1/qemu/101/agent/get-host-name": {
+    "result": {
+      "host-name": "media"
+    }
+  },
+  "/nodes/pve1/qemu/101/agent/network-get-interfaces": {
+    "result": [
+      {
+        "name": "eth0",
+        "hardware-address": "bc:24:11:00:00:01",
+        "ip-addresses": [
+          {
+            "ip-address": "192.0.2.21",
+            "ip-address-type": "ipv4",
+            "prefix": 24
+          }
+        ]
+      },
+      {
+        "name": "docker0",
+        "hardware-address": "02:42:00:00:00:01",
+        "ip-addresses": [
+          {
+            "ip-address": "172.17.0.1",
+            "ip-address-type": "ipv4",
+            "prefix": 16
+          }
+        ]
+      }
+    ]
+  },
+  "/nodes/pve1/lxc/102/config": {
+    "hostname": "dns",
+    "memory": 512,
+    "ostype": "debian",
+    "unprivileged": 1,
+    "rootfs": "local-zfs:subvol-102-disk-0,size=8G",
+    "net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:02,ip=dhcp",
+    "description": "MARMOT_CANARY_e2e",
+    "env": "TOKEN=MARMOT_CANARY_e2e",
+    "entrypoint": "/bin/app MARMOT_CANARY_e2e"
+  },
+  "/nodes/pve1/lxc/102/snapshot": [
+    {
+      "name": "current",
+      "description": "You are here!"
+    }
+  ],
+  "/nodes/pve1/lxc/102/interfaces": [
+    {
+      "name": "eth0",
+      "hwaddr": "bc:24:11:00:00:02",
+      "hardware-address": "bc:24:11:00:00:02",
+      "ip-addresses": [
+        {
+          "ip-address": "192.0.2.22",
+          "ip-address-type": "inet",
+          "prefix": "24"
+        }
+      ]
+    }
+  ],
+  "/nodes/pve2/qemu/105/config": {
+    "name": "test",
+    "ostype": "l26",
+    "agent": "1",
+    "scsi0": "local-zfs:base-9000-disk-0/vm-105-disk-0,size=10G",
+    "description": "MARMOT_CANARY_e2e"
+  },
+  "/nodes/pve2/qemu/105/snapshot": [
+    {
+      "name": "current",
+      "description": "You are here!"
+    }
+  ],
+  "/nodes/pve2/qemu/9000/config": {
+    "name": "debian",
+    "ostype": "l26",
+    "template": 1,
+    "agent": "1",
+    "scsi0": "local-zfs:base-9000-disk-0,size=10G",
+    "cipassword": "MARMOT_CANARY_e2e"
+  },
+  "/nodes/pve2/qemu/9000/snapshot": [
+    {
+      "name": "current",
+      "description": "You are here!"
+    }
+  ],
+  "/nodes/pve1/storage": [
+    {
+      "storage": "nas",
+      "type": "nfs",
+      "content": "backup,iso",
+      "active": 1,
+      "enabled": 1,
+      "shared": 1,
+      "used": 950,
+      "total": 1000
+    }
+  ],
+  "/nodes/pve1/storage/nas/content": [
+    {
+      "volid": "nas:backup/vzdump-qemu-101-2025_12_21.vma.zst",
+      "vmid": 101,
+      "ctime": 1766300000,
+      "size": 6,
+      "format": "vma.zst",
+      "notes": "MARMOT_CANARY_e2e"
+    }
+  ],
+  "/nodes/pve1/disks/list": [
+    {
+      "devpath": "/dev/sda",
+      "model": "WDC WD40",
+      "size": 4000,
+      "health": "PASSED",
+      "used": "ZFS",
+      "serial": "MARMOT_CANARY_e2e"
+    }
+  ],
+  "/nodes/pve1/disks/zfs": [
+    {
+      "name": "rpool",
+      "health": "DEGRADED"
+    }
+  ],
+  "/nodes/pve1/apt/update": [
+    {
+      "Package": "pve-manager"
+    }
+  ],
+  "/nodes/pve1/tasks": [
+    {
+      "type": "vzdump",
+      "id": "102",
+      "starttime": 1766300000,
+      "endtime": 1766300100,
+      "status": "command '/usr/bin/x MARMOT_CANARY_e2e' failed: got timeout",
+      "user": "root@pam",
+      "upid": "MARMOT_CANARY_e2e"
+    }
+  ],
+  "/nodes/pve2/tasks": []
+}

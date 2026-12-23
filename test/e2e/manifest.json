@@ -717,6 +717,15 @@
       ],
       "notes": "trino family; periodic"
     },
+    "proxmox": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "there is no Proxmox VE container image, so the test serves fixture/api.json itself over HTTPS with a certificate nothing trusts, as a home server does; the answers were written by hand from the published API description"
+    },
     "pubsub": {
       "group": "gcp-azure",
       "tier": "B",

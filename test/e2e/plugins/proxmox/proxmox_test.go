@@ -1,0 +1,234 @@
+//go:build e2e
+
+// Package proxmox runs the proxmox plugin through Marmot against a fake of the Proxmox VE API that this test serves from fixture/api.json over HTTPS, with a certificate nothing trusts. It checks that the fingerprint has to be confirmed first, what lands against expected.json, that no planted secret does, that a second run changes nothing, that a node that is down and a removed guest are handled as the README says, that a guest is linked once its Docker host exists and that the tools read what the fake says.
+package proxmox
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/marmotdata/marmot/test/e2e/harness"
+)
+
+const (
+	// canary is what fixture/api.json plants in notes, cloud-init settings, environments, serial numbers and task errors.
+	canary = "MARMOT_CANARY"
+	secret = "11111111-2222-3333-4444-555555555555"
+)
+
+var zone = harness.UniqueName("e2e-proxmox")
+
+var fx = harness.NewFixture("proxmox")
+
+type fake struct {
+	*httptest.Server
+	mu   sync.Mutex
+	data map[string]json.RawMessage
+}
+
+func serve(t *testing.T) *fake {
+	t.Helper()
+	f := &fake{data: map[string]json.RawMessage{}}
+	f.load(t, "fixture/api.json")
+	f.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		data, ok := f.data[strings.TrimPrefix(r.URL.Path, "/api2/json")]
+		switch {
+		case r.Header.Get("Authorization") != "PVEAPIToken=root@pam!marmot="+secret:
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.Method != http.MethodGet || !ok:
+			t.Errorf("the plugin asked for %s %s, which the fixture does not have", r.Method, r.URL)
+			w.WriteHeader(http.StatusNotImplemented)
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		}
+	}))
+	f.Config.ErrorLog = log.New(io.Discard, "", 0)
+	f.StartTLS()
+	t.Cleanup(f.Close)
+	return f
+}
+
+// load lays a fixture file over what is served and returns how to put back what was there.
+func (f *fake) load(t testing.TB, file string) func() {
+	t.Helper()
+	more := map[string]json.RawMessage{}
+	if err := json.Unmarshal(fx.File(t, file), &more); err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	return f.lay(more)
+}
+
+func (f *fake) lay(more map[string]json.RawMessage) func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	before := maps.Clone(f.data)
+	maps.Copy(f.data, more)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.data = before
+	}
+}
+
+func TestProxmox(t *testing.T) {
+	c := harness.NewClient(t)
+	harness.RequireLocal(t, c.T)
+	f := serve(t)
+	if harness.Breaking() {
+		f.load(t, "fixture/break.json")
+	}
+	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
+	config := map[string]any{"host": f.URL, "token": secret, "zone": zone, "tags": []string{"e2e"}}
+
+	// The first connection test shows the fingerprint, and nothing works before it is confirmed.
+	type answer struct {
+		Result struct {
+			Succeeded bool   `json:"succeeded"`
+			Error     string `json:"error"`
+			Assets    int    `json:"assets"`
+		} `json:"result"`
+	}
+	test := func() answer {
+		var out answer
+		c.JSON(t, http.MethodPost, "/api/v1/ingestion/test-connection", map[string]any{"plugin_id": "proxmox", "config": config}, http.StatusOK, &out)
+		return out
+	}
+	shown := test().Result
+	fingerprint := regexp.MustCompile(`([0-9A-F]{2}:){31}[0-9A-F]{2}`).FindString(shown.Error)
+	if shown.Succeeded || fingerprint == "" {
+		t.Fatalf("a connection test without a fingerprint answered %+v", shown)
+	}
+	config["certificate_fingerprint"] = fingerprint
+	if got := test().Result; !got.Succeeded || got.Assets != len(want.Assets) {
+		t.Fatalf("a connection test with the fingerprint it showed answered %+v", got)
+	}
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-proxmox"), "proxmox", config)
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+	first := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, first)
+	harness.AssertRunAssets(t, c, first, want)
+	if first.AssetsCreated != *want.Run.AssetsCreated || first.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d assets and %d edges, want %d and %d", first.AssetsCreated, first.LineageCreated, *want.Run.AssetsCreated, *want.Run.LineageCreated)
+	}
+	harness.AssertCatalog(t, c, want)
+	for _, mrn := range want.MRNs() {
+		if body := string(c.Do(t, http.MethodGet, "/api/v1/assets/"+c.Resolve(t, mrn), nil).Body); strings.Contains(body, canary) {
+			t.Errorf("a planted secret is in the catalog on %s", mrn)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+
+	again := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, again)
+	harness.AssertIdempotentRun(t, c, first, again, want)
+	harness.AssertCatalog(t, c, want)
+
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+	t.Run("NodeDown", func(t *testing.T) {
+		defer f.lay(map[string]json.RawMessage{"/cluster/status": json.RawMessage(`[{"type":"cluster","name":"home"},{"type":"node","name":"pve1","online":1},{"type":"node","name":"pve2","online":0}]`)})()
+		run := c.RunPipeline(t, p.ID, 2*time.Minute)
+		if run.Status != "failed" || run.AssetsDeleted != 0 || run.ErrorMessage == nil || !strings.Contains(*run.ErrorMessage, "the node pve2 is down") {
+			t.Errorf("a run while a node is down ended %s with %v", run.Status, run.ErrorMessage)
+		}
+		harness.AssertCatalog(t, c, want)
+	})
+
+	t.Run("Tools", func(t *testing.T) {
+		testTools(t, map[string]any{"host": f.URL, "token": secret, "certificate_fingerprint": fingerprint})
+	})
+
+	f.load(t, "fixture/remove.json")
+	gone := "mrn://asset/virtual-machine/proxmox@" + zone + "/home.105"
+	third := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, third)
+	if third.AssetsDeleted != 1 {
+		t.Errorf("run after removing a guest deleted %d assets, want 1", third.AssetsDeleted)
+	}
+	harness.AssertCatalog(t, c, want.Without(gone), gone)
+
+	// Once something describes the Docker host in the guest, the next run links the two.
+	host := "mrn://asset/host/docker@" + zone + "/media"
+	c.JSON(t, http.MethodPost, "/api/v1/assets", map[string]any{"name": "media", "mrn": host, "type": "Host", "providers": []string{"Docker"}}, http.StatusCreated, nil)
+	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/assets/"+c.Resolve(t, host), nil) })
+	linked := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, linked)
+	if linked.LineageCreated != 1 {
+		t.Errorf("run after the Docker host appeared created %d edges, want 1", linked.LineageCreated)
+	}
+}
+
+func build(t *testing.T, dir, name string) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), name)
+	cmd := exec.Command("go", "build", "-o", out, ".")
+	cmd.Dir = fx.Path(dir)
+	cmd.Env = append(os.Environ(), "GOWORK=off", "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building %s: %v\n%s", name, err, b)
+	}
+	return out
+}
+
+// testTools reads through the plugin protocol with the lambda fixture's toolcall, which drives any plugin binary, because the OSS server has no endpoint for a tool.
+func testTools(t *testing.T, config map[string]any) {
+	plugin, toolcall := build(t, "../../../../plugins/proxmox", "marmot-plugin-proxmox"), build(t, "../lambda/fixture/toolcall", "toolcall")
+	read := func(tool string, params map[string]any) map[string]any {
+		t.Helper()
+		in, err := json.Marshal(map[string]any{
+			"binary": plugin, "config": config, "op": "execute",
+			"request": map[string]any{"tool": tool, "params": params, "identity": "user:e2e@example.com", "origin": "task_run:e2e"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(toolcall)
+		cmd.Stdin = bytes.NewReader(in)
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("toolcall %s: %v", tool, err)
+		}
+		if bytes.Contains(raw, []byte(canary)) {
+			t.Errorf("%s shows a planted secret: %s", tool, raw)
+		}
+		var answer struct {
+			Result struct{ Output map[string]any }
+			Error  string
+		}
+		if err := json.Unmarshal(raw, &answer); err != nil || answer.Error != "" {
+			t.Fatalf("%s answered %s (%v)", tool, raw, err)
+		}
+		return answer.Result.Output
+	}
+
+	guest := read("guest_status", map[string]any{"name": "docker"})
+	backup, _ := guest["last_backup"].(map[string]any)
+	if guest["state"] != "running" || guest["host_name"] != "media" || guest["guest_agent"] != "answers" || backup["at"] != "2025-12-21T06:53:20Z" {
+		t.Errorf("guest_status: %v", guest)
+	}
+	node := read("node_status", map[string]any{"name": "pve1"})
+	if problems, _ := json.Marshal(node["problems"]); string(problems) != `["pve1: the storage nas is 95% full","pve1: the ZFS pool rpool is DEGRADED"]` {
+		t.Errorf("node_status problems: %s", problems)
+	}
+	tasks, _ := read("recent_tasks", nil)["tasks"].([]any)
+	if len(tasks) != 1 || tasks[0].(map[string]any)["about"] != "dns (102)" || tasks[0].(map[string]any)["problem"] != "something took too long to answer or was in use" {
+		t.Errorf("recent_tasks: %v", tasks)
+	}
+}
