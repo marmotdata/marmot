@@ -380,3 +380,237 @@ func pairs(t *testing.T, truth *Truth, name string) []pair {
 	}
 	return out
 }
+
+func TestTheLaundryAddsUpOverSeveralConditions(t *testing.T) {
+	t.Parallel()
+	s, err := Open("laundry")
+	require.NoError(t, err)
+	conn := connect(t)
+	for i, on := range checkedOn {
+		try(t, conn, func() {
+			truth, err := s.Load(t.Context(), conn, options(t, on, i+1))
+			require.NoError(t, err)
+			p := periodsOn(day(t, on))
+			money, counts := sums{}, sums{}
+
+			type pickup struct {
+				On                        time.Time
+				Stage                     string
+				Weight, Billed            *float64
+				Express                   *bool
+				Client, Trade, Depot, Van string
+			}
+			byDepot, byTrade, heavy := map[string]int64{}, map[string]int64{}, map[string]int64{}
+			for _, r := range rowsOf[pickup](t, conn, `SELECT collected_on, stage, weight_kg::float8, billed::float8, express, client_name, trade, depot_name, van_name FROM pickups JOIN clients USING (client_id) JOIN depots USING (depot_id) JOIN vans USING (van_id)`) {
+				b, kg, kept, express := hundredths(r.Billed), hundredths(r.Weight), r.Stage != "called-off", r.Express != nil && *r.Express
+				if within(r.On, p.lastMonth, p.thisMonth) {
+					counts["month_pickups_count"]++
+					if !express {
+						counts["month_not_express"]++
+					}
+					if kept {
+						byTrade[r.Trade] += b
+					} else {
+						counts["month_called_off"]++
+					}
+				}
+				if within(r.On, p.lastQuarter, p.thisQuarter) {
+					switch {
+					case !kept:
+						counts["quarter_called_off"]++
+					case r.Trade == "hotel":
+						byDepot[r.Depot] += b
+					}
+					if express && kept {
+						money["express_billed_last_quarter"] += b
+						if r.Depot == "Foundry Row 4" {
+							money["foundry_express_billed"] += b
+						}
+					}
+					if r.Trade == "restaurant" && r.Stage == "delivered" {
+						heavy[r.Client] += kg
+					}
+				}
+				if express && r.Trade == "hotel" {
+					money["express_hotel_weight"] += kg
+				}
+				if express && r.Trade == "restaurant" {
+					counts["express_restaurant_pickups"]++
+				}
+				if r.Van == "Van 1" && r.Trade == "hotel" && r.Stage == "delivered" {
+					money["van_1_hotel_weight"] += kg
+				}
+			}
+			assert.Equal(t, ranking(byDepot, 5), pairs(t, truth, "hotels_billed_by_depot_last_quarter"))
+			assert.Equal(t, ranking(byTrade, 4), pairs(t, truth, "billed_by_trade_last_month"))
+			assert.Equal(t, ranking(heavy, 3), pairs(t, truth, "heaviest_restaurants_last_quarter"))
+
+			type fault struct {
+				What, Machine, Kind, Depot string
+				Bill                       *float64
+			}
+			worst := truth.Facts["worst_machine"].Value
+			for _, r := range rowsOf[fault](t, conn, `SELECT what, machine_name, kind, depot_name, bill::float8 FROM faults JOIN machines USING (machine_id) JOIN depots USING (depot_id)`) {
+				if r.Kind == "press" && r.Depot == "Quay Street 2" {
+					money["quay_2_press_repairs"] += hundredths(r.Bill)
+				}
+				if r.Kind == "washer" && r.What == "heating element" {
+					counts["washer_heating_faults"]++
+				}
+				if r.Machine == worst {
+					money["worst_machine_bills"] += hundredths(r.Bill)
+					assert.Equal(t, r.Kind, truth.Facts["worst_machine_kind"].Value)
+					assert.Equal(t, r.Depot, truth.Facts["worst_machine_depot"].Value)
+				}
+			}
+
+			type lot struct {
+				Article, Trade, Depot string
+				Pieces                int64
+				Ruined                *bool
+			}
+			ruined := map[string]int64{}
+			for _, r := range rowsOf[lot](t, conn, `SELECT article, trade, depot_name, pieces, ruined FROM pickup_items JOIN pickups USING (pickup_id) JOIN clients USING (client_id) JOIN depots USING (depot_id)`) {
+				bad := r.Ruined != nil && *r.Ruined
+				if r.Article == "sheet" && r.Trade == "care home" {
+					counts["care_home_sheets"] += r.Pieces
+				}
+				if bad && r.Trade == "restaurant" {
+					ruined[r.Article] += 100 * r.Pieces
+				}
+				if bad && r.Article == "robe" && r.Depot == "Mill Lane 1" {
+					counts["mill_lane_robes_ruined"] += r.Pieces
+				}
+			}
+			assert.ElementsMatch(t, ranking(ruined, len(ruined)), pairs(t, truth, "restaurant_ruined_by_article"))
+			agree(t, truth, money, counts)
+		})
+	}
+}
+
+func TestTheBoatHireAddsUpOverSeveralConditions(t *testing.T) {
+	t.Parallel()
+	s, err := Open("boathire")
+	require.NoError(t, err)
+	conn := connect(t)
+	for i, on := range checkedOn {
+		try(t, conn, func() {
+			truth, err := s.Load(t.Context(), conn, options(t, on, i+1))
+			require.NoError(t, err)
+			p := periodsOn(day(t, on))
+			money, counts := sums{}, sums{}
+
+			type hire struct {
+				Start              time.Time
+				State, Class, Base string
+				Country            *string
+				Nights             int64
+				Charge             *float64
+				Left               *time.Time
+			}
+			skipton := map[string]int64{}
+			for _, r := range rowsOf[hire](t, conn, `SELECT start_on, state, boat_class, base_name, home_country, nights, charge::float8, withdrawn_on FROM hires JOIN boats USING (boat_id) JOIN bases USING (base_id) JOIN hirers USING (hirer_id)`) {
+				from := ""
+				if r.Country != nil {
+					from = *r.Country
+				}
+				back := r.State == "returned"
+				if r.Base == "Skipton" {
+					skipton[r.State] += 100
+				}
+				if within(r.Start, p.lastMonth, p.thisMonth) {
+					counts["month_hires_count"]++
+					if r.State == "cancelled" {
+						counts["last_month_cancelled"]++
+					}
+				}
+				if within(r.Start, p.lastQuarter, p.thisQuarter) {
+					switch {
+					case r.State == "no_show":
+						counts["quarter_no_shows"]++
+					case r.State != "cancelled" && from == "Germany":
+						money["german_hirers_charged"] += hundredths(r.Charge)
+					}
+				}
+				if back && r.Class == "Comfort" {
+					counts["comfort_nights"] += r.Nights
+				}
+				if back && from == "Netherlands" && r.Base == "Skipton" {
+					counts["dutch_skipton_nights"] += r.Nights
+				}
+				if back && r.Left != nil && !r.Left.After(p.today) {
+					money["left_boats_charged"] += hundredths(r.Charge)
+				}
+			}
+			assert.ElementsMatch(t, ranking(skipton, 5), pairs(t, truth, "skipton_hires_by_state"))
+
+			type extra struct {
+				Class, Kind string
+				Quantity    int64
+				Each        *float64
+				Refunded    *bool
+			}
+			for _, r := range rowsOf[extra](t, conn, `SELECT boat_class, kind, quantity, unit_charge::float8, refunded FROM extras JOIN hires USING (hire_id) JOIN boats USING (boat_id)`) {
+				if r.Refunded != nil && *r.Refunded {
+					continue
+				}
+				if r.Kind == "pet" {
+					counts["pets_booked"] += r.Quantity
+				}
+				if r.Kind == "wifi" && r.Class == "Premier" {
+					money["premier_wifi_charged"] += r.Quantity * hundredths(r.Each)
+				}
+			}
+
+			type repair struct {
+				Boat, Class, Fault string
+				Cost               *float64
+			}
+			plumbing := map[string]int64{}
+			for _, r := range rowsOf[repair](t, conn, `SELECT boat_name, boat_class, fault, cost::float8 FROM repairs JOIN boats USING (boat_id)`) {
+				if r.Fault == "plumbing" {
+					plumbing[r.Boat] += hundredths(r.Cost)
+				}
+				if r.Fault == "engine" && r.Class == "Premier" {
+					money["premier_engine_cost"] += hundredths(r.Cost)
+				}
+			}
+			assert.Equal(t, ranking(plumbing, 3), pairs(t, truth, "costliest_plumbing"))
+
+			countries := map[string]int64{}
+			for _, r := range rowsOf[struct{ Country *string }](t, conn, `SELECT home_country FROM hirers`) {
+				if r.Country == nil {
+					countries[""]++
+				} else {
+					countries[*r.Country]++
+				}
+			}
+			for _, row := range truth.Facts["hirers_by_country"].List.Rows {
+				from := ""
+				if row[0] != nil {
+					from = *row[0]
+				}
+				assert.Equal(t, strconv.FormatInt(countries[from], 10), *row[1], from)
+			}
+			assert.Len(t, truth.Facts["hirers_by_country"].List.Rows, len(countries))
+			agree(t, truth, money, counts)
+		})
+	}
+}
+
+func TestPeriodsInOtherLanguages(t *testing.T) {
+	s, err := Open("laundry")
+	require.NoError(t, err)
+	conn := connect(t)
+	try(t, conn, func() {
+		truth, err := s.Load(t.Context(), conn, options(t, "2027-04-02", 1))
+		require.NoError(t, err)
+		for name, want := range map[string]string{
+			"last_month_name_de": "März 2027", "last_month_name_es": "marzo de 2027", "last_month_name_fr": "mars 2027",
+			"month_before_name_fr": "février 2027", "last_quarter_name_de": "ersten Quartal 2027", "last_quarter_name_es": "primer trimestre de 2027",
+			"quarter_before_name_fr": "quatrième trimestre 2026",
+		} {
+			assert.Equal(t, want, truth.Facts[name].Value, name)
+		}
+	})
+}

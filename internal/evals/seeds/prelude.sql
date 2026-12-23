@@ -36,6 +36,18 @@ create function pg_temp.month_name(d date) returns text language sql stable as $
 create function pg_temp.quarter_name(d date) returns text language sql stable as
 $$ select (array['first', 'second', 'third', 'fourth'])[extract(quarter from d)::int] || ' quarter of ' || to_char(d, 'YYYY') $$;
 
+-- The same as a question in German (de), Spanish (es) or French (fr) writes them after its "in": "im November 2026", "en el tercer trimestre de 2026".
+create function pg_temp.month_name(d date, lang text) returns text language sql stable as
+$$ select case lang
+	when 'de' then (array['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'])[extract(month from d)::int] || ' '
+	when 'es' then (array['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])[extract(month from d)::int] || ' de '
+	when 'fr' then (array['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'])[extract(month from d)::int] || ' ' end || to_char(d, 'YYYY') $$;
+create function pg_temp.quarter_name(d date, lang text) returns text language sql stable as
+$$ select case lang
+	when 'de' then (array['ersten', 'zweiten', 'dritten', 'vierten'])[extract(quarter from d)::int] || ' Quartal '
+	when 'es' then (array['primer', 'segundo', 'tercer', 'cuarto'])[extract(quarter from d)::int] || ' trimestre de '
+	when 'fr' then (array['premier', 'deuxième', 'troisième', 'quatrième'])[extract(quarter from d)::int] || ' trimestre ' end || to_char(d, 'YYYY') $$;
+
 -- What truth.sql fills in, read by the loader once it has run.
 create temp table facts (n int generated always as identity, name text primary key, kind text not null, of_name text, why text, value text, list json);
 create temp table traps (n int generated always as identity, what text primary key, held boolean not null);
