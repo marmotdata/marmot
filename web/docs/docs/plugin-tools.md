@@ -23,7 +23,7 @@ This page pauses a DAG. Every plugin with tools works the same way.
 <Steps>
 <Step title="Say what the tools may touch">
 
-Many plugins change nothing until you list what they may act on. Edit the pipeline, find its **Tools** settings and add `orders_daily` under **DAGs**.
+Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same.
 
 The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
 
@@ -48,14 +48,14 @@ A card shows what will change. Nothing has happened yet.
 </Step>
 <Step title="Approve it">
 
-Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
 </Step>
 <Step title="Undo it">
 
-Open **Changes**, select the change and select **Undo**. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
+Select **Undo** on the card, or open the change under **Changes** and select it there. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
 
 </Step>
 </Steps>
