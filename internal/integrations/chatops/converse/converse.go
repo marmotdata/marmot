@@ -225,7 +225,7 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 	}
 	t, err := s.store.open(ctx, threadKey{connectionID: connectionID, channelID: in.Target.ChannelID, key: key, userID: u.ID}, who, now, in.ThreadKey == "" && in.Direct)
 	if errors.Is(err, errThreadBusy) {
-		return s.say(at, "I am still working on your last message here.")
+		return s.say(at, "I am still working on your last message here. Ask again when I am done.")
 	}
 	if err != nil {
 		return err

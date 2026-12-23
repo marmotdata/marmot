@@ -48,14 +48,14 @@ func refusal(err error) string {
 		err  error
 		text string
 	}{
-		{assistant.ErrBusy, "Marmot is still answering in this conversation."},
+		{assistant.ErrBusy, "Marmot is still answering in this conversation. Ask again when it is done."},
 		{assistant.ErrRateLimited, "You are sending messages quickly. Wait a moment and try again."},
 		{assistant.ErrLimitExceeded, "Marmot has reached this instance's limit for now. Try again later."},
-		{assistant.ErrNoModel, "No model is connected, so Marmot cannot answer."},
-		{assistant.ErrNoDefault, "No model is chosen for chat, so Marmot cannot answer."},
-		{assistant.ErrContextTooSmall, "The connected model does not have room for Marmot's instructions."},
+		{assistant.ErrNoModel, "No model is connected, so Marmot cannot answer. Ask a Marmot administrator to connect one."},
+		{assistant.ErrNoDefault, "No model is chosen for chat, so Marmot cannot answer. Ask a Marmot administrator to choose one."},
+		{assistant.ErrContextTooSmall, "The connected model does not have room for Marmot's instructions. Ask a Marmot administrator to choose a larger one."},
 		{assistant.ErrSecretRefused, secretRefused},
-		{assistant.ErrInvalid, "That message cannot be sent. It may be too long."},
+		{assistant.ErrInvalid, "I could not take that message. It may be too long, so try a shorter one."},
 		{assistant.ErrActionClosed, "That change was already decided or has expired."},
 		{assistant.ErrNotFound, "That is no longer there."},
 		{assistant.ErrReauthRequired, "Open this change in Marmot to decide it: it needs a recent sign-in."},
