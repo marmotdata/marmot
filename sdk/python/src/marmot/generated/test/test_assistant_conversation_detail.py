@@ -46,6 +46,7 @@ class TestAssistantConversationDetail(unittest.TestCase):
                         id = '',
                         method = '',
                         operation = '',
+                        outcome_unknown = True,
                         path = '',
                         reason = '',
                         ref = '',

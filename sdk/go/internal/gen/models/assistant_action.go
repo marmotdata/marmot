@@ -51,6 +51,9 @@ type AssistantAction struct {
 	// operation
 	Operation string `json:"operation,omitempty"`
 
+	// OutcomeUnknown is set on a failed change that may have been made all the same: Marmot stopped while it ran.
+	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
+
 	// path
 	Path string `json:"path,omitempty"`
 

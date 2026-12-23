@@ -177,7 +177,7 @@ func TestTheStandInModelIsConnectedOnlyWhenAsked(t *testing.T) {
 	for value, want := range map[string]bool{"": false, "1": false, "true": true} {
 		t.Setenv(fakeModelEnv, value)
 		store := settings.NewPostgresStore(db)
-		svc := newAssistant(&config.Config{}, db, modelconn.NewService(db, store, nil), store)
+		svc := newAssistant(&config.Config{}, db, modelconn.NewService(db, store, nil), store, nil, nil)
 		t.Cleanup(svc.Stop)
 		st, err := svc.Status(t.Context())
 		require.NoError(t, err)

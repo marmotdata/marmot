@@ -401,8 +401,11 @@ func toolChange(p *actions.Proposal) (title, brief, full string) {
 }
 
 // stands says how a change in a conversation stands once it no longer waits for the person.
-func stands(status string) string {
-	switch status {
+func stands(a *assistant.Action) string {
+	if a.OutcomeUnknown {
+		return "It may or may not have run. Look at it in Marmot before you ask for it again."
+	}
+	switch a.Status {
 	case assistant.ActionWaiting:
 		return "It waits for someone else to approve it."
 	case assistant.ActionRunning:
@@ -450,8 +453,8 @@ func proposalOf(a *assistant.Action) string {
 // changeMessage is an action of the turn's conversation as it stands, with buttons for what the person may do about it here. problem is why their last press did nothing. The post it returns is what to record about the message.
 func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assistant.Action, problem string) (chat.Outgoing, post) {
 	conversation := t.conversationURL(t.thread.conversationID)
-	v := changeView{url: conversation, note: stands(a.Status), stopLabel: "Cancel"}
-	rec := post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
+	v := changeView{url: conversation, note: stands(a), stopLabel: "Cancel"}
+	rec := changeRecord(a)
 	version := ""
 	mint := func(kind string) *button { return t.button(kind, a, version) }
 	switch id := proposalOf(a); {

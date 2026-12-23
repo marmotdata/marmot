@@ -194,6 +194,8 @@ export interface Action {
 	destructive: boolean;
 	status: ActionStatus;
 	response_status?: number;
+	/** On a failed change: it may have been made all the same, as Marmot stopped while it ran. */
+	outcome_unknown?: boolean;
 	created_at: string;
 	expires_at: string;
 	decided_at?: string;

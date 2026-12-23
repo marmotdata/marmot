@@ -78,8 +78,10 @@ type Action struct {
 	UndoneAt    *time.Time `json:"undone_at,omitempty"`
 	Destructive bool       `json:"destructive"`
 	// Status is pending, running, done, failed, rejected, expired or dismissed, and for a change that Stays also waiting, while it waits for someone else, or stale, when its target moved on before it ran.
-	Status         string     `json:"status"`
-	ResponseStatus *int       `json:"response_status,omitempty"`
+	Status         string `json:"status"`
+	ResponseStatus *int   `json:"response_status,omitempty"`
+	// OutcomeUnknown is set on a failed change that may have been made all the same: Marmot stopped while it ran.
+	OutcomeUnknown bool       `json:"outcome_unknown,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`
 	DecidedAt      *time.Time `json:"decided_at,omitempty"`
@@ -494,6 +496,7 @@ func scanAction(row pgx.Row) (*Action, error) {
 			a.Display, a.Stays = d.Display, d.Stays
 		}
 	}
+	a.OutcomeUnknown = a.Status == ActionFailed && a.ResponseStatus == nil && !a.Stays
 	if len(undo) > 0 {
 		a.Undo = &UndoRequest{}
 		if err := json.Unmarshal(undo, a.Undo); err != nil {

@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -88,7 +89,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) (int64, error) {
 	return s.store.deleteStale(ctx, now.AddDate(0, 0, -st.RetentionDays), now)
 }
 
-// Start begins removing old conversations hourly, on one replica at a time.
+// Start begins removing old conversations hourly and closing the changes of processes that were killed each minute, on one replica at a time.
 func (s *Service) Start(ctx context.Context) {
 	s.sweeper = background.NewSingletonTask(background.SingletonConfig{
 		Name:         "assistant-retention",
@@ -107,11 +108,25 @@ func (s *Service) Start(ctx context.Context) {
 		},
 	})
 	s.sweeper.Start(ctx)
+	s.closer = background.NewSingletonTask(background.SingletonConfig{
+		Name:         "assistant-killed-changes",
+		DB:           s.store.db,
+		Interval:     time.Minute,
+		InitialDelay: 5 * time.Second,
+		TaskFn: func(ctx context.Context) error {
+			if err := s.CloseKilled(ctx); !errors.Is(err, errNoAPI) {
+				return err
+			}
+			return nil
+		},
+	})
+	s.closer.Start(ctx)
 }
 
-// Stop ends the removal of old conversations.
+// Stop ends what Start began.
 func (s *Service) Stop() {
 	if s.sweeper != nil {
 		s.sweeper.Stop()
+		s.closer.Stop()
 	}
 }

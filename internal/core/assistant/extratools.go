@@ -455,6 +455,8 @@ func (s *Service) dismissExtras(ctx context.Context, c Caller, convID string, st
 		case wentAhead(st):
 			if ok, err := s.store.decide(ctx, a.ID, st.Status, now); err != nil || !ok {
 				log.Warn().Err(err).Str("action", a.ID).Msg("Could not record how an assistant change stands")
+			} else {
+				s.settle(ctx, a, st)
 			}
 			told[a.ID] = held{Content: tooLate + extraResult(st, state.nonce), IsError: st.Status == ActionFailed}
 		}

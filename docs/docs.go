@@ -24273,6 +24273,10 @@ const docTemplate = `{
                 "operation": {
                     "type": "string"
                 },
+                "outcome_unknown": {
+                    "description": "OutcomeUnknown is set on a failed change that may have been made all the same: Marmot stopped while it ran.",
+                    "type": "boolean"
+                },
                 "path": {
                     "type": "string"
                 },

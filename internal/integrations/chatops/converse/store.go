@@ -214,7 +214,7 @@ func (s *store) finished(ctx context.Context, connectionID string, refs []chat.R
 func (s *store) orphans(ctx context.Context, now time.Time) ([]post, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT p.connection_id, p.channel_id, p.message_id FROM chat_posts p JOIN chat_threads t ON t.id = p.thread_id
-		WHERE p.state = 'streaming' AND p.kind = 'answer' AND (t.locked_until IS NULL OR t.locked_until < $1) AND p.created_at < $1
+		WHERE p.state = 'streaming' AND p.kind = 'answer' AND p.ref = '' AND (t.locked_until IS NULL OR t.locked_until < $1) AND p.created_at < $1
 		ORDER BY p.created_at LIMIT 100`, now)
 	if err != nil {
 		return nil, fmt.Errorf("reading unfinished chat messages: %w", err)
@@ -355,7 +355,7 @@ type behind struct {
 	waits bool
 }
 
-// behind are the changes of conversations, plugins' aside, that ended without a press, such as in Marmot, and those whose button was spent by a press the server stopped in the middle of: a press that shows on the message forgets its buttons. One whose thread is held is left to that turn.
+// behind are the changes of conversations, plugins' aside, that ended without a press, such as in Marmot, those whose button was spent by a press the server stopped in the middle of, since a press that shows on the message forgets its buttons, and those whose message still says that they run though nothing does. One whose thread is held is left to that turn.
 func (s *store) behind(ctx context.Context, now time.Time) ([]behind, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT DISTINCT t.connection_id, t.channel_id, t.user_id::text, t.audience_team_id IS NOT NULL, b.ref, a.status = 'pending' AND a.expires_at > $1
@@ -363,6 +363,12 @@ func (s *store) behind(ctx context.Context, now time.Time) ([]behind, error) {
 		WHERE b.kind IN ('change_approve', 'change_stop') AND a.status NOT IN ('waiting', 'running')
 			AND (a.status <> 'pending' OR a.expires_at <= $1 OR NOT EXISTS (SELECT 1 FROM chat_buttons o WHERE o.ref = b.ref AND o.used_at IS NULL))
 			AND (t.locked_until IS NULL OR t.locked_until < $1) AND EXISTS (SELECT 1 FROM chat_posts p WHERE p.thread_id = t.id AND p.kind = 'answer' AND p.ref = a.id::text)
+		UNION
+		SELECT t.connection_id, t.channel_id, t.user_id::text, t.audience_team_id IS NOT NULL,
+			COALESCE((SELECT b.ref FROM chat_buttons b WHERE starts_with(b.ref, k.ref) LIMIT 1), k.ref || t.thread_key), a.status = 'pending' AND a.expires_at > $1
+		FROM chat_posts p JOIN chat_threads t ON t.id = p.thread_id JOIN assistant_actions a ON a.id::text = p.ref
+			CROSS JOIN LATERAL (SELECT t.id || ' ' || a.conversation_id || ' ' || a.id || ' ' AS ref) k
+		WHERE p.kind = 'answer' AND p.state = 'streaming' AND p.ref <> '' AND a.status NOT IN ('waiting', 'running') AND p.created_at > $1 - INTERVAL '7 days' AND (t.locked_until IS NULL OR t.locked_until < $1)
 		LIMIT 100`, now)
 	if err != nil {
 		return nil, fmt.Errorf("reading the changes that ended elsewhere: %w", err)

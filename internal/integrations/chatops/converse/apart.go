@@ -34,12 +34,17 @@ func shownAs(a *assistant.Action) string {
 // isApart reports whether a message about a change of this conversation is the one its person was sent alone.
 func (t *turn) isApart(p post) bool { return !t.at.direct && p.channelID != t.at.target.ChannelID }
 
-func apartRecord(a *assistant.Action) post {
-	return post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
+// changeRecord is what to record about a message that shows a change in Marmot itself. It is open while the change runs, so that how it ended is shown even when the process that ran it is gone.
+func changeRecord(a *assistant.Action) post {
+	rec := post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
+	if a.Status == assistant.ActionRunning {
+		rec.state = stateOpen
+	}
+	return rec
 }
 
 func (t *turn) apartView(a *assistant.Action, problem string) changeView {
-	v := changeView{url: t.conversationURL(t.thread.conversationID), note: stands(a.Status), stopLabel: "Cancel"}
+	v := changeView{url: t.conversationURL(t.thread.conversationID), note: stands(a), stopLabel: "Cancel"}
 	v.title, v.brief, v.full = apiChange(a)
 	if a.Status == assistant.ActionPending {
 		version := shownAs(a)
@@ -96,7 +101,7 @@ func (t *turn) sendDirect(ctx context.Context, a *assistant.Action) error {
 		return chatops.Clean(t.creds, err)
 	}
 	// A message there is no record of approves nothing
-	return t.s.store.posted(context.WithoutCancel(ctx), t.at.connectionID, ref, t.thread.id, apartRecord(a), t.s.now())
+	return t.s.store.posted(context.WithoutCancel(ctx), t.at.connectionID, ref, t.thread.id, changeRecord(a), t.s.now())
 }
 
 // catchUp edits the messages of changes that were decided in Marmot, that nobody decided in time or whose press came to nothing.

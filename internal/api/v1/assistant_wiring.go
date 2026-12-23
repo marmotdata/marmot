@@ -3,14 +3,17 @@ package v1
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -18,11 +21,17 @@ import (
 const fakeModelEnv = "MARMOT_DEV_FAKE_MODEL"
 
 // newAssistant is Marmot, the assistant. It is there whether or not a language model is connected and says when there is none, so connecting one needs no restart. Its calls go through the server's own routes, which RegisterRoutes gives it. It starts removing old conversations at once.
-func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Service, st settings.Store) *assistant.Service {
+func newAssistant(cfg *config.Config, db *pgxpool.Pool, models *modelconn.Service, st settings.Store, users user.Service, tokens auth.Service) *assistant.Service {
 	if os.Getenv(fakeModelEnv) == "true" {
 		connectFakeModel(models)
 	}
-	svc := assistant.New(db, models, assistant.Config{BaseURL: cfg.Server.RootURL}).WithSettings(st)
+	svc := assistant.New(db, models, assistant.Config{BaseURL: cfg.Server.RootURL}).WithSettings(st).WithReadBack(func(ctx context.Context, userID string) (string, error) {
+		u, err := users.Get(ctx, userID)
+		if err != nil {
+			return "", err
+		}
+		return tokens.GenerateChatToken(ctx, u, "", time.Minute)
+	})
 	svc.Start(context.Background())
 	return svc
 }

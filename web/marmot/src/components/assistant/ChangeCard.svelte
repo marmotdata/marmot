@@ -64,7 +64,7 @@
 	state={STATES[action.status] ?? 'dismissed'}
 	destructive={action.destructive}
 	{busy}
-	class:undone={!!action.undone_at}
+	class:own-outcome={!!action.undone_at || action.outcome_unknown}
 	approve-label={verb}
 	decline-label={m.assistant_change_decline()}
 	onmm-approve={onapprove}
@@ -108,7 +108,11 @@
 			</div>
 		</mm-disclosure>
 	</div>
-	{#if action.undone_at}
+	{#if action.outcome_unknown}
+		<mm-callout slot="meta" tone="warning" compact heading={m.changes_unknown()}>
+			{m.changes_unknown_body()}
+		</mm-callout>
+	{:else if action.undone_at}
 		<mm-status-pill slot="meta" status="neutral" icon="undo">
 			{m.assistant_change_undone()}
 		</mm-status-pill>
@@ -131,8 +135,8 @@
 </mm-change-request>
 
 <style>
-	/* The element has no word for a change put back, so the pill says it and its own Done goes */
-	mm-change-request.undone::part(actions) {
+	/* The element has no word for a change put back or one that may have run, so the card says it and the element's own word goes */
+	mm-change-request.own-outcome::part(actions) {
 		display: none;
 	}
 	.request,

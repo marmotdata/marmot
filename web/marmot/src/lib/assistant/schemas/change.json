@@ -53,6 +53,9 @@
 			"type": "string",
 			"minLength": 1
 		},
+		"outcome_unknown": {
+			"type": "boolean"
+		},
 		"path": {
 			"type": "string",
 			"minLength": 1

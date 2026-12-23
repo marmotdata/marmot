@@ -46,6 +46,10 @@ class AssistantAction(BaseModel):
     id: StrictStr | None = None
     method: StrictStr | None = None
     operation: StrictStr | None = None
+    outcome_unknown: StrictBool | None = Field(
+        default=None,
+        description="OutcomeUnknown is set on a failed change that may have been made all the same: Marmot stopped while it ran.",
+    )
     path: StrictStr | None = None
     reason: StrictStr | None = Field(
         default=None,
@@ -86,6 +90,7 @@ class AssistantAction(BaseModel):
         "id",
         "method",
         "operation",
+        "outcome_unknown",
         "path",
         "reason",
         "ref",
@@ -166,6 +171,7 @@ class AssistantAction(BaseModel):
                 "id": obj.get("id"),
                 "method": obj.get("method"),
                 "operation": obj.get("operation"),
+                "outcome_unknown": obj.get("outcome_unknown"),
                 "path": obj.get("path"),
                 "reason": obj.get("reason"),
                 "ref": obj.get("ref"),

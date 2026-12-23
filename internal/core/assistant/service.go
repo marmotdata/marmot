@@ -166,6 +166,9 @@ type Service struct {
 	// settings keeps what an administrator chose, such as how long conversations are kept; nil uses the defaults.
 	settings settings.Store
 	sweeper  *background.SingletonTask
+	closer   *background.SingletonTask
+	// readBack signs in as a person to see what a change of theirs left, see WithReadBack.
+	readBack func(ctx context.Context, userID string) (string, error)
 	// docs is Marmot's own documentation, bundled into the binary; nil when it could not be read, and then the docs tools say so.
 	docs *marmotdocs.Docs
 	// address is the instance's own address, from Config.BaseURL; empty when it is not known.
@@ -410,6 +413,7 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	}
 
 	// Whatever the model is still owed from its last reply goes first: the results it is waiting on, and for each undecided change, that the person wrote instead of deciding.
+	s.ended(ctx, id, state, "")
 	var results []llm.ToolResult
 	undone := s.undoneNote(ctx, id, state.nonce)
 	staying, stayNote := s.stayed(ctx, c, id, state)
@@ -552,6 +556,7 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		// The model went on while this waited, so it is owed no result and hears of it in words
 		state.held = append(state.held, held{ActionID: a.ID, Content: aboutCard(a, content, state.nonce), IsError: isErr})
 	}
+	s.ended(ctx, a.ConversationID, state, a.ID)
 	waiting := false
 	for i := range state.held {
 		h := &state.held[i]

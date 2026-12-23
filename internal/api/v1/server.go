@@ -771,7 +771,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	}
 	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db))))
 	server.modelConnections.Usage().Start(context.Background())
-	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore)
+	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 	notesSvc := notes.New(assetSvc, knowledgeSvc, docsSvc, teamSvc)
 	agentDeps := tasks.Deps{

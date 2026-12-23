@@ -289,13 +289,17 @@ func (t *turn) redraw(ctx context.Context, a *assistant.Action, problem string) 
 	for _, p := range posts {
 		out, rec := out, rec
 		if t.isApart(p) {
-			out, rec = t.apartMessage(ctx, a, problem), apartRecord(a)
+			out, rec = t.apartMessage(ctx, a, problem), changeRecord(a)
 		} else if t.bare {
-			out, _ = changeView{title: "This change", url: t.conversationURL(t.thread.conversationID), note: stands(a.Status)}.message(t.platform.Limits(), t.linkBase)
+			out, _ = changeView{title: "This change", url: t.conversationURL(t.thread.conversationID), note: stands(a)}.message(t.platform.Limits(), t.linkBase)
 		}
 		err := chatops.Clean(t.creds, chat.Retry(ctx, replyWait, func(ctx context.Context) error { return t.platform.Edit(ctx, t.creds, p.ref(), out) }))
 		if err != nil && !errors.Is(err, chat.ErrGone) {
 			log.Warn().Err(err).Msg("The message of a change in chat could not be edited")
+		}
+		if errors.Is(err, chat.ErrUnreachable) && rec.kind == kindAnswer {
+			// It may still say that the change runs, so catchUp comes back to it
+			rec.state = stateOpen
 		}
 		if err := t.s.store.posted(ctx, p.connectionID, p.ref(), t.thread.id, rec, t.s.now()); err != nil {
 			log.Warn().Err(err).Msg("Recording the message of a change in chat failed")
