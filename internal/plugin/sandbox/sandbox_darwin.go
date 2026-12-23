@@ -159,7 +159,7 @@ func prepare(spec Spec, args []string) (launch *Launch, err error) {
 		return nil, fmt.Errorf("finding the Marmot binary: %w", err)
 	}
 	// The launcher ignores the name; it rides on the command so the host can find the plugin's processes by it.
-	cmd := exec.Command(self, LauncherArg, name) //nolint:gosec // G204: this very binary, with a fixed argument and a name made above
+	cmd := launch.command(self, LauncherArg, name)
 	cmd.Env = pluginEnv(launch.Scratch, limits)
 	// The launcher reads its configuration from the second of these; the first only keeps the numbering the same as on Linux.
 	cmd.ExtraFiles = files[:]

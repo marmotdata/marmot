@@ -3,6 +3,7 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"google.golang.org/grpc/codes"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
@@ -264,6 +266,31 @@ type Launch struct {
 	violation *LimitError
 	stop      chan struct{}
 	closeOnce sync.Once
+	// started is Cmd once its process runs. The SDK starts it, so the watchdog may not look at Cmd itself before.
+	started atomic.Pointer[exec.Cmd]
+}
+
+// command makes a command that sets started when it is started, whoever does so.
+func (l *Launch) command(name string, args ...string) *exec.Cmd {
+	ctx := &startContext{Context: context.Background()}
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: this very binary, with fixed arguments
+	ctx.begun = func() {
+		if cmd.Process != nil {
+			l.started.CompareAndSwap(nil, cmd)
+		}
+	}
+	return cmd
+}
+
+// startContext never ends. Cmd.Start asks a command's context for its end once more after the process was made, on the goroutine that made it, which is the only word of a start that whoever hands a Cmd to others gets.
+type startContext struct {
+	context.Context
+	begun func()
+}
+
+func (c *startContext) Done() <-chan struct{} {
+	c.begun()
+	return nil
 }
 
 // Logger returns the logger to pass to the plugin SDK. It keeps what the launcher says, so a failure to start can be explained.
@@ -367,24 +394,25 @@ func (l *Launch) watch() {
 			return
 		case <-ticker.C:
 		}
+		cmd := l.started.Load()
 		if tick%memoryEvery == 0 {
-			held = groupHeldFiles(l.Cmd, l.Scratch, l.own)
+			held = groupHeldFiles(cmd, l.Scratch, l.own)
 		}
 		var violation *LimitError
 		used, tooDeep := scratchUsage(l.Scratch)
 		switch {
 		case tooDeep || used+held.scratch > l.limits.ScratchBytes:
 			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, TooDeep: tooDeep} //nolint:gosec // G115: withDefaults makes it positive
-		case l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup:
+		case l.maxGroup > 0 && groupTasks(cmd) > l.maxGroup:
 			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
-		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(l.Cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
+		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
 			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
 		if violation != nil {
 			l.mu.Lock()
 			l.violation = violation
 			l.mu.Unlock()
-			killGroup(l.Cmd)
+			killGroup(cmd)
 			return
 		}
 	}

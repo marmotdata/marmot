@@ -226,7 +226,7 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 		}
 	}
 
-	cmd := exec.Command("/proc/self/exe", LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
+	cmd := launch.command("/proc/self/exe", LauncherArg)
 	cmd.Env = pluginEnv(launch.Scratch, limits)
 	cmd.ExtraFiles = []*os.File{binary, configFile}
 	if joinFile != nil {
