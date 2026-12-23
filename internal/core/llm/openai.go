@@ -9,8 +9,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -344,7 +347,8 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.model.post(ctx, c.request(messages, false))
+	req := c.request(messages, false)
+	resp, err := c.model.post(ctx, req)
 	if err != nil {
 		return nil, c.failed(err)
 	}
@@ -365,7 +369,9 @@ func (c *openAIConversation) Send(ctx context.Context, turn Turn) (*Reply, error
 	if choice.FinishReason != nil {
 		finish = *choice.FinishReason
 	}
-	return c.keep(messages, out.Model, choice.Message.Content, choice.Message.ToolCalls, finish, out.Usage), nil
+	reply := c.keep(messages, out.Model, choice.Message.Content, choice.Message.ToolCalls, finish, out.Usage)
+	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
+	return reply, nil
 }
 
 func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText func(string)) (*Reply, error) {
@@ -373,7 +379,8 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.model.post(ctx, c.request(messages, true))
+	req := c.request(messages, true)
+	resp, err := c.model.post(ctx, req)
 	if err != nil {
 		return nil, c.failed(err)
 	}
@@ -440,7 +447,48 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)
 	}
-	return c.keep(messages, model, text.String(), calls, finish, usage), nil
+	reply := c.keep(messages, model, text.String(), calls, finish, usage)
+	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
+	return reply, nil
+}
+
+// smallestWindow is the smallest context window a server gives a model by default, Ollama's, so no shorter request is cut.
+const smallestWindow = 4096
+
+// cutLogged holds the servers and models whose cut requests were logged, since a model is built anew for every conversation.
+var cutLogged sync.Map
+
+// cutFrom is Reply.CutFrom for a request of which the server counted so many tokens, and logs the first of each server and model.
+func (m *openAIModel) cutFrom(req openAIRequest, counted int64) int64 {
+	sent := req.estimate()
+	if counted <= 0 || sent <= smallestWindow || counted*2 >= sent {
+		return 0
+	}
+	if _, told := cutLogged.LoadOrStore(m.endpoint+" "+m.cfg.Model, true); !told {
+		server := ""
+		if u, err := url.Parse(m.endpoint); err == nil {
+			server = u.Host
+		}
+		log.Warn().Str("server", server).Str("model", m.cfg.Model).Int64("counted", counted).Int64("sent_about", sent).Msg("The model's server read far less than it was sent, so its context window is probably too small and it dropped the oldest messages")
+	}
+	return sent
+}
+
+// estimate is about how many tokens the request takes, erring low. It counts letters and not bytes, and half of the tools, as Ollama's template for gpt-oss writes their schemas in under half of what the JSON takes.
+func (r openAIRequest) estimate() int64 {
+	n := 0
+	if tools, err := json.Marshal(r.Tools); err == nil {
+		n = utf8.RuneCount(tools) / 2
+	}
+	for _, m := range r.Messages {
+		if m.Content != nil {
+			n += utf8.RuneCountInString(*m.Content)
+		}
+		for _, call := range m.ToolCalls {
+			n += utf8.RuneCountInString(call.Function.Name + call.Function.Arguments)
+		}
+	}
+	return int64(n) * 2 / 7
 }
 
 // failed is what a call that failed with err returns.

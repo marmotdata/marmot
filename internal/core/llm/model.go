@@ -119,6 +119,11 @@ type Reply struct {
 	// may route a request to another model than the one asked for; empty
 	// when the API does not say.
 	Model string
+	// CutFrom is about how many tokens were sent, set only when the server
+	// counted far fewer (Usage.Input): it left out the oldest messages to
+	// fit the model's window, as Ollama does without a word. It is an
+	// estimate, so it is a reason to warn and not to stop.
+	CutFrom int64
 }
 
 // ToolCall is the model asking for a tool.
