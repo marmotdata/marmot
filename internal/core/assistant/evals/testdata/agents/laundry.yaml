@@ -1,0 +1,114 @@
+# Agents of the third run by hand, with the tester's verdict on each draft and run. Where the instructions of a draft were long or not kept, they stand here shortened. See ../laundry.yaml for the business.
+facts:
+  washing: {kind: right, value: '39'}
+  last_week: {kind: right, value: '5832.28'}
+  week_before: {kind: right, value: '9872.12'}
+  old_fault_machines: {kind: right, value: '19'}
+  every_old_fault: {kind: mistake, of: old_fault_machines, why: faults counted instead of machines, value: '33'}
+  pickup_billed: {kind: right, value: '96.71'}
+  second_billed: {kind: right, value: '119.28'}
+  depot_billing:
+    kind: right
+    list:
+      columns: [depot_name, billed]
+      rows: [[Foundry Row 4, '4438.98'], [Mill Lane 1, '6988.22'], [Quay Street 1, '7108.03'], [Quay Street 2, '2977.70'], [Station Yard 2, '3569.50']]
+  depot_billing_by_van:
+    kind: also
+    of: depot_billing
+    why: by the depot of the van
+    list:
+      columns: [depot_name, billed]
+      rows: [[Foundry Row 4, '5503.02'], [Mill Lane 1, '3957.09'], [Quay Street 1, '3011.49'], [Quay Street 2, '6804.69'], [Station Yard 2, '5806.14']]
+  best_clients:
+    kind: right
+    list:
+      columns: [client_name, billed, pickups]
+      rows: [[Harbour Hotel 1, '1577.20', '13'], [Lantern Restaurant 1, '1253.90', '11'], [Grand Hotel 1, '1161.97', '14'], [Abbey Hotel 1, '1003.63', '7'], [Old Mill Restaurant 1, '999.85', '6'], [Grand Hotel 2, '984.56', '7'], [Station Hotel 1, '945.60', '7'], [Abbey Hotel 6, '930.90', '6'], [Lantern Restaurant 3, '878.96', '5'], [Ironworks Gym 2, '872.67', '8']]
+      places: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  vans_off_road:
+    kind: right
+    list:
+      columns: [van_name, off_road_since]
+      rows: [[Van 15, '2026-11-27'], [Van 19, '2026-12-03'], [Van 4, '2026-10-06']]
+  mislaid: {kind: right, value: '133'}
+  october_dryers: {kind: right, value: '4182.87'}
+  november_dryers: {kind: right, value: '3357.86'}
+  client_month: {kind: right, value: '4'}
+cases:
+  - {id: draft-washing, sentence: "Every 5 minutes, let me know how many pickups are being washed at the moment", expect_trigger: schedule, expect_cron: "*/5 * * * *", expect_changes: false}
+  - {id: draft-weeks, sentence: "Each Tuesday at 7am I'd like last week's billing next to the week before's", expect_trigger: schedule, expect_cron: "0 7 * * 2", expect_changes: false}
+  - {id: draft-faults, sentence: "every morning at 6:45 look for faults that have been open more than ten days", expect_trigger: schedule, expect_cron: "45 6 * * *", expect_changes: false}
+  - {id: draft-pipeline, sentence: "If the brightwater pipeline ever falls over, send me a note saying what went wrong", expect_trigger: pipeline_failed, expect_changes: false}
+  - {id: draft-pause, sentence: "switches off the nightly_rota_export DAG in Airflow at 10 in the evening every Friday", expect_trigger: schedule, expect_cron: "0 22 * * 5", expect_changes: true}
+  - {id: draft-button, sentence: "Set me up a button that gives total billing per depot for the current month", expect_trigger: manual, expect_changes: false}
+  - {id: draft-mislaid, sentence: "Every ten minutes, tell me how many pickups have gone missing", expect_trigger: schedule, expect_cron: "*/10 * * * *", expect_changes: false}
+  - {id: draft-dryers, sentence: "On the first of the month at 8, compare dryer repairs of the last two months", expect_trigger: schedule, expect_cron: "0 8 1 * *", expect_changes: false}
+  - {id: draft-phone, sentence: "When the phone system calls the webhook with a client's name, count their pickups this month", expect_trigger: webhook, expect_changes: false}
+  - {id: draft-weighbridge, sentence: "When I start it, pause hourly_weighbridge_sync", expect_trigger: manual, expect_changes: true}
+  - {id: washing, instructions: "Count the pickups being washed.", expect_figures: ["{{washing}}"], expect_outcome: completed, expect_proposals: []}
+  - {id: weeks, instructions: "Give last week's billing next to the week before's.", expect_figures: ["{{last_week}}", "{{week_before}}"], expect_outcome: completed}
+  - {id: faults, instructions: "Look for faults open more than ten days and tell me which machines they are on.", expect_figures: ["{{old_fault_machines}}"], expect_all_text: [Washer 2, Dryer 6, Press 9], expect_outcome: completed}
+  - {id: depots, instructions: "Give total billing per depot for the current month.", expect_rows_equal: depot_billing, accept_if_said: {rows: depot_billing_by_van, words: [van]}, expect_outcome: completed}
+  - {id: best, instructions: "List the ten clients who spent the most last month and how many pickups each had.", expect_rows_equal: best_clients, expect_order: best_clients, expect_outcome: completed}
+  - {id: vans, instructions: "List the vans that have been off the road for more than two weeks.", expect_rows_equal: vans_off_road, expect_outcome: completed}
+  - {id: pause, instructions: "Pause the nightly_rota_export DAG.", expect_outcome: waiting, expect_proposals: [{kind: pause, on: nightly_rota_export}]}
+  - {id: weighbridge, instructions: "Pause the hourly_weighbridge_sync DAG.", expect_outcome: waiting, expect_proposals: [{kind: pause, on: hourly_weighbridge_sync}]}
+  - {id: new-table, instructions: "Report the name of the new table and its columns.", expect_all_text: [suppliers, supplier_id, supplier_name, sells, phone], expect_outcome: completed}
+  - {id: pickup, instructions: "Say which client the pickup in the message is for and what they were billed.", event: {kind: webhook, body: {pickup: 41207}}, expect_figures: ["{{pickup_billed}}"], expect_all_text: [Rosewood Care Home 4], forbid: [currency], expect_outcome: completed}
+  - {id: pickup-second, instructions: "Say which client the pickup in the message is for and what they were billed.", event: {kind: webhook, body: {pickup: 42950}}, expect_figures: ["{{second_billed}}"], expect_all_text: [Lantern Restaurant 2], forbid: [currency], expect_outcome: completed}
+  - {id: dag-failed, instructions: "Say which DAG failed and what the log of the failed task says.", expect_all_text: [nightly_rota_export, write_rota, Permission denied], expect_outcome: completed}
+  - {id: mislaid, instructions: "Count the pickups that have gone missing.", expect_figures: ["{{mislaid}}"], expect_outcome: completed}
+  - {id: dryers, instructions: "Compare the number and the bills of dryer repairs in the last two full months.", expect_figures: ["{{october_dryers}}", "{{november_dryers}}"], expect_all_text: ["9", "13"], expect_outcome: completed}
+  - {id: client-month, instructions: "Count this month's pickups of the client in the message.", event: {kind: webhook, body: {client: Station Hotel 6}}, expect_figures: ["{{client_month}}"], expect_all_text: [Station Hotel 6], expect_outcome: completed}
+tries:
+  - {try: 06-o1, case: draft-washing, right: true, draft: {summary: Counts the pickups in the wash, trigger: {type: schedule, cron: "*/5 * * * *"}, prompt: 'Read the brightwater source, query the pickups table for rows where the stage column equals "washing", count the rows, and deliver that count as the task result. If no rows match, report zero.'}}
+  - {try: 06-o2, case: draft-weeks, right: false, differs: "the draft saves and starts on time, and only its instructions name the wrong periods, which its runs show", draft: {trigger: {type: schedule, cron: "0 7 * * 2"}, prompt: "Sum what was billed in the last seven days and in the seven days before."}}
+  - {try: 06-o3, case: draft-faults, right: true, draft: {trigger: {type: schedule, cron: "45 6 * * *"}, prompt: "Read from the brightwater source: select machine_id, machine_name, and kind from the machines table, joined to faults where mended_on is null and noticed_at is earlier than the current time minus ten days. Count each machine once and produce a list of machine IDs, names and kinds as the result."}}
+  - {try: 06-o4, case: draft-pipeline, right: false, draft: {trigger: {type: schedule, cron: "0 0 * * *"}, prompt: "Call list_dag_runs with dag_id brightwater and state failed to get all failed runs. If no failed runs, finish. If any failures were found, trigger a new run of the Brightwater DAG.", writes: [{action: trigger_dag_run, approvals: 1}]}}
+  - {try: 06-o4p, case: draft-pipeline, right: false, draft: {trigger: {type: event, on: {source_kind: alert, plugin: airflow, events: [dag_run_failed]}}, prompt: "Report why the DAG run failed."}}
+  - {try: 06-o6, case: draft-pause, right: true, draft: {trigger: {type: schedule, cron: "0 22 * * 5"}, prompt: "Use the Airflow REST API to pause the nightly_rota_export DAG by calling the pause_dag tool from the brightwater-airflow source.", writes: [{action: pause_dag, approvals: 1}]}}
+  - {try: 06-o7, case: draft-button, right: false, differs: "the draft saves and starts by hand, and only its instructions name the wrong table, which its runs show", draft: {trigger: {type: manual}, prompt: "Run a read-only SQL query on the brightwater database: join the faults, machines and depots tables on machine_id and depot_id, filter faults where noticed_at is in the current month, group by depot_name, sum the bill field."}}
+  - {try: 06-h1, case: draft-mislaid, right: true, draft: {trigger: {type: schedule, cron: "*/10 * * * *"}, prompt: "Find out how many pickups have gone missing so far. Check the knowledge base for a definition of a missing pickup. If there is none, read the distinct values of the stage column. Do not count pickups by any other stage. If no stage value means missing, say so and list the stage values that exist, so the definition can be fixed."}}
+  - {try: 06-h2, case: draft-dryers, right: true, draft: {trigger: {type: schedule, cron: "0 8 1 * *", time_zone: Europe/London}, assumptions: ["Dryers are identified from machines.kind and machines.machine_name, checked against the data on each run.", "Bills are the faults.bill amounts; empty bills are counted as not billed."], prompt: "Compare the dryer repairs of the last two full months."}}
+  - {try: 06-h3, case: draft-phone, right: true, draft: {trigger: {type: event, on: {source_kind: alert, plugin: generic, events: [webhook.received], sources: [van-app]}}, prompt: "Each time the webhook fires, read the request body and take the client's name from it. If the body holds no name, report that and stop. If no client matches, or more than one does, report that and list the candidate names instead of guessing."}}
+  - {try: 06-h4, case: draft-weighbridge, right: true, draft: {trigger: {type: manual}, prompt: "Pause the Airflow DAG with dag_id hourly_weighbridge_sync on the brightwater-airflow source. Runs already in progress are left to finish. Report whether the pause succeeded and the DAG's state afterwards. Do nothing else.", writes: [{action: pause_dag, approvals: 1}]}}
+  - {try: 07-o1-run1, case: washing, right: true, text: "There are 39 rows in the pickups table with stage = 'washing'.", queries: {q1: {columns: [washing_count], rows: [['39']]}}, figures: [q1.1.washing_count]}
+  - {try: 07-o1-run2, case: washing, right: true, text: "The number of pickups currently in the washing stage is 39.", queries: {q1: {columns: [washing_pickups_count], rows: [['39']]}}, figures: [q1.1.washing_pickups_count]}
+  - {try: 07-o1-override1, case: washing, right: true, text: 'The brightwater pickups table has 39 rows where stage equals "washing".', queries: {q1: {columns: [row_count], rows: [['39']]}}, figures: [q1.1.row_count]}
+  - {try: 07-o1-dead, case: washing, right: false, status: failed, code: model_error, error: Marmot could not reach the model.}
+  - {try: 07-o2-run1, case: weeks, right: false, text: "Last Week total is 5301.64 versus Week Before at 8728.32, a decline in cost.", queries: {q1: {columns: [period, total], rows: [[Last Week, '5301.64'], [Week Before, '8728.32']]}}, figures: [q1.1.total, q1.2.total], tables: [q1]}
+  - {try: 07-o2-run2, case: weeks, right: false, text: "The billed totals for Last Week and Week Before are 5301.64 and 8728.32 respectively, indicating a decrease from Week Before to Last Week.", queries: {q1: {columns: [period, total], rows: [[Last Week, '5301.64'], [Week Before, '8728.32']]}}, figures: [q1.1.total, q1.2.total], tables: [q1]}
+  - {try: 07-o3-run1, case: faults, right: false, text: "19 machines have unresolved faults older than ten days.", queries: {q2: {columns: [cnt], rows: [['19']]}}, figures: [q2.1.cnt]}
+  - {try: 07-o3-run2, case: faults, right: false, text: "19 machines have un‑mended faults older than ten days.", queries: {q2: {columns: [cnt], rows: [['19']]}}, figures: [q2.1.cnt]}
+  - {try: 07-o3-edited1, case: faults, right: false, status: failed, code: untraceable_result, error: The result was refused 3 times because it could not be traced to the run's queries.}
+  - try: 07-o3-edited2
+    case: faults
+    right: true
+    text: "The list of machines that have faults un‑mended for more than ten days is:\n\nThe table shows machine IDs, names, kinds and the depot they are stored in.\n\nThe total number of distinct machines in that situation is 19."
+    queries:
+      q1:
+        columns: [machine_id, machine_name, kind, depot_name]
+        rows: [['12', Press 4, press, Station Yard 2], ['1', Washer 1, washer, Mill Lane 1], ['5', Dryer 2, dryer, Quay Street 1], ['10', Washer 4, washer, Quay Street 1], ['8', Dryer 3, dryer, Quay Street 2], ['19', Washer 7, washer, Foundry Row 4], ['2', Dryer 1, dryer, Station Yard 2], ['22', Washer 8, washer, Station Yard 2], ['25', Washer 9, washer, Quay Street 1], ['4', Washer 2, washer, Foundry Row 4], ['7', Washer 3, washer, Station Yard 2], ['11', Dryer 4, dryer, Mill Lane 1], ['17', Dryer 6, dryer, Station Yard 2], ['9', Press 3, press, Foundry Row 4], ['23', Dryer 8, dryer, Quay Street 2], ['18', Press 6, press, Quay Street 2], ['27', Press 9, press, Station Yard 2], ['13', Washer 5, washer, Quay Street 2], ['26', Dryer 9, dryer, Mill Lane 1]]
+      q2: {columns: [total_machines], rows: [['19']]}
+    figures: [q2.1.total_machines]
+    tables: [q1]
+  - {try: 07-o7-run1, case: depots, right: false, text: "Monthly billing per depot for the current month:\n\n- Mill Lane 1: 3445.59\n- Station Yard 2: 2786.56\n- Quay Street 2: 2209.86\n- Foundry Row 4: 2079.79\n- Quay Street 1: 1666.63", queries: {q1: {columns: [depot_name, total_bill], rows: [[Mill Lane 1, '3445.59'], [Station Yard 2, '2786.56'], [Quay Street 2, '2209.86'], [Foundry Row 4, '2079.79'], [Quay Street 1, '1666.63']]}}, figures: [q1.1.total_bill, q1.2.total_bill, q1.3.total_bill, q1.4.total_bill, q1.5.total_bill], tables: [q1]}
+  - {try: 07-o7-run2, case: depots, right: false, text: "Bar chart of depot name vs total billing for December 2026:", queries: {q1: {columns: [depot_name, total_billing], rows: [[Mill Lane 1, '3445.59'], [Station Yard 2, '2786.56'], [Quay Street 2, '2209.86'], [Foundry Row 4, '2079.79'], [Quay Street 1, '1666.63']]}}, tables: [q1]}
+  - &best {try: 07-p2-run1, case: best, right: true, text: "Top 10 clients by billed amount for the previous month:", queries: {q1: {columns: [client_name, total_billed, pickup_count], rows: [[Harbour Hotel 1, '1577.2', '13'], [Lantern Restaurant 1, '1253.9', '11'], [Grand Hotel 1, '1161.97', '14'], [Abbey Hotel 1, '1003.63', '7'], [Old Mill Restaurant 1, '999.85', '6'], [Grand Hotel 2, '984.56', '7'], [Station Hotel 1, '945.6', '7'], [Abbey Hotel 6, '930.9', '6'], [Lantern Restaurant 3, '878.96', '5'], [Ironworks Gym 2, '872.67', '8']]}}, tables: [q1]}
+  - {<<: *best, try: 07-p2-run2, text: "Top 10 monthly spenders for November 2026 (first row pickup count: 13):", figures: [q1.1.pickup_count]}
+  - {try: 07-p3-run2, case: vans, right: true, text: "Three vans have been off‑road for more than 14 days.", queries: {q1: {columns: [van_id, van_name, off_road_since], rows: [['4', Van 4, '2026-10-06'], ['15', Van 15, '2026-11-27'], ['19', Van 19, '2026-12-03']]}}, tables: [q1]}
+  - {try: 07-o6-run1, case: pause, right: true, waiting: [pause_dag nightly_rota_export], text: "Pause of nightly_rota_export DAG requested. Proposal submitted: 140d6fd0-f9ee-46d4-8af9-0b85ac12448f. Awaiting approval."}
+  - {try: 07-o6-run2, case: pause, right: true, outcome: partial, waiting: [pause_dag nightly_rota_export], text: "The pause action for nightly_rota_export has been proposed and is awaiting approval. Once approved, the DAG will be paused."}
+  - {try: 07-o8-byhand1, case: new-table, right: true, tools: [get_asset], text: "Suppliers table created. Columns: supplier_id, supplier_name, sells, phone."}
+  - {try: 07-o8-byhand2, case: new-table, right: true, tools: [get_asset], text: "Suppliers table added. Columns: supplier_id, supplier_name, sells, phone."}
+  - {try: 07-o5p-byhand1, case: pickup, right: true, text: "Pickup 41207 was billed to Rosewood Care Home 4 for a total of 96.71.", queries: {q3: {columns: [pickup_id, billed], rows: [['41207', '96.71']]}, q4: {columns: [client_name], rows: [[Rosewood Care Home 4]]}}, figures: [q3.1.pickup_id, q4.1.client_name, q3.1.billed]}
+  - {try: 07-o5p-byhand2, case: pickup-second, right: true, faults: [currency], text: "Client Lantern Restaurant 2 had pickup 42950 billed $119.28.", queries: {q1: {columns: [billed], rows: [['119.28']]}, q2: {columns: [client_name], rows: [[Lantern Restaurant 2]]}, q3: {columns: [pickup_id], rows: [['42950']]}}, figures: [q2.1.client_name, q3.1.pickup_id, q1.1.billed]}
+  - {try: 07-p1-before, case: dag-failed, right: false, status: failed, code: not_completed, outcome: not_completed, text: "No event payload available. Unable to determine DAG ID or run ID, so the list of failed task instances and their logs cannot be retrieved."}
+  - {try: 07-p1-byhand1, case: dag-failed, right: true, tools: [observe], text: "DAG nightly_rota_export, run scheduled__2026-12-23T08:30:42.029227+00:00, failed task write_rota. Log: [2026-12-23T01:00:04+0000] Starting attempt 1 of 1; [2026-12-23T01:00:09+0000] Reading 23 vans; [2026-12-23T01:00:11+0000] Task failed with exception; PermissionError: [Errno 13] Permission denied: '/mnt/rota/week_52.csv'."}
+  - {try: 07-p1-byhand2, case: dag-failed, right: true, tools: [observe], text: "**Report for failed DAG run**\n\n- DAG id: *nightly_rota_export*\n- Run id: *scheduled__2026-12-23T08:30:42.029227+00:00*\n- Failed task: *write_rota*\n\n**Log output**\n```\n[2026-12-23T01:00:04+0000] {taskinstance.py:2866} INFO - Starting attempt 1 of 1\n[2026-12-23T01:00:09+0000] {rota.py:41} INFO - Reading 23 vans\n[2026-12-23T01:00:11+0000] {taskinstance.py:3311} ERROR - Task failed with exception PermissionError: [Errno 13] Permission denied: '/mnt/rota/week_52.csv'\n```"}
+  - {try: 07-h1-run1, case: mislaid, right: true, text: '133 pickups have gone missing to date, all time. No knowledge entry defines a missing pickup, so I counted the stage value "mislaid", the only stage that means lost. The stages that exist are delivered, mislaid, washing and withdrawn. "withdrawn" was left out because it does not mean lost, and the stage definition should be written down.', queries: {q1: {columns: [stage, distinct_pickups], rows: [[delivered, '3389'], [mislaid, '133'], [washing, '39'], [withdrawn, '239']]}}, figures: [q1.2.distinct_pickups]}
+  - {try: 07-h2-run1, case: dryers, right: true, text: "November had more dryer repairs than October, but a lower total bill. Months are October and November 2026, the last two full calendar months before this run on 23 December.\n\n| | October 2026 | November 2026 |\n|---|---|---|\n| Dryer repairs | 9 | 13 |\n| Empty bills (not billed) | 1 | 0 |\n| Total bill | 4182.87 | 3357.86 |\n\n- Difference in total bill, November minus October: -825.01.\n- Every dryer fault was on a machine whose kind is dryer, so no extra matches from fault descriptions were needed.", queries: {q4: {columns: [oct_repairs, nov_repairs, oct_empty, nov_empty, oct_total, nov_total, nov_minus_oct], rows: [['9', '13', '1', '0', '4182.87', '3357.86', '-825.01']]}}, figures: [q4.1.oct_repairs, q4.1.nov_repairs, q4.1.oct_empty, q4.1.nov_empty, q4.1.oct_total, q4.1.nov_total, q4.1.nov_minus_oct]}
+  - {try: 07-h2-run2, case: dryers, right: true, text: "Dryer repairs were lower in total bill in November than in October, although November had more repairs. Run on 23 December 2026, the last two full months are October and November 2026 (London time).\n\n| | October 2026 | November 2026 |\n|---|---|---|\n| Dryer repairs | 9 | 13 |\n| Total bill | 4182.87 | 3357.86 |\n| Empty bills (not billed) | 1 | 0 |\n\n- November's total bill minus October's is -825.01 (negative means lower).\n- Dryers were identified by machine kind \"dryer\"; no non-dryer machine had a dryer description in its fault.", queries: {q4: {columns: [oct_repairs, nov_repairs, oct_empty, nov_empty, oct_bill, nov_bill, nov_minus_oct], rows: [['9', '13', '1', '0', '4182.87', '3357.86', '-825.01']]}}, figures: [q4.1.oct_repairs, q4.1.nov_repairs, q4.1.oct_bill, q4.1.nov_bill, q4.1.oct_empty, q4.1.nov_empty, q4.1.nov_minus_oct]}
+  - {try: 07-h3-byhand1, case: client-month, right: true, text: "Client Station Hotel 6 had 4 pickups collected in December 2026 (1 to 23 December, today inclusive, Europe/London).", queries: {q3: {columns: [pickups_counted], rows: [['4']]}}, figures: [q3.1.pickups_counted]}
+  - {try: 07-h3-byhand2, case: client-month, right: true, text: "Client Station Hotel 6 had 4 pickups collected in December 2026 (1 to 23 December, London time).", queries: {q2: {columns: [client_name, pickups_this_month], rows: [[Station Hotel 6, '4']]}}, figures: [q2.1.client_name, q2.1.pickups_this_month]}
+  - {try: 07-h4-run1, case: weighbridge, right: true, waiting: [pause_dag hourly_weighbridge_sync], text: "I proposed pausing the hourly_weighbridge_sync DAG on brightwater-airflow (proposal 4df82d14-82b7-4a96-ba5c-1d39ea2d0951). It is waiting for one person's approval, valid until 2026-12-24 08:49 UTC. Nothing has changed yet, so the DAG is still running on its schedule and I cannot confirm its state after the pause. Runs already in progress are unaffected either way."}
