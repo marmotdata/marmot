@@ -71,7 +71,7 @@ func (s *Service) definition(in Input) (*Task, error) {
 		// The column keeps cents, so what would be rounded to nothing is refused like nothing
 		cents := math.Round(*b * 100)
 		if !(cents >= 1 && cents <= maxBudgetUSD*100) {
-			return nil, invalid("monthly_budget_usd", fmt.Sprintf("must be between $0.01 and $%d: leave it out for no budget", maxBudgetUSD))
+			return nil, invalid("monthly_budget_usd", fmt.Sprintf("must be between $0.01 and $%d: leave it out for no limit", maxBudgetUSD))
 		}
 		cents /= 100
 		t.MonthlyBudgetUSD = &cents

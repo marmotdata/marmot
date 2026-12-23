@@ -358,7 +358,7 @@ func (s *Service) withModels(ctx context.Context, list []*Task) {
 	}
 }
 
-// checkModels refuses to save a task on a model connection that does not exist, or with a budget its models have no prices for. One that exists and cannot be used now is kept: its runs say why. So are the other models and the budget that was, the task as it was saved before, names already: the web form does not show them, and what became of them must not stop a person from saving the rest.
+// checkModels refuses to save a task on a model connection that does not exist, or with a budget its models have no prices for. One that exists and cannot be used now is kept: its runs say why. So are the other models and the budget that was, the task as it was saved before, names already: what became of them must not stop a person from saving the rest.
 func (s *Service) checkModels(ctx context.Context, t, was *Task) error {
 	if was == nil {
 		was = &Task{}
@@ -393,7 +393,7 @@ func (s *Service) checkModels(ctx context.Context, t, was *Task) error {
 		for _, c := range unpriced {
 			names = append(names, c.Name)
 		}
-		return invalid("monthly_budget_usd", fmt.Sprintf("a budget needs a price for every model the agent may use, and there is none for %s: set 0 for a model that costs nothing", strings.Join(names, ", ")))
+		return invalid("monthly_budget_usd", fmt.Sprintf("a monthly limit needs a price for every model the agent may use, and there is none for %s: set it in Settings > Models, or 0 for a model that costs nothing", strings.Join(names, ", ")))
 	}
 	return nil
 }

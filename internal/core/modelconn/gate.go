@@ -258,15 +258,15 @@ func (e *FallbackError) Unwrap() []error {
 func ExplainRefusal(err error, manages bool) string {
 	var budget *modelusage.BudgetError
 	if errors.As(err, &budget) {
-		return fmt.Sprintf("The agent's budget of $%.2f for the month does not cover another call. It can run again from %s, or as soon as its budget is raised.", budget.BudgetUSD, budget.Until.Format("2 January 2006"))
+		return fmt.Sprintf("The agent's monthly limit of $%.2f does not cover another call. It can run again from %s, or as soon as its limit is raised.", budget.BudgetUSD, budget.Until.Format("2 January 2006"))
 	}
 	var unpriced *UnpricedError
 	if errors.As(err, &unpriced) {
-		out := fmt.Sprintf("Model %s has no price, so Marmot cannot tell what the agent spends and hold it to its budget.", unpriced.Connection.Name)
+		out := fmt.Sprintf("Model %s has no price, so Marmot cannot tell what the agent spends and hold it to its monthly limit.", unpriced.Connection.Name)
 		if !manages {
-			return out + " Ask an administrator to set the model's prices, or remove the agent's budget."
+			return out + " Ask an administrator to set the model's prices, or remove the agent's monthly limit."
 		}
-		return out + " Set its prices in Settings > Models, 0 for a model that costs nothing, or remove the agent's budget."
+		return out + " Set its prices in Settings > Models, 0 for a model that costs nothing, or remove the agent's monthly limit."
 	}
 	var r *RefusedError
 	if !errors.As(err, &r) {

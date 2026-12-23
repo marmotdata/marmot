@@ -66,7 +66,7 @@ func (s *Service) checkBudget(ctx context.Context, t *Task) error {
 	cents := func(usd float64) int64 { return int64(usd*100 + 0.5) }
 	return &limitspkg.ErrLimitExceeded{
 		Resource: limitspkg.Resource("task_budget_per_month"), Current: cents(*m.CostUSD), Limit: cents(*t.MonthlyBudgetUSD),
-		Message: fmt.Sprintf("This run did not start, because the agent has spent its budget of $%.2f for the month. It can run again from %s (UTC), or as soon as its budget is raised.",
+		Message: fmt.Sprintf("This run did not start, because the agent has reached its monthly limit of $%.2f. It can run again from %s (UTC), or as soon as its limit is raised.",
 			*t.MonthlyBudgetUSD, m.OverUntil.Format("2 January 2006")),
 	}
 }
