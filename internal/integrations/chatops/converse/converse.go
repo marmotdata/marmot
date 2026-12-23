@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
@@ -43,11 +44,22 @@ type Bots interface {
 	AnswersIn(ctx context.Context, connectionID, channelID string) (*chatops.Destination, error)
 	Credentials(ctx context.Context, connectionID string) (*chat.Credentials, chat.Platform, error)
 	URL(ctx context.Context, connectionID, path string) string
+	Settings(ctx context.Context) (chatops.Settings, error)
 }
 
 // Assistant is what it needs of assistant.Service.
 type Assistant interface {
 	Send(ctx context.Context, c assistant.Caller, id, text string, page *assistant.PageContext, sink assistant.Sink) error
+	// DecideOn approves or turns down a change of a conversation, and View says how a conversation's changes stand.
+	DecideOn(ctx context.Context, c assistant.Caller, actionID string, d assistant.Decision, sink assistant.Sink) error
+	View(ctx context.Context, c assistant.Caller, id string) (*assistant.ConversationDetail, error)
+}
+
+// Actions is what it needs of actions.Service, which decides who may do what about a change through a plugin's tool.
+type Actions interface {
+	Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error)
+	ChatPerson(ctx context.Context, userID, platform string) (actions.Person, error)
+	CanAs(ctx context.Context, who actions.Person, ids ...string) (map[string]actions.Options, error)
 }
 
 // Tokens issues the token a chat turn acts with. It is auth.Service.
@@ -64,6 +76,8 @@ type Deps struct {
 	// Authenticate returns who a chat token acts as, with every check a request gets, or a status other than 200. It is common.AuthenticateChatToken.
 	Authenticate func(ctx context.Context, token string) (auth.Principal, auth.Credential, int)
 	Audience     auth.AudienceResolver
+	// Actions may be nil, where plugins' tools are switched off.
+	Actions Actions
 }
 
 // Service answers people in chat. It is a chatops.Conversation.
@@ -269,11 +283,6 @@ func (s *Service) Command(ctx context.Context, connectionID string, cmd chat.Com
 		return reply(tryLater)
 	}
 	return reply("Your next message starts a new conversation.")
-}
-
-// Press implements chatops.Conversation.
-func (s *Service) Press(context.Context, string, chat.Press) chat.PressResult {
-	return chat.PressResult{Reply: "That button no longer does anything."}
 }
 
 // TookOver implements chatops.Conversation. Answers another replica left half written are closed once nothing holds their conversation, which may be a while after it stopped.

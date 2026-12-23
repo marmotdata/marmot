@@ -90,6 +90,18 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
+func (a *api) writes() []request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []request
+	for _, r := range a.seen {
+		if r.method != http.MethodGet && r.path != "/api/v1/mcp" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func newWorld(t *testing.T, replies ...any) *world {
 	t.Helper()
 	platform := chattest.NewPlatform()
@@ -122,6 +134,10 @@ func newWorld(t *testing.T, replies ...any) *world {
 	mux.Handle("PUT /api/v1/assets/{id}", w.api)
 	w.chat = assistant.New(w.db, models, assistant.Config{BaseURL: root})
 	w.chat.SetAPI(mux)
+	w.chat.SetChatApprovals(func(ctx context.Context) (bool, error) {
+		set, err := w.bots.Settings(ctx)
+		return set.ApproveFromChat, err
+	})
 	w.svc = New(Deps{
 		DB: w.db, Bots: w.bots, Assistant: w.chat, Tokens: authService, Audience: audience,
 		Authenticate: func(ctx context.Context, token string) (auth.Principal, auth.Credential, int) {
@@ -224,6 +240,60 @@ func (w *world) heard() string {
 }
 
 func says(text string) *llm.Reply { return &llm.Reply{Text: text, Stop: llm.StopEnd} }
+
+// pressed presses the button a message has under label, on what the platform shows now.
+func (w *world) pressed(who, label string) chat.PressResult {
+	w.t.Helper()
+	id, on := w.button(label)
+	require.NotEmpty(w.t, id, "no message shows the button %s", label)
+	return w.press(who, id, on)
+}
+
+func (w *world) press(who, id string, on chat.Ref) chat.PressResult {
+	w.events++
+	res := w.svc.Press(w.ctx, w.conn, chat.Press{EventID: fmt.Sprint("press-", w.events), Actor: account(who), ButtonID: id, On: on, Direct: strings.HasPrefix(on.ChannelID, "dm-")})
+	w.settle()
+	return res
+}
+
+// button finds the last message that shows a button now.
+func (w *world) button(label string) (string, chat.Ref) {
+	latest := map[chat.Ref]chat.Outgoing{}
+	var order []chat.Ref
+	for _, c := range w.platform.Calls() {
+		if c.Err != nil {
+			continue
+		}
+		if c.Op == "send" {
+			order = append(order, c.Ref)
+		}
+		latest[c.Ref] = c.Out
+		if c.Op == "delete" {
+			delete(latest, c.Ref)
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		for _, b := range latest[order[i]].Buttons {
+			if b.Label == label && b.ID != "" {
+				return b.ID, order[i]
+			}
+		}
+	}
+	return "", chat.Ref{}
+}
+
+// card is the last card on screen of a kind.
+func (w *world) card(kind string) *chat.Card {
+	w.t.Helper()
+	screen := w.platform.Screen()
+	for i := len(screen) - 1; i >= 0; i-- {
+		if c := screen[i].Card; c != nil && c.Kind == kind {
+			return c
+		}
+	}
+	w.t.Fatalf("no card of kind %s in %v", kind, w.platform.Texts())
+	return nil
+}
 
 // everything a platform was sent, whatever became of it.
 func (w *world) sent() string {

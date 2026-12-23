@@ -1,0 +1,509 @@
+package converse
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+)
+
+const (
+	// maxCardRows, maxCardColumns and maxCell bound a result in chat. The whole of it is in Marmot.
+	maxCardRows, maxCardColumns, maxCell = 10, 8, 60
+	// maxCards is how many cards one answer has, which leaves a message for its text.
+	maxCards = 5
+	// maxInline is the longest value written on the line of its name.
+	maxInline = 80
+)
+
+func cut(s string, n int) string {
+	s = chat.PlainText(s)
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
+}
+
+// titled is a card's title within the platform's limit.
+func titled(l chat.Limits, s string) string {
+	if l.Title > 0 {
+		return cut(s, l.Title)
+	}
+	return chat.PlainText(s)
+}
+
+// page is a page of Marmot, or empty when its address is not known.
+func page(linkBase, path string) string {
+	if linkBase == "" || !strings.HasPrefix(path, "/") {
+		return ""
+	}
+	return strings.TrimRight(linkBase, "/") + path
+}
+
+// queryCard shows a query's result, with as many rows as fit.
+func queryCard(l chat.Limits, linkBase, url string, body json.RawMessage) (chat.Outgoing, bool) {
+	var q assistant.QueryCard
+	if json.Unmarshal(body, &q) != nil || q.Superseded || len(q.Columns) == 0 {
+		return chat.Outgoing{}, false
+	}
+	var notes []string
+	if q.Basis != "" {
+		notes = append(notes, chat.Escape(q.Basis))
+	}
+	columns := min(len(q.Columns), maxCardColumns)
+	if n := len(q.Columns) - columns; n > 0 {
+		notes = append(notes, fmt.Sprintf("%d more columns are in Marmot.", n))
+	}
+	cells := func(row []string) []string {
+		out := make([]string, columns)
+		for i := range min(columns, len(row)) {
+			out[i] = cut(row[i], maxCell)
+		}
+		return out
+	}
+	rows := min(len(q.Rows), maxCardRows)
+	for ; rows >= 0; rows-- {
+		t := &chat.Table{Columns: cells(q.Columns), More: max(q.RowCount, len(q.Rows)) - rows}
+		for _, r := range q.Rows[:rows] {
+			t.Rows = append(t.Rows, cells(r))
+		}
+		out := chat.Outgoing{LinkBase: linkBase, Card: &chat.Card{Kind: "query", Title: titled(l, "Result from "+q.Source), Body: strings.Join(notes, "\n"), Table: t, URL: url}}
+		if chat.Fit(l, out) == nil {
+			return out, true
+		}
+	}
+	return chat.Outgoing{}, false
+}
+
+// itemsCard lists what an answer is about, each with its page.
+func itemsCard(l chat.Limits, linkBase, url string, body json.RawMessage) (chat.Outgoing, bool) {
+	var in struct {
+		Items []assistant.Item `json:"items"`
+	}
+	if json.Unmarshal(body, &in) != nil || len(in.Items) == 0 {
+		return chat.Outgoing{}, false
+	}
+	var lines []string
+	for _, i := range in.Items {
+		line := chat.Escape(i.Name)
+		if to := page(linkBase, i.Href); to != "" {
+			line = "[" + line + "](" + to + ")"
+		}
+		for _, more := range []string{i.Type, i.Detail, i.State} {
+			if more != "" {
+				line += " · " + chat.Escape(more)
+			}
+		}
+		lines = append(lines, "- "+line)
+	}
+	for n := len(lines); n > 0; n-- {
+		text := strings.Join(lines[:n], "\n")
+		if n < len(lines) {
+			text += fmt.Sprintf("\n%d more in Marmot.", len(lines)-n)
+		}
+		out := chat.Outgoing{LinkBase: linkBase, Card: &chat.Card{Kind: "items", Body: text}}
+		if n < len(lines) {
+			out.Card.URL = url
+		}
+		if chat.Fit(l, out) == nil {
+			return out, true
+		}
+	}
+	return chat.Outgoing{}, false
+}
+
+// pageCard offers a page of Marmot.
+func pageCard(l chat.Limits, linkBase string, body json.RawMessage) (chat.Outgoing, bool) {
+	var in struct {
+		Path  string `json:"path"`
+		Label string `json:"label"`
+	}
+	if json.Unmarshal(body, &in) != nil {
+		return chat.Outgoing{}, false
+	}
+	to := page(linkBase, in.Path)
+	if to == "" {
+		return chat.Outgoing{}, false
+	}
+	label := cut(in.Label, max(l.ButtonLabel, 20))
+	out := chat.Outgoing{LinkBase: linkBase, Card: &chat.Card{Kind: "page", Body: "Open this in Marmot:", URL: to, LinkLabel: label}}
+	return out, chat.Fit(l, out) == nil
+}
+
+// What a button does.
+const (
+	pressApprove = "change_approve"
+	pressStop    = "change_stop"
+)
+
+// changeView is a change as a message shows it.
+type changeView struct {
+	title, url string
+	// brief says what it is in a few lines, and full is every value it would write.
+	brief, full string
+	// note is how it stands or what is wanted.
+	note string
+	// approve offers to approve it, which only a message that shows full does.
+	approve   *button
+	stop      *button
+	stopLabel string
+}
+
+const tooLong = "It is too long to show here in full, so approve it in Marmot."
+
+// message is the view within the platform's limits, and the buttons it has. The button that approves goes when the change does not fit.
+func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*button) {
+	build := func(body, note string, approve *button) (chat.Outgoing, []*button) {
+		var parts []string
+		for _, p := range []string{note, body} {
+			if p != "" {
+				parts = append(parts, p)
+			}
+		}
+		out := chat.Outgoing{LinkBase: linkBase, Card: &chat.Card{Kind: "change", Title: titled(l, v.title), Body: strings.Join(parts, "\n"), URL: v.url}}
+		var used []*button
+		if approve != nil {
+			out.Buttons, used = append(out.Buttons, chat.Button{ID: approve.id, Label: "Approve", Style: chat.StylePrimary}), append(used, approve)
+		}
+		if v.stop != nil {
+			out.Buttons, used = append(out.Buttons, chat.Button{ID: v.stop.id, Label: v.stopLabel}), append(used, v.stop)
+		}
+		return out, used
+	}
+	if v.approve != nil {
+		if out, used := build(v.full, v.note, v.approve); chat.Fit(l, out) == nil {
+			return out, used
+		}
+		v.note = tooLong
+	}
+	if out, used := build(v.brief, v.note, nil); chat.Fit(l, out) == nil {
+		return out, used
+	}
+	return build("", v.note, nil)
+}
+
+// exactly writes a value so that what is read is what it is: anything chat would hide, drop or alter is written as an escape.
+func exactly(v string) string {
+	plain := v != "" && utf8.ValidString(v) && !strings.ContainsRune(v, '`') && strings.Trim(v, "\n") == v && strings.TrimSpace(v) != "" &&
+		!strings.ContainsFunc(v, func(r rune) bool { return r != '\n' && r != '\t' && !unicode.IsGraphic(r) })
+	if !plain {
+		lines := strings.Split(v, "\n")
+		for i, line := range lines {
+			q := strconv.QuoteToGraphic(line)
+			lines[i] = strings.ReplaceAll(q, "`", `\x60`)
+		}
+		v = strings.Join(lines, "\n")
+	}
+	if strings.Contains(v, "\n") || utf8.RuneCountInString(v) > maxInline {
+		return chat.CodeBlock(v)
+	}
+	return chat.CodeSpan(v)
+}
+
+// values lists every value of a JSON object, or the whole of anything else, exactly as it would be sent.
+func values(raw json.RawMessage) string {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	if len(bytes.TrimSpace(raw)) == 0 || d.Decode(&v) != nil {
+		if len(raw) == 0 {
+			return ""
+		}
+		return exactly(string(raw))
+	}
+	object, ok := v.(map[string]any)
+	if !ok {
+		if v == nil {
+			return ""
+		}
+		return written(v)
+	}
+	var lines []string
+	for _, k := range slices.Sorted(maps.Keys(object)) {
+		value := written(object[k])
+		sep := " "
+		if strings.HasPrefix(value, "```") {
+			sep = "\n"
+		}
+		lines = append(lines, exactly(k)+":"+sep+value)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func written(v any) string {
+	// Text that reads as another kind of value is quoted
+	if s, ok := v.(string); ok && !json.Valid([]byte(s)) {
+		return exactly(s)
+	}
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if _, nested := v.(map[string]any); nested {
+		e.SetIndent("", "  ")
+	}
+	if _, nested := v.([]any); nested {
+		e.SetIndent("", "  ")
+	}
+	if err := e.Encode(v); err != nil {
+		return exactly(fmt.Sprint(v))
+	}
+	return exactly(strings.TrimSuffix(b.String(), "\n"))
+}
+
+func labelled(label, value string) string {
+	if value == "" {
+		return ""
+	}
+	return "**" + chat.Escape(label) + ":** " + chat.Escape(value)
+}
+
+func join(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n")
+}
+
+// apiChange is a change through Marmot's own API.
+func apiChange(a *assistant.Action) (title, brief, full string) {
+	title = a.Summary
+	var lines []string
+	if d := a.Display; d != nil {
+		title = d.Title
+		if a.Status == assistant.ActionDone && d.DoneTitle != "" {
+			title = d.DoneTitle
+		}
+		for _, c := range d.Changes {
+			line := chat.Escape(c.After)
+			if c.Before != "" {
+				line = chat.Escape(c.Before) + " → " + line
+			}
+			if c.Field != "" {
+				line = "**" + chat.Escape(c.Field) + ":** " + line
+			}
+			lines = append(lines, line)
+		}
+	}
+	brief = strings.Join(lines, "\n")
+	full = join(brief, "**What Marmot is sent:** "+exactly(a.Method+" "+a.Path), values(a.Body))
+	return title, brief, full
+}
+
+// toolChange is a change through a plugin's tool, all of its plan included.
+func toolChange(p *actions.Proposal) (title, brief, full string) {
+	tool := p.ToolTitle
+	if tool == "" {
+		tool = p.Action
+	}
+	title = tool + " on " + p.Target
+	if p.Plan != nil && p.Plan.Summary != "" {
+		title = p.Plan.Summary
+	} else if p.Summary != "" {
+		title = p.Summary
+	}
+	brief = join(labelled("Target", p.Target), labelled("Pipeline", p.Source), labelled("Tool", tool), labelled("Runs as", p.RunAs.Name), labelled("Asked by", p.AskedBy().Name))
+	full = brief
+	section := func(name, text string) {
+		if text != "" {
+			full = join(full, "**"+name+"**", text)
+		}
+	}
+	params, err := json.Marshal(p.Params)
+	if err == nil && len(p.Params) > 0 {
+		section("What the tool is given", values(params))
+	}
+	if p.Plan == nil {
+		return title, brief, full
+	}
+	for _, w := range p.Plan.Warnings {
+		brief, full = join(brief, labelled("Warning", w)), join(full, labelled("Warning", w))
+	}
+	if p.Plan.Diff != "" {
+		section("What changes", exactly(p.Plan.Diff))
+	}
+	section("Before", values(p.Plan.Before))
+	section("After", values(p.Plan.After))
+	return title, brief, full
+}
+
+// stands says how a change in a conversation stands once it no longer waits for the person.
+func stands(status string) string {
+	switch status {
+	case assistant.ActionWaiting:
+		return "It waits for someone else to approve it."
+	case assistant.ActionRunning:
+		return "Approved. It is running."
+	case assistant.ActionDone:
+		return "Done."
+	case assistant.ActionRejected:
+		return "Turned down. Nothing changed."
+	case assistant.ActionExpired:
+		return "Nobody decided in time. Nothing changed."
+	case assistant.ActionDismissed:
+		return "The conversation went on without it. Nothing changed."
+	case assistant.ActionStale:
+		return "What it would change is no longer the same, so it did not run."
+	case assistant.ActionFailed:
+		return "It did not work. See it in Marmot."
+	}
+	return ""
+}
+
+// heldElsewhere is what a card needs of an action's details, which are whatever tool it came from's own.
+type heldElsewhere struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	EditURL string `json:"edit_url"`
+}
+
+func detailsOf(a *assistant.Action) heldElsewhere {
+	var d heldElsewhere
+	if b, err := json.Marshal(a.Details); err == nil {
+		_ = json.Unmarshal(b, &d) //nolint:errcheck // what cannot be read is a change to look at in Marmot
+	}
+	return d
+}
+
+// proposalOf is the id of the change through a plugin's tool an action stands for, or empty when it is something else.
+func proposalOf(a *assistant.Action) string {
+	d := detailsOf(a)
+	if a.Ref == "" || d.Kind != "" || d.ID == "" || !strings.HasSuffix(a.Ref, ":"+d.ID) {
+		return ""
+	}
+	return d.ID
+}
+
+// changeMessage is an action of the turn's conversation as it stands, with buttons for what the person may do about it here. problem is why their last press did nothing. The post it returns is what to record about the message.
+func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assistant.Action, problem string) (chat.Outgoing, post) {
+	conversation := t.conversationURL(t.thread.conversationID)
+	v := changeView{url: conversation, note: stands(a.Status), stopLabel: "Cancel"}
+	rec := post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
+	open := a.Status == assistant.ActionPending || a.Status == assistant.ActionWaiting
+	version, mayApprove, mayStop, why := "", false, a.Status == assistant.ActionPending, ""
+	switch id := proposalOf(a); {
+	case a.Ref == "":
+		v.title, v.brief, v.full = apiChange(a)
+		mayApprove, why = t.mayApproveHere(ctx, a)
+	case id != "" && t.s.deps.Actions != nil:
+		v.title, v.brief, v.full = apiChange(a)
+		v.url = page(t.linkBase, actions.Path(id))
+		p, err := t.s.deps.Actions.Get(ctx, c.Principal, id)
+		if err != nil {
+			log.Warn().Err(err).Msg("A change could not be read for its message in chat")
+			why = "Open it in Marmot to decide it."
+			break
+		}
+		rec = post{kind: kindProposal, refersTo: proposalPost{proposal: p.ID, user: t.user.ID, version: p.Version}.String(), state: stateDone}
+		if open {
+			rec.state = stateOpen
+		}
+		v.title, v.brief, v.full = toolChange(p)
+		version = p.Version
+		can, err := t.s.may(ctx, t.user.ID, t.at.actor.Provider, t.at.direct, p.ID)
+		if err != nil {
+			log.Warn().Err(err).Msg("What someone may do about a change could not be told for its message in chat")
+		}
+		mayApprove, mayStop = can.approve, can.stop
+		if why = can.why; !t.at.direct {
+			why = "To approve it, open it in Marmot."
+		}
+	default:
+		// Anything else, such as the draft of an agent, is looked over in Marmot
+		v.title, v.brief, _ = apiChange(a)
+		if to := page(t.linkBase, detailsOf(a).EditURL); to != "" {
+			v.url = to
+		}
+		why = "Open it in Marmot to look it over and save it."
+	}
+	b := func(kind string) *button {
+		return newButton(t.at.connectionID, kind, t.thread.id+" "+t.thread.conversationID+" "+a.ID+" "+t.at.target.ThreadID, version, t.user.ID, a.ExpiresAt)
+	}
+	if open && mayStop {
+		v.stop = b(pressStop)
+	}
+	if a.Status == assistant.ActionPending {
+		if mayApprove && t.at.direct {
+			v.approve, v.note = b(pressApprove), "Nothing has changed yet. Approve it to go ahead."
+		} else {
+			v.note = why
+		}
+	}
+	if problem != "" {
+		v.note = join(problem, v.note)
+	}
+	return t.s.withButtons(ctx, t.platform.Limits(), t.linkBase, v), rec
+}
+
+// withButtons keeps what a view's buttons mean and returns its message. Buttons that could not be kept are left out, and the page it links to does what they would.
+func (s *Service) withButtons(ctx context.Context, l chat.Limits, linkBase string, v changeView) chat.Outgoing {
+	out, buttons := v.message(l, linkBase)
+	if err := s.store.keep(ctx, buttons); err != nil {
+		log.Warn().Err(err).Msg("The buttons of a change in chat could not be kept")
+		v.approve, v.stop, v.note = nil, nil, "Open it in Marmot to decide it."
+		out, _ = v.message(l, linkBase)
+	}
+	return out
+}
+
+// mayApproveHere reports whether the button may be offered on a change through Marmot's own API. The assistant decides again when it is pressed.
+func (t *turn) mayApproveHere(ctx context.Context, a *assistant.Action) (may bool, why string) {
+	if !t.at.direct {
+		return false, "To approve it, open it in Marmot."
+	}
+	if a.Destructive {
+		return false, "To approve it, open it in Marmot: it needs a recent sign-in."
+	}
+	set, err := t.s.deps.Bots.Settings(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Whether changes may be approved from chat could not be read")
+	}
+	if err != nil || !set.ApproveFromChat {
+		return false, "To approve it, open it in Marmot."
+	}
+	return true, ""
+}
+
+// options is what someone may do about a change through a plugin's tool from where they are, as actions answers it.
+type options struct {
+	approve, stop bool
+	// why is what stands in the way of approving it here.
+	why string
+}
+
+func (s *Service) may(ctx context.Context, userID, provider string, direct bool, id string) (options, error) {
+	const elsewhere = "To decide it, open it in Marmot."
+	who, err := s.deps.Actions.ChatPerson(ctx, userID, provider)
+	if err != nil {
+		return options{why: elsewhere}, err
+	}
+	if direct {
+		who = who.Directly()
+	}
+	can, err := s.deps.Actions.CanAs(ctx, who, id)
+	if err != nil {
+		return options{why: elsewhere}, err
+	}
+	o, ok := can[id]
+	if !ok {
+		return options{why: elsewhere}, nil
+	}
+	out := options{approve: direct && o.Approve.Allowed && len(o.Approve.Needs) == 0, stop: o.Reject.Allowed, why: elsewhere}
+	if !out.approve && o.Approve.Reason != "" {
+		out.why = join(chat.Escape(o.Approve.Reason), "You can look at it in Marmot.")
+	}
+	return out, nil
+}
+
+// proposalPost is what a message about a change through a plugin's tool is recorded with: whose message it is and the plan it showed. The space in it tells it from the notices in channels, whose reference is the change alone.
+type proposalPost struct{ proposal, user, version string }
+
+func (p proposalPost) String() string { return p.proposal + " " + p.user + " " + p.version }

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,14 @@ const (
 const (
 	kindAnswer = "answer"
 	kindReport = "report"
+	// kindProposal is a change that waits, or did, in a conversation or a direct message of its own.
+	kindProposal = "proposal"
+)
+
+// States of a message: one still to be edited, and one that reads as it should.
+const (
+	stateOpen = "streaming"
+	stateDone = "done"
 )
 
 type store struct{ db *pgxpool.Pool }
@@ -132,7 +141,7 @@ func (s *store) forget(ctx context.Context, k threadKey) error {
 // post is one of the bot's own messages.
 type post struct {
 	connectionID, channelID, messageID string
-	kind, refersTo                     string
+	kind, refersTo, state              string
 	threadKey                          string
 }
 
@@ -153,11 +162,12 @@ func (s *store) post(ctx context.Context, connectionID, channelID, messageID str
 	return p, nil
 }
 
-// posted records a message of an answer that is being written.
-func (s *store) posted(ctx context.Context, connectionID string, ref chat.Ref, t *thread, now time.Time) error {
+// posted records a message of an answer that is being written, or with rec a change's.
+func (s *store) posted(ctx context.Context, connectionID string, ref chat.Ref, t *thread, rec post, now time.Time) error {
 	if _, err := s.db.Exec(ctx, `
-		INSERT INTO chat_posts (connection_id, channel_id, message_id, thread_id, kind, state, created_at) VALUES ($1, $2, $3, $4, 'answer', 'streaming', $5) ON CONFLICT DO NOTHING`,
-		connectionID, ref.ChannelID, ref.MessageID, t.id, now); err != nil {
+		INSERT INTO chat_posts (connection_id, channel_id, message_id, thread_id, kind, ref, state, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (connection_id, channel_id, message_id) DO UPDATE SET kind = EXCLUDED.kind, ref = EXCLUDED.ref, state = EXCLUDED.state`,
+		connectionID, ref.ChannelID, ref.MessageID, t.id, rec.kind, rec.refersTo, rec.state, now); err != nil {
 		return fmt.Errorf("recording a chat message: %w", err)
 	}
 	return nil
@@ -172,7 +182,7 @@ func (s *store) removed(ctx context.Context, connectionID string, ref chat.Ref) 
 
 func (s *store) finished(ctx context.Context, connectionID string, refs []chat.Ref) error {
 	for _, r := range refs {
-		if _, err := s.db.Exec(ctx, `UPDATE chat_posts SET state = 'done' WHERE connection_id = $1 AND channel_id = $2 AND message_id = $3`, connectionID, r.ChannelID, r.MessageID); err != nil {
+		if _, err := s.db.Exec(ctx, `UPDATE chat_posts SET state = 'done' WHERE connection_id = $1 AND channel_id = $2 AND message_id = $3 AND kind = 'answer'`, connectionID, r.ChannelID, r.MessageID); err != nil {
 			return fmt.Errorf("recording a finished chat message: %w", err)
 		}
 	}
@@ -193,4 +203,132 @@ func (s *store) orphans(ctx context.Context, now time.Time) ([]post, error) {
 		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID)
 		return p, err
 	})
+}
+
+// hold is open for a button on a card: it holds the thread only while it still has the card's conversation and nobody but its audience has read into it since.
+func (s *store) hold(ctx context.Context, id, conversationID, userID string, who audience, now time.Time) (*thread, error) {
+	t := &thread{id: id, conversationID: conversationID, lock: rand.Text()}
+	permissions := who.permissions
+	if permissions == nil {
+		permissions = []string{}
+	}
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var (
+			team   string
+			was    []string
+			locked *time.Time
+			moved  bool
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT COALESCE(t.audience_team_id::text, ''), t.audience_permissions, t.locked_until, c.updated_at > t.last_message_at OR COALESCE(c.busy_until > $4, FALSE)
+			FROM chat_threads t JOIN assistant_conversations c ON c.id = t.conversation_id
+			WHERE t.id::text = $1 AND t.conversation_id::text = $2 AND t.user_id::text = $3 FOR UPDATE OF t`, id, conversationID, userID, now).Scan(&team, &was, &locked, &moved)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errThreadGone
+		}
+		if err != nil {
+			return err
+		}
+		if locked != nil && locked.After(now) {
+			return errThreadBusy
+		}
+		if !who.covers(team, was) || who.teamID != "" && moved {
+			return errThreadGone
+		}
+		_, err = tx.Exec(ctx, `UPDATE chat_threads SET audience_permissions = $2, locked_until = $3, lock_token = $4 WHERE id = $1`, id, permissions, now.Add(lockFor), t.lock)
+		return err
+	})
+	if errors.Is(err, errThreadBusy) || errors.Is(err, errThreadGone) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, fmt.Errorf("holding a chat thread: %w", err)
+	}
+	return t, nil
+}
+
+// errThreadGone means that a card's conversation is no longer the one its thread has.
+var errThreadGone = errors.New("the thread has another conversation now")
+
+// button is what a button in a message means.
+type button struct {
+	id, connectionID, kind, ref, version, userID string
+	expiresAt                                    time.Time
+	used                                         bool
+}
+
+func newButton(connectionID, kind, ref, version, userID string, expiresAt time.Time) *button {
+	return &button{id: rand.Text(), connectionID: connectionID, kind: kind, ref: ref, version: version, userID: userID, expiresAt: expiresAt}
+}
+
+func (s *store) keep(ctx context.Context, buttons []*button) error {
+	for _, b := range buttons {
+		if _, err := s.db.Exec(ctx, `INSERT INTO chat_buttons (id, connection_id, kind, ref, version, user_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6::uuid, $7)`,
+			b.id, b.connectionID, b.kind, b.ref, b.version, b.userID, b.expiresAt); err != nil {
+			return fmt.Errorf("keeping a chat button: %w", err)
+		}
+	}
+	return nil
+}
+
+// button returns what a button means, or nil for one there is no record of.
+func (s *store) button(ctx context.Context, connectionID, id string) (*button, error) {
+	b := &button{id: id, connectionID: connectionID}
+	err := s.db.QueryRow(ctx, `SELECT kind, ref, version, COALESCE(user_id::text, ''), expires_at, used_at IS NOT NULL FROM chat_buttons WHERE id = $1 AND connection_id = $2`, id, connectionID).
+		Scan(&b.kind, &b.ref, &b.version, &b.userID, &b.expiresAt, &b.used)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading a chat button: %w", err)
+	}
+	return b, nil
+}
+
+// use spends a button and every other its person was given for the same thing, and reports whether it was still there to spend.
+func (s *store) use(ctx context.Context, b *button, now time.Time) (bool, error) {
+	rows, err := s.db.Query(ctx, `
+		WITH same AS (SELECT id FROM chat_buttons WHERE connection_id = $2 AND ref = $3 AND user_id::text = $4 AND used_at IS NULL ORDER BY id FOR UPDATE)
+		UPDATE chat_buttons SET used_at = $5 WHERE id IN (SELECT id FROM same) AND used_at IS NULL RETURNING id = $1`, b.id, b.connectionID, b.ref, b.userID, now)
+	if err != nil {
+		return false, fmt.Errorf("spending a chat button: %w", err)
+	}
+	mine, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	if err != nil {
+		return false, fmt.Errorf("spending a chat button: %w", err)
+	}
+	return slices.Contains(mine, true), nil
+}
+
+// changePosts are the messages that show a change of one of a thread's conversations, newest first. refersTo is the start of what they were recorded with.
+func (s *store) changePosts(ctx context.Context, t *thread, refersTo string) ([]post, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT connection_id, channel_id, message_id, kind, ref FROM chat_posts
+		WHERE thread_id = $1 AND kind IN ('answer', 'proposal') AND ref <> '' AND starts_with(ref, $2) ORDER BY created_at DESC LIMIT 20`, t.id, refersTo)
+	if err != nil {
+		return nil, fmt.Errorf("reading the messages of a change: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (post, error) {
+		var p post
+		err := r.Scan(&p.connectionID, &p.channelID, &p.messageID, &p.kind, &p.refersTo)
+		return p, err
+	})
+}
+
+// left are the changes of a conversation a message in the thread still has buttons for.
+func (s *store) left(ctx context.Context, t *thread, now time.Time) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT split_part(ref, ' ', 3) FROM chat_buttons WHERE starts_with(ref, $1) AND used_at IS NULL AND expires_at > $2 LIMIT 20`, t.id+" "+t.conversationID+" ", now)
+	if err != nil {
+		return nil, fmt.Errorf("reading the buttons left in a chat thread: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// drop spends every button for a change of a conversation, once its message no longer has them.
+func (s *store) drop(ctx context.Context, t *thread, actionID string, now time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE chat_buttons SET used_at = $2 WHERE starts_with(ref, $1) AND used_at IS NULL`, t.id+" "+t.conversationID+" "+actionID+" ", now); err != nil {
+		return fmt.Errorf("spending the buttons of a change: %w", err)
+	}
+	return nil
 }
