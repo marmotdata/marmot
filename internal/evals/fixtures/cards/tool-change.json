@@ -89,9 +89,13 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
-							"cancelled": false
+							"cancelled": false,
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -202,9 +206,13 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
-							"cancelled": false
+							"cancelled": false,
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -313,9 +321,13 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
-							"cancelled": false
+							"cancelled": false,
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Scale storefront from 2 to 5 replicas",
@@ -421,6 +433,9 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -433,7 +448,8 @@
 								"deactivated": [],
 								"others": [],
 								"other_count": 0
-							}
+							},
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Delete the topic orders-2019",
@@ -548,6 +564,9 @@
 								},
 								"undo": {
 									"allowed": true
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
@@ -565,7 +584,8 @@
 								"after": {
 									"paused": true
 								}
-							}
+							},
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -684,11 +704,15 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
 							"error": "Airflow answered 503: the scheduler is not running. Nothing was changed.",
-							"error_code": "failed"
+							"error_code": "failed",
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -807,10 +831,14 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
-							"error": "The connection closed before Airflow answered."
+							"error": "The connection closed before Airflow answered.",
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -919,10 +947,14 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
-							"error": "The DAG was paused by someone else."
+							"error": "The DAG was paused by someone else.",
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -1031,12 +1063,16 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
 							"decided_by": "user:ben",
 							"decided_at": "2026-03-12T09:30:00Z",
-							"error": "The export is needed until Friday."
+							"error": "The export is needed until Friday.",
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -1145,9 +1181,13 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
-							"cancelled": false
+							"cancelled": false,
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -1264,9 +1304,13 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
-							"cancelled": false
+							"cancelled": false,
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
@@ -1383,10 +1427,14 @@
 									"allowed": false,
 									"code": "closed",
 									"reason": "This change is already decided."
+								},
+								"dont_ask_again": {
+									"allowed": false
 								}
 							},
 							"cancelled": false,
-							"undone_by": "51b1bcb6-4c3d-5af1-8a58-4672e332dac4"
+							"undone_by": "51b1bcb6-4c3d-5af1-8a58-4672e332dac4",
+							"path_evidence": []
 						},
 						"display": {
 							"title": "Pause the DAG stock_export",
