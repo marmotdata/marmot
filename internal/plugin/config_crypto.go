@@ -26,13 +26,16 @@ func DecryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigF
 	return decryptConfig(config, configSpec, encryptor, nil)
 }
 
-// decryptConfig is DecryptConfig that passes through a value at one of the unsettled paths that is not ciphertext, since a field that has just become sensitive may still be stored in plaintext. So may one written in another letter case than the spec, which releases up to 0.16 did not encrypt
+// decryptConfig is DecryptConfig that passes through a value at one of the unsettled paths that is not ciphertext, since a field that has just become sensitive may still be stored in plaintext. So may one written in another letter case than the spec, which releases up to 0.16 did not encrypt, so there whatever does not decrypt is passed through
 func decryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigField, encryptor *crypto.Encryptor, unsettled []string) error {
 	return transformSensitiveFields(config, configSpec, func(path, value string, asSpelled bool) (string, error) {
-		if (!asSpelled || slices.Contains(unsettled, path)) && !crypto.LooksEncrypted(value) {
+		if slices.Contains(unsettled, path) && !crypto.LooksEncrypted(value) {
 			return value, nil
 		}
 		decrypted, err := encryptor.DecryptString(value)
+		if err != nil && !asSpelled {
+			return value, nil
+		}
 		if err != nil {
 			return "", fmt.Errorf("decrypting field %s: %w", path, err)
 		}

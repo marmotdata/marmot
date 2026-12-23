@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -276,6 +277,9 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 	for _, key := range sharedConfigKeys {
 		delete(settings, key)
 	}
+	if spelledTwice(settings, configSpec) {
+		return nil, errors.New("a setting is given twice")
+	}
 	for _, path := range sensitive {
 		visitPath(settings, path, false, func(parent map[string]interface{}, key string, _ bool) {
 			delete(parent, key)
@@ -286,6 +290,28 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 	}
 	pruneEmpty(settings)
 	return settings, nil
+}
+
+// spelledTwice reports whether any setting other than a secret is given under two spellings, of which a plugin reads only one, so a config cannot be told apart from another by looking at it.
+func spelledTwice(settings map[string]interface{}, fields []pluginsdk.ConfigField) bool {
+	for _, field := range fields {
+		keys := SettingKeys(settings, field.Name)
+		if len(keys) > 1 && !field.Sensitive {
+			return true
+		}
+		for _, key := range keys {
+			nested, isList := settings[key].([]interface{})
+			if !isList {
+				nested = []interface{}{settings[key]}
+			}
+			for _, item := range nested {
+				if object, ok := item.(map[string]interface{}); ok && spelledTwice(object, field.Fields) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigField) error {

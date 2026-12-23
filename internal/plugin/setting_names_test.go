@@ -94,13 +94,18 @@ func TestAMaskUnderOneSpellingIsRestoredFromAnother(t *testing.T) {
 	moved := map[string]any{"host": "db", "Host": "elsewhere", "password": SensitiveMask}
 	var reentry *SecretReentryError
 	require.ErrorAs(t, RestoreMaskedFieldsFromSpec(moved, previous, nestedSpec), &reentry)
+
+	blanked := map[string]any{"host": "db", "hoſt": "", "password": SensitiveMask}
+	require.ErrorAs(t, RestoreMaskedFieldsFromSpec(blanked, previous, nestedSpec), &reentry)
 }
 
 // Releases up to 0.16 stored such a secret in the clear, and the pipeline keeps running until it is saved again.
 func TestAPlainSecretUnderAnotherSpellingIsStillRead(t *testing.T) {
 	enc := newTestEncryptor(t)
+	looksEncrypted := strings.Repeat("abcd", 16)
+	require.True(t, crypto.LooksEncrypted(looksEncrypted))
 	stored := func() map[string]any {
-		return map[string]any{"PASSWORD": "hunter2", "Authentication": map[string]any{"password": "hunter3"}}
+		return map[string]any{"PASSWORD": looksEncrypted, "Authentication": map[string]any{"password": "hunter3"}}
 	}
 	config := stored()
 	changed, err := EncryptPlaintextFields(config, nestedSpec, enc)
