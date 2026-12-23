@@ -528,11 +528,21 @@ func footer(root, origin string) string {
 	return footerRule + "<sub>" + text + "</sub>\n" + commentMarker
 }
 
-// noMentions breaks every @-mention, so nothing the plugin posts can
-// notify a person, a group or everyone: a word joiner after each @ stops
-// GitLab reading a name there, and reads the same.
-func noMentions(s string) string {
-	return strings.ReplaceAll(s, "@", "@\u2060")
+var (
+	// quickAction is a line GitLab could read as a command, such as /merge in a comment or /tag in a commit message.
+	quickAction = regexp.MustCompile(`(?m)^([\s>*+-]*/)`)
+	// skipCI is what makes GitLab skip the pipelines of a commit.
+	skipCI = regexp.MustCompile(`(?i)\[(ci[ _-]skip|skip[ _-]ci)`)
+)
+
+// inert keeps what the plugin posts from doing anything: a word joiner,
+// which cannot be seen, breaks every @-mention, so nobody is notified,
+// every quick action, so /merge does not merge, and every request to skip
+// CI.
+func inert(s string) string {
+	s = strings.ReplaceAll(s, "@", "@\u2060")
+	s = quickAction.ReplaceAllString(s, "${1}\u2060")
+	return skipCI.ReplaceAllString(s, "[\u2060$1")
 }
 
 // hostPattern is a DNS name or address, with an optional port: nothing

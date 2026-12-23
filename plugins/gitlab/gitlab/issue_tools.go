@@ -120,11 +120,11 @@ func (e *engine) openIssue(ctx context.Context, p *project, req pluginsdk.ToolRe
 	}
 
 	title, text := req.StringParam("title"), req.StringParam("description")
-	safeTitle := noMentions(oneLine(title))
+	safeTitle := inert(oneLine(title))
 	if safeTitle == "" {
 		return nil, fmt.Errorf("title is empty")
 	}
-	description := noMentions(strings.TrimSpace(text)) + footer(e.config.marmotRoot(), req.Origin) + "\n" + marker
+	description := inert(strings.TrimSpace(text)) + footer(e.config.marmotRoot(), req.Origin) + "\n" + marker
 	return &prepared{
 		target:  p.PathWithNamespace,
 		kind:    kindIssue,
@@ -228,7 +228,7 @@ func (e *engine) commentOnMergeRequest(ctx context.Context, p *project, req plug
 // wrong or redundant, so the precondition is its state and last update.
 func (e *engine) comment(target string, kind pluginsdk.TargetKind, state, updatedAt, webURL, notesPath string, req pluginsdk.ToolRequest) *prepared {
 	text := req.StringParam("body")
-	body := noMentions(strings.TrimRight(text, "\n ")) + footer(e.config.marmotRoot(), req.Origin)
+	body := inert(strings.TrimRight(text, "\n ")) + footer(e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:       target,
 		kind:         kind,
