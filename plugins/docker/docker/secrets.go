@@ -33,21 +33,22 @@ const (
 	labelImageSource = "org.opencontainers.image.source"
 	labelWatchtower  = "com.centurylinklabs.watchtower"
 	labelWatched     = "com.centurylinklabs.watchtower.enable"
+	labelUnraid      = "net.unraid.docker.managed"
 )
 
 // shownLabels are the labels whose values are stored without being asked for: each has a fixed meaning that is not a secret.
 var shownLabels = []string{
 	labelProject, labelService, labelWorkingDir, labelConfigFiles, labelDependsOn, labelOneOff,
 	labelImageSource, "org.opencontainers.image.version", "org.opencontainers.image.revision", "org.opencontainers.image.title", "org.opencontainers.image.url",
-	labelWatchtower, labelWatched, "marmot.tools",
+	labelWatchtower, labelWatched, labelUnraid, "marmot.tools",
 }
 
-// splitLabels returns the labels whose values may be stored and the names of all others. Values still pass the redactor, since a source address can carry a build token.
+// splitLabels returns the labels whose values may be stored and the names of all others. Values still pass the redactor, since a source address can carry a build token. A label without a value is its name only.
 func splitLabels(labels map[string]string, extra []string) (map[string]string, []string) {
 	shown := map[string]string{}
 	var names []string
 	for k, v := range labels {
-		if slices.Contains(shownLabels, k) || slices.Contains(extra, k) {
+		if v != "" && (slices.Contains(shownLabels, k) || slices.Contains(extra, k)) {
 			shown[k] = redact(v)
 		} else {
 			names = append(names, k)

@@ -1,5 +1,6 @@
 {
   "description": "A stack deployed by Portainer, which keeps its compose file in its own data folder",
+  "source": "Folder: docs.portainer.io/advanced/relative-paths and github.com/portainer/portainer, api/filesystem/filesystem.go",
   "labels": {
     "com.docker.compose.project": "paperless",
     "com.docker.compose.service": "web",

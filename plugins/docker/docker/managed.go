@@ -13,8 +13,12 @@ type manager struct {
 	Source   string `json:"source,omitempty"`
 }
 
-// portainerFolder is where Portainer keeps the compose files of its stacks.
-const portainerFolder = "/data/compose/"
+const (
+	// portainerFolder is where Portainer keeps the compose files of its stacks.
+	portainerFolder = "/data/compose/"
+	// trueNASPrefix starts the compose project name of every TrueNAS app.
+	trueNASPrefix = "ix-"
+)
 
 // managedBy is the one place that decides what manages a container, from its labels and from whether Watchtower runs on the host. Whether Watchtower was told to update only some containers is in its environment, which this plugin does not read, so a running Watchtower counts for every container that is not labelled out.
 func managedBy(labels map[string]string, watchtower bool) []manager {
@@ -22,10 +26,16 @@ func managedBy(labels map[string]string, watchtower bool) []manager {
 	if project := labels[labelProject]; project != "" {
 		file := firstConfigFile(labels)
 		m := manager{Manager: "compose", Name: project, Evidence: "label " + labelProject, Source: file}
-		if strings.HasPrefix(path.Clean(file), portainerFolder) {
+		if app, ok := strings.CutPrefix(project, trueNASPrefix); ok {
+			m.Manager, m.Name, m.Evidence = "truenas", app, "compose project name starts with "+trueNASPrefix
+		} else if strings.HasPrefix(path.Clean(file), portainerFolder) {
 			m.Manager, m.Evidence = "portainer", "compose file in "+portainerFolder
 		}
 		out = append(out, m)
+	}
+	// Unraid's compose add-on sets the label to another value; those containers are compose's.
+	if labels[labelUnraid] == "dockerman" {
+		out = append(out, manager{Manager: "unraid", Evidence: "label " + labelUnraid})
 	}
 	if watchtower && !strings.EqualFold(labels[labelWatched], "false") {
 		out = append(out, manager{Manager: "watchtower", Evidence: "Watchtower runs on this host"})

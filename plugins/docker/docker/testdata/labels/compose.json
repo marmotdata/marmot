@@ -1,5 +1,6 @@
 {
   "description": "A compose project",
+  "source": "Label names: github.com/docker/compose, pkg/api/labels.go",
   "labels": {
     "com.docker.compose.project": "media",
     "com.docker.compose.service": "jellyfin",

@@ -29,7 +29,7 @@ func loadLabels(t *testing.T, name string) labelCase {
 }
 
 func TestManagedBy(t *testing.T) {
-	for _, name := range []string{"bare", "compose", "portainer", "watchtower", "watchtower-labelled-out"} {
+	for _, name := range []string{"bare", "compose", "portainer", "watchtower", "watchtower-labelled-out", "unraid", "truenas"} {
 		c := loadLabels(t, name)
 		assert.Equal(t, c.ManagedBy, managedBy(c.Labels, c.WatchtowerRuns), name)
 	}

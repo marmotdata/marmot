@@ -1,0 +1,12 @@
+{
+  "description": "Made on Unraid's own Docker page",
+  "source": "github.com/unraid/webgui, emhttp/plugins/dynamix.docker.manager/include/Helpers.php",
+  "labels": {
+    "net.unraid.docker.managed": "dockerman",
+    "net.unraid.docker.webui": "http://[IP]:[PORT:8096]"
+  },
+  "watchtower_runs": false,
+  "managed_by": [
+    {"manager": "unraid", "evidence": "label net.unraid.docker.managed"}
+  ]
+}

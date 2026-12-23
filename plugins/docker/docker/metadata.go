@@ -38,7 +38,7 @@ type ContainerFields struct {
 	EnvironmentNames []string          `json:"environment_names,omitempty" metadata:"environment_names" description:"Names of the container's environment variables. Their values are never stored"`
 	Labels           map[string]string `json:"labels,omitempty" metadata:"labels" description:"Values of well-known labels and of those chosen in the settings"`
 	LabelNames       []string          `json:"label_names,omitempty" metadata:"label_names" description:"Names of all other labels. Their values are never stored"`
-	ManagedBy        []manager         `json:"managed_by,omitempty" metadata:"managed_by" description:"What looks after the container and would undo a change made directly to it: compose, portainer or watchtower, with the evidence and the file to change instead"`
+	ManagedBy        []manager         `json:"managed_by,omitempty" metadata:"managed_by" description:"What looks after the container and would undo a change made directly to it: compose, portainer, watchtower, unraid or truenas, with the evidence and the file to change instead"`
 }
 
 // ImageFields are the metadata of an image.

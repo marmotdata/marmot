@@ -1,5 +1,6 @@
 {
   "description": "Started with docker run on a host where Watchtower runs",
+  "source": "Labels: containrrr.dev/watchtower/container-selection and github.com/containrrr/watchtower, pkg/container/metadata.go",
   "labels": {},
   "watchtower_runs": true,
   "managed_by": [
