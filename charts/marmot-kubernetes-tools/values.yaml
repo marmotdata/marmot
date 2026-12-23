@@ -23,6 +23,12 @@ tools:
   # default, since whoever may use it decides what code runs in the
   # namespaces, with the access of the workload it changes.
   setImage: false
+  # break_glass_scale and break_glass_set_image, for emergencies on objects
+  # that something else manages: patch Deployments, StatefulSets and
+  # DaemonSets. Off by default. It gives what scale and setImage give, for
+  # writes marked as break-glass. Keep it in step with the plugin's
+  # tools.break_glass.
+  breakGlass: false
   # rollout_undo is not offered: see "Rolling back" in the README.
   # suspend_cronjob and resume_cronjob: patch CronJobs.
   cronJobs: true

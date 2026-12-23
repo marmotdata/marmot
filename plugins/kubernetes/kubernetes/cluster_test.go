@@ -11,7 +11,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// TestToolsOnCluster runs the change tools listed in MARMOT_TEST_TOOLS, a JSON list of tool, params and whether it is refused, on the cluster of MARMOT_TEST_TOOLS_KUBECONFIG, for .github/chart-tools-policy.sh. A real API server and admission policy see exactly what the plugin sends.
+// TestToolsOnCluster runs the change tools listed in MARMOT_TEST_TOOLS, a JSON list of tool, params and whether it is refused, on the cluster of MARMOT_TEST_TOOLS_KUBECONFIG, with the tools settings of MARMOT_TEST_TOOLS_CONFIG, for .github/chart-tools-policy.sh. A real API server and admission policy see exactly what the plugin sends.
 func TestToolsOnCluster(t *testing.T) {
 	path := os.Getenv("MARMOT_TEST_TOOLS_KUBECONFIG")
 	if path == "" {
@@ -21,7 +21,11 @@ func TestToolsOnCluster(t *testing.T) {
 	require.NoError(t, err)
 	client, err := k8s.NewForConfig(config)
 	require.NoError(t, err)
-	e, err := NewToolEngine(client, ToolsConfig{})
+	var tools ToolsConfig
+	if c := os.Getenv("MARMOT_TEST_TOOLS_CONFIG"); c != "" {
+		require.NoError(t, json.Unmarshal([]byte(c), &tools))
+	}
+	e, err := NewToolEngine(client, tools)
 	require.NoError(t, err)
 
 	var calls []struct {

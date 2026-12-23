@@ -40,6 +40,13 @@ spec:
       expression: variables.resource in ['deployments', 'statefulsets', 'daemonsets']
     - name: labels
       expression: object.metadata.?labels.orValue({})
+    {{- if .Values.tools.breakGlass }}
+    - name: breakGlass
+      expression: >-
+        [object.metadata.?annotations.orValue({})].all(a, 'marmot.io/break-glass' in a && a[?'marmot.io/origin'].orValue('') != '' &&
+          a['marmot.io/break-glass'].startsWith(a['marmot.io/origin'] + '@') &&
+          a['marmot.io/break-glass'] != oldObject.metadata.?annotations[?'marmot.io/break-glass'].orValue(''))
+    {{- end }}
     - name: new
       expression: dyn(object)
     - name: old
@@ -61,12 +68,14 @@ spec:
     {{- $titles := dict "deployments" "a Deployment" "statefulsets" "a StatefulSet" "daemonsets" "a DaemonSet" "cronjobs" "a CronJob" "nodes" "a node" }}
     {{- $texts := list
       (list "scale" "replicas" (list "deployments" "statefulsets"))
-      (list "rolloutRestart" "the pod template's kubectl.kubernetes.io/restartedAt annotation" (list "deployments" "statefulsets" "daemonsets"))
+      (list "rolloutRestart" "pod template's kubectl.kubernetes.io/restartedAt annotation" (list "deployments" "statefulsets" "daemonsets"))
       (list "setImage" "container images" (list "deployments" "statefulsets" "daemonsets"))
+      (list "breakGlass" "marmot.io/break-glass annotation with the replicas and images of a break-glass change" (list "deployments" "statefulsets" "daemonsets"))
       (list "cronJobs" "suspend" (list "cronjobs"))
       (list "cordon" "unschedulable" (list "nodes")) }}
     {{- range $resource, $spec := include "marmot-tools.writes" . | fromYaml }}
     {{- $annotations := dict "marmot.io/origin" true "marmot.io/actor" true }}
+    {{- if and $.Values.tools.breakGlass (has $resource (list "deployments" "statefulsets" "daemonsets")) }}{{ $_ := set $annotations "marmot.io/break-glass" true }}{{ end }}
     {{- if eq $resource "daemonsets" }}{{ $_ := set $annotations "deprecated.daemonset.template.generation" true }}{{ end }}
     {{- $metadata := dict "annotations" $annotations }}
     {{- $fields := include "marmot-tools.fields" (dict "tree" (dict "metadata" $metadata "spec" $spec)) | fromYaml }}
@@ -95,7 +104,26 @@ spec:
             {{- include "marmot-tools.same" (dict "a" "a" "b" "b" "tree" $fields "depth" 0) | nindent 14 }})))))
       message: The Marmot runner may only write as the field manager marmot, and not change what the other managers of {{ get $titles $resource }} own. An object with ten managers takes no more.
     {{- end }}
-    {{- if .Values.tools.setImage }}
+    {{- if .Values.tools.breakGlass }}
+    # The break-glass tools write a third stamp, the run they act for and a
+    # value of its own for each change. What only their switch opens may
+    # differ in such a write alone.
+    {{- if not .Values.tools.scale }}
+    - expression: >-
+        request.operation != 'UPDATE' || !(variables.resource in ['deployments', 'statefulsets']) || variables.breakGlass ||
+        object.spec.?replicas.orValue(1) == oldObject.spec.?replicas.orValue(1)
+      message: The Marmot runner may only change replicas in a break-glass change.
+    {{- end }}
+    {{- if not .Values.tools.setImage }}
+    - expression: >-
+        request.operation != 'UPDATE' || !variables.workload || variables.breakGlass ||
+        [variables.new.spec.template.spec].all(a, [variables.old.spec.template.spec].all(b,
+          (a.containers + ('initContainers' in a ? a.initContainers : [])).all(c,
+            (b.containers + ('initContainers' in b ? b.initContainers : [])).exists(o, o.name == c.name && o.image == c.image))))
+      message: The Marmot runner may only change a container image in a break-glass change.
+    {{- end }}
+    {{- end }}
+    {{- if or .Values.tools.setImage .Values.tools.breakGlass }}
     - expression: >-
         request.operation != 'UPDATE' || !variables.workload ||
         [variables.new.spec.template.spec].all(a, [variables.old.spec.template.spec].all(b,

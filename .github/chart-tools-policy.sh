@@ -54,6 +54,10 @@ items:
     metadata: {name: large, labels: {team: a}}
     spec: {replicas: 21, paused: true, selector: {matchLabels: {app: web}}, template: *pod}
   - apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: managed, labels: {team: a, kustomize.toolkit.fluxcd.io/name: apps}}
+    spec: {replicas: 1, selector: {matchLabels: {app: web}}, template: *pod}
+  - apiVersion: apps/v1
     kind: DaemonSet
     metadata: {name: agent, labels: {team: a}}
     spec: {selector: {matchLabels: {app: web}}, template: *pod}
@@ -293,6 +297,8 @@ metadata: {name: web}
 spec: {template: {spec: {containers: [{name: side, image: new}]}}}
 YAML
 
+patch deny "mark a scale as break-glass with that switch off" merge deploy/web '{"metadata":{"annotations":{"marmot.io/origin":"o","marmot.io/break-glass":"o@1"}},"spec":{"replicas":2}}'
+
 off=(--set tools.scale=false --set tools.rolloutRestart=false --set tools.cronJobs=false)
 echo "== only one switch on"
 install "${off[@]}" --set tools.scale=true
@@ -311,6 +317,28 @@ install "${off[@]}" --set tools.cronJobs=true
 patch allow "suspend a CronJob" merge cronjob/job '{"spec":{"suspend":true}}'
 patch deny "scale with only cronJobs on" merge deploy/web '{"spec":{"replicas":2}}'
 
+install "${off[@]}" --set tools.breakGlass=true
+always "only breakGlass on"
+echo "== only breakGlass on: what is allowed"
+# mark <origin> <break-glass>
+mark() { printf '{"op":"add","path":"/metadata/annotations/marmot.io~1origin","value":"%s"},{"op":"add","path":"/metadata/annotations/marmot.io~1break-glass","value":"%s"}' "$1" "$2"; }
+stamp=$(mark o o@1)
+scale='{"op":"replace","path":"/spec/replicas","value":2}'
+patch deny "scale without the mark" json deploy/web "[$scale]"
+patch deny "one image without the mark" json deploy/web "[$image]"
+patch deny "one image of a DaemonSet without the mark" json ds/agent "[$image]"
+patch deny "scale with another run's mark" json deploy/web "[$(mark o older@1),$scale]"
+patch deny "scale with an empty mark" json deploy/web "[$(mark "" @1),$scale]"
+patch deny "restart with the mark" strategic deploy/web '{"metadata":{"annotations":{"marmot.io/origin":"o","marmot.io/break-glass":"o@1"}},"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"now"}}}}}'
+patch deny "two images with the mark" json deploy/web "[$stamp,$image,"'{"op":"replace","path":"'$C'/1/image","value":"evil"}]'
+patch deny "a privileged container with the mark" json deploy/web "[$stamp,$image,"'{"op":"add","path":"'$C'/0/securityContext","value":{"privileged":true}}]'
+patch deny "too many replicas with the mark" json deploy/web "[$stamp,"'{"op":"replace","path":"/spec/replicas","value":21}]'
+patch deny "suspend a CronJob with the mark" merge cronjob/job '{"metadata":{"annotations":{"marmot.io/origin":"o","marmot.io/break-glass":"o@1"}},"spec":{"suspend":true}}'
+patch allow "scale with the mark" json deploy/web "[$stamp,$scale]"
+patch allow "one image with the mark" json deploy/web "[$stamp,$image]"
+patch allow "scale a StatefulSet with the mark" merge sts/db '{"metadata":{"annotations":{"marmot.io/origin":"o","marmot.io/break-glass":"o@1"}},"spec":{"replicas":2}}'
+patch allow "one image of a DaemonSet with the mark" json ds/agent "[$stamp,$image]"
+
 echo "== values"
 # refused <what> <part of the message> <helm arguments>
 refused() {
@@ -326,11 +354,13 @@ refused "no settings for the policy" admissionPolicy --set admissionPolicy=null
 refused "a switch it does not know" "setImages" --set tools.setImages=true
 refused "rolloutUndo" "rolloutUndo" --set tools.rolloutUndo=true
 
+refused "the text true for breakGlass" breakGlass --set-string tools.breakGlass=true
+
 # The plugin's own tools, for real, on objects whose fields other managers wrote last, one field each.
 tools() {
 	echo "== the plugin's own tools: $1"
 	total=$((total + 1))
-	(cd plugins/kubernetes && GOWORK=off MARMOT_TEST_TOOLS_KUBECONFIG="$work/runner" MARMOT_TEST_TOOLS="$2" go test ./kubernetes -count=1 -run TestToolsOnCluster) || { wrong=$((wrong + 1)); echo "WRONG $1"; }
+	(cd plugins/kubernetes && GOWORK=off MARMOT_TEST_TOOLS_KUBECONFIG="$work/runner" MARMOT_TEST_TOOLS="$2" MARMOT_TEST_TOOLS_CONFIG="${3:-}" go test ./kubernetes -count=1 -run TestToolsOnCluster) || { wrong=$((wrong + 1)); echo "WRONG $1"; }
 }
 workloads() {
 	for o in "deployment web" "statefulset db" "daemonset agent"; do
@@ -365,6 +395,18 @@ tools "once one of them is removed" "[$(workloads 3.9 1)$cron]"
 # The cluster has one node, which the plugin keeps schedulable, so it is only uncordoned.
 admin cordon "$NODE" > /dev/null
 tools "uncordon" '[{"tool":"uncordon","params":{"name":"'"$NODE"'"}}]'
+glass() { printf '{"tool":"break_glass_%s","refused":%s,"params":{"namespace":"granted","name":"managed",%s}}' "$1" "$2" "$3"; }
+set='"kind":"deployment","container":"app","image":"registry.k8s.io/pause:3.10"' two='"kind":"deployment","replicas":2'
+install "${off[@]}" --set tools.breakGlass=true
+tools "break glass on an object Flux manages" "[$(glass scale false "$two"),$(glass set_image false "$set")]" '{"break_glass":true}'
+patch deny "one more change under the mark of an earlier one" json deploy/managed "[$image]"
+patch deny "one more scale under the mark of an earlier one" merge deploy/managed '{"spec":{"replicas":4}}'
+admin -n granted set env deployment/managed A=2 > /dev/null
+admin -n granted rollout status deployment/managed --timeout=60s > /dev/null || true
+tools "a rollback of more than one image" "[$(glass rollout_undo true '"to_revision":2')]" '{"break_glass":true}'
+tools "an ordinary scale while only breakGlass is on" '[{"tool":"scale","refused":true,"params":{"namespace":"granted","kind":"deployment","name":"web","replicas":3}}]' '{"break_glass":true}'
+install --set tools.setImage=true
+tools "break glass while it is off" "[$(glass scale true "${two/2/3}"),$(glass set_image true "${set/3.10/3.9}")]" '{"break_glass":true}'
 install
 tools "set_image while it is off" '[{"tool":"set_image","refused":true,"params":{"namespace":"granted","kind":"deployment","name":"web","container":"app","image":"registry.k8s.io/pause:3.8"}}]'
 

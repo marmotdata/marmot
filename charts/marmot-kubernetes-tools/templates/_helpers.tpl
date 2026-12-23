@@ -25,7 +25,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{/* Whether any namespaced verb, the reads, the triggers or discovery are on, so a Role has something to grant. */}}
 {{- define "marmot-tools.namespaced" -}}
 {{- with .Values.tools -}}
-{{- if or .scale .rolloutRestart .setImage .cronJobs .observe -}}true{{- end -}}
+{{- if or .scale .rolloutRestart .setImage .breakGlass .cronJobs .observe -}}true{{- end -}}
 {{- end -}}
 {{- if or .Values.triggers.enabled .Values.discovery.enabled -}}true{{- end -}}
 {{- end -}}
@@ -65,13 +65,13 @@ as it was.
 {{- if $t.rolloutRestart -}}
 {{- $_ := set $template "metadata" (dict "annotations" (dict "kubectl.kubernetes.io/restartedAt" true)) -}}
 {{- end -}}
-{{- if $t.setImage -}}
+{{- if or $t.setImage $t.breakGlass -}}
 {{- $_ := set $template "spec" (dict "containers" "images" "initContainers" "images") -}}
 {{- end -}}
 {{- $workload := dict -}}
 {{- if $template -}}{{- $_ := set $workload "template" $template -}}{{- end -}}
 {{- $scaled := deepCopy $workload -}}
-{{- if $t.scale -}}{{- $_ := set $scaled "replicas" true -}}{{- end -}}
+{{- if or $t.scale $t.breakGlass -}}{{- $_ := set $scaled "replicas" true -}}{{- end -}}
 {{- $cronJob := dict -}}
 {{- if $t.cronJobs -}}{{- $_ := set $cronJob "suspend" true -}}{{- end -}}
 {{- $node := dict -}}

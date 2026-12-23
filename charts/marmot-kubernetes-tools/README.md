@@ -31,6 +31,8 @@ One Role and RoleBinding in each namespace in `namespaces`, with only what the s
 | | HorizontalPodAutoscalers | get, list, to warn when one would override a scale |
 | `rollout_restart` | Deployments, StatefulSets, DaemonSets | get, list, watch, patch |
 | `set_image`, off by default | Deployments, StatefulSets, DaemonSets | get, list, watch, patch |
+| `break_glass_scale`, `break_glass_set_image`, off by default | Deployments, StatefulSets, DaemonSets | get, list, watch, patch |
+| | HorizontalPodAutoscalers | get, list |
 | `suspend_cronjob`, `resume_cronjob` | CronJobs | get, list, watch, patch |
 | `workload_status`, `pod_logs`, `recent_events` (`tools.observe`) | Pods, Events (core and `events.k8s.io`) | get, list, watch |
 | | `pods/log` | get |
@@ -59,6 +61,7 @@ A ValidatingAdmissionPolicy, bound to every namespace but matching only requests
 | `tools.scale` | `spec.replicas` of a Deployment or StatefulSet |
 | `tools.rolloutRestart` | the pod template's `kubectl.kubernetes.io/restartedAt` annotation |
 | `tools.setImage` | the `image` of one container or init container |
+| `tools.breakGlass` | the `marmot.io/break-glass` annotation and, in a change that gives it a new value for the run in `marmot.io/origin`, `spec.replicas` and the `image` of one container |
 | `tools.cronJobs` | `spec.suspend` of a CronJob |
 | `tools.cordon` | `spec.unschedulable` of a node |
 
@@ -74,9 +77,15 @@ Helm creates the policy after the access it limits, and the API server takes a f
 
 With `tools.setImage` on, the policy compares the whole pod template and admits a new image for one container and nothing else. It does not judge the image: whoever may use `set_image` can run any image with the service account, Secrets and volumes of the workload it changes. Leave it off where that is too much.
 
+### Break-glass changes
+
+The plugin's break-glass tools change an object that Flux, Argo CD, Helm or something else manages, in an emergency. They need `tools.breakGlass` here and `tools.break_glass` on the pipeline, and are off in both. Each change writes a new value into `marmot.io/break-glass`, with the run it was made for, and the policy refuses that annotation while `tools.breakGlass` is off.
+
+The policy doesn't judge who manages an object: the plugin does that, and refuses its ordinary tools there. Whoever holds the runner's token can write the annotation too. So `tools.breakGlass` gives the token what `tools.scale` and `tools.setImage` give together.
+
 ### Rolling back
 
-The chart does not grant `rollout_undo`, and its admission policy refuses the pod template change it makes. A rollback restores an earlier template, and admission cannot see a Deployment's history, so it cannot tell a genuine rollback from a new image or a privileged sidecar. In a test against a real API server, a rule that only kept the pod's identity, volumes and security context fixed still let the service account add a privileged container. Roll back through Git or by hand.
+The chart does not grant `rollout_undo` or `break_glass_rollout_undo`, and its admission policy refuses the pod template change they make, unless it comes to no more than one image that may change. A rollback restores an earlier template, and admission cannot see a Deployment's history, so it cannot tell a genuine rollback from a new image or a privileged sidecar. In a test against a real API server, a rule that only kept the pod's identity, volumes and security context fixed still let the service account add a privileged container. Roll back through Git or by hand.
 
 ## Requirements
 
@@ -93,6 +102,7 @@ Kubernetes 1.30 or later, where ValidatingAdmissionPolicy is generally available
 | `tools.scale` | `true` | Grant `scale` |
 | `tools.rolloutRestart` | `true` | Grant `rollout_restart` |
 | `tools.setImage` | `false` | Grant `set_image` |
+| `tools.breakGlass` | `false` | Grant `break_glass_scale` and `break_glass_set_image` |
 | `tools.cronJobs` | `true` | Grant `suspend_cronjob` and `resume_cronjob` |
 | `tools.cordon` | `false` | Grant `cordon` and `uncordon` |
 | `tools.observe` | `true` | Grant the reads `workload_status`, `pod_logs` and `recent_events` |

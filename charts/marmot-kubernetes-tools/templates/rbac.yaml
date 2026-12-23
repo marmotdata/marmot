@@ -20,22 +20,22 @@ metadata:
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 rules:
-  {{- if or $a.scale $a.rolloutRestart $a.setImage }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if or $a.scale $a.rolloutRestart $a.setImage }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if or $a.rolloutRestart $a.setImage }}
+  {{- if or $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["daemonsets"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if $a.scale }}
+  {{- if or $a.scale $a.breakGlass }}
   # Read only: a plan warns when an autoscaler would override a scale.
   - apiGroups: ["autoscaling"]
     resources: ["horizontalpodautoscalers"]

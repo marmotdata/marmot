@@ -25,6 +25,7 @@
         "scale": { "type": "boolean" },
         "rolloutRestart": { "type": "boolean" },
         "setImage": { "type": "boolean" },
+        "breakGlass": { "type": "boolean" },
         "cronJobs": { "type": "boolean" },
         "cordon": { "type": "boolean" },
         "observe": { "type": "boolean" },

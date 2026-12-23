@@ -1,6 +1,6 @@
 {{- $t := .Values.tools }}
 {{- if .Values.admissionPolicy.enabled }}
 Start the runner once the admission policy {{ include "marmot-tools.policyName" . }} is in place. Helm creates it after the access it limits, and the API server takes a few seconds to act on it.
-{{- else if or $t.scale $t.rolloutRestart $t.setImage $t.cronJobs $t.cordon }}
+{{- else if or $t.scale $t.rolloutRestart $t.setImage $t.breakGlass $t.cronJobs $t.cordon }}
 WARNING: the admission policy is off and tools that change objects are on. Kubernetes cannot limit patch to one field, so whoever holds the runner's token can change any field of the objects it may patch, and run any image in these namespaces: {{ join ", " .Values.namespaces }}. Set admissionPolicy.enabled=true to hold the runner to its tools' own changes.
 {{- end }}
