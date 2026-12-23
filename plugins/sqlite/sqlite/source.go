@@ -149,10 +149,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -388,7 +389,7 @@ func (s *Source) getBulkColumnInfo(ctx context.Context) (map[string][]columnInfo
 // discoverForeignKeys reads every table's foreign keys in one pass by joining
 // sqlite_master against the pragma_foreign_key_list table-valued function.
 // Each key becomes an edge from the referencing table to the referenced one.
-func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -396,7 +397,8 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 		SELECT m.name AS source_table,
 		       fk."table" AS target_table,
 		       fk."from" AS source_column,
-		       fk."to" AS target_column
+		       COALESCE(fk."to", (SELECT name FROM pragma_table_info(fk."table") WHERE pk = fk.seq + 1)) AS target_column,
+		       fk.seq AS position
 		FROM sqlite_master m
 		JOIN pragma_foreign_key_list(m.name) fk
 		WHERE m.type = 'table'
@@ -404,21 +406,23 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	if s.config.ExcludeSystemTables {
 		query += ` AND m.name NOT LIKE 'sqlite_%'`
 	}
-	query += ` LIMIT 1000`
+	query += ` ORDER BY m.name, fk.id, fk.seq`
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
 		var sourceTable, targetTable, sourceColumn, targetColumn sql.NullString
+		var position int
 
-		if err := rows.Scan(&sourceTable, &targetTable, &sourceColumn, &targetColumn); err != nil {
+		if err := rows.Scan(&sourceTable, &targetTable, &sourceColumn, &targetColumn, &position); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
@@ -434,6 +438,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 
 		sourceMRN := assetMRN(s.config, "Table", sourceTable.String)
 		targetMRN := assetMRN(s.config, "Table", targetTable.String)
+		keys.add(sourceMRN, position, sourceColumn.String, targetTable.String, targetColumn.String)
 
 		if sourceMRN == targetMRN {
 			continue
@@ -453,10 +458,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // collectTableStatistics emits a column count for every object and an exact

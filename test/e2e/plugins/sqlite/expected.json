@@ -4,6 +4,7 @@
     "plugins/sqlite/sqlite/source.go discoverTablesAndViews: one asset per sqlite_master row of type table (Table) or view (View), sqlite_* excluded by default; metadata exactly path (the configured path), table_name and object_type ('table' or 'view'); no description; providers SQLite; tags from config (none)",
     "source.go getBulkColumnInfo: schema.columns from pragma_table_info in cid order: column_name, data_type (declared type as written, empty for a view column computed by an expression), is_nullable (notnull = 0, so an INTEGER PRIMARY KEY without NOT NULL reads nullable), is_primary_key (pk > 0, both columns of a composite key), column_default (dflt_value text) only when set",
     "source.go discoverForeignKeys: one FOREIGN_KEY edge per (referencing table, referenced table) pair from pragma_foreign_key_list, deduplicated, so order_items' two keys to products give one edge",
+    "source.go discoverForeignKeys + foreignkeys.go: the foreign_keys metadata lists each table's keys in the order of pragma_foreign_key_list's id, which SQLite counts from the last key declared; SQLite keeps no constraint name there",
     "source.go collectTableStatistics: row and column counts go to statistics, not asset metadata",
     "source.go assetMRN + plugin-sdk@v0.0.0-20261109181633-c7fd293ab06a config.go AssetMRN, mrn/mrn.go Asset/JoinPath: mrn://asset/<type lowercased>/sqlite@<zone>/<file name without extension>.<table>, all lowercased",
     "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
@@ -54,6 +55,11 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"columns": ["replaced_sku"], "referenced_table": "products", "referenced_columns": ["sku"]},
+          {"columns": ["sku"], "referenced_table": "products", "referenced_columns": ["sku"]},
+          {"columns": ["order_id"], "referenced_table": "orders", "referenced_columns": ["id"]}
+        ],
         "path": "${DBPATH}",
         "table_name": "order_items",
         "object_type": "table"
@@ -131,6 +137,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"columns": ["customer_id"], "referenced_table": "customers", "referenced_columns": ["id"]}
+        ],
         "path": "${DBPATH}",
         "table_name": "orders",
         "object_type": "table"

@@ -156,6 +156,30 @@ func TestDiscover_DiscoversForeignKeys(t *testing.T) {
 	assert.Contains(t, result.Lineage, want)
 }
 
+func TestDiscover_ListsEachTablesForeignKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Exec(`
+		CREATE TABLE bins (warehouse TEXT, code TEXT, PRIMARY KEY (warehouse, code));
+		CREATE TABLE stock (
+			id     INTEGER PRIMARY KEY,
+			parent INTEGER REFERENCES stock,
+			wh     TEXT,
+			bin    TEXT,
+			FOREIGN KEY (wh, bin) REFERENCES bins
+		)`)
+	require.NoError(t, err)
+
+	result := discover(t, pluginsdk.RawConfig{"path": path})
+	assert.ElementsMatch(t, []tableKey{
+		{Columns: []string{"parent"}, ReferencedTable: "stock", ReferencedColumns: []string{"id"}},
+		{Columns: []string{"wh", "bin"}, ReferencedTable: "bins", ReferencedColumns: []string{"warehouse", "code"}},
+	}, findAsset(result, "stock").Metadata["foreign_keys"])
+	assert.NotContains(t, findAsset(result, "bins").Metadata, "foreign_keys")
+}
+
 func TestDiscover_EmitsRowAndColumnCountStatistics(t *testing.T) {
 	result := discover(t, pluginsdk.RawConfig{"path": newTestDB(t)})
 
