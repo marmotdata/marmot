@@ -6033,7 +6033,7 @@ Give the model a name, its address and its context window. The sections for [Oll
 4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
 5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
-7. Select **Add model**.
+7. Select **Add model**. If you didn't test the connection, Marmot does so now and tells you when the model doesn't answer. The model is saved either way, because its server may only be switched off.
 
 **CLI**
 
@@ -13268,7 +13268,7 @@ You can narrow an event to what matters, such as one pipeline, asset type, names
 
 ### Schedules and time zones
 
-Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC.
+Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC. When an agent ran and when it runs next are shown in your own time zone.
 
 A schedule doesn't follow daylight saving time. An agent that runs at 9:00 in London in winter runs at 10:00 in summer, until you change its schedule.
 
