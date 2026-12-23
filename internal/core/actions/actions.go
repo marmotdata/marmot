@@ -211,7 +211,7 @@ const (
 
 var (
 	ErrUnavailable = errors.New("tools need plugin serving or the local runner, and both are off on this instance")
-	ErrPaused      = errors.New("changes through tools are paused on this instance")
+	ErrPaused      = errors.New("every agent and change is stopped for now")
 	ErrToolOff     = errors.New("this tool is switched off for this pipeline")
 	ErrNotFound    = errors.New("change not found")
 	// ErrClosed means the change is not waiting for a decision: it was decided, it ran or it expired.
@@ -502,10 +502,12 @@ func (p *Proposal) call() pluginserve.ToolCall {
 
 // Settings is the instance's switches for actions.
 type Settings struct {
-	Paused    bool      `json:"paused"`
-	Reason    string    `json:"reason"`
-	UpdatedBy string    `json:"updated_by"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Paused    bool   `json:"paused"`
+	Reason    string `json:"reason"`
+	UpdatedBy string `json:"updated_by"`
+	// UpdatedByName is what they are called now, or their username.
+	UpdatedByName string    `json:"updated_by_name,omitempty"`
+	UpdatedAt     time.Time `json:"updated_at"`
 	// Available is false when nothing on this instance can run tools.
 	Available bool `json:"available"`
 }

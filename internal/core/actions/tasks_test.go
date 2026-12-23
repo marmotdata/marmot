@@ -145,10 +145,10 @@ func TestAnotherAccessSystemSaysWhoMayApprove(t *testing.T) {
 	assert.Equal(t, RuleSoleAdmin, p.ApprovalRule)
 
 	who.lockErr = ErrBusy
-	_, err = h.Approve(ctx, h.person("carol"), p.ID, "api")
+	_, err = h.Approve(ctx, h.person("carol"), p.ID, "payments/api")
 	require.ErrorIs(t, err, ErrBusy, "no lock, no count")
 	who.lockErr, who.calls = nil, nil
-	got, err = h.Approve(ctx, h.person("carol"), p.ID, "api")
+	got, err = h.Approve(ctx, h.person("carol"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
 	require.GreaterOrEqual(t, len(who.calls), 3)

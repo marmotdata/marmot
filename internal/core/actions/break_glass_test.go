@@ -61,7 +61,11 @@ func TestGoingRoundWhatManagesATargetTakesAReasonAndLeavesAFollowUp(t *testing.T
 	assert.Equal(t, PathBreakGlass, p.Path)
 	card, err := h.Card(t.Context(), h.principal("alice"), p)
 	require.NoError(t, err)
-	assert.Contains(t, card.How, "may undo this")
+	assert.Contains(t, card.How, "may put it back")
+	assert.Equal(t, "Goes round what manages it", card.Risk)
+	says, _ := WaitingSentence(p)
+	assert.Contains(t, says, "Goes round what manages it")
+	assert.NotContains(t, says, "destroy")
 
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)

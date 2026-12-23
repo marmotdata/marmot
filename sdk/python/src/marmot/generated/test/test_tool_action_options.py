@@ -48,6 +48,13 @@ class TestToolActionOptions(unittest.TestCase):
                         ],
                     reason = '', ),
                 dont_ask_again_says = '',
+                follow_up = marmot.generated.models.allowed_option.AllowedOption(
+                    allowed = True,
+                    code = '',
+                    needs = [
+                        'recent_sign_in'
+                        ],
+                    reason = '', ),
                 reject = marmot.generated.models.allowed_option.AllowedOption(
                     allowed = True,
                     code = '',

@@ -47,6 +47,30 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
         Never allow a change
         """
 
+    async def test_export_tool_action_log(self) -> None:
+        """Test case for export_tool_action_log
+
+        Export the action log
+        """
+
+    def test_export_tool_action_log_sync(self) -> None:
+        """Test case for export_tool_action_log (synchronous)
+
+        Export the action log
+        """
+
+    async def test_follow_up_tool_action(self) -> None:
+        """Test case for follow_up_tool_action
+
+        Say a change was followed up on
+        """
+
+    def test_follow_up_tool_action_sync(self) -> None:
+        """Test case for follow_up_tool_action (synchronous)
+
+        Say a change was followed up on
+        """
+
     async def test_get_tool_action(self) -> None:
         """Test case for get_tool_action
 
@@ -93,6 +117,18 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for list_tool_action_events (synchronous)
 
         List what happened to a change
+        """
+
+    async def test_list_tool_action_log(self) -> None:
+        """Test case for list_tool_action_log
+
+        Read the action log
+        """
+
+    def test_list_tool_action_log_sync(self) -> None:
+        """Test case for list_tool_action_log (synchronous)
+
+        Read the action log
         """
 
     async def test_list_tool_action_rules(self) -> None:
@@ -146,13 +182,13 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
     async def test_set_tool_action_settings(self) -> None:
         """Test case for set_tool_action_settings
 
-        Pause or resume changes
+        Stop or resume agents and changes
         """
 
     def test_set_tool_action_settings_sync(self) -> None:
         """Test case for set_tool_action_settings (synchronous)
 
-        Pause or resume changes
+        Stop or resume agents and changes
         """
 
     async def test_undo_tool_action(self) -> None:

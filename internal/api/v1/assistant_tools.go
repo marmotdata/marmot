@@ -136,7 +136,7 @@ func (p *pluginTools) Decide(ctx context.Context, c assistant.Caller, ref string
 	case d.Version == "":
 		return nil, &assistant.Refusal{Status: http.StatusBadRequest, Code: "invalid", Message: "Send the version of the change you were shown"}
 	default:
-		change, err = p.broker.ApproveWith(ctx, who, ref, d.Version, actions.ApproveOptions{Typed: d.Typed, DontAskAgain: d.DontAskAgain})
+		change, err = p.broker.ApproveWith(ctx, who, ref, d.Version, actions.ApproveOptions{Typed: d.Typed, Reason: d.Reason, DontAskAgain: d.DontAskAgain})
 	}
 	if err != nil {
 		return nil, refusal(err)

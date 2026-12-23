@@ -100,7 +100,7 @@ func TestNothingIsApprovedFromChat(t *testing.T) {
 	for _, name := range []string{"alice", "admin"} {
 		who := h.inChat(name)
 		for what, do := range map[string]func() error{
-			"approve": func() error { _, err := h.Approve(ctx, who, p.ID, "api"); return err },
+			"approve": func() error { _, err := h.Approve(ctx, who, p.ID, "payments/api"); return err },
 			"replan":  func() error { _, err := h.Replan(ctx, who, p.ID); return err },
 			"undo":    func() error { _, err := h.Undo(ctx, who, done.ID); return err },
 			"resume":  func() error { _, err := h.Resume(ctx, who, ""); return err },

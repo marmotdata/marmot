@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.actions_evidence import ActionsEvidence
 from marmot.generated.models.actions_tool import ActionsTool
 
 
@@ -28,8 +29,12 @@ class AssetToolList(BaseModel):
     AssetToolList
     """
 
+    managed_by: list[ActionsEvidence] | None = Field(
+        default=None,
+        description="ManagedBy is what the catalog says manages the asset, which may undo a change made to it directly.",
+    )
     tools: list[ActionsTool] | None = None
-    __properties: ClassVar[list[str]] = ["tools"]
+    __properties: ClassVar[list[str]] = ["managed_by", "tools"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -68,6 +73,12 @@ class AssetToolList(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in managed_by (list)
+        _items = []
+        if self.managed_by:
+            for _item_managed_by in self.managed_by:
+                _items.append(_item_managed_by.to_dict() if _item_managed_by is not None else None)
+            _dict["managed_by"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in tools (list)
         _items = []
         if self.tools:
@@ -87,8 +98,11 @@ class AssetToolList(BaseModel):
 
         return cls.model_validate(
             {
+                "managed_by": [ActionsEvidence.from_dict(_item) for _item in obj["managed_by"]]
+                if obj.get("managed_by") is not None
+                else None,
                 "tools": [ActionsTool.from_dict(_item) for _item in obj["tools"]]
                 if obj.get("tools") is not None
-                else None
+                else None,
             }
         )

@@ -33,6 +33,14 @@ class TestAssetToolList(unittest.TestCase):
         model = AssetToolList()
         if include_optional:
             return AssetToolList(
+                managed_by = [
+                    marmot.generated.models.actions_evidence.ActionsEvidence(
+                        about = '',
+                        from = 'catalog',
+                        manager = '',
+                        ref = '',
+                        says = '', )
+                    ],
                 tools = [
                     marmot.generated.models.actions_tool.ActionsTool(
                         approvals = 56,

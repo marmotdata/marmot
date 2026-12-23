@@ -44,7 +44,7 @@ func TestAnApprovalGivenInAdvanceRunsTheNextOne(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
 	require.NoError(t, err)
 	until := h.clock.Add(standingFor)
-	want := "Until " + until.Format("2 January") + ", Marmot may scale payments/api without asking, with any replicas except 0."
+	want := "Until " + until.Format("2 January") + ", Marmot may scale payments/api for any person or agent without asking, with any replicas except 0."
 	assert.True(t, can[first.ID].DontAskAgain.Allowed)
 	assert.Equal(t, want, can[first.ID].Says)
 

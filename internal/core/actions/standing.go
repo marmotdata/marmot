@@ -79,18 +79,22 @@ func toolDigest(sa *servedTool) string {
 	return pluginsdk.ManifestDigest([]pluginsdk.ToolSpec{sa.spec})
 }
 
+// mends reports whether a change of this reversibility can be put back or puts itself back.
+func mends(r string) bool {
+	return r == string(pluginsdk.ReversibilityReversible) || r == string(pluginsdk.ReversibilitySelfHealing)
+}
+
 // inAdvance says why p can only be approved each time, going by p and its tool alone. nil means an approval given in advance would do.
 func inAdvance(p *Proposal, sa *servedTool) error {
 	no := func(why string) error { return fmt.Errorf("%w: %s", ErrNotInAdvance, why) }
-	mends := func(r string) bool {
-		return r == string(pluginsdk.ReversibilityReversible) || r == string(pluginsdk.ReversibilitySelfHealing)
-	}
 	bounded := func(risk int) bool {
 		return risk == int(pluginsdk.RiskBounded) || risk == int(pluginsdk.RiskCostly)
 	}
 	switch {
 	case p.UndoOf != "":
 		return no("it is an undo")
+	case p.Path == PathBreakGlass:
+		return no("it goes round what manages its target")
 	case !bounded(p.Risk) || !bounded(int(sa.spec.Risk)):
 		return no("it can destroy data")
 	case !mends(p.Reversibility) || !mends(string(sa.spec.Reversibility)):
@@ -192,7 +196,7 @@ func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 		}
 		free = append(free, words)
 	}
-	out := "Until " + until.UTC().Format("2 January") + ", Marmot may " + doing(sa, kind, shown) + " without asking"
+	out := "Until " + until.UTC().Format("2 January") + ", Marmot may " + doing(sa, kind, shown) + " for any person or agent without asking"
 	if len(free) > 0 {
 		out += ", with " + listed(free)
 	}

@@ -42,6 +42,8 @@ type Decision struct {
 	Version string
 	// Typed is what they typed to confirm it, where the card asks for that.
 	Typed string
+	// Reason is why they approve it, where the card asks for that.
+	Reason string
 	// DontAskAgain also approves changes like it in advance, where the card offered that.
 	DontAskAgain bool
 	// ShownInFull is set from chat when the message showed all of what the change would write: its Body, since Display shortens long values and leaves lines out.
@@ -446,7 +448,7 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 			opened = append(opened, a)
 			continue
 		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone || explained:
-			moved = append(moved, "- "+oneLine(title)+": "+truncate(oneLine(st.Result), 500))
+			moved = append(moved, "- "+oneLine(title)+": "+truncate(strings.Join(strings.Fields(st.Result), " "), 500))
 			movedPlain = append(movedPlain, "- "+unnamed+": "+a.ended())
 			movedFrom = append(movedFrom, titleOrigin(a, state.holds), st.origin())
 		default:

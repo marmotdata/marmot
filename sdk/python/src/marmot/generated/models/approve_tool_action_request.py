@@ -30,6 +30,10 @@ class ApproveToolActionRequest(BaseModel):
         default=None,
         description="DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.",
     )
+    reason: StrictStr | None = Field(
+        default=None,
+        description="Reason is why, in the person's own words. It is needed when can.approve needs reason, and kept with the approval.",
+    )
     typed: StrictStr | None = Field(
         default=None,
         description="Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.",
@@ -38,7 +42,7 @@ class ApproveToolActionRequest(BaseModel):
         default=None,
         description="Version is the version of the plan the person was shown, from the change. If it has been planned again since, the answer is plan_changed.",
     )
-    __properties: ClassVar[list[str]] = ["dont_ask_again", "typed", "version"]
+    __properties: ClassVar[list[str]] = ["dont_ask_again", "reason", "typed", "version"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -90,6 +94,7 @@ class ApproveToolActionRequest(BaseModel):
         return cls.model_validate(
             {
                 "dont_ask_again": obj.get("dont_ask_again"),
+                "reason": obj.get("reason"),
                 "typed": obj.get("typed"),
                 "version": obj.get("version"),
             }

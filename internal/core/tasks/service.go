@@ -1101,8 +1101,8 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 // excerptRunes is how long a result excerpt on a list is.
 const excerptRunes = 280
 
-// excerptMarkup takes emphasis and code markers out of an excerpt, which is shown as one line of plain text.
-var excerptMarkup = strings.NewReplacer("**", "", "__", "", "`", "")
+// excerptMarkup takes emphasis, code markers and escapes out of an excerpt, which is shown as one line of plain text.
+var excerptMarkup = strings.NewReplacer(`\_`, "_", `\*`, "*", "**", "", "__", "", "`", "")
 
 // ListRuns returns a task's runs, newest first, with the start of each result viewer may read.
 func (s *Service) ListRuns(ctx context.Context, taskID string, f RunFilter, viewer auth.Principal) ([]*Run, int, RunCounts, error) {

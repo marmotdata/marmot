@@ -33,12 +33,16 @@ class ActionsSettings(BaseModel):
     reason: StrictStr | None = None
     updated_at: StrictStr | None = None
     updated_by: StrictStr | None = None
+    updated_by_name: StrictStr | None = Field(
+        default=None, description="UpdatedByName is what they are called now, or their username."
+    )
     __properties: ClassVar[list[str]] = [
         "available",
         "paused",
         "reason",
         "updated_at",
         "updated_by",
+        "updated_by_name",
     ]
 
     model_config = ConfigDict(
@@ -95,5 +99,6 @@ class ActionsSettings(BaseModel):
                 "reason": obj.get("reason"),
                 "updated_at": obj.get("updated_at"),
                 "updated_by": obj.get("updated_by"),
+                "updated_by_name": obj.get("updated_by_name"),
             }
         )

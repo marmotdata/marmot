@@ -326,6 +326,22 @@ func TestDontAskAgainInChat(t *testing.T) {
 	assert.Equal(t, assistant.ActionPending, r.conversation(alice, d.ID).Actions[0].Status)
 }
 
+func TestAReasonGivenInChat(t *testing.T) {
+	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("scaled"))
+	alice := r.as["alice"]
+	d := r.say(alice, "", "scale web to 3")
+	r.exec(`UPDATE task_action_proposals SET path = 'break_glass'`)
+	a := r.conversation(alice, d.ID).Actions[0]
+	got := r.details(a)
+	require.Equal(t, []string{"reason"}, got.Can.Approve.Needs)
+	w := decide(alice, a, "approve", got.Version, "")
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	assert.Contains(t, w.Body.String(), `"code":"reason_required"`)
+	w = alice(http.MethodPost, "/api/v1/assistant/actions/"+a.ID+"/approve", `{"version":"`+got.Version+`","reason":"checkout is down"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "checkout is down", r.details(r.conversation(alice, d.ID).Actions[0]).Approvals[0].Reason)
+}
+
 func TestWhyAChangeWasDeclinedIsHeardInChat(t *testing.T) {
 	r := newChatRig(t, toolCall("1", "scale", `{"replicas":3}`), says("a pity"), says("I see"), says("ok"))
 	alice := r.as["alice"]
@@ -453,7 +469,7 @@ func TestStatesOfAChangeInChat(t *testing.T) {
 	assert.True(t, a.Destructive)
 	got := r.details(a)
 	require.Equal(t, []string{"confirm_name"}, got.Can.Approve.Needs)
-	assert.Equal(t, "web", got.ConfirmName)
+	assert.Equal(t, "shop/web", got.ConfirmName)
 	w := decide(ada, a, "approve", got.Version, "api")
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
 	assert.Contains(t, w.Body.String(), `"code":"confirm_name"`)

@@ -37,7 +37,8 @@ class TestActionsSettings(unittest.TestCase):
                 paused = True,
                 reason = '',
                 updated_at = '',
-                updated_by = ''
+                updated_by = '',
+                updated_by_name = ''
             )
         else:
             return ActionsSettings(

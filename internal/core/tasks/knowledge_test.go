@@ -176,6 +176,15 @@ func TestListedRunsKeepTheKnowledgeUsed(t *testing.T) {
 	}
 }
 
+func TestAnExcerptIsPlainText(t *testing.T) {
+	said := "Asked for `scale\\_deployment` on **checkout** \\*"
+	r := &Run{Result: &agent.Result{Summary: said, Template: said}}
+	withExcerptOnly(r)
+	if want := "Asked for scale_deployment on checkout *"; r.Excerpt != want {
+		t.Errorf("excerpt %q, want %q", r.Excerpt, want)
+	}
+}
+
 func TestNoKnowledgeServiceIsSaidPlainly(t *testing.T) {
 	g := knowledgeRun(t, []string{"assets:view"}, nil, nil)
 	g.svc.know = nil

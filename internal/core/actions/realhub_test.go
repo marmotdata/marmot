@@ -340,7 +340,7 @@ func TestRealRunnerHoldsItsOwnCount(t *testing.T) {
 			r.real.serve, r.real.sign = tc.serve, tc.sign
 			defer func() { r.real.serve, r.real.sign = nil, nil }()
 			p := r.propose(r.ask("delete_deployment"))
-			got, err := r.Approve(ctx, r.person("admin"), p.ID, "api")
+			got, err := r.Approve(ctx, r.person("admin"), p.ID, "payments/api")
 			require.NoError(t, err)
 			assert.Equal(t, StatusRefused, got.Status)
 			assert.Contains(t, got.Error, tc.want)
@@ -358,7 +358,7 @@ func TestRealRunnerRunsWhatASoleAdminApproved(t *testing.T) {
 	_, err := r.approve("admin", p.ID)
 	require.ErrorIs(t, err, ErrConfirmTarget)
 	assert.Zero(t, r.tools.ran())
-	got, err := r.Approve(t.Context(), r.person("admin"), p.ID, "api")
+	got, err := r.Approve(t.Context(), r.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	require.Equal(t, StatusSucceeded, got.Status, got.Error)
 	var receipt pluginserve.ToolReceipt
@@ -369,7 +369,7 @@ func TestRealRunnerRunsWhatASoleAdminApproved(t *testing.T) {
 	// An ordinary approval by the same one person still does not do.
 	r.real.sign = func(a *pluginserve.Approval) { a.Rule = "" }
 	p = r.propose(r.ask("delete_deployment"))
-	got, err = r.Approve(t.Context(), r.person("admin"), p.ID, "api")
+	got, err = r.Approve(t.Context(), r.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusRefused, got.Status)
 	assert.Contains(t, got.Error, "needs 2 distinct approvers")

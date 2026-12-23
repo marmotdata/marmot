@@ -234,6 +234,27 @@ func suits(target, assetType string) bool {
 	return plain(target[strings.LastIndex(target, "/")+1:]) == plain(assetType)
 }
 
+// ManagedBy returns what the catalog says manages an asset, so that whoever wants to change it knows what may undo that.
+func (s *Service) ManagedBy(ctx context.Context, by auth.Principal, assetID string) ([]Evidence, error) {
+	if err := mayUse(by); err != nil {
+		return nil, err
+	}
+	var mrn string
+	err := s.db.QueryRow(ctx, `SELECT mrn FROM assets WHERE id = $1`, assetID).Scan(&mrn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrMissingAsset
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset: %w", err)
+	}
+	a, err := assetByMRN(ctx, s.db, mrn)
+	if err != nil || a == nil {
+		return []Evidence{}, err
+	}
+	evidence, _, err := managers(ctx, s.db, a)
+	return evidence, err
+}
+
 // Describe returns one tool that is switched on, with its parameters and their bounds.
 func (s *Service) Describe(ctx context.Context, by auth.Principal, pipeline, tool string) (*Tool, error) {
 	if err := mayUse(by); err != nil {

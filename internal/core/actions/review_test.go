@@ -237,7 +237,7 @@ func TestWhoCouldApproveIsRecordedWhateverTheRule(t *testing.T) {
 		h.hub.served.Policy.SoleAdmin = true
 		h.exec(`DELETE FROM user_roles WHERE user_id = $1`, h.users["dave"].ID)
 		p := h.propose(h.request("bob", "delete_deployment"))
-		_, err := h.Approve(ctx, h.person("admin"), p.ID, "api")
+		_, err := h.Approve(ctx, h.person("admin"), p.ID, "payments/api")
 		require.NoError(t, err)
 		assert.Contains(t, names(h.record(p.ID).Others), "dave")
 	})
@@ -492,7 +492,7 @@ func TestDeactivatingSomeoneAsTheLastApprovalLands(t *testing.T) {
 		admin, before := h.person("admin"), h.executes()
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.Service.Approve(context.Background(), admin, p.ID, p.Version, "api")
+			_, err := h.Service.Approve(context.Background(), admin, p.ID, p.Version, "payments/api")
 			done <- err
 		}()
 		time.Sleep(time.Duration(i%8) * 500 * time.Microsecond)

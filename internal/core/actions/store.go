@@ -27,8 +27,8 @@ func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 
 func (s *Service) settings(ctx context.Context) (*Settings, error) {
 	var set Settings
-	err := s.db.QueryRow(ctx, `SELECT actions_paused, reason, updated_by, updated_at FROM task_action_settings WHERE id`).
-		Scan(&set.Paused, &set.Reason, &set.UpdatedBy, &set.UpdatedAt)
+	err := s.db.QueryRow(ctx, `SELECT actions_paused, reason, updated_by, updated_at, CASE WHEN updated_by LIKE 'user:%' THEN COALESCE((SELECT NULLIF(u.name, '') FROM users u WHERE u.username = replace(substr(updated_by, 6), '%3A', ':')), replace(substr(updated_by, 6), '%3A', ':')) ELSE '' END FROM task_action_settings WHERE id`).
+		Scan(&set.Paused, &set.Reason, &set.UpdatedBy, &set.UpdatedAt, &set.UpdatedByName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errSettingsMissing
 	}

@@ -235,3 +235,22 @@ func TestTwoWorkloadsWithOneMRNAreNotTakenForEachOther(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, card.How, "cannot tell which asset")
 }
+
+func TestAnAssetSaysWhatManagesIt(t *testing.T) {
+	h := newHarness(t)
+	mrn := h.catalog("Deployment", "payments/api", map[string]any{"managed_by": []any{map[string]any{"manager": "helm", "name": "api"}}}, true)
+	bare := h.catalog("Deployment", "payments/web", nil, true)
+	idOf := func(mrn string) (id string) {
+		require.NoError(t, h.db.QueryRow(t.Context(), `SELECT id FROM assets WHERE mrn = $1`, mrn).Scan(&id))
+		return id
+	}
+	got, err := h.ManagedBy(t.Context(), h.principal("bob"), idOf(mrn))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "Helm (api)", got[0].Manager)
+	got, err = h.ManagedBy(t.Context(), h.principal("bob"), idOf(bare))
+	require.NoError(t, err)
+	assert.Equal(t, []Evidence{}, got)
+	_, err = h.ManagedBy(t.Context(), h.principal("bob"), uuid.NewString())
+	require.ErrorIs(t, err, ErrMissingAsset)
+}

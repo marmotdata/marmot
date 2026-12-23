@@ -191,7 +191,7 @@ func TestDestructiveNeedsTwoPeopleWhenTwoMayApprove(t *testing.T) {
 	assert.Equal(t, RuleTwoPeople, p.ApprovalRule)
 	assert.Equal(t, 2, p.ApprovalsRequired)
 	assert.Empty(t, h.reload(p.ID).ConfirmName)
-	got, err := h.Approve(t.Context(), h.person("admin"), p.ID, "api")
+	got, err := h.Approve(t.Context(), h.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusApproving, got.Status, "typing the name is no second person")
 	got, err = h.approve("alice", p.ID)
@@ -236,16 +236,16 @@ func TestASoleAdminApprovesDestructiveAlone(t *testing.T) {
 	assert.Equal(t, RuleSoleAdmin, p.ApprovalRule)
 	assert.Equal(t, 1, p.ApprovalsRequired)
 	assert.Empty(t, p.ConfirmName, "bob is not asked to type it")
-	assert.Equal(t, "api", h.reload(p.ID).ConfirmName, "it comes from the plan, not from what the model wrote")
+	assert.Equal(t, "payments/api", h.reload(p.ID).ConfirmName, "it comes from the plan, not from what the model wrote")
 
-	_, err = h.Approve(ctx, h.personAgo("admin", 61*time.Minute), p.ID, "api")
+	_, err = h.Approve(ctx, h.personAgo("admin", 61*time.Minute), p.ID, "payments/api")
 	require.ErrorIs(t, err, ErrReauthRequired)
-	for _, typed := range []string{"", "API", " api", "api ", "deployment/payments/api", "prod-db"} {
+	for _, typed := range []string{"", "api", "PAYMENTS/API", " payments/api", "payments/api ", "deployment/payments/api", "prod-db"} {
 		_, err = h.Approve(ctx, h.person("admin"), p.ID, typed)
 		require.ErrorIs(t, err, ErrConfirmTarget, "%q", typed)
 	}
 	assert.Zero(t, h.executes())
-	got, err := h.Approve(ctx, h.person("admin"), p.ID, "api")
+	got, err := h.Approve(ctx, h.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status, got.Error)
 	sent := h.hub.executes[0].Approval
@@ -265,7 +265,7 @@ func TestASoleAdminApprovesDestructiveAlone(t *testing.T) {
 		h.hub.served.Policy.SoleAdmin = false
 		h.hub.policy("delete_deployment", func(s *pluginserve.ToolSummary) { s.Approvals = 1 })
 		p := h.propose(h.request("bob", "delete_deployment"))
-		got, err := h.Approve(ctx, h.person("admin"), p.ID, "api")
+		got, err := h.Approve(ctx, h.person("admin"), p.ID, "payments/api")
 		require.NoError(t, err)
 		assert.Equal(t, StatusSucceeded, got.Status, got.Error)
 		assert.Empty(t, h.hub.executes[1].Approval.Rule)
@@ -291,7 +291,7 @@ func TestTheRunnerTakingBackASoleAdminStopsIt(t *testing.T) {
 	h.hub.served.Policy.SoleAdmin = true
 	p := h.propose(h.request("bob", "delete_deployment"))
 	h.hub.served.Policy.SoleAdmin = false
-	_, err := h.Approve(t.Context(), h.person("admin"), p.ID, "api")
+	_, err := h.Approve(t.Context(), h.person("admin"), p.ID, "payments/api")
 	require.ErrorIs(t, err, ErrNotAllowed)
 	assert.Zero(t, h.executes())
 }
@@ -305,7 +305,7 @@ func TestSomeoneJoiningRaisesASoleAdminToTwoPeople(t *testing.T) {
 	seen := h.reload(p.ID)
 	assert.Equal(t, RuleTwoPeople, seen.ApprovalRule)
 	assert.Empty(t, seen.ConfirmName)
-	got, err := h.Approve(t.Context(), h.person("admin"), p.ID, "api")
+	got, err := h.Approve(t.Context(), h.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusApproving, got.Status)
 	assert.Equal(t, 2, got.ApprovalsRequired)
@@ -326,7 +326,7 @@ func TestDeactivatingTheOthersIsSeenAndLowersNothingAlreadyPlanned(t *testing.T)
 	require.NoError(t, err)
 
 	h.deactivate("alice", "dave")
-	_, err = h.Approve(ctx, h.person("admin"), p.ID, "api")
+	_, err = h.Approve(ctx, h.person("admin"), p.ID, "payments/api")
 	require.ErrorIs(t, err, ErrPlanAgain)
 	assert.False(t, slices.Contains(kinds(h.events(p.ID)), EventExecuting))
 	assert.Zero(t, h.executes())
@@ -335,7 +335,7 @@ func TestDeactivatingTheOthersIsSeenAndLowersNothingAlreadyPlanned(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, RuleSoleAdmin, re.ApprovalRule)
 	assert.Empty(t, re.Approvals)
-	got, err := h.Approve(ctx, h.person("admin"), p.ID, "api")
+	got, err := h.Approve(ctx, h.person("admin"), p.ID, "payments/api")
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, got.Status)
 	rec := h.record(p.ID)
@@ -387,7 +387,7 @@ func TestTheCountCannotBeRacedByAddingSomeone(t *testing.T) {
 	}
 	done := make(chan answer, 1)
 	admin := h.person("admin")
-	go func() { got, err := h.Approve(ctx, admin, p.ID, "api"); done <- answer{got, err} }()
+	go func() { got, err := h.Approve(ctx, admin, p.ID, "payments/api"); done <- answer{got, err} }()
 	require.Eventually(t, func() bool {
 		var waiting bool
 		err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND NOT l.granted)`).Scan(&waiting)
@@ -497,9 +497,9 @@ func TestATokenAheadOfTheClockIsNotRecent(t *testing.T) {
 
 func TestTheNameToTypeComesFromThePlanAndNothingAModelChose(t *testing.T) {
 	for target, want := range map[string]string{
-		"deployment/payments/api": "api", "#general": "#general", "orders": "orders", "a/": "a/", "": "", "  ": "",
+		"deployment/payments/api": "payments/api", "acme/deploy:main": "acme/deploy:main", "#general": "#general", "orders": "orders", "a/": "a/", "": "", "  ": "",
 	} {
-		assert.Equal(t, want, confirmName(&Proposal{Target: target, Params: map[string]any{"name": "from-params"}, Reason: Reason{Text: "x"}, Summary: "y"}), "%q", target)
+		assert.Equal(t, want, confirmName(&Proposal{Target: target, TargetKind: "kubernetes/deployment", Params: map[string]any{"name": "from-params"}, Reason: Reason{Text: "x"}, Summary: "y"}), "%q", target)
 	}
 
 	h := newHarness(t)

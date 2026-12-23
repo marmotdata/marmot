@@ -4296,7 +4296,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the plugin tools that can act on an asset: those switched on for the pipelines that catalog it and made for its type. This reads what is available and asks for nothing.",
+                "description": "List the plugin tools that can act on an asset: those switched on for the pipelines that catalog it and made for its type, and what the catalog says manages it. This reads what is available and asks for nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -24659,6 +24659,13 @@ const docTemplate = `{
         "AssetToolList": {
             "type": "object",
             "properties": {
+                "managed_by": {
+                    "description": "ManagedBy is what the catalog says manages the asset, which may undo a change made to it directly.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/actions.Evidence"
+                    }
+                },
                 "tools": {
                     "type": "array",
                     "items": {
@@ -24995,6 +25002,10 @@ const docTemplate = `{
                 "dont_ask_again": {
                     "description": "DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days. Send it only when details.can.dont_ask_again allows it.",
                     "type": "boolean"
+                },
+                "reason": {
+                    "description": "Reason is why they approve it, needed when details.can.approve needs reason.",
+                    "type": "string"
                 },
                 "typed": {
                     "description": "Typed is the target's name as they typed it, where the change asks for that.",
@@ -37744,6 +37755,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_by": {
+                    "type": "string"
+                },
+                "updated_by_name": {
+                    "description": "UpdatedByName is what they are called now, or their username.",
                     "type": "string"
                 }
             }

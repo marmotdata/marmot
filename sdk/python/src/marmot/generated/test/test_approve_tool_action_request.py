@@ -34,6 +34,7 @@ class TestApproveToolActionRequest(unittest.TestCase):
         if include_optional:
             return ApproveToolActionRequest(
                 dont_ask_again = True,
+                reason = '',
                 typed = '',
                 version = ''
             )

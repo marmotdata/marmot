@@ -28,6 +28,9 @@ type ActionsSettings struct {
 
 	// updated by
 	UpdatedBy string `json:"updated_by,omitempty"`
+
+	// UpdatedByName is what they are called now, or their username.
+	UpdatedByName string `json:"updated_by_name,omitempty"`
 }
 
 // Validate validates this actions settings

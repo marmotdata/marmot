@@ -195,11 +195,11 @@ func reachable(p *Proposal, pool []Member, sa *servedTool) error {
 	return nil
 }
 
-// confirmName is the target's name a sole admin types: the last part of the target the plugin's plan names. It is empty when the plan names none, and then nobody can approve it alone: a parameter is what a model chose, so typing one back would confirm nothing.
+// confirmName is the target's name a sole admin types: the target the plugin's plan names, without the kind that stands before it. It is empty when the plan names none, and then nobody can approve it alone: a parameter is what a model chose, so typing one back would confirm nothing.
 func confirmName(p *Proposal) string {
 	target := cleanLine(p.Target, 512)
-	if i := strings.LastIndex(target, "/"); i >= 0 && i < len(target)-1 {
-		target = target[i+1:]
+	if first, rest, ok := strings.Cut(target, "/"); ok && rest != "" && suits(p.TargetKind, first) {
+		target = rest
 	}
 	return strings.TrimSpace(target)
 }

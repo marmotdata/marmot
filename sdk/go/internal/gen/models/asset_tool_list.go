@@ -19,6 +19,9 @@ import (
 // swagger:model AssetToolList
 type AssetToolList struct {
 
+	// ManagedBy is what the catalog says manages the asset, which may undo a change made to it directly.
+	ManagedBy []*ActionsEvidence `json:"managed_by"`
+
 	// tools
 	Tools []*ActionsTool `json:"tools"`
 }
@@ -27,6 +30,10 @@ type AssetToolList struct {
 func (m *AssetToolList) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateManagedBy(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateTools(formats); err != nil {
 		res = append(res, err)
 	}
@@ -34,6 +41,36 @@ func (m *AssetToolList) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AssetToolList) validateManagedBy(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.ManagedBy) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.ManagedBy); i++ {
+		if m.ManagedBy[i] == nil {
+			return validate.Required("managed_by"+"."+strconv.Itoa(i), "body", m.ManagedBy[i])
+		}
+
+		if m.ManagedBy[i] != nil {
+			if err := m.ManagedBy[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("managed_by" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("managed_by" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -71,6 +108,10 @@ func (m *AssetToolList) validateTools(formats strfmt.Registry) error {
 func (m *AssetToolList) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateManagedBy(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateTools(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -78,6 +119,35 @@ func (m *AssetToolList) ContextValidate(ctx context.Context, formats strfmt.Regi
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AssetToolList) contextValidateManagedBy(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.ManagedBy); i++ {
+
+		if m.ManagedBy[i] != nil {
+
+			if typeutils.IsZero(m.ManagedBy[i]) { // not required
+				continue
+			}
+
+			if err := m.ManagedBy[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("managed_by" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("managed_by" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

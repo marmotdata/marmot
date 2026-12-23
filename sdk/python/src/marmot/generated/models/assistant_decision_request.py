@@ -30,6 +30,10 @@ class AssistantDecisionRequest(BaseModel):
         default=None,
         description="DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days. Send it only when details.can.dont_ask_again allows it.",
     )
+    reason: StrictStr | None = Field(
+        default=None,
+        description="Reason is why they approve it, needed when details.can.approve needs reason.",
+    )
     typed: StrictStr | None = Field(
         default=None,
         description="Typed is the target's name as they typed it, where the change asks for that.",
@@ -38,7 +42,7 @@ class AssistantDecisionRequest(BaseModel):
         default=None,
         description="Version is the version of the change as it was shown, details.version, without which one through a plugin's tool is not approved.",
     )
-    __properties: ClassVar[list[str]] = ["dont_ask_again", "typed", "version"]
+    __properties: ClassVar[list[str]] = ["dont_ask_again", "reason", "typed", "version"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -90,6 +94,7 @@ class AssistantDecisionRequest(BaseModel):
         return cls.model_validate(
             {
                 "dont_ask_again": obj.get("dont_ask_again"),
+                "reason": obj.get("reason"),
                 "typed": obj.get("typed"),
                 "version": obj.get("version"),
             }

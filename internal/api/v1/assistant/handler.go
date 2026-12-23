@@ -64,6 +64,8 @@ type DecisionRequest struct {
 	Version string `json:"version,omitempty"`
 	// Typed is the target's name as they typed it, where the change asks for that.
 	Typed string `json:"typed,omitempty"`
+	// Reason is why they approve it, needed when details.can.approve needs reason.
+	Reason string `json:"reason,omitempty"`
 	// DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days. Send it only when details.can.dont_ask_again allows it.
 	DontAskAgain bool `json:"dont_ask_again,omitempty"`
 } // @name AssistantDecisionRequest
@@ -420,7 +422,7 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 	}
 	s := newStream(w)
 	defer s.close()
-	if err := h.service.DecideOn(r.Context(), c, r.PathValue("id"), core.Decision{Approve: approve, Version: req.Version, Typed: req.Typed, DontAskAgain: req.DontAskAgain}, s); err != nil {
+	if err := h.service.DecideOn(r.Context(), c, r.PathValue("id"), core.Decision{Approve: approve, Version: req.Version, Typed: req.Typed, Reason: req.Reason, DontAskAgain: req.DontAskAgain}, s); err != nil {
 		s.fail(w, r, h, err)
 	}
 }

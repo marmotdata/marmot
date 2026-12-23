@@ -34,6 +34,7 @@ class TestAssistantDecisionRequest(unittest.TestCase):
         if include_optional:
             return AssistantDecisionRequest(
                 dont_ask_again = True,
+                reason = '',
                 typed = '',
                 version = ''
             )

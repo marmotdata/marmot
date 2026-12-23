@@ -33,6 +33,8 @@ type EventList struct {
 // AssetToolList is the tools that suit an asset.
 type AssetToolList struct {
 	Tools []core.Tool `json:"tools"`
+	// ManagedBy is what the catalog says manages the asset, which may undo a change made to it directly.
+	ManagedBy []core.Evidence `json:"managed_by"`
 } // @name AssetToolList
 
 // ApproveRequest approves the plan someone was shown.
@@ -310,7 +312,7 @@ func (h *Handler) followedUp(w http.ResponseWriter, r *http.Request) {
 
 // assetTools returns the tools that suit an asset
 // @Summary List the tools for an asset
-// @Description List the plugin tools that can act on an asset: those switched on for the pipelines that catalog it and made for its type. This reads what is available and asks for nothing.
+// @Description List the plugin tools that can act on an asset: those switched on for the pipelines that catalog it and made for its type, and what the catalog says manages it. This reads what is available and asks for nothing.
 // @Tags actions
 // @Produce json
 // @Security ApiKeyAuth
@@ -331,7 +333,12 @@ func (h *Handler) assetTools(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, err)
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, AssetToolList{Tools: tools})
+	managed, err := h.service.ManagedBy(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		respond(w, r, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, AssetToolList{Tools: tools, ManagedBy: managed})
 }
 
 // SettingsRequest pauses every change or lets them run again.

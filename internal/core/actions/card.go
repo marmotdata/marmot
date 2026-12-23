@@ -54,7 +54,7 @@ const onlyViewers = " shown only to those who may view assets."
 
 // Card builds p's card for by, who was shown p already. What the catalog holds is left out for someone who may not view assets.
 func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Card, error) {
-	c := &Card{What: p.Summary, How: howOf(p), Owners: []string{}, Risk: riskWords(p.Risk), Undo: s.undoWords(ctx, p)}
+	c := &Card{What: p.Summary, How: howOf(p), Owners: []string{}, Risk: worstOf(p), Undo: s.undoWords(ctx, p)}
 	about := p.TargetMRN
 	if p.Path == PathSource {
 		about = p.ForTarget
@@ -118,7 +118,7 @@ func howOf(p *Proposal) string {
 	case p.Path == PathSource:
 		return "Through " + targetRepository(p.Target) + ", which defines what it is for."
 	case p.Path == PathBreakGlass:
-		return "Directly, round whatever manages it, which may undo this. To keep it, the same change has to be made where its target is defined."
+		return "Directly, round whatever manages it, which may put it back to how it was. To keep it, the same change has to be made where its target is defined."
 	case p.Path == "":
 		return ""
 	case p.TargetMRN == "":

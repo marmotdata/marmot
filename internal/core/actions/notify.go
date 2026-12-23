@@ -169,7 +169,15 @@ func said(p *Proposal) (string, bool) {
 func AskedSentence(p *Proposal) (string, bool) { return asked(p, "") }
 
 // WaitingSentence is AskedSentence with the risk before who asked, for a change that waits for someone to weigh it.
-func WaitingSentence(p *Proposal) (string, bool) { return asked(p, ". "+riskWords(p.Risk)) }
+func WaitingSentence(p *Proposal) (string, bool) { return asked(p, ". "+worstOf(p)) }
+
+// worstOf is what is worst about p in the console's words. A change that goes round what manages its target takes the rules of the highest risk, which what it does need not be.
+func worstOf(p *Proposal) string {
+	if p.Path == PathBreakGlass && mends(p.Reversibility) {
+		return "Goes round what manages it"
+	}
+	return riskWords(p.Risk)
+}
 
 // riskWords are the console's words for a risk.
 func riskWords(risk int) string {
