@@ -86,6 +86,7 @@ Pausing also stops a run that is under way. A change already sent to the other s
 | Reason | What to do |
 | --- | --- |
 | `It uses tools or events that are switched off.` | Someone who manages the pipeline switches them on. Then resume the agent. Saving an agent never switches anything on. |
+| `It was saved while something it uses was switched off: <tool> (<pipeline>). That is on now.` | Resume the agent. It never starts by itself. |
 | `Its model was removed.` | Choose another model, then resume. Marmot never picks one for you, because it could send your data somewhere you chose to avoid. |
 | `This agent runs as <name>, who can no longer act.` | Save the agent to make it run as you, then resume. |
 | `<name> owns this agent and may no longer run agents as the service account <account>.` | Save the agent to make it run as you, then resume. To keep the account, someone who may still choose it saves the agent instead, which makes it theirs. |

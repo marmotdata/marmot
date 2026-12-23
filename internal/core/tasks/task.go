@@ -291,6 +291,8 @@ type Task struct {
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
+	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
+	PausedFor []PausedFor `json:"paused_for,omitempty"`
 	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
 	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.
@@ -367,6 +369,13 @@ type SwitchOn struct {
 	Name       string `json:"name"`
 	Title      string `json:"title,omitempty"`
 } // @name TaskSwitchOn
+
+// PausedFor is a tool or trigger that was switched off when the task using it was saved.
+type PausedFor struct {
+	SwitchOn
+	// On is whether it is switched on now.
+	On bool `json:"on"`
+} // @name TaskPausedFor
 
 // Run is one run of a task.
 type Run struct {

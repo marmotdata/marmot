@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
@@ -114,8 +115,37 @@ func TestATaskWaitsForItsToolsToBeSwitchedOn(t *testing.T) {
 			t.Errorf("%s switched on = %v", s.Name, s.SwitchedOn)
 		}
 	}
-	if task, err = a.svc.Resume(ctx, a.alice, task.ID); err != nil || !task.Enabled || task.DisabledReason != "" {
+	// It is still paused, and says for what, that it is on now and what to do
+	on := []PausedFor{{SwitchOn: want[0], On: true}}
+	named := "Scale (" + servedSource + ")"
+	says := func(when string, got *Task) {
+		t.Helper()
+		if !slices.Equal(got.PausedFor, on) || !strings.Contains(got.DisabledReason, named) || !strings.Contains(got.DisabledReason, "on now") {
+			t.Errorf("%s: paused for %+v, because %q", when, got.PausedFor, got.DisabledReason)
+		}
+		rights, err := a.svc.Rights(ctx, a.alice, got)
+		if err != nil || !errors.Is(rights[0].Run, ErrPaused) || !strings.Contains(rights[0].Run.Error(), named) || !strings.Contains(rights[0].Run.Error(), "resume the agent") || rights[0].Resume != nil {
+			t.Errorf("%s: what may be done: %+v %v", when, rights, err)
+		}
+		if _, err := a.svc.RunNow(ctx, a.alice, got.ID); !errors.Is(err, ErrPaused) || !strings.Contains(err.Error(), named) {
+			t.Errorf("%s: run now: %v", when, err)
+		}
+	}
+	says("switched on", task)
+	if task, err = a.svc.Update(ctx, a.alice, task.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	says("edited", task)
+	switchOn(t, a.harness, pipeline, "{}", "{}")
+	if task, err = a.svc.Get(ctx, task.ID); err != nil || len(task.PausedFor) != 1 || task.PausedFor[0].On || task.DisabledReason != reasonSwitchedOff {
+		t.Errorf("off again: %+v %v", task, err)
+	}
+	switchOn(t, a.harness, pipeline, "{scale}", "{}")
+	if task, err = a.svc.Resume(ctx, a.alice, task.ID); err != nil || !task.Enabled || task.DisabledReason != "" || len(task.PausedFor) != 0 {
 		t.Errorf("resumed: %+v %v", task, err)
+	}
+	if task, err = a.svc.Pause(ctx, a.alice, task.ID); err != nil || len(task.PausedFor) != 0 || task.DisabledReason != "" || task.paused() != ErrPaused {
+		t.Errorf("paused by a person: %+v %v", task, err)
 	}
 }
 

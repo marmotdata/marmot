@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS tasks (
 -- The model connection it was given, or empty for the instance's default. There is no foreign key: a connection can also come from the config file, and one that is gone must stop the agent rather than hand its data to another model.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS model_connection_id TEXT NOT NULL DEFAULT '';
 
+-- The tools and events that were switched off when it was saved, which is why it is paused. Empty when it is on or paused for anything else.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS paused_for JSONB NOT NULL DEFAULT '[]';
+
 -- Names that only differ in case or Unicode form are the same name.
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_name_key ON tasks (lower(normalize(name, NFKC)));
 CREATE INDEX IF NOT EXISTS tasks_due_idx ON tasks (next_run_at) WHERE enabled AND next_run_at IS NOT NULL;

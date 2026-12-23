@@ -630,7 +630,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in Input) (*Task, err
 		s.logCreatedFromDraft(ctx, actor, created, in.DraftID)
 		s.forgetDraft(ctx, actor, in.DraftID)
 		s.published(ctx, created)
-		created.NeedsSwitchingOn = t.NeedsSwitchingOn
+		created.NeedsSwitchingOn, created.PausedFor = t.NeedsSwitchingOn, t.PausedFor
 		s.withModels(ctx, []*Task{created})
 		return created, nil
 	}
@@ -778,12 +778,12 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	if err := s.checkApprovers(ctx, t); err != nil {
 		return nil, err
 	}
+	if in.Enabled == nil && !existing.Enabled {
+		// An edit does not resume it, so it still says why it is paused
+		t.PausedFor = existing.PausedFor
+	}
 	if err := s.waitForSwitches(ctx, t); err != nil {
 		return nil, err
-	}
-	if !t.Enabled && in.Enabled == nil && existing.DisabledReason == reasonSwitchedOff && len(t.NeedsSwitchingOn) > 0 {
-		// Still waiting, so it still says so
-		t.DisabledReason = reasonSwitchedOff
 	}
 	now := s.now().UTC()
 	switch t.Trigger.Type {
@@ -823,7 +823,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	}
 	s.events.invalidate()
 	s.published(ctx, updated)
-	updated.NeedsSwitchingOn = t.NeedsSwitchingOn
+	updated.NeedsSwitchingOn, updated.PausedFor, updated.DisabledReason = t.NeedsSwitchingOn, t.PausedFor, t.DisabledReason
 	s.withModels(ctx, []*Task{updated})
 	return updated, nil
 }
@@ -903,7 +903,7 @@ func (s *Service) mayRun(ctx context.Context, actor Actor, t *Task, resume bool)
 		return err
 	}
 	if !resume && !t.Enabled {
-		return ErrPaused
+		return t.paused()
 	}
 	return nil
 }

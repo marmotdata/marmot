@@ -30691,6 +30691,35 @@ const docTemplate = `{
                 }
             }
         },
+        "TaskPausedFor": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "tool",
+                        "trigger"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "on": {
+                    "description": "On is whether it is switched on now.",
+                    "type": "boolean"
+                },
+                "pipeline": {
+                    "description": "Pipeline is the pipeline's name, as bindings and event triggers name it, and PipelineID its id.",
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "TaskProposalList": {
             "type": "object",
             "properties": {
@@ -31509,6 +31538,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/TaskOwner"
                         }
                     ]
+                },
+                "paused_for": {
+                    "description": "PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TaskPausedFor"
+                    }
                 },
                 "prompt": {
                     "type": "string"

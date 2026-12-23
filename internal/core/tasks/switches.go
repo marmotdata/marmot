@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
-// What is switched on. A pipeline's tools and triggers run in Marmot only once someone switches them on for it. A task may name one that is off, saving it never switches it on, and until someone does the task waits, paused. It is always worked out from what is switched on now, never stored, so it is right the moment someone flips a switch.
+// What is switched on. A pipeline's tools and triggers run in Marmot only once someone switches them on for it. A task may name one that is off, saving it never switches it on, and until someone does the task waits, paused. What is off is always worked out from what is switched on now, so it is right the moment someone flips a switch. What was off when it was saved is kept, to say why it is paused once nothing is off any more.
 
 // reasonSwitchedOff is why a task saved while something it uses is switched off is paused.
 const reasonSwitchedOff = "It uses tools or events that are switched off. Switch them on for their pipelines, then resume."
@@ -93,8 +93,85 @@ func (s *Service) withSwitches(ctx context.Context, list []*Task) error {
 	}
 	for _, t := range list {
 		t.NeedsSwitchingOn = needsSwitchingOn(t.Actions, t.Trigger, pipelines)
+		t.stillPausedFor(pipelines)
 	}
 	return nil
+}
+
+// stillPausedFor says of each thing t is paused for whether it is on now, and leaves out what an edit took out of it.
+func (t *Task) stillPausedFor(pipelines []*pipelineSwitches) {
+	var out []PausedFor
+	for _, was := range t.PausedFor {
+		if !t.uses(was.SwitchOn) {
+			continue
+		}
+		was.On = slices.ContainsFunc(pipelines, func(p *pipelineSwitches) bool { return p.id == was.PipelineID && p.has(was.Kind, was.Name) })
+		out = append(out, was)
+	}
+	t.PausedFor = out
+	if !t.Enabled && len(out) > 0 {
+		t.DisabledReason = reasonSwitchedOff
+		if on, all := t.onNow(); all {
+			t.DisabledReason = "It was saved while something it uses was switched off: " + on + ". That is on now. Resume it to start it."
+		}
+	}
+}
+
+func (t *Task) uses(s SwitchOn) bool {
+	if s.Kind == SwitchTool {
+		return slices.ContainsFunc(t.Actions, func(b ActionBinding) bool { return b.Source == s.Pipeline && b.Action == s.Name })
+	}
+	on := pluginTrigger(t.Trigger)
+	return on != nil && (len(on.Sources) == 0 || slices.Contains(on.Sources, s.Pipeline)) &&
+		slices.ContainsFunc(on.Events, func(e string) bool { trigger, _, _ := strings.Cut(e, "/"); return trigger == s.Name })
+}
+
+// onNow names what t is paused for, and reports whether nothing it uses is switched off any more.
+func (t *Task) onNow() (string, bool) {
+	list := make([]SwitchOn, 0, len(t.PausedFor))
+	anyOn := false
+	for _, p := range t.PausedFor {
+		list, anyOn = append(list, p.SwitchOn), anyOn || p.On
+	}
+	return switchNames(list), anyOn && len(t.NeedsSwitchingOn) == 0
+}
+
+// switchNames names tools and events by the titles their plugin gives them and the pipelines they are of.
+func switchNames(list []SwitchOn) string {
+	names := make([]string, 0, len(list))
+	for _, s := range list {
+		names = append(names, fmt.Sprintf("%s (%s)", cmp.Or(s.Title, s.Name), s.Pipeline))
+	}
+	return strings.Join(names, ", ")
+}
+
+// stateError is one of the errors above with what it is about in its words.
+type stateError struct {
+	is   error
+	text string
+}
+
+func (e *stateError) Error() string { return e.text }
+
+func (e *stateError) Unwrap() error { return e.is }
+
+// Is reports whether target is the same error about the same things.
+func (e *stateError) Is(target error) bool {
+	t, ok := target.(*stateError)
+	return ok && *t == *e
+}
+
+// paused is ErrPaused, saying what to do when t waited for something that is on now.
+func (t *Task) paused() error {
+	if on, all := t.onNow(); all {
+		return &stateError{ErrPaused, "this agent was saved while something it uses was switched off: " + on + ". That is on now: resume the agent to start it"}
+	}
+	return ErrPaused
+}
+
+// needsSwitchingOn is ErrNeedsSwitchingOn, naming what is off.
+func (t *Task) needsSwitchingOn() error {
+	return &stateError{ErrNeedsSwitchingOn, "this agent uses tools or events that are switched off: " + switchNames(t.NeedsSwitchingOn) + ". Switch them on for their pipelines, then resume it"}
 }
 
 func pluginTrigger(tr Trigger) *EventTrigger {
@@ -174,8 +251,14 @@ func (s *Service) waitForSwitches(ctx context.Context, t *Task) error {
 	if err := s.withSwitches(ctx, []*Task{t}); err != nil {
 		return err
 	}
-	if t.Enabled && len(t.NeedsSwitchingOn) > 0 {
+	// One that waits already goes on waiting, also for what an edit added
+	if len(t.NeedsSwitchingOn) > 0 && (t.Enabled || len(t.PausedFor) > 0) {
 		t.Enabled, t.DisabledReason = false, reasonSwitchedOff
+		for _, n := range t.NeedsSwitchingOn {
+			if !slices.ContainsFunc(t.PausedFor, func(p PausedFor) bool { return p.PipelineID == n.PipelineID && p.Kind == n.Kind && p.Name == n.Name }) {
+				t.PausedFor = append(t.PausedFor, PausedFor{SwitchOn: n})
+			}
+		}
 	}
 	return nil
 }
@@ -189,7 +272,7 @@ func (s *Service) checkSwitches(ctx context.Context, t *Task) error {
 		return err
 	}
 	if len(t.NeedsSwitchingOn) > 0 {
-		return ErrNeedsSwitchingOn
+		return t.needsSwitchingOn()
 	}
 	return nil
 }

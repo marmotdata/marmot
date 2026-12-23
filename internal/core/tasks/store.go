@@ -48,7 +48,7 @@ func scannedOwner(kind string, id *string, name string) *TaskOwner {
 	return &TaskOwner{Type: kind, ID: *id, Name: name}
 }
 
-const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disabled_reason,
+const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disabled_reason, t.paused_for,
 	t.trigger_type, t.run_at, t.cron, t.cooldown_seconds, t.concurrency, t.queue_limit,
 	t.run_as_type, t.run_as_id, t.run_as_name, t.sources,
 	t.max_steps, t.max_queries, t.max_rows, t.max_tokens, t.timeout_seconds,
@@ -72,7 +72,7 @@ func scanTask(row pgx.Row) (*Task, error) {
 		ownID *string
 	)
 	err := row.Scan(
-		&t.ID, &t.Name, &t.Description, &t.Prompt, &t.Enabled, &t.DisabledReason,
+		&t.ID, &t.Name, &t.Description, &t.Prompt, &t.Enabled, &t.DisabledReason, &t.PausedFor,
 		&t.Trigger.Type, &t.Trigger.RunAt, &t.Trigger.Cron, &t.Trigger.CooldownSeconds, &t.Trigger.Concurrency, &limit,
 		&t.RunAs.Type, &t.RunAs.ID, &t.RunAs.Name, &t.Sources,
 		&t.Limits.MaxSteps, &t.Limits.MaxQueries, &t.Limits.MaxRows, &t.Limits.MaxTokens, &t.Limits.TimeoutSeconds,
@@ -149,13 +149,17 @@ func taskArgs(t *Task) ([]any, error) {
 	default:
 		return nil, fmt.Errorf("unknown owner type %q", o.Type)
 	}
+	pausedFor := t.PausedFor
+	if pausedFor == nil {
+		pausedFor = []PausedFor{}
+	}
 	return []any{
 		t.Name, t.Description, t.Prompt, t.Enabled,
 		t.Trigger.Type, t.Trigger.RunAt, t.Trigger.Cron, t.Trigger.CooldownSeconds, concurrency, limit,
 		t.RunAs.Type, t.RunAs.ID, t.RunAs.Name, sources,
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
 		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
-		nullUUID(toUser), nullUUID(toTeam), t.DisabledReason,
+		nullUUID(toUser), nullUUID(toTeam), t.DisabledReason, pausedFor,
 	}, nil
 }
 
@@ -197,9 +201,9 @@ func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID st
 			run_as_type, run_as_id, run_as_name, sources,
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
-			reports_to_user_id, reports_to_team_id, disabled_reason, created_by, updated_by, draft_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $28,
-			(SELECT id FROM task_drafts WHERE id = $29 AND user_id = $30))
+			reports_to_user_id, reports_to_team_id, disabled_reason, paused_for, created_by, updated_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $29,
+			(SELECT id FROM task_drafts WHERE id = $30 AND user_id = $31))
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {
@@ -241,8 +245,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			run_as_type = $11, run_as_id = $12, run_as_name = $13, sources = $14,
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
-			reports_to_user_id = $25, reports_to_team_id = $26, disabled_reason = $27, updated_by = $28, updated_at = NOW()
-		WHERE t.id = $29
+			reports_to_user_id = $25, reports_to_team_id = $26, disabled_reason = $27, paused_for = $28, updated_by = $29, updated_at = NOW()
+		WHERE t.id = $30
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
 	if nameTaken(err) {
@@ -510,7 +514,7 @@ func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason 
 		}
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE tasks SET enabled = $2, disabled_reason = $3,
+		UPDATE tasks SET enabled = $2, disabled_reason = $3, paused_for = '[]',
 			next_run_at = CASE WHEN $5 THEN $4 ELSE next_run_at END
 		WHERE id = $1 AND ($6 = '' OR run_as_type || ':' || run_as_id = $6)
 			AND ($7 = '' OR COALESCE(owner_user_id, owner_service_account_id)::text = $7)`, id, enabled, reason, nextRunAt, setNext, wasRunAs, wasOwner)

@@ -6689,6 +6689,27 @@ definitions:
         - service_account
         type: string
     type: object
+  TaskPausedFor:
+    properties:
+      kind:
+        enum:
+        - tool
+        - trigger
+        type: string
+      name:
+        type: string
+      "on":
+        description: On is whether it is switched on now.
+        type: boolean
+      pipeline:
+        description: Pipeline is the pipeline's name, as bindings and event triggers
+          name it, and PipelineID its id.
+        type: string
+      pipeline_id:
+        type: string
+      title:
+        type: string
+    type: object
   TaskProposalList:
     properties:
       counts:
@@ -7284,6 +7305,14 @@ definitions:
         description: Owner is the person or service account that last saved the task,
           who may change it and read its results. A person also hears about it. Absent
           when their account was removed.
+      paused_for:
+        description: 'PausedFor is what was switched off when the task was saved,
+          which is why it is paused, with whether each is on now. Switching them on
+          does not start it: someone resumes it. Empty when it is on or was paused
+          for anything else.'
+        items:
+          $ref: '#/definitions/TaskPausedFor'
+        type: array
       prompt:
         type: string
       reach:
