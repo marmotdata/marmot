@@ -53,12 +53,14 @@ type ActionState struct {
 	// Status is pending while it waits for the person asking and waiting while it waits for someone else, then running, done, failed, stale, rejected or expired.
 	Status string
 	// Result is what the model hears of it, as data, and From where that came from. Unset means it cannot be traced.
-	Result    string
-	From      sensitivity.Origin
-	CanUndo   bool
-	ExpiresAt time.Time
-	DecidedAt *time.Time
-	UndoneAt  *time.Time
+	Result string
+	From   sensitivity.Origin
+	// OutcomeUnknown is set beside failed when it may have been made all the same.
+	OutcomeUnknown bool
+	CanUndo        bool
+	ExpiresAt      time.Time
+	DecidedAt      *time.Time
+	UndoneAt       *time.Time
 	// Details is what its card shows beyond Display, passed on as it is.
 	Details any
 }
@@ -193,7 +195,7 @@ func (a *Action) follow(st *ActionState) {
 	if !a.Stays {
 		return
 	}
-	a.Status, a.DecidedAt, a.UndoneAt, a.Undo = st.Status, st.DecidedAt, st.UndoneAt, nil
+	a.Status, a.DecidedAt, a.UndoneAt, a.Undo, a.OutcomeUnknown = st.Status, st.DecidedAt, st.UndoneAt, nil, st.OutcomeUnknown
 	if !st.ExpiresAt.IsZero() {
 		a.ExpiresAt = st.ExpiresAt
 	}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +24,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/pluginserve"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // scaler is a runner with one deployment to scale or delete.
@@ -60,7 +61,8 @@ func (f *scaler) ExecuteTool(context.Context, pluginserve.ToolCall) (*pluginsdk.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fails {
-		return nil, nil, errors.New("the cluster said no")
+		// With a receipt, since without one nobody can say that it did not run
+		return nil, &pluginserve.ToolReceipt{Status: "verified", Error: "the cluster said no"}, status.Error(codes.InvalidArgument, "the cluster said no")
 	}
 	f.ran++
 	return &pluginsdk.ToolResult{Target: "shop/web", TargetKind: "kubernetes/deployment", Summary: "done"}, &pluginserve.ToolReceipt{Status: "verified"}, nil
@@ -188,7 +190,7 @@ func (b brokerTools) State(ctx context.Context, c assistant.Caller, refs []strin
 		if err != nil {
 			continue
 		}
-		st := &assistant.ActionState{Status: assistant.ActionWaiting, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, Details: p}
+		st := &assistant.ActionState{Status: assistant.ActionWaiting, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, OutcomeUnknown: p.OutcomeUnknown, Details: p}
 		who, _ := b.broker.ChatPerson(ctx, c.UserID, "discord")
 		can, _ := b.broker.CanAs(ctx, who.Directly(), ref)
 		switch {
@@ -576,6 +578,30 @@ func TestAChangeThatFailsSaysSo(t *testing.T) {
 	a.proposes("bob", "scale", a.ofTeam("carol"))
 	assert.Empty(t, a.presses("carol", "Approve"))
 	assert.Contains(t, a.theirCard("carol").Card.Body, "Approved by carol. It did not work.")
+}
+
+// A run that was cut off, or that nothing answered for, may have changed something: neither the person who approved it nor the one who asked is told it did not work.
+func TestAPluginsChangeThatNobodyHeardTheEndOfIsNotCalledAFailure(t *testing.T) {
+	const cutOff = `UPDATE task_action_proposals SET status = 'failed', error_code = 'outcome_unknown', error = 'Marmot stopped while this was being sent.'`
+	t.Run("approved for an agent", func(t *testing.T) {
+		a := withTools(t)
+		a.proposes("bob", "scale", a.ofTeam("carol"))
+		a.exec(cutOff)
+		a.svc.refresh(a.ctx, "")
+		body := a.theirCard("carol").Card.Body
+		assert.Contains(t, body, "It may or may not have run.")
+		assert.NotContains(t, body, "did not work")
+	})
+	t.Run("asked for in a conversation", func(t *testing.T) {
+		a := withTools(t, scales(), says("asked"), says("It ran."))
+		a.say(a.dm("alice", "scale web"))
+		require.NotEmpty(t, buttonOf(a.theirCard("alice"), "Approve"))
+		a.exec(cutOff)
+		a.svc.refresh(a.ctx, "")
+		body := a.theirCard("alice").Card.Body
+		assert.Contains(t, body, "It may or may not have run.")
+		assert.NotContains(t, body, "did not work")
+	})
 }
 
 func TestApprovingIsSwitchedOffAfterTheyWereAsked(t *testing.T) {

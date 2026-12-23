@@ -361,6 +361,10 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 	case "":
 		c.Title, c.Body = "A change by "+who+" is gone", "It is no longer in Marmot."
 	default:
+		if p != nil && p.OutcomeUnknown {
+			c.Title, c.Tone, c.Body = "A change by "+who+" may or may not have run", chat.ToneWarning, "Look at it in Marmot before anyone asks for it again."
+			break
+		}
 		c.Title, c.Tone, c.Body = "A change by "+who+" did not run as planned", chat.ToneDanger, "Open it in Marmot to see why."
 	}
 	if p == nil {

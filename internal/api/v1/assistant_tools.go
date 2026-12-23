@@ -254,7 +254,7 @@ var theirs = []string{"plan_again", "plan_changed"}
 func stateOf(a *actionsAPI.Action, undone *time.Time) *assistant.ActionState {
 	now := time.Now()
 	st := &assistant.ActionState{
-		Result: mcp.ChangeState(a.Proposal, now), From: returned, CanUndo: a.Can.Undo.Allowed, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
+		Result: mcp.ChangeState(a.Proposal, now), From: returned, CanUndo: a.Can.Undo.Allowed, OutcomeUnknown: a.OutcomeUnknown, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
 	}
 	switch a.Status {
 	case actions.StatusPending, actions.StatusApproving:

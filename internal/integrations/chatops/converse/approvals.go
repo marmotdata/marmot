@@ -327,6 +327,9 @@ func outcome(p *actions.Proposal, direct bool) string {
 	case actions.StatusStale:
 		return approved + " What it would change is no longer the same, so it did not run."
 	case actions.StatusFailed, actions.StatusRefused:
+		if p.OutcomeUnknown {
+			return approved + " " + unknownOutcome
+		}
 		return approved + " It did not work. See it in Marmot." + why
 	}
 	return overdue
