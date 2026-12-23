@@ -25,9 +25,13 @@ import (
 const (
 	cardBudget        = 24000
 	docsBudget        = 9000
-	maxSchemaColumns  = 60
+	maxSchemaColumns  = 80
+	maxColumnComment  = 300
+	schemaBudget      = 9000
 	maxMetadataKeys   = 30
 	maxMetadataValue  = 200
+	maxLongMetadata   = 2000
+	longBudget        = 8000
 	maxQueryText      = 2000
 	maxListSummary    = 160
 	maxLineageInCard  = 12

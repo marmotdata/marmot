@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -627,13 +628,14 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, 3000)))
 	}
 
+	metadata := writeLongMetadata(&b, a.Metadata)
 	if !isEntry {
 		tc.writeDocPages(ctx, &b, a)
 		tc.writeAppliedKnowledge(ctx, &b, a)
 	}
 
 	writeSchema(&b, a.Schema)
-	writeMetadata(&b, a.Metadata)
+	writeMetadata(&b, metadata)
 	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
 		lang := "sql"
 		if a.QueryLanguage != nil && *a.QueryLanguage != "" {
@@ -833,6 +835,7 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 		return
 	}
 	fmt.Fprintf(b, "\n\n## Schema (%d columns)", len(cols))
+	start := b.Len()
 	for i, col := range cols {
 		if i == maxSchemaColumns {
 			fmt.Fprintf(b, "\n[%d more columns not shown]", len(cols)-maxSchemaColumns)
@@ -840,9 +843,31 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 		}
 		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.name), truncate(oneLine(col.typ), 80))
 		if col.desc != "" {
-			fmt.Fprintf(b, ", %s", truncate(oneLine(col.desc), maxListSummary))
+			long := maxColumnComment
+			if b.Len()-start > schemaBudget {
+				long = maxListSummary
+			}
+			fmt.Fprintf(b, ", %s", truncate(oneLine(col.desc), long))
 		}
 	}
+}
+
+// writeLongMetadata writes the values too long for a line of writeMetadata, and gives back the rest. A table's comment is one: it may say what a row is, so it comes before the schema and a card cut to fit a batch still has it.
+func writeLongMetadata(b *strings.Builder, md map[string]interface{}) map[string]interface{} {
+	rest, left := maps.Clone(md), longBudget
+	for _, k := range sortedKeys(md) {
+		s, ok := md[k].(string)
+		if s = truncate(oneLine(s), maxLongMetadata); !ok || len([]rune(s)) <= maxMetadataValue || len([]rune(s)) > left {
+			continue
+		}
+		if left == longBudget {
+			b.WriteString("\n\n## Longer metadata")
+		}
+		left -= len([]rune(s))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(k), s)
+		delete(rest, k)
+	}
+	return rest
 }
 
 func writeMetadata(b *strings.Builder, md map[string]interface{}) {
@@ -1112,9 +1137,7 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 			fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(c.Name), c.ID)
 		}
 	}
-	if len(term.Metadata) > 0 {
-		writeMetadata(&b, term.Metadata)
-	}
+	writeMetadata(&b, writeLongMetadata(&b, term.Metadata))
 	var next []step
 	linked, total, err := tc.assetService.GetAssetsByTerm(ctx, term.ID, limit, offset)
 	if err == nil {
