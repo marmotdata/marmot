@@ -59,6 +59,8 @@ export interface QueryCard {
 	chart?: Chart;
 	/** An earlier query of the turn that the answer does not rest on: shown folded, without its chart. */
 	superseded?: boolean;
+	/** What the query covers, in the server's words, such as which rows it leaves out; absent when that is not certain. */
+	basis?: string;
 }
 
 /** A chart the server chose for a query's rows (internal/core/assistant/chart.go), laid out by chart.ts. */
@@ -127,6 +129,7 @@ export interface MessageBody {
 	unit?: string;
 	chart?: Chart;
 	superseded?: boolean;
+	basis?: string;
 }
 
 export interface Message {

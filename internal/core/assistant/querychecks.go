@@ -1,0 +1,975 @@
+package assistant
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/rs/zerolog/log"
+)
+
+// Every figure an answer gives comes from a query, but the query can ask the wrong thing: gpt-oss took in 1 September for August, left out 'called-off' where the column holds called_off, lost every row with no value to refunded = false and averaged all repairs when asked about engine ones. Each is something the statement, the catalogue and the results already read can tell, without judging what was meant. What the model is told of it goes beside the result, and again with its answer when it answers from that query as it stands. After that the answer is shown, and its card says what the query covers (querybasis.go).
+
+// doubt is something a query probably does that was not meant. key tells it from the turn's others, so each is raised with an answer once.
+type doubt struct{ key, note string }
+
+// kind is what sort of doubt it is, without what it is about.
+func (d doubt) kind() string {
+	kind, _, _ := strings.Cut(d.key, " ")
+	return kind
+}
+
+// maxAsksAgain bounds how many answers a turn sends back for the query behind them: once to look at what a column holds, and once to use it.
+const maxAsksAgain = 2
+
+// reading is what was read of a card's statement when it ran.
+type reading struct {
+	turn      *turnRows
+	source    string
+	statement string
+	selects   []*sqlSelect
+	// tables is what the catalogue holds of each table the statement names, by its name in lower case
+	tables map[string]*noteAsset
+	// fixed are the doubts later results do not change
+	fixed []doubt
+	// empty is set when the result has no rows, or only zeros and blanks
+	empty bool
+}
+
+// heldValues is what results have shown a column to hold.
+type heldValues struct {
+	seen []string
+	// whole is set once a result listed every value in the column
+	whole bool
+	// blank is set once a row had no value, and blanks is how many had none, when a result counted them
+	blank  bool
+	blanks string
+}
+
+func (h *heldValues) add(v string) {
+	if v == "" {
+		h.blank = true
+	} else if len(h.seen) < 500 && !slices.Contains(h.seen, v) {
+		h.seen = append(h.seen, v)
+	}
+}
+
+// readQuery reads the statement of a query that ran and what its result shows of the columns it lists, and gives what the model is to check, to go beside the result.
+func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard, statement, result string) string {
+	selects, ok := readSQL(statement)
+	if !ok {
+		return ""
+	}
+	r := &reading{turn: t, source: card.Source, statement: statement, selects: selects, tables: map[string]*noteAsset{}, empty: emptyResult(card)}
+	for _, s := range selects {
+		for _, table := range s.tables {
+			key := strings.ToLower(table.name)
+			if _, ok := r.tables[key]; !ok {
+				r.tables[key] = t.tableAsset(ctx, tr, card.Source, table)
+			}
+		}
+	}
+	columns, rows, whole := resultTable(result)
+	r.learn(columns, rows, whole)
+	for _, s := range selects {
+		r.fixed = append(r.fixed, r.periods(s, t.asked)...)
+	}
+	r.fixed = append(r.fixed, r.unfiltered(ctx, tr, t.asked, rows)...)
+	r.fixed = append(r.fixed, r.unread(ctx, tr, t.asked)...)
+	r.fixed = append(r.fixed, r.ungrouped(t.asked, rows)...)
+	r.fixed = append(r.fixed, r.unnamed(ctx, tr, t.asked, columns, rows)...)
+	card.reading = r
+	found := card.doubts()
+	// What a look at a column's values shows is wrong with an earlier query is said beside that look
+	for _, c := range t.cards {
+		if c.reading != nil && r.looksAt(c.reading) {
+			for _, d := range c.doubts() {
+				if !slices.Contains(found, d) {
+					found = append(found, doubt{d.key, "Your earlier query: " + d.note})
+				}
+			}
+		}
+	}
+	if len(found) == 0 {
+		return ""
+	}
+	notes := make([]string, 0, len(found))
+	for _, d := range found {
+		// What it is about is the person's own content, so the log has only its kind
+		log.Debug().Str("doubt", d.kind()).Msg("Remarked on a query's result")
+		notes = append(notes, "- "+d.note)
+	}
+	return "\n\n## Check the query before you answer\n" + strings.Join(notes, "\n")
+}
+
+// looksAt reports whether this statement lists a column of a table that another filters on.
+func (r *reading) looksAt(other *reading) bool {
+	for _, s := range r.selects {
+		if len(s.tables) != 1 || s.where != nil {
+			continue
+		}
+		for _, o := range other.selects {
+			for _, test := range o.tests() {
+				table, _, ok := other.column(o, test.column)
+				if ok && strings.EqualFold(table.short(), s.tables[0].short()) && slices.ContainsFunc(s.columns, func(it selectItem) bool {
+					return it.column != nil && strings.EqualFold(it.column.name, test.column.name)
+				}) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// tableAsset is what the catalogue holds of a table a statement names, or nil when it cannot tell which it is.
+func (t *turnRows) tableAsset(ctx context.Context, tr *transport, source string, table tableRef) *noteAsset {
+	if t.tables == nil {
+		t.tables = newNoteTables()
+	}
+	id := t.tables.assetByName(ctx, tr, source, table.name)
+	if id == "" {
+		return nil
+	}
+	a, ok := t.tables.assets[id]
+	if !ok {
+		a = readNoteAsset(ctx, tr, id)
+		t.tables.assets[id] = a
+	}
+	return a
+}
+
+// column finds the table a column of a select belongs to and what the catalogue says of it. ok is false when it cannot tell which table, as the column's name alone may be in two.
+func (r *reading) column(s *sqlSelect, c columnRef) (tableRef, schemaColumnInfo, bool) {
+	var found []tableRef
+	var info schemaColumnInfo
+	for _, t := range s.tables {
+		if c.table != "" {
+			if strings.EqualFold(c.table, t.alias) || strings.EqualFold(c.table, t.short()) {
+				got, _ := r.tables[strings.ToLower(t.name)].column(c.name)
+				return t, got, true
+			}
+			continue
+		}
+		if got, ok := r.tables[strings.ToLower(t.name)].column(c.name); ok {
+			found, info = append(found, t), got
+		}
+	}
+	if len(found) == 1 {
+		return found[0], info, true
+	}
+	if len(found) == 0 && c.table == "" && len(s.tables) == 1 && !s.nested && r.tables[strings.ToLower(s.tables[0].name)] == nil {
+		return s.tables[0], schemaColumnInfo{name: c.name}, true
+	}
+	return tableRef{}, schemaColumnInfo{}, false
+}
+
+// column is what the catalogue says of one of the table's columns.
+func (a *noteAsset) column(name string) (schemaColumnInfo, bool) {
+	for _, c := range a.allColumns() {
+		if strings.EqualFold(c.name, name) {
+			return c, true
+		}
+	}
+	return schemaColumnInfo{}, false
+}
+
+func (a *noteAsset) allColumns() []schemaColumnInfo {
+	if a == nil {
+		return nil
+	}
+	var out []schemaColumnInfo
+	for key, raw := range a.Schema {
+		if listed := allColumns(raw); len(listed) > 0 {
+			out = append(out, listed...)
+		} else if !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+			out = append(out, schemaColumnInfo{name: key, typ: raw})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b schemaColumnInfo) int { return strings.Compare(a.name, b.name) })
+	return out
+}
+
+// held is what the turn's results have shown a table's column to hold, kept as it learns more.
+func (r *reading) held(table tableRef, column string) *heldValues {
+	key := strings.ToLower(r.source + "\x00" + table.short() + "\x00" + column)
+	if r.turn.values == nil {
+		r.turn.values = map[string]*heldValues{}
+	}
+	h, ok := r.turn.values[key]
+	if !ok {
+		h = &heldValues{}
+		r.turn.values[key] = h
+	}
+	return h
+}
+
+// sawValue reports whether a result this turn showed a column to hold a value.
+func (t *turnRows) sawValue(v string) bool {
+	for _, h := range t.values {
+		if slices.ContainsFunc(h.seen, func(x string) bool { return strings.EqualFold(x, v) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// learn notes what the result shows of the columns it lists: every value of a column when the statement reads one table with no filter or limit and the result is whole. A filter on a value that found rows shows that the column holds it.
+func (r *reading) learn(columns []string, rows [][]string, whole bool) {
+	s := r.selects[0]
+	if len(r.selects) == 1 && !r.empty {
+		for _, t := range s.where.always() {
+			if t.op == "=" && t.through == "" && t.values[0].kind == tokString {
+				if table, _, ok := r.column(s, t.column); ok {
+					r.held(table, t.column.name).add(t.values[0].text)
+				}
+			}
+		}
+	}
+	listed := s.columns
+	if s.star {
+		if len(s.columns) != 1 || len(s.tables) != 1 {
+			return
+		}
+		listed = nil
+		for _, name := range columns {
+			listed = append(listed, selectItem{column: &columnRef{name: name}})
+		}
+	}
+	if len(listed) != len(columns) {
+		return
+	}
+	whole = whole && len(r.selects) == 1 && len(s.tables) == 1 && s.where == nil && !s.limited && !s.having && !s.nested && !s.partial
+	count := slices.IndexFunc(listed, func(it selectItem) bool { return it.countsAll })
+	for i, it := range listed {
+		if it.column == nil {
+			continue
+		}
+		table, _, ok := r.column(s, *it.column)
+		if !ok {
+			continue
+		}
+		h := r.held(table, it.column.name)
+		for _, row := range rows {
+			if i >= len(row) {
+				continue
+			}
+			h.add(row[i])
+			if row[i] == "" && whole && count >= 0 && len(s.groups) == 1 && count < len(row) {
+				h.blanks = row[count]
+			}
+		}
+		h.whole = h.whole || whole
+	}
+}
+
+// doubts is what a query probably does that was not meant, as far as the turn has read by now.
+func (c *QueryCard) doubts() []doubt {
+	r := c.reading
+	if r == nil {
+		return nil
+	}
+	out := slices.Clone(r.fixed)
+	for _, s := range r.selects {
+		has := func(key string) bool {
+			return slices.ContainsFunc(out, func(o doubt) bool { return o.key == key })
+		}
+		for _, t := range s.tests() {
+			if d, ok := r.unheld(s, t); ok && !has(d.key) {
+				out = append(out, d)
+			}
+		}
+		for _, c := range s.conditions() {
+			for _, t := range c.always() {
+				// A look at the values shows whether any are missing too
+				if d, ok := r.blanksLost(s, t); ok && !has(d.key) && !has("look "+strings.ToLower(t.column.name)) {
+					out = append(out, d)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// monthNamed matches the name of each month in a question, long or short.
+var monthNamed = func() [12]*regexp.Regexp {
+	var out [12]*regexp.Regexp
+	for m := range out {
+		name := time.Month(m + 1).String()
+		out[m] = regexp.MustCompile(`(?i)\b` + name[:3] + `(?:t|` + name[3:] + `)?\b`)
+	}
+	return out
+}()
+
+// dayOf is the day a value names at its first moment, and whether it is written as a day alone.
+func dayOf(v sqlValue) (day time.Time, bare, ok bool) {
+	if v.kind != tokString {
+		return time.Time{}, false, false
+	}
+	if d, err := time.Parse(time.DateOnly, v.text); err == nil {
+		return d, true, true
+	}
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04", time.RFC3339} {
+		if d, err := time.Parse(layout, v.text); err == nil {
+			return d, false, d.Equal(d.Truncate(24 * time.Hour))
+		}
+	}
+	return time.Time{}, false, false
+}
+
+var (
+	momentType = regexp.MustCompile(`(?i)timestamp|datetime`)
+	textType   = regexp.MustCompile(`(?i)char|text|string|clob`)
+)
+
+const dayWords = "2 January 2006"
+
+// periods are the doubts about where a select's periods end: a month that takes in the first day of the next, and a last day that a column with a time of day is cut off at the start of.
+func (r *reading) periods(s *sqlSelect, asked string) []doubt {
+	var out []doubt
+	tests := s.where.always()
+	for _, t := range tests {
+		_, info, _ := r.column(s, t.column)
+		if textType.MatchString(info.typ) {
+			continue
+		}
+		moment := momentType.MatchString(info.typ) && t.through == ""
+		column := t.column.String()
+		if t.op == "=" && moment {
+			if d, bare, ok := dayOf(t.values[0]); ok && bare {
+				out = append(out, doubt{"day " + column, fmt.Sprintf("%s holds a time of day, so %s = '%s' finds only what happened at midnight. Use %s >= '%s' AND %s < '%s'.", column, column, d.Format(time.DateOnly), column, d.Format(time.DateOnly), column, d.AddDate(0, 0, 1).Format(time.DateOnly))})
+			}
+			continue
+		}
+		var to sqlValue
+		switch t.op {
+		case "<=":
+			to = t.values[0]
+		case "between":
+			to = t.values[1]
+		default:
+			continue
+		}
+		end, bare, ok := dayOf(to)
+		if !ok {
+			continue
+		}
+		start, started := time.Time{}, false
+		if t.op == "between" {
+			start, _, started = dayOf(t.values[0])
+		}
+		for _, o := range tests {
+			if o.op == ">=" && strings.EqualFold(o.column.name, t.column.name) && strings.EqualFold(o.column.table, t.column.table) {
+				start, _, started = dayOf(o.values[0])
+			}
+		}
+		if !started || !end.After(start) {
+			continue
+		}
+		again := func(before time.Time) string {
+			return fmt.Sprintf("Run it again with %s >= '%s' AND %s < '%s'.", column, start.Format(time.DateOnly), column, before.Format(time.DateOnly))
+		}
+		switch {
+		case start.Day() == 1 && end.Day() == 1:
+			if monthNamed[end.Month()-1].MatchString(asked) || strings.Contains(asked, end.Format(time.DateOnly)) || strings.Contains(asked, end.Format("2006-01")) {
+				continue
+			}
+			out = append(out, doubt{"period " + column, fmt.Sprintf("The period runs on into %s, the day after %s ends. %s", end.Format(dayWords), end.AddDate(0, 0, -1).Format("January 2006"), again(end))})
+		case moment && bare:
+			out = append(out, doubt{"period " + column, fmt.Sprintf("%s holds a time of day, so the period stops at the first moment of %s and leaves out the rest of that day. %s", column, end.Format(dayWords), again(end.AddDate(0, 0, 1)))})
+		}
+	}
+	return out
+}
+
+// String is the column as the statement names it.
+func (c columnRef) String() string {
+	if c.table != "" {
+		return c.table + "." + c.name
+	}
+	return c.name
+}
+
+// String is the test as a statement writes it.
+func (t columnTest) String() string {
+	column := t.column.String()
+	switch t.through {
+	case "":
+	case "day":
+		column = "date(" + column + ")"
+	default:
+		column = t.through + "(" + column + ")"
+	}
+	values := make([]string, 0, len(t.values))
+	for _, v := range t.values {
+		if v.kind == tokString {
+			values = append(values, "'"+strings.ReplaceAll(v.text, "'", "''")+"'")
+		} else {
+			values = append(values, v.text)
+		}
+	}
+	switch t.op {
+	case "in", "not in":
+		return column + " " + strings.ToUpper(t.op) + " (" + strings.Join(values, ", ") + ")"
+	case "between", "not between":
+		return column + " " + strings.ToUpper(t.op) + " " + strings.Join(values, " AND ")
+	case "null":
+		return column + " IS NULL"
+	case "not null":
+		return column + " IS NOT NULL"
+	case "true", "false":
+		return column + " = " + t.op
+	case "is not true", "is not false":
+		return column + " " + strings.ToUpper(t.op)
+	}
+	return column + " " + strings.ToUpper(t.op) + " " + strings.Join(values, ", ")
+}
+
+// leavesOut reports whether a test keeps what is not one of its values, so a row with no value is lost with them.
+func (t columnTest) leavesOut() bool {
+	return slices.Contains([]string{"<>", "not in", "not like", "false"}, t.op)
+}
+
+// ignoresCase are the providers whose databases compare text without regard to case unless told otherwise.
+var ignoresCase = regexp.MustCompile(`(?i)mysql|mariadb|sql ?server|mssql|azure ?sql|tidb|singlestore|doris|starrocks`)
+
+// bareWord is a value without its case, spaces and punctuation, as people and models get those wrong.
+func bareWord(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// commentWords splits a column's description into what may be the values it lists.
+var commentWords = regexp.MustCompile(`[\p{L}\p{N}]+(?:[_-][\p{L}\p{N}]+)*`)
+
+const maxListedValues = 12
+
+// unheld is the doubt that a filter names a text value its column does not hold. A value that is left out is looked for even when the query found rows, since nothing in the result would show that it left nothing out; a value that is kept only when the query found nothing.
+func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
+	keeps := t.op == "=" || t.op == "in"
+	if !keeps && t.op != "<>" && t.op != "not in" || t.through == "day" {
+		return doubt{}, false
+	}
+	table, info, ok := r.column(s, t.column)
+	if !ok || info.typ != "" && !textType.MatchString(info.typ) {
+		return doubt{}, false
+	}
+	h := r.held(table, t.column.name)
+	a := r.tables[strings.ToLower(table.name)]
+	fold := t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
+	same := func(a, b string) bool { return a == b || fold && strings.EqualFold(a, b) }
+	described := commentWords.FindAllString(info.comment, -1)
+	var missing, unknown, meant []string
+	for _, v := range t.values {
+		if v.kind != tokString || v.text == "" {
+			return doubt{}, false
+		}
+		if slices.ContainsFunc(h.seen, func(x string) bool { return same(x, v.text) }) || strings.Contains(info.comment, v.text) {
+			continue
+		}
+		near := func(x string) bool { return bareWord(x) == bareWord(v.text) }
+		i := slices.IndexFunc(h.seen, near)
+		switch {
+		case i >= 0 && (h.whole || !strings.EqualFold(h.seen[i], v.text)):
+			missing, meant = append(missing, v.text), append(meant, h.seen[i])
+		case h.whole:
+			missing = append(missing, v.text)
+		default:
+			if i := slices.IndexFunc(described, near); i >= 0 {
+				missing, meant = append(missing, v.text), append(meant, described[i])
+				continue
+			}
+			unknown = append(unknown, v.text)
+		}
+	}
+	column := table.short() + "." + t.column.name
+	key := strings.ToLower(t.column.name)
+	switch {
+	case len(missing) > 0 && (len(meant) > 0 || len(missing) == len(t.values)):
+		note := fmt.Sprintf("%s never holds %s, so %s", column, quotedList(missing), map[bool]string{true: "that condition finds nothing.", false: "that condition leaves nothing out."}[keeps])
+		if len(meant) > 0 {
+			note += " It holds " + quotedList(meant) + "."
+		} else if len(h.seen) > 0 {
+			note += " It holds " + quotedList(h.seen) + "."
+			if others := a.textColumns(t.column.name); keeps && len(others) > 0 {
+				note += " The person's word may be in another column of " + table.short() + ": " + strings.Join(others, ", ") + "."
+			}
+		}
+		return doubt{"value " + key, note + " Run the query again with the values the column holds."}, true
+	case len(unknown) == len(t.values) && !h.whole && (!keeps || r.empty):
+		why := "nothing you read shows that the column holds " + quotedList(unknown) + ", and if it writes them another way this leaves nothing out"
+		if keeps {
+			why = "it found nothing, and nothing you read shows how the column writes " + quotedList(unknown)
+		}
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with SELECT %s, count(*) FROM %s GROUP BY %s, then run your query again if they differ.", t, why, t.column.name, table.name, t.column.name)}, true
+	}
+	return doubt{}, false
+}
+
+// textColumns are the names of a table's text columns but one.
+func (a *noteAsset) textColumns(but string) []string {
+	var out []string
+	for _, c := range a.allColumns() {
+		if textType.MatchString(c.typ) && !strings.EqualFold(c.name, but) && len(out) < maxListedValues {
+			out = append(out, c.name)
+		}
+	}
+	return out
+}
+
+// quotedList is a few values in quotes.
+func quotedList(values []string) string {
+	more := ""
+	if len(values) > maxListedValues {
+		more = fmt.Sprintf(" and %d more", len(values)-maxListedValues)
+		values = values[:maxListedValues]
+	}
+	quoted := make([]string, 0, len(values))
+	for _, v := range values {
+		quoted = append(quoted, "'"+truncate(catalogueLine(v), 60)+"'")
+	}
+	return strings.Join(quoted, ", ") + more
+}
+
+// losesBlanks reports whether a test drops rows with no value from a column that has some or may have, and how many when a result counted them.
+func (r *reading) losesBlanks(s *sqlSelect, t columnTest) (blanks string, certain, ok bool) {
+	if !t.leavesOut() {
+		return "", false, false
+	}
+	for _, o := range s.tests() {
+		if (o.op == "null" || o.op == "not null") && strings.EqualFold(o.column.name, t.column.name) {
+			return "", false, false
+		}
+	}
+	table, info, found := r.column(s, t.column)
+	if !found {
+		return "", false, false
+	}
+	h := r.held(table, t.column.name)
+	switch {
+	case h.blank:
+		return h.blanks, true, true
+	case h.whole, info.nullable == nil, !*info.nullable:
+		return "", false, false
+	}
+	return "", false, true
+}
+
+// blanksLost is the doubt that a filter which leaves some values out loses the rows with no value as well.
+func (r *reading) blanksLost(s *sqlSelect, t columnTest) (doubt, bool) {
+	blanks, certain, ok := r.losesBlanks(s, t)
+	if !ok {
+		return doubt{}, false
+	}
+	rows := "any rows"
+	if certain {
+		rows = "the rows"
+	}
+	if blanks != "" {
+		rows = "the " + blanks + " rows"
+	}
+	return doubt{"blank " + strings.ToLower(t.column.name), fmt.Sprintf("%s also leaves out %s where %s has no value. Unless the person wants those left out, run it again with (%s OR %s IS NULL).", t, rows, t.column.name, t, t.column)}, true
+}
+
+// otherwise reports whether a statement narrows what it reads in a way the question's words do not account for, so it may be how the data says one of them. A period never is, and a condition on paid = false is accounted for by a question about what is not paid. words are the stems the question gives, less the one looked for.
+func (r *reading) otherwise(words []string) bool {
+	for _, s := range r.selects {
+		if s.having || s.partial || slices.ContainsFunc(s.conditions(), func(c *condition) bool { return !c.known() }) {
+			return true
+		}
+		for _, t := range s.tests() {
+			if t.period() {
+				continue
+			}
+			about := bareWord(t.column.name)
+			for _, v := range t.values {
+				about += " " + bareWord(v.text)
+			}
+			if !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(about, bareWord(w)) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// period reports whether a test compares a column with days only.
+func (t columnTest) period() bool {
+	for _, v := range t.values {
+		if _, _, ok := dayOf(v); !ok && v.kind != tokString {
+			return false
+		} else if !ok {
+			if _, err := time.Parse(time.RFC3339, strings.Replace(v.text, " ", "T", 1)+"Z"); err != nil {
+				return false
+			}
+		}
+	}
+	return len(t.values) > 0
+}
+
+var (
+	// questionWord is a word of a question, or the punctuation between two.
+	questionWord = regexp.MustCompile(`[\p{L}][\p{L}\p{N}'’_-]*|\d[\d.,-]*|[.,;:!?()"]`)
+	// leftOut is a question that says to leave something out.
+	leftOut = regexp.MustCompile(`(?i)\b(?:leav(?:e|ing) out|left out|exclud(?:e|es|ing)|except(?: for)?|not counting|don't count|do not count|ignor(?:e|ing)|apart from|other than)\b`)
+	// anyKind are the words before a thing that do not say which kind of it is meant.
+	anyKind = wordSet(`a an the this that these those each every all any some no many much more most less few fewer several both either such same other another
+		our your their his her its my us we you they it is are was were be been do does did has have had can could will would should
+		total average mean median typical usual overall whole entire full complete combined net gross sum count number amount
+		single different unique distinct separate individual actual real certain particular specific given main own
+		highest lowest biggest largest smallest longest shortest greatest least best worst top bottom maximum minimum max min
+		cheapest expensive popular common busiest frequent rare big large small long short high low good bad great
+		latest newest oldest earliest recent last first second third next previous past current present final
+		new old daily weekly monthly quarterly yearly annual hourly today yesterday tomorrow day week month quarter year
+		of in on at by for from to with without about per and or but than as if when where which what who how why whose
+		one two three four five six seven eight nine ten hundred thousand
+		show list give tell find get make take bring brought see say handle handled register registered record recorded
+		company customer business please just only also not never ever still yet already so far altogether together
+		january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec
+		monday tuesday wednesday thursday friday saturday sunday`)
+)
+
+func wordSet(text string) map[string]bool {
+	out := map[string]bool{}
+	for w := range strings.FieldsSeq(text) {
+		out[w] = true
+	}
+	return out
+}
+
+// singular is a word in lower case without its plural ending.
+func singular(w string) string {
+	w = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(w, "'s"), "’s"))
+	switch {
+	case len(w) > 4 && strings.HasSuffix(w, "ies"):
+		return w[:len(w)-3] + "y"
+	case len(w) > 4 && (strings.HasSuffix(w, "sses") || strings.HasSuffix(w, "xes") || strings.HasSuffix(w, "ches") || strings.HasSuffix(w, "shes")):
+		return w[:len(w)-2]
+	case len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss"):
+		return w[:len(w)-1]
+	}
+	return w
+}
+
+// wordRoot is what a word shares with its other forms, such as return for returned and returns.
+func wordRoot(w string) string {
+	w = singular(w)
+	for _, end := range []string{"ing", "ed", "y"} {
+		if s := strings.TrimSuffix(w, end); s != w && len(s) >= 4 {
+			return s
+		}
+	}
+	return w
+}
+
+// unfiltered is the doubt that a question names a kind of thing, as engine repairs, returned hires or a place, and nothing in the statement or its result says it, so the statement reads every one of them. A statement with a condition the question's other words do not account for is left alone, as that may be the same thing in the data's words.
+func (r *reading) unfiltered(ctx context.Context, tr *transport, asked string, rows [][]string) []doubt {
+	if asked == "" {
+		return nil
+	}
+	tables := map[string]tableRef{}
+	var known strings.Builder
+	for _, s := range r.selects {
+		for _, t := range s.tables {
+			tables[singular(t.short())] = t
+			parts := strings.Split(t.short(), "_")
+			tables[singular(parts[len(parts)-1])] = t
+			known.WriteString(" " + t.name)
+			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
+				known.WriteString(" " + c.name)
+			}
+		}
+		for _, t := range s.tests() {
+			known.WriteString(" " + t.String())
+		}
+	}
+	for _, row := range rows {
+		known.WriteString(" " + strings.Join(row, " "))
+	}
+	holds := strings.ToLower(known.String() + " " + r.source)
+	words := questionWord.FindAllString(asked, -1)
+	stems := func(but string) []string {
+		var out []string
+		for _, w := range words {
+			if lower := strings.ToLower(w); len(w) >= 3 && lower != but && !anyKind[lower] {
+				out = append(out, wordRoot(w))
+			}
+		}
+		return out
+	}
+	var missing []string
+	var about tableRef
+	for i, w := range words {
+		lower := strings.ToLower(w)
+		if !unicode.IsLetter([]rune(w)[0]) || len(w) < 4 || anyKind[lower] || strings.Contains(holds, wordRoot(w)) || strings.ContainsAny(w, "'’") {
+			continue
+		}
+		capital := func(i int) bool { return i >= 0 && i < len(words) && unicode.IsUpper([]rune(words[i])[0]) }
+		var of tableRef
+		kind := false
+		if i+1 < len(words) && (i == 0 || !capital(i)) {
+			of, kind = tables[singular(words[i+1])]
+		}
+		if !kind && i >= 3 && slices.Contains([]string{"were", "are", "was", "is", "got"}, strings.ToLower(words[i-1])) && slices.Contains([]string{"that", "which", "who"}, strings.ToLower(words[i-2])) {
+			// hires that were returned
+			of, kind = tables[singular(words[i-3])]
+		}
+		// A place, as in "in Ludlow", or a name a column was seen to hold. Any other name may be the company's own, as in "users of Acme Cloud"
+		name := i > 0 && capital(i) && strings.ToUpper(w) != w && lower != "marmot" &&
+			(slices.Contains([]string{"in", "at"}, strings.ToLower(words[i-1])) && !capital(i+1) || r.turn.sawValue(w))
+		// "our Ludlow branch" is one branch, where "Acme customers" may be all of them
+		if i > 0 && !name && capital(i) && !capital(i-1) && i+1 < len(words) && !capital(i+1) && strings.ToUpper(w) != w && lower != "marmot" && singular(words[i+1]) == words[i+1] {
+			if t, a := r.thing(ctx, tr, words[i+1]); len(a.textColumns("")) > 0 {
+				kind, of = true, t
+				r.tables[strings.ToLower(t.name)] = a
+			}
+		}
+		if !kind && !name || r.otherwise(stems(lower)) {
+			continue
+		}
+		// Student complaints are about another table, not a kind of complaint
+		if kind && !name && (r.turn.tableAsset(ctx, tr, r.source, tableRef{name: lower}) != nil || r.turn.tableAsset(ctx, tr, r.source, tableRef{name: lower + "s"}) != nil) {
+			continue
+		}
+		if kind && !name {
+			about = of
+		}
+		missing = append(missing, w)
+	}
+	if len(missing) > 1 {
+		about = tableRef{}
+	}
+	if len(missing) == 1 && about.name != "" && !r.reads(about) {
+		return []doubt{{"kind " + strings.ToLower(missing[0]), fmt.Sprintf("The question says '%s', and the statement has no condition for it, so the figures cover all the others too. The table %s has the text columns %s: join it and run the query again with a condition on the one that holds '%s'.", missing[0], about.name, strings.Join(r.tables[strings.ToLower(about.name)].textColumns(""), ", "), missing[0])}}
+	}
+	// Without a text column to look at there is nothing to tell the model to do
+	if len(missing) > 0 && r.whereToLook(about) != "" {
+		return []doubt{{"kind " + strings.ToLower(strings.Join(missing, " ")), fmt.Sprintf("The question says %s, and the statement has no condition for it, so the figures cover all the others too.%s", quotedList(missing), r.whereToLook(about))}}
+	}
+	if m := leftOut.FindString(asked); m != "" && !r.narrowed() && r.whereToLook(tableRef{}) != "" {
+		return []doubt{{"exclusion", fmt.Sprintf("The question says %q, and the statement has no condition that leaves anything out.%s", strings.ToLower(m), r.whereToLook(tableRef{}))}}
+	}
+	return nil
+}
+
+// belongs matches "the vet's practice", the thing one thing belongs to.
+var belongs = regexp.MustCompile(`(?i)\b(\pL+)['’]s (\pL+)`)
+
+// unread is the doubt that a question says which of a thing it means by what it belongs to, as the vet's practice, and the statement joins that thing by some other way, as the pet's practice: it reads neither the table of vets nor a column named for one.
+func (r *reading) unread(ctx context.Context, tr *transport, asked string) []doubt {
+	read := map[string]tableRef{}
+	names := strings.ToLower(r.statement)
+	for _, s := range r.selects {
+		for _, t := range s.tables {
+			read[singular(t.short())] = t
+		}
+	}
+	if len(read) < 2 {
+		return nil
+	}
+	for _, m := range belongs.FindAllStringSubmatch(asked, -1) {
+		owner, thing := singular(m[1]), singular(m[2])
+		if _, ok := read[thing]; !ok || strings.Contains(names, owner) {
+			continue
+		}
+		if of, a := r.thing(ctx, tr, owner); a != nil {
+			return []doubt{{"through " + owner, fmt.Sprintf("The question asks about the %s's %s, and the statement does not read %s, so it finds the %s another way. Join %s through %s and run the query again.", owner, thing, of.name, thing, thing, of.name)}}
+		}
+	}
+	// Said without the possessive, as "the vets at our Thornbury practice", the table the statement went through has to be one the question does not name and the one it names has to fit in its place
+	said := map[string]bool{}
+	words := questionWord.FindAllString(asked, -1)
+	for _, w := range words {
+		said[singular(w)] = true
+	}
+	for by, through := range read {
+		for thing, of := range read {
+			if said[by] || !said[thing] || !r.asset(through).points(thing) {
+				continue
+			}
+			for _, w := range words {
+				owner := singular(w)
+				if _, ok := read[owner]; ok || len(owner) < 3 || anyKind[strings.ToLower(w)] || strings.Contains(names, owner) {
+					continue
+				}
+				t, a := r.thing(ctx, tr, owner)
+				if !a.points(thing) {
+					continue
+				}
+				for base, from := range read {
+					if base != by && base != thing && r.asset(from).points(owner) && r.asset(from).points(by) {
+						return []doubt{{"through " + owner, fmt.Sprintf("The question speaks of %s and not of %s, and the statement finds %s through %s without reading %s. Join %s through %s and run the query again.", t.name, through.short(), of.short(), through.short(), t.name, of.short(), t.name)}}
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// reads reports whether the statement reads a table.
+func (r *reading) reads(t tableRef) bool {
+	return slices.ContainsFunc(r.selects, func(s *sqlSelect) bool { return slices.Contains(s.tables, t) })
+}
+
+// asset is what the catalogue holds of a table the statement reads.
+func (r *reading) asset(t tableRef) *noteAsset { return r.tables[strings.ToLower(t.name)] }
+
+// thing is the table in the statement's source that holds a kind of thing, such as branches for a branch, or nil.
+func (r *reading) thing(ctx context.Context, tr *transport, word string) (tableRef, *noteAsset) {
+	word = strings.ToLower(word)
+	for _, s := range r.selects {
+		for _, t := range s.tables {
+			if singular(t.short()) == word {
+				return t, r.asset(t)
+			}
+		}
+	}
+	names := []string{word + "s", word, word + "es"}
+	if stem, ok := strings.CutSuffix(word, "y"); ok {
+		names = append(names, stem+"ies")
+	}
+	for _, name := range names {
+		if a := r.turn.tableAsset(ctx, tr, r.source, tableRef{name: name}); a != nil {
+			return tableRef{name: name}, a
+		}
+	}
+	return tableRef{}, nil
+}
+
+// points reports whether a table has the id of a thing, as pets has practice_id.
+func (a *noteAsset) points(thing string) bool {
+	return slices.ContainsFunc(a.allColumns(), func(c schemaColumnInfo) bool {
+		m := idColumn.FindStringSubmatch(c.name)
+		return m != nil && strings.EqualFold(m[1]+m[2], thing)
+	})
+}
+
+var (
+	// forEach matches the thing a question asks a figure for each of.
+	forEach = regexp.MustCompile(`(?i)\b(?:each|every)\s+(\pL{3,})`)
+	// averaged is a question whose "each" may be the thing averaged over, as what each visit costs on average.
+	averaged = regexp.MustCompile(`(?i)\b(?:average|avg|mean|median|typical(?:ly)?|usual(?:ly)?)\b`)
+)
+
+// ungrouped is the doubt that a question asks for a figure for each of a thing the statement has a column for, and the statement adds them all up into one row.
+func (r *reading) ungrouped(asked string, rows [][]string) []doubt {
+	m := forEach.FindStringSubmatch(asked)
+	s := r.selects[0]
+	if m == nil || len(r.selects) != 1 || len(rows) != 1 || s.grouped || s.star || s.limited || averaged.MatchString(asked) || len(s.columns) == 0 || slices.ContainsFunc(s.columns, func(it selectItem) bool { return it.column != nil }) {
+		return nil
+	}
+	// A total beside a query that gave each one, or one of them looked at by itself
+	if slices.ContainsFunc(r.turn.cards, func(c *QueryCard) bool {
+		return c.reading != nil && slices.ContainsFunc(c.reading.selects, func(s *sqlSelect) bool { return s.grouped })
+	}) {
+		return nil
+	}
+	thing := singular(m[1])
+	for _, t := range s.tables {
+		for _, name := range []string{thing, thing + "_name", thing + "_id"} {
+			c, ok := r.asset(t).column(name)
+			if !ok || slices.ContainsFunc(s.tests(), func(t columnTest) bool { return strings.EqualFold(t.column.name, c.name) }) {
+				continue
+			}
+			return []doubt{{"each " + thing, fmt.Sprintf("The question asks for each %s, and the statement gives one row for all of them together. Run it again with %s in the select list and in GROUP BY.", thing, c.name)}}
+		}
+	}
+	return nil
+}
+
+// narrowed reports whether a statement has any condition other than a period.
+func (r *reading) narrowed() bool { return r.otherwise(nil) }
+
+// whereToLook names the text columns a missing condition may be on, those of the table it is about, or of every table the statement reads, or is empty when the catalogue has none.
+func (r *reading) whereToLook(of tableRef) string {
+	var columns []string
+	example := ""
+	for _, s := range r.selects {
+		for _, t := range s.tables {
+			if of.name != "" && t != of {
+				continue
+			}
+			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
+				if textType.MatchString(c.typ) && len(columns) < maxListedValues && !slices.Contains(columns, t.short()+"."+c.name) {
+					columns = append(columns, t.short()+"."+c.name)
+					if example == "" {
+						example = fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.name, t.name, c.name)
+					}
+				}
+			}
+		}
+	}
+	if len(columns) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" The text columns are %s. Read the values of the likeliest, as with %s, and run the query again with a condition on it.", strings.Join(columns, ", "), example)
+}
+
+var (
+	idColumn   = regexp.MustCompile(`^(?:(.*[^_])_)?(?i:id)$|^(.*[a-z])I[dD]$`)
+	nameColumn = regexp.MustCompile(`(?i)^(?:(?:full|display)?_?name|title|label|.*_(?:name|title))$`)
+	asksForID  = regexp.MustCompile(`(?i)\bids?\b|\bnumbers?\b|\bcodes?\b|\bidentifiers?\b|_id\b`)
+)
+
+// unnamed is the doubt that a result names things only by an id though the table the id belongs to holds their names, as Base 2 for Braunston.
+func (r *reading) unnamed(ctx context.Context, tr *transport, asked string, columns []string, rows [][]string) []doubt {
+	s := r.selects[0]
+	if asked == "" || asksForID.MatchString(asked) || s.star || len(s.columns) != len(columns) || len(columns) < 2 || len(rows) == 0 {
+		return nil
+	}
+	// Anything that is not a number already says which is which
+	for _, row := range rows {
+		for _, cell := range row {
+			if _, err := strconv.ParseFloat(cell, 64); err != nil && cell != "" {
+				return nil
+			}
+		}
+	}
+	for _, it := range s.columns {
+		if it.column == nil {
+			continue
+		}
+		m := idColumn.FindStringSubmatch(it.column.name)
+		if m == nil {
+			continue
+		}
+		thing := strings.ToLower(m[1] + m[2])
+		if thing == "" {
+			if t, _, ok := r.column(s, *it.column); ok {
+				thing = singular(t.short())
+			}
+		}
+		if thing == "" {
+			continue
+		}
+		var of tableRef
+		var a *noteAsset
+		for _, t := range s.tables {
+			if singular(t.short()) == thing {
+				of, a = t, r.tables[strings.ToLower(t.name)]
+			}
+		}
+		if a == nil {
+			of, a = r.thing(ctx, tr, thing)
+		}
+		names := a.allColumns()
+		i := slices.IndexFunc(names, func(c schemaColumnInfo) bool {
+			return nameColumn.MatchString(c.name) && (c.typ == "" || textType.MatchString(c.typ))
+		})
+		if i < 0 {
+			continue
+		}
+		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has %s: join it, run the query again with %s in place of the id, and answer with the names.", thing, it.column.name, of.short(), names[i].name, names[i].name)}}
+	}
+	return nil
+}

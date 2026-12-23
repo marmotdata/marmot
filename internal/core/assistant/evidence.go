@@ -25,6 +25,8 @@ type evidence struct {
 	shares []float64
 	// text is what was read, for the addresses in it.
 	text strings.Builder
+	// sources is what the person wrote and what lookups returned, with none of the model's own words, for the currency it names.
+	sources strings.Builder
 }
 
 // said adds the person's own words, or an answer they were shown, which was itself held to what was read.
@@ -445,10 +447,15 @@ func readSoFar(msgs []*Message, chat llm.Chat) *evidence {
 		case "user", "assistant":
 			if json.Unmarshal(m.Body, &body) == nil && body.Withheld == "" {
 				e.said(body.Text)
+				if m.Role == "user" {
+					e.sources.WriteString(body.Text + "\n")
+				}
 			}
 		case "query":
 			var card QueryCard
 			if json.Unmarshal(m.Body, &card) == nil {
+				// A unit a card kept was named by something then
+				e.sources.WriteString(card.Unit + "\n")
 				for _, row := range card.Rows {
 					e.said(strings.Join(row, "\n"))
 				}
@@ -461,8 +468,12 @@ func readSoFar(msgs []*Message, chat llm.Chat) *evidence {
 		chat.TrimResults(func(r llm.PastResult) (string, bool) {
 			if r.Tool == "query_data" && !r.IsError {
 				e.queried(r.Content)
+				e.sources.WriteString(currencySources("", r.Content))
 			} else {
 				e.looked(r.Content)
+				if r.Tool != toolDocs && r.Tool != toolDocsPage {
+					e.sources.WriteString(r.Content + "\n")
+				}
 			}
 			return "", false
 		})

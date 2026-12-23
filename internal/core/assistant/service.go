@@ -832,6 +832,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	rv.aboutData = rv.aboutData || q != nil && asksForData(q.text, matches)
 	rv.canQuery, rv.mayChange, rv.address = cat.has("query_data"), mayChange(matches, byName), s.address
 	rv.cards = func() []*QueryCard { return rows.cards }
+	rows.asked, rows.read = rv.asked, rv.read
+	rv.nonce, rv.unread = state.nonce, sync.OnceValue(func() string { return rows.everyTable(ctx, tr) })
 	if rv.withheldBefore {
 		turn.Text = answerWithheld + turn.Text
 	}
@@ -847,6 +849,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			s.errorMessage(saveCtx, convID, "too_long", sink)
 			break
 		}
+		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls
 		// Until a tool has been called, the answer may yet be asked for again
 		hold := check != nil && !called && !nudged
 		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
@@ -974,7 +977,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			leaked = leaked || written
 		}
 		if len(reply.Calls) > 0 {
-			called, pressed = true, false
+			called, pressed, nudged = true, false, false
 		} else if check != nil && !called && !nudged && reply.Stop == llm.StopEnd && (leaked || check.about) {
 			nudged = true
 			turn = llm.Turn{Text: check.nudge(leaked)}
@@ -1037,15 +1040,21 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				case rv.told[f]:
 					withheld, text = f != faultAddress, rv.withheld(f, text)
 				case len(reply.Calls) == 0:
-					rv.told[f] = true
+					rv.tell(f, text)
 					turn = llm.Turn{Text: problem}
 					continue
 				default:
-					rv.told[f] = true
+					rv.tell(f, text)
 					again, text = problem, ""
 				}
 				hold = true
 			}
+		}
+		if plain := rv.plainMoney(text); plain != text {
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			text, hold = plain, true
 		}
 		if text != "" {
 			if hold {
@@ -1151,7 +1160,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			rv.ran(call, r)
 			tried = tried || call.Name == "query_data"
-			r.Content += note
+			r.Content += note + rv.tablesInstead(call, r)
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
@@ -1798,9 +1807,17 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				var ok bool
 				if card, ok = queryCard(in.Source, in.Statement, text); ok {
 					card.Format, card.Unit = cardFormat(call.Input)
+					money := isCurrency(card.Unit) || card.Format == "currency"
+					if isCurrency(card.Unit) && !rows.read.givesCurrency(card.Unit, currencySources(in.Statement, text)) {
+						card.Unit = ""
+					}
 					card.Chart = cardChart(call.Input, text, s.now())
 					columns, all, _ := resultTable(text)
 					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, columns, all, card.display())
+					notes += rows.readQuery(ctx, tr, card, in.Statement, text)
+					if money && card.currency() == "" {
+						notes += noCurrency
+					}
 					text = cleanFigures(text, card.display())
 					rows.cards = append(rows.cards, card)
 				} else {

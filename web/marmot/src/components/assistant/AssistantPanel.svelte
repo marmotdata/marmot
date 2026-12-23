@@ -257,6 +257,7 @@
 		format: msg.body.format,
 		unit: msg.body.unit,
 		chart: msg.body.chart,
+		basis: msg.body.basis,
 		superseded: msg.body.superseded
 	});
 

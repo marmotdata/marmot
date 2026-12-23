@@ -32,6 +32,10 @@ type QueryCard struct {
 	Chart *Chart `json:"chart,omitempty"`
 	// Superseded is an earlier query of the turn that the answer does not rest on, which the panel folds to one line without its chart (shownCards).
 	Superseded bool `json:"superseded,omitempty"`
+	// Basis is what the query covers, in a sentence or two read from its statement, such as "Covers only rows where status is returned.", or empty when that is not certain (querybasis.go).
+	Basis string `json:"basis,omitempty"`
+	// reading is what was read of the statement, or nil when it could not be read (querychecks.go)
+	reading *reading
 	// read is every number the model read of the result, for telling which query the answer rests on
 	read []float64
 } // @name AssistantQueryCard
@@ -473,7 +477,36 @@ func cleanFigures(result string, d cardDisplay) string {
 	return strings.Join(lines, "\n")
 }
 
-// shownCards is the cards a turn shows, in the order the queries ran. A query that found no rows is left out once a later one found some, as a query on today that came back empty before one on the latest day answered, so no empty card sits over the answer. Of the queries that found rows, the one the answer rests on is the one whose figures it gives most, the later on a tie, and the last when it gives none; any other that holds no figure the answer gives beyond those the first holds is superseded, such as a query run again with the filter the first lacked, and folds to one line with no chart. In prod, a turn drew its chart from a first query over every record type while its answer read the second, over Usage alone; Qwen's answer to the second said several services came to $0.00, which the first's noise held too.
+// cannotTell is an answer that says the figure is not to be had.
+var cannotTell = regexp.MustCompile(`(?i)\b(?:can(?:no|['’])t|can not|could ?n[o'’]t|could not|unable to|was ?n[o'’]t able to|was not able to)\s+(?:\w+\s+){0,2}(?:find|locate|calculate|answer|determine|tell|give|work out|provide|get|say|compute)\b|\b(?:is|are|there is|there are|has|have|holds?|contains?|with)\s+no\s+(?:\w+\s+){0,3}(?:tables?|columns?|fields?|data|records? of|information)\b|\b(?:does|do|did)\s?n[o'’]t\s+(?:have|hold|record|store|contain|include|track)\b|\b(?:does|do|did) not (?:have|hold|record|store|contain|include|track)\b|\bnone of (?:them|these|those|the)(?: tables)? (?:holds?|contains?|records?|stores?|has|have)\b|\bno (?:\w+ ){0,2}(?:tables?|columns?|sources?|assets?) (?:\w+ ){0,5}(?:holds?|contains?|records?|stores?|has|have|match(?:es)?|with|that)\b|\b(?:cannot|can['’]t|could not) be (?:worked out|calculated|found|answered|determined)\b`)
+
+// restsOn is the card an answer rests on: the one whose figures it gives most, the later on a tie, or nil when it gives none of any card's.
+func restsOn(cards []*QueryCard, answer string) *QueryCard {
+	text := figureText(answer)
+	dates := dateSpans(text)
+	var figures []proseFigure
+	for _, f := range proseFigures(text) {
+		if !namesThing(text, f, dates) {
+			figures = append(figures, f)
+		}
+	}
+	var on *QueryCard
+	best := 0
+	for _, c := range cards {
+		n := 0
+		for _, f := range figures {
+			if f.grounded(c.read) {
+				n++
+			}
+		}
+		if n > 0 && n >= best {
+			on, best = c, n
+		}
+	}
+	return on
+}
+
+// shownCards is the cards a turn shows, in the order the queries ran. A query that found no rows is left out once a later one found some, as a query on today that came back empty before one on the latest day answered, so no empty card sits over the answer. Of the queries that found rows, the one the answer rests on is the one whose figures it gives most, the later on a tie, and the last when it gives none; any other that holds no figure the answer gives beyond those the first holds is superseded, such as a query run again with the filter the first lacked, and folds to one line with no chart. Under an answer that says the figure is not to be had and gives none of any card's, every card is superseded: "0 Staff pay" stood last under an answer that no table holds pay. In prod, a turn drew its chart from a first query over every record type while its answer read the second, over Usage alone; Qwen's answer to the second said several services came to $0.00, which the first's noise held too.
 func shownCards(cards []*QueryCard, answer string) []*QueryCard {
 	figures := proseFigures(answer)
 	cites := func(c *QueryCard) int {
@@ -495,14 +528,19 @@ func shownCards(cards []*QueryCard, answer string) []*QueryCard {
 			anchor, best = c, n
 		}
 	}
+	unused := best == 0 && cannotTell.MatchString(answer) && restsOn(cards, answer) == nil
+	if unused {
+		anchor = nil
+	}
 	out := make([]*QueryCard, 0, len(cards))
 	for i, card := range cards {
 		if card.RowCount == 0 && slices.ContainsFunc(cards[i+1:], func(c *QueryCard) bool { return c.RowCount > 0 }) {
 			continue
 		}
-		card.Superseded = card.RowCount > 0 && card != anchor && !slices.ContainsFunc(figures, func(f proseFigure) bool {
+		card.Superseded = (card.RowCount > 0 || unused) && card != anchor && !slices.ContainsFunc(figures, func(f proseFigure) bool {
 			return f.specific && f.grounded(card.read) && (anchor == nil || !f.grounded(anchor.read))
 		})
+		card.Basis = card.basis()
 		out = append(out, card)
 	}
 	return out

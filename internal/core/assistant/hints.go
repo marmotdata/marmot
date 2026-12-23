@@ -541,8 +541,11 @@ func bareInput(text string) bool {
 	if json.Unmarshal([]byte(text), &in) == nil {
 		return len(in) > 0
 	}
-	return brokenInput.MatchString(text)
+	return brokenInput.MatchString(text) || plansCall.MatchString(text)
 }
+
+// plansCall is a reply that ends with the call the model means to make next, as gpt-oss wrote "We need to provide ids array of strings. Let's call fetch again." for its answer.
+var plansCall = regexp.MustCompile(`(?i)\b(?:let['’]s|let me|we (?:need to|should|will|can)|I (?:need to|should|will|['’]ll))\s+(?:now\s+)?(?:call|run|query|fetch|search|try|use|do)\b[^.!?\n]*[.!?…]?\s*$`)
 
 // leakedNavigate is the page a navigate the model wrote out as text names, when it is a page of Marmot.
 func leakedNavigate(text string) (path, label string, ok bool) {

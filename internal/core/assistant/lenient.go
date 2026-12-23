@@ -199,6 +199,10 @@ func (c *callChecker) writtenCall(text, last string) (call llm.ToolCall, valid, 
 	if len(fits) > 1 && slices.Contains(fits, last) {
 		fits = []string{last}
 	}
+	// {"id":"mrn://asset/..."} alone is a thing to read, whichever other tools take an id
+	if id := string(in["id"]); len(fits) > 1 && len(in) == 1 && strings.HasPrefix(id, `"mrn:`) && slices.Contains(fits, "fetch") {
+		fits = []string{"fetch"}
+	}
 	if len(fits) > 1 || !isLookup(fits[0]) {
 		return llm.ToolCall{}, false, true
 	}

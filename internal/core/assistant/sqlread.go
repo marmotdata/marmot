@@ -1,0 +1,730 @@
+package assistant
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// A query can run without error and still ask the wrong thing, so the server reads the statement for what it filters on (querychecks.go). This is not a SQL parser: it reads the parts that are written the same in every dialect, and marks as unknown, or gives up on, anything it is not sure of, since a note about a statement it misread would do more harm than none.
+
+type tokenKind int
+
+const (
+	tokWord tokenKind = iota
+	tokQuoted
+	tokString
+	tokNumber
+	tokSymbol
+)
+
+// sqlToken is one piece of a statement. text is a word or symbol as written, or what is between a string's or name's quotes.
+type sqlToken struct {
+	kind tokenKind
+	text string
+}
+
+// is reports whether a token is one of these keywords or symbols.
+func (t sqlToken) is(words ...string) bool {
+	return (t.kind == tokWord || t.kind == tokSymbol) && slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, t.text) })
+}
+
+// named reports whether a token can be a name.
+func (t sqlToken) named() bool { return t.kind == tokWord || t.kind == tokQuoted }
+
+// sqlTokens splits a statement into tokens without its comments, or gives false when it holds something read differently from one dialect to the next, such as a backslash in a string.
+func sqlTokens(s string) ([]sqlToken, bool) {
+	var out []sqlToken
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			i++
+		case strings.HasPrefix(s[i:], "--"):
+			end := strings.IndexByte(s[i:], '\n')
+			if end < 0 {
+				return out, true
+			}
+			i += end
+		case strings.HasPrefix(s[i:], "/*"):
+			end := strings.Index(s[i:], "*/")
+			if end < 0 {
+				return nil, false
+			}
+			i += end + 2
+		case c == '\'' || c == '"' || c == '`' || c == '[':
+			text, n, ok := quotedPart(s[i:])
+			if !ok {
+				return nil, false
+			}
+			kind := tokQuoted
+			if c == '\'' {
+				kind = tokString
+				// E'..' and r'..' change what the string means
+				if i > 0 && len(out) > 0 && out[len(out)-1].kind == tokWord && !strings.ContainsRune(" \t\r\n", rune(s[i-1])) {
+					return nil, false
+				}
+			}
+			out = append(out, sqlToken{kind, text})
+			i += n
+		case c >= '0' && c <= '9' || c == '.' && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9':
+			j := i
+			for j < len(s) && (s[j] >= '0' && s[j] <= '9' || s[j] == '.' || s[j] == '_' || s[j] >= 'a' && s[j] <= 'z' || s[j] >= 'A' && s[j] <= 'Z') {
+				j++
+			}
+			out = append(out, sqlToken{tokNumber, s[i:j]})
+			i = j
+		default:
+			r, size := utf8.DecodeRuneInString(s[i:])
+			if r == '_' || unicode.IsLetter(r) {
+				j := i
+				for j < len(s) {
+					r, size := utf8.DecodeRuneInString(s[j:])
+					if r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+						break
+					}
+					j += size
+				}
+				out = append(out, sqlToken{tokWord, s[i:j]})
+				i = j
+				continue
+			}
+			if strings.ContainsRune("$#{\\", r) {
+				return nil, false
+			}
+			for _, sym := range []string{"::", "<=", ">=", "<>", "!=", "||", "->>", "->", s[i : i+size]} {
+				if strings.HasPrefix(s[i:], sym) {
+					out = append(out, sqlToken{tokSymbol, sym})
+					i += len(sym)
+					break
+				}
+			}
+		}
+	}
+	return out, true
+}
+
+// quotedPart reads what a statement has between a quote and its end, where a doubled quote stands for one, and how long it was.
+func quotedPart(s string) (string, int, bool) {
+	open, end := s[0], s[0]
+	if open == '[' {
+		end = ']'
+	}
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		switch {
+		case s[i] == '\\':
+			return "", 0, false
+		case s[i] != end:
+			b.WriteByte(s[i])
+		case i+1 < len(s) && s[i+1] == end:
+			b.WriteByte(end)
+			i++
+		default:
+			return b.String(), i + 1, true
+		}
+	}
+	return "", 0, false
+}
+
+// columnRef is a column as a statement names it, with the table or alias before it when it gives one.
+type columnRef struct{ table, name string }
+
+// tableRef is a table a statement reads: its name as written, and its alias, which is the table's own name when it has none.
+type tableRef struct{ name, alias string }
+
+// short is the table's name without its schema.
+func (t tableRef) short() string {
+	return t.name[strings.LastIndex(t.name, ".")+1:]
+}
+
+// selectItem is one column of a select's result: the plain column it is, when it is one, and whether it counts rows.
+type selectItem struct {
+	column    *columnRef
+	countsAll bool
+}
+
+// sqlSelect is one SELECT of a statement.
+type sqlSelect struct {
+	tables []tableRef
+	items  []sqlToken
+	// columns is what each item of the list is, or nil when the list holds a *, whose columns are the table's.
+	columns []selectItem
+	star    bool
+	where   *condition
+	// listed are the conditions its list holds, of each CASE WHEN, FILTER and countIf
+	listed  []*condition
+	groups  []columnRef
+	grouped bool
+	// limited is set by a LIMIT, TOP or FETCH, having by a HAVING or QUALIFY
+	limited, having, distinct bool
+	// nested is set when it reads from a select of its own rather than from tables only
+	nested bool
+	// partial is set when its list or its joins hold conditions this did not read
+	partial bool
+}
+
+// condition is a filter: an AND or OR of others, a NOT of one, a test of one column or something this does not read.
+type condition struct {
+	op   string // and, or, not, test or unknown
+	kids []*condition
+	test columnTest
+}
+
+// columnTest compares a column with values a statement writes out.
+type columnTest struct {
+	column columnRef
+	// through is the function the column is read through that keeps its meaning: lower, upper or day, or empty
+	through string
+	// op is =, <>, <, <=, >, >=, in, not in, between, not between, like, not like, null, not null, true or false
+	op     string
+	values []sqlValue
+}
+
+// sqlValue is a value a statement writes out.
+type sqlValue struct {
+	text string
+	kind tokenKind
+}
+
+// readSQL reads a statement's selects, the outermost first, or gives false when it is not one this can read.
+func readSQL(statement string) ([]*sqlSelect, bool) {
+	tokens, ok := sqlTokens(statement)
+	if !ok || len(tokens) == 0 || !balanced(tokens) {
+		return nil, false
+	}
+	for len(tokens) > 0 && tokens[len(tokens)-1].is(";") {
+		tokens = tokens[:len(tokens)-1]
+	}
+	if slices.ContainsFunc(tokens, func(t sqlToken) bool { return t.is(";") }) {
+		return nil, false
+	}
+	var out []*sqlSelect
+	readSelects(tokens, &out)
+	return out, len(out) > 0
+}
+
+func balanced(tokens []sqlToken) bool {
+	depth := 0
+	for _, t := range tokens {
+		switch {
+		case t.is("("):
+			depth++
+		case t.is(")"):
+			depth--
+		}
+		if depth < 0 {
+			return false
+		}
+	}
+	return depth == 0
+}
+
+// closing is where the bracket opened at i closes.
+func closing(tokens []sqlToken, i int) int {
+	depth := 0
+	for j := i; j < len(tokens); j++ {
+		switch {
+		case tokens[j].is("("):
+			depth++
+		case tokens[j].is(")"):
+			if depth--; depth == 0 {
+				return j
+			}
+		}
+	}
+	return len(tokens)
+}
+
+// readSelects reads every select in tokens, those in brackets after the one that holds them.
+func readSelects(tokens []sqlToken, out *[]*sqlSelect) {
+	start := -1
+	var inner [][]sqlToken
+	flush := func(end int) {
+		if start >= 0 {
+			*out = append(*out, readSelect(tokens[start+1:end]))
+		}
+		start = -1
+	}
+	for i := 0; i < len(tokens); i++ {
+		switch {
+		case tokens[i].is("("):
+			end := closing(tokens, i)
+			inner = append(inner, tokens[i+1:end])
+			i = end
+		case tokens[i].is("select"):
+			flush(i)
+			start = i
+		case tokens[i].is("union", "intersect", "except"):
+			// EXCEPT is also BigQuery's SELECT * EXCEPT (a)
+			if !tokens[i].is("except") || i+1 < len(tokens) && !tokens[i+1].is("(") {
+				flush(i)
+			}
+		}
+	}
+	flush(len(tokens))
+	for _, part := range inner {
+		readSelects(part, out)
+	}
+}
+
+var clauses = []string{"from", "where", "group", "having", "qualify", "window", "order", "limit", "offset", "fetch", "settings", "format", "for"}
+
+// readSelect reads one select from what follows its SELECT.
+func readSelect(tokens []sqlToken) *sqlSelect {
+	s := &sqlSelect{}
+	parts := map[string][]sqlToken{}
+	name, start := "select", 0
+	for i := 0; i <= len(tokens); i++ {
+		if i < len(tokens) && tokens[i].is("(") {
+			i = closing(tokens, i)
+			continue
+		}
+		if i == len(tokens) || tokens[i].is(clauses...) && (i == 0 || !tokens[i-1].is(".", "as")) {
+			parts[name] = tokens[start:i]
+			if i < len(tokens) {
+				name, start = strings.ToLower(tokens[i].text), i+1
+			}
+		}
+	}
+	_, s.limited = parts["limit"]
+	if _, ok := parts["fetch"]; ok {
+		s.limited = true
+	}
+	if _, ok := parts["offset"]; ok {
+		s.limited = true
+	}
+	_, having := parts["having"]
+	_, qualify := parts["qualify"]
+	s.having = having || qualify
+	s.readList(parts["select"])
+	s.readFrom(parts["from"])
+	if where, ok := parts["where"]; ok {
+		s.where = readCondition(where)
+	}
+	if group, ok := parts["group"]; ok {
+		s.grouped = true
+		if len(group) > 0 && group[0].is("by") {
+			s.readGroups(group[1:])
+		}
+	}
+	return s
+}
+
+// splitAt is tokens split at the separators that stand outside brackets.
+func splitAt(tokens []sqlToken, sep string) [][]sqlToken {
+	var out [][]sqlToken
+	start := 0
+	for i := 0; i < len(tokens); i++ {
+		if tokens[i].is("(") {
+			i = closing(tokens, i)
+		} else if tokens[i].is(sep) {
+			out = append(out, tokens[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, tokens[start:])
+}
+
+func (s *sqlSelect) readList(tokens []sqlToken) {
+	if len(tokens) > 0 && tokens[0].is("distinct") {
+		s.distinct = true
+		tokens = tokens[1:]
+	}
+	if len(tokens) > 0 && tokens[0].is("top") {
+		s.limited = true
+		tokens = tokens[1:]
+		if len(tokens) > 0 {
+			tokens = tokens[1:]
+		}
+	}
+	s.items = tokens
+	for i, t := range tokens {
+		calls := i+1 < len(tokens) && tokens[i+1].is("(")
+		switch {
+		case t.is("case"):
+			s.partial = s.partial || i+1 < len(tokens) && !tokens[i+1].is("when")
+		case t.is("when"):
+			if then := slices.IndexFunc(tokens[i:], func(x sqlToken) bool { return x.is("then") }); then > 0 {
+				s.listed = append(s.listed, readCondition(tokens[i+1:i+then]))
+			}
+		case t.is("filter") && calls && i+2 < len(tokens) && tokens[i+2].is("where"):
+			s.listed = append(s.listed, readCondition(tokens[i+3:closing(tokens, i+1)]))
+		case t.is("iif", "if") && calls:
+			s.listed = append(s.listed, readCondition(splitAt(tokens[i+2:closing(tokens, i+1)], ",")[0]))
+		case t.kind == tokWord && calls && len(t.text) > 2 && strings.HasSuffix(strings.ToLower(t.text), "if") && !t.is("nullif"):
+			args := splitAt(tokens[i+2:closing(tokens, i+1)], ",")
+			s.listed = append(s.listed, readCondition(args[len(args)-1]))
+		case t.is("decode") && calls:
+			s.partial = true
+		}
+		s.nested = s.nested || t.is("select")
+	}
+	for _, item := range splitAt(tokens, ",") {
+		if len(item) == 0 {
+			continue
+		}
+		if last := item[len(item)-1]; last.is("*") && (len(item) == 1 || item[len(item)-2].is(".")) {
+			s.star = true
+		}
+		it := selectItem{}
+		if column, rest, ok := readColumn(item); ok && (len(rest) == 0 || rest[0].is("as") || len(rest) == 1 && rest[0].named()) {
+			it.column = &column
+		}
+		if len(item) >= 4 && item[0].is("count") && item[1].is("(") && (item[2].is("*") || item[2].text == "1") && item[3].is(")") && (len(item) == 4 || !item[4].is("over", "filter")) || len(item) >= 3 && item[0].is("count") && item[1].is("(") && item[2].is(")") {
+			it.countsAll = true
+		}
+		s.columns = append(s.columns, it)
+	}
+}
+
+// endsTable are the words after a table that are not its alias.
+var endsTable = []string{"join", "inner", "left", "right", "full", "cross", "natural", "on", "using", "final", "sample", "tablesample", "lateral", "array", "outer", "anti", "semi", "asof", "global", "any", "all", "with", "prewhere", "use", "at", "for"}
+
+func (s *sqlSelect) readFrom(tokens []sqlToken) {
+	for i := 0; i < len(tokens); i++ {
+		if i > 0 && !tokens[i-1].is(",", "join") {
+			// The rest of a join: what it is on
+			if tokens[i].is("prewhere", "sample", "tablesample") {
+				s.partial = true
+			}
+			if tokens[i].kind == tokString || tokens[i].kind == tokNumber || tokens[i].is("true", "false", "null") {
+				s.partial = true
+			}
+			if tokens[i].is("(") {
+				end := closing(tokens, i)
+				if slices.ContainsFunc(tokens[i:end], func(t sqlToken) bool { return t.kind == tokString || t.is("select") }) {
+					s.partial = true
+				}
+				i = end
+			}
+			continue
+		}
+		if tokens[i].is("(", "lateral", "unnest") {
+			s.nested = true
+			if end := closing(tokens, i); tokens[i].is("(") {
+				i = end
+			}
+			continue
+		}
+		if !tokens[i].named() {
+			s.nested = true
+			continue
+		}
+		name := tokens[i].text
+		for i+2 < len(tokens) && tokens[i+1].is(".") && tokens[i+2].named() {
+			name += "." + tokens[i+2].text
+			i += 2
+		}
+		if i+1 < len(tokens) && tokens[i+1].is("(") {
+			// A function that gives rows
+			s.nested = true
+			i = closing(tokens, i+1)
+			continue
+		}
+		t := tableRef{name: name}
+		t.alias = t.short()
+		if i+1 < len(tokens) && tokens[i+1].is("as") {
+			i++
+		}
+		if i+1 < len(tokens) && tokens[i+1].named() && !tokens[i+1].is(endsTable...) {
+			i++
+			t.alias = tokens[i].text
+		}
+		s.tables = append(s.tables, t)
+	}
+}
+
+func (s *sqlSelect) readGroups(tokens []sqlToken) {
+	for _, g := range splitAt(tokens, ",") {
+		if column, rest, ok := readColumn(g); ok && len(rest) == 0 {
+			s.groups = append(s.groups, column)
+		}
+	}
+}
+
+// readColumn reads a column's name from the start of tokens, and gives what follows it. A type cast is left in what follows.
+func readColumn(tokens []sqlToken) (columnRef, []sqlToken, bool) {
+	if len(tokens) == 0 || !tokens[0].named() || tokens[0].is("true", "false", "null", "case", "not", "exists", "select", "interval") {
+		return columnRef{}, tokens, false
+	}
+	c := columnRef{name: tokens[0].text}
+	i := 1
+	for i+1 < len(tokens) && tokens[i].is(".") && tokens[i+1].named() {
+		c.table, c.name = c.name, tokens[i+1].text
+		i += 2
+	}
+	if i < len(tokens) && (tokens[i].is("(", ".") || tokens[i].kind == tokString) {
+		return columnRef{}, tokens, false
+	}
+	return c, tokens[i:], true
+}
+
+// readCondition reads a filter. Whatever it cannot read is an unknown in its place.
+func readCondition(tokens []sqlToken) *condition {
+	for len(tokens) > 1 && tokens[0].is("(") && closing(tokens, 0) == len(tokens)-1 {
+		tokens = tokens[1 : len(tokens)-1]
+	}
+	for _, op := range []string{"or", "and"} {
+		if parts := splitLogic(tokens, op); len(parts) > 1 {
+			c := &condition{op: op}
+			for _, p := range parts {
+				c.kids = append(c.kids, readCondition(p))
+			}
+			return c
+		}
+	}
+	if len(tokens) > 1 && tokens[0].is("not") {
+		return &condition{op: "not", kids: []*condition{readCondition(tokens[1:])}}
+	}
+	if t, ok := readTest(tokens); ok {
+		return &condition{op: "test", test: t}
+	}
+	return &condition{op: "unknown"}
+}
+
+// splitLogic splits a filter at its own ANDs or ORs, leaving a BETWEEN's AND and those inside a CASE where they are.
+func splitLogic(tokens []sqlToken, op string) [][]sqlToken {
+	var out [][]sqlToken
+	start, between, cases := 0, false, 0
+	for i := 0; i < len(tokens); i++ {
+		switch {
+		case tokens[i].is("("):
+			i = closing(tokens, i)
+		case tokens[i].is("case"):
+			cases++
+		case tokens[i].is("end") && cases > 0:
+			cases--
+		case cases > 0:
+		case tokens[i].is("between"):
+			between = true
+		case tokens[i].is("and") && between:
+			between = false
+		case tokens[i].is(op):
+			out = append(out, tokens[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, tokens[start:])
+}
+
+// keepsMeaning are the functions a column may be read through that this follows.
+var keepsMeaning = map[string]string{"lower": "lower", "lcase": "lower", "upper": "upper", "ucase": "upper", "date": "day", "todate": "day", "to_date": "day"}
+
+func readTest(tokens []sqlToken) (columnTest, bool) {
+	var t columnTest
+	var rest []sqlToken
+	var ok bool
+	if len(tokens) > 3 && tokens[0].kind == tokWord && tokens[1].is("(") {
+		end := closing(tokens, 1)
+		inner := tokens[2:min(end, len(tokens))]
+		column, more, read := readColumn(inner)
+		through := keepsMeaning[strings.ToLower(tokens[0].text)]
+		switch {
+		case read && len(more) == 0 && through != "":
+		case read && tokens[0].is("cast") && len(more) == 2 && more[0].is("as") && more[1].is("date"):
+			through = "day"
+		default:
+			return t, false
+		}
+		t.column, t.through, rest, ok = column, through, tokens[min(end+1, len(tokens)):], true
+	} else {
+		t.column, rest, ok = readColumn(tokens)
+	}
+	if !ok {
+		return t, false
+	}
+	if len(rest) >= 2 && rest[0].is("::") {
+		if !rest[1].is("date") {
+			return t, false
+		}
+		t.through, rest = "day", rest[2:]
+	}
+	if len(rest) == 0 {
+		t.op = "true"
+		return t, t.through == ""
+	}
+	negated := rest[0].is("not")
+	if negated {
+		rest = rest[1:]
+	}
+	not := func(op string) string {
+		if negated {
+			return "not " + op
+		}
+		return op
+	}
+	if len(rest) == 0 {
+		return t, false
+	}
+	switch {
+	case rest[0].is("is") && !negated:
+		rest = rest[1:]
+		if len(rest) > 0 && rest[0].is("not") {
+			negated, rest = true, rest[1:]
+		}
+		if len(rest) != 1 {
+			return t, false
+		}
+		switch {
+		case rest[0].is("null"):
+			t.op = not("null")
+		case rest[0].is("true", "false") && !negated:
+			t.op = strings.ToLower(rest[0].text)
+		case rest[0].is("true", "false"):
+			// IS NOT TRUE takes in rows with no value, unlike NOT
+			t.op = "is not " + strings.ToLower(rest[0].text)
+		default:
+			return t, false
+		}
+		return t, true
+	case rest[0].is("in") && len(rest) > 2 && rest[1].is("(") && closing(rest, 1) == len(rest)-1:
+		t.op = not("in")
+		for _, part := range splitAt(rest[2:len(rest)-1], ",") {
+			v, ok := readValue(part)
+			if !ok {
+				return t, false
+			}
+			t.values = append(t.values, v)
+		}
+		return t, true
+	case rest[0].is("between"):
+		i := slices.IndexFunc(rest, func(x sqlToken) bool { return x.is("and") })
+		if i < 0 {
+			return t, false
+		}
+		from, ok1 := readValue(rest[1:i])
+		to, ok2 := readValue(rest[i+1:])
+		t.op, t.values = not("between"), []sqlValue{from, to}
+		return t, ok1 && ok2
+	case rest[0].is("like", "ilike"):
+		v, ok := readValue(rest[1:])
+		t.op, t.values = not("like"), []sqlValue{v}
+		return t, ok && v.kind == tokString
+	case !negated && rest[0].is("=", "==", "<>", "!=", "<", "<=", ">", ">="):
+		v, ok := readValue(rest[1:])
+		t.op, t.values = rest[0].text, []sqlValue{v}
+		switch t.op {
+		case "!=":
+			t.op = "<>"
+		case "==":
+			t.op = "="
+		}
+		if ok && v.kind == tokWord {
+			// = true, <> false and the like
+			if v.text == "null" || t.op != "=" && t.op != "<>" {
+				return t, false
+			}
+			if (v.text == "true") == (t.op == "=") {
+				t.op = "true"
+			} else {
+				t.op = "false"
+			}
+			t.values = nil
+		}
+		return t, ok
+	}
+	return t, false
+}
+
+// readValue reads a value written out: a string, a number, a date or a truth value, cast or not.
+func readValue(tokens []sqlToken) (sqlValue, bool) {
+	for len(tokens) > 1 && tokens[0].is("(") && closing(tokens, 0) == len(tokens)-1 {
+		tokens = tokens[1 : len(tokens)-1]
+	}
+	// '2026-08-01'::date
+	if len(tokens) >= 3 && tokens[1].is("::") && (tokens[2].is("date", "timestamp", "timestamptz", "text", "varchar") && len(tokens) == 3) {
+		tokens = tokens[:1]
+	}
+	// DATE '2026-08-01'
+	if len(tokens) == 2 && tokens[0].is("date", "timestamp", "timestamptz", "datetime") && tokens[1].kind == tokString {
+		tokens = tokens[1:]
+	}
+	// toDate('2026-08-01'), CAST('2026-08-01' AS DATE)
+	if len(tokens) >= 4 && tokens[1].is("(") && closing(tokens, 1) == len(tokens)-1 && tokens[2].kind == tokString {
+		if tokens[0].is("date", "todate", "to_date", "timestamp", "todatetime", "to_timestamp") && len(tokens) == 4 || tokens[0].is("cast") && len(tokens) == 6 && tokens[3].is("as") {
+			tokens = tokens[2:3]
+		}
+	}
+	sign := ""
+	if len(tokens) == 2 && tokens[0].is("-") && tokens[1].kind == tokNumber {
+		sign, tokens = "-", tokens[1:]
+	}
+	if len(tokens) != 1 {
+		return sqlValue{}, false
+	}
+	switch t := tokens[0]; {
+	case t.kind == tokString:
+		return sqlValue{t.text, tokString}, true
+	case t.kind == tokNumber:
+		return sqlValue{sign + t.text, tokNumber}, true
+	case t.is("true", "false", "null"):
+		return sqlValue{strings.ToLower(t.text), tokWord}, true
+	}
+	return sqlValue{}, false
+}
+
+// conditions are a select's filter and those its list holds.
+func (s *sqlSelect) conditions() []*condition {
+	if s.where == nil {
+		return s.listed
+	}
+	return append([]*condition{s.where}, s.listed...)
+}
+
+// tests is every test of those conditions.
+func (s *sqlSelect) tests() []columnTest {
+	var out []columnTest
+	for _, c := range s.conditions() {
+		out = append(out, c.all()...)
+	}
+	return out
+}
+
+// always are the tests every row a filter keeps has passed: those it joins with AND, at any depth, not those under an OR or a NOT.
+func (c *condition) always() []columnTest {
+	if c == nil {
+		return nil
+	}
+	switch c.op {
+	case "test":
+		return []columnTest{c.test}
+	case "and":
+		var out []columnTest
+		for _, k := range c.kids {
+			out = append(out, k.always()...)
+		}
+		return out
+	case "not":
+		// NOT refunded and NOT state IN (...) say what the test's own NOT would
+		if k := c.kids[0]; k.op == "test" {
+			if op, ok := map[string]string{"true": "false", "in": "not in", "=": "<>", "like": "not like"}[k.test.op]; ok {
+				t := k.test
+				t.op = op
+				return []columnTest{t}
+			}
+		}
+	}
+	return nil
+}
+
+// all is every test a filter holds, wherever it is.
+func (c *condition) all() []columnTest {
+	if c == nil {
+		return nil
+	}
+	if c.op == "test" {
+		return []columnTest{c.test}
+	}
+	var out []columnTest
+	for _, k := range c.kids {
+		out = append(out, k.all()...)
+	}
+	return out
+}
+
+// known reports whether every part of a filter was read.
+func (c *condition) known() bool {
+	return c == nil || c.op != "unknown" && !slices.ContainsFunc(c.kids, func(k *condition) bool { return !k.known() })
+}

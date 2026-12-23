@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -18,7 +19,7 @@ const (
 	maxNoteTables        = 3
 	maxNoteRunes         = 600
 	maxNoteColumnComment = 160
-	maxNoteLookups       = 6
+	maxNoteLookups       = 16
 	// maxNoteColumns bounds the column names a failed statement is answered with
 	maxNoteColumns = 2000
 )
@@ -46,10 +47,14 @@ type noteTables struct {
 	near map[string][]string
 }
 
+func newNoteTables() *noteTables {
+	return &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, near: map[string][]string{}}
+}
+
 // tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty. result is the call's answer: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
 func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, statement, result string, failed bool) string {
 	if t.tables == nil {
-		t.tables = &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, near: map[string][]string{}}
+		t.tables = newNoteTables()
 	}
 	nt := t.tables
 	var ids, near []string
@@ -97,6 +102,49 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		return ""
 	}
 	return tableNoteHeading + strings.TrimRight(b.String(), "\n")
+}
+
+// maxEveryTable bounds the tables listed whole, each with its columns: past it a list says little and costs a lookup for each.
+const maxEveryTable = 40
+
+// everyTable is every table the person can query, by source, with its columns, or empty when there are none or too many to list.
+func (t *turnRows) everyTable(ctx context.Context, tr *transport) string {
+	if t.tables == nil {
+		t.tables = newNoteTables()
+	}
+	var list struct {
+		Sources []struct {
+			Name string `json:"name"`
+		} `json:"sources"`
+		Total int `json:"total"`
+	}
+	if !getJSON(ctx, tr, "/api/v1/query/sources?limit=20", &list) || list.Total > len(list.Sources) {
+		return ""
+	}
+	var b strings.Builder
+	n := 0
+	for _, source := range list.Sources {
+		var tables []struct {
+			AssetID string `json:"asset_id"`
+			Name    string `json:"name"`
+			Schema  string `json:"schema"`
+		}
+		if !getJSON(ctx, tr, "/api/v1/query/sources/"+url.PathEscape(source.Name)+"/tables?"+url.Values{"limit": {strconv.Itoa(maxEveryTable + 1)}}.Encode(), &tables) {
+			continue
+		}
+		if n += len(tables); n > maxEveryTable {
+			return ""
+		}
+		for _, table := range tables {
+			a, ok := t.tables.assets[table.AssetID]
+			if !ok {
+				a = readNoteAsset(ctx, tr, table.AssetID)
+				t.tables.assets[table.AssetID] = a
+			}
+			fmt.Fprintf(&b, "- %s in source %s: %s\n", strings.TrimPrefix(catalogueLine(table.Schema)+"."+catalogueLine(table.Name), "."), catalogueLine(source.Name), truncate(a.columns(), maxNoteRunes))
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // assetByMRN is the id of the asset an MRN names, if the person may see it.
@@ -166,6 +214,7 @@ func (nt *noteTables) assetByName(ctx context.Context, tr *transport, source, id
 // noteAsset is what a note says of a table, as the catalogue holds it.
 type noteAsset struct {
 	Name            string            `json:"name"`
+	Providers       []string          `json:"providers"`
 	Description     string            `json:"description"`
 	UserDescription string            `json:"user_description"`
 	Metadata        map[string]any    `json:"metadata"`

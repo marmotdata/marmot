@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
@@ -21,6 +23,8 @@ const (
 	faultFigures
 	faultClaim
 	faultAddress
+	faultQuery
+	faultUnread
 )
 
 // review is what a turn's answers are held to.
@@ -46,6 +50,68 @@ type review struct {
 	cards          func() []*QueryCard
 	// told is what the model has been told of once.
 	told map[fault]bool
+	// nonce is the conversation's data tag, which what comes from the catalogue or the data is given to the model in.
+	nonce string
+	// unread is every table the person can query with its columns, or empty when there are too many to list.
+	unread func() string
+	// listed is set once the model was given that list beside a search that found nothing.
+	listed bool
+	// doubted is the statement an answer was sent back for by each doubt about it, and asks how many answers were.
+	doubted map[string]string
+	asks    int
+	// last is set once the turn has no room left for another lookup, so an answer is not sent back for its query.
+	last bool
+}
+
+// tell notes that the model is told what is wrong with an answer.
+func (r *review) tell(f fault, answer string) {
+	if f != faultQuery {
+		r.told[f] = true
+		return
+	}
+	if r.doubted == nil {
+		r.doubted = map[string]string{}
+	}
+	card, doubts := r.doubts(answer)
+	for _, d := range doubts {
+		log.Debug().Str("doubt", d.kind()).Msg("Sent an answer back for the query behind it")
+		r.doubted[d.key] = card.Statement
+	}
+	r.asks++
+}
+
+// doubts are the query an answer rests on and what is probably wrong with it that no answer was sent back for yet. A model that runs another query and leaves one of two mistakes in it hears of that one again, and one that gives its answer again is taken at its word.
+func (r *review) doubts(answer string) (*QueryCard, []doubt) {
+	if r.last || r.asks >= maxAsksAgain {
+		return nil, nil
+	}
+	cards := r.cards()
+	card := restsOn(cards, answer)
+	if card == nil && len(cards) > 0 && !cannotTell.MatchString(answer) {
+		card = cards[len(cards)-1]
+	}
+	if card == nil {
+		return nil, nil
+	}
+	return card, slices.DeleteFunc(card.doubts(), func(d doubt) bool { return r.doubted[d.key] == card.Statement })
+}
+
+// wantsFigure reports whether the message asks for a figure at all, in the data or in Marmot itself.
+func (r *review) wantsFigure() bool {
+	return r.aboutData || figureQuestion.MatchString(r.asked) && !sizeShaped(r.asked)
+}
+
+// tablesInstead is every table with its columns, for beside the first search of a data question that found nothing: gpt-oss searched eleven times for "did not attend" and "medicine sales" before it read the table that has them.
+func (r *review) tablesInstead(call llm.ToolCall, result llm.ToolResult) string {
+	if r.listed || call.Name != "search" || !r.wantsFigure() || !r.canQuery || r.queried || r.unread == nil || !strings.Contains(result.Content, "Nothing in Marmot matches") {
+		return ""
+	}
+	r.listed = true
+	tables := r.unread()
+	if tables == "" {
+		return ""
+	}
+	return "\n\nThese are all the tables you can query, with their columns. Read the one that may hold it with fetch instead of searching again:\n" + llm.WrapData(r.nonce, tables)
 }
 
 // strict reports whether every figure is held to what was read, rather than only the large and exact ones.
@@ -71,6 +137,19 @@ func (r *review) fault(answer string) (fault, string) {
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {
 		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so the person has not seen it. Never make up an address. Write the answer again without it, and say where to find the page if you know.", strings.Join(addresses, " and "))
+	}
+	if _, doubts := r.doubts(answer); len(doubts) > 0 {
+		notes := make([]string, 0, len(doubts))
+		for _, d := range doubts {
+			notes = append(notes, "- "+d.note)
+		}
+		return faultQuery, "The person has not seen your answer yet, because the query behind it may not ask what they asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, give your answer again."
+	}
+	// A model that did not find the table says that there is none: gpt-oss said that no table holds medicine sales, with dispensed among those it listed
+	if !r.told[faultUnread] && !r.last && r.wantsFigure() && r.canQuery && !r.queried && r.unread != nil && cannotTell.MatchString(answer) {
+		if tables := r.unread(); tables != "" {
+			return faultUnread, "The person has not seen your answer yet. Before you say that the data does not hold this, check it against every table you can query, with its columns:\n" + llm.WrapData(r.nonce, tables) + "\nIf one of them holds it, answer with query_data. If none does, give your answer again."
+		}
 	}
 	return noFault, ""
 }
@@ -143,7 +222,7 @@ func (g *gate) clear(partial string) int {
 	}
 	if end > g.end {
 		f, _ := g.review.fault(partial[:end])
-		g.end, g.wrong = end, f != noFault
+		g.end, g.wrong = end, f != noFault || g.review.plainMoney(partial[:end]) != partial[:end]
 	}
 	switch {
 	case g.wrong || strings.HasPrefix(strings.TrimSpace(partial), "{"):
@@ -164,7 +243,7 @@ func (r *review) withheld(f fault, answer string) string {
 	}
 	switch {
 	case len(r.cards()) > 0:
-		return "The query ran, but the answer the model wrote about it gave figures that its result does not hold, so it is not shown. The result itself is below."
+		return "The query ran, but the answer the model wrote about it gave figures that its result does not hold, so it is not shown. What the query returned is below. Marmot has not checked that it answers your question, so read what it covers first."
 	case r.failure != "":
 		return fmt.Sprintf("Marmot could not get this figure, because the query failed: %s. %s", r.failure, whatToDo(r.failure))
 	case r.aboutData && !r.canQuery:
@@ -234,8 +313,13 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 		if statementTable.MatchString(in.Statement) {
 			r.read.queried(result.Content)
 		}
+		r.read.sources.WriteString(currencySources(in.Statement, result.Content))
 	default:
-		r.docsRead = r.docsRead || !result.IsError && (call.Name == toolDocs || call.Name == toolDocsPage)
+		docs := call.Name == toolDocs || call.Name == toolDocsPage
+		r.docsRead = r.docsRead || !result.IsError && docs
+		if !docs {
+			r.read.sources.WriteString(result.Content + "\n")
+		}
 		r.read.looked(result.Content)
 	}
 }

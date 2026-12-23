@@ -161,6 +161,9 @@
 				</mm-text>
 			{/if}
 		{/if}
+		{#if card.basis}
+			<mm-text variant="caption" tone="secondary" block>{card.basis}</mm-text>
+		{/if}
 		<!-- The disclosure spans the card so the SQL opens full width; the actions sit on its summary line -->
 		<div class="foot">
 			<mm-disclosure summary={m.assistant_query_sql()} flush>

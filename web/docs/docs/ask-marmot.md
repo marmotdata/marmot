@@ -54,6 +54,9 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 - **SQL** shows the statement that ran.
 - **Show table** shows the first rows behind a chart.
 - **Open in Query** opens the statement in [Query](query-data.md), where you can change it and run it again.
+- A line under the result says what the query covers, such as "Covers only rows where status is not cancelled." It comes from the statement and not from the model. It's missing when Marmot can't read the statement with certainty.
+
+A query that the answer doesn't rest on is folded under the others.
 
 The card for "How many orders did each country place?", with its SQL open:
 
@@ -68,7 +71,21 @@ A statement that isn't a single read is refused before it reaches the source. Ev
 
 Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
 
-Check the SQL before you rely on a figure. The comparison can't tell whether the query was the right one: it can run without error and still answer a different question, for example by counting cancelled orders.
+An amount has a currency only when a column, the catalog or your own words name one. Otherwise Marmot removes the sign the model added.
+
+### Checks on the query
+
+A query can run without error and still answer a different question. Marmot compares each statement with your question, the columns in the catalog and the values it has seen, and tells the model when one of these looks wrong:
+
+| Check | Example |
+| --- | --- |
+| A period that takes in too much or too little | `<= '2026-09-01'` for August also takes in 1 September |
+| A value the column doesn't hold | `'no-show'` where the column holds `no_show` |
+| Rows with no value that a condition drops | `refunded = false` leaves out rows where `refunded` is empty |
+| Something in your question that the statement has no condition for | "without the returned ones" when nothing filters on returns |
+| Ids where a name exists | `branch_id` when the branches have names |
+
+The model can run the query again before you see an answer. Marmot asks at most twice for one message, and then shows the answer with its query card. It says nothing about a statement it can't read with confidence, so silence doesn't mean the query is right. Check the line under the result, or the SQL, before you rely on a figure.
 
 ## Changes
 

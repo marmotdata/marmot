@@ -103,6 +103,8 @@ func assetInFull(metadata map[string]any, schema map[string]string) string {
 
 type schemaColumnInfo struct {
 	name, typ, comment string
+	// nullable is whether the column may hold no value, or nil when its plugin does not say
+	nullable *bool
 }
 
 // listed reports whether a fetch answer has every column of a schema with its whole comment.
@@ -153,6 +155,16 @@ func allColumns(raw string) []schemaColumnInfo {
 		}
 		if c.name == "" {
 			continue
+		}
+		for _, key := range []string{"is_nullable", "nullable", "isNullable"} {
+			switch v := m[key].(type) {
+			case bool:
+				c.nullable = &v
+			case string:
+				if yes := strings.EqualFold(v, "yes") || strings.EqualFold(v, "true"); yes || strings.EqualFold(v, "no") || strings.EqualFold(v, "false") {
+					c.nullable = &yes
+				}
+			}
 		}
 		out = append(out, c)
 	}

@@ -359,6 +359,12 @@ type turnRows struct {
 	namesRead bool
 	// tables is what the turn read of the tables its queries read, for the note beside each query's result
 	tables *noteTables
+	// asked is what the person wrote, empty in a turn that carries on after a decision
+	asked string
+	// read is what the conversation has read
+	read *evidence
+	// values is what the turn's results have shown the columns of its queries to hold (querychecks.go)
+	values map[string]*heldValues
 }
 
 const knownIDsHeading = "\n\nThe ids found so far, to copy whole:"
