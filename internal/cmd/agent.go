@@ -144,6 +144,7 @@ var commandAccess = map[string]Access{
 	"users get":                       AccessRead,
 	"users list":                      AccessRead,
 	"users me":                        AccessRead,
+	"verify":                          AccessRead,
 	"version":                         AccessRead,
 }
 
