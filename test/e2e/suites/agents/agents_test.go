@@ -668,6 +668,9 @@ func (s *shop) webhook(t *testing.T) {
 		t.Fatalf("a webhook with a wrong signature started %+v", got)
 	}
 
+	// Nothing has been sent yet, so there is nothing to run on.
+	refused(t, s.alice.Do(t, http.MethodPost, "/api/v1/tasks/"+first.ID+"/runs", nil), http.StatusConflict, "no_event_yet")
+
 	// wakes sends a webhook and requires it to run awake, which is told what was sent, and not asleep.
 	wakes := func(at time.Time, body, title string, awake, asleep agent, m *model.Model) {
 		t.Helper()
@@ -699,12 +702,23 @@ func (s *shop) webhook(t *testing.T) {
 	}
 	wakes(at, nightly, "The nightly load failed", first, second, firstModel)
 
+	// A person who runs it gives it the webhook it had last.
+	firstModel.Script(model.Use("submit_result", map[string]any{"outcome": "completed", "summary": "The nightly load failed."}))
+	if r := s.runNow(t, first.ID); r.Trigger != "manual" {
+		t.Errorf("the run a person started has the trigger %s", r.Trigger)
+	}
+	if sent := firstModel.Sent(); len(sent) != 2 {
+		t.Fatalf("the model had %d requests, want two", len(sent))
+	} else {
+		wantIn(t, "what the agent was told when a person ran it", sent[1].Told(), "Say which load failed.", "The nightly load failed")
+	}
+
 	// The other way round, so it is the pause that stops an agent, and only until someone resumes it.
 	pause(first)
 	s.alice.JSON(t, http.MethodPost, "/api/v1/tasks/"+second.ID+"/resume", nil, http.StatusOK, nil)
 	wakes(at.Add(time.Second), weekly, "The weekly load failed", second, first, secondModel)
-	if len(firstModel.Sent()) != 1 {
-		t.Errorf("the paused agent asked its model %d times, want once from before", len(firstModel.Sent()))
+	if len(firstModel.Sent()) != 2 {
+		t.Errorf("the paused agent asked its model %d times, want twice from before", len(firstModel.Sent()))
 	}
 }
 
