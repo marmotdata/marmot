@@ -1,7 +1,8 @@
 import { m } from '#lib/paraglide/messages.js';
 import { formatNumber } from '#lib/utils/format.ts';
 import { alertProviderName } from './events.ts';
-import { fromUtcInput, limitLabel, toUtcInput } from './format.ts';
+import { limitLabel } from './format.ts';
+import { clockNow, fromZoneInput, ownZone, toZoneInput } from './zones.ts';
 import {
 	GENERIC_WEBHOOK,
 	LIMIT_KEYS,
@@ -26,7 +27,7 @@ import {
 	type AgentTrigger
 } from './api.ts';
 
-// The editor's working copy of an agent. Every field is what its control holds (text for numbers, a UTC time for run_at), and inputFromDraft turns the whole thing into the request body.
+// The editor's working copy of an agent. Every field is what its control holds (text for numbers, a time on the schedule's clock for run_at), and inputFromDraft turns the whole thing into the request body.
 
 /** When an agent runs, as the form offers it: only when someone runs it, on a schedule (once or repeating), or when something happens. */
 export type WhenMode = 'manual' | 'schedule' | 'event';
@@ -95,13 +96,15 @@ export interface AgentDraft {
 	enabled: boolean;
 	when: WhenMode;
 	scheduleKind: ScheduleKind;
-	/** Once: the time, YYYY-MM-DDTHH:MM in UTC. Empty only for a stored agent that ran as soon as it was saved. */
+	/** The time zone whose clock the times below are on, empty for UTC. */
+	zone: string;
+	/** Once: the time, YYYY-MM-DDTHH:MM. Empty only for a stored agent that ran as soon as it was saved. */
 	runAt: string;
 	every: Every;
 	/** Week: the day, 0 is Sunday. Month: the day of the month, 1 to 28. */
 	weekDay: string;
 	monthDay: string;
-	/** The time of day, HH:MM in UTC. Hourly uses its minutes. */
+	/** The time of day, HH:MM. Hourly uses its minutes. */
 	at: string;
 	/** The cron expression when every is custom, and what an unrecognised one is kept as. */
 	cron: string;
@@ -191,6 +194,7 @@ export function emptyDraft(): AgentDraft {
 		enabled: true,
 		when: 'manual',
 		scheduleKind: 'repeat',
+		zone: ownZone(),
 		runAt: '',
 		every: 'week',
 		weekDay: '1',
@@ -215,11 +219,11 @@ export function emptyDraft(): AgentDraft {
 }
 
 /** The next whole hour, as a once agent's time starts. */
-export function nextHourInput(now = new Date()): string {
-	const next = new Date(now.getTime());
+export function nextHourInput(zone: string): string {
+	const next = clockNow(zone);
 	next.setUTCMinutes(0, 0, 0);
 	next.setUTCHours(next.getUTCHours() + 1);
-	return toUtcInput(next.toISOString());
+	return next.toISOString().slice(0, 16);
 }
 
 /** The fields of an agent the form edits. */
@@ -251,6 +255,8 @@ export function draftFromAgent(agent: AgentDefinition): AgentDraft {
 		const value = agent.limits?.[key];
 		if (value) limits[key] = String(value);
 	}
+	const timed = trigger.type === 'once' || trigger.type === 'schedule';
+	const zone = timed ? (trigger.time_zone ?? '') : draft.zone;
 	const on = trigger.on;
 	const f: EventFilters = on?.filter ?? {};
 	return {
@@ -261,7 +267,8 @@ export function draftFromAgent(agent: AgentDefinition): AgentDraft {
 		enabled: agent.enabled,
 		when: trigger.type === 'event' ? 'event' : trigger.type === 'manual' ? 'manual' : 'schedule',
 		scheduleKind: trigger.type === 'once' ? 'once' : 'repeat',
-		runAt: toUtcInput(trigger.run_at),
+		zone,
+		runAt: toZoneInput(trigger.run_at, zone),
 		...everyFromCron(trigger.cron || draft.cron),
 		on: on
 			? {
@@ -441,12 +448,12 @@ export function chooseSource(draft: AgentDraft, kind: SourceKind, plugin = '') {
 export function setWhen(draft: AgentDraft, when: WhenMode) {
 	draft.when = when;
 	if (when === 'schedule' && draft.scheduleKind === 'once' && !draft.runAt)
-		draft.runAt = nextHourInput();
+		draft.runAt = nextHourInput(draft.zone);
 }
 
 export function setScheduleKind(draft: AgentDraft, kind: ScheduleKind) {
 	draft.scheduleKind = kind;
-	if (kind === 'once' && !draft.runAt) draft.runAt = nextHourInput();
+	if (kind === 'once' && !draft.runAt) draft.runAt = nextHourInput(draft.zone);
 }
 
 function wholeNumber(text: string, signed = false): number | null {
@@ -475,7 +482,8 @@ export function validateDraft(
 		errors.prompt = m.agents_error_prompt_too_long({ max: formatNumber(PROMPT_MAX) });
 
 	if (draft.when === 'schedule' && draft.scheduleKind === 'once') {
-		if (draft.runAt && !fromUtcInput(draft.runAt)) errors.runAt = m.agents_error_run_at();
+		if (draft.runAt && !fromZoneInput(draft.runAt, draft.zone))
+			errors.runAt = m.agents_error_run_at();
 	}
 	if (draft.when === 'schedule' && draft.scheduleKind === 'repeat') {
 		if (draft.every === 'custom') {
@@ -577,9 +585,11 @@ export function triggerFromDraft(draft: AgentDraft): AgentTrigger {
 		case 'manual':
 			return { type: 'manual' };
 		case 'schedule': {
-			if (draft.scheduleKind === 'repeat') return { type: 'schedule', cron: cronFor(draft) };
-			const runAt = fromUtcInput(draft.runAt);
-			return runAt ? { type: 'once', run_at: runAt } : { type: 'once' };
+			const time_zone = draft.zone || undefined;
+			if (draft.scheduleKind === 'repeat')
+				return { type: 'schedule', cron: cronFor(draft), time_zone };
+			const runAt = fromZoneInput(draft.runAt, draft.zone);
+			return runAt ? { type: 'once', run_at: runAt, time_zone } : { type: 'once' };
 		}
 		default: {
 			const on = draft.on;
@@ -672,6 +682,8 @@ export function draftErrorKey(field: string): string {
 			return 'on.events';
 		case 'trigger.cron':
 			return 'cron';
+		case 'trigger.time_zone':
+			return 'at';
 		case 'trigger.run_at':
 			return 'runAt';
 		case 'trigger.repeat':

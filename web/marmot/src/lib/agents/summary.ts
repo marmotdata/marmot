@@ -3,7 +3,8 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatList } from '#lib/utils/format.ts';
 import { cronFor, type DraftEvent, type AgentDraft } from './draft.ts';
 import { anyInstanceLabel, eventSentence, sourceName } from './events.ts';
-import { formatUtc, fromUtcInput, scheduleInWords } from './format.ts';
+import { formatOn, scheduleInWords } from './format.ts';
+import { fromZoneInput } from './zones.ts';
 
 // An agent's choices said back, for the foot of the When step and the steps of an agent's review. Each is a label and a short value rather than one long sentence: a value is a fixed message with at most the person's own choice put in, so every part translates on its own and no sentence has to be built from parts.
 
@@ -80,11 +81,11 @@ export function whenPhrase(draft: AgentDraft): string {
 			return m.agents_when_manual();
 		case 'schedule': {
 			if (draft.scheduleKind === 'once') {
-				const at = fromUtcInput(draft.runAt);
-				return at ? m.agents_sum_once_at({ date: formatUtc(at) }) : m.agents_sum_once();
+				const at = fromZoneInput(draft.runAt, draft.zone);
+				return at ? m.agents_sum_once_at({ date: formatOn(at, draft.zone) }) : m.agents_sum_once();
 			}
 			try {
-				return scheduleInWords(cronFor(draft));
+				return scheduleInWords(cronFor(draft), draft.zone);
 			} catch {
 				return m.agents_when_schedule();
 			}

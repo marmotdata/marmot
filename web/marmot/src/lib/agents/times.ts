@@ -1,7 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
 
-// When something on an agent happened or happens next, in the reader's own time zone as pipelines and changes show it. A schedule is kept in UTC, so the words that describe one name that zone.
+// When something on an agent happened or happens next, in the reader's own time zone as pipelines and changes show it. A schedule keeps to the clock of its own time zone, so the words that describe one name it.
 
 function hhmm(date: Date): string {
 	return date.toLocaleTimeString(dateLocale(), {

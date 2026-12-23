@@ -36,7 +36,8 @@
 		sourceName,
 		targetKinds
 	} from '#lib/agents/events.ts';
-	import { formatNextDay } from '#lib/agents/format.ts';
+	import { formatNextDay, scheduleInWords } from '#lib/agents/format.ts';
+	import { clockNow, instantOf, ownZone, zoneWords } from '#lib/agents/zones.ts';
 	import { durationWords } from '#lib/agents/summary.ts';
 	import type { AlertLabelMatcher, Concurrency, EventSource, Repeat } from '#lib/agents/api.ts';
 	import AlertSetup from './AlertSetup.svelte';
@@ -140,12 +141,12 @@
 			? COOLDOWN_CHOICES
 			: [...COOLDOWN_CHOICES, draft.cooldown]
 	);
-	// One next run in the reader's own time, so there is no doubt what the UTC time above means for them
+	// One next run in the reader's own time, so there is no doubt what a time on another place's clock means for them
 	let nextRun = $derived.by(() => {
 		if (draft.when !== 'schedule' || draft.scheduleKind !== 'repeat') return '';
 		try {
-			const [next] = nextRuns(cronFor(draft), new Date(), 1);
-			return next ? formatNextDay(next.toISOString()) : '';
+			const [next] = nextRuns(cronFor(draft), clockNow(draft.zone), 1);
+			return next ? formatNextDay(instantOf(next, draft.zone).toISOString()) : '';
 		} catch {
 			return '';
 		}
@@ -351,10 +352,10 @@
 			{#if draft.scheduleKind === 'once'}
 				<mm-date-time-field
 					label={m.agents_run_at_label()}
-					zone={m.agents_utc()}
+					zone={zoneWords(draft.zone)}
 					value={draft.runAt}
 					error={errors.runAt ?? ''}
-					style="inline-size: 16rem"
+					style="inline-size: 22rem"
 					onmm-input={(e: CustomEvent<MmValueDetail>) => (draft.runAt = e.detail.value)}
 				></mm-date-time-field>
 				{#if !errors.runAt && !draft.runAt}
@@ -363,6 +364,7 @@
 			{:else}
 				{#if draft.every === 'custom'}
 					<p class="quiet">{m.agents_schedule_custom_note()}</p>
+					{#if !errors.cron}<p>{scheduleInWords(cronFor(draft), draft.zone)}</p>{/if}
 				{:else}
 					<div class="row">
 						<mm-select
@@ -414,10 +416,10 @@
 						{:else}
 							<mm-time-field
 								label={m.agents_at_label()}
-								zone={m.agents_utc()}
+								zone={zoneWords(draft.zone)}
 								value={draft.at}
 								error={errors.at ?? ''}
-								style="inline-size: 10rem"
+								style="inline-size: 14rem"
 								onmm-input={(e: CustomEvent<MmValueDetail>) => (draft.at = e.detail.value)}
 							></mm-time-field>
 						{/if}
@@ -435,7 +437,8 @@
 							label={m.agents_cron_label()}
 							name="cron"
 							hide-presets
-							run-count={1}
+							class="cron"
+							run-count={0}
 							value={cronFor(draft)}
 							error={errors.cron ?? ''}
 							onmm-change={(e: CustomEvent<{ value: string }>) => {
@@ -453,6 +456,13 @@
 						{/if}
 					</div>
 				</mm-disclosure>
+			{/if}
+			{#if draft.zone !== ownZone()}
+				<div>
+					<mm-button size="sm" variant="ghost" onclick={() => (draft.zone = ownZone())}>
+						{m.agents_zone_use_mine({ zone: zoneWords(ownZone()) })}
+					</mm-button>
+				</div>
 			{/if}
 		</section>
 	{:else if draft.when === 'event'}
@@ -824,6 +834,11 @@
 		align-items: flex-end;
 		flex-wrap: wrap;
 		gap: var(--space-3);
+	}
+	/* The field says a schedule in UTC alone; the line above it says it on its own clock */
+	.cron::part(description),
+	.cron::part(runs) {
+		display: none;
 	}
 	.next {
 		display: inline-flex;

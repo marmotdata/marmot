@@ -7,22 +7,30 @@ import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
 import { regularCron } from '#lib/utils/cron.ts';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
 import { formatNext } from './times.ts';
+import { zoneWords } from './zones.ts';
 import { channelLabel } from '#lib/chat/platforms.ts';
 import type { LimitKey, ReportsTo, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
 // Words for the values the Agents API returns. Anything the server adds later that this file does not know is shown as the server sent it.
 
 /**
- * A cron schedule in words. The design system's describer says it the way the schedule editor
- * does ("Every Monday at 09:00 UTC") but only in English; other locales get the translated
- * describer with UTC added.
+ * A cron schedule in words, with whose clock it is on. The design system's describer says it the way
+ * the schedule editor does ("Every Monday at 09:00 UTC") but only in English and only in UTC; other
+ * locales get the translated describer with the clock added.
  */
-export function scheduleInWords(cron: string): string {
+export function scheduleInWords(cron: string, zone = ''): string {
 	if (getLocale() === 'en') {
 		const words = describeScheduleEn(regularCron(cron));
-		if (words) return words.replace(/^(Every (?:hour|\d+ hours)) at minute 0\b/, '$1');
+		if (words)
+			return words
+				.replace(/^(Every (?:hour|\d+ hours)) at minute 0\b/, '$1')
+				.replace(/^At minute (\d+) past hours (\d+) to (\d+) /, (_, minute, from, to) => {
+					const at = (hour: string) => `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
+					return `Every hour from ${at(from)} to ${at(to)} `;
+				})
+				.replace(/ UTC\b/, ` ${zoneWords(zone)}`);
 	}
-	return m.agents_trigger_schedule_utc({ schedule: describeCron(cron) });
+	return m.agents_trigger_schedule_zone({ schedule: describeCron(cron), zone: zoneWords(zone) });
 }
 
 /** One line saying when an agent runs: once, a schedule in words, or the events it waits for. */
@@ -30,10 +38,12 @@ export function triggerSummary(trigger: AgentTrigger | undefined): string {
 	switch (trigger?.type) {
 		case 'once':
 			return trigger.run_at
-				? m.agents_trigger_once_at({ date: formatUtc(trigger.run_at) })
+				? m.agents_trigger_once_at({ date: formatOn(trigger.run_at, trigger.time_zone) })
 				: m.agents_trigger_once();
 		case 'schedule':
-			return trigger.cron ? scheduleInWords(trigger.cron) : m.agents_trigger_type_schedule();
+			return trigger.cron
+				? scheduleInWords(trigger.cron, trigger.time_zone)
+				: m.agents_trigger_type_schedule();
 		case 'manual':
 			return m.agents_trigger_manual();
 		case 'event': {
@@ -246,7 +256,7 @@ export function runAsName(runAs: RunAs | undefined): string {
 }
 
 /** A time as UTC, the zone schedules are set in, for the words that describe one. */
-export function formatUtc(iso: string | undefined): string {
+export function formatOn(iso: string | undefined, zone = ''): string {
 	if (!iso) return '';
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
@@ -257,24 +267,9 @@ export function formatUtc(iso: string | undefined): string {
 		hour: '2-digit',
 		minute: '2-digit',
 		hourCycle: 'h23',
-		timeZone: 'UTC'
+		timeZone: zone || 'UTC'
 	});
-	return m.agents_time_utc({ time });
-}
-
-/** An ISO time as the value of a datetime-local input, read as UTC. */
-export function toUtcInput(iso: string | undefined): string {
-	if (!iso) return '';
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return '';
-	return date.toISOString().slice(0, 16);
-}
-
-/** The value of a datetime-local input, read as UTC, as an ISO time, or null when it is not a date. */
-export function fromUtcInput(value: string): string | null {
-	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-	const date = new Date(`${value}:00Z`);
-	return Number.isNaN(date.getTime()) ? null : date.toISOString();
+	return m.agents_time_on({ time, zone: zoneWords(zone) });
 }
 
 /** A time still to come, relative while it is within a week ("in 3 hours"), as a date after that. */

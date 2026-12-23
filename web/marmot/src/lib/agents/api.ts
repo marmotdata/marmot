@@ -59,8 +59,10 @@ export interface AgentTrigger {
 	type: TriggerType;
 	/** Once: when to run. Absent means run when the agent is created. */
 	run_at?: string;
-	/** Schedule: a five field cron expression, read as UTC. */
+	/** Schedule: a five field cron expression, on the clock of time_zone. */
 	cron?: string;
+	/** Schedule and once: the IANA time zone of its clock. Absent is UTC. */
+	time_zone?: string;
 	/** Event: which events start a run. */
 	on?: EventTrigger;
 	/** Event: whether the same problem reported again starts the agent, and after how long. */
@@ -466,7 +468,7 @@ export interface AgentDraftProposal {
 	/** What it does, in a few plain steps. */
 	steps: string[];
 	prompt: string;
-	/** Any schedule in UTC. */
+	/** Any schedule on the clock of its time zone. */
 	trigger: AgentTrigger;
 	/** When it runs in the person's words and time zone. */
 	when?: string;
