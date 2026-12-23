@@ -199,6 +199,18 @@ func (r *Runner) markHarmed(ctx context.Context, file, fault string) error {
 	if _, err := r.opts.DB.Exec(ctx, `UPDATE local_runner_audit SET fault = $2, faulted_at = NOW() WHERE file = $1 AND fault = ''`, file, fault); err != nil {
 		return fmt.Errorf("recording a harmed audit file: %w", err)
 	}
+	return r.readFaults(ctx)
+}
+
+// readFaults has State tell what is on record as harmed now.
+func (r *Runner) readFaults(ctx context.Context) error {
+	faults, err := auditFaults(ctx, r.opts.DB)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.faults = faults
+	r.mu.Unlock()
 	return nil
 }
 

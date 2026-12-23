@@ -283,13 +283,9 @@ func (r *Runner) accountID(ctx context.Context) (string, error) {
 
 // want reads what is switched on, leaving out the pipelines that cannot be served with the reason for each.
 func (r *Runner) want(ctx context.Context) (*wanted, error) {
-	faults, err := auditFaults(ctx, r.opts.DB)
-	if err != nil {
+	if err := r.readFaults(ctx); err != nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	r.faults = faults
-	r.mu.Unlock()
 	enabled, err := r.tools.ListEnabled(ctx)
 	if err != nil {
 		return nil, err

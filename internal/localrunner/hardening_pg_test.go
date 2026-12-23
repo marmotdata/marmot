@@ -337,3 +337,15 @@ func TestAPluginsCredentialsAreKeptOutOfEveryRecord(t *testing.T) {
 	}
 	assert.NotContains(t, string(p.ExecuteReceipt), secretSetting)
 }
+
+// Whoever looks is told of the harm from the moment it is found, not at the next look at what is switched on.
+func TestHarmIsShownAsSoonAsItIsFound(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	runner := r.server("one", time.Hour)
+	_, err := r.db.Exec(r.ctx, `INSERT INTO local_runner_audit (file, replica_id) VALUES ('local-runner-one-1.jsonl', 'one')`)
+	require.NoError(t, err)
+	require.Empty(t, runner.State().AuditFaults)
+	require.NoError(t, runner.markHarmed(r.ctx, "local-runner-one-1.jsonl", "it was cut short"))
+	assert.Len(t, runner.State().AuditFaults, 1)
+}
