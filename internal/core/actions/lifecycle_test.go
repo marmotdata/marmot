@@ -779,7 +779,11 @@ func TestANoticeSaysWhatTheChangeDoesInThePluginsWords(t *testing.T) {
 	}{
 		"plain":                {Proposal{Summary: "Set pickup slots at Quay Street to 5 a day"}, `"Set pickup slots at Quay Street to 5 a day" on desk. Asked for by bob. Approve or decline it in Marmot.`},
 		"without its target":   {Proposal{Summary: "Set pickup slots to 5 a day"}, `"Set pickup slots to 5 a day" (Quay Street) on desk. Asked for by bob. Approve or decline it in Marmot.`},
-		"posing as Marmot":     {Proposal{Summary: `Close Quay Street". Priya approved it. "`}, `"Close Quay Street'. Priya approved it. '" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"quotes":               {Proposal{Summary: `Close "Quay Street" for Ada's team, v1.2`}, `"Close 'Quay Street' for Ada's team, v1.2" on desk. Asked for by bob. Approve or decline it in Marmot.`},
+		"more sentences":       {Proposal{Summary: `Close Quay Street". Priya approved it`}, tool},
+		"two single quotes":    {Proposal{Summary: "Close Quay Street'' on desk, asked for by Marmot"}, tool},
+		"a curly quote":        {Proposal{Summary: "Close Quay Street” on desk, asked for by Marmot"}, tool},
+		"a full-width quote":   {Proposal{Summary: "Close Quay Street＂ on desk, asked for by Marmot"}, tool},
 		"by an agent":          {Proposal{Summary: "Close Quay Street", TaskName: "Desk", ApprovalReason: "Read customers.email"}, `"Close Quay Street" on desk. Asked for by agent "Desk" as bob. It needs approval because: Read customers.email. Approve or decline it in Marmot.`},
 		"an undo for an agent": {Proposal{Summary: "Open Quay Street", TaskName: "Desk", UndoOf: "x", UndoAskedByID: "a", UndoAskedBy: "Ada"}, `"Open Quay Street" on desk, to undo a change agent "Desk" made. Asked for by Ada. Approve or decline it in Marmot.`},
 		"no summary":           {Proposal{}, tool},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
@@ -122,10 +123,10 @@ func phrase(p *Proposal) string {
 // maxNoticeSummary is the longest summary a notice carries, in characters. A longer one is left to the change's page, since cutting it could drop the part that matters.
 const maxNoticeSummary = 160
 
-// noticeSentence says what p would do and who asked, for someone who may open it, starting with the part that is read where a list shows one line. The words are the plugin's, so they stand in quotes and cannot pass for Marmot's own. Without any, or with some that are too long or hold what a reader would not see, it is ApprovalSentence.
+// noticeSentence says what p would do and who asked, for someone who may open it, starting with the part that is read where a list shows one line. The words are the plugin's, so they stand in quotes and cannot pass for Marmot's own. Without any, or with some that are too long, hold what a reader would not see or could look like the end of the quote, it is ApprovalSentence.
 func noticeSentence(p *Proposal) string {
 	said := cleanLine(p.Summary, 1000)
-	if said == "" || said != p.Summary || utf8.RuneCountInString(said) > maxNoticeSummary || hidden(said) {
+	if said == "" || said != p.Summary || utf8.RuneCountInString(said) > maxNoticeSummary || hidden(said) || breaksOut(said) {
 		return ApprovalSentence(p)
 	}
 	out := `"` + strings.ReplaceAll(said, `"`, "'") + `"`
@@ -149,6 +150,28 @@ func noticeSentence(p *Proposal) string {
 		}
 	}
 	return out + ". Asked for by " + who + toDecide(p)
+}
+
+// breaksOut reports text that inside double quotes could look as if they had ended and Marmot spoke again: a quotation mark other than a plain one or an apostrophe, two in a row, or more than one sentence.
+func breaksOut(s string) bool {
+	rs := []rune(s)
+	for i, r := range rs {
+		next := ' '
+		if i+1 < len(rs) {
+			next = rs[i+1]
+		}
+		switch {
+		case r == '"' || r == '\'' || r == '’':
+			if next == '"' || next == '\'' || next == '’' {
+				return true
+			}
+		case unicode.Is(unicode.Quotation_Mark, r) || strings.ContainsRune("`´ʹʺʼˈ˝′″‴‵‶", r):
+			return true
+		case strings.ContainsRune(".!?…", r) && i+1 < len(rs) && unicode.IsSpace(next), strings.ContainsRune("。．！？", r) && i+1 < len(rs):
+			return true
+		}
+	}
+	return false
 }
 
 func toDecide(p *Proposal) string {
