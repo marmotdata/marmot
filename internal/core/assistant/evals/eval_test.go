@@ -102,16 +102,18 @@ func askedBefore(t *testing.T) []report.Launch {
 }
 
 // turnedAway stops a launch whose provider keeps ending its runs. It counts for nothing, unless what it did not get to is asked later, when only that is missing.
-func turnedAway(t *testing.T, meta *report.Meta, inARow, left int, save func()) {
+func turnedAway(t *testing.T, meta *report.Meta, results *[]report.Result, inARow, left int, save func()) {
 	t.Helper()
 	why := report.TurnedAway(inARow)
 	if why == "" {
 		return
 	}
 	if os.Getenv("MARMOT_EVAL_ASKED") != "" {
-		meta.NotRun, meta.Provider = left, why
+		// The runs it ended are asked again too, so they are not kept as well
+		*results = (*results)[:len(*results)-inARow]
+		meta.NotRun, meta.Provider = left+inARow, why
 		save()
-		t.Fatalf("stopping, with %d not run: %s", left, why)
+		t.Fatalf("stopping, with %d not run: %s", meta.NotRun, why)
 	}
 	meta.Invalid = why
 	save()
@@ -406,7 +408,7 @@ cases:
 				save(results)
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
-			turnedAway(t, &meta.Meta, inARow, (len(cases)-at)*runs-i-1, func() { save(results) })
+			turnedAway(t, &meta.Meta, &results, inARow, (len(cases)-at)*runs-i-1, func() { save(results) })
 		}
 	}
 	meta.Finished = true

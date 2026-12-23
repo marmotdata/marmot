@@ -188,7 +188,7 @@ cases:
 				save()
 				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
-			turnedAway(t, &meta.Meta, inARow, left-1, save)
+			turnedAway(t, &meta.Meta, &results, inARow, left-1, save)
 		}
 	}
 	meta.Finished = true

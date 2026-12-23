@@ -26,7 +26,7 @@ import (
 //
 //	claude-haiku-5-5  input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
 //
-// key names the variable that holds the key. Left out, it is MARMOT_EVAL_API_KEY, or none for a model with a url, which is never sent the key of another address.
+// key names the variable that holds the key. Left out, it is MARMOT_EVAL_API_KEY, or none for a model with a url or on this machine, which is never sent the key of another address.
 var perModel = map[string]string{
 	"input": "MARMOT_EVAL_PRICE_INPUT", "output": "MARMOT_EVAL_PRICE_OUTPUT", "cache_read": "MARMOT_EVAL_PRICE_CACHE_READ", "cache_write": "MARMOT_EVAL_PRICE_CACHE_WRITE",
 	"url": "MARMOT_EVAL_BASE_URL", "protocol": "MARMOT_EVAL_PROTOCOL", "context": "MARMOT_EVAL_CONTEXT", "key": report.KeyVariable,
@@ -90,7 +90,8 @@ func (r runner) contenders(path string) (out []contender, err error) {
 				c.set[setting] = value
 			}
 		}
-		if c.keyIn == "" && c.set["MARMOT_EVAL_BASE_URL"] == "" {
+		_, address := spend.Address(c.over(r.get))
+		if c.keyIn == "" && c.set["MARMOT_EVAL_BASE_URL"] == "" && !spend.Local(address) {
 			c.keyIn = report.KeyVariable
 		}
 		if c.keyIn != "" {
@@ -102,7 +103,6 @@ func (r runner) contenders(path string) (out []contender, err error) {
 		if slices.ContainsFunc(out, func(o contender) bool { return o.dir() == c.dir() }) {
 			return nil, fmt.Errorf("%s is in %s twice", c.name, path)
 		}
-		_, address := spend.Address(c.over(r.get))
 		c.priced = c.set["MARMOT_EVAL_PRICE_INPUT"] != "" || !spend.Local(address)
 		if !c.priced {
 			c.set["MARMOT_EVAL_MAX_USD"] = ""
@@ -147,7 +147,7 @@ func (r runner) final(ctx context.Context, models, out, suites string, rounds in
 	}
 
 	asks := fmt.Sprintf("suites=%s set=%s groups=%s cases=%s\n", suites, r.get("MARMOT_EVAL_SET"), r.get("MARMOT_EVAL_GROUPS"), r.get("MARMOT_EVAL_CASES"))
-	if before, err := os.ReadFile(filepath.Join(out, "asks")); err == nil && string(before) != asks { //nolint:gosec // G304: as above
+	if before, err := os.ReadFile(filepath.Join(out, "asks")); err == nil && len(before) > 0 && string(before) != asks { //nolint:gosec // G304: as above
 		return fmt.Errorf("%s was started for other cases (%s): name another directory", out, strings.TrimSpace(string(before)))
 	} else if err := os.WriteFile(filepath.Join(out, "asks"), []byte(asks), 0o600); err != nil {
 		return err
@@ -157,7 +157,13 @@ func (r runner) final(ctx context.Context, models, out, suites string, rounds in
 	var left int
 	// What went wrong is tried once more at the end, since much of it has passed by then, such as a port that was taken
 	for range 2 {
-		if left, failed = r.rounds(ctx, list, out, suites, rounds, limit); failed == nil || ctx.Err() != nil {
+		now, err := r.rounds(ctx, list, out, suites, rounds, limit)
+		if left = now; left == 0 {
+			failed = nil
+		} else if err != nil {
+			failed = err
+		}
+		if failed == nil || ctx.Err() != nil {
 			break
 		}
 	}

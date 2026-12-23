@@ -172,7 +172,7 @@ func checkPicked(seedsDir string, suites []string, by picked) error {
 	return err
 }
 
-// notAsked are the cases that none of these launches has an answer to. One that counts for nothing answers nothing, and neither does a run that the spending limit or the provider ended.
+// notAsked are the cases that none of these launches has an answer to. One that counts for nothing answers nothing, and neither does a run that the spending limit cut short.
 func notAsked[T any](cases []T, before []report.Launch, suite string, truth *seeds.Truth, id func(T) string) []T {
 	asked := map[string]bool{}
 	for _, l := range before {
@@ -180,7 +180,7 @@ func notAsked[T any](cases []T, before []report.Launch, suite string, truth *see
 			continue
 		}
 		for _, r := range l.Results {
-			asked[r.Case] = asked[r.Case] || !r.CutShort && r.Provider == ""
+			asked[r.Case] = asked[r.Case] || !r.CutShort
 		}
 	}
 	return slices.DeleteFunc(cases, func(c T) bool { return asked[id(c)] })
