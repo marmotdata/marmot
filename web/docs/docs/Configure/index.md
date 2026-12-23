@@ -241,7 +241,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
 | `model` | The model's name as the server knows it. Required | - |
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
-| `location` | Where the model runs: `local`, `private` or `external`. [Sensitive data](./models.md#choose-where-sensitive-data-may-go) doesn't go to a model without one | Counts as `external` |
+| `location` | Where the model runs: `local`, `private` or `external`. It decides whether the model may receive [sensitive data](./models.md#choose-where-sensitive-data-may-go) | Counts as `external` |
 | `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |

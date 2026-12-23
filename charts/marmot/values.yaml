@@ -364,7 +364,7 @@ config:
   #       model: gpt-oss:20b
   #       context_tokens: 32768
   #       # local, private (a provider under your own contract) or external.
-  #       # Left out, sensitive data doesn't go to this model.
+  #       # Left out, it counts as external.
   #       location: local
   #   defaults:
   #     chat: Local GPU
