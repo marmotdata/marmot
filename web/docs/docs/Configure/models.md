@@ -187,7 +187,7 @@ While no model is connected, Marmot [looks for it](#models-marmot-finds-by-itsel
 
 If you set `-np`, `llama-server` shares the context window out between that many conversations, so multiply `-c` by the same number.
 
-`llama-server` answers only its own machine unless told otherwise. When Marmot runs in a container, add `--host 0.0.0.0` and use `http://host.docker.internal:9931/v1`. Keep other machines away from the port with a firewall, or set a key with `--api-key`. With a key, Marmot can't check the context window.
+`llama-server` answers only its own machine unless told otherwise. When Marmot runs in a container, add `--host 0.0.0.0` and use `http://host.docker.internal:9931/v1`. Keep other machines away from the port with a firewall, or set a key with `--api-key`.
 
 If you start `llama-server` with `--rpc`, other machines do part of the work. Choose where the model runs with those in mind.
 

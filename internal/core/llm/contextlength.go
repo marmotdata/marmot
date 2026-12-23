@@ -30,8 +30,8 @@ type ContextLength struct {
 
 var numCtx = regexp.MustCompile(`(?m)^\s*num_ctx\s+(\d+)`)
 
-// DiscoverContextLength asks the server at baseURL for a model's context window. Ollama says, through /api/ps for a model it has loaded, which is the size it really runs with whatever set it, and through /api/show for the num_ctx the model sets and the most it supports. llama.cpp's server says in its list of models. Any other server, or none at all, is an error.
-func DiscoverContextLength(ctx context.Context, baseURL, model string) (*ContextLength, error) {
+// DiscoverContextLength asks the server at baseURL for a model's context window. Ollama says, through /api/ps for a model it has loaded, which is the size it really runs with whatever set it, and through /api/show for the num_ctx the model sets and the most it supports. llama.cpp's server says in its list of models, for which alone key is sent. Any other server, or none at all, is an error.
+func DiscoverContextLength(ctx context.Context, baseURL, key, model string) (*ContextLength, error) {
 	base := strings.TrimSuffix(strings.TrimRight(baseURL, "/"), "/v1")
 	if base == "" || model == "" {
 		return nil, fmt.Errorf("no base URL or model")
@@ -48,7 +48,7 @@ func DiscoverContextLength(ctx context.Context, baseURL, model string) (*Context
 		out.Service = serviceOllama
 		return out, nil
 	}
-	tokens, trained, listErr := llamaContextLength(ctx, base, model)
+	tokens, trained, listErr := llamaContextLength(ctx, base, key, model)
 	if listErr != nil {
 		return nil, fmt.Errorf("the server did not say: %w", errors.Join(psErr, showErr, listErr))
 	}
@@ -57,8 +57,8 @@ func DiscoverContextLength(ctx context.Context, baseURL, model string) (*Context
 }
 
 // ContextNote is what a test of a model says of the context window its server runs it with, next to the size entered for it: warning when the server's is smaller, and unchecked when the server did not say. served is the server's, or empty.
-func ContextNote(ctx context.Context, baseURL, model string, entered int) (served ContextLength, warning, unchecked string) {
-	cl, err := DiscoverContextLength(ctx, baseURL, model)
+func ContextNote(ctx context.Context, baseURL, key, model string, entered int) (served ContextLength, warning, unchecked string) {
+	cl, err := DiscoverContextLength(ctx, baseURL, key, model)
 	switch {
 	case err != nil || cl.Tokens <= 0:
 		return ContextLength{}, "", fmt.Sprintf("Marmot could not check the size of the server's context window, so make sure that it is at least the %d tokens entered here.", entered)
@@ -99,9 +99,9 @@ type llamaModels struct {
 const llamaOwner = "llamacpp"
 
 // llamaContextLength is the context window llama.cpp's server runs a model with, or zero when it is not loaded, and the most the model supports. Any other server is an error. One with one model answers with it whatever name is asked for.
-func llamaContextLength(ctx context.Context, base, model string) (tokens, trained int, err error) {
+func llamaContextLength(ctx context.Context, base, key, model string) (tokens, trained int, err error) {
 	var list llamaModels
-	if err := askOllama(ctx, http.MethodGet, base+"/v1/models", http.NoBody, &list); err != nil {
+	if err := askServer(ctx, key, http.MethodGet, base+"/v1/models", http.NoBody, &list); err != nil {
 		return 0, 0, err
 	}
 	for _, m := range list.Data {
@@ -162,13 +162,30 @@ func (c *ContextLength) read(parameters string, info map[string]any) {
 	}
 }
 
-// askOllama makes one request for a model's details, of Ollama's own API or llama.cpp's, and reads its answer into out.
+// KeyFor is the API key m's requests carry, or empty when they go to any address but baseURL.
+func KeyFor(m ChatModel, baseURL string) string {
+	o, ok := m.(*openAIModel)
+	if !ok || strings.TrimRight(strings.TrimSpace(o.cfg.BaseURL), "/") != strings.TrimRight(baseURL, "/") {
+		return ""
+	}
+	return o.cfg.APIKey
+}
+
+// askOllama makes one request of Ollama's own API, which takes no key, and reads its answer into out.
 func askOllama(ctx context.Context, method, url string, body io.Reader, out any) error {
+	return askServer(ctx, "", method, url, body, out)
+}
+
+// askServer makes one request for a model's details and reads its answer into out.
+func askServer(ctx context.Context, key, method, url string, body io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return fmt.Errorf("building the request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
 	resp, err := modelHTTPClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("asking for the model's details: %w", err)

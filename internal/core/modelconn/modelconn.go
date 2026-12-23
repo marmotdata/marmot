@@ -353,7 +353,7 @@ func (s *Service) testModel(ctx context.Context, on *Resolved, by string, curren
 	res.ReportedModel = reply.Model
 	res.Message = "The model answered."
 	if c.BaseURL != "" {
-		served, warning, unchecked := llm.ContextNote(ctx, c.BaseURL, c.Model, c.ContextTokens)
+		served, warning, unchecked := llm.ContextNote(ctx, c.BaseURL, llm.KeyFor(on.Model, c.BaseURL), c.Model, c.ContextTokens)
 		res.ServerContextTokens, res.Service, res.Warning = served.Tokens, served.Service, warning
 		if unchecked != "" {
 			res.Message += " " + unchecked

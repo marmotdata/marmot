@@ -17,11 +17,11 @@ func TestDiscoverContextLength(t *testing.T) {
 		_, _ = w.Write([]byte(`{"parameters":"num_ctx                        8192\ntemperature 1","model_info":{"gpt-oss.context_length":131072,"gpt-oss.rope.scaling.original_context_length":4096}}`))
 	}))
 	defer srv.Close()
-	cl, err := DiscoverContextLength(t.Context(), srv.URL+"/v1", "gpt-oss")
+	cl, err := DiscoverContextLength(t.Context(), srv.URL+"/v1", "", "gpt-oss")
 	if err != nil || cl.Tokens != 8192 || cl.Max != 131072 {
 		t.Fatalf("%+v %v", cl, err)
 	}
-	if _, err := DiscoverContextLength(t.Context(), srv.URL+"/nothing", "gpt-oss"); err == nil {
+	if _, err := DiscoverContextLength(t.Context(), srv.URL+"/nothing", "", "gpt-oss"); err == nil {
 		t.Error("a server that does not say gave a length")
 	}
 }
@@ -66,7 +66,7 @@ func TestContextNote(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			served, warning, unchecked := ContextNote(t.Context(), ollama(t, tc.ps, tc.show), tc.model, 32768)
+			served, warning, unchecked := ContextNote(t.Context(), ollama(t, tc.ps, tc.show), "", tc.model, 32768)
 			tokens := served.Tokens
 			if tokens != tc.tokens || (warning != "") != tc.warns || (unchecked != "") != tc.unchecked {
 				t.Errorf("tokens %d, warning %q, unchecked %q", tokens, warning, unchecked)
@@ -99,11 +99,11 @@ func TestContextNoteFromLlamaServer(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			address := llamaServerAt(t, tc.models)
-			cl, err := DiscoverContextLength(t.Context(), address, tc.model)
+			cl, err := DiscoverContextLength(t.Context(), address, "", tc.model)
 			if (err == nil) != tc.listed || (err == nil && (cl.Tokens != tc.tokens || cl.Service != "llama.cpp")) {
 				t.Fatalf("%+v %v", cl, err)
 			}
-			served, warning, unchecked := ContextNote(t.Context(), address, tc.model, 32768)
+			served, warning, unchecked := ContextNote(t.Context(), address, "", tc.model, 32768)
 			if served.Tokens != tc.tokens || (unchecked == "") != (tc.tokens > 0) || strings.Contains(warning, "Start llama-server with -c 32768") != (tc.tokens == 8192) {
 				t.Errorf("served %+v, warning %q, unchecked %q", served, warning, unchecked)
 			}
@@ -134,7 +134,7 @@ func TestWhatIsSaidToRaiseAWindow(t *testing.T) {
 		"Ollama, below what the model supports":      {ollama(t, `{"models":[{"name":"g:7b","model":"g:7b","context_length":4096}]}`, `{"model_info":{"x.context_length":131072}}`), "g:7b", 200000, "Ollama", "Raise num_ctx in Ollama"},
 		"Ollama, with a model that supports no more": {ollama(t, `{"models":[{"name":"g:7b","model":"g:7b","context_length":40960}]}`, `{"model_info":{"x.context_length":40960}}`), "g:7b", 200000, "", "supports no more"},
 	} {
-		served, warning, _ := ContextNote(t.Context(), tc.address, tc.model, tc.entered)
+		served, warning, _ := ContextNote(t.Context(), tc.address, "", tc.model, tc.entered)
 		if served.Service != tc.service || !strings.Contains(warning, tc.says) {
 			t.Errorf("%s: %+v %q", name, served, warning)
 		}

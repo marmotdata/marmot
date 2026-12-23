@@ -38,7 +38,14 @@ func (s *Service) window(ctx context.Context, c Connection, need int) int {
 	known, ok := s.windows.known[key]
 	s.windows.mu.Unlock()
 	if !ok || time.Now().After(known.until) {
-		found, err := llm.DiscoverContextLength(ctx, c.BaseURL, c.Model)
+		secret := ""
+		if c.HasAPIKey {
+			// Without it the server may still say
+			if on, err := s.resolveID(ctx, PurposeChat, c.ID); err == nil {
+				secret = llm.KeyFor(on.Model, c.BaseURL)
+			}
+		}
+		found, err := llm.DiscoverContextLength(ctx, c.BaseURL, secret, c.Model)
 		if ctx.Err() != nil {
 			return c.ContextTokens
 		}
