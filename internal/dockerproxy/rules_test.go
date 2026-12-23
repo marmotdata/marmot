@@ -3,6 +3,7 @@ package dockerproxy
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,7 +140,7 @@ func FuzzMatch(f *testing.F) {
 				t.Fatalf("%q went on as %q", target, line)
 			}
 			for name, values := range u.Query() {
-				if len(values) != 1 || !strings.Contains(" all tail stdout stderr since stream until filters t ", " "+name+" ") {
+				if len(values) != 1 || !slices.Contains(strings.Fields("all tail stdout stderr since stream until filters t"), name) {
 					t.Fatalf("query %q went on", u.RawQuery)
 				}
 			}

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -51,7 +52,11 @@ func says(body string) http.HandlerFunc {
 
 func start(t *testing.T, level Level, reply http.HandlerFunc) (*fake, string, *bytes.Buffer) {
 	t.Helper()
-	socket := filepath.Join(t.TempDir(), "d.sock")
+	// A socket's path holds about 100 characters, which t.TempDir can pass by itself.
+	dir, err := os.MkdirTemp("", "d")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "d.sock")
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", socket)
 	require.NoError(t, err)
 	f := &fake{reply: reply}
@@ -152,7 +157,7 @@ func TestNoLineOfAPastedKeyPasses(t *testing.T) {
 	for n := range 10000 {
 		der := make([]byte, 1180+n%50)
 		for i := range der {
-			der[i] = byte(random.Uint32())
+			der[i] = byte(random.UintN(256)) //nolint:gosec // G115: always below 256
 		}
 		text, width := base64.StdEncoding.EncodeToString(der), 64+n%2*6
 		entries := []string{"BEFORE=1", "-----BEGIN PRIVATE KEY-----"}
