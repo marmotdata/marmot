@@ -43,12 +43,12 @@ Open **Plugins**, pick your system under **Add a source** and run the pipeline. 
   </Step>
   <Step title="Check Home">
 
-**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an agent or inviting your team:
+**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an AI client or inviting your team:
 
 <ThemedImg
   lightSrc="/img/guide-home-light.png"
   darkSrc="/img/guide-home-dark.png"
-  alt="Home for an admin, with Set up your catalog at 3 of 5 steps done: Connect a source, Add context and Invite your team are done, and Connect an agent and Run a query are still to do"
+  alt="Home for an admin, with Set up your catalog at 3 of 5 steps done: Connect a source, Add context and Invite your team are done, and Connect an AI client and Run a query are still to do"
   size="window"
 />
 
