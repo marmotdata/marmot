@@ -23,6 +23,9 @@
 	import { installPlugin } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
+		CERTIFICATE_FIELD,
+		certificateField,
+		TrustedHere,
 		cleanConfigForSubmit,
 		unshownErrors,
 		detectSourceType,
@@ -175,18 +178,16 @@
 	}
 
 	// The pipeline's id goes with the test so secrets shown masked are tried with their stored values
-	async function runConnectionTest() {
+	async function runConnectionTest(trusting = false) {
 		if (!plugin) return;
 		testing = true;
-		connectionTest = null;
+		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
+		if (!trusting) connectionTest = null;
 		testError = '';
 		error = '';
 		try {
-			const res = await testConnection(
-				pluginId,
-				cleanConfigForSubmit(config, plugin.config_spec ?? []),
-				pipelineId
-			);
+			const tested = cleanConfigForSubmit(config, plugin.config_spec ?? []);
+			const res = await testConnection(pluginId, tested, pipelineId);
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -194,17 +195,31 @@
 				focusField(res.errors[0].field);
 				await tick();
 				const unshown = unshownErrors(res.errors, plugin?.config_spec);
+				connectionTest = null;
 				testError = unshown.length
 					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
 					: m.pipelines_test_invalid();
 				return;
 			}
-			connectionTest = res.result ?? null;
+			connectionTest = trustedHere.show(res.result, tested, pluginId);
 		} catch (e) {
 			testError = e instanceof Error ? e.message : m.pipelines_test_error();
 		} finally {
 			testing = false;
 		}
+	}
+
+	const trustedHere = new TrustedHere();
+
+	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
+	function trustCertificate(fingerprint: string) {
+		if (testing) return;
+		const shown = connectionTest;
+		trustedHere.trust(fingerprint, pluginId);
+		config[CERTIFICATE_FIELD] = fingerprint;
+		onConfigEdit(CERTIFICATE_FIELD);
+		connectionTest = shown;
+		runConnectionTest(true);
 	}
 
 	async function focusField(path: string) {
@@ -312,6 +327,8 @@
 		await fetchPipeline();
 		loading = false;
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
+		// A run that stopped at a certificate links here to have it checked
+		if (page.url.searchParams.get('test') === '1') runConnectionTest();
 	});
 
 	onDestroy(() => {
@@ -391,6 +408,9 @@
 									error={testError}
 									spec={plugin?.config_spec}
 									ongoto={focusField}
+									certificateField={certificateField(plugin?.config_spec, config)}
+									{testing}
+									ontrust={trustCertificate}
 								/>
 								<ConfigFields
 									{pluginId}
@@ -448,7 +468,7 @@
 								icon="cable"
 								loading={testing}
 								disabled={testing || saving}
-								onclick={runConnectionTest}
+								onclick={() => runConnectionTest()}
 							>
 								{m.pipelines_test_connection()}
 							</mm-button>

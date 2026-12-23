@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
+	import { formatDate } from '#lib/utils/format.ts';
 	import { fieldNamedIn, type ConfigField, type ConnectionTestResult } from './pipeline';
 
 	// What the last connection test found: what the plugin can see, what to settle although it connected, why it could not connect, or that it ran out of time
@@ -8,14 +9,26 @@
 		result,
 		error = '',
 		spec,
-		ongoto
+		ongoto,
+		certificateField,
+		testing = false,
+		ontrust
 	}: {
 		result: ConnectionTestResult | null;
 		error?: string;
 		spec?: ConfigField[] | null;
 		/** Takes the person to a setting a warning names. */
 		ongoto?: (path: string) => void;
+		/** The setting that trusts a certificate, for a plugin that has one. */
+		certificateField?: ConfigField;
+		testing?: boolean;
+		/** Trusts the certificate with this fingerprint and tests again. */
+		ontrust?: (fingerprint: string) => void;
 	} = $props();
+
+	let certificate = $derived(certificateField ? result?.certificate : undefined);
+	let product = $derived(certificate?.product || m.pipelines_certificate_server());
+	let where = $derived(certificate?.where || m.pipelines_certificate_where());
 
 	let found = $state<HTMLElement>();
 
@@ -63,6 +76,76 @@
 			>
 				{m.pipelines_test_timed_out_body()}
 			</mm-callout>
+		{:else if certificate?.changed}
+			<mm-callout
+				tone="danger"
+				heading={certificate.ran_before
+					? m.pipelines_certificate_ran_before()
+					: certificate.trusted_by && certificate.trusted_at
+						? m.pipelines_certificate_changed_by({
+								name: certificate.trusted_by,
+								date: formatDate(certificate.trusted_at)
+							})
+						: m.pipelines_certificate_changed()}
+			>
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					<span>
+						{(certificate.ran_before
+							? m.pipelines_certificate_ran_before_body
+							: m.pipelines_certificate_changed_body)({
+							product,
+							where,
+							label: certificateField?.label ?? ''
+						})}
+					</span>
+					<mm-description-list layout="stacked">
+						{#if certificate.trusted_fingerprint}
+							<mm-description term={m.pipelines_certificate_trusted()} mono>
+								<span class="fingerprint">{certificate.trusted_fingerprint}</span>
+							</mm-description>
+						{/if}
+						<mm-description
+							term={certificate.ran_before
+								? m.pipelines_certificate_fingerprint()
+								: m.pipelines_certificate_new()}
+							mono
+						>
+							<span class="fingerprint">{certificate.fingerprint}</span>
+						</mm-description>
+					</mm-description-list>
+				</div>
+				{#if ongoto && certificateField}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="secondary"
+						onclick={() => ongoto?.(certificateField.name)}
+					>
+						{m.pipelines_test_go_to_field({ label: certificateField.label })}
+					</mm-button>
+				{/if}
+			</mm-callout>
+		{:else if certificate}
+			<mm-callout tone="warning" heading={m.pipelines_certificate_unknown({ product })}>
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					<span>{m.pipelines_certificate_unknown_body({ where })}</span>
+					<mm-description-list layout="stacked">
+						<mm-description term={m.pipelines_certificate_fingerprint()} mono>
+							<span class="fingerprint">{certificate.fingerprint}</span>
+						</mm-description>
+					</mm-description-list>
+				</div>
+				<mm-button
+					slot="actions"
+					size="sm"
+					variant="secondary"
+					loading={testing}
+					disabled={testing}
+					onclick={() => certificate && ontrust?.(certificate.fingerprint)}
+				>
+					{m.pipelines_certificate_trust()}
+				</mm-button>
+			</mm-callout>
 		{:else if result}
 			<mm-callout tone="danger" heading={m.pipelines_test_failed()}>
 				{#if result.error}
@@ -78,5 +161,9 @@
 		display: grid;
 		gap: var(--space-3);
 		scroll-margin-block: var(--space-6);
+	}
+
+	.fingerprint {
+		overflow-wrap: anywhere;
 	}
 </style>

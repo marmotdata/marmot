@@ -29,6 +29,9 @@
 	import { installPlugin, PluginInstallForbiddenError } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
+		CERTIFICATE_FIELD,
+		certificateField,
+		TrustedHere,
 		cleanConfigForSubmit,
 		unshownErrors,
 		detectSourceType,
@@ -284,17 +287,16 @@
 		detectSourceType(selectedPlugin?.config_spec, config);
 	}
 
-	async function runConnectionTest() {
+	async function runConnectionTest(trusting = false) {
 		if (!selectedPlugin) return;
 		testing = true;
-		connectionTest = null;
+		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
+		if (!trusting) connectionTest = null;
 		testError = '';
 		error = '';
 		try {
-			const res = await testConnection(
-				selectedPluginId,
-				cleanConfigForSubmit(config, selectedPlugin.config_spec ?? [])
-			);
+			const tested = cleanConfigForSubmit(config, selectedPlugin.config_spec ?? []);
+			const res = await testConnection(selectedPluginId, tested);
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -302,17 +304,60 @@
 				focusField(res.errors[0].field);
 				await tick();
 				const unshown = unshownErrors(res.errors, selectedPlugin?.config_spec);
+				connectionTest = null;
 				testError = unshown.length
 					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
 					: m.pipelines_test_invalid();
 				return;
 			}
-			connectionTest = res.result ?? null;
+			connectionTest = trustedHere.show(res.result, tested, selectedPluginId);
 		} catch (e) {
 			testError = e instanceof Error ? e.message : m.pipelines_test_error();
 		} finally {
 			testing = false;
 		}
+	}
+
+	const trustedHere = new TrustedHere();
+
+	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
+	async function trustCertificate(fingerprint: string) {
+		if (testing) return;
+		const shown = connectionTest;
+		trustedHere.trust(fingerprint, selectedPluginId);
+		config[CERTIFICATE_FIELD] = fingerprint;
+		onConfigEdit(CERTIFICATE_FIELD);
+		connectionTest = shown;
+		await runConnectionTest(true);
+		// Creating the pipeline was waiting for this
+		if (step === 'schedule' && (connectionTest?.succeeded || connectionTest?.timed_out)) create();
+	}
+
+	// How long creating a pipeline waits for a look at the certificate, which a server shows as soon as it answers
+	const CERTIFICATE_WAIT = 10_000;
+
+	// Shows a certificate nobody vouches for before the pipeline is saved, since a saved password would have to be entered again to trust it later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
+	async function stopsAtCertificate(cleaned: ConfigObject): Promise<boolean> {
+		if (connectionTest || testError || cleaned[CERTIFICATE_FIELD]) return false;
+		if (!certificateField(selectedPlugin?.config_spec, config)) return false;
+		try {
+			const res = await testConnection(
+				selectedPluginId,
+				cleaned,
+				undefined,
+				AbortSignal.timeout(CERTIFICATE_WAIT)
+			);
+			if (!res.result?.certificate) return false;
+			connectionTest = trustedHere.show(res.result, cleaned, selectedPluginId);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	function goToSetting(path: string) {
+		step = 'configure';
+		focusField(path);
 	}
 
 	async function focusField(path: string) {
@@ -397,6 +442,7 @@
 	}
 
 	async function create() {
+		if (saving) return;
 		if (scheduled) {
 			try {
 				new Cron(cronExpression);
@@ -411,6 +457,7 @@
 			const cleaned = selectedPlugin?.config_spec
 				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
 				: config;
+			if (await stopsAtCertificate(cleaned)) return;
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
@@ -481,6 +528,18 @@
 	<title>{m.pipelines_new_pipeline()}</title>
 </svelte:head>
 
+{#snippet tested()}
+	<ConnectionTestCallout
+		result={connectionTest}
+		error={testError}
+		spec={selectedPlugin?.config_spec}
+		ongoto={goToSetting}
+		certificateField={certificateField(selectedPlugin?.config_spec, config)}
+		{testing}
+		ontrust={trustCertificate}
+	/>
+{/snippet}
+
 <div class="mm-stack" style="max-inline-size: 72rem">
 	<mm-page-header heading={m.pipelines_new_pipeline()}></mm-page-header>
 
@@ -514,7 +573,10 @@
 				: ''}
 			error={step === 'configure' &&
 				(Object.keys(fieldErrors).length > 0 ||
-					(connectionTest !== null && !connectionTest.succeeded && !connectionTest.timed_out))}
+					(connectionTest !== null &&
+						!connectionTest.succeeded &&
+						!connectionTest.timed_out &&
+						(!connectionTest.certificate || connectionTest.certificate.changed)))}
 		></mm-step>
 		<mm-step value="schedule" label={stepLabels.schedule}></mm-step>
 	</mm-stepper>
@@ -683,12 +745,7 @@
 					{#if queryCapable}
 						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
 					{/if}
-					<ConnectionTestCallout
-						result={connectionTest}
-						error={testError}
-						spec={selectedPlugin?.config_spec}
-						ongoto={focusField}
-					/>
+					{@render tested()}
 					{#if selectedPlugin?.config_spec && selectedPlugin.config_spec.length > 0}
 						<ConfigFields
 							pluginId={selectedPluginId}
@@ -703,6 +760,9 @@
 					{/if}
 				</div>
 			{:else}
+				{#if testError || (connectionTest && !connectionTest.succeeded && !connectionTest.timed_out)}
+					{@render tested()}
+				{/if}
 				<ScheduleFields bind:cronExpression bind:scheduled bind:config {cronError} />
 			{/if}
 
@@ -725,6 +785,7 @@
 					loading={validating || saving || installingId !== ''}
 					disabled={validating ||
 						saving ||
+						testing ||
 						installingId !== '' ||
 						(step === 'plugin' && !selectedPluginId)}
 				>
@@ -782,7 +843,7 @@
 							icon="cable"
 							loading={testing}
 							disabled={testing || validating}
-							onclick={runConnectionTest}
+							onclick={() => runConnectionTest()}
 						>
 							{m.pipelines_test_connection()}
 						</mm-button>

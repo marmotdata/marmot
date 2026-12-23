@@ -433,6 +433,16 @@
 		{#if latest?.status === 'failed' && !communityExplains}
 			<mm-callout tone="danger" heading={m.plugins_last_run_failed()}>
 				{latest.error_message ?? ''}
+				{#if latest.certificate_not_trusted && canManage && !managed}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="primary"
+						href={resolve('/pipelines/[id]/edit?test=1', { id })}
+					>
+						{m.pipelines_certificate_check()}
+					</mm-button>
+				{/if}
 				<mm-button
 					slot="actions"
 					size="sm"
@@ -604,6 +614,14 @@
 									name={pipeline.owner_name}
 									kind={pipeline.owner_type === 'team' ? 'team' : 'person'}
 								></mm-owner-chip>
+							</mm-description>
+						{/if}
+						{#if pipeline.certificate?.in_use && pipeline.certificate.trusted_by && pipeline.certificate.trusted_at}
+							<mm-description term={m.plugins_certificate()}>
+								{m.pipelines_certificate_trusted_by({
+									name: pipeline.certificate.trusted_by,
+									date: formatDate(pipeline.certificate.trusted_at)
+								})}
 							</mm-description>
 						{/if}
 						{#if pipeline.created_by_name}

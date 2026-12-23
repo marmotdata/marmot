@@ -67,6 +67,73 @@ export interface ConnectionTestResult {
 	asset_types?: Record<string, number>;
 	/** What to settle before relying on settings that work, as sentences. */
 	warnings?: string[];
+	/** The certificate the test stopped at, which nobody vouches for. */
+	certificate?: UntrustedCertificate;
+}
+
+export interface UntrustedCertificate {
+	fingerprint: string;
+	/** The plugin's words for the server and for where its fingerprint is shown; either may be missing. */
+	product?: string;
+	where?: string;
+	/** Another certificate was trusted before, so this one is never offered in one step. */
+	changed: boolean;
+	/** It counts as changed because the pipeline ran well before without trusting any certificate. */
+	ran_before?: boolean;
+	trusted_fingerprint?: string;
+	trusted_by?: string;
+	trusted_at?: string;
+}
+
+/** The setting every plugin keeps the fingerprint of a trusted certificate in. */
+export const CERTIFICATE_FIELD = 'certificate_fingerprint';
+
+/** The setting that would trust a certificate, when the form shows it: a value in a setting that is not sent would trust nothing. */
+export function certificateField(
+	spec: ConfigField[] | null | undefined,
+	config: ConfigObject
+): ConfigField | undefined {
+	return spec?.find(
+		(f) => f.name === CERTIFICATE_FIELD && !f.hidden && !shouldHideField(f, config)
+	);
+}
+
+/** Remembers which certificate was trusted during a visit to the form, so that neither emptying the setting nor editing another makes a changed one a first one before anything is saved. */
+export class TrustedHere {
+	#byPlugin = new Map<string, string>();
+
+	/** Remembers a certificate as trusted, whatever the test that follows says. */
+	trust(fingerprint: string, pluginId: string) {
+		this.#byPlugin.set(pluginId, asFingerprint(fingerprint));
+	}
+
+	/** The result of testing config as the form shows it. */
+	show(
+		result: ConnectionTestResult | undefined,
+		config: ConfigObject,
+		pluginId: string
+	): ConnectionTestResult | null {
+		if (!result) return null;
+		const tested = config[CERTIFICATE_FIELD];
+		if (tested && typeof tested === 'string' && (result.succeeded || result.certificate)) {
+			this.trust(tested, pluginId);
+		}
+		const certificate = result.certificate;
+		const trusted = this.#byPlugin.get(pluginId);
+		if (!certificate || certificate.changed || !trusted || trusted === certificate.fingerprint) {
+			return result;
+		}
+		return {
+			...result,
+			certificate: { ...certificate, changed: true, trusted_fingerprint: trusted }
+		};
+	}
+}
+
+/** A fingerprint as Marmot writes it, however it was typed. */
+function asFingerprint(text: string): string {
+	const hex = text.slice(text.lastIndexOf('=') + 1).replace(/[^0-9a-f]/gi, '');
+	return (hex.toUpperCase().match(/../g) ?? []).join(':');
 }
 
 export interface ConnectionTestResponse {
@@ -103,6 +170,14 @@ export interface Pipeline {
 	created_by_name?: string;
 	created_at: string;
 	updated_at: string;
+	/** The self-made certificate the pipeline was last told to trust; in_use is false once its settings no longer name it. */
+	certificate?: {
+		fingerprint: string;
+		in_use: boolean;
+		/** Both missing when an older release wrote the setting. */
+		trusted_by?: string;
+		trusted_at?: string;
+	};
 }
 
 export type RunStatus = 'pending' | 'claimed' | 'running' | 'succeeded' | 'failed' | 'cancelled';
@@ -126,6 +201,8 @@ export interface JobRun {
 	error_message?: string;
 	/** What to know of a run that succeeded, such as a part of the source it could not read */
 	warnings?: string[];
+	/** The run stopped because the source showed a certificate that is not trusted. */
+	certificate_not_trusted?: boolean;
 	assets_created: number;
 	assets_updated: number;
 	assets_deleted: number;
@@ -415,12 +492,14 @@ export function groupFields(spec: ConfigField[] | null | undefined) {
 export async function testConnection(
 	pluginId: string,
 	config: ConfigObject,
-	scheduleId?: string
+	scheduleId?: string,
+	signal?: AbortSignal
 ): Promise<ConnectionTestResponse> {
 	const res = await fetchApi('/ingestion/test-connection', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ plugin_id: pluginId, config, schedule_id: scheduleId })
+		body: JSON.stringify({ plugin_id: pluginId, config, schedule_id: scheduleId }),
+		signal
 	});
 	if (!res.ok) {
 		const data = await res.json().catch(() => ({}));
