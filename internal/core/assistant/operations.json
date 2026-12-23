@@ -1420,7 +1420,7 @@
     "description": "Sets the markers on one schema field, merging into what is there: omitted markers keep their value, an empty description clears an edited one and a field left with no markers is removed. Returns every annotated field of the asset.",
     "effect": "change",
     "group": "Editing assets, docs, glossary and products",
-    "use_when": "mark one column of a table, not the table itself, as personal data or certified, or describe a column",
+    "use_when": "mark a column as personal data or certified, or describe a column",
     "keywords": "field column columns annotate annotation personal pii certified sensitive describe mark",
     "params": [
       {

@@ -154,7 +154,7 @@ var allowList = []AllowedOperation{
 	{Name: "getAssetsFieldAnnotationsID", Method: "GET", Path: "/api/v1/assets/field-annotations/{id}", Effect: EffectRead, Group: GroupEditing,
 		UseWhen: "the markers on an asset's columns: personal data, certified, edited descriptions", Keywords: "field fields column columns annotation annotations personal pii certified schema", Step: "Checked the asset's columns"},
 	{Name: "putAssetsFieldAnnotationsID", Method: "PUT", Path: "/api/v1/assets/field-annotations/{id}", Effect: EffectChange, Group: GroupEditing,
-		UseWhen: "mark one column of a table, not the table itself, as personal data or certified, or describe a column", Keywords: "field column columns annotate annotation personal pii certified sensitive describe mark"},
+		UseWhen: "mark a column as personal data or certified, or describe a column", Keywords: "field column columns annotate annotation personal pii certified sensitive describe mark"},
 	{Name: "getAssetsDocumentationMrn", Method: "GET", Path: "/api/v1/assets/documentation/{mrn}", Effect: EffectRead, Group: GroupEditing,
 		UseWhen: "documentation plugins attached to an asset, such as a dbt model's", Keywords: "dbt documentation plugin docs", Step: "Read the asset's documentation"},
 	{Name: "getDocsEntityPages", Method: "GET", Path: "/api/v1/docs/entity/{entityType}/{entityId}/pages", Effect: EffectRead, Group: GroupEditing,
