@@ -315,7 +315,7 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 	}
 	moved := current.BaseURL != in.BaseURL || current.Protocol != in.Protocol
 	if moved && current.HasAPIKey && in.APIKey == nil && !in.ClearAPIKey {
-		return nil, invalid("api_key", "the base URL or protocol changed, so give the API key again or clear it")
+		return nil, invalid("api_key", "the address or protocol changed, so give the API key again or remove it")
 	}
 	key, err := s.encryptKey(in.APIKey)
 	if err != nil {
@@ -638,7 +638,7 @@ func (s *Service) keyFor(ctx context.Context, in Input, id string) (string, erro
 		return "", nil
 	}
 	if current.BaseURL != in.BaseURL || current.Protocol != in.Protocol {
-		return "", invalid("api_key", "the base URL or protocol changed, so give the API key again or clear it")
+		return "", invalid("api_key", "the address or protocol changed, so give the API key again or remove it")
 	}
 	return s.key(ctx, id)
 }

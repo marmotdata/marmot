@@ -400,10 +400,8 @@
 		saving = true;
 		typing = false;
 		askNow();
-		const unseen = !model.trim();
 		await answer;
-		// A model filled in only now is for the person to see before it is saved
-		if ((unseen && model) || !check()) {
+		if (!check()) {
 			saving = false;
 			return reveal();
 		}
@@ -434,12 +432,19 @@
 			onSaved(saved, !editing);
 		} catch (err) {
 			if (err instanceof ModelApiError && err.field)
-				errors = { ...errors, [err.field]: err.message };
+				errors = { ...errors, [err.field]: err.message[0].toUpperCase() + err.message.slice(1) };
 			else problem = err instanceof Error ? err.message : fallback;
 		} finally {
 			saving = false;
 			void reveal();
 		}
+	}
+
+	function submitOnEnter(e: KeyboardEvent) {
+		const typed = e.composedPath()[0];
+		if (e.key !== 'Enter' || e.isComposing || !(typed instanceof HTMLInputElement)) return;
+		if (typed.getAttribute('aria-expanded') !== 'false') return; // It is open, or no list at all
+		void tick().then(() => save());
 	}
 
 	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) => {
@@ -547,7 +552,8 @@
 				</a>
 			</span>
 		{/if}
-		<div bind:this={modelField}>
+		<!-- With its list closed Enter does what it does in every other field -->
+		<div bind:this={modelField} onkeydowncapture={submitOnEnter} role="presentation">
 			{#if offered?.models.length}
 				<mm-combobox
 					label={m.models_model_label()}
