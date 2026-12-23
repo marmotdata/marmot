@@ -39,6 +39,8 @@ type reach struct {
 	proxied bool
 	// zone is the domain whose record leads there.
 	zone *zone
+	// toTunnel is whether the records end at a tunnel, seen or not.
+	toTunnel bool
 	// apps are all Access applications with a say.
 	apps []*application
 	// doubt is why the records on the way may not be what the internet sees.
@@ -187,7 +189,7 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		}
 		target := normalHost(ends[0].content[0])
 		if id, ok := tunnelTarget(target); ok {
-			out.tunnel = a.byID[id]
+			out.tunnel, out.toTunnel = a.byID[id], true
 			if out.tunnel == nil && a.has(partTunnels) {
 				out.who, out.why = whoNobody, whyGone
 				return a.placed(set, out)

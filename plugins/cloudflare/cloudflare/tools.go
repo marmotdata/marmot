@@ -332,9 +332,9 @@ func placeholder(text string) bool {
 	return err == nil && (netip.MustParsePrefix("100::/64").Contains(ip) || netip.MustParsePrefix("192.0.2.0/24").Contains(ip))
 }
 
-// technical says whether a name is for programs, such as those of mail providers and certificates, and not for visitors. One that goes through Cloudflare counts as any other.
+// technical says whether a name is for programs, such as those of mail providers and certificates, and not for visitors. One that goes through Cloudflare or to an address counts as any other.
 func technical(host string, r reach) bool {
-	return !r.proxied && r.tunnel == nil && slices.ContainsFunc(strings.Split(host, "."), func(label string) bool { return strings.HasPrefix(label, "_") })
+	return !r.proxied && !r.toTunnel && len(r.addresses) == 0 && slices.ContainsFunc(strings.Split(host, "."), func(label string) bool { return strings.HasPrefix(label, "_") })
 }
 
 // note says what a person should know about where a name ends.
@@ -436,10 +436,10 @@ func (a *atlas) exposure() (*exposureAnswer, string) {
 			}
 		default:
 			switch n.Through = "nothing"; {
+			case r.toTunnel:
+				n.Through = "a tunnel"
 			case n.Who == whoUnknown:
 				n.Through = "unknown"
-			case n.Why == whyGone:
-				n.Through = "a tunnel"
 			}
 		}
 		out.Counts[n.Who]++

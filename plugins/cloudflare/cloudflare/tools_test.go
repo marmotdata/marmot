@@ -109,6 +109,9 @@ func TestToolsWithoutAPermission(t *testing.T) {
 	name, _ = read[nameAnswer](t, f, toolName, map[string]any{"name": "books.example.com"})
 	assert.Equal(t, whoAnyone, name.Who)
 	assert.Nil(t, name.Tunnel)
+	unseen, _ := read[exposureAnswer](t, f, toolExposure, nil)
+	assert.Equal(t, "books.example.com", unseen.Names[2].Name)
+	assert.Equal(t, "a tunnel", unseen.Names[2].Through)
 
 	name, _ = read[nameAnswer](t, home(t), toolName, map[string]any{"name": "books.example.com"}, obj{"leave_out": []string{"access"}})
 	assert.Equal(t, []string{"the Access applications are left out in the plugin's settings"}, name.NotRead)
@@ -152,11 +155,12 @@ func TestNamesForMailAreListedApart(t *testing.T) {
 	f.record("CNAME", "fm1._domainkey.example.com", "fm1.example.net", false)
 	f.record("SRV", "_imaps._tcp.example.com", "0 1 993 imap.example.net", false)
 	f.record("CNAME", "_open.example.com", homeID+".cfargotunnel.com", true)
+	f.record("A", "_nas.example.com", "203.0.113.7", false)
 	f.record("AAAA", "go.example.com", "100::", true)
 	got, res := read[exposureAnswer](t, f, toolExposure, nil)
 	assert.Equal(t, []string{"_imaps._tcp.example.com", "fm1._domainkey.example.com"}, got.Technical)
 	assert.Equal(t, "6 of 10 names are open to anyone, in full or in part", before.Summary)
-	assert.Equal(t, "7 of 12 names are open to anyone, in full or in part", res.Summary, "one that goes through a tunnel counts")
+	assert.Equal(t, "8 of 13 names are open to anyone, in full or in part", res.Summary, "one that goes through a tunnel or to an address counts")
 	for _, n := range got.Names {
 		if n.Name == "go.example.com" {
 			assert.Empty(t, n.Note, "nothing is at a placeholder address")
