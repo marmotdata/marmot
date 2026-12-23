@@ -543,6 +543,7 @@ func (s *Source) objectAsset(database, table string, info *tableInfo, partitions
 	if params := trimmedParameters(info.Parameters); len(params) > 0 {
 		metadata["parameters"] = params
 	}
+	setForeignKeys(metadata, tableKeys(info.ForeignKeys, database))
 	putString(metadata, "ddl", ddl)
 
 	name := table
