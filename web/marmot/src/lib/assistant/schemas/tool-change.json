@@ -204,6 +204,7 @@
 		"undo_of": {
 			"type": "string"
 		},
+		"waits_for": { "type": "array", "items": { "type": "string" } },
 		"undo_waiting": {
 			"type": "string"
 		},
@@ -243,7 +244,7 @@
 		"approval": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["user_id", "username", "authenticated_at", "approved_at"],
+			"required": ["name", "user_id", "username", "authenticated_at", "approved_at"],
 			"properties": {
 				"approved_at": {
 					"type": "string",
@@ -256,6 +257,7 @@
 				"user_id": {
 					"type": "string"
 				},
+				"name": { "type": "string" },
 				"username": {
 					"type": "string"
 				}
