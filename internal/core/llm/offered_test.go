@@ -10,11 +10,11 @@ import (
 )
 
 func TestOfferedOllama(t *testing.T) {
-	can := map[string]string{"nomic-embed": `["embedding"]`, "gemma:7b": `["completion"]`, "qwen:8b": `["completion","tools"]`, "gpt-oss:20b": `["completion","tools","thinking"]`}
+	can := map[string]string{"big:cloud": `["completion","tools"]`, "mine": `["completion","tools"],"remote_host":"https://ollama.com:443"`, "nomic-embed": `["embedding"]`, "gemma:7b": `["completion"]`, "qwen:8b": `["completion","tools"]`, "gpt-oss:20b": `["completion","tools","thinking"]`}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
-			_, _ = io.WriteString(w, `{"data":[{"id":"nomic-embed"},{"id":"gemma:7b"},{"id":"qwen:8b"},{"id":"gpt-oss:20b"}]}`)
+			_, _ = io.WriteString(w, `{"data":[{"id":"nomic-embed"},{"id":"gemma:7b"},{"id":"big:cloud"},{"id":"mine"},{"id":"qwen:8b"},{"id":"gpt-oss:20b"}]}`)
 		case "/api/show":
 			if r.Header.Get("Authorization") != "" {
 				t.Error("the key went to a request that needs none")
@@ -29,7 +29,7 @@ func TestOfferedOllama(t *testing.T) {
 	defer srv.Close()
 	for _, address := range []string{srv.URL, srv.URL + "/", srv.URL + "/v1"} {
 		got, base, err := OfferedOpenAI(t.Context(), address, "key")
-		want := []OfferedModel{{ID: "gemma:7b"}, {ID: "qwen:8b", Suggested: true}, {ID: "gpt-oss:20b"}}
+		want := []OfferedModel{{ID: "gemma:7b"}, {ID: "big:cloud"}, {ID: "mine"}, {ID: "qwen:8b", Suggested: true}, {ID: "gpt-oss:20b"}}
 		if err != nil || base != srv.URL+"/v1" || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v at %s, %v", address, got, base, err)
 		}

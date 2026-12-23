@@ -102,7 +102,7 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	return out, nil
 }
 
-// askEach asks Ollama what each model can do, leaves out those that hold no conversation, and suggests the first that can use tools. Any other server does not know the question and keeps its list.
+// askEach asks Ollama what each model can do, leaves out those that hold no conversation, and suggests the first that can use tools and does not run in a cloud, so nobody gets a model that sends data out without having picked it. Any other server does not know the question and keeps its list.
 func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedModel {
 	root := strings.TrimSuffix(base, "/v1")
 	out := make([]OfferedModel, 0, len(found))
@@ -110,6 +110,8 @@ func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedMo
 	for i, m := range found {
 		var show struct {
 			Capabilities []string `json:"capabilities"`
+			RemoteModel  string   `json:"remote_model"`
+			RemoteHost   string   `json:"remote_host"`
 		}
 		body, _ := json.Marshal(map[string]string{"model": m.ID}) //nolint:errcheck // a map of strings always marshals
 		if i >= maxAsked || askOllama(ctx, http.MethodPost, root+"/api/show", strings.NewReader(string(body)), &show) != nil {
@@ -122,7 +124,8 @@ func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedMo
 		if len(show.Capabilities) > 0 && !slices.Contains(show.Capabilities, "completion") {
 			continue
 		}
-		if !suggested && slices.Contains(show.Capabilities, "tools") {
+		away := show.RemoteModel != "" || show.RemoteHost != "" || strings.Contains(strings.ToLower(m.ID), "cloud")
+		if !suggested && !away && slices.Contains(show.Capabilities, "tools") {
 			m.Suggested, suggested = true, true
 		}
 		out = append(out, m)
