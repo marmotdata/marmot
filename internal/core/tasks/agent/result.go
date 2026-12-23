@@ -37,7 +37,7 @@ const (
 // can show each value next to where it came from.
 type Result struct {
 	// Outcome is how the agent says the task went: completed, partial,
-	// not_completed or declined.
+	// not_completed, declined or, for one that reports to a channel, nothing_found.
 	Outcome  string        `json:"outcome"`
 	Summary  string        `json:"summary"`
 	Template string        `json:"template"`
@@ -95,7 +95,11 @@ const (
 	OutcomePartial      = "partial"
 	OutcomeNotCompleted = "not_completed"
 	OutcomeDeclined     = "declined"
+	// OutcomeNothingFound is a task done with nothing to tell the channel its agent reports to. Only a run with Config.Quiet may hand it in, and only with nothing but words.
+	OutcomeNothingFound = "nothing_found"
 )
+
+const badOutcome = "outcome must be completed, partial, not_completed or declined"
 
 // Unwritten is the result of a run that asked for changes and ended before it wrote one. asked is how they stand, in Marmot's own words from the record of them.
 func Unwritten(asked string) *Result {
@@ -256,9 +260,9 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 	}
 
 	switch sub.Outcome {
-	case OutcomeCompleted, OutcomePartial, OutcomeNotCompleted, OutcomeDeclined:
+	case OutcomeCompleted, OutcomePartial, OutcomeNotCompleted, OutcomeDeclined, OutcomeNothingFound:
 	default:
-		rej.add("outcome must be completed, partial, not_completed or declined")
+		rej.add("%s", badOutcome)
 	}
 
 	res := &Result{Outcome: sub.Outcome, Figures: []Figure{}, Tables: []Table{}, Queries: []QuerySource{}}

@@ -30865,7 +30865,7 @@ const docTemplate = `{
                     }
                 },
                 "outcome": {
-                    "description": "Outcome is how the agent says the task went: completed, partial,\nnot_completed or declined.",
+                    "description": "Outcome is how the agent says the task went: completed, partial,\nnot_completed, declined or, for one that reports to a channel, nothing_found.",
                     "type": "string"
                 },
                 "queries": {
@@ -31006,7 +31006,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "outcome": {
-                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.",
+                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
                     "type": "string"
                 },
                 "requested_by": {
@@ -31204,7 +31204,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "outcome": {
-                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.",
+                    "description": "Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.",
                     "type": "string"
                 },
                 "requested_by": {

@@ -1,11 +1,14 @@
 package tasks
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
 // addChannel makes a team with a chat channel and returns the ids of both.
@@ -126,5 +129,57 @@ func TestAChannelIsNotToldInMarmot(t *testing.T) {
 	n.NeedsYou(t.Context(), task, "Task events held", "Many.", nil)
 	if len(sent.sent) != 0 {
 		t.Errorf("needs you: %+v", sent.sent)
+	}
+}
+
+// An agent that reports to a channel is shown its last result with something to tell, not one that found nothing and not one found with someone else's access.
+func TestAnAgentReadsItsOwnLastNews(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	team, channel := h.addChannel(t, "sales")
+	h.join(t, team, h.alice.Principal.ID())
+	in := ordersTask()
+	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel}
+	task, err := h.svc.Create(ctx, h.alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(outcome, summary string) (*Run, string) {
+		t.Helper()
+		h.model.turns, h.model.replies = nil, []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "submit_result", map[string]any{"outcome": outcome, "summary": summary}))}
+		if _, err := h.svc.RunNow(ctx, h.alice, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		return h.runOne(t), h.model.turns[0].Text
+	}
+	first, text := run("completed", "Order Blue is late.")
+	if first.Status != StatusSucceeded || strings.Contains(text, "last result") {
+		t.Fatalf("the first run: %+v %q", first, text)
+	}
+	second, text := run("nothing_found", "No other order is late.")
+	if second.Status != StatusSucceeded || second.Outcome != agent.OutcomeNothingFound || second.Result == nil || !strings.Contains(text, "Order Blue is late.") {
+		t.Fatalf("the second run: %+v %q", second, text)
+	}
+	if _, text = run("nothing_found", "No other order is late."); !strings.Contains(text, "Order Blue is late.") || strings.Contains(text, "No other order") {
+		t.Errorf("a run that found nothing is no news: %q", text)
+	}
+	last, err := h.svc.lastTold(ctx, task)
+	if err != nil || last == nil || last.RunID != first.ID || !last.At.Equal(*first.FinishedAt) {
+		t.Errorf("where it came from: %+v %v", last, err)
+	}
+	if _, err := h.svc.store.db.Exec(ctx, `UPDATE task_runs SET run_as_id = $2 WHERE id = $1`, first.ID, bobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, text = run("nothing_found", "No other order is late."); strings.Contains(text, "Blue") {
+		t.Errorf("found with someone else's access: %q", text)
+	}
+
+	in.ReportsTo = nil
+	if _, err := h.svc.Update(ctx, h.alice, task.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	run("completed", "Order Green is late.")
+	if _, text = run("completed", "Order Green is late."); strings.Contains(text, "Green") || strings.Contains(text, "channel") {
+		t.Errorf("an agent that reports to a person: %q", text)
 	}
 }

@@ -227,6 +227,16 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		Now:            s.now(),
 		Limits:         limits,
 	}
+	if t.ReportsTo != nil && t.ReportsTo.Type == ReportsToChannel {
+		cfg.Quiet = true
+		if cfg.Last, err = s.lastTold(bg, t); err != nil {
+			logger.Warn().Err(err).Msg("Reading an agent's last result failed; the run goes on without it")
+		}
+		if cfg.Last != nil && modelconn.CheckContext(model.Connection, agent.Needs(cfg)) != nil {
+			// A small model has room for the task before it has room for what was said
+			cfg.Last = nil
+		}
+	}
 	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
 		cancel(nil)
 		<-hbDone
@@ -303,6 +313,18 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 	}
 	end(f)
+}
+
+// maxLastResult is how much of its last result an agent is shown, in characters.
+const maxLastResult = 3000
+
+// lastTold is t's last result with something to tell, or nil. This is the one place where an earlier run's words reach a later one: they were written from what that run read, so anything that decides by what a run has read must count the run RunID names as read here too. A result found with someone else's access is left out.
+func (s *Service) lastTold(ctx context.Context, t *Task) (*agent.LastResult, error) {
+	r, err := s.store.latestNews(ctx, t)
+	if err != nil || r == nil || r.Result == nil || r.FinishedAt == nil {
+		return nil, err
+	}
+	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult)}, nil
 }
 
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.

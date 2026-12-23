@@ -700,6 +700,23 @@ func (s *store) latestResult(ctx context.Context, taskID string) (*Run, error) {
 	return r, nil
 }
 
+// latestNews returns the most recent run of a task that handed in a result other than that it found nothing, made with the access the task has now, or nil.
+func (s *store) latestNews(ctx context.Context, t *Task) (*Run, error) {
+	r, err := scanRun(s.db.QueryRow(ctx, `
+		SELECT `+runColumns(true)+`
+		FROM task_runs r JOIN tasks t ON t.id = r.task_id
+		WHERE r.task_id = $1 AND r.result IS NOT NULL AND r.outcome <> $2 AND r.run_as_type = $3 AND r.run_as_id = $4
+		ORDER BY r.finished_at DESC NULLS LAST, r.created_at DESC
+		LIMIT 1`, t.ID, agent.OutcomeNothingFound, t.RunAs.Type, t.RunAs.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading an agent's last news: %w", err)
+	}
+	return r, nil
+}
+
 // problemRunCond is true for a run that failed (including declined and not completed) or only partly did the task.
 const problemRunCond = `(r.status = 'failed' OR r.outcome = 'partial')`
 

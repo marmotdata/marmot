@@ -409,7 +409,7 @@ type Run struct {
 	ModelConnectionName string `json:"model_connection_name,omitempty"`
 	ErrorCode           string `json:"error_code"`
 	Error               string `json:"error"`
-	// Outcome is how the agent says the task went: completed, partial, not_completed or declined; empty when it handed in nothing.
+	// Outcome is how the agent says the task went: completed, partial, not_completed, declined or, when it reports to a channel and had nothing new to tell it, nothing_found. Empty when it handed in nothing.
 	Outcome string `json:"outcome"`
 	// Excerpt is the start of the result as plain text, on lists, for callers who may read results.
 	Excerpt string `json:"excerpt,omitempty"`

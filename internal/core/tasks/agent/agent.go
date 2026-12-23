@@ -88,8 +88,19 @@ type Config struct {
 	// Actions is what the run may observe and propose, when its task is
 	// bound to actions and the Backend is an ActionBackend.
 	Actions *ActionsConfig
-	Now     time.Time
-	Limits  Limits
+	// Quiet is set for an agent that reports to a channel: its run may hand in OutcomeNothingFound, which nobody is told of. Without it the model is told nothing of that outcome or of Last.
+	Quiet bool
+	// Last is the agent's last result with something to tell, so that a run can tell news from what was said before. Nil when there is none.
+	Last   *LastResult
+	Now    time.Time
+	Limits Limits
+}
+
+// LastResult is an earlier result of the same agent, which it wrote from data that run read. It is data to this run like any other, and as open or as confidential as what RunID read.
+type LastResult struct {
+	RunID string
+	At    time.Time
+	Text  string
 }
 
 // Usage is what a run consumed.
@@ -158,18 +169,19 @@ type run struct {
 	handles      map[string]Evidence
 	// lookups counts the uses of the other tools that look something up, whose handles are l1, l2 and so on.
 	lookups int
+	// failing holds the tools of troubleTools whose last call did not do what was asked.
+	failing map[string]bool
 }
+
+// troubleTools are those whose failure is something to tell people of: a run that could not read what it was to watch has not found nothing.
+var troubleTools = []string{toolRunQuery, toolPipelineRuns, toolObserve, toolProposeAction}
 
 // workingTokens is the least room a run needs beside its instructions for the map of sources and its first tool results.
 const workingTokens = 4000
 
 // Needs is about how many tokens a run of cfg has to fit in its model's context window besides a reply: its instructions, tools and opening message, and room to work in. A window that cannot hold that ends the run before anything is sent.
 func Needs(cfg Config) int {
-	system, tools := systemPrompt(cfg.Actions), toolDefs()
-	if cfg.Actions.any() {
-		tools = append(tools, actionToolDefs(cfg.Actions)...)
-	}
-	return llm.EstimateTokens(system+openingMessage(cfg, "", ""), tools) + workingTokens
+	return llm.EstimateTokens(systemPrompt(cfg.Actions)+openingMessage(cfg, "", ""), runTools(cfg)) + workingTokens
 }
 
 // Run drives model through cfg's task until it submits a result the
@@ -189,6 +201,7 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		nonce:   nonce,
 		queries: map[string]*ranQuery{},
 		handles: map[string]Evidence{},
+		failing: map[string]bool{},
 		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
 	}
 	if r.comparesWeeks() {
@@ -204,7 +217,7 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		// are not offered at all rather than offered and refused.
 		r.cfg.Actions = nil
 	}
-	system, tools := systemPrompt(r.cfg.Actions), append(toolDefs(), actionToolDefs(r.cfg.Actions)...)
+	system, tools := systemPrompt(r.cfg.Actions), runTools(r.cfg)
 	r.sent = int64(llm.EstimateTokens(system, tools))
 	res, failure := r.loop(ctx, model.Start(system, tools))
 	if failure != nil {
@@ -456,10 +469,16 @@ func (r *run) note(ctx context.Context, status StepStatus, text string) {
 // failure when the run has used up its attempts.
 func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *Failure) {
 	res, rej := buildResult(call.Input, r.queries, r.allowed)
+	if rej == nil && res.Outcome == OutcomeNothingFound && !r.cfg.Quiet {
+		rej = &rejection{}
+		rej.add("%s", badOutcome)
+	}
 	if rej == nil {
 		r.tellGuessed(res)
 		res.deliver()
 	}
+	// corrected is set when the result carries words of Marmot's own that put it right
+	corrected := false
 	// An answer must not say a change was proposed when none was: the person reading it would wait for an approval that never comes. Weaker models describe the fix instead of calling the tool; the refusal tells them which.
 	if rej == nil && r.proposals == 0 && len(r.cfg.Actions.writes()) > 0 && saysProposed(res.Summary) {
 		rej = &rejection{}
@@ -469,6 +488,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 		if untrue := r.untrueClaim(ctx, res.Summary); untrue != "" {
 			if r.toldClaim {
 				// Said again after being told: the result stands, under what is true in Marmot's own words
+				corrected = true
 				text := escapeText(untrue)
 				res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
 			} else {
@@ -481,6 +501,7 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	if rej == nil {
 		if told, stands := r.weekProblem(res); told != "" {
 			if r.toldWeeks {
+				corrected = true
 				text := "\n\n" + escapeText(stands)
 				res.Summary, res.Template = res.Summary+text, res.Template+text
 			} else {
@@ -495,6 +516,9 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 	}
 	if rej == nil {
 		if res.Outcome == OutcomePartial && r.onlyAsked(ctx, res) {
+			res.Outcome = OutcomeCompleted
+		}
+		if res.Outcome == OutcomeNothingFound && (corrected || r.hasNews(res)) {
 			res.Outcome = OutcomeCompleted
 		}
 		res.Knowledge = r.knowledge
@@ -530,6 +554,9 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	step := Step{Kind: StepTool, Tool: call.Name, Input: recordInput(call.Input), Status: StepOK}
 	defer func() {
 		step.Duration = time.Since(started)
+		if slices.Contains(troubleTools, call.Name) {
+			r.failing[call.Name] = step.Status != StepOK
+		}
 		step = cleanStep(step)
 		seq := r.record(context.WithoutCancel(ctx), step)
 		if step.Handle != "" && step.Status == StepOK {
@@ -1119,6 +1146,19 @@ func handedIn(res *Result) string {
 
 // changeTools are what a run needs to ask for a change and no more.
 var changeTools = []string{toolProposeAction, toolCheckChanges, toolObserve, toolListSources}
+
+// hasNews reports whether a result that says nothing was found holds something to tell all the same: values or tables it read, a change it asked for, or something it was to read or ask for and could not.
+func (r *run) hasNews(res *Result) bool {
+	if len(res.Figures)+len(res.Tables) > 0 || r.proposals > 0 || strings.TrimSpace(withoutTypedTables(res.Template)) != strings.TrimSpace(res.Template) {
+		return true
+	}
+	for _, failed := range r.failing {
+		if failed {
+			return true
+		}
+	}
+	return false
+}
 
 // onlyAsked reports whether all a run did was ask for its changes, each of which waits or was made. That is the whole of what it can do: models called the same run complete one time and partial the next.
 func (r *run) onlyAsked(ctx context.Context, res *Result) bool {

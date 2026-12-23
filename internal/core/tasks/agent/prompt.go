@@ -195,6 +195,23 @@ func toolDefs() []llm.ToolDef {
 	}
 }
 
+// runTools is every tool of a run of cfg. One that may be quiet is offered one more outcome, and nothing else differs.
+func runTools(cfg Config) []llm.ToolDef {
+	tools := append(toolDefs(), actionToolDefs(cfg.Actions)...)
+	if !cfg.Quiet {
+		return tools
+	}
+	for _, d := range tools {
+		if d.Name != toolSubmitResult {
+			continue
+		}
+		outcome := d.Schema["outcome"].(map[string]any)
+		outcome["enum"] = append(outcome["enum"].([]string), OutcomeNothingFound)
+		outcome["description"] = outcome["description"].(string) + " nothing_found: you did the whole task and there is nothing new in it to tell anyone. Say so in the summary in one sentence, with no figures and no tables. Never use it when something failed or could not be read, or when the task asks for a report every time."
+	}
+	return tools
+}
+
 // openingMessage is the first user turn: the task, in the words of the
 // person who defined it, and the facts of this run.
 func openingMessage(cfg Config, nonce, dataMap string) string {
@@ -218,6 +235,14 @@ func openingMessage(cfg Config, nonce, dataMap string) string {
 		b.WriteString("\n")
 	}
 	b.WriteString(alertsContext(nonce, cfg.Alerts))
+	if cfg.Quiet {
+		b.WriteString("\nYour result is posted to a chat channel. When there is nothing new to tell, hand in the outcome nothing_found: nothing is posted then, and the run is kept in Marmot.\n")
+		if cfg.Last != nil {
+			fmt.Fprintf(&b, "Your last result with something to tell, from %s (UTC), listed as data. Compare what you find with it, so that you do not report old news as new. Its numbers are from then: read them again before you give one.\n", cfg.Last.At.UTC().Format(time.RFC3339))
+			b.WriteString(llm.WrapData(nonce, cfg.Last.Text))
+			b.WriteString("\n")
+		}
+	}
 	if cfg.Actions.any() && cfg.Actions.MaxProposals > 0 && len(cfg.Actions.Writes) > 0 {
 		fmt.Fprintf(&b, "This run may make at most %d proposal(s).\n", cfg.Actions.MaxProposals)
 	}
