@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -96,7 +97,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	}
 	known := map[string]bool{}
 	before, now := map[string][]string{}, map[string][]string{}
-	for _, l := range links.before {
+	for _, l := range slices.Concat(links.before, links.places) {
 		known[l.source], known[l.target] = true, true
 		if l.kind == containsEdge {
 			before[l.target] = append(before[l.target], l.source)
@@ -115,10 +116,11 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		}
 	}
 	// What sits inside what: where the run found an asset, and where earlier runs did unless it left there.
-	children := map[string][]string{}
-	for _, l := range slices.Concat(links.before, links.now) {
+	children, holders := map[string][]string{}, map[string][]string{}
+	for _, l := range slices.Concat(links.before, links.places, links.now) {
 		if l.kind == containsEdge && !k.left[l] {
 			children[l.source] = append(children[l.source], l.target)
+			holders[l.target] = append(holders[l.target], l.source)
 		}
 	}
 
@@ -138,59 +140,94 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	ofType := func(mrns []string, assetType string) []string {
 		segment := mrn.Asset(assetType, "", "").Type
 		return slices.DeleteFunc(slices.Clone(mrns), func(m string) bool {
-			if stored[m] == nil {
-				return true
+			if stored[m] != nil && strings.EqualFold(stored[m].Type, assetType) {
+				return false
 			}
-			// Another plugin may have named the type of a shared asset otherwise, but the MRN still holds this plugin's.
+			// Another plugin may have named the type of a shared asset otherwise, and one that is gone may still hold others, but the MRN holds this plugin's type.
 			parsed, err := mrn.ParseMRN(m)
-			return !strings.EqualFold(stored[m].Type, assetType) && (err != nil || parsed.Type != segment)
+			return err != nil || parsed.Type != segment
 		})
 	}
 
 	// Parts with the same reason read as one line. An asset kept for one of them is true when it is known to be in the part and false when it is a guess.
 	var reasons []string
 	keptFor := map[string]map[string]bool{}
-	var scopes [][]string
+	var unread []string
+	for m := range known {
+		if !sent[m] {
+			unread = append(unread, m)
+		}
+	}
+	slices.Sort(unread)
+	keep := func(reason string, mrns []string, isKnown bool) {
+		for _, m := range mrns {
+			cp := assetBaseline[m]
+			if cp != nil && cp.Operation != StatusDeleted && !sent[m] && stored[m] != nil {
+				k.assets[m] = true
+				keptFor[reason][m] = keptFor[reason][m] || isKnown
+			}
+		}
+	}
+	isNew := newHolders(links, known, sent)
 	for _, part := range parts {
-		covered, isGuess := unsent, false
-		if part.Under != "" {
-			under, err := s.knownParent(ctx, part.Under, func(m string) bool { return sent[m] || known[m] })
-			if err != nil {
-				return nil, err
-			}
-			roots := []string{under}
-			if under == "" {
-				// Marmot has nothing recorded under that MRN: the asset is new, a filter leaves it out or the plugin names it differently now. An asset with no recorded holder may belong to it, so those are kept too.
-				roots = slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(before[m]) > 0 })
-				isGuess = true
-			} else if part.Type == "" {
-				k.under[under] = true
-			}
-			covered = below(children, roots)
-			scopes = append(scopes, roots)
-		}
-		if part.Type != "" {
-			roots := ofType(covered, part.Type)
-			covered = below(children, roots)
-			scopes = append(scopes, roots)
-		}
 		if keptFor[part.Reason] == nil {
 			reasons = append(reasons, part.Reason)
 			keptFor[part.Reason] = map[string]bool{}
 		}
-		for _, m := range covered {
-			cp := assetBaseline[m]
-			if cp != nil && cp.Operation != StatusDeleted && !sent[m] && stored[m] != nil {
-				k.assets[m] = true
-				keptFor[part.Reason][m] = keptFor[part.Reason][m] || !isGuess
+		if part.Under == "" {
+			keep(part.Reason, below(children, ofType(unread, part.Type)), true)
+			continue
+		}
+		under, err := s.knownParent(ctx, part.Under, func(m string) bool { return sent[m] || known[m] })
+		if err != nil {
+			return nil, err
+		}
+		if under != "" {
+			inside := below(children, []string{under})
+			if part.Type != "" {
+				inside = below(children, ofType(inside, part.Type))
+			} else {
+				k.under[under] = true
+			}
+			keep(part.Reason, inside, true)
+		}
+
+		// A run never removes what it could not read. An asset may be in the part unless earlier runs told that it is somewhere else, so those are kept as well.
+		var maybe []string
+		if under == "" {
+			// Marmot has nothing recorded under that MRN: the asset is new, a filter leaves it out or the plugin names it differently now.
+			maybe = below(children, slices.DeleteFunc(slices.Clone(unsent), func(m string) bool { return len(before[m]) > 0 }))
+			if part.Type != "" {
+				maybe = below(children, ofType(maybe, part.Type))
 			}
 		}
+		holderType := typeOf(part.Under)
+		if part.Type != "" {
+			// Somewhere else is inside another asset of the same type as the one the part is under. Later runs with this part come to the same answer, so nothing has to be remembered.
+			maybe = append(maybe, below(children, slices.DeleteFunc(ofType(unsent, part.Type), func(m string) bool {
+				return slices.ContainsFunc(below(holders, []string{m})[1:], func(h string) bool { return typeOf(h) == holderType })
+			}))...)
+		} else if isNew[holderType] {
+			// This run is the first to tell what is inside assets of this type, so the ones it did not send may be in this one. The next run has to know that, since by then the type is no longer new.
+			if under == "" {
+				under = part.Under
+			}
+			var tops []string
+			for _, m := range unsent {
+				if stored[m] != nil && typeOf(m) != holderType && !slices.ContainsFunc(before[m], func(h string) bool { return !sent[h] }) {
+					tops = append(tops, m)
+					k.places[placeKey(under, m)] = true
+				}
+			}
+			maybe = append(maybe, below(children, tops)...)
+		}
+		keep(part.Reason, maybe, false)
 	}
-	k.rememberPlaces(children, scopes, links)
+	k.rememberPlaces(links, sent)
 
 	for i, reason := range reasons {
 		if i == maxNotReadLines {
-			response.Warnings = append(response.Warnings, fmt.Sprintf("%d more parts were not read.", len(reasons)-i))
+			response.Warnings = append(response.Warnings, fmt.Sprintf("More was not read, for reasons not shown here: %d.", len(reasons)-i))
 			break
 		}
 		response.Warnings = append(response.Warnings, notReadWarning(reason, keptFor[reason]))
@@ -209,12 +246,38 @@ func parseLinkKey(key string) (kind, source, target string, ok bool) {
 	return parseLineageCheckpointKey(key)
 }
 
+// typeOf is the asset type an MRN names.
+func typeOf(m string) string {
+	parsed, _ := mrn.ParseMRN(m)
+	return parsed.Type
+}
+
+// newHolders lists the asset types this run sends for the first time, or sends for the first time with something inside, such as namespaces once a setting turns them on.
+func newHolders(links runLinks, known, sent map[string]bool) map[string]bool {
+	existed, held, out := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for m := range known {
+		existed[typeOf(m)] = true
+	}
+	for _, l := range slices.Concat(links.before, links.places) {
+		if l.kind == containsEdge {
+			held[typeOf(l.source)] = true
+		}
+	}
+	for m := range sent {
+		if !existed[typeOf(m)] {
+			out[typeOf(m)] = true
+		}
+	}
+	for _, l := range links.now {
+		if l.kind == containsEdge && !held[typeOf(l.source)] {
+			out[typeOf(l.source)] = true
+		}
+	}
+	return out
+}
+
 // leftHolders lists the holders an asset is no longer in, given the ones it had before and the ones the run found. Shared storage is inside every machine and a guest is inside both its node and its pool, so an asset left a holder only when that was its only one of the type and it has a new one of the same type.
 func leftHolders(before, now []string) []string {
-	typeOf := func(m string) string {
-		parsed, _ := mrn.ParseMRN(m)
-		return parsed.Type
-	}
 	had, arrived := map[string]int{}, map[string]bool{}
 	for _, h := range before {
 		had[typeOf(h)]++
@@ -247,30 +310,38 @@ func below(children map[string][]string, roots []string) []string {
 	return out
 }
 
-// rememberPlaces notes where a kept asset belongs when the links the next run will know no longer lead to it, such as a guest whose folder the run found gone. Without that the next run with the same part unread would not know the asset is in it.
-func (k *keptParts) rememberPlaces(children map[string][]string, scopes [][]string, links runLinks) {
-	next := map[string][]string{}
-	for _, l := range links.before {
-		if l.kind == containsEdge && k.keepsLink(l) {
-			next[l.source] = append(next[l.source], l.target)
-		}
-	}
+// rememberPlaces notes what every kept asset was inside of, all the way up, where the links the next run will know no longer tell, such as for a disk whose guest the run found gone. The next run may name the unread part in another way, so this does not depend on how this one did.
+func (k *keptParts) rememberPlaces(links runLinks, sent map[string]bool) {
+	// known are the links the next run finds in this run's checkpoints anyway.
+	known := map[runLink]bool{}
 	for _, l := range links.now {
-		if l.kind == containsEdge {
-			next[l.source] = append(next[l.source], l.target)
+		known[l] = true
+	}
+	for _, l := range links.before {
+		known[l] = known[l] || k.keepsLink(l)
+	}
+	holders := map[string][]runLink{}
+	for _, l := range slices.Concat(links.before, links.places, links.now) {
+		if l.kind == containsEdge && !k.left[l] {
+			holders[l.target] = append(holders[l.target], l)
 		}
 	}
-	for _, roots := range scopes {
-		for _, root := range roots {
-			found := map[string]bool{}
-			for _, m := range below(next, []string{root}) {
-				found[m] = true
+	seen := map[string]bool{}
+	for queue := slices.Collect(maps.Keys(k.assets)); len(queue) > 0; queue = queue[1:] {
+		m := queue[0]
+		if seen[m] {
+			continue
+		}
+		seen[m] = true
+		for _, l := range holders[m] {
+			// Where the run found an asset it sent is all there is to know about that one.
+			if !known[l] && sent[m] {
+				continue
 			}
-			for _, m := range below(children, []string{root}) {
-				if k.assets[m] && !found[m] {
-					k.places[placeKey(root, m)] = true
-				}
+			if !known[l] {
+				k.places[placeKey(l.source, m)] = true
 			}
+			queue = append(queue, l.source)
 		}
 	}
 }
@@ -305,7 +376,8 @@ func notReadWarning(reason string, kept map[string]bool) string {
 
 type runLink struct{ kind, source, target string }
 
-type runLinks struct{ before, now []runLink }
+// runLinks are the links of the baseline, the places it remembers and the links of this run.
+type runLinks struct{ before, places, now []runLink }
 
 // baselineLinks reads the links of the baseline and of this run with the MRN each end has today, and resolves the MRNs the baseline's documents name along with them.
 func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, k *keptParts) (runLinks, error) {
@@ -318,7 +390,11 @@ func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin
 		if _, assetMRN, ok := parseDocumentationCheckpointKey(key); ok {
 			ends = append(ends, assetMRN)
 		} else if kind, source, target, ok := parseLinkKey(key); ok {
-			out.before = append(out.before, runLink{kind, source, target})
+			if cp.EntityType == placeEntity {
+				out.places = append(out.places, runLink{kind, source, target})
+			} else {
+				out.before = append(out.before, runLink{kind, source, target})
+			}
 			ends = append(ends, source, target)
 		}
 	}
@@ -339,7 +415,7 @@ func (s *service) baselineLinks(ctx context.Context, baseline map[string]*plugin
 			k.resolved[m] = resolved[i]
 		}
 	}
-	for _, links := range [][]runLink{out.before, out.now} {
+	for _, links := range [][]runLink{out.before, out.places, out.now} {
 		for i, l := range links {
 			links[i].source, links[i].target = k.resolved[l.source], k.resolved[l.target]
 		}
@@ -374,8 +450,8 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 		return false
 	}
 	switch cp.EntityType {
-	case "lineage", placeEntity:
-		kind, source, target, ok := parseLinkKey(key)
+	case "lineage":
+		kind, source, target, ok := parseLineageCheckpointKey(key)
 		if !ok {
 			return false
 		}

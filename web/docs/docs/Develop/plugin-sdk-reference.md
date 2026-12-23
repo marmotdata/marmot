@@ -321,10 +321,11 @@ Marmot keeps what earlier runs of the pipeline sent of each part, with its links
 | `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
 | `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
 
-Three rules keep the catalog right:
+Four rules keep the catalog right:
 
 - **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
 - **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets for good.
+- **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 
 A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.

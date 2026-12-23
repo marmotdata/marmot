@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
 type trial struct {
@@ -137,15 +138,24 @@ func TestUnread_AnUnreadNodeKeepsItsLinkToAStorageANewNodeAlsoShares(t *testing.
 	assert.True(t, e.edgeExists(t, at("node/b"), at("storage/nas")), "b could not be read, and a shared storage has not moved")
 }
 
+func inZone(m, zone string) string { return mrn.MustCanonical(mrnOf(m).WithZone(zone).String()) }
+
+func mrnOf(m string) mrn.MRN {
+	parsed, err := mrn.ParseMRN(m)
+	if err != nil {
+		panic(err)
+	}
+	return parsed
+}
+
 // zoned puts every asset of s in a zone.
 func zoned(s sent, zone string) sent {
 	for i := range s.assets {
-		m := *s.assets[i].MRN + "@" + zone
+		m := inZone(*s.assets[i].MRN, zone)
 		s.assets[i].MRN = &m
 	}
 	for i := range s.edges {
-		s.edges[i].Source += "@" + zone
-		s.edges[i].Target += "@" + zone
+		s.edges[i].Source, s.edges[i].Target = inZone(s.edges[i].Source, zone), inZone(s.edges[i].Target, zone)
 	}
 	return s
 }
@@ -155,7 +165,7 @@ func TestUnread_OnePersonsSecondSystemNeverRemovesTheFirst(t *testing.T) {
 	partly := func() sent { return things([]string{"node/a"}) }
 	for name, part := range map[string]*NotReadInput{
 		"everything read": nil,
-		"under":           {Under: at("node/b") + "@work", Reason: "The node b is off."},
+		"under":           {Under: inZone(at("node/b"), "work"), Reason: "The node b is off."},
 		"type":            {Type: "vm", Reason: "The token can't read guests."},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -170,7 +180,7 @@ func TestUnread_OnePersonsSecondSystemNeverRemovesTheFirst(t *testing.T) {
 			t.Log(r.Warnings)
 			e.as(t, "lab", "user:1/work", zoned(full(), "work"), plugin.StatusCompleted)
 			for _, m := range []string{"node/a", "node/b", "vm/1"} {
-				assert.True(t, e.has(t, at(m)+"@home"), "%s of the home system is still there", m)
+				assert.True(t, e.has(t, inZone(at(m), "home")), "%s of the home system is still there", m)
 			}
 		})
 	}
@@ -181,16 +191,16 @@ func TestUnread_APersonSetsAZoneWhileANodeIsOff(t *testing.T) {
 	full := func() sent { return things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}) }
 	e.as(t, "lab", "user:1", full(), plugin.StatusCompleted)
 	id := mustID(t, e.assets, at("vm/1"))
-	off := NotReadInput{Under: at("node/b") + "@home", Reason: "The node b is off."}
+	off := NotReadInput{Under: inZone(at("node/b"), "home"), Reason: "The node b is off."}
 	for range 3 {
 		e.as(t, "lab", "user:1/home", zoned(things([]string{"node/a"}), "home"), plugin.StatusCompleted, off)
 		assert.True(t, e.has(t, at("vm/1")))
 		assert.True(t, e.edgeExists(t, at("node/b"), at("vm/1")))
 	}
 	e.as(t, "lab", "user:1/home", zoned(full(), "home"), plugin.StatusCompleted)
-	assert.Equal(t, id, mustID(t, e.assets, at("vm/1")+"@home"), "the same asset, moved to the zone")
+	assert.Equal(t, id, mustID(t, e.assets, inZone(at("vm/1"), "home")), "the same asset, moved to the zone")
 	e.as(t, "lab", "user:1/home", zoned(things([]string{"node/a"}), "home"), plugin.StatusCompleted)
-	assert.False(t, e.has(t, at("vm/1")+"@home"))
+	assert.False(t, e.has(t, inZone(at("vm/1"), "home")))
 	assert.False(t, e.has(t, at("vm/1")))
 }
 

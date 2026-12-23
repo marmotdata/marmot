@@ -262,6 +262,20 @@ func TestAGuestNamedByItselfStaysWhenItsNewNodeIsOff(t *testing.T) {
 	assert.True(t, e.has(t, vm20))
 }
 
+func TestAnUnreadTypeKeepsWhatADeletedAssetHeld(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, vm101)))
+	noGuests := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("node", "pve2"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas), edge("CONTAINS", pve2, nas)}}
+	for range 2 {
+		e.harvest(t, noGuests, NotReadInput{Type: "vm", Reason: "The token can't read guests."})
+		assert.False(t, e.has(t, vm101))
+		assert.True(t, e.has(t, disk), "the guest it is in could not be read")
+	}
+	e.harvest(t, noGuests)
+	assert.False(t, e.has(t, disk))
+}
+
 func TestARunThatReadNothingFails(t *testing.T) {
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
@@ -316,13 +330,13 @@ func TestAZoneSetWhileAPartIsUnread(t *testing.T) {
 	e.harvest(t, homelab())
 	zoned := pve1Only()
 	for i, a := range zoned.assets {
-		m := *a.MRN + "@home"
+		m := inZone(*a.MRN, "home")
 		zoned.assets[i].MRN = &m
 	}
 	for i, l := range zoned.edges {
-		zoned.edges[i].Source, zoned.edges[i].Target = l.Source+"@home", l.Target+"@home"
+		zoned.edges[i].Source, zoned.edges[i].Target = inZone(l.Source, "home"), inZone(l.Target, "home")
 	}
-	r := e.harvest(t, zoned, NotReadInput{Under: pve2 + "@home", Reason: pve2Off})
+	r := e.harvest(t, zoned, NotReadInput{Under: inZone(pve2, "home"), Reason: pve2Off})
 	assert.Empty(t, r.StaleEntitiesRemoved)
 	assert.True(t, e.has(t, disk))
 }
@@ -417,4 +431,67 @@ func TestAnUnreadTypeUnderAHolderNoEarlierRunNamed(t *testing.T) {
 	for _, m := range []string{deployment, service, pod, loose} {
 		assert.True(t, e.has(t, m), m)
 	}
+}
+
+// A setting that shows namespaces is turned on in the same run in which some of what is in the namespaces can't be read.
+func TestWhatHoldsAnAssetIsNewInThisRun(t *testing.T) {
+	flat := things([]string{"cluster/c", "deployment/a", "deployment/b", "pod/a1", "pod/loose"}, [2]string{"cluster/c", "deployment/a"}, [2]string{"deployment/a", "pod/a1"})
+	namespaces := func() sent {
+		return things([]string{"cluster/c", "namespace/x", "namespace/y"}, [2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"})
+	}
+	contents := []string{"deployment/a", "deployment/b", "pod/a1", "pod/loose"}
+	part := func(under, kind string) NotReadInput {
+		return NotReadInput{Under: at(under), Type: kind, Reason: "It can't be read."}
+	}
+	for name, unread := range map[string][]NotReadInput{
+		"types":           {part("namespace/x", "deployment"), part("namespace/x", "pod"), part("namespace/y", "deployment"), part("namespace/y", "pod")},
+		"all of one":      {part("namespace/x", "")},
+		"all of each":     {part("namespace/x", ""), part("namespace/y", "")},
+		"types of only x": {part("namespace/x", "deployment"), part("namespace/x", "pod")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTrial(t)
+			e.ok(t, flat)
+			for run := range 3 {
+				r := e.ok(t, namespaces(), unread...)
+				assert.Empty(t, r.StaleEntitiesRemoved, "unread run %d", run+1)
+				for _, m := range contents {
+					assert.True(t, e.has(t, at(m)), "%s in unread run %d", m, run+1)
+				}
+			}
+			r := e.ok(t, namespaces())
+			assert.Len(t, r.StaleEntitiesRemoved, len(contents), "everything was read and none of it is there")
+		})
+	}
+}
+
+// The setting is turned on while a node is off and not listed, and the next run lists it.
+func TestAHolderThatIsNewAndNotListedYet(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"node/c", "vm/1", "vm/2"}))
+	e.ok(t, things([]string{"vm/1", "host/a"}, [2]string{"host/a", "vm/1"}), NotReadInput{Under: at("host/b"), Reason: "b is off."})
+	for range 2 {
+		e.ok(t, things([]string{"vm/1", "host/a", "host/b"}, [2]string{"host/a", "vm/1"}), NotReadInput{Under: at("host/b"), Reason: "b is off."})
+		assert.True(t, e.has(t, at("vm/2")))
+	}
+	e.ok(t, things([]string{"vm/1", "host/a", "host/b"}, [2]string{"host/a", "vm/1"}))
+	assert.False(t, e.has(t, at("vm/2")))
+}
+
+// Once Marmot has recorded which namespace holds an asset, another namespace that can't be read does not keep it.
+func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"namespace/x", "namespace/y", "pod/x1", "pod/y1"}, [2]string{"namespace/x", "pod/x1"}, [2]string{"namespace/y", "pod/y1"}))
+	r := e.ok(t, things([]string{"namespace/x", "namespace/y"}), NotReadInput{Under: at("namespace/y"), Type: "pod", Reason: "The pods of y can't be read."})
+	assert.Equal(t, []string{at("pod/x1")}, r.StaleEntitiesRemoved)
+	assert.Equal(t, []string{"The pods of y can't be read. Marmot kept the asset it already had from there."}, r.Warnings)
+}
+
+// A node that joins while it is off is a new node, not a new kind of holder.
+func TestANewNodeThatIsOffKeepsNothingElse(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/a", "vm/1"}))
+	r := e.ok(t, things([]string{"node/a", "node/c"}), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
+	assert.ElementsMatch(t, []string{at("node/b"), at("vm/1"), at("pool/p")}, r.StaleEntitiesRemoved)
+	assert.Equal(t, []string{"The node c is off."}, r.Warnings)
 }
