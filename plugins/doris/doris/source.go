@@ -646,17 +646,20 @@ func (s *Source) buildObject(ctx context.Context, dbName string, row tableRow, o
 			if count, ok := s.partitionCount(ctx, dbName, row.name); ok {
 				metadata["partition_count"] = count
 			}
+			var keys []tableKey
 			for _, fk := range s.foreignKeys(ctx, dbName, row.name) {
 				ref := fk.ReferencedTable
 				if ref.Database == "" {
 					ref.Database = dbName
 				}
+				keys = append(keys, tableKey{Name: fk.Name, Columns: fk.Columns, ReferencedTable: referencedName(ref, dbName), ReferencedColumns: fk.ReferencedColumns})
 				pending = append(pending, pendingEdge{
 					ref:      ref,
 					otherMRN: assetMRN(s.config, assetType, dbName, row.name),
 					edgeType: "FOREIGN_KEY",
 				})
 			}
+			setForeignKeys(metadata, keys)
 		}
 	}
 
@@ -867,6 +870,7 @@ func (s *Source) foreignKeys(ctx context.Context, dbName, tableName string) []fo
 			continue
 		}
 		if fk, ok := parseForeignKey(definition.String); ok {
+			fk.Name = name.String
 			keys = append(keys, fk)
 		}
 	}
