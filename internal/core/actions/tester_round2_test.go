@@ -250,7 +250,7 @@ func TestTesterLinksACardCannotReadAreCounted(t *testing.T) {
 	h.link(api, api, "USES")
 	p := h.propose(h.request("bob", "scale"))
 	lines := h.card(p).Lines(p)
-	assert.Contains(t, lines, "Depends on it: payments/both")
+	assert.Contains(t, lines, `Depends on it: "payments/both"`)
 	assert.Contains(t, lines, "May depend on it: 2 more linked to it in the catalog")
 }
 

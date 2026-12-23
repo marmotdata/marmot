@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -172,16 +171,21 @@ func sentenceOf(err error) string {
 // Fact is one line of a card: what it is about, and what is known of it.
 type Fact struct{ Label, Text string }
 
-// shownName is an asset's name among others in a sentence. One that could be read as part of the sentence stands in quotes, and a long one loses its middle, since its end often tells it apart.
-func shownName(name string) string {
-	const most = 80
-	if r := []rune(name); len(r) > most {
-		name = string(r[:most/2-1]) + "…" + string(r[len(r)-most/2:])
+// quotedNames puts every name in quotes, so that none reads as a word of Marmot's own or as several, and writes out what shows as blank.
+func quotedNames(names []string) []string {
+	out := make([]string, len(names))
+	for i, name := range names {
+		var b strings.Builder
+		for _, r := range strings.ReplaceAll(name, `"`, "'") {
+			if blank(r) || unusualSpace(r) {
+				fmt.Fprintf(&b, "[U+%04X]", r)
+				continue
+			}
+			b.WriteRune(r)
+		}
+		out[i] = `"` + b.String() + `"`
 	}
-	if strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == '"' }) {
-		return `"` + strings.ReplaceAll(name, `"`, "'") + `"`
-	}
-	return name
+	return out
 }
 
 // Lines is the card as text, one fact to a line. See Facts.
@@ -231,14 +235,16 @@ func (c *Card) Facts(p *Proposal) []Fact {
 	case d != nil:
 		names := make([]string, 0, len(d.Assets)+1)
 		for _, a := range d.Assets {
-			names = append(names, shownName(a.Name))
+			names = append(names, a.Name)
 		}
+		names, all := quotedNames(names), ""
 		if more := d.Count - len(d.Assets); more > 0 {
-			names = append(names, fmt.Sprintf("%d more", more))
+			// First, so that a message with room for only some of it still has the number
+			names, all = append(names, fmt.Sprintf("%d more", more)), fmt.Sprintf("%d in all, ", d.Count)
 		}
 		switch {
 		case len(names) > 0:
-			add("Depends on it", listed(names))
+			add("Depends on it", all+listed(names))
 		case d.Unsure == 0:
 			add("Depends on it", "nothing in the catalog")
 		}
@@ -251,7 +257,7 @@ func (c *Card) Facts(p *Proposal) []Fact {
 		add("Depends on it", "Marmot cannot tell")
 	}
 	if len(c.Owners) > 0 {
-		add("Owner", listed(c.Owners))
+		add("Owner", listed(quotedNames(c.Owners)))
 	}
 	for _, a := range p.Approvals {
 		if a.Reason != "" {

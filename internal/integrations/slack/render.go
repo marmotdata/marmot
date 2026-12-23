@@ -90,7 +90,7 @@ func render(out chat.Outgoing) map[string]any {
 		title = chat.PlainText(c.Title)
 		below.markup(c.Body, out.LinkBase)
 		for _, f := range c.Fields {
-			below.field(f, out.LinkBase)
+			below.field(f)
 		}
 		if t := c.Table; t != nil {
 			below.pre(t.Text())
@@ -232,7 +232,8 @@ func (r *rich) markup(s, linkBase string) {
 }
 
 // field is one line with its label in bold. The value is plain text, in which an address or a mention is shown as code.
-func (r *rich) field(f chat.Field, linkBase string) {
+// field writes one, whose value is data and so no link, also when it is an address of Marmot's own.
+func (r *rich) field(f chat.Field) {
 	spans := []chat.Span{{Text: fieldLabel(f), Format: chat.Bold}}
 	value := chat.PlainText(f.Value)
 	switch {
@@ -240,7 +241,7 @@ func (r *rich) field(f chat.Field, linkBase string) {
 	case f.URL != "":
 		spans = append(spans, chat.Span{Text: value, URL: f.URL})
 	default:
-		for _, b := range chat.Parse(chat.Escape(value), chat.ParseOptions{LinkBase: linkBase}) {
+		for _, b := range chat.Parse(chat.Escape(value), chat.ParseOptions{}) {
 			spans = append(spans, b.Spans...)
 		}
 	}

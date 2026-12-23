@@ -32,8 +32,8 @@ func TestACardSaysWhatDependsOnTheTargetAndWhoOwnsIt(t *testing.T) {
 	assert.Equal(t, []string{
 		"How: Directly, and whatever manages it may undo this.",
 		"Known from the catalog: Helm (api) manages it",
-		"Depends on it: payments/a, payments/b, payments/c, payments/d, payments/e and 1 more",
-		"Owner: carol",
+		`Depends on it: 6 in all, "payments/a", "payments/b", "payments/c", "payments/d", "payments/e" and 1 more`,
+		`Owner: "carol"`,
 		"Risk: Can cost money or interrupt work",
 		"Undo: Can be undone afterwards.",
 	}, c.Lines(p))

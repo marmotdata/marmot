@@ -555,7 +555,12 @@ func cutLive(spans []Span, text string, base *url.URL, literal *regexp.Regexp) [
 			}
 			from = max(e, from+1)
 			if e = s + len(strings.TrimRight(text[s:e], ".,;:!?)'")); e > s {
-				marks = append(marks, mark{start: s, end: e, url: under(base, text[s:e])})
+				m := mark{start: s, end: e}
+				if re == live {
+					// A platform's own pattern, such as that of a command, matches no address
+					m.url = under(base, text[s:e])
+				}
+				marks = append(marks, m)
 			}
 		}
 	}

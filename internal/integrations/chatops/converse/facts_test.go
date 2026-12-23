@@ -39,7 +39,7 @@ func TestAnApproverReadsTheWholeCardInADirectMessage(t *testing.T) {
 	a.proposes("bob", "scale")
 	card := a.theirCard("alice")
 	seen := chat.Visible(card.Card.Body, "")
-	for _, want := range []string{"How: Directly, and whatever manages it may undo this.", "Known from the catalog: Helm (web) manages it", "Depends on it: shop/checkout_*all*", "Risk: Can cost money or interrupt work", "Undo: Can be undone afterwards."} {
+	for _, want := range []string{"How: Directly, and whatever manages it may undo this.", "Known from the catalog: Helm (web) manages it", `Depends on it: "shop/checkout_*all*"`, "Risk: Can cost money or interrupt work", "Undo: Can be undone afterwards."} {
 		assert.Contains(t, seen, want)
 	}
 	assert.NotEmpty(t, buttonOf(card, "Approve"))

@@ -204,7 +204,7 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 		v.note = tooLong
 	}
 	rest := restInMarmot
-	if v.note == tooLong || v.facts == "" {
+	if v.note == tooLong {
 		rest = ""
 	}
 	for _, body := range []string{join(v.brief, v.facts), join(v.head, v.facts, rest), join(v.brief, rest)} {
@@ -212,7 +212,7 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 			return out, used
 		}
 	}
-	return build("", v.note, nil)
+	return build(rest, v.note, nil)
 }
 
 // exactly writes a value so that what is read is what it is: anything chat would hide, drop or alter is written as an escape.

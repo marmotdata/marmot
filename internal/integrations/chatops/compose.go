@@ -480,7 +480,7 @@ func (s *Service) fit(ctx context.Context, d *notice, l chat.Limits, c *chat.Car
 		less := *c
 		less.Fields = slices.Clone(c.Fields)
 		for i := range less.Fields {
-			less.Fields[i].Value = chat.Truncate(less.Fields[i].Value, most)
+			less.Fields[i].Label, less.Fields[i].Value = chat.Truncate(less.Fields[i].Label, most), chat.Truncate(less.Fields[i].Value, most)
 		}
 		out.Card = &less
 		err = chat.Fit(l, *out)

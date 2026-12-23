@@ -205,12 +205,7 @@ func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to view
 	v := changeView{url: page(to.linkBase, actions.Path(p.ID))}
 	v.title, v.brief, v.full = toolChange(p)
 	v.head = headOf(p)
-	asker, said := p.AskedBy().ID == to.userID, *p
-	if !asker {
-		// The note that says who asked for it says why it needs approval too
-		said.ApprovalReason = ""
-	}
-	v.facts = factsOf(chatops.CardOf(ctx, s.deps.Actions, to.by, p), &said)
+	v.facts = factsOf(chatops.CardOf(ctx, s.deps.Actions, to.by, p), p)
 	if !proposalOpen(p, s.now()) {
 		v.note = outcome(p, to.direct)
 		return v
@@ -228,7 +223,7 @@ func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to view
 	}
 	if can.stop {
 		v.stop, v.stopLabel = mint(pressStop), "Decline"
-		if asker {
+		if p.AskedBy().ID == to.userID {
 			v.stopLabel = "Cancel"
 		}
 	}
@@ -242,8 +237,11 @@ func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to view
 	default:
 		v.note = can.why
 	}
-	if !asker {
-		v.note = join(chat.Escape(actions.AskedNote(p)), v.note)
+	if p.AskedBy().ID != to.userID {
+		// Why it needs approval is among the facts
+		asked := *p
+		asked.ApprovalReason = ""
+		v.note = join(chat.Escape(actions.AskedNote(&asked)), v.note)
 	}
 	return v
 }
