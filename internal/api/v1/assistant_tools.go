@@ -89,9 +89,10 @@ func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID strin
 	ctx = actions.InConversation(ctx, c.ConversationID)
 	got := p.tools.Call(ctx, c.Principal, actions.Origin(actions.OriginChatTurn, turnID), call.Name, call.Input)
 	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: returned}
-	if slices.Contains(listing, call.Name) {
+	switch {
+	case slices.Contains(listing, call.Name) && (got.Ours || !got.Failed):
 		result.From = sensitivity.Origin{Kind: sensitivity.Catalog}
-	} else if got.Ours {
+	case got.Ours:
 		// It may repeat what the model asked with
 		result.From = sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}
 	}

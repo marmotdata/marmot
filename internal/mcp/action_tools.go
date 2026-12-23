@@ -162,10 +162,12 @@ func (a *ActionTools) Tools() []*mcpsdk.Tool {
 func (a *ActionTools) entries(by auth.Principal, root string) []toolEntry {
 	return []toolEntry{
 		entry(findActionsTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in FindActionsInput) (*mcpsdk.CallToolResult, any, error) {
-			return a.find(ctx, by, in), nil, nil
+			res, _ := a.find(ctx, by, in)
+			return res, nil, nil
 		}),
 		entry(describeActionTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in DescribeActionInput) (*mcpsdk.CallToolResult, any, error) {
-			return a.describe(ctx, by, in), nil, nil
+			res, _ := a.describe(ctx, by, in)
+			return res, nil, nil
 		}),
 		entry(runActionTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in RunActionInput) (*mcpsdk.CallToolResult, any, error) {
 			res, _, _ := a.run(ctx, by, actions.Origin(actions.OriginMCPCall, uuid.NewString()), root, in)
@@ -200,11 +202,11 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 		res = toolError(codePermission, "This person may not use tools.")
 	case name == toolFindActions:
 		if err = decodeInput(input, &find); err == nil {
-			res = a.find(ctx, by, find)
+			res, ours = a.find(ctx, by, find)
 		}
 	case name == toolDescribeAction:
 		if err = decodeInput(input, &one); err == nil {
-			res = a.describe(ctx, by, one)
+			res, ours = a.describe(ctx, by, one)
 		}
 	case name == toolRunAction:
 		if err = decodeInput(input, &run); err == nil {
@@ -239,35 +241,36 @@ func decodeInput(raw json.RawMessage, v any) error {
 	return nil
 }
 
-func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindActionsInput) *mcpsdk.CallToolResult {
+// find lists tools. ours is ActionAnswer's.
+func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindActionsInput) (res *mcpsdk.CallToolResult, ours bool) {
 	switch {
 	case in.ID != "" && in.Pipeline != "":
-		return toolError(codeInvalidArgument, "Send id or pipeline, not both.")
+		return toolError(codeInvalidArgument, "Send id or pipeline, not both."), true
 	case in.Pipeline != "":
 		tools, err := a.broker.ForPipeline(ctx, by, in.Pipeline)
 		if err != nil {
-			return a.refusal(ctx, err, in.Pipeline)
+			return a.refusal(ctx, err, in.Pipeline), !errors.Is(err, pipelinetools.ErrNotEligible)
 		}
-		return toolList("Tools of pipeline "+named(in.Pipeline), tools)
+		return toolList("Tools of pipeline "+named(in.Pipeline), tools), true
 	case in.ID == "":
-		return a.pipelines(ctx, by, "")
+		return a.pipelines(ctx, by, ""), true
 	}
 	found, candidates, err := (&ToolContext{assetService: a.assets, principal: by}).findAsset(ctx, in.ID)
 	if err != nil {
 		log.Warn().Err(err).Str("ref", in.ID).Msg("Finding an asset's tools failed")
-		return unavailable("look that asset up")
+		return unavailable("look that asset up"), true
 	}
 	if found == nil {
-		return assetNotFound(toolFindActions, "id", in.ID, candidates)
+		return assetNotFound(toolFindActions, "id", in.ID, candidates), true
 	}
 	tools, err := a.broker.ForAsset(ctx, by, found.ID)
 	if err != nil {
-		return a.refusal(ctx, err, "")
+		return a.refusal(ctx, err, ""), !errors.Is(err, pipelinetools.ErrNotEligible)
 	}
 	if len(tools) == 0 {
-		return a.pipelines(ctx, by, fmt.Sprintf("No tool is made for %s (%s). ", named(deref(found.Name)), oneLine(found.Type)))
+		return a.pipelines(ctx, by, fmt.Sprintf("No tool is made for %s (%s). ", named(deref(found.Name)), oneLine(found.Type))), true
 	}
-	return toolList("Tools for "+named(deref(found.Name)), tools)
+	return toolList("Tools for "+named(deref(found.Name)), tools), true
 }
 
 // pipelines lists the pipelines that have tools, to someone who may see pipelines.
@@ -356,13 +359,14 @@ func undoWord(reversibility string) string {
 	return "cannot be undone"
 }
 
-func (a *ActionTools) describe(ctx context.Context, by auth.Principal, in DescribeActionInput) *mcpsdk.CallToolResult {
+// describe says what a tool does and takes. ours is ActionAnswer's.
+func (a *ActionTools) describe(ctx context.Context, by auth.Principal, in DescribeActionInput) (res *mcpsdk.CallToolResult, ours bool) {
 	if in.Pipeline == "" || in.Tool == "" {
-		return needsTool()
+		return needsTool(), true
 	}
 	t, err := a.broker.Describe(ctx, by, in.Pipeline, in.Tool)
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline)
+		return a.refusal(ctx, err, in.Pipeline), !errors.Is(err, pipelinetools.ErrNotEligible)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: %s\n\nPipeline %s. It %s.\n", oneLine(t.Name), oneLine(t.Title), named(t.Pipeline), toolTraits(*t))
@@ -382,7 +386,7 @@ func (a *ActionTools) describe(ctx context.Context, by auth.Principal, in Descri
 	if !required {
 		writeNext(&b, step{"run it", toolRunAction, map[string]any{"pipeline": t.Pipeline, "tool": t.Name}})
 	}
-	return textResult(b.String())
+	return textResult(b.String()), true
 }
 
 func paramLimits(p pluginsdk.ToolParam) string {
@@ -434,7 +438,7 @@ func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root s
 	}
 	t, err := a.broker.Describe(ctx, by, in.Pipeline, in.Tool)
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline), nil, true
+		return a.refusal(ctx, err, in.Pipeline), nil, !errors.Is(err, pipelinetools.ErrNotEligible)
 	}
 	if limited := a.limit(ctx, by, origin, t); limited != nil {
 		return limited, nil, true
@@ -449,10 +453,10 @@ func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root s
 	return a.change(out.Proposal, root, true), out.Proposal, false
 }
 
-// mayQuote reports whether a refusal may have a plugin's own words in it. Those of refusal's other errors are Marmot's.
+// mayQuote reports whether a refusal may have a plugin's own words in it, as why it could not be loaded does. Those of refusal's other errors are Marmot's.
 func mayQuote(err error) bool {
 	var r *actions.Refusal
-	return errors.As(err, &r) && !errors.Is(err, actions.ErrPluginOutdated)
+	return errors.Is(err, pipelinetools.ErrNotEligible) || errors.As(err, &r) && !errors.Is(err, actions.ErrPluginOutdated)
 }
 
 // limit counts a request against what one person may make, and refuses it past that.

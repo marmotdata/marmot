@@ -332,6 +332,8 @@ func TestWhichAnswersHoldNothingAPluginSaid(t *testing.T) {
 	assert.False(t, ours("find_actions", `{}`), "a tool's description")
 	b.err = &actions.Refusal{Message: "Planning failed: the plugin's own words"}
 	assert.False(t, ours("run_action", change), "a refusal that may quote the plugin")
+	b.err = fmt.Errorf("%w: its plugin did not start: the plugin's own words", pipelinetools.ErrNotEligible)
+	assert.False(t, ours("run_action", change), "why a plugin could not be loaded")
 	b.err = &actions.PluginOutdatedError{Refusal: actions.Refusal{Denied: true, Message: "x"}, Pipeline: "prod"}
 	assert.True(t, ours("run_action", change), "a plugin that was never asked")
 }
