@@ -228,6 +228,15 @@
 
 	// Set when a local-looking model was said to run somewhere else
 	let elsewhere = $state(false);
+	/** Takes the answer to whether a local-looking model is local. The choice takes the buttons' place, and so the focus. */
+	async function said(where: 'local' | '') {
+		location = where;
+		vouched = !!where;
+		elsewhere = !where;
+		await tick();
+		form?.querySelector<HTMLElement>('mm-segmented-control')?.focus();
+	}
+
 	let help = $derived(locationHelp(location, suggestion, edited));
 
 	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. */
@@ -501,10 +510,10 @@
 				{#if !location && !elsewhere && suggestion?.location_suggested === 'local'}
 					<span>{help}</span>
 					<div class="mm-row" style="--mm-gap: var(--space-2)">
-						<mm-button icon="check" onclick={() => ((location = 'local'), (vouched = true))}>
+						<mm-button icon="check" onclick={() => said('local')}>
 							{m.models_location_yes_local()}
 						</mm-button>
-						<mm-button variant="ghost" onclick={() => (elsewhere = true)}>
+						<mm-button variant="ghost" onclick={() => said('')}>
 							{m.models_location_elsewhere()}
 						</mm-button>
 					</div>
