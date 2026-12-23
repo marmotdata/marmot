@@ -18,6 +18,16 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		if cp.Operation == StatusDeleted || current[key] {
 			continue
 		}
+		// The run may have sent it under an MRN its assets have moved to since, and removing it under the old one would remove what was just written.
+		renamed, err := s.keyToday(ctx, cp.EntityType, key)
+		if err != nil {
+			log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to look up a withdrawn entity, keeping it")
+			s.keepInBaseline(ctx, run, cp, key)
+			continue
+		}
+		if current[renamed] {
+			continue
+		}
 		var samePipelineSource bool
 		switch cp.EntityType {
 		case "lineage":
@@ -69,6 +79,30 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 	}
 }
 
+// keyToday is the checkpoint key a link or document would have if it were sent now, with the MRNs its assets have today.
+func (s *service) keyToday(ctx context.Context, entityType, key string) (string, error) {
+	if entityType == "documentation" {
+		docType, assetMRN, ok := parseDocumentationCheckpointKey(key)
+		if !ok {
+			return key, nil
+		}
+		resolved, err := s.assetService.ResolveMRN(ctx, assetMRN)
+		if err != nil || resolved == "" {
+			return key, err
+		}
+		return documentationCheckpointKey(docType, resolved), nil
+	}
+	lineageType, source, target, ok := parseLineageCheckpointKey(key)
+	if !ok {
+		return key, nil
+	}
+	resolved, err := s.assetService.ResolveMRNs(ctx, []string{source, target})
+	if err != nil {
+		return key, err
+	}
+	return lineageCheckpointKey(lineageType, resolved[0], resolved[1]), nil
+}
+
 // keepInBaseline copies a checkpoint from the last run into this one, so the next run sees the entity again.
 func (s *service) keepInBaseline(ctx context.Context, run *plugin.Run, cp *plugin.RunCheckpoint, key string) {
 	if err := s.addCheckpoint(ctx, run, cp.EntityType, key, cp.Operation, cp.SourceFields); err != nil {
@@ -83,7 +117,7 @@ func (s *service) deleteDeclaredEdge(ctx context.Context, key, pipelineName stri
 		return false, nil
 	}
 	sourceAsset, err := s.assetService.GetByMRN(ctx, source)
-	if errors.Is(err, asset.ErrNotFound) {
+	if errors.Is(err, asset.ErrAssetNotFound) {
 		return false, nil
 	}
 	if err != nil {

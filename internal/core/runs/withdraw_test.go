@@ -265,6 +265,31 @@ func TestProcessEntities_RemovesAnEdgeARunStopsSending(t *testing.T) {
 	assert.True(t, e.edgeExists(t, customersMRN, ordersMRN))
 }
 
+func TestProcessEntities_ForgetsAnEdgeThatWentWithItsAsset(t *testing.T) {
+	env := newDocsTestEnv(t)
+	orders, customers := tableInput("orders"), tableInput("customers")
+	env.run(t, env.pipeline, "", []CreateAssetInput{orders, customers}, []LineageInput{{Source: ordersMRN, Target: customersMRN, Type: "FOREIGN_KEY"}}, nil)
+	_, second := env.run(t, env.pipeline, "", []CreateAssetInput{customers}, nil, nil)
+
+	var left int
+	require.NoError(t, env.pool.QueryRow(context.Background(), `SELECT count(*) FROM run_checkpoints WHERE run_id = $1 AND entity_type = 'lineage'`, second).Scan(&left))
+	assert.Zero(t, left, "every later run would try to remove it again")
+}
+
+func TestProcessEntities_KeepsAnEdgeWhoseAssetTheRunRenamed(t *testing.T) {
+	env := newDocsTestEnv(t)
+	orders, customers := tableInput("orders"), tableInput("customers")
+	doc := DocumentationInput{AssetMRN: ordersMRN, Content: "One row an order.", Type: "readme"}
+	env.run(t, env.pipeline, "", []CreateAssetInput{orders, customers}, []LineageInput{{Source: ordersMRN, Target: customersMRN, Type: "FOREIGN_KEY"}}, []DocumentationInput{doc})
+
+	renamed := "mrn://asset/table/postgresql/shop.public.orders"
+	orders.MRN, orders.PreviousMRNs = &renamed, []string{ordersMRN}
+	doc.AssetMRN = renamed
+	env.run(t, env.pipeline, "", []CreateAssetInput{orders, customers}, []LineageInput{{Source: renamed, Target: customersMRN, Type: "FOREIGN_KEY"}}, []DocumentationInput{doc})
+	assert.True(t, env.edgeExists(t, renamed, customersMRN))
+	assert.Len(t, env.stored(t, renamed), 1)
+}
+
 func TestProcessEntities_UnchangedRunRemovesNothing(t *testing.T) {
 	e := newDocsTestEnv(t)
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders"}}
