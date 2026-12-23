@@ -321,7 +321,7 @@ Marmot keeps what earlier runs of the pipeline sent of each part, with its links
 | `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
 | `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
 
-An asset may be in an unread part without any run having told so. While a part with `Under` is unread, Marmot therefore also keeps every other asset the run didn't send, of that `Type` if you give one. It removes only those last seen inside another asset of the same type as `Under` that this run did send. An asset sent outside any holder of that type while its old holder was unread still counts as last seen in the old one, so it goes when a later run sends that holder but not the asset. The warning counts the rest as assets that may belong to the part.
+An asset may be in an unread part without any run having told so. While a part with `Under` is unread, Marmot therefore also keeps every other asset the run didn't send, of that `Type` if you give one. It removes only those last seen inside another asset of the same type as `Under` that this run did send. An asset sent outside any holder of that type, while its old holder was named in `Under` without a `Type`, still counts as last seen in the old one. It goes when a later run with a part unread sends that holder but not the asset. The warning counts the rest as assets that may belong to the part.
 
 These assets stay until a run reads everything. If a part can never be read, such as a namespace the token has no access to, tell people in `Reason` how to end that: give access, or leave the part out with a filter so that your plugin no longer names it.
 
