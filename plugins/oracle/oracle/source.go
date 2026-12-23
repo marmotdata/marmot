@@ -664,16 +664,21 @@ func (d *discovery) addColumnCount(asset pluginsdk.Asset, columnCount int) {
 	})
 }
 
-// addForeignKeyLineage turns every resolved foreign key into an edge from the
-// referencing table to the referenced one. Both ends must have been
-// discovered in this run; a reference into a schema that was not read is
-// dropped rather than pointed at an asset that never gets created.
+// addForeignKeyLineage lists every resolved foreign key on the referencing
+// table and turns it into an edge from there to the referenced one. For the
+// edge both ends must have been discovered in this run; one to a table that
+// was not is dropped rather than pointed at an asset that never gets created.
 func (d *discovery) addForeignKeyLineage() {
+	keys := tableKeys{}
 	for _, fk := range resolveForeignKeys(d.constraints) {
 		sourceMRN, ok := d.objects[objectRef{Owner: fk.SourceOwner, Name: fk.SourceTable}]
 		if !ok {
 			continue
 		}
+		keys[sourceMRN] = append(keys[sourceMRN], tableKey{
+			Name: fk.Constraint, Columns: fk.Columns,
+			ReferencedTable: objectName(fk.TargetOwner, fk.TargetTable), ReferencedColumns: fk.TargetColumns,
+		})
 		targetMRN, ok := d.objects[objectRef{Owner: fk.TargetOwner, Name: fk.TargetTable}]
 		if !ok {
 			log.Debug().
@@ -689,6 +694,7 @@ func (d *discovery) addForeignKeyLineage() {
 			Msg("Found foreign key relationship")
 		d.addEdge(sourceMRN, targetMRN, "FOREIGN_KEY")
 	}
+	keys.attach(d.assets)
 }
 
 // addViewLineage links every view and materialized view to the objects its

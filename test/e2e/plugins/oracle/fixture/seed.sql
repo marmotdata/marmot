@@ -26,17 +26,26 @@ COMMENT ON COLUMN shop.customers.email IS 'Login email';
 
 CREATE TABLE shop.orders (
     id NUMBER(10) PRIMARY KEY,
-    customer_id NUMBER NOT NULL REFERENCES shop.customers (id),
+    customer_id NUMBER NOT NULL CONSTRAINT orders_customer_fk REFERENCES shop.customers (id),
     status VARCHAR2(20) DEFAULT 'new' NOT NULL,
     placed_at TIMESTAMP(3) DEFAULT SYSTIMESTAMP NOT NULL
 );
 
 -- The product_id foreign key crosses schemas on purpose.
 CREATE TABLE shop.order_items (
-    order_id NUMBER(10) NOT NULL REFERENCES shop.orders (id),
-    product_id NUMBER(10) NOT NULL REFERENCES inventory.products (id),
+    order_id NUMBER(10) NOT NULL CONSTRAINT items_order_fk REFERENCES shop.orders (id),
+    product_id NUMBER(10) NOT NULL CONSTRAINT items_product_fk REFERENCES inventory.products (id),
     quantity NUMBER(5) DEFAULT 1 NOT NULL,
     CONSTRAINT order_items_pk PRIMARY KEY (order_id, product_id)
+);
+
+-- A key to its own table over two columns: in the metadata, and no edge.
+CREATE TABLE shop.shifts (
+    slot NUMBER(5) NOT NULL,
+    site NUMBER(5) NOT NULL,
+    previous_slot NUMBER(5),
+    CONSTRAINT shifts_pk PRIMARY KEY (site, slot),
+    CONSTRAINT shifts_previous_fk FOREIGN KEY (site, previous_slot) REFERENCES shop.shifts (site, slot)
 );
 
 -- The views and routines are created by their owner: SYSTEM may not read SHOP's tables into a materialized view it builds for SHOP.
@@ -73,6 +82,7 @@ INSERT INTO shop.orders (id, customer_id) VALUES (2, 1);
 INSERT INTO shop.orders (id, customer_id) VALUES (3, 2);
 INSERT INTO shop.order_items VALUES (1, 1, 2);
 INSERT INTO shop.order_items VALUES (2, 2, 1);
+INSERT INTO shop.shifts VALUES (1, 1, NULL);
 COMMIT;
 EXEC DBMS_MVIEW.REFRESH('SHOP.CUSTOMER_ORDER_COUNTS', 'C');
 CONNECT system/E2eFixturePass1@//localhost/FREEPDB1

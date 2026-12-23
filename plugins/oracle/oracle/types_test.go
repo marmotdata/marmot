@@ -259,6 +259,9 @@ func TestResolveForeignKeys_ResolvesTheTableThroughTheReferencedConstraint(t *te
 		TargetOwner: "HR",
 		TargetTable: "DEPARTMENTS",
 		DeleteRule:  "SET NULL",
+
+		Columns:       []string{"DEPARTMENT_ID"},
+		TargetColumns: []string{"DEPARTMENT_ID"},
 	}, keys[0])
 }
 
@@ -299,14 +302,16 @@ func TestResolveForeignKeys_OneKeyPerMultiColumnConstraint(t *testing.T) {
 	keys := resolveForeignKeys([]constraintRow{
 		{Owner: "HR", Table: "JOB_HISTORY", Name: "JH_PK", Type: "P", Column: "EMPLOYEE_ID", Position: nullInt(1)},
 		{Owner: "HR", Table: "JOB_HISTORY", Name: "JH_PK", Type: "P", Column: "START_DATE", Position: nullInt(2)},
-		{Owner: "HR", Table: "REVIEWS", Name: "REV_JH_FK", Type: "R", Column: "EMPLOYEE_ID", Position: nullInt(1),
+		{Owner: "HR", Table: "REVIEWS", Name: "REV_JH_FK", Type: "R", Column: "EMP", Position: nullInt(1),
 			ROwner: nullString("HR"), RConstraint: nullString("JH_PK")},
-		{Owner: "HR", Table: "REVIEWS", Name: "REV_JH_FK", Type: "R", Column: "START_DATE", Position: nullInt(2),
+		{Owner: "HR", Table: "REVIEWS", Name: "REV_JH_FK", Type: "R", Column: "STARTED", Position: nullInt(2),
 			ROwner: nullString("HR"), RConstraint: nullString("JH_PK")},
 	})
 
 	require.Len(t, keys, 1)
 	assert.Equal(t, "JOB_HISTORY", keys[0].TargetTable)
+	assert.Equal(t, []string{"EMP", "STARTED"}, keys[0].Columns)
+	assert.Equal(t, []string{"EMPLOYEE_ID", "START_DATE"}, keys[0].TargetColumns)
 }
 
 func TestSplitObjectName_SplitsOnTheFirstDot(t *testing.T) {
