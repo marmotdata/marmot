@@ -137,3 +137,19 @@ func TestAChangeWhoseProcessWasKilledIsNotShownAsRunningForEver(t *testing.T) {
 	s.process(scripted)
 	s.neverLeaves(card, "It is running")
 }
+
+// The change is made and recorded, and the process killed before it could edit the card.
+func TestTheCardOfAChangeMadeJustBeforeAKillSaysSo(t *testing.T) {
+	s := newSlackServer(t, withSlackBot)
+	s.opened()
+	s.stop()
+	p := s.process(scripted)
+	card, letGo := s.approvesDarkMode()
+	p.noSlack.Store(true)
+	letGo()
+	require.Eventually(t, func() bool { return s.count(`SELECT COUNT(*) FROM assistant_actions WHERE status = 'done'`) == 1 }, 10*time.Second, 5*time.Millisecond)
+	p.kill()
+	s.later("1 hour")
+	s.process(scripted)
+	s.neverLeaves(card, "It is running")
+}
