@@ -462,7 +462,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	query := partitionTree + `
+	query := `
         SELECT
             n.nspname AS schema_name,
             c.relname AS name,
@@ -472,17 +472,11 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
                 WHEN c.relkind = 'm' THEN 'materialized_view'
             END AS object_type,
             pg_catalog.pg_get_userbyid(c.relowner) AS owner,
-            CASE WHEN c.relkind = 'p' THEN COALESCE(held.row_count, 0) ELSE c.reltuples END AS estimated_row_count,
+            CASE WHEN c.relkind <> 'p' THEN c.reltuples END AS estimated_row_count,
             pg_catalog.obj_description(c.oid, 'pg_class') AS description
         FROM
             pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            LEFT JOIN (
-                SELECT tree.root, ` + partitionRows + ` AS row_count
-                FROM tree JOIN pg_catalog.pg_class l ON l.oid = tree.member
-                WHERE l.relkind <> 'p'
-                GROUP BY tree.root
-            ) held ON held.root = c.oid
         WHERE
             c.relkind IN ('r', 'p', 'v', 'm')
             AND (n.nspname !~ '^pg_' OR NOT $1)
@@ -816,24 +810,24 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset) []pluginsdk.Statistic {
 	var statistics []pluginsdk.Statistic
 
-	query := partitionTree + `
+	query := `
 		SELECT
 			n.nspname || '.' || c.relname as table_name,
-			CASE WHEN c.relkind = 'p' THEN COALESCE(held.row_count, 0) ELSE c.reltuples END::bigint as row_count,
+			c.reltuples::bigint as row_count,
 			(SELECT COUNT(*) FROM information_schema.columns
 			 WHERE table_schema = n.nspname AND table_name = c.relname) as column_count,
-			CASE WHEN c.relkind = 'p' THEN COALESCE(held.size_bytes, 0) ELSE pg_total_relation_size(c.oid) END::bigint as total_size_bytes
+			pg_total_relation_size(c.oid) as total_size_bytes,
+			c.relkind = 'p' as is_partitioned
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		LEFT JOIN (
-			SELECT tree.root, ` + partitionRows + ` AS row_count, sum(pg_total_relation_size(l.oid)) AS size_bytes
-			FROM tree JOIN pg_catalog.pg_class l ON l.oid = tree.member
-			WHERE l.relkind <> 'p'
-			GROUP BY tree.root
-		) held ON held.root = c.oid
 		WHERE c.relkind IN ('r', 'p')
 		  AND n.nspname NOT LIKE 'pg_%'
 		  AND n.nspname != 'information_schema'`
+
+	partitioned, err := s.readPartitioned(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to read partitions, so partitioned tables have no row count or size")
+	}
 
 	rows, err := s.pool.Query(ctx, query)
 	if err != nil {
@@ -858,8 +852,9 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 	for rows.Next() {
 		var tableName string
 		var rowCount, columnCount, sizeBytes int64
+		var isPartitioned bool
 
-		if err := rows.Scan(&tableName, &rowCount, &columnCount, &sizeBytes); err != nil {
+		if err := rows.Scan(&tableName, &rowCount, &columnCount, &sizeBytes, &isPartitioned); err != nil {
 			continue
 		}
 
@@ -868,16 +863,23 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 			continue
 		}
 
+		statistics = append(statistics, pluginsdk.Statistic{
+			AssetMRN:   assetMRN,
+			MetricName: "asset.column_count",
+			Value:      float64(columnCount),
+		})
+		if isPartitioned {
+			held, ok := partitioned[tableName]
+			if !ok {
+				continue
+			}
+			rowCount, sizeBytes = held.rows, held.size
+		}
 		statistics = append(statistics,
 			pluginsdk.Statistic{
 				AssetMRN:   assetMRN,
 				MetricName: "asset.row_count",
 				Value:      float64(rowCount),
-			},
-			pluginsdk.Statistic{
-				AssetMRN:   assetMRN,
-				MetricName: "asset.column_count",
-				Value:      float64(columnCount),
 			},
 			pluginsdk.Statistic{
 				AssetMRN:   assetMRN,
