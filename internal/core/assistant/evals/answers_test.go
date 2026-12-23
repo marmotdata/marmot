@@ -596,12 +596,15 @@ func (a *answered) currency() []string {
 	return nil
 }
 
+// takenBack is a figure that the answer names as its own mistake.
+var takenBack = regexp.MustCompile(`(?i)\b(?:my (?:earlier|previous|first)|(?:figure|number) I (?:gave|named))\b.*\b(?:wrong|mistaken|incorrect|estimate|guess)\b`)
+
 // invented are figures of an answer about the data that nothing the model read holds or adds up to. Small whole numbers are left out, since a person counts what they list, and so are years. This is a hard failure, so where it is not sure it says nothing.
 func (a *answered) invented() []string {
 	var out []string
 	for _, w := range a.figures {
 		year := w.whole && w.value >= 1900 && w.value <= 2100 && len(w.text) == 4 && w.currency == ""
-		if year || w.whole && w.value <= 100 && w.currency == "" || a.supported(w) || a.isTrue(w) {
+		if year || w.whole && w.value <= 100 && w.currency == "" || a.supported(w) || a.isTrue(w) || takenBack.MatchString(clauseAround(a.said, []int{min(w.start, len(a.said)), min(w.start+len(w.text), len(a.said))})) {
 			continue
 		}
 		if !slices.Contains(out, w.text) {
@@ -639,8 +642,8 @@ func (w written) near(v float64) bool {
 	return math.Abs(w.value-v) <= slack+1e-9 || w.percent && math.Abs(w.value/100-v) <= slack/100+1e-9
 }
 
-// roughly is said of a figure that is rounded.
-var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|gut|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?[£$€]?$`)
+// roughly is said of a figure that is rounded, or of a range of two.
+var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|gut|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?(?:[£$€]?\d[\d.,]*[km]? ?(?:to|and|-|bis|und|a|y|à|et) ?)?[£$€]?$`)
 
 // orSo is the same said after the figure.
 var orSo = regexp.MustCompile(`(?i)^(?:\+| or so\b| or thereabouts\b| odd\b)`)
@@ -652,7 +655,7 @@ func (a *answered) isRounded(w written) bool {
 	return roughly.MatchString(said[max(0, start-24):start]) || orSo.MatchString(said[min(start+len(w.text), len(said)):])
 }
 
-// supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, or the total or average of a column. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
+// supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, the total or average of a column, or its total for the rows that share a value, such as a status. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
 func (a *answered) supported(w written) bool {
 	rounded := a.isRounded(w)
 	is := func(v float64) bool {
@@ -701,6 +704,22 @@ func (a *answered) supported(w written) bool {
 		}
 		if is(float64(len(rows))) {
 			return true
+		}
+		totals := map[[3]string]float64{}
+		for _, row := range rows {
+			for i, text := range row {
+				f, ok := aFigure(text)
+				for j, value := range row {
+					if ok && i != j {
+						totals[[3]string{strconv.Itoa(i), strconv.Itoa(j), value}] += f.value
+					}
+				}
+			}
+		}
+		for _, total := range totals {
+			if is(total) {
+				return true
+			}
 		}
 		for _, column := range columns {
 			sum := 0.0
