@@ -40,6 +40,7 @@
 
 	let team = $state<TeamRow | null>(null);
 	let members = $state<TeamMemberRow[]>([]);
+	let membersRead = $state(false);
 	let assets = $state<Asset[]>([]);
 	let assetsTotal = $state(0);
 	let assetsPage = $state(1);
@@ -126,8 +127,10 @@
 			if (!response.ok) return;
 			const data = await response.json();
 			members = data.members ?? [];
+			membersRead = true;
 		} catch {
 			members = [];
+			membersRead = false;
 		}
 	}
 
@@ -593,7 +596,11 @@
 
 			<mm-tab-panel value="integrations">
 				{#if canSetChannels}
-					<TeamChannels {team} />
+					<TeamChannels
+						{team}
+						members={membersRead ? members.length : undefined}
+						onjoined={fetchMembers}
+					/>
 				{/if}
 				{#if canEditTeam}
 					<mm-section heading={m.teams_webhooks_heading()}>

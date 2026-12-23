@@ -35,6 +35,9 @@
 			: m.chat_channel_team_line({ team: d.team_name });
 	}
 
+	// A channel people outside the company can read hears nothing from Marmot until someone allows it
+	const silent = (d: ChatDestination) => !!d.external && !d.external_confirmed;
+
 	async function change(d: ChatDestination, next: Partial<ChatDestination>) {
 		const set = (value: ChatDestination) =>
 			(destinations = destinations.map((x) => (x.id === d.id ? value : x)));
@@ -108,6 +111,16 @@
 			{/if}
 			<div slot="secondary" class="mm-stack" style="--mm-gap: var(--space-2)">
 				{#if place(d)}<span>{place(d)}</span>{/if}
+				{#if silent(d)}
+					<span>{m.chat_channel_external_silent()}</span>
+					<span>
+						<mm-button size="sm" onclick={() => change(d, { external_confirmed: true })}>
+							{m.chat_channel_external_confirm()}
+						</mm-button>
+					</span>
+				{:else if d.external}
+					<span>{m.chat_channel_external()}</span>
+				{/if}
 				{#if d.events.length && d.include_results}
 					<span>{m.chat_channel_results_on()}</span>
 				{/if}

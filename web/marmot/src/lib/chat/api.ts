@@ -1,6 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 import { ApiError, throwApiError } from '#lib/stores/toast.ts';
-import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
+import { markReauthRequired, StepUpError } from '#lib/auth/stepUpApi.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 // Every request about chat: the bots Marmot answers through, the channels teams chose and the chat accounts people linked. Tokens only ever go to the server, which never returns one.
@@ -70,6 +70,8 @@ export interface ChatChannel {
 	name: string;
 	/** The server it is in, for a bot in several. */
 	workspace_name?: string;
+	/** People outside the company can read it. Only Slack says so. */
+	external?: boolean;
 }
 
 export interface ChatChannels {
@@ -95,6 +97,9 @@ export interface ChatDestination {
 	events: string[];
 	/** Updates show the start of a result, where everyone in the team may read it, and not only that one is ready. */
 	include_results: boolean;
+	/** People outside the company can read it, so Marmot is silent there until external_confirmed. */
+	external?: boolean;
+	external_confirmed?: boolean;
 	last_error?: string | null;
 }
 
@@ -166,6 +171,8 @@ export function chatErrorWords(err: unknown, fallback: string): string {
 		return m.chat_sign_in_again();
 	}
 	if (err instanceof ApiError && err.code === 'own_sign_in_required') return m.chat_own_sign_in();
+	// Its message is a code
+	if (err instanceof StepUpError) return fallback;
 	return err instanceof Error && err.message ? err.message : fallback;
 }
 
@@ -221,12 +228,15 @@ export const addDestination = (
 		answers: boolean;
 		events: string[];
 		include_results: boolean;
+		external_confirmed?: boolean;
 	}
 ) => send<ChatDestination>(`/teams/${at(teamId)}/chat-destinations`, 'POST', input);
 
 export const updateDestination = (
 	d: ChatDestination,
-	change: Partial<Pick<ChatDestination, 'answers' | 'events' | 'include_results'>>
+	change: Partial<
+		Pick<ChatDestination, 'answers' | 'events' | 'include_results' | 'external_confirmed'>
+	>
 ) => send<ChatDestination>(destination(d), 'PUT', change);
 
 export const removeDestination = (d: ChatDestination) => send<void>(destination(d), 'DELETE');

@@ -7,9 +7,9 @@
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import type { MmCheckedDetail } from '@marmotdata/elements/classes/checkbox.js';
 	import { fetchApi } from '#lib/api.ts';
-	import { throwApiError } from '#lib/stores/toast.ts';
+	import { ApiError, throwApiError } from '#lib/stores/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Team } from '#lib/teams/types.ts';
+	import type { TeamRow } from '#lib/teams/types.ts';
 	import {
 		addDestination,
 		AGENT_EVENTS,
@@ -18,6 +18,7 @@
 		listTeamChannels,
 		type ChatChannel
 	} from '#lib/chat/api.ts';
+	import EmptyTeamNote from './EmptyTeamNote.svelte';
 	import { channelLabel, platformName, platformOf } from '#lib/chat/platforms.ts';
 
 	// Gives a channel to a team: whose access answers there are held to, and whether Marmot answers, posts what the team's agents do, or both. It says who sees that before anything is saved.
@@ -25,14 +26,17 @@
 		bots,
 		team: fixed,
 		onclose,
-		onadded
+		onadded,
+		onjoined
 	}: {
 		/** The bots to choose from, each with the workspace or server it is in. */
 		bots: { id: string; provider: string; place: string }[];
 		/** The team the channel is for, when that is settled. */
-		team?: { id: string; name: string };
+		team?: Pick<TeamRow, 'id' | 'name' | 'created_via_sso' | 'member_count'>;
 		onclose: () => void;
 		onadded: (channel: string) => void;
+		/** The person joined the team, which nobody was in. */
+		onjoined?: () => void;
 	} = $props();
 
 	let connectionId = $state(untrack(() => bots[0].id));
@@ -41,6 +45,7 @@
 	let answers = $state(true);
 	let updates = $state(false);
 	let results = $state(false);
+	let outsideOk = $state(false);
 
 	const POLL_MS = 5_000;
 
@@ -49,7 +54,7 @@
 	let seenOnly = $state(false);
 	let loadingChannels = $state(true);
 	let channelsError = $state('');
-	let teams = $state<Team[] | null>(null);
+	let teams = $state<TeamRow[] | null>(null);
 	let teamsError = $state('');
 	let tried = $state(false);
 	let error = $state('');
@@ -58,6 +63,7 @@
 	let bot = $derived(bots.find((b) => b.id === connectionId) ?? bots[0]);
 	let channel = $derived(channels.find((c) => c.id === channelId));
 	let channelName = $derived(channel ? channelLabel(bot.provider, channel.name) : '');
+	let outside = $derived(!!channel?.external);
 	let team = $derived(fixed ?? teams?.find((t) => t.id === teamId));
 
 	// Whoever manages a team's channels may not manage the bot
@@ -95,7 +101,7 @@
 		try {
 			const res = await fetchApi('/teams?limit=100');
 			if (!res.ok) await throwApiError(res);
-			teams = ((await res.json()) as { teams?: Team[] }).teams ?? [];
+			teams = ((await res.json()) as { teams?: TeamRow[] }).teams ?? [];
 		} catch (err) {
 			teamsError = chatErrorWords(err, m.chat_teams_error());
 		}
@@ -112,7 +118,7 @@
 		e.preventDefault();
 		tried = true;
 		error = '';
-		if (saving || !channelId || !teamId || !(answers || updates)) return;
+		if (saving || !channelId || !teamId || !(answers || updates) || (outside && !outsideOk)) return;
 		saving = true;
 		try {
 			await addDestination(teamId, {
@@ -120,11 +126,16 @@
 				channel_id: channelId,
 				answers,
 				events: updates ? AGENT_EVENTS : [],
-				include_results: updates && results
+				include_results: updates && results,
+				...(outside ? { external_confirmed: true } : {})
 			});
 			onadded(channelName);
 		} catch (err) {
-			error = chatErrorWords(err, m.chat_channel_save_error());
+			// It was shared since the list was read, so it is asked about now
+			if (err instanceof ApiError && err.code === 'external_channel') {
+				channels = channels.map((c) => (c.id === channelId ? { ...c, external: true } : c));
+				tried = false;
+			} else error = chatErrorWords(err, m.chat_channel_save_error());
 		} finally {
 			saving = false;
 		}
@@ -179,13 +190,18 @@
 				value={channelId}
 				placeholder={loadingChannels ? m.common_loading() : m.chat_channel_placeholder()}
 				error={tried && !channelId ? m.chat_channel_required() : ''}
-				onmm-change={(e: CustomEvent<MmValueDetail>) => (channelId = e.detail.value)}
+				onmm-change={(e: CustomEvent<MmValueDetail>) => {
+					channelId = e.detail.value;
+					outsideOk = false;
+				}}
 			>
 				{#each channels as c (c.id)}
 					<mm-option
 						value={c.id}
 						label={channelLabel(bot.provider, c.name)}
-						description={c.workspace_name ?? ''}
+						description={[c.workspace_name, c.external && m.chat_channel_external()]
+							.filter(Boolean)
+							.join(' · ')}
 					></mm-option>
 				{/each}
 			</mm-combobox>
@@ -247,7 +263,24 @@
 			{/if}
 		</mm-fieldset>
 
-		{#if channelName && (answers || updates)}
+		{#if answers && team?.member_count === 0}
+			<EmptyTeamNote
+				{team}
+				onjoined={() => {
+					teams = teams?.map((t) => (t.id === team?.id ? { ...t, member_count: 1 } : t)) ?? null;
+					onjoined?.();
+				}}
+			/>
+		{/if}
+		{#if outside}
+			<mm-callout tone="warning" heading={m.chat_channel_external_heading()}></mm-callout>
+			<mm-checkbox
+				label={m.chat_channel_external_allow()}
+				checked={outsideOk}
+				error={tried && !outsideOk ? m.chat_channel_external_required() : ''}
+				onmm-change={(e: CustomEvent<MmCheckedDetail>) => (outsideOk = e.detail.checked)}
+			></mm-checkbox>
+		{:else if channelName && (answers || updates)}
 			<mm-callout
 				tone="info"
 				icon="visibility"

@@ -9,12 +9,25 @@
 		type ChatDestination,
 		type ChatWorkspace
 	} from '#lib/chat/api.ts';
+	import type { TeamRow } from '#lib/teams/types.ts';
 	import AddChannelBlade from '#components/chat/AddChannelBlade.svelte';
+	import EmptyTeamNote from '#components/chat/EmptyTeamNote.svelte';
 	import ChannelList from '#components/chat/ChannelList.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// The chat channels a team uses: where Marmot answers with what the team may see, and posts what its agents did.
-	let { team }: { team: { id: string; name: string } } = $props();
+	let {
+		team,
+		members,
+		onjoined
+	}: {
+		team: TeamRow;
+		/** How many people are in the team, once known. */
+		members?: number;
+		onjoined: () => void;
+	} = $props();
+
+	let teamId = $derived(team.id);
 
 	let workspaces = $state<ChatWorkspace[]>([]);
 	let destinations = $state<ChatDestination[] | null>(null);
@@ -46,7 +59,7 @@
 
 	$effect(() => {
 		destinations = null;
-		void load(team.id);
+		void load(teamId);
 	});
 </script>
 
@@ -68,7 +81,12 @@
 	{:else if !destinations}
 		<mm-skeleton loading count={2}></mm-skeleton>
 	{:else if destinations.length}
-		<ChannelList bind:destinations />
+		<div class="mm-stack" style="--mm-gap: var(--space-4)">
+			{#if members === 0 && !adding && destinations.some((d) => d.answers)}
+				<EmptyTeamNote {team} {onjoined} />
+			{/if}
+			<ChannelList bind:destinations />
+		</div>
 	{:else if bots.length}
 		<p class="m-0 text-mm-text-2">{m.chat_team_channels_empty()}</p>
 	{:else}
@@ -82,7 +100,8 @@
 {#if adding && bots.length}
 	<AddChannelBlade
 		{bots}
-		{team}
+		team={{ ...team, member_count: members }}
+		{onjoined}
 		onclose={() => (adding = false)}
 		onadded={(channel) => {
 			adding = false;
