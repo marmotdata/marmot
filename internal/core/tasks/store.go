@@ -60,6 +60,7 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.reports_to_user_id),
 		(SELECT tm.name FROM teams tm WHERE tm.id = t.reports_to_team_id),
 		(SELECT cd.channel_name FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
+	COALESCE((SELECT cd.provider FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held')`
 
 func scanTask(row pgx.Row) (*Task, error) {
@@ -80,7 +81,7 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
 		&t.ModelConnectionID, &t.AssetID, &owner.Type, &ownID, &owner.Name,
-		&to.Type, &toID, &to.Name, &t.HeldEvents,
+		&to.Type, &toID, &to.Name, &to.Provider, &t.HeldEvents,
 	)
 	if err != nil {
 		return nil, err

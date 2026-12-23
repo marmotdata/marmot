@@ -33146,6 +33146,15 @@ const docTemplate = `{
                     "description": "Name is the person's, team's or channel's name now. Read only.",
                     "type": "string"
                 },
+                "provider": {
+                    "description": "Provider is the chat platform a channel is on, and absent for a person or a team. Read only.",
+                    "type": "string",
+                    "enum": [
+                        "slack",
+                        "telegram",
+                        "discord"
+                    ]
+                },
                 "type": {
                     "type": "string",
                     "enum": [

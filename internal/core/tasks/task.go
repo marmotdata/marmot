@@ -367,6 +367,8 @@ type ReportsTo struct {
 	ID string `json:"id"`
 	// Name is the person's, team's or channel's name now. Read only.
 	Name string `json:"name,omitempty"`
+	// Provider is the chat platform a channel is on, and absent for a person or a team. Read only.
+	Provider string `json:"provider,omitempty" enums:"slack,telegram,discord"`
 } // @name TaskReportsTo
 
 // Kinds of SwitchOn.

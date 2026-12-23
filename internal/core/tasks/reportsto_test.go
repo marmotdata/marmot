@@ -43,7 +43,7 @@ func TestAnAgentReportsToAChannelOfATeamItsSaverIsIn(t *testing.T) {
 	team, channel := h.addChannel(t, "sales")
 	_, other := h.addChannel(t, "finance")
 	in := ordersTask()
-	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel, Name: "ignored"}
+	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel, Name: "ignored", Provider: "ignored"}
 	refused := func(who string, by Actor, to *ReportsTo, field string) {
 		t.Helper()
 		again := in
@@ -61,7 +61,7 @@ func TestAnAgentReportsToAChannelOfATeamItsSaverIsIn(t *testing.T) {
 	refused("the channel's id on the platform", h.alice, &ReportsTo{Type: ReportsToChannel, ID: "sales"}, "reports_to.id")
 	refused("not a kind", h.alice, &ReportsTo{Type: "room", ID: channel}, "reports_to.type")
 
-	want := ReportsTo{Type: ReportsToChannel, ID: channel, Name: "sales"}
+	want := ReportsTo{Type: ReportsToChannel, ID: channel, Name: "sales", Provider: "slack"}
 	task, err := h.svc.Create(ctx, h.alice, in)
 	if err != nil {
 		t.Fatal(err)

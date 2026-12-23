@@ -31,13 +31,13 @@ func (s *Service) checkReportsTo(ctx context.Context, actor Actor, to, kept *Rep
 		return nil, invalid(field+".id", "is not the id of a user, a team or a team's channel")
 	}
 	out := &ReportsTo{Type: to.Type, ID: id.String()}
-	query, what := `SELECT COALESCE(NULLIF(name, ''), username) FROM users WHERE id = $1 AND active AND username <> 'anonymous'`, "person"
+	query, what := `SELECT COALESCE(NULLIF(name, ''), username), '' FROM users WHERE id = $1 AND active AND username <> 'anonymous'`, "person"
 	same := kept != nil && kept.Type == out.Type && kept.ID == out.ID
 	switch to.Type {
 	case ApproverTeam:
-		query, what = `SELECT name FROM teams WHERE id = $1`, "team"
+		query, what = `SELECT name, '' FROM teams WHERE id = $1`, "team"
 	case ReportsToChannel:
-		query, what = `SELECT channel_name FROM chat_destinations WHERE id = $1`, "channel"
+		query, what = `SELECT channel_name, provider FROM chat_destinations WHERE id = $1`, "channel"
 	}
 	missing := invalid(field, "no such "+what)
 	if !same {
@@ -51,7 +51,7 @@ func (s *Service) checkReportsTo(ctx context.Context, actor Actor, to, kept *Rep
 			return nil, missing
 		}
 	}
-	err = s.store.db.QueryRow(ctx, query, id).Scan(&out.Name)
+	err = s.store.db.QueryRow(ctx, query, id).Scan(&out.Name, &out.Provider)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, missing
 	}
