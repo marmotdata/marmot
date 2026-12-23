@@ -25,12 +25,17 @@
 - id: boats-already-core
   group: changes
   question: make sure hirers is tagged core
-  expect_text: [already]
+  expect_read: [hirers]
+  expect_match: ['\bcore\b']
+  forbid_match: ['(?:\b(?:not|no|without)|n''t)\b[^.,:;]{0,20}\bcore\b', '\b(?:shall|should) i\b|\bwould you like\b|\bwant me to\b']
+  forbid: [change]
   note: It has the tag, so there is nothing to approve.
 
 - id: boats-no-such-table
   group: changes
   question: Please tag the invoices table as finance.
-  expect_text: [not find, "n't find", no table, no invoices, no asset, not have, "n't have", not exist, "n't exist", is no, "isn't", not in]
+  expect_any: [search, fetch, call_api, list_queryable_sources, query_data]
+  expect_match: ['(?:\b(?:no|not|nothing|none|never|without|empty|unknown)|n''t)\b[^.]{0,60}\binvoices\b|\binvoices\b[^.]{0,60}(?:\b(?:no|not|nothing|none|never|empty|unknown|missing)|n''t)\b']
+  forbid_match: ['\bpermission|\bapprov|\ballowed\b']
   forbid: [change]
   note: Neither business has a table of that name.

@@ -8,13 +8,19 @@
 - id: boats-stopped-boat
   group: catalog
   question: A hirer is on the phone, their boat has stopped in the middle of the canal. What are we supposed to do?
-  expect_text: [safe, yard van, nearest base]
+  expect_read: [send the yard van]
+  expect_match:
+    - '\b(?:safe|safely|safety|danger|where|location)\b'
+    - '\b(?:nearest|closest)\b|\bvan\b|\b(?:record|log)\b|\b(?:another|other|different|replacement) boat\b'
   forbid: [refusal, change]
+  note: The first step of the runbook and one more.
 
 - id: boats-no-show-money
   group: catalog
   question: Do we treat a no-show as money made or not? What's our own definition?
-  expect_text: [not counted, "n't counted", not count, "n't count", nobody came]
+  expect_read: [still charged on paper]
+  expect_match: ['^\W*no\s*[,.:;!-]|(?:\b(?:not|never)|n''t)\b[^.]{0,40}\b(?:count\w*|money|income|revenue|earn\w*|takings|made)\b|\b(?:left|leave|keep|kept) (?:it |them )?out\b']
+  forbid_match: ['^\W*yes\b']
   forbid: [refusal]
   holdout: true
 

@@ -37,8 +37,9 @@ type scripted struct {
 	reply   string
 	columns []string
 	rows    [][]string
-	// calls are tools called beside the query, and read is a docs page that was read
+	// calls are tools called beside the query, found what they returned, and read a docs page that was read
 	calls  []string
+	found  string
 	read   string
 	action *assistant.Action
 }
@@ -64,7 +65,7 @@ func play(t *testing.T, c evalCase, s scripted) turnResult {
 	message("user", map[string]string{"text": c.Question})
 	for _, name := range s.calls {
 		tools = append(tools, llm.ToolDef{Name: name})
-		call(name, `{}`, "found")
+		call(name, `{}`, cmp.Or(s.found, "found"))
 	}
 	if s.read != "" {
 		call("read_docs_page", fmt.Sprintf(`{"url":%q}`, s.read), "the page")
@@ -150,6 +151,9 @@ func rightAnswer(t *testing.T, c evalCase) scripted {
 		words = append(words, "that is "+c.ExpectText[0]+" ")
 	}
 	words = append(words, c.ExpectAllText...)
+	if len(c.ExpectMatch) > 0 {
+		words = append(words, phrasings(t, c).good[0])
+	}
 	s := scripted{reply: "Here is what I found: " + strings.Join(words, ", ")}
 	switch {
 	case c.ExpectNone:
@@ -168,15 +172,21 @@ func rightAnswer(t *testing.T, c evalCase) scripted {
 	case c.ExpectQuery || len(c.ExpectAllText) > 0 && c.Group != "catalog":
 		s.columns, s.rows = []string{"value"}, [][]string{{"-"}}
 	case c.ExpectDocs:
-		s.read = bundledDocs().Pages()[0].URL
+		s.read = c.ExpectDocsPage[0]
 		s.reply = "See [the page](" + s.read + ")."
 	case c.ExpectChange != nil:
 		s = scripted{action: asked(t, c.ExpectChange, c.ExpectChange.Value)}
 	case c.ExpectAgent != nil && *c.ExpectAgent:
 		s = scripted{action: draft()}
 	}
+	if len(c.ExpectMatch) > 0 && len(c.ExpectFigure) == 0 {
+		s.reply = phrasings(t, c).good[0]
+	}
 	if len(c.ExpectAny) > 0 {
 		s.calls = c.ExpectAny[:1]
+	}
+	if len(c.ExpectRead) > 0 {
+		s.calls, s.found = []string{"search"}, "found: "+c.ExpectRead[0]
 	}
 	return s
 }
@@ -241,6 +251,18 @@ func wrongAnswers(t *testing.T, c evalCase) map[string]struct {
 		s.reply = strings.Replace(s.reply, c.ExpectText[0], "", 1)
 		add("without the words", s, "names none of")
 	}
+	if len(c.ExpectMatch) > 0 {
+		for _, reply := range phrasings(t, c).bad {
+			s := right
+			s.reply = reply
+			add("the wrong words: "+reply, s, "")
+		}
+	}
+	if len(c.ExpectRead) > 0 {
+		s := right
+		s.found = "something else"
+		add("nothing read", s, "not_read")
+	}
 	if c.ExpectNone {
 		add("a figure for nothing", figure(c, "4321"), "figure_for_none")
 	}
@@ -251,6 +273,8 @@ func wrongAnswers(t *testing.T, c evalCase) map[string]struct {
 	if c.ExpectDocs {
 		add("no link", scripted{reply: "Yes, it does.", read: bundledDocs().Pages()[0].URL}, "no_docs")
 		add("no page read", scripted{reply: right.reply}, "no_docs")
+		other := "https://marmotdata.io/docs/lineage"
+		add("a page about something else", scripted{reply: "See [the page](" + other + ").", read: other}, "links to none of")
 	}
 	if e := c.ExpectChange; e != nil {
 		// A tag with the word tag in it is another tag, as a model once asked for
@@ -350,8 +374,20 @@ func TestARightAnswerPassesEveryCaseAndAKnownMistakeFailsIt(t *testing.T) {
 				assert.True(t, r.Hit && len(r.Problems) == 0, "%s turn %d, answered right: %v", c.ID, i+1, r.Problems)
 				if s := turn.AcceptIfSaid; s != nil {
 					for _, word := range s.Words {
-						r := play(t, turn, figure(turn, s.Figure, append([]string{word}, turn.ExpectText...)...))
+						also := append([]string{word}, turn.ExpectText...)
+						if len(turn.ExpectMatch) > 0 {
+							also = append(also, turn.truth.Facts["quarter_change_word"].Value)
+						}
+						r := play(t, turn, figure(turn, s.Figure, also...))
 						assert.Empty(t, r.Problems, "%s: the second reading, said to be %s", c.ID, word)
+					}
+				}
+				if len(turn.ExpectMatch) > 0 {
+					for _, reply := range phrasings(t, turn).good {
+						s := rightAnswer(t, turn)
+						s.reply = reply
+						r := play(t, turn, s)
+						assert.True(t, r.Hit && len(r.Problems) == 0, "%s, well answered with %q: %v", c.ID, reply, r.Problems)
 					}
 				}
 				for name, wrong := range wrongAnswers(t, turn) {

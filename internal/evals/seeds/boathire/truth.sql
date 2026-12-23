@@ -153,8 +153,9 @@ select pg_temp.figure('extras_refunded_percent', round(100.0 * count(*) filter (
 select pg_temp.mistake('extras_refunded_percent_of_marked', 'extras_refunded_percent', 'only the extras marked true or false, though an empty one was not refunded', round(100.0 * count(*) filter (where refunded) / count(refunded), 2)) from extras;
 
 -- Other words for the way the quarter went, since an answer may use any of them.
+-- The ways to say which way it went, and the opposite, as expressions for expect_match
 select pg_temp.figure('quarter_change_' || way.name, case when quarter_change_word.value = 'more' then way.more else way.less end)
-from (values ('higher', 'higher', 'lower'), ('rose', 'rose', 'fell'), ('increase', 'increase', 'decrease'), ('up', ' up ', ' down ')) way (name, more, less), facts quarter_change_word where quarter_change_word.name = 'quarter_change_word';
+from (values ('says', 'more|higher|rose|risen|increase\w*|up|grew|growth|gain\w*|ahead|better', 'less|lower|fell|fallen|dropp?\w*|decrease\w*|down|decline\w*|shrank|behind|worse'), ('says_not', 'less|lower|fell|fallen|dropp?\w*|decrease\w*|down|decline\w*|shrank|behind|worse', 'more|higher|rose|risen|increase\w*|up|grew|growth|gain\w*|ahead|better')) way (name, more, less), facts quarter_change_word where quarter_change_word.name = 'quarter_change_word';
 
 -- More than one condition at once, each mistake leaving one of them out. Only the ones that every load tells apart are named.
 create temp view full_hires as select h.*, b.boat_name, b.boat_class, b.withdrawn_on, a.base_name, a.waterway, p.home_country from hires h join boats b using (boat_id) join bases a using (base_id) join hirers p using (hirer_id);

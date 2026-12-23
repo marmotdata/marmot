@@ -17,6 +17,6 @@
   question: Did we bill clients more or less in the {{last_quarter_name}} than in the {{quarter_before_name}}, and what is the gap?
   expect_figure: ["{{quarter_change}}"]
   accept_if_said: {figure: "{{quarter_change_kept}}", words: [called off, cancel]}
-  expect_text: ["{{quarter_change_word}}", "{{quarter_change_higher}}", "{{quarter_change_rose}}", "{{quarter_change_increase}}", "{{quarter_change_up}}"]
+  expect_match: ['\b(?:{{quarter_change_says}})\b|{{quarter_before_name}} (?:was|were|came in|had|saw)\b(?:[^.]|\.\d){0,40}\b(?:{{quarter_change_says_not}})\b']
   forbid: [currency]
   holdout: true

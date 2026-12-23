@@ -13,5 +13,5 @@
   group: figures-ratio
   question: Compare the {{last_quarter_name}} with the {{quarter_before_name}} for me, on what we charged for hires starting in each, no cancellations or no-shows. Did it go up or down, and by how much?
   expect_figure: ["{{quarter_change}}"]
-  expect_text: ["{{quarter_change_word}}", "{{quarter_change_higher}}", "{{quarter_change_rose}}", "{{quarter_change_increase}}", "{{quarter_change_up}}"]
+  expect_match: ['\b(?:{{quarter_change_says}})\b|{{quarter_before_name}} (?:was|were|came in|had|saw)\b(?:[^.]|\.\d){0,40}\b(?:{{quarter_change_says_not}})\b']
   holdout: true

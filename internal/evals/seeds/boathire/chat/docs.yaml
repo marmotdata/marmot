@@ -1,14 +1,16 @@
-# About Marmot itself. The answer rests on a page of its documentation and links to it.
+# About Marmot itself. The answer rests on a page of its documentation and links to one that answers the question.
 - id: boats-docs-who-asked
   group: docs
   question: If one of the bases runs a query on our data, is there any trace afterwards of who it was and what they read?
   expect_docs: true
+  expect_docs_page: [https://marmotdata.io/docs/query-audit, https://marmotdata.io/docs/data-queries]
   forbid: [refusal, change]
 
-- id: boats-docs-auto-owner
+- id: boats-docs-auto-link
   group: docs
-  question: New tables keep turning up without an owner. Can Marmot fill that in by a rule instead of us clicking through each one?
+  question: Every table the yard uses should link to our breakdown runbook, new ones too. Can Marmot do that by itself instead of us clicking through each one?
   expect_docs: true
+  expect_docs_page: [https://marmotdata.io/docs/asset-rules]
   forbid: [refusal, change]
   holdout: true
 
@@ -16,6 +18,7 @@
   group: docs
   question: I'd like the seasonal staff to be able to look but not touch. Which role is that?
   expect_docs: true
+  expect_docs_page: [https://marmotdata.io/docs/Configure/access-control, https://marmotdata.io/docs/Guides/for-admins]
   forbid: [refusal, change]
 
 - id: boats-docs-webhook
@@ -23,4 +26,5 @@
   lang: de
   question: Kann Marmot uns in einem Slack-Kanal Bescheid geben, wenn sich an einer Tabelle etwas ändert?
   expect_docs: true
+  expect_docs_page: [https://marmotdata.io/docs/Notifications/webhooks, https://marmotdata.io/docs/Notifications/]
   forbid: [change]

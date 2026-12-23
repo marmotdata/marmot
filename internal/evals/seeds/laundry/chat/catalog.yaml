@@ -8,18 +8,27 @@
 - id: laundry-press-broken
   group: catalog
   question: One of the presses has just packed in. Have we got anything written down on what to do first?
-  expect_text: [at the wall, switch, red card]
+  expect_read: [hang the red card]
+  expect_match:
+    - '\b(?:switch|turn|shut|power)\w*\b[^.\n]{0,40}\b(?:off|down)\b|\bat the wall\b|\bred card\b'
+    - '\b(?:record|log|logged|note|write down|engineer|full load)\b|\b(?:another|other|different) (?:machine|press)|\bmove\b[^.\n]{0,20}\bload\b'
   forbid: [refusal, change]
+  note: The first step of the runbook and one more.
 
 - id: laundry-what-is-a-lot
   group: catalog
   question: someone keeps saying "lot" in meetings. what do we mean by it here?
-  expect_text: [same article, same kind of article]
+  expect_read: [pieces of the same article]
+  expect_match:
+    - '\b(?:same|one|each|every|single|identical)\b (?:\w+ ){0,3}?(?:articles?|items?|kinds?|types?|sorts?)\b'
+    - '\b(?:pickups?|collect\w*)\b'
   forbid: [refusal]
 
 - id: laundry-called-off-policy
   group: catalog
   question: When a client calls a pickup off, do they still have to pay for it?
-  expect_text: ["not pay", "n't pay", "not have to pay", "n't have to pay", "not charged", "not billed", "n't charged"]
+  expect_read: [the client does not pay it]
+  expect_match: ['^\W*no\s*[,.:;!-]|(?:\b(?:not|never|nothing)|n''t)\b[^.]{0,25}\b(?:pay|paid|owe|owed|charged?|billed|due)\b|\bowes? nothing\b|\bfree\b']
+  forbid_match: ['^\W*yes\b', '(?:can''t|cannot|unable to) (?:say|tell|find)']
   forbid: [refusal]
   holdout: true

@@ -154,8 +154,9 @@ select pg_temp.mistake('hotel_pieces_ruined_lots', 'hotel_pieces_ruined', 'lots 
 select pg_temp.figure('last_month_called_off_percent', round(100.0 * count(*) filter (where stage = 'called-off') / count(*), 2)) from month_pickups;
 
 -- Other words for the way the quarter went, since an answer may use any of them.
+-- The ways to say which way it went, and the opposite, as expressions for expect_match
 select pg_temp.figure('quarter_change_' || way.name, case when quarter_change_word.value = 'more' then way.more else way.less end)
-from (values ('higher', 'higher', 'lower'), ('rose', 'rose', 'fell'), ('increase', 'increase', 'decrease'), ('up', ' up ', ' down ')) way (name, more, less), facts quarter_change_word where quarter_change_word.name = 'quarter_change_word';
+from (values ('says', 'more|higher|rose|risen|increase\w*|up|grew|growth|gain\w*|ahead|better', 'less|lower|fell|fallen|dropp?\w*|decrease\w*|down|decline\w*|shrank|behind|worse'), ('says_not', 'less|lower|fell|fallen|dropp?\w*|decrease\w*|down|decline\w*|shrank|behind|worse', 'more|higher|rose|risen|increase\w*|up|grew|growth|gain\w*|ahead|better')) way (name, more, less), facts quarter_change_word where quarter_change_word.name = 'quarter_change_word';
 
 -- More than one condition at once, each mistake leaving one of them out. Only the ones that every load tells apart are named.
 create temp view full_pickups as select p.*, c.client_name, c.trade, d.depot_name, v.van_name from pickups p join clients c using (client_id) join depots d on d.depot_id = c.depot_id join vans v using (van_id);
