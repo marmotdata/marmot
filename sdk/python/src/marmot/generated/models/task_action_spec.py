@@ -23,7 +23,6 @@ from typing_extensions import Self
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_tool_param import PluginsdkToolParam
-from marmot.generated.models.pluginsdk_tool_path import PluginsdkToolPath
 
 
 class TaskActionSpec(BaseModel):
@@ -48,7 +47,7 @@ class TaskActionSpec(BaseModel):
         default=None, description='Name is the tool\'s identifier, snake_case, such as "scale".'
     )
     params: list[PluginsdkToolParam] | None = None
-    path: PluginsdkToolPath | None = Field(
+    path: StrictStr | None = Field(
         default=None,
         description="Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.",
     )

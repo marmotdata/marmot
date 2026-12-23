@@ -7059,10 +7059,9 @@ definitions:
           $ref: '#/definitions/pluginsdk.ToolParam'
         type: array
       path:
-        allOf:
-        - $ref: '#/definitions/pluginsdk.ToolPath'
         description: Path says which way the tool changes its target. Leave it empty
           for a tool that acts on the target itself.
+        type: string
       reversibility:
         $ref: '#/definitions/pluginsdk.Reversibility'
       risk:
@@ -10662,16 +10661,6 @@ definitions:
       type:
         $ref: '#/definitions/pluginsdk.ParamType'
     type: object
-  pluginsdk.ToolPath:
-    enum:
-    - source
-    - request
-    - break_glass
-    type: string
-    x-enum-varnames:
-    - PathSource
-    - PathRequest
-    - PathBreakGlass
   pluginsdk.ToolSpec:
     properties:
       description:
@@ -10689,10 +10678,9 @@ definitions:
           $ref: '#/definitions/pluginsdk.ToolParam'
         type: array
       path:
-        allOf:
-        - $ref: '#/definitions/pluginsdk.ToolPath'
         description: Path says which way the tool changes its target. Leave it empty
           for a tool that acts on the target itself.
+        type: string
       reversibility:
         $ref: '#/definitions/pluginsdk.Reversibility'
       risk:

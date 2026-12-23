@@ -39,9 +39,7 @@ type TaskActionSpec struct {
 	Params []*PluginsdkToolParam `json:"params"`
 
 	// Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.
-	Path struct {
-		PluginsdkToolPath
-	} `json:"path,omitempty"`
+	Path string `json:"path,omitempty"`
 
 	// reversibility
 	Reversibility PluginsdkReversibility `json:"reversibility,omitempty"`
@@ -68,10 +66,6 @@ func (m *TaskActionSpec) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateParams(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.validatePath(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -114,14 +108,6 @@ func (m *TaskActionSpec) validateParams(formats strfmt.Registry) error {
 			}
 		}
 
-	}
-
-	return nil
-}
-
-func (m *TaskActionSpec) validatePath(formats strfmt.Registry) error {
-	if typeutils.IsZero(m.Path) { // not required
-		return nil
 	}
 
 	return nil
@@ -177,10 +163,6 @@ func (m *TaskActionSpec) ContextValidate(ctx context.Context, formats strfmt.Reg
 		res = append(res, err)
 	}
 
-	if err := m.contextValidatePath(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidateReversibility(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -220,11 +202,6 @@ func (m *TaskActionSpec) contextValidateParams(ctx context.Context, formats strf
 		}
 
 	}
-
-	return nil
-}
-
-func (m *TaskActionSpec) contextValidatePath(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

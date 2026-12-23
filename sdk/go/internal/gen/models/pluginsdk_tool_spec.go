@@ -33,9 +33,7 @@ type PluginsdkToolSpec struct {
 	Params []*PluginsdkToolParam `json:"params"`
 
 	// Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.
-	Path struct {
-		PluginsdkToolPath
-	} `json:"path,omitempty"`
+	Path string `json:"path,omitempty"`
 
 	// reversibility
 	Reversibility PluginsdkReversibility `json:"reversibility,omitempty"`
@@ -59,10 +57,6 @@ func (m *PluginsdkToolSpec) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateParams(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.validatePath(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -105,14 +99,6 @@ func (m *PluginsdkToolSpec) validateParams(formats strfmt.Registry) error {
 			}
 		}
 
-	}
-
-	return nil
-}
-
-func (m *PluginsdkToolSpec) validatePath(formats strfmt.Registry) error {
-	if typeutils.IsZero(m.Path) { // not required
-		return nil
 	}
 
 	return nil
@@ -168,10 +154,6 @@ func (m *PluginsdkToolSpec) ContextValidate(ctx context.Context, formats strfmt.
 		res = append(res, err)
 	}
 
-	if err := m.contextValidatePath(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidateReversibility(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -211,11 +193,6 @@ func (m *PluginsdkToolSpec) contextValidateParams(ctx context.Context, formats s
 		}
 
 	}
-
-	return nil
-}
-
-func (m *PluginsdkToolSpec) contextValidatePath(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

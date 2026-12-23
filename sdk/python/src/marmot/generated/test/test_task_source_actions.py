@@ -58,7 +58,7 @@ class TestTaskSourceActions(unittest.TestCase):
                                     required = True,
                                     type = 'string', )
                                 ],
-                            path = null,
+                            path = '',
                             reversibility = 'reversible',
                             risk = 0,
                             switched_on = True,

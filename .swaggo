@@ -1,3 +1,4 @@
 // Types of other modules that the API describes in another way (see swag's --overridesFile).
 // An enum with a description of its own becomes a type the generated Go client cannot read.
 replace github.com/marmotdata/plugin-sdk.IdentityScope string
+replace github.com/marmotdata/plugin-sdk.ToolPath string
