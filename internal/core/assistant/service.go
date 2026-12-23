@@ -1667,6 +1667,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if err := json.Unmarshal(call.Input, &in); err != nil {
 			return fail("input is not a JSON object")
 		}
+		in = bareTag(in, rows.asked)
 		p, err := prepare(in)
 		if err != nil {
 			return fail(err.Error())
