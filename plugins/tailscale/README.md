@@ -13,9 +13,7 @@ Marmot needs an OAuth client that can only read. You have to be an Owner, Admin 
 
 Tailscale requires the posture scope wherever the policy scope is used. The client belongs to the tailnet and doesn't expire. An API access token doesn't work here, because it can do everything its owner can.
 
-If the client can do more than this, the run still succeeds and the tailnet's page in Marmot says what to take away. Without the policy scope, Marmot still catalogues the devices. The page of the access policy then says which scope is missing.
-
-If you replace the client with one that lacks the policy scope, the policy keeps its page in Marmot but loses its rules there.
+If the client can do more than this, the run still succeeds and the tailnet's page in Marmot says what to take away. Without the policy scope, Marmot still catalogues the devices. Each run then ends with a warning that says which scope is missing, and the access policy stays in the catalog as Marmot last read it.
 
 ## Links to your machines
 

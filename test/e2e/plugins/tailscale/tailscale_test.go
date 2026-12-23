@@ -137,16 +137,22 @@ func TestTailscale(t *testing.T) {
 
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
-	tailnet, policy := "mrn://asset/tailnet/tailscale@"+zone+"/tail1a2b3c.ts.net", "mrn://asset/access-policy/tailscale@"+zone+"/tail1a2b3c.ts.net"
+	tailnet := "mrn://asset/tailnet/tailscale@" + zone + "/tail1a2b3c.ts.net"
 	t.Run("Rights", func(t *testing.T) {
 		defer func() { f.set(all, scopes); run() }()
 		f.set(all, "devices:core:read")
-		if r := run(); r.AssetsDeleted != 0 {
+		r := run()
+		if r.AssetsDeleted != 0 {
 			t.Errorf("a run without the right to the policy removed %d assets", r.AssetsDeleted)
 		}
-		if text := body(policy); !strings.Contains(text, "lacks the scope policy_file:read") {
-			t.Errorf("the policy doesn't say which right is missing: %s", text)
+		var got struct {
+			Warnings []string `json:"warnings"`
 		}
+		c.JSON(t, http.MethodGet, "/api/v1/ingestion/runs/"+r.ID, nil, http.StatusOK, &got)
+		if text := strings.Join(got.Warnings, " "); !strings.Contains(text, "lacks the scope policy_file:read") {
+			t.Errorf("the run doesn't warn which right is missing: %s", text)
+		}
+		harness.AssertCatalog(t, c, want)
 		f.set(all, "all")
 		run()
 		if text := body(tailnet); !strings.Contains(text, "can change your tailnet (all)") {

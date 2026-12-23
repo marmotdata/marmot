@@ -162,11 +162,16 @@ func TestMissingRights(t *testing.T) {
 			f := newFake(t)
 			f.scope = tc.scope
 			f.fail["acl"] = http.StatusForbidden
-			assets, _, err := run(t, f)
+			assets, res, err := run(t, f)
 			require.NoError(t, err)
-			require.Len(t, assets, 4, "the policy asset stays, so nothing written on it is lost")
-			assert.Len(t, assets[policyMRN].Metadata, 1)
-			assert.Contains(t, assets[policyMRN].Metadata["not_read"], "lacks the scope "+tc.lacks)
+			require.Len(t, assets, 3)
+			assert.NotContains(t, assets, policyMRN, "it counts as read when it is sent")
+			for _, e := range res.Lineage {
+				assert.NotEqual(t, policyMRN, e.Target)
+			}
+			require.Len(t, res.NotRead, 1)
+			assert.Equal(t, policyMRN, res.NotRead[0].Under)
+			assert.Contains(t, res.NotRead[0].Reason, "lacks the scope "+tc.lacks)
 		})
 	}
 

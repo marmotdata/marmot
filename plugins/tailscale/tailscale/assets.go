@@ -48,7 +48,7 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if name == "" {
 		return nil, errors.New("the tailnet has no device of its own, so Marmot can't tell its name. Set the name in the catalog in the advanced settings")
 	}
-	fields, err := c.policyFields(ctx)
+	fields, unread, err := c.policyFields(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -63,8 +63,12 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	tailnetMRN := config.AssetMRN(typeTailnet, provider, name)
 	d.add(typeTailnet, name, tailnetMRN, TailnetFields{DNSName: domain, Credential: excess})
 	policyMRN := config.AssetMRN(typePolicy, provider, name)
-	d.add(typePolicy, "Access policy of "+name, policyMRN, fields)
-	d.link(tailnetMRN, policyMRN, edgeContains)
+	if unread != "" {
+		d.result.NotRead = []pluginsdk.NotRead{{Under: policyMRN, Reason: unread}}
+	} else {
+		d.add(typePolicy, "Access policy of "+name, policyMRN, fields)
+		d.link(tailnetMRN, policyMRN, edgeContains)
+	}
 
 	same := map[string]int{}
 	for _, dev := range devices {
@@ -85,30 +89,30 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	return &d.result, nil
 }
 
-// policyFields reads the policy. A right the credential lacks leaves its facts out and says so on the asset, which stays, so nothing people wrote on it is lost. Any other failure fails the run.
-func (c *client) policyFields(ctx context.Context) (PolicyFields, error) {
+// policyFields reads the policy, or says why the credential has no right to it. Any other failure fails the run.
+func (c *client) policyFields(ctx context.Context) (f PolicyFields, unread string, err error) {
 	p, version, err := c.policy(ctx)
 	if err != nil {
 		if lacks := c.missing(err, scopePolicy, scopePosture); lacks != nil {
-			return PolicyFields{NotRead: lacking("who may reach what", lacks)}, nil
+			return f, lacking("who may reach what", lacks) + ".", nil
 		}
-		return PolicyFields{}, err
+		return f, "", err
 	}
 	count, tests := len(p.ACLs)+len(p.Grants), len(p.Tests)
-	f := PolicyFields{
+	f = PolicyFields{
 		Version: version, Rules: capped(lines(p.network())), RulesNote: p.note(), SSHRules: capped(lines(p.ssh())), RuleCount: &count, TestCount: &tests,
 		Hosts: capped(p.hosts()), Groups: capped(slices.Sorted(maps.Keys(p.Groups))), Tags: capped(slices.Sorted(maps.Keys(p.TagOwners))),
 	}
 	m, err := c.management(ctx)
 	if err != nil {
 		if !denied(err) {
-			return PolicyFields{}, err
+			return PolicyFields{}, "", err
 		}
 		f.NotRead = noManagement
-		return f, nil
+		return f, "", nil
 	}
 	f.Elsewhere, f.ManagedLink = &m.Elsewhere, m.Link
-	return f, nil
+	return f, "", nil
 }
 
 const noManagement = "Tailscale doesn't let Marmot see whether the policy file is kept elsewhere, such as in a Git repository. Check that before you change it"
