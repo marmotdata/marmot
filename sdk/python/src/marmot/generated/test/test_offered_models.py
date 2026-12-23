@@ -39,6 +39,7 @@ class TestOfferedModels(unittest.TestCase):
                         context_tokens = 56,
                         id = '', )
                     ],
+                problem = 'key_refused',
                 suggested = ''
             )
         else:

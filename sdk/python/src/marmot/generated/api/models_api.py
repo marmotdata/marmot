@@ -2240,7 +2240,7 @@ class ModelsApi:
     ) -> OfferedModels:
         """List the models a service offers
 
-        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none.
+        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none.
 
         :param offered_models_request: Service to ask (required)
         :type offered_models_request: OfferedModelsRequest
@@ -2307,7 +2307,7 @@ class ModelsApi:
     ) -> ApiResponse[OfferedModels]:
         """List the models a service offers
 
-        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none.
+        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none.
 
         :param offered_models_request: Service to ask (required)
         :type offered_models_request: OfferedModelsRequest
@@ -2374,7 +2374,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """List the models a service offers
 
-        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none.
+        Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none.
 
         :param offered_models_request: Service to ask (required)
         :type offered_models_request: OfferedModelsRequest

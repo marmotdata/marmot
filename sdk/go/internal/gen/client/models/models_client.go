@@ -614,7 +614,7 @@ func (a *Client) ListModelsContext(ctx context.Context, params *ListModelsParams
 
 // ListOfferedModels lists the models a service offers.
 //
-// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none..
+// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -633,7 +633,7 @@ func (a *Client) ListOfferedModels(params *ListOfferedModelsParams, authInfo run
 
 // ListOfferedModelsContext lists the models a service offers.
 //
-// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models. Give id to use a stored connection's API key when the request has none..
+// Ask the service at an address which models it has, for a form to offer. Only the API key is sent, and nothing is stored. suggested is one that can use tools, when that can be told. base_url is the address the models were found at, with the /v1 it lacked. The list is empty when the service does not answer or does not list its models, and problem says so when the address (no_answer) or the key (key_refused) is to blame. Give id to use a stored connection's API key when the request has none..
 //
 // Do not use the deprecated [ListOfferedModelsParams.Context] with this method: it would be ignored.
 func (a *Client) ListOfferedModelsContext(ctx context.Context, params *ListOfferedModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOfferedModelsOK, error) {

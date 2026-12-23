@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -36,11 +36,25 @@ class OfferedModels(BaseModel):
         default=None,
         description="Models is empty when the service does not say, which many do not.",
     )
+    problem: StrictStr | None = Field(
+        default=None,
+        description="Problem says why there is no list when the address or the key is to blame.",
+    )
     suggested: StrictStr | None = Field(
         default=None,
         description="Suggested is the id of the model to start with, one that can use tools. It is empty when nothing tells the models apart.",
     )
-    __properties: ClassVar[list[str]] = ["base_url", "models", "suggested"]
+    __properties: ClassVar[list[str]] = ["base_url", "models", "problem", "suggested"]
+
+    @field_validator("problem")
+    def problem_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["key_refused", "no_answer"]):
+            raise ValueError("must be one of enum values ('key_refused', 'no_answer')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -102,6 +116,7 @@ class OfferedModels(BaseModel):
                 "models": [OfferedModel.from_dict(_item) for _item in obj["models"]]
                 if obj.get("models") is not None
                 else None,
+                "problem": obj.get("problem"),
                 "suggested": obj.get("suggested"),
             }
         )

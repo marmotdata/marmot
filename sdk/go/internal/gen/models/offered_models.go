@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -25,6 +26,10 @@ type OfferedModels struct {
 	// Models is empty when the service does not say, which many do not.
 	Models []*OfferedModel `json:"models"`
 
+	// Problem says why there is no list when the address or the key is to blame.
+	// Enum: ["key_refused","no_answer"]
+	Problem string `json:"problem,omitempty"`
+
 	// Suggested is the id of the model to start with, one that can use tools. It is empty when nothing tells the models apart.
 	Suggested string `json:"suggested,omitempty"`
 }
@@ -34,6 +39,10 @@ func (m *OfferedModels) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateModels(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateProblem(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -68,6 +77,48 @@ func (m *OfferedModels) validateModels(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+var offeredModelsTypeProblemPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["key_refused","no_answer"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		offeredModelsTypeProblemPropEnum = append(offeredModelsTypeProblemPropEnum, v)
+	}
+}
+
+const (
+
+	// OfferedModelsProblemKeyRefused captures enum value "key_refused"
+	OfferedModelsProblemKeyRefused string = "key_refused"
+
+	// OfferedModelsProblemNoAnswer captures enum value "no_answer"
+	OfferedModelsProblemNoAnswer string = "no_answer"
+)
+
+// prop value enum
+func (m *OfferedModels) validateProblemEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, offeredModelsTypeProblemPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *OfferedModels) validateProblem(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Problem) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateProblemEnum("problem", "body", m.Problem); err != nil {
+		return err
 	}
 
 	return nil
