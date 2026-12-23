@@ -42,10 +42,12 @@ The chart creates the runner's service account, a Role in each namespace you lis
 ```bash
 helm install marmot-tools marmotdata/marmot-kubernetes-tools \
   --namespace marmot --create-namespace \
+  --set serviceAccount.name=marmot-tools \
+  --set discovery.enabled=true \
   --set 'namespaces={payments,checkout}'
 ```
 
-Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
+Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
 
 </Step>
 <Step title="Write the pipeline">
@@ -214,7 +216,8 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | An approved change fails with `forbidden` | The chart doesn't grant it, or the namespace isn't in the chart's `namespaces`. Upgrade the chart with the same namespaces as the pipeline. |
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
 | A change is refused because the object is managed by Flux or Argo CD | Make the change in Git. |
-| A change is marked stale | The object changed since the plan. Select **Plan again** on the change, then approve the new plan. |
+| `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
+| A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ## Next steps
 

@@ -144,9 +144,10 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |
 | `triggers.enabled` | Grant watching workloads and events in `namespaces` | `true` |
 | `triggers.clusterWide` | Grant watching every namespace and nodes. Reads every pod's status, never a Secret or log | `false` |
+| `discovery.enabled` | Grant what the pipeline's own runs read in `namespaces`. Needed when the pipeline signs in as this service account | `false` |
 | `maxReplicas` | Most replicas the admission policy admits. At or above the plugin's `tools.max_replicas` | `20` |
 | `selector` | Labels every changed object must carry. Match the plugin's `tools.selector` | `{}` |
 | `admissionPolicy.enabled` | Install the admission policy | `true` |
-| `serviceAccount.name` | The runner's service account | The release name |
+| `serviceAccount.name` | The runner's service account | `<release name>-marmot-kubernetes-tools` |
 
 The chart grants no access to Secrets, no create or delete, no `exec` and nothing on RBAC. Its admission policy refuses, from the runner, any change beyond the fields a tool touches, and refuses every change if it can't be evaluated. It doesn't grant rolling back, because admission can't tell a rollback from any other change to a pod template.

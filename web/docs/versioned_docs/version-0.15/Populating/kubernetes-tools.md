@@ -30,6 +30,7 @@ The chart creates the runner's service account, a Role in each namespace you lis
 ```bash
 helm install marmot-tools marmotdata/marmot-kubernetes-tools \
   --namespace marmot --create-namespace \
+  --set serviceAccount.name=marmot-tools \
   --set 'namespaces={payments,checkout}'
 ```
 

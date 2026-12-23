@@ -42,6 +42,13 @@ triggers:
   # pod's status in the cluster, though never a Secret or a log.
   clusterWide: false
 
+# What the pipeline that catalogs these namespaces reads, for a pipeline that
+# signs in as this ServiceAccount for its runs as well as for its tools.
+discovery:
+  # get on each namespace in namespaces, and get and list in it on services,
+  # pods, Deployments, StatefulSets, ReplicaSets, Jobs and CronJobs.
+  enabled: false
+
 # Highest replica count the admission policy admits from the runner. Keep it
 # at or above the plugin's tools.max_replicas, which refuses first.
 maxReplicas: 20

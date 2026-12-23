@@ -70,6 +70,22 @@ rules:
   # Triggers watch these through informers, which list and then watch.
   {{- include "marmot-tools.triggerRules" $ | nindent 2 }}
   {{- end }}
+  {{- if $.Values.discovery.enabled }}
+  # A pipeline's runs. A Role may grant get on the one namespace it is in.
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: [{{ $ns | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["services", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs", "jobs"]
+    verbs: ["get", "list"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

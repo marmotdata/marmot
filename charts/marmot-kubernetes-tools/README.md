@@ -36,6 +36,10 @@ One Role and RoleBinding in each namespace in `namespaces`, with only what the s
 | | `pods/log` | get |
 | | Deployments, StatefulSets, DaemonSets, Jobs, CronJobs | get, list |
 | Triggers (`triggers.enabled`) | Pods, Events, PersistentVolumeClaims, ReplicaSets, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, HorizontalPodAutoscalers | get, list, watch |
+| Discovery (`discovery.enabled`) | The namespace itself | get |
+| | Services, Pods, Deployments, StatefulSets, ReplicaSets, Jobs, CronJobs | get, list |
+
+`discovery.enabled` is off by default. Turn it on when the pipeline signs in as this ServiceAccount, since its runs read what the tools never do and fail without it.
 
 With `tools.cordon` on, one ClusterRole grants get, list, watch and patch on Nodes, since nodes belong to no namespace. List lets the plugin refuse to cordon the last schedulable node.
 
@@ -73,7 +77,7 @@ Kubernetes 1.30 or later, where ValidatingAdmissionPolicy is generally available
 | Value | Default | Meaning |
 | --- | --- | --- |
 | `serviceAccount.create` | `true` | Create the runner's ServiceAccount |
-| `serviceAccount.name` | release name | Name of the ServiceAccount |
+| `serviceAccount.name` | `<release name>-marmot-kubernetes-tools` | Name of the ServiceAccount |
 | `serviceAccount.annotations` | `{}` | Annotations, for example for cloud workload identity |
 | `namespaces` | `[]` | Namespaces tools may change; required for any namespaced verb |
 | `tools.scale` | `true` | Grant `scale` |
@@ -83,6 +87,7 @@ Kubernetes 1.30 or later, where ValidatingAdmissionPolicy is generally available
 | `tools.observe` | `true` | Grant the reads `workload_status`, `pod_logs` and `recent_events` |
 | `triggers.enabled` | `true` | Grant what triggers watch, in each namespace in `namespaces` |
 | `triggers.clusterWide` | `false` | Grant it across the cluster, and Nodes, through a ClusterRole |
+| `discovery.enabled` | `false` | Grant what the pipeline's own runs read, in each namespace in `namespaces` |
 | `maxReplicas` | `20` | Highest replica count admitted, from 1 to 1000 |
 | `selector` | `{}` | Labels every changed object must carry, nodes included |
 | `admissionPolicy.enabled` | `true` | Install the admission policy |

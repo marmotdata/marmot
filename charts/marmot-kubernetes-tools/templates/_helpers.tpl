@@ -22,12 +22,12 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- printf "system:serviceaccount:%s:%s" .Release.Namespace (include "marmot-tools.serviceAccountName" .) -}}
 {{- end -}}
 
-{{/* Whether any namespaced verb, the reads or the triggers are on, so a Role has something to grant. */}}
+{{/* Whether any namespaced verb, the reads, the triggers or discovery are on, so a Role has something to grant. */}}
 {{- define "marmot-tools.namespaced" -}}
 {{- with .Values.tools -}}
 {{- if or .scale .rolloutRestart .cronJobs .observe -}}true{{- end -}}
 {{- end -}}
-{{- if .Values.triggers.enabled -}}true{{- end -}}
+{{- if or .Values.triggers.enabled .Values.discovery.enabled -}}true{{- end -}}
 {{- end -}}
 
 
