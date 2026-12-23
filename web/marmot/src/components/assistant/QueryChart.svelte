@@ -516,6 +516,8 @@
 		font-family: var(--font-mono);
 		/* design-check-allow raw-length: the approved chart design sets a chart's labels in 11px mono, which no type token holds */
 		font-size: 11px;
+		/* Keeps a character at the width the layout counts with (MONO_CHAR); without it a plain screen rounds each one up and long labels leave the card */
+		text-rendering: geometricPrecision;
 		font-variant-numeric: tabular-nums;
 	}
 	text {

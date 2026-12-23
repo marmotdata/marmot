@@ -6,6 +6,7 @@
  *   node scripts/test-charts.mjs
  */
 
+import { readFileSync } from 'fs';
 import {
 	additive,
 	axisOrder,
@@ -406,6 +407,16 @@ check(
 	'the span of a chart is not that of all its series'
 );
 check(additive('usage_usd') && !additive('avg_latency_ms') && !additive('x', 'percent'), 'totals');
+
+// The layout counts a label's width by its characters, which holds only where the browser does not round each one
+const drawn = readFileSync(
+	new URL('../src/components/assistant/QueryChart.svelte', import.meta.url),
+	'utf8'
+);
+check(
+	/\tsvg \{[^}]*text-rendering: geometricPrecision;/.test(drawn),
+	'the browser may round the width of a label'
+);
 
 if (failed) process.exit(1);
 console.log(`${checks} chart layout checks pass`);
