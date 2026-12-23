@@ -174,6 +174,13 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:clickup",
   },
   {
+    id: "cloudflare",
+    name: "Cloudflare",
+    description:
+      "Discover domains, DNS records, tunnels and Access applications from Cloudflare, and see which of your services are open to the internet and to whom",
+    icon: "simple-icons:cloudflare",
+  },
+  {
     id: "clickhouse",
     name: "ClickHouse",
     description: "Discover databases, tables, and views from ClickHouse instances",
