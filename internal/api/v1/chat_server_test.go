@@ -157,6 +157,7 @@ func (s *slackServer) fakeSlack() {
 	s.fake.Handle("/auth.test", ok(map[string]any{"team": "Example", "user": "marmot", "team_id": "T1", "user_id": "UBOT", "bot_id": "B1"}))
 	s.fake.Handle("/apps.connections.open", ok(map[string]any{"url": "wss://socket.example.com/link/?ticket=t"}))
 	s.fake.Handle("/users.conversations", ok(map[string]any{"channels": []map[string]any{{"id": "C1", "name": "data-alerts"}, {"id": "C2", "name": "data-help"}}}))
+	s.fake.Handle("/conversations.info", ok(map[string]any{"channel": map[string]any{"id": "C2", "is_ext_shared": false}}))
 	for _, m := range []string{"/chat.update", "/chat.delete", "/respond"} {
 		s.fake.Handle(m, ok(nil))
 	}

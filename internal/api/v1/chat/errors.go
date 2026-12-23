@@ -24,6 +24,7 @@ var refusals = []struct {
 	{chatops.ErrResultsForbidden, http.StatusForbidden, "not_allowed"},
 	{chatops.ErrExists, http.StatusConflict, "exists"},
 	{chatops.ErrAnswersElsewhere, http.StatusConflict, "answers_elsewhere"},
+	{chatops.ErrExternal, http.StatusConflict, "external_channel"},
 	{chatops.ErrConnected, http.StatusConflict, "already_connected"},
 	{chatops.ErrReadOnly, http.StatusConflict, "from_config"},
 	{chatops.ErrApproveFixed, http.StatusConflict, "from_config"},

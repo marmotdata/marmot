@@ -80,6 +80,8 @@ type Service struct {
 	now       func() time.Time
 	// telling is what is still being said about links.
 	telling sync.WaitGroup
+	// externals are the channels other companies read.
+	externals externals
 
 	lease    *lease
 	listener *supervisor
@@ -91,7 +93,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		cfg: cfg, store: &store{db: deps.DB, codeKey: cfg.CodeKey}, conns: deps.Conns, platforms: newPlatforms(deps.Platforms),
 		users: deps.Users, teams: deps.Teams, access: deps.Access, settings: deps.Settings, now: time.Now,
 		agents: deps.Agents, changes: deps.Changes, audience: deps.Audience, notify: deps.Notify,
-		lease: newLease(deps.DB),
+		lease: newLease(deps.DB), externals: externals{known: map[string]externalSaid{}},
 	}
 	if s.access == nil {
 		s.access = FlatAccess{}

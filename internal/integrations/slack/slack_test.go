@@ -183,6 +183,41 @@ func TestChannelsListsWhereTheBotIs(t *testing.T) {
 	assert.Equal(t, []chat.Channel{{ID: "C01", Name: "ops"}, {ID: "C02", Name: "data"}}, chs)
 }
 
+func TestAChannelSharedWithAnotherCompanyIsSaidToBe(t *testing.T) {
+	api, _, c := fake(t)
+	api.Handle("/users.conversations", func(chattest.Request) chattest.Reply {
+		return ok(map[string]any{"channels": []any{
+			map[string]any{"id": "C01", "name": "partner", "is_ext_shared": true, "is_shared": true},
+			map[string]any{"id": "C02", "name": "org", "is_ext_shared": false, "is_org_shared": true, "is_shared": true},
+		}})
+	})
+	chs, err := c.Channels(context.Background(), creds())
+	require.NoError(t, err)
+	assert.Equal(t, []chat.Channel{{ID: "C01", Name: "partner", External: true}, {ID: "C02", Name: "org"}}, chs)
+
+	answer := map[string]any{}
+	api.Handle("/conversations.info", func(r chattest.Request) chattest.Reply {
+		q, err := url.ParseQuery(r.Query)
+		require.NoError(t, err)
+		assert.Equal(t, "C01", q.Get("channel"))
+		return ok(map[string]any{"channel": answer})
+	})
+	for _, shared := range []bool{true, false} {
+		answer["id"], answer["is_ext_shared"] = "C01", shared
+		external, err := c.External(context.Background(), creds(), "C01")
+		require.NoError(t, err)
+		assert.Equal(t, shared, external)
+	}
+	delete(answer, "is_ext_shared")
+	answer["is_shared"] = false
+	external, err := c.External(context.Background(), creds(), "C01")
+	require.NoError(t, err)
+	assert.False(t, external)
+	delete(answer, "is_shared")
+	_, err = c.External(context.Background(), creds(), "C01")
+	require.Error(t, err, "what Slack does not say is not taken for no")
+}
+
 func TestListenKeyNeedsAnAppToken(t *testing.T) {
 	c := New()
 	cr := creds()

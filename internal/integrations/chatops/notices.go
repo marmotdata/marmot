@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -174,6 +175,12 @@ func (n *noticer) send(ctx context.Context, d *notice) (at chat.Ref, err error) 
 	if err != nil {
 		return at, err
 	}
+	by, err := n.svc.allowed(ctx, p, creds, d.channelID, slices.Collect(maps.Keys(d.by)))
+	if err != nil {
+		return at, err
+	}
+	// Told only for the teams that allow it to be used
+	maps.DeleteFunc(d.by, func(id string, _ bool) bool { return !slices.Contains(by, id) })
 	out, err := n.svc.compose(ctx, d, p.Limits())
 	if err != nil {
 		return at, err
@@ -249,6 +256,9 @@ func (n *noticer) edit(ctx context.Context, o *openPost) error {
 	s := n.svc
 	creds, p, err := s.Credentials(ctx, o.connectionID)
 	if err != nil {
+		return err
+	}
+	if _, err := s.allowed(ctx, p, creds, o.channelID, nil); err != nil {
 		return err
 	}
 	out, err := s.composeChange(ctx, &o.notice, p.Limits())

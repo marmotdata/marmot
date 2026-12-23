@@ -132,6 +132,7 @@ func (l *listener) message(ctx context.Context, cb callback) error {
 		EventID:   m.Channel + ":" + m.TS,
 		Actor:     chat.Actor{Provider: chat.ProviderSlack, WorkspaceID: team, UserID: m.User},
 		Direct:    direct,
+		External:  cb.Shared && !direct,
 		MessageID: m.TS,
 		Text:      plain(m.Text, bots),
 		ThreadKey: m.TS,

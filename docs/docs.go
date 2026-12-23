@@ -19953,7 +19953,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team.",
+                "description": "Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team. One shared with another company answers 409 with the code external_channel until external_confirmed is sent.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20112,7 +20112,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Change what a team's channel is for. What is left out stays as it is.",
+                "description": "Change what a team's channel is for. What is left out stays as it is. Marmot neither posts nor answers in a channel with external set until external_confirmed is too.",
                 "consumes": [
                     "application/json"
                 ],
@@ -24785,6 +24785,10 @@ const docTemplate = `{
         "ChatChannel": {
             "type": "object",
             "properties": {
+                "external": {
+                    "description": "External is set for a channel shared with another company, whose people read it too.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -24939,6 +24943,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "external": {
+                    "description": "External is set for a channel shared with another company, as far as the platform last said. Marmot neither posts nor answers there until ExternalConfirmed.",
+                    "type": "boolean"
+                },
+                "external_confirmed": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -24996,6 +25007,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "external_confirmed": {
+                    "description": "ExternalConfirmed says that people outside the company may read what Marmot says there. It counts only for a channel that is shared with them, and left out it stays as it is.",
+                    "type": "boolean"
                 },
                 "include_results": {
                     "type": "boolean"
@@ -35330,6 +35345,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "external_confirmed": {
+                    "description": "ExternalConfirmed says that people outside the company may read what Marmot says in a channel shared with them.",
+                    "type": "boolean"
                 },
                 "include_results": {
                     "type": "boolean"

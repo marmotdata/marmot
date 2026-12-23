@@ -182,6 +182,7 @@ func TestSomeoneFromAnotherWorkspaceIsNamedAsSuch(t *testing.T) {
 	}
 	m := h.Messages()
 	require.Len(t, m, 2, "an author whose workspace is not known is not taken for one of ours")
+	assert.True(t, m[0].External, "people of another company read the channel")
 	assert.Equal(t, "T99", m[0].Actor.WorkspaceID)
 	assert.Equal(t, "T01", m[1].Actor.WorkspaceID)
 

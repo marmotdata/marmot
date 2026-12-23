@@ -3,6 +3,7 @@ package converse
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -24,11 +25,18 @@ func (a audience) covers(teamID string, permissions []string) bool {
 	return a.teamID == teamID && !slices.ContainsFunc(permissions, func(p string) bool { return !slices.Contains(a.permissions, p) })
 }
 
-var errNoAnswers = errors.New("nobody is answered in this channel")
+var (
+	errNoAnswers = errors.New("nobody is answered in this channel")
+	// errExternal is an errNoAnswers for a channel another company reads, which nobody confirmed yet.
+	errExternal = fmt.Errorf("%w: another company reads it", errNoAnswers)
+)
 
 // audience returns who a channel's answers are for, or errNoAnswers where Marmot answers nobody.
 func (s *Service) audience(ctx context.Context, connectionID, channelID string) (audience, error) {
 	d, err := s.deps.Bots.AnswersIn(ctx, connectionID, channelID)
+	if errors.Is(err, chatops.ErrExternal) {
+		return audience{}, errExternal
+	}
 	if errors.Is(err, chatops.ErrNotFound) || err == nil && (!d.Answers || !d.Enabled || d.TeamID == "") {
 		return audience{}, errNoAnswers
 	}

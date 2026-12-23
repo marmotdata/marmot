@@ -44,6 +44,9 @@ func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
 	if err != nil || !first {
 		return err
 	}
+	if in.External {
+		h.svc.learnExternal(ctx, id, in.Target.ChannelID, true)
+	}
 	if err := h.svc.talk.Message(ctx, id, in); err != nil {
 		// Not taken in after all. If this fails as well, the message is lost rather than answered twice
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbTimeout)

@@ -39,6 +39,12 @@ type Platform interface {
 	DirectChannel(ctx context.Context, creds *Credentials, userID string) (string, error)
 }
 
+// ExternalChannels is implemented by a Platform whose channels can be shared with another company.
+type ExternalChannels interface {
+	// External reports whether people of another company read a channel.
+	External(ctx context.Context, creds *Credentials, channelID string) (bool, error)
+}
+
 // Handler answers what people do in chat. Message and Command are called in the order things were sent, and the next update waits for them, so they do no more than record and queue: a turn runs elsewhere. Every method may be called again with the same EventID, since platforms deliver twice.
 type Handler interface {
 	// Message takes a direct message, a mention or a reply to the bot. It returns nil once the message is recorded and queued. An error means it was not, and the platform is left to deliver it again.
@@ -76,6 +82,8 @@ type Cursor interface {
 type Channel struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// External is set for a channel shared with another company, whose people read it too.
+	External bool `json:"external,omitempty"`
 } // @name ChatChannel
 
 // Bot is who a token belongs to.
@@ -159,6 +167,8 @@ type Inbound struct {
 	// Target is where an answer goes.
 	Target Target
 	Direct bool
+	// External is set when the platform says that people of another company read the channel.
+	External bool
 	// MessageID is the message itself.
 	MessageID string
 	// Text is what the actor wrote, without the mention of the bot. It is empty when the message held nothing to read, such as a picture, or only text by someone else, which is then in Quoted.

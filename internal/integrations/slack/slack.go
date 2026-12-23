@@ -118,6 +118,8 @@ func (c *Client) Channels(ctx context.Context, creds *chat.Credentials) ([]chat.
 			Channels []struct {
 				ID   string `json:"id"`
 				Name string `json:"name"`
+				// Shared leaves out a channel shared only between workspaces of one company, which is is_org_shared.
+				Shared bool `json:"is_ext_shared"`
 			} `json:"channels"`
 			Meta struct {
 				NextCursor string `json:"next_cursor"`
@@ -127,13 +129,36 @@ func (c *Client) Channels(ctx context.Context, creds *chat.Credentials) ([]chat.
 			return nil, err
 		}
 		for _, ch := range page.Channels {
-			out = append(out, chat.Channel{ID: ch.ID, Name: ch.Name})
+			out = append(out, chat.Channel{ID: ch.ID, Name: ch.Name, External: ch.Shared})
 		}
 		if cursor = page.Meta.NextCursor; cursor == "" {
 			break
 		}
 	}
 	return out, nil
+}
+
+// External implements chat.ExternalChannels. It needs the permission Channels does.
+func (c *Client) External(ctx context.Context, creds *chat.Credentials, channelID string) (bool, error) {
+	var out struct {
+		Channel struct {
+			ID     string `json:"id"`
+			Shared *bool  `json:"is_ext_shared"`
+			// Anyhow is set as well for one shared only within the company.
+			Anyhow *bool `json:"is_shared"`
+		} `json:"channel"`
+	}
+	if err := c.get(ctx, "conversations.info", creds.BotToken, url.Values{"channel": {channelID}}, &out); err != nil {
+		return false, err
+	}
+	shared := out.Channel.Shared
+	if shared == nil {
+		shared = out.Channel.Anyhow
+	}
+	if out.Channel.ID == "" || shared == nil {
+		return false, errors.New("Slack does not say whether the channel is shared with another company") //nolint:staticcheck // ST1005: Slack is a name
+	}
+	return *shared, nil
 }
 
 // DirectChannel implements chat.Platform. Posting to a person's id opens the bot's direct messages with them, so nothing is opened here and no permission is needed for it. The Ref of what is sent carries the conversation's own id.

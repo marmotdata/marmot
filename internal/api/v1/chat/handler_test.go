@@ -342,6 +342,23 @@ func TestAnotherTokenNeedsARecentSignIn(t *testing.T) {
 	assert.Contains(t, f.refused(http.StatusBadRequest, "invalid", f.admin, "PUT", path, `{"bot_token":"two-other","app_token":"`+appToken+`"}`), "another workspace")
 }
 
+func TestAChannelAnotherCompanyReadsIsConfirmed(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	f.platform.ChannelList = []chat.Channel{{ID: "C1", Name: "partner", External: true}}
+	path := "/teams/" + f.team + "/chat-destinations"
+	channel := `{"connection_id":"` + c.ID + `","channel_id":"C1","answers":true`
+	assert.Contains(t, f.refused(http.StatusConflict, "external_channel", f.owner, "POST", path, channel+`}`), "People outside your company")
+	var d Destination
+	f.want(http.StatusCreated, f.owner, "POST", path, channel+`,"external_confirmed":true}`, &d)
+	assert.True(t, d.External)
+	assert.True(t, d.ExternalConfirmed)
+	f.want(http.StatusOK, f.owner, "PUT", path+"/"+d.ID, `{"answers":true}`, &d)
+	assert.True(t, d.ExternalConfirmed, "what is left out stays")
+	f.want(http.StatusOK, f.owner, "PUT", path+"/"+d.ID, `{"external_confirmed":false}`, &d)
+	assert.False(t, d.ExternalConfirmed)
+}
+
 func TestWhereLinksLeadNeedsARecentSignIn(t *testing.T) {
 	f := newFixture(t)
 	c := f.connect()

@@ -203,7 +203,9 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 	}
 	who := audience{}
 	if !in.Direct {
-		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errNoAnswers) {
+		if who, err = s.audience(ctx, connectionID, in.Target.ChannelID); errors.Is(err, errExternal) {
+			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, "People outside your company can read this channel, so Marmot does not answer here until whoever manages the team allows it in Marmot. Ask me in a direct message.")
+		} else if errors.Is(err, errNoAnswers) {
 			return s.hint(at, "channel "+in.Target.ChannelID, hintEvery, "Marmot does not answer in this channel. Ask me here in a direct message, or ask a Marmot administrator to connect the channel to a team.")
 		}
 		if err != nil {

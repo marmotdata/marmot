@@ -143,6 +143,8 @@ type DestinationUpdate struct {
 	IncludeResults *bool     `json:"include_results,omitempty"`
 	Answers        *bool     `json:"answers,omitempty"`
 	Enabled        *bool     `json:"enabled,omitempty"`
+	// ExternalConfirmed says that people outside the company may read what Marmot says in a channel shared with them.
+	ExternalConfirmed *bool `json:"external_confirmed,omitempty"`
 } // @name UpdateChatDestinationRequest
 
 // Workspaces are the bots a team can choose a channel of.

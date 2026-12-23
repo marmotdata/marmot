@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,10 +42,13 @@ type platform struct {
 	most       int
 	started    []string
 	listenErrs map[string]error
+	// external are the channels another company reads, and externalErr why the platform does not say.
+	external    map[string]bool
+	externalErr error
 }
 
 func newPlatform(name string) *platform {
-	p := &platform{Platform: chattest.NewPlatform(), handlers: map[string]chat.Handler{}, listening: map[string]int{}, listenErrs: map[string]error{}}
+	p := &platform{Platform: chattest.NewPlatform(), handlers: map[string]chat.Handler{}, listening: map[string]int{}, listenErrs: map[string]error{}, external: map[string]bool{}}
 	p.Name = name
 	p.ChannelList = []chat.Channel{{ID: "C1", Name: "data"}, {ID: "C2", Name: "finance"}}
 	return p
@@ -77,7 +81,16 @@ func (p *platform) Channels(ctx context.Context, creds *chat.Credentials) ([]cha
 	if p.noList {
 		return nil, chat.ErrNoChannelList
 	}
-	return p.Platform.Channels(ctx, creds)
+	list, err := p.Platform.Channels(ctx, creds)
+	list = slices.Clone(list)
+	for i := range list {
+		list[i].External = p.external[list[i].ID]
+	}
+	return list, err
+}
+
+func (p *platform) External(_ context.Context, _ *chat.Credentials, channelID string) (bool, error) {
+	return p.external[channelID], p.externalErr
 }
 
 func (p *platform) Listen(ctx context.Context, creds *chat.Credentials, _ chat.Cursor, h chat.Handler) error {

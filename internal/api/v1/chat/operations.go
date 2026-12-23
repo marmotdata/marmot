@@ -634,7 +634,7 @@ func (h *Handler) getDestination(w http.ResponseWriter, r *http.Request) {
 
 // createDestination gives a team a channel
 // @Summary Add a chat channel to a team
-// @Description Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team.
+// @Description Have Marmot answer questions in a channel, post what the team's agents do there, or both. Answers there hold only what every member of the team may see. A channel answers for one team. One shared with another company answers 409 with the code external_channel until external_confirmed is sent.
 // @Tags chat
 // @Accept json
 // @Produce json
@@ -663,7 +663,7 @@ func (h *Handler) createDestination(w http.ResponseWriter, r *http.Request) {
 
 // updateDestination changes a team's channel
 // @Summary Update a team's chat channel
-// @Description Change what a team's channel is for. What is left out stays as it is.
+// @Description Change what a team's channel is for. What is left out stays as it is. Marmot neither posts nor answers in a channel with external set until external_confirmed is too.
 // @Tags chat
 // @Accept json
 // @Produce json
@@ -695,7 +695,7 @@ func (h *Handler) updateDestination(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err = h.Service.UpdateDestination(r.Context(), principal(r), team, id, chatops.DestinationInput{
 		ChannelID: or(in.ChannelID, d.ChannelID), Events: or(in.Events, d.Events), TaskIDs: or(in.TaskIDs, d.TaskIDs),
-		IncludeResults: or(in.IncludeResults, d.IncludeResults), Answers: or(in.Answers, d.Answers), Enabled: in.Enabled,
+		IncludeResults: or(in.IncludeResults, d.IncludeResults), Answers: or(in.Answers, d.Answers), Enabled: in.Enabled, ExternalConfirmed: in.ExternalConfirmed,
 	})
 	h.respondDestination(w, r, http.StatusOK, d, err)
 }

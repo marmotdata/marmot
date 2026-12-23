@@ -64,6 +64,9 @@ func (w *world) onSlack() (*chattest.API, *chattest.Conn) {
 	for _, m := range []string{"/chat.update", "/chat.delete", "/respond"} {
 		fake.Handle(m, func(chattest.Request) chattest.Reply { return ok(nil) })
 	}
+	fake.Handle("/conversations.info", func(chattest.Request) chattest.Reply {
+		return ok(map[string]any{"channel": map[string]any{"id": "C1", "is_ext_shared": false}})
+	})
 	fake.Handle("/apps.connections.open", func(chattest.Request) chattest.Reply {
 		return ok(map[string]any{"url": "wss://socket.example.com/link/?ticket=t"})
 	})

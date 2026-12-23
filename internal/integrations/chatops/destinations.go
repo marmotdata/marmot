@@ -127,18 +127,26 @@ func checkDestination(in *DestinationInput) error {
 	return nil
 }
 
-// channel checks that the bot can see the channel and returns its name.
-func (s *Service) channel(ctx context.Context, p chat.Platform, creds *chat.Credentials, channelID string) (string, error) {
+// channel checks that the bot can see the channel and that it may be used, and returns it.
+func (s *Service) channel(ctx context.Context, p chat.Platform, creds *chat.Credentials, channelID string, confirmed *bool) (chat.Channel, error) {
 	channels, err := s.channels(ctx, p, creds)
 	if err != nil {
-		return "", err
+		return chat.Channel{}, err
 	}
 	for _, c := range channels {
-		if c.ID == channelID {
-			return chat.Truncate(c.Name, 255), nil
+		if c.ID != channelID {
+			continue
 		}
+		c.Name = chat.Truncate(c.Name, 255)
+		if _, asks := p.(chat.ExternalChannels); asks {
+			s.learnExternal(ctx, creds.ConnectionID, c.ID, c.External)
+		}
+		if c.External && (confirmed == nil || !*confirmed) {
+			return chat.Channel{}, ErrExternal
+		}
+		return c, nil
 	}
-	return "", invalid("channel_id", "the bot cannot post to that channel: add it to the channel first")
+	return chat.Channel{}, invalid("channel_id", "the bot cannot post to that channel: add it to the channel first")
 }
 
 // CreateDestination sets up a channel for a team.
@@ -160,12 +168,12 @@ func (s *Service) CreateDestination(ctx context.Context, by auth.Principal, team
 	if n >= maxPerTeam {
 		return nil, invalid("", fmt.Sprintf("a team may use at most %d channels", maxPerTeam))
 	}
-	name, err := s.channel(ctx, p, creds, in.ChannelID)
+	c, err := s.channel(ctx, p, creds, in.ChannelID, in.ExternalConfirmed)
 	if err != nil {
 		return nil, err
 	}
 	return s.store.createDestination(ctx, &Destination{
-		TeamID: teamID, Provider: creds.Provider, ConnectionID: creds.ConnectionID, ChannelID: in.ChannelID, ChannelName: name,
+		TeamID: teamID, Provider: creds.Provider, ConnectionID: creds.ConnectionID, ChannelID: in.ChannelID, ChannelName: c.Name, External: c.External, ExternalConfirmed: c.External,
 		Events: in.Events, TaskIDs: in.TaskIDs, IncludeResults: in.IncludeResults, Answers: in.Answers,
 		Enabled: in.Enabled == nil || *in.Enabled, CreatedBy: by.DisplayName(), ownerID: ownerID(by),
 	})
@@ -199,8 +207,21 @@ func (s *Service) UpdateDestination(ctx context.Context, by auth.Principal, team
 		if err != nil {
 			return nil, err
 		}
-		if cur.ChannelName, err = s.channel(ctx, p, creds, in.ChannelID); err != nil {
+		c, err := s.channel(ctx, p, creds, in.ChannelID, in.ExternalConfirmed)
+		if err != nil {
 			return nil, err
+		}
+		cur.ChannelName, cur.External, cur.ExternalConfirmed = c.Name, c.External, c.External
+	} else if in.ExternalConfirmed != nil {
+		if cur.ExternalConfirmed = *in.ExternalConfirmed; cur.ExternalConfirmed {
+			creds, p, err := s.Credentials(ctx, cur.ConnectionID)
+			if err != nil {
+				return nil, err
+			}
+			if cur.External, err = s.external(ctx, p, creds, cur.ChannelID); err != nil {
+				return nil, err
+			}
+			cur.ExternalConfirmed = cur.External
 		}
 	}
 	if in.Enabled != nil {
@@ -243,9 +264,20 @@ func (s *Service) DeleteDestination(ctx context.Context, by auth.Principal, team
 	return s.store.deleteDestination(ctx, teamID, id)
 }
 
-// AnswersIn returns the setting that has Marmot answer in a channel, which names the team it answers for, or ErrNotFound when it does not answer there.
+// AnswersIn returns the setting that has Marmot answer in a channel, which names the team it answers for, or ErrNotFound when it does not answer there and ErrExternal when it may not yet, since another company reads the channel.
 func (s *Service) AnswersIn(ctx context.Context, connectionID, channelID string) (*Destination, error) {
-	return s.store.answersIn(ctx, connectionID, channelID)
+	d, err := s.store.answersIn(ctx, connectionID, channelID)
+	if err != nil {
+		return nil, err
+	}
+	creds, p, err := s.Credentials(ctx, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.allowed(ctx, p, creds, channelID, []string{d.ID}); err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
 // TestDestination posts a test message now and says whether it arrived.
@@ -263,6 +295,9 @@ func (s *Service) TestDestination(ctx context.Context, by auth.Principal, teamID
 // post sends a message to a destination and records how that went.
 func (s *Service) post(ctx context.Context, d *Destination, out chat.Outgoing) error {
 	creds, p, err := s.Credentials(ctx, d.ConnectionID)
+	if err == nil {
+		_, err = s.allowed(ctx, p, creds, d.ChannelID, []string{d.ID})
+	}
 	if err == nil {
 		if _, err = p.Send(ctx, creds, chat.Target{ChannelID: d.ChannelID}, out); err != nil {
 			err = Clean(creds, err)

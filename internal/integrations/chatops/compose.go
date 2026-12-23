@@ -424,6 +424,11 @@ func (s *Service) Claim(ctx context.Context, connectionID, userID, proposalID st
 	if !is {
 		return gone, nil, nil
 	}
+	if _, err := s.allowed(ctx, platform, creds, on.ChannelID, nil); errors.Is(err, ErrExternal) {
+		return "People outside your company can read this channel, so open the change in Marmot instead.", nil, nil
+	} else if err != nil {
+		return later, nil, err
+	}
 	u, err := s.users.Get(ctx, userID)
 	if err != nil {
 		return later, nil, fmt.Errorf("reading user: %w", err)

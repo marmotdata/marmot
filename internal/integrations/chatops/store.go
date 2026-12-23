@@ -23,13 +23,13 @@ type store struct {
 }
 
 const destinationColumns = `id::text, team_id::text, provider, connection_id, channel_id, channel_name,
-	events, task_ids::text[], include_results, answers, enabled, last_sent_at, last_error, COALESCE(owner_id::text, ''),
+	events, task_ids::text[], include_results, answers, enabled, external, external_confirmed, last_sent_at, last_error, COALESCE(owner_id::text, ''),
 	created_by, created_at, updated_at`
 
 func scanDestination(row pgx.Row) (*Destination, error) {
 	var d Destination
 	if err := row.Scan(&d.ID, &d.TeamID, &d.Provider, &d.ConnectionID, &d.ChannelID, &d.ChannelName,
-		&d.Events, &d.TaskIDs, &d.IncludeResults, &d.Answers, &d.Enabled, &d.LastSentAt, &d.LastError,
+		&d.Events, &d.TaskIDs, &d.IncludeResults, &d.Answers, &d.Enabled, &d.External, &d.ExternalConfirmed, &d.LastSentAt, &d.LastError,
 		&d.ownerID, &d.CreatedBy, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return nil, err
 	}
@@ -77,20 +77,20 @@ func savedDestination(d *Destination, err error) (*Destination, error) {
 func (s *store) createDestination(ctx context.Context, d *Destination) (*Destination, error) {
 	return savedDestination(scanDestination(s.db.QueryRow(ctx, `
 		INSERT INTO chat_destinations (team_id, provider, connection_id, channel_id, channel_name, events, task_ids,
-			include_results, answers, enabled, owner_id, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, NULLIF($11, '')::uuid, $12)
+			include_results, answers, enabled, owner_id, created_by, external, external_confirmed)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, NULLIF($11, '')::uuid, $12, $13, $14)
 		RETURNING `+destinationColumns,
 		d.TeamID, d.Provider, d.ConnectionID, d.ChannelID, d.ChannelName, d.Events, d.TaskIDs,
-		d.IncludeResults, d.Answers, d.Enabled, d.ownerID, d.CreatedBy)))
+		d.IncludeResults, d.Answers, d.Enabled, d.ownerID, d.CreatedBy, d.External, d.ExternalConfirmed)))
 }
 
 func (s *store) updateDestination(ctx context.Context, d *Destination) (*Destination, error) {
 	return savedDestination(scanDestination(s.db.QueryRow(ctx, `
 		UPDATE chat_destinations SET channel_id = $3, channel_name = $4, events = $5, task_ids = $6::uuid[],
-			include_results = $7, answers = $8, enabled = $9, owner_id = NULLIF($10, '')::uuid, last_error = NULL, updated_at = NOW()
+			include_results = $7, answers = $8, enabled = $9, owner_id = NULLIF($10, '')::uuid, external = $11, external_confirmed = $12, last_error = NULL, updated_at = NOW()
 		WHERE id = $1 AND team_id = $2
 		RETURNING `+destinationColumns,
-		d.ID, d.TeamID, d.ChannelID, d.ChannelName, d.Events, d.TaskIDs, d.IncludeResults, d.Answers, d.Enabled, d.ownerID)))
+		d.ID, d.TeamID, d.ChannelID, d.ChannelName, d.Events, d.TaskIDs, d.IncludeResults, d.Answers, d.Enabled, d.ownerID, d.External, d.ExternalConfirmed)))
 }
 
 func (s *store) getDestination(ctx context.Context, teamID, id string) (*Destination, error) {
@@ -107,6 +107,23 @@ func (s *store) answersIn(ctx context.Context, connectionID, channelID string) (
 		return nil, fmt.Errorf("reading a chat channel: %w", notFound(err))
 	}
 	return d, nil
+}
+
+// noteExternal records whether a channel is shared with another company, for every team that uses it. One that no longer is has to be confirmed again when it is shared again.
+func (s *store) noteExternal(ctx context.Context, connectionID, channelID string, external bool) error {
+	if _, err := s.db.Exec(ctx, `UPDATE chat_destinations SET external = $3, external_confirmed = external_confirmed AND $3 WHERE connection_id = $1 AND channel_id = $2 AND external <> $3`, connectionID, channelID, external); err != nil {
+		return fmt.Errorf("recording who reads a channel: %w", err)
+	}
+	return nil
+}
+
+// confirmed are those of a channel's settings that allow it to be used although another company reads it. ids limits them to some, and nil to those in use.
+func (s *store) confirmed(ctx context.Context, connectionID, channelID string, ids []string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text FROM chat_destinations WHERE connection_id = $1 AND channel_id = $2 AND external_confirmed AND enabled AND ($3::text[] IS NULL OR id::text = ANY($3))`, connectionID, channelID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading who allowed a shared channel: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (s *store) listDestinations(ctx context.Context, teamID string) ([]*Destination, error) {

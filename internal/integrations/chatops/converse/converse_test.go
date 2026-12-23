@@ -11,7 +11,11 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chat/chattest"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
 func TestADirectMessageIsOneConversation(t *testing.T) {
@@ -100,6 +104,27 @@ func TestWhoIsNotAnswered(t *testing.T) {
 	w.exec(`UPDATE users SET active = FALSE WHERE username = 'bob'`)
 	w.say(w.dm("bob", "hello"))
 	assert.Contains(t, w.last(), "/marmot link")
+	assert.Empty(t, w.model.Turns)
+	assert.Zero(t, w.conversations())
+}
+
+// reads makes the test's platform one whose channels can be shared with another company.
+type reads struct{ *chattest.Platform }
+
+func (reads) External(context.Context, *chat.Credentials, string) (bool, error) { return true, nil }
+
+func TestAChannelAnotherCompanyReadsIsNotAnswered(t *testing.T) {
+	w := newWorld(t)
+	w.answersIn("C1", "alice")
+	bots := chatops.NewService(chatops.Config{RootURL: root}, chatops.Deps{
+		DB: w.db, Conns: w.conns, Platforms: []chat.Platform{reads{w.platform}}, Users: w.users, Teams: team.NewService(team.NewPostgresRepository(w.db)), Settings: settings.NewPostgresStore(w.db),
+	})
+	w.svc.deps.Bots = bots
+	w.say(w.mention("alice", "C1", "T1", "What is in orders?"))
+	calls := w.platform.Calls()
+	require.Len(t, calls, 1)
+	assert.Contains(t, calls[0].Out.Text, "People outside your company")
+	assert.Equal(t, "alice", calls[0].Out.OnlyTo)
 	assert.Empty(t, w.model.Turns)
 	assert.Zero(t, w.conversations())
 }

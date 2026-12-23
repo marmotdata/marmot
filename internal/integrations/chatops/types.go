@@ -51,6 +51,8 @@ var (
 	ErrForbidden = errors.New("you may not change this team's channels")
 	// ErrResultsForbidden is returned when someone who may not read agents' results asks for results to be posted.
 	ErrResultsForbidden = errors.New("posting results needs permission to read them")
+	// ErrExternal is returned for a channel shared with another company, until whoever manages the team confirms that it may be used.
+	ErrExternal = errors.New("people outside your company can read this channel. Confirm that before Marmot posts or answers there")
 	// ErrNotLinked is returned for a chat account no active Marmot user may use chat from.
 	ErrNotLinked = errors.New("this chat account is not linked to a Marmot user")
 	// ErrLinkedApart is an ErrNotLinked for an account that writes directly to a bot of several workspaces and is linked to a different user in each. None of them is ever picked.
@@ -172,13 +174,16 @@ type Destination struct {
 	// IncludeResults posts the start of a result, not only that one is ready. Results carry data the agent read.
 	IncludeResults bool `json:"include_results"`
 	// Answers has Marmot answer questions there, with only what every member of the team may see.
-	Answers    bool       `json:"answers"`
-	Enabled    bool       `json:"enabled"`
-	LastSentAt *time.Time `json:"last_sent_at,omitempty"`
-	LastError  *string    `json:"last_error,omitempty"`
-	CreatedBy  string     `json:"created_by"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	Answers bool `json:"answers"`
+	// External is set for a channel shared with another company, as far as the platform last said. Marmot neither posts nor answers there until ExternalConfirmed.
+	External          bool       `json:"external"`
+	ExternalConfirmed bool       `json:"external_confirmed"`
+	Enabled           bool       `json:"enabled"`
+	LastSentAt        *time.Time `json:"last_sent_at,omitempty"`
+	LastError         *string    `json:"last_error,omitempty"`
+	CreatedBy         string     `json:"created_by"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 
 	// ownerID is the user who last saved it, whose access every post is checked against.
 	ownerID string
@@ -193,6 +198,8 @@ type DestinationInput struct {
 	IncludeResults bool     `json:"include_results"`
 	Answers        bool     `json:"answers"`
 	Enabled        *bool    `json:"enabled"`
+	// ExternalConfirmed says that people outside the company may read what Marmot says there. It counts only for a channel that is shared with them, and left out it stays as it is.
+	ExternalConfirmed *bool `json:"external_confirmed,omitempty"`
 } // @name ChatDestinationInput
 
 // Link is a chat account linked to a Marmot user.
