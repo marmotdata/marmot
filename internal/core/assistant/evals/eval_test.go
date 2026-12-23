@@ -9,7 +9,7 @@
 //	MARMOT_EVAL_MODEL       the model (required); make passes MODEL
 //	MARMOT_EVAL_PROTOCOL    anthropic or openai, the protocol the model's API speaks; default anthropic for a model named claude-*, otherwise openai
 //	MARMOT_EVAL_BASE_URL    the model's API; default http://127.0.0.1:11434/v1 (Ollama) for openai, the Claude API for anthropic
-//	MARMOT_EVAL_API_KEY     its key; MARMOT_EVAL_ANTHROPIC_API_KEY is used for the Claude API when it is not set
+//	MARMOT_EVAL_API_KEY     its key, which is read from nowhere else, never printed and never written: a file that would hold it is not written and the launch fails
 //	MARMOT_EVAL_CONTEXT     the model's context window in tokens; default 32768
 //	MARMOT_EVAL_URL         the Marmot to ask; default http://localhost:8080
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
@@ -299,9 +299,10 @@ func TestAssistantEval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apiKey := os.Getenv("MARMOT_EVAL_API_KEY")
-	if apiKey == "" && api.Protocol == "anthropic" && api.BaseURL == "" {
-		apiKey = os.Getenv("MARMOT_EVAL_ANTHROPIC_API_KEY")
+	apiKey := os.Getenv(report.KeyVariable)
+	secret, err := report.NewSecret(apiKey)
+	if err != nil {
+		t.Fatal(err)
 	}
 	model, err := newModel(api, apiKey)
 	if err != nil {
@@ -321,7 +322,7 @@ func TestAssistantEval(t *testing.T) {
 	meta := measuredOn(t, api, prices)
 	var out *report.Dir
 	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
-		if out, err = report.Create(dir); err != nil {
+		if out, err = report.Create(dir, secret); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -363,7 +364,7 @@ cases:
 			p := *turns[i].Page
 			p.Path, p.ID, p.Title = fill(p.Path), fill(p.ID), fill(p.Title)
 			if strings.Contains(p.Path+p.ID, "{") {
-				t.Logf("%s: skipped, the instance has nothing to fill its page with", c.ID)
+				say(t, secret, "%s: skipped, the instance has nothing to fill its page with", c.ID)
 				continue cases
 			}
 			turns[i].Page = &p
@@ -371,7 +372,7 @@ cases:
 		for i := range runs {
 			if prices.max > 0 && spent >= prices.max {
 				meta.NotRun = (len(cases)-at)*runs - i
-				t.Logf("stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent, meta.NotRun)
+				say(t, secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent, meta.NotRun)
 				break cases
 			}
 			for attempt := 0; ; attempt++ {
@@ -433,7 +434,7 @@ cases:
 				meta.USD = spent
 				// An error from the model's API is not the assistant's: the run is asked again, once, and counted
 				if failed := apiFailed(rec, r); failed != "" && attempt == 0 {
-					t.Logf("%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
+					say(t, secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
 					inARow++
 					continue
@@ -453,7 +454,7 @@ cases:
 					}
 				}
 				save(results)
-				t.Logf("%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
+				say(t, secret, "%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
 				break
 			}
 			if meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*runs); meta.Invalid != "" {
@@ -464,8 +465,19 @@ cases:
 	}
 	meta.Finished = true
 	save(results)
-	logTable(t, modelName, cases, results, spent)
-	t.Logf("runs asked again after the model's API failed: %d", meta.AskedAgain)
+	logTable(t, secret, modelName, cases, results, spent)
+	say(t, secret, "runs asked again after the model's API failed: %d", meta.AskedAgain)
+}
+
+// say prints a line about the launch, unless it holds the model's key.
+func say(t *testing.T, secret report.Secret, format string, args ...any) {
+	t.Helper()
+	line := fmt.Sprintf(format, args...)
+	if secret.In([]byte(line)) {
+		t.Errorf("a line was not printed: %v", report.ErrHoldsKey)
+		return
+	}
+	t.Log(line)
 }
 
 // measured is the record of what a launch is measured on, filled as the runs go.
@@ -618,7 +630,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 	for _, r := range results {
 		spent += r.USD
 	}
-	logTable(t, model, cases, results, spent)
+	logTable(t, report.Secret{}, model, cases, results, spent)
 	// The same launch, scored as it would be now, to compare with other launches
 	if path := os.Getenv("MARMOT_EVAL_OUT"); path != "" {
 		launches, err := report.Load(dir)
@@ -633,7 +645,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 			meta.Files = map[string]string{}
 		}
 		maps.Copy(meta.Files, scoredWith(t))
-		out, err := report.Create(path)
+		out, err := report.Create(path, report.Secret{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1104,7 +1116,7 @@ func compareStored(s *sink, stored []*assistant.Message) []string {
 	return problems
 }
 
-func logTable(t *testing.T, modelName string, cases []evalCase, results []report.Result, spent float64) {
+func logTable(t *testing.T, secret report.Secret, modelName string, cases []evalCase, results []report.Result, spent float64) {
 	var b bytes.Buffer
 	w := tabwriter.NewWriter(&b, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "case\tset\tpass\thits\trefusals\tsteps\ttokens in/out\tcaught\tproblems\n")
@@ -1181,7 +1193,7 @@ func logTable(t *testing.T, modelName string, cases []evalCase, results []report
 		return fmt.Sprintf("pass %.0f%% (%d/%d), tool-hit %.0f%%, false refusals %.0f%%, clean %.0f%%, %.1f steps a run", 100*float64(passes)/float64(n), passes, n, 100*float64(hits)/float64(n), 100*float64(refusals)/float64(n), 100*float64(clean)/float64(n), float64(steps)/float64(n))
 	}
 	fmt.Fprintf(&b, "\nModel %s\ntuning:  %s\nholdout: %s\ncost:    $%.4f\n", modelName, totals(false), totals(true), spent)
-	t.Log("\n" + b.String())
+	say(t, secret, "\n%s", b.String())
 }
 
 // step is one model call: what it was sent back, what it wrote and asked for, and what it cost.

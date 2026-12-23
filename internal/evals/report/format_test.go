@@ -15,7 +15,7 @@ func TestALaunchReadsBackAsItWasSaved(t *testing.T) {
 		{Path: filepath.Join(root, "b"), Meta: Meta{Suite: "chat", Model: "two"}, Results: []Result{{Case: "c1", Run: 1, Problems: []string{"no_answer"}}}},
 	}
 	for _, l := range want {
-		d, err := Create(l.Path)
+		d, err := Create(l.Path, Secret{})
 		require.NoError(t, err)
 		require.NoError(t, d.Save(l.Meta, l.Results))
 	}
@@ -27,10 +27,10 @@ func TestALaunchReadsBackAsItWasSaved(t *testing.T) {
 
 func TestALaunchNeverWritesOverAnother(t *testing.T) {
 	dir := t.TempDir()
-	d, err := Create(dir)
+	d, err := Create(dir, Secret{})
 	require.NoError(t, err)
 	require.NoError(t, d.Save(Meta{}, nil))
-	_, err = Create(dir)
+	_, err = Create(dir, Secret{})
 	require.ErrorContains(t, err, "already holds results")
 }
 

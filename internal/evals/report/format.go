@@ -109,33 +109,45 @@ func Hash(b []byte) string {
 
 // Dir is a launch's directory while it is written.
 type Dir struct {
-	path string
+	path   string
+	secret Secret
 }
 
-// Create makes a launch's directory. One that already holds results is refused, so a launch never writes over another.
-func Create(path string) (*Dir, error) {
+// Create makes a launch's directory, in which no file that holds the secret is ever written. One that already holds results is refused, so a launch never writes over another.
+func Create(path string, secret Secret) (*Dir, error) {
 	if _, err := os.Stat(filepath.Join(path, ResultsFile)); err == nil {
 		return nil, fmt.Errorf("%s already holds results: give each launch a directory of its own", path)
 	}
 	if err := os.MkdirAll(filepath.Join(path, TranscriptsDir), 0o750); err != nil {
 		return nil, err
 	}
-	return &Dir{path: path}, nil
+	return &Dir{path: path, secret: secret}, nil
 }
 
-// Write writes one file of the launch, whose name may be in a directory of it.
+// Write writes one file of the launch, whose name may be in a directory of it. One that holds the model's key is not written at all.
 func (d *Dir) Write(name string, b []byte) error {
+	if d.secret.In(b) {
+		return fmt.Errorf("%s was not written: %w", name, ErrHoldsKey)
+	}
 	return os.WriteFile(filepath.Join(d.path, name), b, 0o600)
 }
 
 // Save writes what the launch has so far. It is called after every run, so one that is cut short keeps what it paid for.
 func (d *Dir) Save(meta Meta, results []Result) error {
+	files := map[string][]byte{}
 	for name, v := range map[string]any{MetaFile: meta, ResultsFile: results} {
 		b, err := json.MarshalIndent(v, "", "  ")
 		if err != nil {
 			return err
 		}
-		if err := d.Write(name, append(b, '\n')); err != nil {
+		// Both are looked at before either is written, so the two always belong together
+		if d.secret.In(b) {
+			return fmt.Errorf("%s was not written: %w", name, ErrHoldsKey)
+		}
+		files[name] = append(b, '\n')
+	}
+	for name, b := range files {
+		if err := d.Write(name, b); err != nil {
 			return err
 		}
 	}
