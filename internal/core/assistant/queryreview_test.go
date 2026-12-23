@@ -84,12 +84,12 @@ func TestAModelThatStandsByItsQueryIsAskedOnce(t *testing.T) {
 	}
 }
 
-// gpt-oss said that no table holds medicine sales, with the table that has them among those it had listed: it is given every table with its columns, beside the search that found nothing and again if it still says so.
+// gpt-oss said that no table holds medicine sales, with the table that has them among those it had listed: it is given every table with its columns beside the search that found nothing. An answer that still says so is shown and not sent back: that never put one right.
 func TestAModelThatFindsNoTableIsGivenThemAll(t *testing.T) {
 	h := dataHarness(t,
 		calls(call("s1", "search", filteredSearchIn{Query: "tool income"})),
 		answer("No table in the catalogue holds that."),
-		answer("No table in the catalogue holds that."),
+		answer("I looked again and found none."),
 	)
 	h.api.get = map[string]string{
 		"/api/v1/query/sources":              `{"sources":[{"name":"tools"}],"total":1}`,
@@ -97,13 +97,11 @@ func TestAModelThatFindsNoTableIsGivenThemAll(t *testing.T) {
 		"/api/v1/assets/l1":                  assetJSON(t, "l1", "loans", "", "", []map[string]any{{"column_name": "deposit", "data_type": "numeric"}}),
 	}
 	_, _, replies := ask(t, h, "", "How much income did we take from tools last year?")
-	if len(replies) != 1 || len(h.model.Turns) != 4 {
+	if !slices.Equal(replies, []string{"No table in the catalogue holds that.", "I looked again and found none."}) || h.model.Turns[2].Text != queryFirst {
 		t.Fatalf("replies = %q after %d turns", replies, len(h.model.Turns))
 	}
-	for i, told := range []string{h.model.Turns[1].Results[0].Content, h.model.Turns[2].Text} {
-		if !strings.Contains(told, "- public.loans in source tools: ") || !strings.Contains(told, "deposit") {
-			t.Errorf("told %d: %q", i, told)
-		}
+	if told := h.model.Turns[1].Results[0].Content; !strings.Contains(told, "- public.loans in source tools: ") || !strings.Contains(told, "deposit") {
+		t.Errorf("told %q", told)
 	}
 }
 

@@ -24,7 +24,6 @@ const (
 	faultClaim
 	faultAddress
 	faultQuery
-	faultUnread
 )
 
 // review is what a turn's answers are held to.
@@ -204,12 +203,6 @@ func (r *review) fault(answer string) (fault, string) {
 			notes = append(notes, "- "+d.note)
 		}
 		return faultQuery, "The person has not seen your answer yet, because the query behind it may not ask what they asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, give your answer again."
-	}
-	// A model that did not find the table says that there is none: gpt-oss said that no table holds medicine sales, with dispensed among those it listed
-	if !r.told[faultUnread] && !r.last && r.wantsFigure() && r.canQuery && !r.queried && r.unread != nil && cannotTell.MatchString(answer) {
-		if tables := r.unread(); tables != "" {
-			return faultUnread, "The person has not seen your answer yet. Before you say that the data does not hold this, check it against every table you can query, with its columns:\n" + llm.WrapData(r.nonce, tables) + "\nIf one of them holds it, answer with query_data. If none does, give your answer again."
-		}
 	}
 	return noFault, ""
 }
