@@ -167,6 +167,9 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	}
 	defer func() { _ = body.Close() }()
 	if err := json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(out); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+		}
 		// A JSON error can quote what it read, so it is not passed on.
 		return fmt.Errorf("GET %s: %w", path, errAnswer)
 	}
@@ -189,6 +192,9 @@ func (c *client) open(ctx context.Context, path string, query url.Values) (io.Re
 	}
 	req.Header.Set("User-Agent", "marmot-plugin-docker")
 	res, err := c.http.Do(req)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+	}
 	if err != nil {
 		var u *url.Error
 		if errors.As(err, &u) {

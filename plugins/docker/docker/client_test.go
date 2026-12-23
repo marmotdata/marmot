@@ -1,11 +1,13 @@
 package docker
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -90,4 +92,23 @@ func TestConnectSaysWhatIsWrong(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.info(t.Context())
 	assert.EqualError(t, err, "the endpoint does not allow GET /info")
+}
+
+func TestAnEndpointThatNeverAnswers(t *testing.T) {
+	for name, start := range map[string]string{"nothing": "", "half an answer": `{"Version":`} {
+		silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if start != "" {
+				_, _ = w.Write([]byte(start))
+				_ = http.NewResponseController(w).Flush()
+			}
+			<-r.Context().Done()
+		}))
+		_, ep, err := parseConfig(pluginsdk.RawConfig{"host": silent.URL})
+		require.NoError(t, err)
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		_, err = connect(ctx, ep)
+		cancel()
+		assert.ErrorContains(t, err, "did not answer in time", name)
+		silent.Close()
+	}
 }
