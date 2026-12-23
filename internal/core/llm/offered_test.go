@@ -88,3 +88,25 @@ func TestOfferedAnthropic(t *testing.T) {
 		t.Error("a refused key gave a list")
 	}
 }
+
+// The only model of a server is suggested, unless Ollama says that it runs elsewhere.
+func TestOfferedAloneByOllama(t *testing.T) {
+	for show, want := range map[string]bool{
+		`{"capabilities":["completion"]}`:                                                true,
+		`{"capabilities":["completion","tools"],"remote_host":"https://ollama.com:443"}`: false,
+		`{"capabilities":["completion","tools"],"remote_model":"gpt-oss:120b"}`:          false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			answer := show
+			if r.URL.Path == "/v1/models" {
+				answer = `{"data":[{"id":"mine"}]}`
+			}
+			_, _ = io.WriteString(w, answer)
+		}))
+		got, _, err := OfferedOpenAI(t.Context(), srv.URL+"/v1", "")
+		srv.Close()
+		if err != nil || !reflect.DeepEqual(got, []OfferedModel{{ID: "mine", Suggested: want}}) {
+			t.Errorf("%s: %+v, %v", show, got, err)
+		}
+	}
+}

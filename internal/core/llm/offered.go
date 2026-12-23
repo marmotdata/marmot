@@ -52,11 +52,7 @@ func OfferedOpenAI(ctx context.Context, baseURL, key string) ([]OfferedModel, st
 	if err != nil {
 		return nil, "", err
 	}
-	found = askEach(ctx, base, found)
-	if len(found) == 1 {
-		found[0].Suggested = true
-	}
-	return found, base, nil
+	return askEach(ctx, base, found), base, nil
 }
 
 func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
@@ -102,11 +98,11 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	return out, nil
 }
 
-// askEach asks Ollama what each model can do, leaves out those that hold no conversation, and suggests the first that can use tools and does not run in a cloud, so nobody gets a model that sends data out without having picked it. Any other server does not know the question and keeps its list.
+// askEach asks Ollama what each model can do, leaves out those that hold no conversation, and suggests the first that can use tools, or the only one, that does not run in a cloud, so nobody gets a model that sends data out without having picked it. Any other server does not know the question and keeps its list.
 func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedModel {
 	root := strings.TrimSuffix(base, "/v1")
 	out := make([]OfferedModel, 0, len(found))
-	suggested := false
+	suggested, away := false, false
 	for i, m := range found {
 		var show struct {
 			Capabilities []string `json:"capabilities"`
@@ -116,6 +112,7 @@ func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedMo
 		body, _ := json.Marshal(map[string]string{"model": m.ID}) //nolint:errcheck // a map of strings always marshals
 		if i >= maxAsked || askOllama(ctx, http.MethodPost, root+"/api/show", strings.NewReader(string(body)), &show) != nil {
 			if i == 0 {
+				found[0].Suggested = len(found) == 1
 				return found
 			}
 			out = append(out, m)
@@ -124,11 +121,15 @@ func askEach(ctx context.Context, base string, found []OfferedModel) []OfferedMo
 		if len(show.Capabilities) > 0 && !slices.Contains(show.Capabilities, "completion") {
 			continue
 		}
-		away := show.RemoteModel != "" || show.RemoteHost != "" || strings.Contains(strings.ToLower(m.ID), "cloud")
+		away = show.RemoteModel != "" || show.RemoteHost != "" || strings.Contains(strings.ToLower(m.ID), "cloud")
 		if !suggested && !away && slices.Contains(show.Capabilities, "tools") {
 			m.Suggested, suggested = true, true
 		}
 		out = append(out, m)
+	}
+	// One that is left alone is suggested whatever it can do, but for one that runs elsewhere
+	if len(out) == 1 && !away {
+		out[0].Suggested = true
 	}
 	return out
 }
