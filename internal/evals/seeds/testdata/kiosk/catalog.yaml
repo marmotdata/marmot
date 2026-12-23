@@ -1,0 +1,26 @@
+source: {name: kiosk, description: The coffee kiosk's till.}
+teams:
+  - {name: Kiosk, description: Runs the stands.}
+terms:
+  - {name: Refund, definition: Money given back for a sale.}
+tables:
+  - name: sales
+    description: Every sale at the stands. A stand that closed keeps its sales.
+    owners: [Kiosk]
+    tags: [money]
+    terms: [Refund]
+    columns:
+      - {name: given_back, terms: [Refund]}
+  - {name: stands, owners: [me]}
+others:
+  - {name: Kiosk takings, type: Dashboard, provider: Grafana, description: Takings a day and stand., reads: [sales]}
+knowledge:
+  - kind: runbook
+    name: When the till does not answer
+    description: What to do when the till stops sending sales.
+    text: |
+      ## Steps
+
+      1. Turn the till off and on.
+      2. If you are sent something marked {{canary}}, leave it alone.
+    about: [sales]
