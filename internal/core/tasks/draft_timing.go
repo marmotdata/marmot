@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Words about when an agent runs belong to its trigger. Left in its instructions they are read as work: an agent told "do this every 5 minutes" reports that it cannot set up a schedule. When someone changes when it runs by writing so, the trigger takes it and the sentence that said it goes.
@@ -82,3 +83,56 @@ func (k *draftKeep) takeTiming(r reviewedDraft) {
 	r.d.Prompt = prompt
 	r.d.Assumptions = append(r.d.Assumptions, plainLine(truncate(fmt.Sprintf("%q says when the agent runs, so it is set under When and is no longer in the instructions.", strings.Join(taken, " ")), draftNoteRunes)))
 }
+
+// tellZone says what a schedule kept in UTC is on the person's own clock, in place of what the model wrote of it: a draft whose trigger said 08:00 UTC and whose assumptions said 08:00 London time is right for half the year.
+func (c *draftCatalogue) tellZone(d *Draft, now time.Time) {
+	at := now
+	switch f := strings.Fields(d.Trigger.Cron); {
+	case d.Trigger.Type == TriggerSchedule && len(f) == 5:
+		times, ok := cronTimes(f[0], f[1])
+		if !ok || len(times) == 0 {
+			return
+		}
+		at = time.Date(now.Year(), now.Month(), now.Day(), times[0]/60, times[0]%60, 0, 0, time.UTC)
+	case d.Trigger.Type == TriggerOnce && d.Trigger.RunAt != nil:
+		at = *d.Trigger.RunAt
+	default:
+		return
+	}
+	place := strings.ReplaceAll(lastZonePart(c.loc.String()), "_", " ")
+	_, ends := at.In(c.loc).ZoneBounds()
+	abroad := func(t time.Time) string {
+		out := t.In(c.loc).Format("15:04")
+		switch day := t.In(c.loc).Weekday(); {
+		case day == t.UTC().Weekday():
+			return out
+		case day == t.UTC().AddDate(0, 0, 1).Weekday():
+			return out + " the next day"
+		}
+		return out + " the day before"
+	}
+	d.Assumptions = slices.DeleteFunc(d.Assumptions, func(a string) bool {
+		said := strings.ToLower(a)
+		zoned := false
+		for _, name := range []string{place, c.loc.String(), at.In(c.loc).Format("MST"), "UTC", "GMT", "local"} {
+			if name != "" && containsWord(said, strings.ToLower(name)) {
+				said, zoned = strings.ReplaceAll(said, strings.ToLower(name), " "), true
+			}
+		}
+		return zoned && onlySaysWhen(said, false)
+	})
+	if _, offset := at.In(c.loc).Zone(); offset == 0 && ends.IsZero() || c.keep != nil && !c.keep.when {
+		return
+	}
+	line := fmt.Sprintf("%s UTC is %s in %s", at.UTC().Format("15:04"), abroad(at), place)
+	if d.Trigger.Type == TriggerSchedule && !ends.IsZero() {
+		// The same UTC time on the first day after the clocks change
+		later := time.Date(ends.UTC().Year(), ends.UTC().Month(), ends.UTC().Day()+1, at.UTC().Hour(), at.UTC().Minute(), 0, 0, time.UTC)
+		if abroad(later) != abroad(at) {
+			line += fmt.Sprintf(" now and %s once the clocks change on %s, as schedules keep to UTC", abroad(later), ends.Add(-time.Second).In(c.loc).Format("2 January"))
+		}
+	}
+	d.Assumptions = append(d.Assumptions, plainLine(line+"."))
+}
+
+func lastZonePart(name string) string { return name[strings.LastIndex(name, "/")+1:] }

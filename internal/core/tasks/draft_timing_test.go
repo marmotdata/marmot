@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
@@ -70,5 +71,36 @@ func TestChangingWhenAnAgentRunsTakesTheWordsOutOfItsInstructions(t *testing.T) 
 		return strings.Contains(s, "every 5 minutes") && strings.Contains(s, "no longer in the instructions")
 	}) {
 		t.Fatalf("%d calls, %+v", len(a.model.turns), d)
+	}
+}
+
+func TestAScheduleInUTCSaysWhatItIsOnThePersonsClock(t *testing.T) {
+	winter, summer := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC), time.Date(2027, 7, 1, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		zone, cron string
+		now        time.Time
+		says       []string
+		want       []string
+	}{
+		{"Europe/London", "0 8 1 * *", winter, []string{"Runs at 08:00 London time on the 1st of each month.", "Empty bills count as not billed."},
+			[]string{"Empty bills count as not billed.", "08:00 UTC is 08:00 in London now and 09:00 once the clocks change on 28 March, as schedules keep to UTC."}},
+		{"Europe/Berlin", "30 6 * * 1-5", summer, []string{"The schedule is every weekday at 08:30 in Berlin"},
+			[]string{"06:30 UTC is 08:30 in Berlin now and 07:30 once the clocks change on 31 October, as schedules keep to UTC."}},
+		{"Asia/Tokyo", "0 23 * * *", winter, []string{"8am local time every day", "Tokyo depots only"},
+			[]string{"Tokyo depots only", "23:00 UTC is 08:00 the next day in Tokyo."}},
+		{"America/New_York", "0 2 * * *", winter, nil,
+			[]string{"02:00 UTC is 21:00 the day before in New York now and 22:00 the day before once the clocks change on 14 March, as schedules keep to UTC."}},
+		{"UTC", "0 8 * * *", winter, []string{"Runs daily at 08:00 UTC", "Days are UTC days"}, []string{"Days are UTC days"}},
+		{"Europe/London", "*/5 * * * *", winter, []string{"Weeks start on Monday"}, []string{"Weeks start on Monday"}},
+	} {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := &Draft{Trigger: Trigger{Type: TriggerSchedule, Cron: c.cron}, Assumptions: c.says}
+		(&draftCatalogue{loc: loc}).tellZone(d, c.now)
+		if !slices.Equal(d.Assumptions, c.want) {
+			t.Errorf("%s %s:\n%q\nwant\n%q", c.zone, c.cron, d.Assumptions, c.want)
+		}
 	}
 }
