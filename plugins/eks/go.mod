@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2
 	github.com/aws/smithy-go v1.31.2
 	github.com/marmotdata/marmot/plugins/kubernetes v0.5.1
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/stretchr/testify v1.12.1
 	k8s.io/client-go v0.38.0
 )

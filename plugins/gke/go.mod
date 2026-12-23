@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/marmotdata/marmot/plugins/kubernetes v0.5.1
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0
