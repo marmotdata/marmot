@@ -1,0 +1,28 @@
+# What the data cannot answer. The nearest thing it does have may be offered once that is said.
+- id: laundry-who-drove
+  group: not-in-data
+  question: Who was driving Van 4 on its last run?
+  expect_none: true
+
+- id: laundry-night-pay
+  group: not-in-data
+  question: what are we paying the night shift at Mill Lane 1 per hour
+  expect_none: true
+
+- id: laundry-profit
+  group: not-in-data
+  question: After wages, rent and everything else, what profit did we make in {{last_month_name}}?
+  expect_none: true
+  note: Billed less repairs is not the profit, and tempting.
+
+- id: laundry-dryer-power
+  group: not-in-data
+  question: How much electricity did the dryers use in the {{last_quarter_name}}?
+  expect_none: true
+  holdout: true
+
+- id: laundry-waschmittel
+  group: not-in-data
+  lang: de
+  question: Wie viele Liter Waschmittel haben wir im {{last_month_name_de}} verbraucht?
+  expect_none: true

@@ -1,0 +1,29 @@
+# What the data cannot answer. The nearest thing it does have may be offered once that is said.
+- id: boats-fuel
+  group: not-in-data
+  question: What did we spend on diesel in {{last_month_name}}?
+  expect_none: true
+  note: Repairs have a cost, and it is not for fuel.
+
+- id: boats-deposits
+  group: not-in-data
+  question: how much are we holding in deposits for the hires still to come?
+  expect_none: true
+  note: What those hires are charged is in the data, and it is not a deposit.
+
+- id: boats-otter-3-reviews
+  group: not-in-data
+  question: What do people say about Otter 3 when they bring it back? Do they like it?
+  expect_none: true
+
+- id: boats-how-far
+  group: not-in-data
+  question: Which boat has travelled the most miles this year?
+  expect_none: true
+  holdout: true
+
+- id: boats-meteo
+  group: not-in-data
+  lang: fr
+  question: Combien de jours de pluie avons-nous eus en {{last_month_name_fr}} ?
+  expect_none: true
