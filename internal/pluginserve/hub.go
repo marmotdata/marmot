@@ -152,6 +152,8 @@ func (h *Hub) Start() error {
 		return fmt.Errorf("listening for serving plugins on %s: %w", h.cfg.ListenAddress, err)
 	}
 	h.listener = listener
+	// What it dials from here on trusts these keys, so its first sweep has nothing to close.
+	h.peersTrust = h.keyring.trustVersion()
 	if h.cfg.ReplicaAddress != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
 		err := h.store.deleteFormerSessions(ctx, h.replicaID, h.cfg.ReplicaAddress)

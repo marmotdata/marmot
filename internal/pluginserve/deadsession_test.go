@@ -106,3 +106,24 @@ func TestASessionHeldHereCountsOnlyWhileItsRunnerAnswers(t *testing.T) {
 	t.Cleanup(func() { _ = runner.Close() })
 	assert.True(t, s.answers(t.Context(), 5*time.Second))
 }
+
+// A server's first sweep, fifteen seconds after it started, closes no connection to another server while the keys are the same, since a call on its way over one would be cut off.
+func TestASweepKeepsTheConnectionsToOtherServers(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	holding, asking := h.startHub(), h.startHub()
+	on := h.serveTools(holding, true, scalePolicy)
+	require.True(t, connectedTo(t, h, asking, on.source))
+	conn, err := asking.peerConn(holding.cfg.ReplicaAddress)
+	require.NoError(t, err)
+	asking.sweep()
+	again, err := asking.peerConn(holding.cfg.ReplicaAddress)
+	require.NoError(t, err)
+	assert.Same(t, conn, again)
+
+	require.NoError(t, h.keyring.Rotate(h.ctx, KeyConfig{}, false))
+	asking.sweep()
+	again, err = asking.peerConn(holding.cfg.ReplicaAddress)
+	require.NoError(t, err)
+	assert.NotSame(t, conn, again, "control: other keys do have it dial again")
+}
