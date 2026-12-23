@@ -62,7 +62,7 @@ func (e *evidence) looked(text string) {
 	text = dataTagLine.ReplaceAllString(text, "")
 	e.text.WriteString(text + "\n")
 	dates := dateSpans(text)
-	for _, f := range proseFigures(text) {
+	for _, f := range append(proseFigures(text), spelled(text)...) {
 		if within(dates, f.digits) || partOfName(text, f) {
 			continue
 		}

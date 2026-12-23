@@ -86,3 +86,15 @@ func TestUnknownAddresses(t *testing.T) {
 		t.Errorf("unknown on Marmot's own address = %q, want %q", got, want)
 	}
 }
+
+// A runbook that says to wait ten minutes holds the ten and the 10 of an answer.
+func TestANumberReadInWordsIsRead(t *testing.T) {
+	e := &evidence{}
+	e.looked("> 2. Restart the charger from the control room and wait ten minutes.\n> 3. Then wait twenty-five more.")
+	if got := e.invented("Restart it, wait ten minutes, then 25 more.", true, nil); len(got) > 0 {
+		t.Errorf("invented %q", got)
+	}
+	if got := e.invented("Restart it and wait eleven minutes.", true, nil); len(got) != 1 {
+		t.Errorf("invented %q", got)
+	}
+}
