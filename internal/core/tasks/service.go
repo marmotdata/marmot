@@ -919,6 +919,14 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 	if err := s.mayRun(ctx, actor, t, true); err != nil {
 		return nil, err
 	}
+	// One saved while a tool was off was not held to who could approve it, and those it names may have gone since
+	if err := s.checkApprovers(ctx, t); err != nil {
+		var ve *ValidationError
+		if errors.As(err, &ve) {
+			return nil, &ValidationError{Field: ve.Field, Message: strings.TrimSuffix(ve.Message, ".") + ". Edit the agent and choose who approves its changes, then resume it", Err: ve.Err}
+		}
+		return nil, err
+	}
 	var next *time.Time
 	setNext := false
 	if t.Trigger.Type == TriggerSchedule {

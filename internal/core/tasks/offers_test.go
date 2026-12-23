@@ -234,3 +234,85 @@ func TestATaskSavesPausedForAToolThatIsOffBesideOneThatIsOn(t *testing.T) {
 		t.Errorf("saved paused until it is on: %+v", task)
 	}
 }
+
+// Saving one paused for a tool that is off says nothing yet of who could approve it, so that is settled before it can ask for anything.
+func TestATaskSavedPausedCannotAskForWhatNobodyCouldApprove(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	db := a.svc.store.db
+	id := a.localPipeline(t, "home", localPlugin)
+	a.ownedBy(t, "home", a.aliceU)
+	switchOn(t, a.harness, id, "{workload_status}", "{}")
+	m := testManifest()
+	serve := func(tools ...pluginserve.ToolSummary) {
+		a.rebuild(&partHub{fakeHub: a.hub, report: &pluginserve.ServedTools{Manifest: m, ManifestDigest: pluginsdk.ManifestDigest(m),
+			Policy: pluginserve.PolicySummary{ToolsAllowed: true, ApprovalTrust: "marmot", ApprovalMaxAge: "15m0s", Tools: append(tools, pluginserve.ToolSummary{Name: "workload_status", Read: true})}}}, fakeBox{})
+	}
+	serve()
+
+	missing := scaleBinding()
+	missing.Approvers = only("6f1c1c1e-0000-4000-8000-0000000000ff")
+	if _, err := a.svc.Create(ctx, a.alice, onSource("home", writeTask(missing))); err == nil || !strings.Contains(err.Error(), "no person here") {
+		t.Errorf("someone who is not here is refused though the tool is off: %v", err)
+	}
+	two := scaleBinding()
+	two.Approvals, two.Approvers = 2, only(a.bob.ID)
+	task, err := a.svc.Create(ctx, a.alice, onSource("home", writeTask(two)))
+	if err != nil || task.Enabled {
+		t.Fatalf("saved paused: %+v %v", task, err)
+	}
+	if _, err := a.svc.Resume(ctx, a.alice, task.ID); !errors.Is(err, ErrNeedsSwitchingOn) {
+		t.Errorf("resumed while the tool is off: %v", err)
+	}
+
+	switchOn(t, a.harness, id, "{workload_status,scale}", "{}")
+	serve(pluginserve.ToolSummary{Name: "scale", Approvals: 1})
+	resumed := func(what string) {
+		t.Helper()
+		_, err := a.svc.Resume(ctx, a.alice, task.ID)
+		var ve *ValidationError
+		if !errors.As(err, &ve) || !strings.HasSuffix(ve.Message, "choose who approves its changes, then resume it") {
+			t.Errorf("%s: resumed: %v", what, err)
+		}
+		if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err == nil {
+			t.Errorf("%s: it ran", what)
+		}
+	}
+	resumed("one approver for two approvals")
+	call := scaleCall("api", 3)
+	call.Source = "home"
+	if _, err := a.gov(t, task, nil).ProposeAction(ctx, call); !strings.Contains(denial(err), "was paused") {
+		t.Errorf("proposed while paused: %v", err)
+	}
+	// Were it resumed by a release that did not check, what it asks for is refused all the same
+	if _, err := db.Exec(ctx, `UPDATE tasks SET enabled = true WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.gov(t, task, nil).ProposeAction(ctx, call); !strings.Contains(denial(err), "nobody could approve it") {
+		t.Errorf("proposed: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE tasks SET enabled = false WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE users SET active = false WHERE id = $1`, a.bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	resumed("nobody left")
+	var asked int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM task_action_proposals`).Scan(&asked); err != nil || asked != 0 || len(a.hub.executes) != 0 {
+		t.Errorf("%d changes kept, %d carried out, %v", asked, len(a.hub.executes), err)
+	}
+
+	if _, err := db.Exec(ctx, `UPDATE users SET active = true WHERE id = $1`, a.bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	right := scaleBinding()
+	right.Approvals, right.Approvers = 2, only(a.bob.ID, a.carol.ID)
+	in := onSource("home", writeTask(right))
+	if _, err := a.svc.Update(ctx, a.alice, task.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.svc.Resume(ctx, a.alice, task.ID); err != nil || !got.Enabled {
+		t.Errorf("with two people who may, it resumes: %v", err)
+	}
+}
