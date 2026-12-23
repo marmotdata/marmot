@@ -94,10 +94,12 @@ To put it back, stop Marmot, write the copy to the volume and start Marmot again
 ```bash
 docker compose stop marmot
 docker compose run --rm -T --no-deps --entrypoint sh marmot \
-  -c 'umask 077; cat > /var/lib/marmot/encryption.key' \
+  -c 'umask 077; cd /var/lib/marmot; rm -f encryption.key; cat > encryption.key' \
   < encryption.key
 docker compose up -d
 ```
+
+The distroless image has no shell. For the middle command only, use the standard image in the Compose file and add `--user 65532`.
 
 If the key is lost, see [Lost encryption key](../Configure/index.md#lost-encryption-key). This opens the database to run its SQL:
 
