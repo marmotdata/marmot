@@ -51,7 +51,7 @@ stop_marmot() {
 
 down() {
   stop_marmot
-  docker rm -f "$db_container" >/dev/null 2>&1 || true
+  docker rm -fv "$db_container" >/dev/null 2>&1 || true
   rm -f "$stack/env"
 }
 
