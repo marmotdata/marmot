@@ -375,7 +375,7 @@ func (s *Stream) final(cards int) (parts []string, kept int, more bool) {
 	}
 	note := "See the rest in Marmot."
 	if s.cfg.MoreURL != "" {
-		note = "[See the rest in Marmot](" + s.cfg.MoreURL + ")"
+		note = chat.Link("See the rest in Marmot", s.cfg.MoreURL)
 	}
 	if len(parts) == 0 {
 		// The note takes the place of a card, since there is no text to carry it.

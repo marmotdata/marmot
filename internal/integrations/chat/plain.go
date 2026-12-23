@@ -52,7 +52,7 @@ func Plain(c *Card, limit int) string {
 		if label == "" {
 			label = "Open in Marmot"
 		}
-		foot = "[" + Escape(label) + "](" + c.URL + ")"
+		foot = Link(label, c.URL)
 	}
 	var parts []string
 	if t := PlainText(c.Title); t != "" {
@@ -66,7 +66,7 @@ func Plain(c *Card, limit int) string {
 		for _, f := range c.Fields {
 			value := CodeSpan(f.Value)
 			if f.URL != "" {
-				value = "[" + Escape(PlainText(f.Value)) + "](" + f.URL + ")"
+				value = Link(f.Value, f.URL)
 			}
 			if l := PlainText(f.Label); l != "" {
 				value = Escape(l) + ": " + value

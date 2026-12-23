@@ -52,7 +52,7 @@ type Block struct {
 type ParseOptions struct {
 	// LinkBase is the one address text may link to.
 	LinkBase string
-	// Literal matches what this platform would turn into something live by itself, beyond addresses and mentions, such as a command. It is shown as code.
+	// Literal matches what this platform would turn into something live by itself, beyond addresses and mentions, such as a command. It is shown as code: the first group that matched when it has groups, so that it can look at what stands before.
 	Literal *regexp.Regexp
 }
 
@@ -137,6 +137,14 @@ func CodeSpan(s string) string {
 // CodeBlock writes text as a code block.
 func CodeBlock(s string) string {
 	return "```\n" + strings.ReplaceAll(strings.Trim(clean(s), "\n"), "```", "'''") + "\n```"
+}
+
+// linkEscaper keeps an address from ending its link early.
+var linkEscaper = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E", "\n", "")
+
+// Link writes a link to one of this Marmot's pages. The label may come from data; the address is the server's own.
+func Link(label, address string) string {
+	return "[" + Escape(PlainText(label)) + "](" + linkEscaper.Replace(address) + ")"
 }
 
 // PlainText is a value as one line of plain text, for a place that shows no markup, such as a title or a label.
@@ -532,10 +540,21 @@ func cutLive(spans []Span, text string, base *url.URL, literal *regexp.Regexp) [
 	}
 	var marks []mark
 	find := func(re *regexp.Regexp, from, to int) {
-		for _, m := range re.FindAllStringIndex(text[from:to], -1) {
+		// Each search begins where the last match ends, so that two matches side by side are both found.
+		for from < to {
+			m := re.FindStringSubmatchIndex(text[from:to])
+			if m == nil {
+				return
+			}
 			s, e := from+m[0], from+m[1]
-			e = s + len(strings.TrimRight(text[s:e], ".,;:!?)'"))
-			if e > s {
+			for g := 2; g < len(m); g += 2 {
+				if m[g] >= 0 {
+					s, e = from+m[g], from+m[g+1]
+					break
+				}
+			}
+			from = max(e, from+1)
+			if e = s + len(strings.TrimRight(text[s:e], ".,;:!?)'")); e > s {
 				marks = append(marks, mark{start: s, end: e, url: under(base, text[s:e])})
 			}
 		}

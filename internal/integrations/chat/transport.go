@@ -26,6 +26,8 @@ var (
 	ErrNoChannelList = errors.New("the platform does not list the channels a bot is in")
 	// ErrUnreachable means a request got no answer. The platform may or may not have acted on it.
 	ErrUnreachable = errors.New("the platform did not answer")
+	// ErrTooLong means an answer is longer than a platform's answers are read. Asking for less may help.
+	ErrTooLong = errors.New("the platform's answer is too long")
 )
 
 // RateLimitedError means the platform refused a request for now and did not act on it.
@@ -200,7 +202,7 @@ func Do(ctx context.Context, client *http.Client, req *http.Request) (int, []byt
 		return 0, nil, fmt.Errorf("%w in full", ErrUnreachable)
 	}
 	if len(body) > maxBody {
-		return 0, nil, errors.New("the platform's answer is too long")
+		return 0, nil, ErrTooLong
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
 		return resp.StatusCode, body, &RateLimitedError{After: RetryAfter(resp.Header.Get("Retry-After"))}

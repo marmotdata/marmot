@@ -128,6 +128,8 @@ func TestWhatAppsMakeLiveIsShownAsCode(t *testing.T) {
 	}
 	cmd := regexp.MustCompile(`/[a-z]+`)
 	assert.Equal(t, "run c{/new} or c{a@b} c{/ask}", show(Parse("run /new or a@b /ask", ParseOptions{Literal: cmd})))
+	cmd = regexp.MustCompile(`(?:^|\W)(/[a-z]+)`)
+	assert.Equal(t, "c{/a} c{/b} and/or", show(Parse("/a /b and/or", ParseOptions{Literal: cmd})), "only the group is shown as code")
 }
 
 func TestEscapedDataIsShownAsItIs(t *testing.T) {
@@ -145,6 +147,7 @@ func TestEscapedDataIsShownAsItIs(t *testing.T) {
 	}
 	assert.Equal(t, "a b", Visible(Escape("a\nb"), ""))
 	assert.Equal(t, "c{a 'b' [x](y) @z}", show(Parse(CodeSpan("a\n`b` [x](y) @z"), ParseOptions{})))
+	assert.Equal(t, "<a](b) @x|"+base+"/a%28b%29?q=1%20\u00e9>", show(Parse(Link("a](b)\n@x", base+"/a(b)?q=1 \u00e9"), ParseOptions{LinkBase: base})))
 	assert.Equal(t, "` `", CodeSpan("\u200b"))
 	assert.Equal(t, "pre(){a\n''' b}\nc", show(Parse(CodeBlock("a\n``` b")+"\nc", ParseOptions{})))
 	assert.Equal(t, "abc", PlainText("a\u202eb\x00c"))

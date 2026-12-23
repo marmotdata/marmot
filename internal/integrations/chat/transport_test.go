@@ -40,6 +40,8 @@ func TestDoNeverNamesTheAddress(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/half"):
 			w.Header().Set("Content-Length", "100")
 			_, _ = w.Write([]byte("half"))
+		case strings.HasSuffix(r.URL.Path, "/long"):
+			_, _ = w.Write(make([]byte, maxBody+1))
 		case strings.HasSuffix(r.URL.Path, "/moved"):
 			http.Redirect(w, r, "https://elsewhere.example/"+secret, http.StatusFound)
 		case strings.HasSuffix(r.URL.Path, "/busy"):
@@ -60,6 +62,8 @@ func TestDoNeverNamesTheAddress(t *testing.T) {
 		require.ErrorIs(t, err, ErrUnreachable)
 		assert.NotContains(t, err.Error(), "SECRET")
 	}
+	_, err := do(srv.URL + "/long")
+	require.ErrorIs(t, err, ErrTooLong)
 	status, err := do(srv.URL + "/bot" + secret + "/moved")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusFound, status, "a redirect is not followed")
