@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package agents takes agents through a running Marmot from a sentence to an undone change: two scripted models are connected, an agent is drafted, saved, run by hand and on its schedule, found in search, and the change it asks for is approved, run, undone and read back from the log. Then agents are started by a signed webhook and by what happens in the catalog and to a pipeline, those that are paused or listen for something else are not, and a member who may not read results is told so. The models are fakes/model, the changes are made by the test plugin faketools, which keeps a counter in a file, and the numbers come from a real PostgreSQL through the postgresql plugin.
+// Package agents takes agents through a running Marmot from a sentence to an undone change: two scripted models are connected, an agent is drafted, saved, run by hand and on its schedule, found in search, and the change it asks for is approved, run, undone and read back from the log. Then agents are started by a signed webhook and by what happens in the catalog and to a pipeline, those that are paused or listen for something else are not, a member who may not read results is told so, and a customer's address never reaches a model outside the network. The models are fakes/model, the changes are made by the test plugin faketools, which keeps a counter in a file, and the numbers come from a real PostgreSQL through the postgresql plugin.
 package agents
 
 import (
@@ -61,6 +61,7 @@ func TestAgents(t *testing.T) {
 	t.Run("a signed webhook starts an agent and not one that is paused", s.webhook)
 	t.Run("a change in the catalog and a failed pipeline start agents", s.ownEvents)
 	t.Run("a member who may not read results", s.notForEveryone)
+	t.Run("personal data stays off a model outside the network", s.keptInside)
 }
 
 func open(t *testing.T) *shop {
@@ -85,15 +86,20 @@ func open(t *testing.T) *shop {
 	return s
 }
 
-// connect connects a scripted model to Marmot.
+// connect connects a scripted model to Marmot as one that runs here.
 func (s *shop) connect(t *testing.T, name string) (*model.Model, string) {
+	t.Helper()
+	return s.connectAt(t, name, "local")
+}
+
+func (s *shop) connectAt(t *testing.T, name, location string) (*model.Model, string) {
 	t.Helper()
 	name = harness.UniqueName(name)
 	var conn struct {
 		ID string `json:"id"`
 	}
 	s.c.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{
-		"name": name, "protocol": "openai", "base_url": s.models.URL, "location": "local", "model": name, "context_tokens": 200000, "api_key": "key-of-" + name,
+		"name": name, "protocol": "openai", "base_url": s.models.URL, "location": location, "model": name, "context_tokens": 200000, "api_key": "key-of-" + name,
 		"input_price_per_mtok": inputPrice, "output_price_per_mtok": outputPrice,
 	}, http.StatusCreated, &conn)
 	t.Cleanup(func() { s.c.Do(t, http.MethodDelete, "/api/v1/models/"+conn.ID, nil) })
@@ -229,6 +235,7 @@ type run struct {
 	Model        string     `json:"model"`
 	ConnectionID string     `json:"model_connection_id"`
 	Error        string     `json:"error"`
+	ErrorCode    string     `json:"error_code"`
 	ScheduledFor time.Time  `json:"scheduled_for"`
 	FinishedAt   *time.Time `json:"finished_at"`
 	Usage        struct {
@@ -866,5 +873,69 @@ func (s *shop) notForEveryone(t *testing.T) {
 	s.ada.JSON(t, http.MethodGet, "/api/v1/task-runs/"+r.ID, nil, http.StatusOK, &hers)
 	if hers.Result == nil || hers.Result.Summary != finding+"." {
 		t.Errorf("the run as an admin reads it: %+v", hers)
+	}
+}
+
+// keptInside has an agent on a model outside the network read a customer's address. With no other model to go on with the run stops and whoever manages models hears of it, and with one that runs here it goes on there. The address is in no request the outside model ever had.
+func (s *shop) keptInside(t *testing.T) {
+	const address = "heron.canary@customers.example"
+	readsIt := model.Use("run_query", map[string]any{"source": s.warehouse.Name, "statement": "SELECT email FROM customers"})
+	outside, outsideID := s.connectAt(t, "e2e-outside", "external")
+	inside, insideID := s.connect(t, "e2e-inside")
+
+	// The rule is the instance's own, so it goes back to what it was. This is registered last to run before the models are gone.
+	const path = "/api/v1/models/sensitive-data"
+	type rule struct {
+		Allowed    string `json:"allowed"`
+		Untraced   string `json:"untraced"`
+		ContinueOn string `json:"continue_on"`
+	}
+	var before rule
+	s.c.JSON(t, http.MethodGet, path, nil, http.StatusOK, &before)
+	t.Cleanup(func() { s.c.JSON(t, http.MethodPut, path, before, http.StatusOK, nil) })
+	now := rule{Allowed: "local_private", Untraced: "sensitive"}
+	s.c.JSON(t, http.MethodPut, path, now, http.StatusOK, nil)
+
+	a := s.save(t, map[string]any{
+		"name": harness.UniqueName("e2e-kept-inside"), "prompt": "Say how the customer can be reached.", "sources": []string{s.warehouse.Name},
+		"model_connection_id": outsideID, "trigger": map[string]string{"type": "manual"},
+	})
+	outside.Script(readsIt)
+	var stopped run
+	s.alice.JSON(t, http.MethodPost, "/api/v1/tasks/"+a.ID+"/runs", nil, http.StatusAccepted, &stopped)
+	harness.Until(t, 2*time.Minute, "the run ending", func() bool {
+		s.alice.JSON(t, http.MethodGet, "/api/v1/task-runs/"+stopped.ID, nil, http.StatusOK, &stopped)
+		return stopped.FinishedAt != nil
+	})
+	if stopped.Status != "failed" || stopped.ErrorCode != "sensitive_data" || !strings.Contains(stopped.Error, outside.Name) {
+		t.Errorf("with nowhere to go on the run ended %s with the code %q: %s", stopped.Status, stopped.ErrorCode, stopped.Error)
+	}
+	if strings.Contains(stopped.Error, address) {
+		t.Errorf("the reason repeats the data: %s", stopped.Error)
+	}
+	harness.Until(t, time.Minute, "a notice to someone who manages models", func() bool {
+		got := s.ada.Do(t, http.MethodGet, "/api/v1/notifications?limit=100", nil)
+		return got.Status == http.StatusOK && strings.Contains(string(got.Body), outside.Name+" was not sent personal or confidential data")
+	})
+
+	now.ContinueOn = insideID
+	s.c.JSON(t, http.MethodPut, path, now, http.StatusOK, nil)
+	outside.Script(readsIt)
+	inside.Script(model.Use("submit_result", map[string]any{"outcome": "completed", "summary": "The customer can be reached by email."}))
+	if r := s.runNow(t, a.ID); r.ConnectionID != insideID {
+		t.Errorf("the run ended on %s, want %s", r.ConnectionID, insideID)
+	}
+	if had := inside.Sent(); len(had) != 1 || !strings.Contains(had[0].Everything(), address) {
+		t.Errorf("the model that runs here had %d requests, want one with the address the query gave", len(had))
+	}
+
+	had := outside.Sent()
+	if len(had) != 2 {
+		t.Errorf("the model outside had %d requests, want the first of each run", len(had))
+	}
+	for i, one := range had {
+		if strings.Contains(one.Everything(), address) {
+			t.Errorf("request %d took the address outside: %s", i+1, one.Everything())
+		}
 	}
 }

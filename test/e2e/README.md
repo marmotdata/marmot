@@ -30,7 +30,7 @@ OpenLineage namespace of its own and writes its outputs to a temporary directory
 events never arrive finds none of its jobs and fails.
 
 `agents` (gate) takes agents through a running Marmot on models that answer by script. It changes the instance's
-default models and puts them back, so no other suite may change them while it runs.
+default models and where sensitive data may go and puts both back, so no other suite may change them while it runs.
 
 `plugin-tools` (gate) starts two servers of its own on one database, since a pause and the number of admins hold for a
 whole Marmot, and kills the one that runs the tools. It then runs a tool in the Docker image, which it builds from this
