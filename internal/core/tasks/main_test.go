@@ -1,0 +1,13 @@
+package tasks
+
+import (
+	"os"
+	"testing"
+
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+func TestMain(m *testing.M) {
+	pgtest.Beside(8)
+	os.Exit(pgtest.Main(m))
+}
