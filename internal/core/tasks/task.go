@@ -321,6 +321,8 @@ type Task struct {
 	PostsReceived bool `json:"posts_received"`
 	// postsTo is the channel PostsReceived was chosen for, as ReportsTo.place. PostsReceived holds while they are the same.
 	postsTo string
+	// limitChanged says that a save changes what the task may spend, so LimitReachedUntil is saved with it.
+	limitChanged bool
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
 	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
@@ -333,6 +335,8 @@ type Task struct {
 	FallbackModelConnectionID string `json:"fallback_model_connection_id,omitempty"`
 	// MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Left out is no budget.
 	MonthlyBudgetUSD *float64 `json:"monthly_budget_usd,omitempty" extensions:"x-nullable"`
+	// LimitReachedUntil is when the task goes on by itself now that its monthly budget is spent, or what is left of it does not cover another call. Until then nothing starts a run of it, unless the budget is raised. Left out while it may run. Read only.
+	LimitReachedUntil *time.Time `json:"limit_reached_until,omitempty"`
 	// Month is what its runs used of models this month. Only on getTask, for callers who may read its results.
 	Month *Month `json:"month,omitempty"`
 	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.

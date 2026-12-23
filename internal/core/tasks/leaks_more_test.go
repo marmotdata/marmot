@@ -348,6 +348,10 @@ func TestLeaksANewMonthStartsTheBudgetAgain(t *testing.T) {
 			if _, err := h.svc.store.db.Exec(t.Context(), `UPDATE model_usage SET month = month - make_interval(months => $1)`, back); err != nil {
 				t.Fatal(err)
 			}
+			// The agent rests until the end of the month it was spent in
+			if _, err := h.svc.store.db.Exec(t.Context(), `UPDATE tasks SET limit_reached_until = limit_reached_until - make_interval(months => $1)`, back); err != nil {
+				t.Fatal(err)
+			}
 			_, err = h.svc.RunNow(t.Context(), h.alice, task.ID)
 			if back == 0 {
 				if err == nil {

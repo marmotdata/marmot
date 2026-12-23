@@ -216,6 +216,7 @@ class TestTaskWithOptions(unittest.TestCase):
                         output_tokens = 56,
                         queries = 56,
                         steps = 56, ), ),
+                limit_reached_until = '',
                 limits = marmot.generated.models.task_limits.TaskLimits(
                     max_queries = 56,
                     max_rows = 56,

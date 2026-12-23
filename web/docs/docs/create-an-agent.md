@@ -94,7 +94,7 @@ An agent that starts on a webhook, an alert or a failed pipeline works on text f
 
 To cap what an agent spends on models, open **More settings** when you create or edit it and enter a **Monthly limit** in US dollars. Every model it uses needs a [price](Configure/models.md#how-marmot-estimates-cost).
 
-The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, no run starts until the next month, in UTC, or until you raise the limit.
+The agent's page shows what it spent this month. Marmot checks the limit before each call to a model, so a run can stop part-way. Once the limit is spent, or too little is left for another call, the agent pauses and you get a notification. It goes on by itself on the first of the next month, in UTC, or as soon as you raise the limit. Runs it missed are not made up for.
 
 ## Use more than one model
 

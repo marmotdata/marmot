@@ -514,6 +514,7 @@ func (s *Service) finish(ctx context.Context, r *Run, f finish) {
 	}
 	if done {
 		s.reportRun(ctx, r.ID)
+		s.restIfSpent(ctx, r.ID)
 	}
 }
 
@@ -528,8 +529,12 @@ func (s *Service) reportRun(ctx context.Context, runID string) {
 		log.Warn().Err(err).Str("run_id", runID).Msg("Reading a finished run to report it failed")
 		return
 	}
-	if ended.ErrorCode == CodeLimitExceeded || ended.ErrorCode == agent.CodeBudgetReached {
-		// An agent that runs often would tell of every run until the month ends or its budget is raised
+	switch ended.ErrorCode {
+	case agent.CodeBudgetReached:
+		// Its owner is told that it rests, which is the news
+		return
+	case CodeLimitExceeded, agent.CodeNoPrice:
+		// An agent that runs often would tell of every run until the month ends or the price is set
 		told, err := s.store.stoppedByLimitBefore(ctx, ended, monthStart(s.now()))
 		if err != nil {
 			log.Warn().Err(err).Str("run_id", runID).Msg("Reading the run before one a limit stopped failed; it is reported")

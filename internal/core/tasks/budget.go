@@ -6,14 +6,16 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/modelusage"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
-// What a task's runs spend, from the ledger of model calls. Nothing about it is stored with the task, so a budget that is raised, and the start of a month, let it run again by themselves.
+// What a task's runs spend, from the ledger of model calls. A task that has spent its budget rests: until the month ends or the budget is raised nothing starts it, so its owner hears of it once and no run fails for it.
 
 // Month is what the runs of a task used in a calendar month, in UTC.
 type Month struct {
@@ -26,7 +28,7 @@ type Month struct {
 	Models []modelusage.ModelTotal `json:"models"`
 } // @name TaskMonth
 
-// ThisMonth is what t used so far this month and whether that is all of its budget.
+// ThisMonth is what t used so far this month and until when it rests, now that its budget is spent.
 func (s *Service) ThisMonth(ctx context.Context, t *Task) (Month, error) {
 	start := monthStart(s.now())
 	total, err := s.usage.Total(ctx, modelusage.Filter{TaskID: t.ID, Month: start})
@@ -38,7 +40,51 @@ func (s *Service) ThisMonth(ctx context.Context, t *Task) (Month, error) {
 		until := start.AddDate(0, 1, 0)
 		out.OverUntil = &until
 	}
+	if t.resting(s.now()) {
+		out.OverUntil = t.LimitReachedUntil
+	}
 	return out, nil
+}
+
+// resting reports whether the task starts no runs because its budget is spent.
+func (t *Task) resting(now time.Time) bool {
+	return t.LimitReachedUntil != nil && now.Before(*t.LimitReachedUntil)
+}
+
+func (t *Task) sameModels(o *Task) bool {
+	return t.ModelConnectionID == o.ModelConnectionID && t.PlanningModelConnectionID == o.PlanningModelConnectionID && t.FallbackModelConnectionID == o.FallbackModelConnectionID
+}
+
+func samePtr(a, b *float64) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
+// restIfSpent rests the task of a run that ended, when the run or what it cost showed that the budget is spent, and tells its owner. A run that began before the task was saved or before the month says nothing about what may be spent now: the next one finds out.
+func (s *Service) restIfSpent(ctx context.Context, runID string) {
+	month := monthStart(s.now())
+	until := month.AddDate(0, 1, 0)
+	var id string
+	err := s.store.db.QueryRow(ctx, `
+		UPDATE tasks t SET limit_reached_until = $2 FROM task_runs r
+		WHERE r.id = $1 AND t.id = r.task_id AND t.monthly_budget_usd IS NOT NULL AND t.limit_reached_until IS DISTINCT FROM $2
+		  AND ((r.error_code = $4 AND r.started_at >= t.updated_at AND r.started_at >= $3)
+		    OR (SELECT SUM(u.cost_usd) FROM model_usage u WHERE u.task_id = t.id AND u.calls > 0 AND u.month = $5) >= t.monthly_budget_usd)
+		RETURNING t.id::text`, runID, until, month, agent.CodeBudgetReached, modelusage.Month(month)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Msg("Finding out whether an agent has reached its monthly limit failed")
+		return
+	}
+	t, err := s.taskWithBindings(ctx, id)
+	if err != nil {
+		log.Warn().Err(err).Str("task_id", id).Msg("Reading an agent that reached its monthly limit to tell its owner failed")
+		return
+	}
+	s.needsYou(ctx, t, truncate(t.Name, maxTitleName)+" is paused: monthly limit reached",
+		fmt.Sprintf("Its limit is $%.2f a month. It runs again from %s (UTC), or as soon as you raise the limit.", *t.MonthlyBudgetUSD, until.Format("2 January")),
+		map[string]any{"task_id": t.ID, "reason": "monthly_limit", "link": TaskPath(t.ID) + "/edit?limit"})
 }
 
 // withMonth adds what t used this month, by model.
@@ -54,7 +100,7 @@ func (s *Service) withMonth(ctx context.Context, t *Task) error {
 	return nil
 }
 
-// checkBudget refuses a run of a task that has spent its budget. One that has less left than a call may cost starts, and the gate ends it.
+// checkBudget refuses a run of a task that has spent its budget or rests. One that has less left than a call may cost, which nobody knows yet, starts, and the gate ends it.
 func (s *Service) checkBudget(ctx context.Context, t *Task) error {
 	if t.MonthlyBudgetUSD == nil {
 		return nil
@@ -63,9 +109,13 @@ func (s *Service) checkBudget(ctx context.Context, t *Task) error {
 	if err != nil || m.OverUntil == nil {
 		return err
 	}
+	spent := 0.0
+	if m.CostUSD != nil {
+		spent = *m.CostUSD
+	}
 	cents := func(usd float64) int64 { return int64(usd*100 + 0.5) }
 	return &limitspkg.ErrLimitExceeded{
-		Resource: limitspkg.Resource("task_budget_per_month"), Current: cents(*m.CostUSD), Limit: cents(*t.MonthlyBudgetUSD),
+		Resource: limitspkg.Resource("task_budget_per_month"), Current: cents(spent), Limit: cents(*t.MonthlyBudgetUSD),
 		Message: fmt.Sprintf("This run did not start, because the agent has reached its monthly limit of $%.2f. It can run again from %s (UTC), or as soon as its limit is raised.",
 			*t.MonthlyBudgetUSD, m.OverUntil.Format("2 January 2006")),
 	}

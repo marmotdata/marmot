@@ -443,7 +443,7 @@ func TestFetchSaysWhatAnAgentSpends(t *testing.T) {
 		"known":         {month(new(1.234), 0, nil), "$1.23"},
 		"part known":    {month(new(1.0), 500, nil), "$1.00 and 500 tokens on models with no price"},
 		"not known":     {month(nil, 500, nil), "500 tokens on models with no price"},
-		"over a budget": {month(new(5.0), 0, &january), "$5.00, which is its whole budget: it runs again from 2027-01-01, or once the budget is raised"},
+		"over a budget": {month(new(5.0), 0, &january), "$5.00, and its budget for the month is reached: it runs again from 2027-01-01, or once the budget is raised"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := &stubTasks{tasks: []*tasks.Task{{ID: taskID, Name: "Refund watcher", Model: "Local", PlanningModel: "Big\none", FallbackModel: "Spare", MonthlyBudgetUSD: new(5.0), Month: tc.month}}}

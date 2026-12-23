@@ -223,7 +223,7 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 				eventID, taskID, key, outcome, nullUUID(runID), now)
 			return outcome, err
 		}
-		if !cur.Enabled || cur.Trigger.Type != TriggerEvent || !cur.Trigger.On.matches(ev) || s.models == nil {
+		if !cur.Enabled || cur.Trigger.Type != TriggerEvent || !cur.Trigger.On.matches(ev) || s.models == nil || cur.resting(now) {
 			return record(matchDisabled, "")
 		}
 		if ev.kind == SourcePlugin {
@@ -635,6 +635,9 @@ func (s *Service) RunHeldEvents(ctx context.Context, actor Actor, taskID string)
 		return nil, err
 	}
 	if err := s.checkPlan(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.checkBudget(ctx, t); err != nil {
 		return nil, err
 	}
 	now := s.now()

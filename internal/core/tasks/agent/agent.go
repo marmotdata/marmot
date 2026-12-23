@@ -44,8 +44,10 @@ const (
 	CodeModelBusy = "model_busy"
 	// CodeSensitiveData is a run that needed something its model may not have, with no other model to go on with.
 	CodeSensitiveData = "sensitive_data"
-	// CodeBudgetReached is a run whose next call the agent's monthly budget does not cover, or whose model has no price to hold to it.
+	// CodeBudgetReached is a run whose next call the agent's monthly budget does not cover.
 	CodeBudgetReached = "budget_reached"
+	// CodeNoPrice is a run of an agent with a monthly budget whose model has no price to hold to it.
+	CodeNoPrice = "no_price"
 )
 
 const (

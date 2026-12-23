@@ -23,25 +23,14 @@ export function modelOfMonth(used: AgentMonth['models'][number]): string {
 	return used.slot === 'sensitive' ? m.agents_month_slot_sensitive({ name }) : name;
 }
 
-/** What to say when the limit stops the agent: until when, once it is all spent, or only that it is reached when what is left did not cover the last run's next call. Saving the agent since then may have raised it. */
-export function limitReached(
-	agent: Pick<Agent, 'month' | 'monthly_budget_usd' | 'last_run' | 'updated_at'>
-): string {
-	const until = agent.month?.over_until;
-	if (until)
-		return m.agents_limit_paused({
-			date: new Date(until).toLocaleDateString(getLocale(), {
-				day: 'numeric',
-				month: 'long',
-				timeZone: 'UTC'
-			})
-		});
-	const last = agent.last_run;
-	const stopped =
-		agent.monthly_budget_usd != null &&
-		last?.error_code === 'budget_reached' &&
-		!!last.finished_at &&
-		new Date(last.finished_at).toISOString().slice(0, 7) === agent.month?.month &&
-		new Date(agent.updated_at) < new Date(last.finished_at);
-	return stopped ? m.agents_limit_reached() : '';
+/** Until when the monthly limit pauses the agent, or empty while it may run. */
+export function limitReached(agent: Pick<Agent, 'limit_reached_until'>): string {
+	if (!agent.limit_reached_until) return '';
+	return m.agents_limit_paused({
+		date: new Date(agent.limit_reached_until).toLocaleDateString(getLocale(), {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'UTC'
+		})
+	});
 }

@@ -8549,6 +8549,12 @@ definitions:
         - $ref: '#/definitions/TaskRun'
         description: LatestResult is the most recent run that handed in a result,
           with the result, for callers who may read results.
+      limit_reached_until:
+        description: LimitReachedUntil is when the task goes on by itself now that
+          its monthly budget is spent, or what is left of it does not cover another
+          call. Until then nothing starts a run of it, unless the budget is raised.
+          Left out while it may run. Read only.
+        type: string
       limits:
         $ref: '#/definitions/TaskLimits'
       model:

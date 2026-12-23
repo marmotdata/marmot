@@ -43,6 +43,7 @@ const {
 } = await import('./draft.ts');
 const { agentsQueryString, isFiltered, parseAgentsQuery, showsObserved } =
 	await import('./listQuery.ts');
+const { outcomeBadge } = await import('./format.ts');
 const { limitReached, modelOfMonth, spentWords } = await import('./month.ts');
 const { isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
@@ -534,25 +535,15 @@ test('the month says what was spent against the limit, and never 0 for a cost no
 	assert.match(modelOfMonth({ ...used, slot: 'fallback' }), /^Claude, /);
 });
 
-test('an agent whose limit is reached says until when, in UTC, and stops saying so once it is raised', () => {
-	const run = { error_code: 'budget_reached', finished_at: '2026-12-20T10:00:00Z' };
-	const agent = (over: object) =>
-		({
-			month: december,
-			monthly_budget_usd: 5,
-			updated_at: '2026-12-01T00:00:00Z',
-			last_run: run,
-			...over
-		}) as Agent;
+test('an agent whose limit is reached says until when, in UTC, and its last run did not fail', () => {
 	assert.match(
-		limitReached(agent({ month: { ...december, over_until: '2027-01-01T00:00:00Z' } })),
+		limitReached({ limit_reached_until: '2027-01-01T00:00:00Z' }),
 		/1 January|January 1/
 	);
-	assert.equal(limitReached(agent({})), 'Monthly limit reached');
-	assert.equal(limitReached(agent({ updated_at: '2026-12-21T00:00:00Z' })), '');
-	assert.equal(limitReached(agent({ monthly_budget_usd: undefined })), '');
-	assert.equal(limitReached(agent({ month: { ...december, month: '2027-01' } })), '');
-	assert.equal(limitReached(agent({ last_run: { ...run, error_code: 'timeout' } })), '');
+	assert.equal(limitReached({}), '');
+	const badge = outcomeBadge({ status: 'failed', error_code: 'budget_reached' });
+	assert.equal(badge.state, 'cancelled');
+	assert.equal(outcomeBadge({ status: 'failed', error_code: 'no_price' }).state, 'failed');
 });
 
 test('the list of agents can be narrowed to a model, which only agents Marmot runs have', () => {

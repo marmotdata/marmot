@@ -63,7 +63,7 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 		(SELECT cd.channel_name FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	COALESCE((SELECT cd.provider FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	COALESCE((SELECT cd.connection_id || ' ' || cd.channel_id FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
-	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held'), t.time_zone`
+	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held'), t.time_zone, CASE WHEN t.limit_reached_until > NOW() THEN t.limit_reached_until END`
 
 func scanTask(row pgx.Row) (*Task, error) {
 	var (
@@ -83,12 +83,12 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
 		&t.ModelConnectionID, &t.PlanningModelConnectionID, &t.FallbackModelConnectionID, &t.MonthlyBudgetUSD, &t.postsTo, &t.AssetID, &owner.Type, &ownID, &owner.Name,
-		&to.Type, &toID, &to.Name, &to.Provider, &to.place, &t.HeldEvents, &t.Trigger.TimeZone,
+		&to.Type, &toID, &to.Name, &to.Provider, &to.place, &t.HeldEvents, &t.Trigger.TimeZone, &t.LimitReachedUntil,
 	)
 	if err != nil {
 		return nil, err
 	}
-	utc(t.Trigger.RunAt, t.NextRunAt, &t.CreatedAt, &t.UpdatedAt, t.ActionsPausedAt)
+	utc(t.Trigger.RunAt, t.NextRunAt, t.LimitReachedUntil, &t.CreatedAt, &t.UpdatedAt, t.ActionsPausedAt)
 	t.Owner = scannedOwner(owner.Type, ownID, owner.Name)
 	if toID != nil {
 		to.ID = *toID
@@ -239,7 +239,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 	if err != nil {
 		return nil, err
 	}
-	args = append(args, actor, t.ID)
+	// Its limit stays reached unless what it may spend changed, whatever a run that ended meanwhile found
+	args = append(args, actor, t.ID, !t.limitChanged, t.LimitReachedUntil)
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -259,7 +260,8 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
 			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29,
-			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received_to = $33, time_zone = $34, updated_by = $35, updated_at = NOW()
+			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received_to = $33, time_zone = $34, updated_by = $35, updated_at = NOW(),
+			limit_reached_until = CASE WHEN $37 THEN limit_reached_until ELSE $38 END
 		WHERE t.id = $36
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
@@ -340,8 +342,16 @@ const taskLatest = `
 		WHERE r.task_id = t.id AND r.status IN ('succeeded', 'failed', 'cancelled')
 		ORDER BY r.created_at DESC LIMIT 1) lr_done ON true`
 
-// attentionCond is true for a task someone should look at: its last finished run failed (which includes declined and not completed) or only partly ran, or Marmot paused it. A task a person paused has no reason and does not count, nor does one a limit on all agents stopped, since nothing about it needs changing.
-const attentionCond = `((lr_done.status = 'failed' AND lr_done.error_code <> '` + CodeLimitExceeded + `') OR lr_done.outcome = 'partial' OR (NOT t.enabled AND t.disabled_reason <> ''))`
+// limitCodes are the codes of runs a limit stopped, for SQL.
+const limitCodes = `'` + CodeLimitExceeded + `', '` + agent.CodeBudgetReached + `'`
+
+// pausedCond is true for a task that starts no runs: someone or Marmot paused it, or its monthly limit is reached.
+const pausedCond = `(NOT t.enabled OR ` + restingCond + `)`
+
+const restingCond = `COALESCE(t.limit_reached_until > NOW(), false)`
+
+// attentionCond is true for a task someone should look at: its last finished run failed (which includes declined and not completed) or only partly ran, or Marmot paused it. A task a person paused has no reason and does not count, nor does one a limit stopped, its own or one on all agents, since nothing about it is wrong.
+const attentionCond = `((lr_done.status = 'failed' AND lr_done.error_code NOT IN (` + limitCodes + `)) OR lr_done.outcome = 'partial' OR (NOT t.enabled AND t.disabled_reason <> ''))`
 
 // runningCond is true for a task with a run waiting to start or under way.
 const runningCond = `EXISTS (SELECT 1 FROM task_runs rr WHERE rr.task_id = t.id AND rr.status IN ('pending', 'running'))`
@@ -385,7 +395,7 @@ func taskWhere(f ListFilter, withState bool) (string, []any) {
 		case StateActive:
 			add(`t.enabled`)
 		case StatePaused:
-			add(`NOT t.enabled`)
+			add(pausedCond)
 		case StateAttention:
 			add(attentionCond)
 		case StateRunning:
@@ -409,7 +419,7 @@ func (s *store) listTasks(ctx context.Context, f ListFilter) ([]*Task, int, List
 	if err := s.db.QueryRow(ctx, `SELECT
 			COUNT(*) FILTER (WHERE `+attentionCond+`),
 			COUNT(*) FILTER (WHERE `+runningCond+`),
-			COUNT(*) FILTER (WHERE NOT t.enabled)
+			COUNT(*) FILTER (WHERE `+pausedCond+`)
 		FROM tasks t`+taskLatest+` `+countWhere, countArgs...).Scan(&counts.Attention, &counts.Running, &counts.Paused); err != nil {
 		return nil, 0, ListCounts{}, fmt.Errorf("counting tasks by state: %w", err)
 	}
@@ -452,7 +462,7 @@ func (s *store) listResults(ctx context.Context, f ResultFilter, withResult bool
 	}
 	if f.Attention {
 		// Only a failure nobody has run past: the task's latest finished run.
-		conds = append(conds, `r.status = 'failed'`, `r.error_code <> '`+CodeLimitExceeded+`'`, `r.id = (SELECT r2.id FROM task_runs r2
+		conds = append(conds, `r.status = 'failed'`, `r.error_code NOT IN (`+limitCodes+`)`, `r.id = (SELECT r2.id FROM task_runs r2
 			WHERE r2.task_id = r.task_id AND r2.status IN ('succeeded', 'failed', 'cancelled')
 			ORDER BY r2.created_at DESC LIMIT 1)`)
 	}
@@ -617,6 +627,7 @@ func stopCause(requested bool, why string, enabled bool) error {
 
 // Why a run was cancelled before it started.
 const (
+	reasonLimitReached   = "The agent reached its monthly limit before this run started."
 	reasonPausedFirst    = "The agent was paused before this run started."
 	reasonTakenOver      = "Someone else took the agent over, or it was saved to run as someone else, before this run started."
 	reasonCancelledFirst = "Cancelled before it started."
@@ -932,7 +943,8 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 				next = &at
 			}
 		}
-		if t.Trigger.Type == TriggerOnce || t.Trigger.Type == TriggerSchedule {
+		// One whose limit is reached misses the slot, which is not made up for
+		if (t.Trigger.Type == TriggerOnce || t.Trigger.Type == TriggerSchedule) && !t.resting(now) {
 			tag, err := tx.Exec(ctx, `
 				INSERT INTO task_runs (task_id, status, triggered_by, scheduled_for)
 				VALUES ($1, 'pending', $2, $3)
@@ -950,7 +962,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	return enqueued, tx.Commit(ctx)
 }
 
-// claimRun takes the oldest pending run that is due and marks it running for this replica. The run is held to the task as it is then: it records whose access it uses, and the runs of a paused task are cancelled instead, however it came to be paused. Nil when there is nothing to run, every agent is stopped or the instance is at its limit of concurrent runs.
+// claimRun takes the oldest pending run that is due and marks it running for this replica. The run is held to the task as it is then: it records whose access it uses, and the runs of a paused task are cancelled instead, however it came to be paused, as are those that would start by themselves of one whose limit is reached. Nil when there is nothing to run, every agent is stopped or the instance is at its limit of concurrent runs.
 func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -968,6 +980,12 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()
 		FROM tasks t WHERE t.id = r.task_id AND NOT t.enabled AND r.status = 'pending'`, agent.CodeCancelled, reasonPausedFirst); err != nil {
 		return nil, fmt.Errorf("cancelling the runs of paused tasks: %w", err)
+	}
+	// One asked for by hand goes on to say why it cannot run
+	if _, err := tx.Exec(ctx, `
+		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()
+		FROM tasks t WHERE t.id = r.task_id AND `+restingCond+` AND r.status = 'pending' AND r.triggered_by <> 'manual'`, agent.CodeCancelled, reasonLimitReached); err != nil {
+		return nil, fmt.Errorf("cancelling the runs of tasks at their limit: %w", err)
 	}
 	var running int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM task_runs WHERE status = 'running'`).Scan(&running); err != nil {
@@ -1272,13 +1290,13 @@ func dropRuns(cond string) string {
 		SELECT COUNT(*) FROM gone`
 }
 
-// stoppedByLimitBefore reports whether the run of r's task that finished before it was stopped by a limit on all agents or by its budget too, since a time.
+// stoppedByLimitBefore reports whether the run of r's task that finished before it was stopped by a limit on all agents, or for want of a price, too, since a time.
 func (s *store) stoppedByLimitBefore(ctx context.Context, r *Run, since time.Time) (bool, error) {
 	var stopped bool
 	err := s.db.QueryRow(ctx, `
 		SELECT error_code = ANY($4) AND finished_at >= $3 FROM task_runs
 		WHERE task_id = $1 AND id <> $2 AND finished_at IS NOT NULL
-		ORDER BY finished_at DESC, created_at DESC LIMIT 1`, r.TaskID, r.ID, since, []string{CodeLimitExceeded, agent.CodeBudgetReached}).Scan(&stopped)
+		ORDER BY finished_at DESC, created_at DESC LIMIT 1`, r.TaskID, r.ID, since, []string{CodeLimitExceeded, agent.CodeNoPrice}).Scan(&stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -1291,7 +1309,7 @@ func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPendi
 	err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM task_runs
 		WHERE (started_at >= $1 AND status <> 'pending' AND (steps_used > 0 OR error_code <> ALL($2))) OR ($3 AND status = 'pending')`,
-		since, []string{CodeLimitExceeded, agent.CodeBudgetReached, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeToolsUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
+		since, []string{CodeLimitExceeded, agent.CodeBudgetReached, agent.CodeNoPrice, CodeRunAsUnavailable, CodeNoModel, CodeModelUnavailable, CodeToolsUnavailable, CodeContextTooSmall}, withPending).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("counting runs: %w", err)
 	}

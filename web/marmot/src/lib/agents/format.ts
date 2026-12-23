@@ -108,6 +108,8 @@ export function errorCodeLabel(code: string | undefined): string {
 			return m.agents_error_timeout();
 		case 'sensitive_data':
 			return m.agents_error_sensitive_data();
+		case 'no_price':
+			return m.agents_error_no_price();
 		case 'budget_reached':
 			return m.agents_error_budget_reached();
 		case 'untraceable_result':
@@ -198,8 +200,8 @@ export function outcomeBadge(
 	if (run?.status === 'succeeded') {
 		return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };
 	}
-	// A limit on every agent stopped it, so the agent itself did not fail
-	if (run?.error_code === 'limit_exceeded') {
+	// A limit stopped it, its own or one on every agent, so the agent itself did not fail
+	if (run?.error_code === 'limit_exceeded' || run?.error_code === 'budget_reached') {
 		return {
 			state: 'cancelled',
 			label: m.agents_outcome_limit(),

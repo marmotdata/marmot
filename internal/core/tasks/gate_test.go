@@ -186,7 +186,7 @@ func TestABudgetWithoutAPriceStopsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	h.models.byID = nil
 	run := h.queued(t, task)
-	assert.Equal(t, agent.CodeBudgetReached, run.ErrorCode, run.Error)
+	assert.Equal(t, agent.CodeNoPrice, run.ErrorCode, run.Error)
 	assert.Empty(t, h.model.turns)
 }
 

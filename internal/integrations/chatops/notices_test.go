@@ -271,21 +271,21 @@ func TestWhatAnAgentTellsItsChannel(t *testing.T) {
 	last := tl.cards()[len(tl.cards())-1]
 	assert.Contains(t, last.Body, `The step limit was \*reached\*`, "words that are not Marmot's are no markup")
 
-	// What a limit on all agents stops is told once, not with every run until the month ends, and so is what the agent's own limit stops
+	// What a limit on all agents or a missing price stops is told once, not with every run until the month ends. What the agent's own limit stops is not told at all: its owner hears that it rests
 	before := len(tl.cards())
-	for _, code := range []string{"limit_exceeded", "budget_reached"} {
+	for _, c := range []struct {
+		code string
+		told int
+	}{{"budget_reached", 0}, {"limit_exceeded", 1}, {"no_price", 1}} {
+		tl.ran(tl.task, "succeeded", "completed")
+		tl.notice()
 		before = len(tl.cards())
 		for range 3 {
 			id := tl.ran(tl.task, "failed", "")
-			tl.exec(`UPDATE task_runs SET error_code = $2 WHERE id = $1`, id, code)
+			tl.exec(`UPDATE task_runs SET error_code = $2 WHERE id = $1`, id, c.code)
 		}
 		tl.notice()
-		assert.Len(t, tl.cards(), before+1, code)
-		// A run that was not stopped ends the row
-		if code == "limit_exceeded" {
-			tl.ran(tl.task, "succeeded", "completed")
-			tl.notice()
-		}
+		assert.Len(t, tl.cards(), before+c.told, c.code)
 	}
 
 	// A run that never started, one from before the agent was saved this way and one of long ago are no news

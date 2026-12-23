@@ -182,20 +182,20 @@ func failWaiting(ctx context.Context, tx pgx.Tx, taskID string, before, now time
 	}
 	const late = `outcome = 'waiting' AND task_id = $1 AND event_id IN (SELECT id FROM task_trigger_events WHERE received_at < $2)`
 	var (
-		n       int
-		reason  string
-		enabled bool
+		n      int
+		reason string
+		runs   bool
 	)
 	if err := tx.QueryRow(ctx, `
-		SELECT COUNT(*), COALESCE(MAX(reason), ''), COALESCE((SELECT enabled FROM tasks WHERE id = $1), false)
-		FROM task_trigger_matches WHERE `+late, taskID, before).Scan(&n, &reason, &enabled); err != nil {
+		SELECT COUNT(*), COALESCE(MAX(reason), ''), COALESCE((SELECT NOT `+pausedCond+` FROM tasks t WHERE t.id = $1), false)
+		FROM task_trigger_matches WHERE `+late, taskID, before).Scan(&n, &reason, &runs); err != nil {
 		return "", fmt.Errorf("counting events that waited too long: %w", err)
 	}
 	if n == 0 {
 		return "", nil
 	}
 	outcome, runID := matchDisabled, ""
-	if enabled {
+	if runs {
 		if reason == "" {
 			reason = "Marmot stopped before it could decide"
 		}

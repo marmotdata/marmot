@@ -204,11 +204,11 @@ func (s *store) activeRuns(ctx context.Context, owner *Owner, limit int) ([]Over
 	return out, tasks, rows.Err()
 }
 
-// upcoming lists enabled tasks that run on their own before until, soonest first, then the ones that wait for catalog events.
+// upcoming lists tasks that are not paused and run on their own before until, soonest first, then the ones that wait for catalog events.
 func (s *store) upcoming(ctx context.Context, owner *Owner, until time.Time, limit int) ([]OverviewNext, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT `+taskColumns+` FROM tasks t
-		WHERE t.enabled AND `+ownerCond(1)+`
+		WHERE NOT `+pausedCond+` AND `+ownerCond(1)+`
 			AND ((t.next_run_at IS NOT NULL AND t.next_run_at <= $4) OR t.trigger_type = 'event')
 		ORDER BY t.next_run_at NULLS LAST, t.name, t.id
 		LIMIT $5`, owner.Type, owner.ID, owner.Subject, until, limit)

@@ -665,7 +665,7 @@ func TestLeaksBudgets(t *testing.T) {
 		code   string
 	}{
 		"too little left":        {new(1000.0), 0.01, "budget_reached"},
-		"the price went missing": {nil, 5, "budget_reached"},
+		"the price went missing": {nil, 5, "no_price"},
 		"enough":                 {new(0.0), 5, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

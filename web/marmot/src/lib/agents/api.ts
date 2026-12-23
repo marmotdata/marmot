@@ -346,8 +346,6 @@ export interface SwitchOn {
 export interface AgentMonth extends UsageTotal {
 	/** Such as 2026-12. */
 	month: string;
-	/** When it may run again now that its limit is spent; left out while it is not. */
-	over_until?: string;
 	models: (UsageTotal & {
 		slot: 'run' | 'planning' | 'fallback' | 'sensitive';
 		connection_id: string;
@@ -380,6 +378,8 @@ export interface Agent {
 	fallback_model?: string;
 	/** The most its runs may spend on models in a calendar month, in UTC. */
 	monthly_budget_usd?: number;
+	/** When it goes on by itself now that its monthly limit is spent; left out while it may run. */
+	limit_reached_until?: string;
 	/** What it used this month, only from getAgent and for callers who may read its results. */
 	month?: AgentMonth;
 	/** Who is told when a run finishes; left out, its owner. */

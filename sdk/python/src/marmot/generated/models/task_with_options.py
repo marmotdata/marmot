@@ -77,6 +77,10 @@ class TaskWithOptions(BaseModel):
         default=None,
         description="LatestResult is the most recent run that handed in a result, with the result, for callers who may read results.",
     )
+    limit_reached_until: StrictStr | None = Field(
+        default=None,
+        description="LimitReachedUntil is when the task goes on by itself now that its monthly budget is spent, or what is left of it does not cover another call. Until then nothing starts a run of it, unless the budget is raised. Left out while it may run. Read only.",
+    )
     limits: TaskLimits | None = None
     model: StrictStr | None = Field(
         default=None,
@@ -158,6 +162,7 @@ class TaskWithOptions(BaseModel):
         "id",
         "last_run",
         "latest_result",
+        "limit_reached_until",
         "limits",
         "model",
         "model_connection_id",
@@ -323,6 +328,7 @@ class TaskWithOptions(BaseModel):
                 "latest_result": TaskRun.from_dict(obj["latest_result"])
                 if obj.get("latest_result") is not None
                 else None,
+                "limit_reached_until": obj.get("limit_reached_until"),
                 "limits": TaskLimits.from_dict(obj["limits"])
                 if obj.get("limits") is not None
                 else None,

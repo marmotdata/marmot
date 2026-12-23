@@ -72,7 +72,7 @@
 		if (!agent) return [];
 		return [
 			agent.last_run ? formatStamp(runAt(agent.last_run)) : m.agents_never_run(),
-			agent.month?.over_until ? '' : nextLine(agent)
+			agent.limit_reached_until ? '' : nextLine(agent)
 		].filter(Boolean);
 	});
 	let needs = $derived(byUrgency(waiting.map((p) => proposalItem(p, 'agent'))));
@@ -404,7 +404,7 @@
 					slot="actions"
 					icon="play-arrow"
 					loading={busy === 'run'}
-					disabled={!!busy || !agent.can.run.allowed || !!agent.month?.over_until}
+					disabled={!!busy || !agent.can.run.allowed || !!agent.limit_reached_until}
 					onclick={runNow}
 				>
 					{m.agents_run_now()}

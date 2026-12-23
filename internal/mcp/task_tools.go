@@ -288,7 +288,7 @@ func (t *taskTools) list(ctx context.Context, _ *mcpsdk.CallToolRequest, in List
 		if task.LastRun != nil {
 			fmt.Fprintf(&b, "; last run %s %s", runWords(task.LastRun), ago(runTime(task.LastRun)))
 		}
-		if task.NextRunAt != nil && task.Enabled {
+		if task.NextRunAt != nil && task.Enabled && task.LimitReachedUntil == nil {
 			fmt.Fprintf(&b, "; next run %s", task.NextRunAt.UTC().Format(clock))
 		}
 		if task.Reach.Acts {
@@ -311,6 +311,8 @@ func taskState(t *tasks.Task) string {
 		return "paused (" + named(truncate(oneLine(t.DisabledReason), 200)) + ")"
 	case !t.Enabled:
 		return "paused"
+	case t.LimitReachedUntil != nil:
+		return "paused (its budget for the month is reached)"
 	case t.ActionsPaused:
 		return "active, its tools paused"
 	}
@@ -630,7 +632,7 @@ func spentWords(m *tasks.Month) string {
 	}
 	out := strings.Join(parts, " and ")
 	if m.OverUntil != nil {
-		out += ", which is its whole budget: it runs again from " + m.OverUntil.UTC().Format("2006-01-02") + ", or once the budget is raised"
+		out += ", and its budget for the month is reached: it runs again from " + m.OverUntil.UTC().Format("2006-01-02") + ", or once the budget is raised"
 	}
 	return out
 }
@@ -673,7 +675,7 @@ func (tc *ToolContext) agentItem(ctx context.Context, ref string) (*FetchedItem,
 	}
 	line("About", oneLine(task.Description))
 	line("Runs", oneLine(task.Trigger.Words()))
-	if task.NextRunAt != nil && task.Enabled {
+	if task.NextRunAt != nil && task.Enabled && task.LimitReachedUntil == nil {
 		line("Next run", task.NextRunAt.UTC().Format(clock))
 	}
 	if task.Owner != nil {

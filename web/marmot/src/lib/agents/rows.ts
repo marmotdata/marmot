@@ -70,9 +70,12 @@ export function foundLine(agent: Agent, step = ''): string {
 
 const foundWords = (agent: Agent) => amountsIn(excerptLine(agent.latest_result?.excerpt));
 
-/** When an agent runs next, as "Next: Tomorrow 08:00" or "Next: when an alert starts firing". Empty while paused. */
-export function nextLine(agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at'>): string {
+/** When an agent runs next, as "Next: Tomorrow 08:00" or "Next: when an alert starts firing". Empty while paused, and the reason while its monthly limit is what pauses it. */
+export function nextLine(
+	agent: Pick<Agent, 'enabled' | 'trigger' | 'next_run_at' | 'limit_reached_until'>
+): string {
 	if (!agent.enabled) return '';
+	if (agent.limit_reached_until) return m.agents_row_limit();
 	if (agent.trigger?.type === 'event') {
 		const first = agent.trigger.on?.events?.[0];
 		if (!first) return m.agents_row_next({ when: m.agents_when_event() });

@@ -141,13 +141,15 @@ func (r *run) notAnswered(err error) *Failure {
 		fallback *modelconn.FallbackError
 	)
 	switch {
+	case errors.Is(err, modelusage.ErrBudgetReached):
+		return &Failure{Code: CodeBudgetReached, Message: refusal(err)}
 	case errors.As(err, &fallback):
 		log.Warn().Str("error", modelconn.Cause(err)).Str("task", r.cfg.TaskName).Msg("task model and its fallback failed")
 		return &Failure{Code: CodeModelError, Message: "the run could not go on: " + strings.TrimSuffix(err.Error(), ".")}
 	case errors.Is(err, modelconn.ErrSensitiveData):
 		return &Failure{Code: CodeSensitiveData, Message: refusal(err)}
-	case errors.Is(err, modelusage.ErrBudgetReached), errors.As(err, &unpriced):
-		return &Failure{Code: CodeBudgetReached, Message: refusal(err)}
+	case errors.As(err, &unpriced):
+		return &Failure{Code: CodeNoPrice, Message: refusal(err)}
 	case errors.As(err, &slot):
 		return &Failure{Code: CodeModelError, Message: "a model this agent names is no longer connected", Err: err}
 	case errors.Is(err, llm.ErrRateLimited):

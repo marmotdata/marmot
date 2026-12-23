@@ -75,6 +75,9 @@ type TaskWithOptions struct {
 		TaskRun
 	} `json:"latest_result,omitempty"`
 
+	// LimitReachedUntil is when the task goes on by itself now that its monthly budget is spent, or what is left of it does not cover another call. Until then nothing starts a run of it, unless the budget is raised. Left out while it may run. Read only.
+	LimitReachedUntil string `json:"limit_reached_until,omitempty"`
+
 	// limits
 	Limits *TaskLimits `json:"limits,omitempty"`
 
