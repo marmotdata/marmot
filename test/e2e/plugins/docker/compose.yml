@@ -8,6 +8,7 @@ services:
       DOCKER_TLS_CERTDIR: ""
     ports:
       - "127.0.0.1::2375"
+      - "127.0.0.1::2399" # marmot docker-proxy, started by the test
     mem_limit: 1g
     healthcheck:
       test: ["CMD", "docker", "info"]
