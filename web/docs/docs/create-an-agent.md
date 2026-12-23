@@ -71,12 +71,12 @@ Open the run and then **What it did** to see every step the agent took:
   size="panel"
 />
 
-When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it. If the agent had already asked for a change, the run says which change is waiting instead.
 
 </Step>
 </Steps>
 
-If the answer isn't what you wanted, edit the instructions and run it again. You also get a [notification](Notifications/index.md) each time a run ends.
+If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends.
 
 ## Check that it worked
 
@@ -96,6 +96,7 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 | **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
 | **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
 | **Marmot could not draft this agent** | Fill in the page that opens yourself, or go back and try again. A larger model for chat drafts more reliably. |
+| **The model did not answer in time**, or another reason about the model | An administrator checks the model in [Settings](Configure/models.md). |
 | **Too many drafts in a short time** | Wait a minute, or select **Set up manually**. |
 | **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |

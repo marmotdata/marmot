@@ -90,7 +90,7 @@ An administrator can stop every change at once. Open **Settings → Plugins**, o
 
 ## Limitations
 
-- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong.
+- Read the target and the values before you approve. The reason on a change can be the model's own words, and a model can be wrong. When an agent looked nothing up before it asked, the reason says so.
 - Marmot removes the pipeline's own credentials from what a plugin returns. It doesn't remove what someone typed into the request. [What redaction covers](Configure/plugin-tools.md#what-redaction-covers) has the details.
 
 ## Next steps
