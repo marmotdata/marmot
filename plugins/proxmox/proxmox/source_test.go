@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -9,6 +10,8 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/plugintest"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -137,6 +140,11 @@ func TestNodeDown(t *testing.T) {
 	require.ErrorContains(t, err, "the node pve2 is down")
 	require.ErrorContains(t, err, "takes its guests and its own storages out of the catalog")
 
+	f.data["/cluster/status"].([]obj)[2]["online"] = 0
+	_, err = (&Source{}).Discover(t.Context(), f.config())
+	require.ErrorContains(t, err, "the nodes pve1 and pve2 are down")
+	f.data["/cluster/status"].([]obj)[2]["online"] = 1
+
 	res := discoverFake(t, f, obj{"skip_nodes": []string{" PVE2 "}})
 	got := byMRN(t, res)
 	assert.Len(t, got, 1+2+2, "a node that is left out takes its guests and own storages with it")
@@ -203,6 +211,28 @@ func TestGuestGoesOrMovesMeanwhile(t *testing.T) {
 	}
 	got = byMRN(t, discoverFake(t, f))
 	assert.Equal(t, "pve1", got["mrn://asset/virtual-machine/proxmox/home.103"].Metadata["node"])
+}
+
+// A token that can change things is the owner's choice: it is said and nothing is refused.
+func TestATokenThatCanChangeThings(t *testing.T) {
+	f := home(t)
+	_, res := read[nodesStatus](t, f, toolNode, nil)
+	assert.Empty(t, res.Warnings)
+	strong := auditor()
+	strong["VM.PowerMgmt"] = 1
+	for _, given := range []obj{rights(strong), with(rights(auditor()), "/vms/101", obj{"VM.Config.Disk": 0})} {
+		f.data["/access/permissions"] = given
+		var said bytes.Buffer
+		old := log.Logger
+		log.Logger = zerolog.New(&said)
+		res := discoverFake(t, f)
+		log.Logger = old
+		assert.Len(t, res.Assets, 11)
+		assert.Contains(t, said.String(), "root@pam!marmot can change your Proxmox")
+		_, tool := read[nodesStatus](t, f, toolNode, nil)
+		require.Len(t, tool.Warnings, 1)
+		assert.Contains(t, tool.Warnings[0], "We recommend one that only reads")
+	}
 }
 
 func TestGuestWithoutAnAnswer(t *testing.T) {
@@ -281,11 +311,9 @@ func TestAccess(t *testing.T) {
 		rights obj
 		says   string
 	}{
-		"nothing given yet":    {obj{}, "can't read everything yet"},
-		"without storage":      {rights(obj{"Sys.Audit": 1, "VM.Audit": 1}), "can't read everything yet"},
-		"not below the root":   {rights(obj{"Sys.Audit": 0, "VM.Audit": 0, "Datastore.Audit": 0}), "can't read everything yet"},
-		"can change":           {rights(obj{"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "VM.PowerMgmt": 1}), "can change your Proxmox"},
-		"can change one thing": {with(rights(auditor()), "/vms/101", obj{"VM.Config.Disk": 0}), "can change your Proxmox"},
+		"nothing given yet":  {obj{}, "can't read everything yet"},
+		"without storage":    {rights(obj{"Sys.Audit": 1, "VM.Audit": 1}), "can't read everything yet"},
+		"not below the root": {rights(obj{"Sys.Audit": 0, "VM.Audit": 0, "Datastore.Audit": 0}), "can't read everything yet"},
 	} {
 		f.data["/access/permissions"] = tc.rights
 		_, err := (&Source{}).Discover(t.Context(), f.config())

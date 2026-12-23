@@ -116,6 +116,11 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			result.Target = "node/" + nodes[0]
 		}
 		out, result.Summary = c.nodesStatus(ctx, home, nodes)
+		if rights, err := c.permissions(ctx); err == nil {
+			if warning := tooStrong(rights, c.s.tokenName); warning != "" {
+				result.Warnings = []string{warning}
+			}
+		}
 	case toolTasks:
 		hours, ok := req.IntParam("hours")
 		if !ok {

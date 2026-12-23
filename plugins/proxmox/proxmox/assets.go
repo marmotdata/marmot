@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -67,7 +68,7 @@ func (g *guest) name() string {
 	return guestType(g.Type) + " " + g.id()
 }
 
-// checkAccess refuses a token that cannot see everything or that can change something. Proxmox leaves what a token may not see out of its lists without a word, so a missing right would read as removed guests.
+// checkAccess refuses a token that cannot see everything. Proxmox leaves what a token may not see out of its lists without a word, so a missing right would read as removed guests.
 func checkAccess(p permissions, token string) error {
 	for _, needed := range []struct{ path, privilege string }{
 		// Proxmox always lists /vms and /storage, where a role of their own replaces the one from /.
@@ -77,14 +78,19 @@ func checkAccess(p permissions, token string) error {
 			return fmt.Errorf("the token %s can't read everything yet: it has no right to read all of %s. In Proxmox open Datacenter, Permissions, select Add, API Token Permission, and give it the path /, the role PVEAuditor and Propagate, and no other role on %[2]s", token, needed.path)
 		}
 	}
+	return nil
+}
+
+// tooStrong warns of a token that can do more than read, and is empty for one that can't. It is no reason to refuse: whose server it is decides.
+func tooStrong(p permissions, token string) string {
 	for _, privileges := range p {
 		for privilege := range privileges {
 			if !strings.HasSuffix(privilege, ".Audit") {
-				return fmt.Errorf("the token %s can change your Proxmox, and Marmot only needs to read. In Proxmox open Datacenter, Permissions, API Tokens, tick Privilege Separation for it, and give it only the role PVEAuditor", token)
+				return fmt.Sprintf("The token %s can change your Proxmox, and Marmot only needs to read. We recommend one that only reads: in Proxmox open Datacenter, Permissions, API Tokens, tick Privilege Separation for it, and give it only the role PVEAuditor", token)
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
 func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.DiscoveryResult, error) {
@@ -94,6 +100,9 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	}
 	if err := checkAccess(rights, c.s.tokenName); err != nil {
 		return nil, err
+	}
+	if warning := tooStrong(rights, c.s.tokenName); warning != "" {
+		log.Warn().Msg(warning)
 	}
 	members, err := c.members(ctx)
 	if err != nil {
@@ -140,17 +149,25 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 
 // nodes returns the nodes to read. One that is down fails the run: what runs on it can't be read then, and sending it with less would wipe what the catalog knows just when someone needs it.
 func (d *discovery) nodes(members []member) ([]string, error) {
-	var names []string
+	var names, down []string
 	for _, m := range members {
 		switch {
 		case m.Type == "cluster":
 			d.cluster = m.Name
 		case m.Type != "node" || d.skips(m.Name):
 		case !bool(m.Online):
-			return nil, fmt.Errorf("the node %s is down, so the catalog keeps what it knew about it and nothing was changed. Start the node. If it stays off, add it to the nodes to leave out in the advanced settings, which also takes its guests and its own storages out of the catalog", m.Name)
+			down = append(down, m.Name)
 		default:
 			names = append(names, m.Name)
 		}
+	}
+	if len(down) > 0 {
+		slices.Sort(down)
+		which := "the node " + down[0] + " is down"
+		if len(down) > 1 {
+			which = "the nodes " + strings.Join(down, " and ") + " are down"
+		}
+		return nil, fmt.Errorf("%s, so nothing was read and the catalog keeps what it knew. Run it again once every node is up. If one stays off, add it to the nodes to leave out in the advanced settings, which also takes its guests and its own storages out of the catalog", which)
 	}
 	slices.Sort(names)
 	if len(names) == 0 {

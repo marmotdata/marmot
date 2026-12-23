@@ -16,7 +16,7 @@ pveum user token add root@pam marmot --privsep 1
 pveum acl modify / --token 'root@pam!marmot' --role PVEAuditor
 ```
 
-With privilege separation the token has only the rights of that role, whatever its user may do. A run fails with a token that could change something. Any other user works too, if that user has the role as well.
+With privilege separation the token has only the rights of that role, whatever its user may do. A token that can do more also works, and Marmot warns about it in its log and in the status of the nodes. Any other user works too, if that user has the role as well.
 
 In Marmot, enter the address of a node and the secret. Most Proxmox servers use a certificate they made themselves, which Marmot can't check. The connection test then shows the certificate's fingerprint. Compare it with the one in Proxmox under your node, **System**, **Certificates**, and paste it into the form. Marmot sends the token only after the certificate matches. When the certificate is renewed, the run fails and shows the new fingerprint.
 
@@ -36,7 +36,7 @@ A guest or storage the token has no rights on is left out. To keep a guest out o
 
 ## When a node is off
 
-A run fails while a node of the cluster is down, or while Proxmox doesn't know whether a guest runs. The catalog then keeps what it knew about the guests there, which is when you need it. If a node is off most of the time, add it to the nodes to leave out in the advanced settings. That takes its guests and its own storages out of the catalog.
+A run fails and names the node while a node of the cluster is down, or while Proxmox doesn't know whether a guest runs. The catalog then keeps what it knew about the guests there, which is when you need it. If a node is off most of the time, add it to the nodes to leave out in the advanced settings. That takes its guests and its own storages out of the catalog.
 
 ## Naming
 

@@ -401,9 +401,9 @@ func TestAttackRights(t *testing.T) {
 		"none":                 {`{}`, false},
 		"empty list from Perl": {`[]`, false},
 		"no propagate":         {`{"/":{"Sys.Audit":0,"VM.Audit":0,"Datastore.Audit":0}}`, false},
-		"no privsep":           {`{"/":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"VM.PowerMgmt":1}}`, false},
-		"change on one guest":  {`{"/":` + auditor + `,"/vms":` + auditor + `,"/storage":` + auditor + `,"/vms/100":{"VM.Audit":1,"VM.Snapshot":0}}`, false},
-		"permissions modify":   {`{"/":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"Permissions.Modify":1}}`, false},
+		"no privsep":           {`{"/":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"VM.PowerMgmt":1},"/vms":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"VM.PowerMgmt":1},"/storage":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"VM.PowerMgmt":1}}`, true},
+		"change on one guest":  {`{"/":` + auditor + `,"/vms":` + auditor + `,"/storage":` + auditor + `,"/vms/100":{"VM.Audit":1,"VM.Snapshot":0}}`, true},
+		"permissions modify":   {`{"/":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"Permissions.Modify":1},"/vms":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"Permissions.Modify":1},"/storage":{"Sys.Audit":1,"VM.Audit":1,"Datastore.Audit":1,"Permissions.Modify":1}}`, true},
 		"one guest hidden":     {`{"/":` + auditor + `,"/vms":` + auditor + `,"/storage":` + auditor + `}`, true},
 	} {
 		p := newPVE(t)
