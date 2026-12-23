@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/duckdb/duckdb-go/v2"
+	duckdb "github.com/duckdb/duckdb-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/marmotdata/plugin-sdk/mrn"
@@ -423,37 +423,18 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// DuckDB's constraint_column_usage lists a foreign key's own referencing columns, so the referenced table comes from the unique key named in referential_constraints.
+	// DuckDB makes a key's name from its table's and columns' names, so two keys can share one, and information_schema tells them apart by nothing else. A key never leaves its schema.
 	query := `
-		SELECT
-			kcu.table_schema AS source_schema,
-			kcu.table_name AS source_table,
-			kcu.column_name AS source_column,
-			ukcu.table_schema AS target_schema,
-			ukcu.table_name AS target_table,
-			ukcu.column_name AS target_column,
-			tc.constraint_name
-		FROM
-			information_schema.table_constraints AS tc
-			JOIN information_schema.key_column_usage AS kcu
-				ON tc.constraint_name = kcu.constraint_name
-				AND tc.table_schema = kcu.table_schema
-			JOIN information_schema.referential_constraints AS rc
-				ON rc.constraint_name = tc.constraint_name
-				AND rc.constraint_schema = tc.table_schema
-			JOIN information_schema.key_column_usage AS ukcu
-				ON ukcu.constraint_name = rc.unique_constraint_name
-				AND ukcu.table_schema = rc.unique_constraint_schema
-				AND ukcu.ordinal_position = kcu.position_in_unique_constraint
-		WHERE
-			tc.constraint_type = 'FOREIGN KEY'
+		SELECT schema_name, table_name, constraint_name, constraint_column_names, referenced_table, referenced_column_names
+		FROM duckdb_constraints()
+		WHERE constraint_type = 'FOREIGN KEY'
 	`
 
 	if s.config.ExcludeSystemSchemas {
-		query += ` AND kcu.table_schema NOT IN ('information_schema', 'pg_catalog')`
+		query += ` AND schema_name NOT IN ('information_schema', 'pg_catalog')`
 	}
 
-	query += ` ORDER BY kcu.table_schema, kcu.table_name, tc.constraint_name, kcu.ordinal_position`
+	query += ` ORDER BY schema_name, table_name, constraint_name, constraint_index`
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
@@ -467,33 +448,27 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 
 	for rows.Next() {
 		var (
-			sourceSchema   string
-			sourceTable    string
-			sourceColumn   string
-			targetSchema   string
-			targetTable    string
-			targetColumn   string
-			constraintName string
+			schema, sourceTable, targetTable string
+			key                              tableKey
+			columns, targetColumns           duckdb.Composite[[]string]
 		)
 
-		if err := rows.Scan(
-			&sourceSchema, &sourceTable, &sourceColumn,
-			&targetSchema, &targetTable, &targetColumn,
-			&constraintName,
-		); err != nil {
+		if err := rows.Scan(&schema, &sourceTable, &key.Name, &columns, &targetTable, &targetColumns); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
+		key.Columns, key.ReferencedColumns = columns.Get(), targetColumns.Get()
+		key.ReferencedTable = schema + "." + targetTable
 
 		log.Debug().
-			Str("source", fmt.Sprintf("%s.%s.%s", sourceSchema, sourceTable, sourceColumn)).
-			Str("target", fmt.Sprintf("%s.%s.%s", targetSchema, targetTable, targetColumn)).
-			Str("constraint", constraintName).
+			Str("source", schema+"."+sourceTable).
+			Str("target", key.ReferencedTable).
+			Str("constraint", key.Name).
 			Msg("Found foreign key relationship")
 
-		sourceMRN := s.tableMRN("Table", sourceSchema, sourceTable)
-		targetMRN := s.tableMRN("Table", targetSchema, targetTable)
-		keys.add(sourceMRN, constraintName, sourceColumn, targetSchema+"."+targetTable, targetColumn)
+		sourceMRN := s.tableMRN("Table", schema, sourceTable)
+		targetMRN := s.tableMRN("Table", schema, targetTable)
+		keys[sourceMRN] = append(keys[sourceMRN], key)
 
 		if sourceMRN == targetMRN {
 			continue
