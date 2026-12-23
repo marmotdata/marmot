@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -436,6 +437,9 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	result := runs.TestConnection(testCtx, entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
 	if result != nil {
 		result.Error = redact(result.Error)
+		if warning := dataquery.QueryDatabaseWarning(req.PluginID, req.Config, result.Databases); entry.Meta.SupportsQuery && warning != "" {
+			result.Warnings = append(result.Warnings, warning)
+		}
 	}
 	common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Valid: true, Result: result})
 }

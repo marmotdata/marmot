@@ -23454,6 +23454,13 @@ const docTemplate = `{
                 },
                 "timed_out": {
                     "type": "boolean"
+                },
+                "warnings": {
+                    "description": "Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

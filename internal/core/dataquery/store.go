@@ -178,6 +178,7 @@ type Repository interface {
 	Stats(ctx context.Context, filter StatsFilter) (*Stats, error)
 
 	ListSourceTables(ctx context.Context, filter SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error)
+	SourceDatabases(ctx context.Context, sourceID, sourceLabel string) ([]string, error)
 	SourceActivity(ctx context.Context, sources []*Source) error
 	SourcesWithTables(ctx context.Context, ids []string, assets func(idExpr string, next int) (string, []any)) ([]string, error)
 	QueryableSourcesForAsset(ctx context.Context, assetID string) ([]string, error)

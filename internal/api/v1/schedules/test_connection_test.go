@@ -119,3 +119,34 @@ func TestTestConnection(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
 }
+
+// twoDatabaseSource finds a table in each of two databases, as a PostgreSQL server with more than one application on it does.
+type twoDatabaseSource struct{ probeSource }
+
+func (twoDatabaseSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	orders, invoices := "orders", "invoices"
+	return &plugin.DiscoveryResult{Assets: []asset.Asset{
+		{Name: &orders, Type: "Table", Metadata: map[string]interface{}{"database": "shop"}},
+		{Name: &invoices, Type: "Table", Metadata: map[string]interface{}{"database": "billing"}},
+	}}, nil
+}
+
+// The test is where a person can still choose which database queries run in, before the first one fails.
+func TestTestConnectionWarnsWhenQueriesHaveSeveralDatabases(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	if _, err := plugin.GetRegistry().Get("postgresql"); err != nil {
+		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "postgresql", SupportsQuery: true}, twoDatabaseSource{}))
+	}
+	h, _, _ := newTestHandler(t, storedSchedule("postgresql"))
+
+	rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db"}})
+	require.NotNil(t, resp.Result, rec.Body.String())
+	assert.True(t, resp.Result.Succeeded, "a warning does not fail the test")
+	require.Len(t, resp.Result.Warnings, 1)
+	assert.Contains(t, resp.Result.Warnings[0], "billing, shop")
+	assert.Contains(t, resp.Result.Warnings[0], "Query Database")
+
+	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db", "query_database": "shop"}})
+	require.NotNil(t, resp.Result)
+	assert.Empty(t, resp.Result.Warnings)
+}

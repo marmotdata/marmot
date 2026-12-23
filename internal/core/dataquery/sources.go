@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,13 +55,81 @@ type sourceTableLocator struct {
 	required  []string
 	metadata  func(config map[string]any) map[string]string
 	statement func(meta map[string]any, name string) string
+	// database, when set, is how the plugin picks the database its queries run in from the databases the source has tables in, for a config that names none. It replaces metadata's pin.
+	database *databaseChoice
 }
+
+// databaseChoice mirrors how a plugin that catalogues every database on a server picks the one its queries run in: the fallback while it holds tables, else the database it was told to connect to, else the only database with tables, else the fallback.
+type databaseChoice struct {
+	fallback string
+	// scoped is set when the config's database limits discovery to that database, so queries run in it whatever else the server holds.
+	scoped bool
+	// connects is set when the config's database is only the one the plugin connects to first.
+	connects bool
+}
+
+// named is the database the config itself settles on, or "".
+func (c databaseChoice) named(config map[string]any) string {
+	if database := configString(config, "query_database"); database != "" {
+		return database
+	}
+	if c.scoped {
+		return configString(config, "database")
+	}
+	return ""
+}
+
+// choose returns the database queries run in, given the databases the source has tables in.
+func (c databaseChoice) choose(config map[string]any, found []string) string {
+	if database := c.named(config); database != "" {
+		return database
+	}
+	if slices.Contains(found, c.fallback) {
+		return c.fallback
+	}
+	if database := configString(config, "database"); c.connects && database != "" && database != c.fallback {
+		return database
+	}
+	if len(found) == 1 {
+		return found[0]
+	}
+	return c.fallback
+}
+
+// QueryDatabaseWarning says which database a source's queries would run in when its tables are in several and its config does not say which to query, or "" when there is nothing to choose. databases are the ones a connection test found tables in.
+func QueryDatabaseWarning(pluginID string, config map[string]any, databases []string) string {
+	locator, ok := sourceTableLocators[pluginID]
+	if !ok || locator.database == nil || locator.database.named(config) != "" {
+		return ""
+	}
+	found := userDatabases(databases)
+	if len(found) < 2 {
+		return ""
+	}
+	return fmt.Sprintf("Tables were found in several databases: %s. Queries run in %s unless you set Query Database.",
+		strings.Join(found, ", "), locator.database.choose(config, found))
+}
+
+// userDatabases sorts databases, once each, without the ones a cloud provider keeps for itself, which plugins never pick.
+func userDatabases(databases []string) []string {
+	var out []string
+	for _, database := range databases {
+		if database != "" && !slices.Contains(managedDatabases, database) {
+			out = append(out, database)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+var managedDatabases = []string{"azure_maintenance", "azure_sys", "cloudsqladmin", "rdsadmin"}
 
 var sourceTableLocators = map[string]sourceTableLocator{
 	"postgresql": {
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", false),
+		database:  &databaseChoice{fallback: "postgres"},
 		statement: postgresPreview,
 	},
 	// TimescaleDB discovers under the PostgreSQL label, but falls back to the
@@ -69,6 +138,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", true),
+		database:  &databaseChoice{fallback: "postgres", scoped: true},
 		statement: postgresPreview,
 	},
 	// CockroachDB names assets db.schema.table, so the statement is built
@@ -77,6 +147,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "CockroachDB",
 		required:  []string{"schema", "table_name"},
 		metadata:  queryDatabase("defaultdb", true),
+		database:  &databaseChoice{fallback: "defaultdb", scoped: true},
 		statement: postgresPreview,
 	},
 	// Redshift queries run through the Data API on one database: query_database, else the database the plugin connects to, else dev.
@@ -86,11 +157,12 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("dev", true),
 		statement: postgresPreview,
 	},
-	// RisingWave names assets db.schema.object like CockroachDB and connects to one database, dev unless query_database says otherwise.
+	// RisingWave names assets db.schema.object like CockroachDB and queries one database: query_database, else dev while it holds anything, else the database the plugin connects to.
 	"risingwave": {
 		label:     "RisingWave",
 		required:  []string{"schema", "table_name"},
 		metadata:  queryDatabase("dev", false),
+		database:  &databaseChoice{fallback: "dev", connects: true},
 		statement: postgresPreview,
 	},
 	"trino": {
@@ -431,6 +503,28 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 	return tables, meta, rows.Err()
 }
 
+// SourceDatabases names the databases a source's catalogued tables are in, reading its plugin's own properties before the merged metadata as ListSourceTables does.
+func (r *PostgresRepository) SourceDatabases(ctx context.Context, sourceID, sourceLabel string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT COALESCE(p.props->>'database', a.metadata->>'database')
+		FROM asset_schedules link
+		JOIN assets a ON a.id = link.asset_id
+		LEFT JOIN LATERAL (
+			SELECT s->'properties' AS props
+			FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
+			WHERE s->>'name' = $2
+			LIMIT 1
+		) p ON true
+		WHERE link.schedule_id = $1
+		  AND a.type IN ('Table', 'View', 'Materialized View', 'Source')
+		  AND COALESCE(p.props->>'database', a.metadata->>'database', '') <> ''
+		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`, sourceID, sourceLabel, systemSchemas)
+	if err != nil {
+		return nil, fmt.Errorf("listing source databases: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // QueryableSourcesForAsset names the queryable sources whose pipelines catalogued the asset, most recently linked first.
 func (r *PostgresRepository) QueryableSourcesForAsset(ctx context.Context, assetID string) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
@@ -611,6 +705,13 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		// A served source keeps no config, since its plugin runs elsewhere, and its schedule link is the only scoping there is.
 		if locator.metadata != nil && len(source.Config) > 0 {
 			filter.Metadata = locator.metadata(source.Config)
+			if locator.database != nil && locator.database.named(source.Config) == "" {
+				found, err := s.repo.SourceDatabases(ctx, source.ID, locator.label)
+				if err != nil {
+					return nil, err
+				}
+				filter.Metadata = map[string]string{"database": locator.database.choose(source.Config, userDatabases(found))}
+			}
 		}
 	}
 

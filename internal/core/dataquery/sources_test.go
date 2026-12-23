@@ -99,6 +99,40 @@ func TestPreviewMetadataPins(t *testing.T) {
 	assert.Equal(t, map[string]string{"instance_id": "orders", "database_id": "ledger"}, sourceTableLocators["spanner"].metadata(map[string]any{"query_instance": "orders", "query_database": "ledger", "databases": []any{"shop", "ledger"}}))
 }
 
+// Each plugin's choice of database, given the databases its tables are in, mirrors the one the plugin makes on the server.
+func TestDatabaseChoice(t *testing.T) {
+	for _, c := range []struct {
+		plugin string
+		config map[string]any
+		found  []string
+		want   string
+	}{
+		{"postgresql", nil, []string{"shop"}, "shop"},
+		{"postgresql", nil, []string{"postgres", "shop"}, "postgres"},
+		{"postgresql", nil, []string{"billing", "shop"}, "postgres"},
+		{"postgresql", nil, nil, "postgres"},
+		{"postgresql", map[string]any{"query_database": "postgres"}, []string{"shop"}, "postgres"},
+		{"timescale", map[string]any{"database": "metrics"}, []string{"metrics"}, "metrics"},
+		{"timescale", nil, []string{"metrics"}, "metrics"},
+		{"cockroachdb", nil, []string{"shop"}, "shop"},
+		{"cockroachdb", nil, []string{"defaultdb", "shop"}, "defaultdb"},
+		{"risingwave", map[string]any{"database": "analytics"}, []string{"analytics", "billing"}, "analytics"},
+		{"risingwave", map[string]any{"database": "analytics"}, []string{"analytics", "dev"}, "dev"},
+		{"risingwave", map[string]any{"database": "dev"}, []string{"analytics"}, "analytics"},
+	} {
+		assert.Equal(t, c.want, sourceTableLocators[c.plugin].database.choose(c.config, c.found), "%s %v %v", c.plugin, c.config, c.found)
+	}
+}
+
+func TestQueryDatabaseWarning(t *testing.T) {
+	assert.Equal(t, "Tables were found in several databases: billing, shop. Queries run in postgres unless you set Query Database.",
+		QueryDatabaseWarning("postgresql", map[string]any{}, []string{"shop", "billing"}))
+	assert.Empty(t, QueryDatabaseWarning("postgresql", map[string]any{}, []string{"shop", "rdsadmin"}), "one database needs no choice")
+	assert.Empty(t, QueryDatabaseWarning("postgresql", map[string]any{"query_database": "shop"}, []string{"shop", "billing"}))
+	assert.Empty(t, QueryDatabaseWarning("timescale", map[string]any{"database": "shop"}, []string{"shop", "billing"}))
+	assert.Empty(t, QueryDatabaseWarning("clickhouse", map[string]any{}, []string{"shop", "billing"}), "ClickHouse queries reach every database")
+}
+
 // Every plugin that answers queries needs a locator, or its tables fall back to a bare name its engine may not resolve.
 func TestEveryQueryablePluginHasALocator(t *testing.T) {
 	files, err := filepath.Glob("../../../plugins/*/*/query.go")

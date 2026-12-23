@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,10 @@ type ConnectionTestResult struct {
 	Tables     int            `json:"tables"`
 	Lineage    int            `json:"lineage"`
 	AssetTypes map[string]int `json:"asset_types,omitempty"`
+	// Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.
+	Warnings []string `json:"warnings,omitempty"`
+	// Databases names the databases the tables found are in, once each, for plugins that record one.
+	Databases []string `json:"-"`
 } // @name ConnectionTestResult
 
 // TestConnection runs a plugin's discovery against a validated config and reports what it could see, writing nothing to the catalog. The plugin process is stopped when the timeout passes, so a test never outlives its request.
@@ -70,6 +75,9 @@ func TestConnection(ctx context.Context, source plugin.Source, config plugin.Raw
 		out.AssetTypes[a.Type]++
 		if isTableType(a.Type) {
 			out.Tables++
+			if database, _ := a.Metadata["database"].(string); database != "" && !slices.Contains(out.Databases, database) {
+				out.Databases = append(out.Databases, database)
+			}
 		}
 	}
 	return out

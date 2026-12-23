@@ -1579,6 +1579,12 @@ definitions:
         type: integer
       timed_out:
         type: boolean
+      warnings:
+        description: Warnings are what the person should settle before relying on
+          settings that work, such as which of several databases queries run in.
+        items:
+          type: string
+        type: array
     type: object
   CreateAPIKeyRequest:
     properties:
