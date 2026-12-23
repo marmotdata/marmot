@@ -30,6 +30,8 @@ type Result struct {
 	Holdout bool   `json:"holdout,omitempty"`
 	// ByHand is a run for a person to read: it is listed, and counts in no score
 	ByHand bool `json:"by_hand,omitempty"`
+	// Near is a run of a case that a text the model is sent comes near, which counts in no score either
+	Near bool `json:"near,omitempty"`
 	// Passed is a run that did what its case asks and had no problem on any turn
 	Passed  bool `json:"passed"`
 	Hit     bool `json:"hit"`
@@ -63,6 +65,9 @@ type Result struct {
 	// CutShort is a run the spending limit stopped on its way: it is kept for reading, and no table or comparison counts it
 	CutShort bool `json:"cut_short,omitempty"`
 }
+
+// aside reports whether a run is only listed, whatever it did.
+func (r Result) aside() bool { return r.ByHand || r.Near }
 
 // Meta is what a launch was measured on: two launches can only be told apart by a change when everything else here is the same.
 type Meta struct {

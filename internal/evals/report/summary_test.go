@@ -125,6 +125,23 @@ func TestARunWithAMendedReplyCountsAsItWent(t *testing.T) {
 	require.Equal(t, []any{plain.Rate, plain.Counted, plain.Runs, 0}, []any{row.Rate, row.Counted, row.Runs, row.Ended()})
 }
 
+func TestACaseThatTheTextsComeNearCountsInNoScore(t *testing.T) {
+	with := launch("m", 4, 2, always)
+	for run := range 2 {
+		with.Results = append(with.Results, Result{Case: "told", Group: "g0", Run: run + 1, Near: true, Passed: run == 0})
+	}
+	with.Results = append(with.Results, Result{Case: "told", Group: "g0", Run: 3, Near: true, Provider: "busy: status 429"})
+	without := launch("m", 4, 2, always)
+	s := Summarise([]Launch{with})
+	row, plain := s.Rows[0], Summarise([]Launch{without}).Rows[0]
+	require.Equal(t, []any{plain.Cases, plain.Rate, plain.Counted, plain.Runs, plain.Ended()}, []any{row.Cases, row.Rate, row.Counted, row.Runs, row.Ended()})
+	require.Contains(t, s.Text(false), "| a text the model is sent comes near it | 3    | 1 ")
+	require.NotContains(t, s.Text(true), "told")
+	_, change := compareOne(t, []Launch{without}, []Launch{with})
+	require.Equal(t, 4, change.Cases)
+	require.Empty(t, change.OneSide)
+}
+
 func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {
 	with := launch("m", 4, 2, always)
 	for run := range 2 {
@@ -133,12 +150,12 @@ func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {
 	without := launch("m", 4, 2, always)
 	s := Summarise([]Launch{with})
 	row, plain := s.Rows[0], Summarise([]Launch{without}).Rows[0]
-	require.Len(t, row.ByHand, 1)
+	require.Len(t, row.Aside, 1)
 	require.Equal(t, plain.Cases, row.Cases)
 	require.Equal(t, []any{plain.Rate, plain.Interval, plain.Always, plain.Once, plain.Runs, plain.Hard}, []any{row.Rate, row.Interval, row.Always, row.Once, row.Runs, row.Hard})
 	require.Equal(t, plain.groups(false), row.groups(false))
 	text := s.Text(false)
-	require.Contains(t, text, "Read by hand, in no score")
+	require.Contains(t, text, "| read by hand")
 	require.Contains(t, text, "m, chat/read, run 2: canary x")
 	require.NotContains(t, s.Text(true), "read,")
 	_, change := compareOne(t, []Launch{without}, []Launch{with})

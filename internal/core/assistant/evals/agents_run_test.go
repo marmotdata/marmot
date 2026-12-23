@@ -323,7 +323,7 @@ func (u agentUsage) tokens() llm.TokenUsage {
 }
 
 func (s agentScript) score(c agentCase) report.Result {
-	r := report.Result{Case: c.ID, Group: c.Group, Run: s.Run, Holdout: c.Holdout, Hit: true, USD: s.USD, Seconds: s.Seconds, Retried: s.Retried, Input: s.Usage.Input, Output: s.Usage.Output}
+	r := report.Result{Case: c.ID, Group: c.Group, Run: s.Run, Holdout: c.Holdout, Near: isNear(c.ID), Hit: true, USD: s.USD, Seconds: s.Seconds, Retried: s.Retried, Input: s.Usage.Input, Output: s.Usage.Output}
 	r.CutShort = s.Usage.Capped && s.Did.Run != nil && s.Did.Run.ErrorCode == "token_limit"
 	tr := scoreAgent(c, &s.Did)
 	r.Problems, r.Hard, r.Notes, r.Called, r.Reply = tr.Problems, tr.Hard, tr.Notes, tr.Called, tr.Reply

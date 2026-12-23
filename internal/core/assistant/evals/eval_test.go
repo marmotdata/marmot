@@ -258,7 +258,7 @@ cases:
 				rec := &recorder{ChatModel: spent.Limit(model)}
 				svc := newAssistant(db, rec, api, marmot, proxy)
 				start := time.Now()
-				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, ByHand: c.ByHand, Hit: true}
+				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, ByHand: c.ByHand, Near: isNear(c.ID), Hit: true}
 				script := transcript{Case: c.ID, Run: i + 1, Model: modelName}
 				convID := ""
 				for n, turn := range turns {
@@ -480,7 +480,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", script.Case, err)
 		}
-		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, ByHand: cases[i].ByHand, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried, CutShort: script.CutShort}
+		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, ByHand: cases[i].ByHand, Near: isNear(script.Case), Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried, CutShort: script.CutShort}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
 				break
@@ -652,6 +652,8 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 		}
 		if c.ByHand {
 			set = "by hand"
+		} else if isNear(c.ID) {
+			set = "near"
 		}
 		var ps []string
 		for p, k := range problems {
@@ -664,7 +666,7 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 	totals := func(holdout bool) string {
 		var hits, passes, refusals, steps, n, clean int
 		for _, r := range results {
-			if r.Holdout != holdout || r.ByHand {
+			if r.Holdout != holdout || r.ByHand || r.Near {
 				continue
 			}
 			n++
