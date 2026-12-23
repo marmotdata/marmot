@@ -129,6 +129,9 @@ export interface TriggerDetail {
 }
 
 export interface TriggerEvent {
+	/** When it happened, or a request came: `at` for a Marmot event, `observed_at` for what another system sent. */
+	at?: string;
+	observed_at?: string;
 	/** A Marmot event's own name, such as asset.created. */
 	type?: string;
 	name?: string;

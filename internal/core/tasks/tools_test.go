@@ -424,7 +424,7 @@ func scaleBinding() ActionBinding {
 // gov is the backend a run of t would get.
 func (a *actionHarness) gov(t *testing.T, task *Task, alert *agent.AlertTarget) *governed {
 	t.Helper()
-	runID, err := insertManualRun(t.Context(), a.svc.store.db, task.ID, "alice")
+	runID, err := insertManualRun(t.Context(), a.svc.store.db, task.ID, "alice", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

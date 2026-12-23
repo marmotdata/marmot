@@ -937,7 +937,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (*Task, er
 	return s.getMirrored(ctx, id)
 }
 
-// RunNow queues a run of a task that is not paused, or returns the manual run already waiting. Only the principal the task runs as may ask: a run reads with that principal's access. The instance's run caps are checked now, so the caller hears about them.
+// RunNow queues a run of a task that is not paused, or returns the manual run already waiting. Only the principal the task runs as may ask: a run reads with that principal's access. A task that events start runs on the newest one it had, see lastEvent. The instance's run caps are checked now, so the caller hears about them.
 func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, error) {
 	t, err := s.toChange(ctx, actor, id)
 	if err != nil {
@@ -949,11 +949,15 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 	if err := s.checkPlan(ctx); err != nil {
 		return nil, err
 	}
+	on, err := s.lastEvent(ctx, t)
+	if err != nil {
+		return nil, err
+	}
 	runID, err := s.store.inTx(ctx, func(tx pgx.Tx) (string, error) {
 		if err := stillRuns(ctx, tx, t); err != nil {
 			return "", err
 		}
-		return insertManualRun(ctx, tx, id, actor.name())
+		return queueManualRun(ctx, tx, id, actor.name(), on)
 	})
 	if err != nil {
 		return nil, err

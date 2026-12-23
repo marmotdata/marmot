@@ -1916,7 +1916,7 @@ func (a *Client) RotateTaskAlertSourceContext(ctx context.Context, params *Rotat
 
 // RunTask runs an agent now.
 //
-// Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused..
+// Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused. An agent that events start runs on the newest one it had, which trigger_detail of the run holds, and is refused with no_event_yet when there has been none. can.run says so beforehand..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1935,7 +1935,7 @@ func (a *Client) RunTask(params *RunTaskParams, authInfo runtime.ClientAuthInfoW
 
 // RunTaskContext runs an agent now.
 //
-// Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused..
+// Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused. An agent that events start runs on the newest one it had, which trigger_detail of the run holds, and is refused with no_event_yet when there has been none. can.run says so beforehand..
 //
 // Do not use the deprecated [RunTaskParams.Context] with this method: it would be ignored.
 func (a *Client) RunTaskContext(ctx context.Context, params *RunTaskParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunTaskAccepted, error) {

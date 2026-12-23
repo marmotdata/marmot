@@ -8813,7 +8813,7 @@ class TasksApi:
     ) -> TaskRunWithOptions:
         """Run an agent now
 
-        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused.
+        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused. An agent that events start runs on the newest one it had, which trigger_detail of the run holds, and is refused with no_event_yet when there has been none. can.run says so beforehand.
 
         :param id: Agent ID (required)
         :type id: str
@@ -8877,7 +8877,7 @@ class TasksApi:
     ) -> ApiResponse[TaskRunWithOptions]:
         """Run an agent now
 
-        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused.
+        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused. An agent that events start runs on the newest one it had, which trigger_detail of the run holds, and is refused with no_event_yet when there has been none. can.run says so beforehand.
 
         :param id: Agent ID (required)
         :type id: str
@@ -8941,7 +8941,7 @@ class TasksApi:
     ) -> RESTResponseType:
         """Run an agent now
 
-        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused.
+        Queue a run, or return the one already asked for that has not started. Only its owner and administrators can, and only when it runs as them or as a service account they may use, since a run reads with that access. A paused agent is refused with paused. An agent that events start runs on the newest one it had, which trigger_detail of the run holds, and is refused with no_event_yet when there has been none. can.run says so beforehand.
 
         :param id: Agent ID (required)
         :type id: str

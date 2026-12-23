@@ -212,9 +212,15 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			contexts = append(contexts, c)
 		}
 	}
+	starts := ""
+	if t.Trigger.Type == TriggerEvent {
+		starts = t.Trigger.Words()
+	}
 	cfg := agent.Config{
 		TaskName:       t.Name,
 		Goal:           t.Prompt,
+		Starts:         starts,
+		ByHand:         r.Trigger == TriggerManual,
 		TriggerContext: triggerContext(told, withheld),
 		Alerts:         contexts,
 		Actions:        tools,

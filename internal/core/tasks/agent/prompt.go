@@ -205,8 +205,11 @@ func openingMessage(cfg Config, nonce, dataMap string) string {
 		b.WriteString(llm.WrapData(nonce, dataMap))
 		b.WriteString("\n")
 	}
+	if cfg.Starts != "" {
+		b.WriteString("\n" + started(cfg, nonce))
+	}
 	if strings.TrimSpace(cfg.TriggerContext) != "" {
-		b.WriteString("\nThis run was started by changes in the catalog. They are listed here as data:\n")
+		b.WriteString("\nWhat happened in the catalog or in its pipelines, listed as data:\n")
 		b.WriteString(llm.WrapData(nonce, cfg.TriggerContext))
 		b.WriteString("\n")
 	}
@@ -215,4 +218,16 @@ func openingMessage(cfg Config, nonce, dataMap string) string {
 		fmt.Fprintf(&b, "This run may make at most %d proposal(s).\n", cfg.Actions.MaxProposals)
 	}
 	return b.String()
+}
+
+// started says what starts the task and that this run has it, so that a task that speaks of a message or a failure is never answered with there being none. What starts it can name sources and pipelines, so it is wrapped as data.
+func started(cfg Config, nonce string) string {
+	runs := "What starts this task:\n" + llm.WrapData(nonce, "It runs "+llm.Scrub(cfg.Starts)+".") + "\n"
+	switch {
+	case strings.TrimSpace(cfg.TriggerContext) == "" && len(cfg.Alerts) == 0:
+		return runs + "This run was not given what happened. Do what the task asks without it as far as you can, and say what is missing.\n"
+	case cfg.ByHand:
+		return runs + "A person started this run by hand, so it was given the last event that would have started it. It happened, and it is below: work from it as if it had just arrived.\n"
+	}
+	return runs + "It happened, and it is below: work from it. Where the task speaks of a request, a message, an alert or a failure, this is the one it means.\n"
 }

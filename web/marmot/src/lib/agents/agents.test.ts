@@ -41,7 +41,7 @@ const { differences } = await import('./steps.ts');
 const { proposalItem, waitingItem } = await import('./waiting.ts');
 const { shortTools } = await import('./steps.ts');
 const { limitsInWords } = await import('./limits.ts');
-const { startEvents } = await import('./trigger.ts');
+const { runOnPast, startEvents } = await import('./trigger.ts');
 
 const ada = { type: 'user', id: 'b', name: 'Ada' } as const;
 const alice = { type: 'user', id: 'a', name: 'Alice' } as const;
@@ -306,4 +306,16 @@ test('a time in a result table reads as a person writes it', () => {
 	assert.equal(cellText('2026-12-21T10:30:00+01:00'), '2026-12-21 09:30 UTC');
 	assert.equal(cellText('2026-12-21T09:30:05.12Z'), '2026-12-21 09:30:05 UTC');
 	assert.equal(cellText('order 2026-12-21T00:00:00Z'), 'order 2026-12-21T00:00:00Z');
+});
+
+test('a run someone started says which event it was given', () => {
+	const at = new Date();
+	at.setHours(10, 12, 0, 0);
+	const alerts = [{ event: 'webhook.received', observed_at: at.toISOString() }];
+	assert.equal(
+		runOnPast({ trigger: 'manual', trigger_detail: { alerts } }),
+		'Run manually with the request received today at 10:12.'
+	);
+	assert.equal(runOnPast({ trigger: 'event', trigger_detail: { alerts } }), '');
+	assert.equal(runOnPast({ trigger: 'manual' }), '');
 });

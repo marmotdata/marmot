@@ -75,6 +75,10 @@ type Config struct {
 	TaskName string
 	// Goal is the task as its author wrote it.
 	Goal string
+	// Starts says what starts the task, to follow "It runs", for one that events start.
+	Starts string
+	// ByHand is set when a person started the run, on the last event that would have.
+	ByHand bool
 	// TriggerContext describes what started the run, when something in
 	// the catalog did. It is shown to the model as data.
 	TriggerContext string

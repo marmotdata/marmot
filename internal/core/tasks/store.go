@@ -800,13 +800,13 @@ func (s *store) hasSlotRun(ctx context.Context, taskID string, slot time.Time) (
 }
 
 // insertManualRun queues a manual run, or returns the one already waiting: a task has at most one pending manual run.
-func insertManualRun(ctx context.Context, q actions.Queryer, taskID, requestedBy string) (string, error) {
+func insertManualRun(ctx context.Context, q actions.Queryer, taskID, requestedBy string, detail []byte) (string, error) {
 	var id string
 	err := q.QueryRow(ctx, `
-		INSERT INTO task_runs (task_id, status, triggered_by, requested_by)
-		VALUES ($1, 'pending', 'manual', $2)
+		INSERT INTO task_runs (task_id, status, triggered_by, requested_by, trigger_detail)
+		VALUES ($1, 'pending', 'manual', $2, $3)
 		ON CONFLICT (task_id) WHERE status = 'pending' AND triggered_by = 'manual' DO NOTHING
-		RETURNING id`, taskID, requestedBy).Scan(&id)
+		RETURNING id`, taskID, requestedBy, detail).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = q.QueryRow(ctx, `
 			SELECT id FROM task_runs

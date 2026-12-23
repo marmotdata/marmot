@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { costWords } from '#lib/agents/cost.ts';
+	import { runOnPast } from '#lib/agents/trigger.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -231,6 +232,10 @@
 		</mm-page-header>
 		{#if active && run.can && !run.can.cancel.allowed && run.can.cancel.reason}
 			<mm-text variant="dense" tone="secondary" block>{run.can.cancel.reason}</mm-text>
+		{/if}
+
+		{#if runOnPast(run)}
+			<mm-text variant="dense" tone="secondary" block>{runOnPast(run)}</mm-text>
 		{/if}
 
 		<AgentNeedsYou items={needs} />

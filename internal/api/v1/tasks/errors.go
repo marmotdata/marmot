@@ -67,6 +67,7 @@ var codes = []struct {
 	{core.ErrAlertSourceExists, http.StatusConflict, "name_taken", ""},
 	{core.ErrRunFinished, http.StatusConflict, "run_finished", ""},
 	{core.ErrNoHeldEvents, http.StatusConflict, "no_held_events", ""},
+	{core.ErrNoEventYet, http.StatusConflict, "no_event_yet", ""},
 	{core.ErrNeedsSwitchingOn, http.StatusConflict, "needs_switching_on", ""},
 	{core.ErrPaused, http.StatusConflict, "paused", ""},
 	{core.ErrModelRemoved, http.StatusConflict, "model_removed", ""},

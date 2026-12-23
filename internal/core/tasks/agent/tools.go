@@ -685,7 +685,7 @@ func alertsContext(nonce string, alerts []*AlertContext) string {
 		if webhooks {
 			what = "webhook requests"
 		}
-		fmt.Fprintf(&b, "\nThis run was started by %d %s that arrived together. Each follows.\n", n, what)
+		fmt.Fprintf(&b, "\nThis run has %d %s that arrived together. Each follows.\n", n, what)
 	}
 	for _, a := range alerts {
 		if a != nil && a.Webhook {
@@ -715,7 +715,7 @@ func webhookContext(nonce string, a *AlertContext, limit int) string {
 		"webhook": a.Source, "received_at": a.ObservedAt.UTC().Format(time.RFC3339),
 	}, "", " ")
 	var b strings.Builder
-	b.WriteString("\nThis run was started by a request to a webhook. What Marmot verified about it, as data:\n")
+	b.WriteString("\nThe request that reached the webhook. What Marmot verified about it, as data:\n")
 	b.WriteString(llm.WrapData(nonce, string(data)))
 	b.WriteString("\n")
 	payload := strings.TrimSpace(sanitizeText(a.Payload))
@@ -759,7 +759,7 @@ func alertContext(nonce string, a *AlertContext, several bool) string {
 	}
 	data, _ := json.MarshalIndent(structured, "", " ")
 	var b strings.Builder
-	b.WriteString("\nThis run was started by an alert. What Marmot verified about it, as data:\n")
+	b.WriteString("\nThe alert. What Marmot verified about it, as data:\n")
 	b.WriteString(llm.WrapData(nonce, string(data)))
 	b.WriteString("\n")
 	if a.Target != nil && !several {

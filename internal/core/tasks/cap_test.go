@@ -34,7 +34,7 @@ func (h *harness) agentNamed(t *testing.T, name string) *Task {
 // queued runs a task the way its schedule would, which no refusal to Run now stands before.
 func (h *harness) queued(t *testing.T, task *Task) *Run {
 	t.Helper()
-	if _, err := insertManualRun(t.Context(), h.svc.store.db, task.ID, "user:alice"); err != nil {
+	if _, err := insertManualRun(t.Context(), h.svc.store.db, task.ID, "user:alice", nil); err != nil {
 		t.Fatal(err)
 	}
 	return h.runOne(t)
@@ -141,7 +141,7 @@ func TestRunsAtOncePassTheMonthByAtMostWhatWasLeft(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for _, name := range []string{"one", "two"} {
-		if _, err := insertManualRun(ctx, h.svc.store.db, h.agentNamed(t, name).ID, "user:alice"); err != nil {
+		if _, err := insertManualRun(ctx, h.svc.store.db, h.agentNamed(t, name).ID, "user:alice", nil); err != nil {
 			t.Fatal(err)
 		}
 		r, err := h.svc.store.claimRun(ctx, h.svc.replica, 2)

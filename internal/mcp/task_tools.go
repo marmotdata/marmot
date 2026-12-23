@@ -588,6 +588,9 @@ func (t *taskTools) writeRun(b *strings.Builder, r *tasks.Run) {
 	fmt.Fprintf(b, "\n- %s: %s %s", t.link(r.TaskName, tasks.RunPath(r.TaskID, r.ID)), runWords(r), whenText(runTime(r)))
 	if r.Trigger != "" {
 		fmt.Fprintf(b, ", started by %s", startedBy(r.Trigger))
+		if r.Trigger == tasks.TriggerManual && len(r.TriggerDetail) > 0 {
+			b.WriteString(", on the last event that would have started it")
+		}
 	}
 	if r.Error != "" {
 		fmt.Fprintf(b, "\n  error: %s", written(r.Error, 300))

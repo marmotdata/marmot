@@ -1,7 +1,8 @@
 import { m } from '#lib/paraglide/messages.js';
 import { valueText } from '#lib/changes/view.ts';
 import { eventSentence } from './events.ts';
-import type { TriggerDetail, TriggerEvent } from './api.ts';
+import { dayAt } from './times.ts';
+import type { AgentRun, TriggerDetail, TriggerEvent } from './api.ts';
 
 // What started a run, as the run's page lists it. Every word of it came from another system.
 
@@ -39,11 +40,24 @@ function oneEvent(event: TriggerEvent): StartEvent {
 	};
 }
 
-export function startEvents(detail: TriggerDetail | undefined): StartEvent[] {
-	const all = [
+function allEvents(detail: TriggerDetail | undefined): TriggerEvent[] {
+	return [
 		...(detail?.alerts ?? []),
 		...(detail?.alert && !detail.alerts?.length ? [detail.alert] : []),
 		...(detail?.events ?? [])
 	];
-	return all.map(oneEvent);
+}
+
+export function startEvents(detail: TriggerDetail | undefined): StartEvent[] {
+	return allEvents(detail).map(oneEvent);
+}
+
+/** What a run someone started was given to work from, in a sentence, or empty when it was given nothing. */
+export function runOnPast(run: Pick<AgentRun, 'trigger' | 'trigger_detail'>): string {
+	const event = run.trigger === 'manual' ? allEvents(run.trigger_detail)[0] : undefined;
+	const when = dayAt(event?.observed_at ?? event?.at);
+	if (!event || !when) return '';
+	if (event.event === 'webhook.received') return m.agents_run_on_request({ when });
+	if (event.type === 'ingestion.finished') return m.agents_run_on_pipeline({ when });
+	return m.agents_run_on_event({ when });
 }

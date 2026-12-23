@@ -409,6 +409,13 @@ func (s *Service) IngestionFinished(_ context.Context, run *plugin.Run) {
 	if run == nil {
 		return
 	}
+	if ev := pipelineEvent(run, s.now()); ev != nil {
+		s.events.publish(ev)
+	}
+}
+
+// pipelineEvent is a finished ingestion run as an event, and nil for one that did not finish by itself.
+func pipelineEvent(run *plugin.Run, at time.Time) *incoming {
 	var result string
 	switch run.Status {
 	case plugin.StatusCompleted:
@@ -416,13 +423,13 @@ func (s *Service) IngestionFinished(_ context.Context, run *plugin.Run) {
 	case plugin.StatusFailed:
 		result = ResultFailed
 	default:
-		return
+		return nil
 	}
-	ev := CatalogEvent{Type: EventIngestionFinished, Pipeline: run.PipelineName, Name: run.SourceName, Result: result, At: s.now().UTC()}
+	ev := CatalogEvent{Type: EventIngestionFinished, Pipeline: run.PipelineName, Name: run.SourceName, Result: result, At: at.UTC()}
 	if run.Status == plugin.StatusFailed && run.ErrorMessage != "" {
 		ev.Detail = truncate(llm.RedactSecrets(run.ErrorMessage), 300)
 		// The run's config is gone by the time a task reads the event, so the redacted error is worked out now and chosen per principal then.
 		ev.ViewerDetail = truncate(llm.RedactSecrets(viewerRunError(run)), 300)
 	}
-	s.events.publish(&incoming{kind: SourcePipelines, event: EventIngestionFinished, catalog: &ev, result: result})
+	return &incoming{kind: SourcePipelines, event: EventIngestionFinished, catalog: &ev, result: result}
 }

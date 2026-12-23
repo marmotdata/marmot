@@ -92,7 +92,7 @@ func TestAnAgentPausesWhenItsOwnerLosesItsAccount(t *testing.T) {
 			h := newHarness(t)
 			ctx := t.Context()
 			task := accountAgent(t, h)
-			if _, err := insertManualRun(ctx, h.svc.store.db, task.ID, "user:boss"); err != nil {
+			if _, err := insertManualRun(ctx, h.svc.store.db, task.ID, "user:boss", nil); err != nil {
 				t.Fatal(err)
 			}
 			lose.how(t, h, task)
@@ -112,7 +112,7 @@ func TestARunEndsWhenItsOwnerLosesItsAccount(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
 	task := accountAgent(t, h)
-	if _, err := insertManualRun(ctx, h.svc.store.db, task.ID, "user:boss"); err != nil {
+	if _, err := insertManualRun(ctx, h.svc.store.db, task.ID, "user:boss", nil); err != nil {
 		t.Fatal(err)
 	}
 	query := reply(toolCall("q", "run_query", map[string]any{"source": "warehouse", "statement": "SELECT 1"}))

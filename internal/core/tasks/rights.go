@@ -63,6 +63,13 @@ func (s *Service) Rights(ctx context.Context, actor Actor, list ...*Task) ([]Rig
 			return nil
 		}
 		r.Run, r.Resume = why(false), why(true)
+		if r.Run == nil && t.HeldEvents == 0 {
+			if _, err := s.lastEvent(ctx, t); errors.Is(err, ErrNoEventYet) {
+				r.Run = err
+			} else if err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, r)
 	}
 	return out, nil
