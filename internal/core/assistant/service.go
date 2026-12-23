@@ -890,7 +890,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			return err
 		}
 		decided.settle(saveCtx)
-		s.refused(ctx, saveCtx, c, convID, sess, modelconn.ExplainRefusal(err, mayManageModels(c)), sink)
+		s.refused(ctx, saveCtx, c, convID, sess, explainRefusal(err, c, kept.holds), sink)
 		s.forgetThread(saveCtx, q)
 		sink.Event("done", map[string]string{"status": "failed"})
 		return nil
@@ -1077,7 +1077,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		}
 		if refusal != nil {
 			status = "failed"
-			text := modelconn.ExplainRefusal(err, mayManageModels(c))
+			text := explainRefusal(err, c, kept.holds)
 			for _, card := range rows.cards[sent:] {
 				card.Withheld = true
 			}
@@ -1794,6 +1794,16 @@ func withheldFrom(ctx context.Context, results []modelconn.Result) []held {
 		}
 	}
 	return out
+}
+
+// explainRefusal is why nothing was sent, in words for the person. When held, what the conversation had before this message, is the reason, a new conversation helps as well.
+func explainRefusal(err error, c Caller, held sensitivity.Held) string {
+	text := modelconn.ExplainRefusal(err, mayManageModels(c))
+	var r *modelconn.RefusedError
+	if errors.As(err, &r) && r.Reason != modelconn.ReasonUnrecorded && held.Why != "" && r.Why == held.Why {
+		text += " A new conversation can go on with this model, without what this one read."
+	}
+	return text
 }
 
 // modelsPage is where an administrator connects models and tests them.

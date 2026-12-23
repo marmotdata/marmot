@@ -31,6 +31,7 @@ func init() {
 		{"what a tool returned", proveToolResult},
 		{"what a change came to", proveChangeOutcome},
 		{"a conversation from before", proveOldConversation},
+		{"a way on after a refusal", proveWayOn},
 		{"a conversation that moved on", proveDataTag},
 		{"a knowledge entry it read", proveKnowledgeRead},
 		{"an agent's result it read", proveAgentRead},
@@ -285,6 +286,29 @@ func proveOldConversation(t *testing.T, p *proof) {
 			}
 		})
 	}
+}
+
+// A new conversation helps when what this one read before is the reason, and not when the question itself is.
+func proveWayOn(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	p.setRule(t, modelconn.SensitiveData{})
+	const wayOn = "A new conversation can go on"
+	canary, who := newCanary(), c.asker(t)
+	var id string
+	require.NoError(t, p.db.QueryRow(t.Context(), `
+		INSERT INTO assistant_conversations (user_id, title, nonce, history, held_class, held_why) VALUES ($1, 'Before', $2, to_jsonb($3::text), 'sensitive', 'Read people, tagged PII') RETURNING id::text`,
+		who.UserID, uuid.NewString(), canary).Scan(&id))
+	h := c.say(t, who, id, person("and now?"), nil)
+	p.check(t, stops, canary)
+	require.Len(t, h.errors, 1)
+	assert.Contains(t, h.errors[0], wayOn)
+
+	c.calling("get_probe", map[string]any{})
+	c.tools.canary, c.tools.from = canary, sensitivity.Origin{Kind: sensitivity.Derived, From: sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read people, tagged PII"}}
+	h = c.say(t, who, "", person("look it up"), nil)
+	p.check(t, stops, canary)
+	require.Len(t, h.errors, 1)
+	assert.NotContains(t, h.errors[0], wayOn)
 }
 
 // tagged finds the data tags in what a model was sent.
