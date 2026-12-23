@@ -13,20 +13,19 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
-// Card is what someone needs to know of a change before they decide, in the order they need it. The console, chat and MCP all show this one, so none of them says more or less than another.
+// Card is what someone needs to know of a change before they decide, in the order they need it. The console, chat and MCP all show this one, so none of them says more or less than another. A list of changes leaves it out.
 type Card struct {
 	// What is what the plugin says it would do.
 	What string `json:"what"`
 	// How is the way it reaches its target and what else manages that, in words. Proposal.PathEvidence is what they rest on.
-	How string `json:"how"`
-	// Dependents is absent when Marmot cannot tell which asset the change is about, which is not the same as none.
+	How        string      `json:"how"`
 	Dependents *Dependents `json:"dependents,omitempty"`
 	Owners     []string    `json:"owners"`
 	Risk       string      `json:"risk"`
 	Undo       string      `json:"undo"`
 }
 
-// Dependents is what the catalog says depends directly on an asset. It lists maxDependents and Count counts them all.
+// Dependents is what the catalog says depends directly on an asset. It lists maxDependents and Count counts them all. A card without it means Marmot cannot tell which asset the change is about, which is not the same as none.
 type Dependents struct {
 	Count  int         `json:"count"`
 	Assets []CardAsset `json:"assets"`

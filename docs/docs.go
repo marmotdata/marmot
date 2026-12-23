@@ -36180,12 +36180,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "approver_record": {
-                    "description": "ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/actions.ApproverRecord"
-                        }
-                    ]
+                    "$ref": "#/definitions/actions.ApproverRecord"
                 },
                 "approvers": {
                     "description": "Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.",
@@ -36206,12 +36201,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "card": {
-                    "description": "Card is what to know before deciding, left out of a list.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/actions.Card"
-                        }
-                    ]
+                    "$ref": "#/definitions/actions.Card"
                 },
                 "confirm_name": {
                     "description": "ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
@@ -37493,12 +37483,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dependents": {
-                    "description": "Dependents is absent when Marmot cannot tell which asset the change is about, which is not the same as none.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/actions.Dependents"
-                        }
-                    ]
+                    "$ref": "#/definitions/actions.Dependents"
                 },
                 "how": {
                     "description": "How is the way it reaches its target and what else manages that, in words. Proposal.PathEvidence is what they rest on.",

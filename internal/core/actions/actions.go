@@ -361,7 +361,7 @@ type Account struct {
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
 }
 
-// ApproverRecord is who could approve a destructive change and how that moved between it first being planned and the last approval. Nothing here stops anyone: an admin can add or remove approvers, and this is where a reader sees that they did.
+// ApproverRecord is set for a destructive change, as things are now while it waits and as they were at the last approval once it does not. It is who could approve the change and how that moved between it first being planned and the last approval. Nothing here stops anyone: an admin can add or remove approvers, and this is where a reader sees that they did.
 type ApproverRecord struct {
 	WhenPlanned []Account `json:"when_planned"`
 	Now         []Account `json:"now"`
@@ -421,8 +421,7 @@ type Proposal struct {
 	// WaitsFor names the people whose approval it waits for now, apart from those who gave theirs. Empty once it is decided.
 	WaitsFor []string `json:"waits_for,omitempty"`
 	// Version names the plan someone is looking at. Approve takes it back, so nobody approves a plan they have not seen.
-	Version string `json:"version"`
-	// ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.
+	Version        string          `json:"version"`
 	ApproverRecord *ApproverRecord `json:"approver_record,omitempty"`
 	// ApprovalReason says why a change that could have run without approval waited for one.
 	ApprovalReason    string          `json:"approval_reason,omitempty"`

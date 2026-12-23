@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -16,10 +17,8 @@ import (
 // swagger:model actions.Card
 type ActionsCard struct {
 
-	// Dependents is absent when Marmot cannot tell which asset the change is about, which is not the same as none.
-	Dependents struct {
-		ActionsDependents
-	} `json:"dependents,omitempty"`
+	// dependents
+	Dependents *ActionsDependents `json:"dependents,omitempty"`
 
 	// How is the way it reaches its target and what else manages that, in words. Proposal.PathEvidence is what they rest on.
 	How string `json:"how,omitempty"`
@@ -56,6 +55,21 @@ func (m *ActionsCard) validateDependents(formats strfmt.Registry) error {
 		return nil
 	}
 
+	if m.Dependents != nil {
+		if err := m.Dependents.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("dependents")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("dependents")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -74,6 +88,26 @@ func (m *ActionsCard) ContextValidate(ctx context.Context, formats strfmt.Regist
 }
 
 func (m *ActionsCard) contextValidateDependents(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Dependents != nil {
+
+		if typeutils.IsZero(m.Dependents) { // not required
+			return nil
+		}
+
+		if err := m.Dependents.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("dependents")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("dependents")
+			}
+
+			return err
+		}
+	}
 
 	return nil
 }

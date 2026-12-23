@@ -11,8 +11,7 @@ import (
 // Action is a change with what the person looking may do about it now.
 type Action struct {
 	*core.Proposal
-	Can Options `json:"can"`
-	// Card is what to know before deciding, left out of a list.
+	Can  Options    `json:"can"`
 	Card *core.Card `json:"card,omitempty"`
 } // @name ToolAction
 

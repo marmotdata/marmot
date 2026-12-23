@@ -38,10 +38,8 @@ type ToolAction struct {
 	// ApprovalsRequired is how many different people must approve under ApprovalRule.
 	ApprovalsRequired int64 `json:"approvals_required,omitempty"`
 
-	// ApproverRecord is set for a destructive change: as things are now while it waits, and as they were at the last approval once it does not.
-	ApproverRecord struct {
-		ActionsApproverRecord
-	} `json:"approver_record,omitempty"`
+	// approver record
+	ApproverRecord *ActionsApproverRecord `json:"approver_record,omitempty"`
 
 	// Approvers are the people and teams named to approve or, while it waits, those of them who still count. Empty means the pipeline's owner and the admins.
 	Approvers []*ActionsApproverRef `json:"approvers"`
@@ -55,10 +53,8 @@ type ToolAction struct {
 	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
 	Cancelled bool `json:"cancelled,omitempty"`
 
-	// Card is what to know before deciding, left out of a list.
-	Card struct {
-		ActionsCard
-	} `json:"card,omitempty"`
+	// card
+	Card *ActionsCard `json:"card,omitempty"`
 
 	// ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.
 	ConfirmName string `json:"confirm_name,omitempty"`
@@ -306,6 +302,21 @@ func (m *ToolAction) validateApproverRecord(formats strfmt.Registry) error {
 		return nil
 	}
 
+	if m.ApproverRecord != nil {
+		if err := m.ApproverRecord.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("approver_record")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("approver_record")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -365,6 +376,21 @@ func (m *ToolAction) validateCan(formats strfmt.Registry) error {
 func (m *ToolAction) validateCard(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Card) { // not required
 		return nil
+	}
+
+	if m.Card != nil {
+		if err := m.Card.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("card")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("card")
+			}
+
+			return err
+		}
 	}
 
 	return nil
@@ -600,6 +626,26 @@ func (m *ToolAction) contextValidateApprovals(ctx context.Context, formats strfm
 
 func (m *ToolAction) contextValidateApproverRecord(ctx context.Context, formats strfmt.Registry) error {
 
+	if m.ApproverRecord != nil {
+
+		if typeutils.IsZero(m.ApproverRecord) { // not required
+			return nil
+		}
+
+		if err := m.ApproverRecord.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("approver_record")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("approver_record")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -658,6 +704,26 @@ func (m *ToolAction) contextValidateCan(ctx context.Context, formats strfmt.Regi
 }
 
 func (m *ToolAction) contextValidateCard(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Card != nil {
+
+		if typeutils.IsZero(m.Card) { // not required
+			return nil
+		}
+
+		if err := m.Card.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("card")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("card")
+			}
+
+			return err
+		}
+	}
 
 	return nil
 }
