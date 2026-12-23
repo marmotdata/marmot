@@ -306,6 +306,8 @@ type Task struct {
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.
 	PostsReceived bool `json:"posts_received"`
+	// postsTo is the channel PostsReceived was chosen for, as ReportsTo.place. PostsReceived holds while they are the same.
+	postsTo string
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
 	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
@@ -387,6 +389,8 @@ type ReportsTo struct {
 	Name string `json:"name,omitempty"`
 	// Provider is the chat platform a channel is on, and absent for a person or a team. Read only.
 	Provider string `json:"provider,omitempty" enums:"slack,telegram,discord"`
+	// place is where a channel is now: its connection and its id there. The team that set it up can change it, and ID then stays the same.
+	place string
 } // @name TaskReportsTo
 
 // Kinds of SwitchOn.

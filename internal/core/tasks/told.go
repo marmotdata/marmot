@@ -79,7 +79,7 @@ func (e *AlertEvent) doubtful() (facts, target []string) {
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(e.Facts)) {
-		if v := e.Facts[k]; !plainFact(v) || sensitivity.HoldsAddress([]any{k, v}) {
+		if v := e.Facts[k]; !saysNoMore(k, maxToldName) || !plainFact(v) || sensitivity.HoldsAddress([]any{k, v}) {
 			facts = append(facts, k)
 		}
 	}

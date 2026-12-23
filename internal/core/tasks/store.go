@@ -55,13 +55,14 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 	t.max_steps, t.max_queries, t.max_rows, t.max_tokens, t.timeout_seconds,
 	t.next_run_at, t.created_by, t.updated_by, t.created_at, t.updated_at,
 	t.actions_paused, t.actions_paused_reason, t.actions_paused_by, t.actions_paused_at, t.on_event,
-	t.model_connection_id, t.planning_model_connection_id, t.fallback_model_connection_id, t.monthly_budget_usd::double precision, t.posts_received, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
+	t.model_connection_id, t.planning_model_connection_id, t.fallback_model_connection_id, t.monthly_budget_usd::double precision, t.posts_received_to, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
 	CASE WHEN t.reports_to_user_id IS NOT NULL THEN 'user' WHEN t.reports_to_team_id IS NOT NULL THEN 'team' WHEN t.reports_to_chat_destination_id IS NOT NULL THEN 'channel' ELSE '' END,
 	COALESCE(t.reports_to_user_id, t.reports_to_team_id, t.reports_to_chat_destination_id)::text,
 	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.reports_to_user_id),
 		(SELECT tm.name FROM teams tm WHERE tm.id = t.reports_to_team_id),
 		(SELECT cd.channel_name FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	COALESCE((SELECT cd.provider FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
+	COALESCE((SELECT cd.connection_id || ' ' || cd.channel_id FROM chat_destinations cd WHERE cd.id = t.reports_to_chat_destination_id), ''),
 	(SELECT COUNT(*) FROM task_trigger_matches m WHERE m.task_id = t.id AND m.outcome = 'held')`
 
 func scanTask(row pgx.Row) (*Task, error) {
@@ -81,8 +82,8 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.Limits.MaxSteps, &t.Limits.MaxQueries, &t.Limits.MaxRows, &t.Limits.MaxTokens, &t.Limits.TimeoutSeconds,
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
-		&t.ModelConnectionID, &t.PlanningModelConnectionID, &t.FallbackModelConnectionID, &t.MonthlyBudgetUSD, &t.PostsReceived, &t.AssetID, &owner.Type, &ownID, &owner.Name,
-		&to.Type, &toID, &to.Name, &to.Provider, &t.HeldEvents,
+		&t.ModelConnectionID, &t.PlanningModelConnectionID, &t.FallbackModelConnectionID, &t.MonthlyBudgetUSD, &t.postsTo, &t.AssetID, &owner.Type, &ownID, &owner.Name,
+		&to.Type, &toID, &to.Name, &to.Provider, &to.place, &t.HeldEvents,
 	)
 	if err != nil {
 		return nil, err
@@ -92,6 +93,7 @@ func scanTask(row pgx.Row) (*Task, error) {
 	if toID != nil {
 		to.ID = *toID
 		t.ReportsTo = &to
+		t.PostsReceived = t.postsTo != "" && t.postsTo == to.place
 	}
 	t.Trigger.QueueLimit = int(limit)
 	if t.Trigger.Type == TriggerEvent {
@@ -169,7 +171,7 @@ func taskArgs(t *Task) ([]any, error) {
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
 		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
 		nullUUID(toUser), nullUUID(toTeam), nullUUID(toChannel), t.DisabledReason, pausedFor,
-		t.PlanningModelConnectionID, t.FallbackModelConnectionID, t.MonthlyBudgetUSD, t.PostsReceived,
+		t.PlanningModelConnectionID, t.FallbackModelConnectionID, t.MonthlyBudgetUSD, t.postsTo,
 	}, nil
 }
 
@@ -212,7 +214,7 @@ func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID st
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
 			reports_to_user_id, reports_to_team_id, reports_to_chat_destination_id, disabled_reason, paused_for,
-			planning_model_connection_id, fallback_model_connection_id, monthly_budget_usd, posts_received, created_by, updated_by, draft_id)
+			planning_model_connection_id, fallback_model_connection_id, monthly_budget_usd, posts_received_to, created_by, updated_by, draft_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $34,
 			(SELECT id FROM task_drafts WHERE id = $35 AND user_id = $36))
 		RETURNING `+taskColumns, args...)
@@ -257,7 +259,7 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
 			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29,
-			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received = $33, updated_by = $34, updated_at = NOW()
+			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, posts_received_to = $33, updated_by = $34, updated_at = NOW()
 		WHERE t.id = $35
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)

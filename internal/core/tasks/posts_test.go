@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -210,7 +211,7 @@ func TestWhyAPipelineFailedIsPostedOnlyWhenChosen(t *testing.T) {
 		"any pipeline, chosen":         {failed(), new(true), ""},
 		"its own pipeline, not chosen": {failed("shop"), nil, KeptReceived},
 		"another pipeline":             {failed("stock"), new(true), KeptReceived},
-		"on a schedule":                {Trigger{Type: TriggerSchedule, Cron: "0 6 * * *"}, new(true), KeptReceived},
+		"on a schedule":                {Trigger{Type: TriggerSchedule, Cron: "0 6 * * *"}, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
@@ -228,5 +229,71 @@ func TestWhyAPipelineFailedIsPostedOnlyWhenChosen(t *testing.T) {
 				t.Errorf("%s, kept %q %v, want %q", r.Status, got, err, tc.want)
 			}
 		})
+	}
+}
+
+// byHand runs an agent on d, as an event recorded before a change would.
+func (h *harness) byHand(t *testing.T, task string, d triggerDetail) *Run {
+	t.Helper()
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := insertManualRun(t.Context(), h.svc.store.db, task, "alice", raw); err != nil {
+		t.Fatal(err)
+	}
+	return h.runOne(t)
+}
+
+// An event that waited while the agent was changed is posted only when the agent as it is now would take it.
+func TestAChoiceToPostCoversOnlyTheEventsItWasMadeFor(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(in *Input)
+		want Kept
+	}{
+		"nothing else changed": {func(*Input) {}, ""},
+		"another namespace":    {func(in *Input) { in.Trigger.On.Filter.Namespaces = []string{"web"} }, KeptReceived},
+		"another condition":    {func(in *Input) { in.Trigger.On.Events = []string{"workload_unhealthy/image_pull"} }, KeptReceived},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPosting(t)
+			in := func(said bool) Input {
+				in := alertTask("x")
+				in.Actions, in.ModelConnectionID, in.ReportsTo, in.PostsReceived = nil, tInsideID, &ReportsTo{Type: ReportsToChannel, ID: p.ops}, &said
+				return in
+			}
+			task := p.mustCreate(t, in(false))
+			if err := p.svc.HandleTriggerEvent(t.Context(), runnerEvent("api", "crash_looping", p.clock)); err != nil {
+				t.Fatal(err)
+			}
+			if p.eventRuns(t, task.ID, StatusPending) != 1 {
+				t.Fatal("nothing waits")
+			}
+			changed := in(true)
+			tc.edit(&changed)
+			if _, err := p.svc.Update(t.Context(), p.alice, task.ID, changed); err != nil {
+				t.Fatal(err)
+			}
+			p.m.inside.Answer = llmtest.Script(tHands("It keeps crashing."))
+			p.clock = p.clock.Add(time.Hour)
+			if _, got := p.kept(t, p.runOne(t)); got != tc.want {
+				t.Errorf("kept %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// One request the choice was not made for keeps the result of the whole run.
+func TestAChoiceToPostCoversEveryRequestOfARun(t *testing.T) {
+	p := newPosting(t)
+	task := p.mustCreate(t, p.task(new(true), p.ops))
+	from := func(source string) *AlertEvent {
+		return &AlertEvent{Origin: AlertOriginWebhook, Plugin: ProviderGeneric, Source: source, Event: EventWebhookReceived, Payload: "text"}
+	}
+	for want, second := range map[Kept]string{"": "deploys", KeptReceived: "other"} {
+		p.m.inside.Answer = llmtest.Script(tHands("It says so."))
+		if _, got := p.kept(t, p.byHand(t, task.ID, triggerDetail{Alerts: []*AlertEvent{from("deploys"), from(second)}})); got != want {
+			t.Errorf("with %s: kept %q, want %q", second, got, want)
+		}
 	}
 }

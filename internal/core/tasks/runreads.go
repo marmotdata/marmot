@@ -97,8 +97,8 @@ func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, l
 	step := agent.Step{Kind: agent.StepNote, Status: agent.StepOK, Summary: "Read nothing marked sensitive"}
 	if from := g.received(t, told, lastRead); from.any {
 		m.Received = true
-		if from.chosen && t.ReportsTo != nil {
-			m.PostsTo = t.ReportsTo.ID
+		if from.chosen {
+			m.PostsTo = t.postsTo
 		}
 		if step.Summary = "Was told text from outside Marmot, which its agent was saved to post"; m.PostsTo == "" {
 			step.Summary = "Was told text from outside Marmot. A channel gets a link to the result, not the result, until its agent is saved to post that"

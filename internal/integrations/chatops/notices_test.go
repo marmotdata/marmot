@@ -174,10 +174,10 @@ func TestAnAgentsOwnerSharesItsResultsWithItsChannel(t *testing.T) {
 	assert.Equal(t, sensitive, last().Body, "a run that does not say what it read")
 
 	// What was sent to the agent is posted only while it is saved to do so, to the channel it was saved for
-	fromOutside, chosen := "It was sent text from outside Marmot, so the result is only in Marmot until its owner saves the agent to post that here.", `{"read_sensitive":false,"received":true,"posts_to":"`+own+`"}`
+	fromOutside, chosen := "It was sent text from outside Marmot, so the result is only in Marmot until its owner saves the agent to post that here.", `{"read_sensitive":false,"received":true,"posts_to":"`+tl.conn.ID+` C1"}`
 	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true}`).Body)
 	assert.Equal(t, fromOutside, last(chosen).Body, "chosen when it ran and not any more")
-	tl.exec(`UPDATE tasks SET posts_received = TRUE WHERE id = $1`, tl.task)
+	tl.exec(`UPDATE tasks SET posts_received_to = $2 WHERE id = $1`, tl.task, tl.conn.ID+" C1")
 	assert.Equal(t, secretResult, last(chosen).Body)
 	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true}`).Body, "chosen only since it ran")
 	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true,"posts_to":"another"}`).Body)
@@ -482,15 +482,38 @@ func TestAMessageThatCouldNotBePostedIsTriedAgain(t *testing.T) {
 	assert.Equal(t, 2, tl.count(`chat_posts WHERE kind = 'report'`))
 }
 
+// The person who saved the agent was told of C1. Its team then points the same setting at another channel.
+func TestWhatAnAgentReceivedDoesNotFollowASettingToAnotherChannel(t *testing.T) {
+	tl := newTelling(t)
+	own := tl.channel(tl.team, "C1", tl.alice, DestinationInput{})
+	tl.reportsTo(tl.task, own)
+	tl.exec(`UPDATE tasks SET posts_received_to = $2 WHERE id = $1`, tl.task, tl.conn.ID+" C1")
+	run := tl.ran(tl.task, "succeeded", "completed")
+	tl.exec(`DELETE FROM task_run_steps WHERE run_id = $1`, run)
+	tl.exec(`INSERT INTO task_run_steps (run_id, seq, kind, input) VALUES ($1, 1, 'note', $2::jsonb)`, run, `{"read_sensitive":false,"received":true,"posts_to":"`+tl.conn.ID+` C1"}`)
+	tl.notice()
+	require.Len(t, tl.cards(), 1)
+	require.Equal(t, secretResult, tl.cards()[0].Body)
+
+	_, err := tl.svc.UpdateDestination(tl.ctx, tl.as(tl.admin), tl.team, own, DestinationInput{ChannelID: "C2", Answers: true})
+	require.NoError(t, err)
+	tl.exec(`UPDATE chat_destinations SET updated_at = NOW() - interval '1 hour' WHERE id = $1`, own)
+	tl.notice()
+	require.Len(t, tl.cards(), 2, "C2 is told of the run")
+	assert.NotContains(t, tl.cards()[1].Body, secretResult)
+}
+
 func TestAChannelWithANewIDIsNotToldAgain(t *testing.T) {
 	tl := newTelling(t)
 	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventResult}})
+	tl.exec(`UPDATE tasks SET posts_received_to = $2 WHERE id = $1`, tl.task, tl.conn.ID+" C1")
 	tl.ran(tl.task, "succeeded", "completed")
 	tl.notice()
 	require.NoError(t, tl.svc.store.channelChanged(tl.ctx, tl.conn.ID, chat.ChannelChange{Channel: chat.Channel{ID: "C9", Name: "data"}, Was: "C1"}, tl.now))
 	tl.exec(`UPDATE chat_destinations SET updated_at = NOW() - interval '1 hour'`)
 	tl.notice()
 	assert.Len(t, tl.cards(), 1)
+	assert.Equal(t, 1, tl.count(`tasks WHERE posts_received_to = '`+tl.conn.ID+` C9'`), "it is the same channel, so what an agent may post there moves along")
 }
 
 // Two replicas run while agents finish, and the one that posts stops with a message under way that the platform never took.

@@ -61,7 +61,7 @@ func TestAnAgentReportsToAChannelOfATeamItsSaverIsIn(t *testing.T) {
 	refused("the channel's id on the platform", h.alice, &ReportsTo{Type: ReportsToChannel, ID: "sales"}, "reports_to.id")
 	refused("not a kind", h.alice, &ReportsTo{Type: "room", ID: channel}, "reports_to.type")
 
-	want := ReportsTo{Type: ReportsToChannel, ID: channel, Name: "sales", Provider: "slack"}
+	want := ReportsTo{Type: ReportsToChannel, ID: channel, Name: "sales", Provider: "slack", place: "bot sales"}
 	task, err := h.svc.Create(ctx, h.alice, in)
 	if err != nil {
 		t.Fatal(err)

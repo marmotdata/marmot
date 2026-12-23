@@ -712,7 +712,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, nil); err != nil {
 		return nil, err
 	}
-	t.PostsReceived = postsReceived(in.PostsReceived, t, nil)
+	t.choosePosts(in.PostsReceived, nil)
 	if err := s.checkRunAsMay(ctx, t); err != nil {
 		return nil, err
 	}
@@ -823,7 +823,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	if t.ReportsTo, err = s.checkReportsTo(ctx, actor, in.ReportsTo, existing.ReportsTo); err != nil {
 		return nil, err
 	}
-	t.PostsReceived = postsReceived(in.PostsReceived, t, existing)
+	t.choosePosts(in.PostsReceived, existing)
 	if err := s.checkRunAsMay(ctx, t); err != nil {
 		return nil, err
 	}

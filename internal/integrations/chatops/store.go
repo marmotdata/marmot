@@ -221,6 +221,9 @@ func (s *store) channelChanged(ctx context.Context, connectionID string, c chat.
 			connectionID, c.Was, c.Channel.ID); err != nil {
 			return fmt.Errorf("moving a team's channel to its new id: %w", err)
 		}
+		if _, err := tx.Exec(ctx, `UPDATE tasks SET posts_received_to = $1::text || ' ' || $3::text WHERE posts_received_to = $1::text || ' ' || $2::text`, connectionID, c.Was, c.Channel.ID); err != nil {
+			return fmt.Errorf("moving what agents may post to a channel to its new id: %w", err)
+		}
 		// What the channel was told under its old id is not told again under the new one
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO chat_seen (connection_id, event_id, seen_at)

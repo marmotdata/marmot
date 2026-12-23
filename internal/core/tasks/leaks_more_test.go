@@ -762,3 +762,45 @@ func TestADoubtfulFactDoesNotEndARun(t *testing.T) {
 		}
 	}
 }
+
+// A change refused because it is not on what the alert was about says nothing of a name that was left out.
+func TestARefusedChangeDoesNotSayANameThatWasLeftOut(t *testing.T) {
+	for name, target := range map[string]*agent.AlertTarget{
+		"name":      {Kind: "kubernetes/deployment", Namespace: "payments", Name: tCanary},
+		"namespace": {Kind: "kubernetes/deployment", Namespace: tCanary, Name: "api"},
+		"kind":      {Kind: tCanary, Namespace: "payments", Name: "api"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			m := a.outsideDefault()
+			m.outside.Answer = llmtest.Script(tScale(), tHands("Nothing was changed."), tHands("Nothing was changed."))
+			task := a.mustCreate(t, writeTask(scaleBinding()))
+			r := a.byHand(t, task.ID, triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Plugin: "kubernetes", Source: servedSource, Trigger: "workload_unhealthy", Target: target}}})
+			tKept(t, m, r)
+			if len(m.outside.Requests()) < 2 || len(a.hub.executes) != 0 {
+				t.Errorf("asked %d times, changed %d things", len(m.outside.Requests()), len(a.hub.executes))
+			}
+		})
+	}
+}
+
+// A fact is named by whoever wrote the alert, so a sentence for its name is left out like one for its value.
+func TestAFactNamedByASentenceIsLeftOut(t *testing.T) {
+	h := newHarness(t)
+	m := h.outsideDefault()
+	m.outside.Answer = llmtest.Script(tHands("Seen."))
+	task, err := h.svc.Create(t.Context(), h.alice, ordersTask())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := h.byHand(t, task.ID, triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Source: servedSource, Trigger: "changed", Facts: map[string]any{"Jane earns 90k": "yes", "state": "up"}}}})
+	if r.Status != StatusSucceeded {
+		t.Fatalf("the run: %s %s", r.Status, r.Error)
+	}
+	if at := m.outside.Find("Jane earns"); len(at) > 0 {
+		t.Errorf("sent: %v", at)
+	}
+	if len(m.outside.Find("state")) == 0 {
+		t.Error("the plain fact was not sent")
+	}
+}

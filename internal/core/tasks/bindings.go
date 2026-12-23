@@ -13,6 +13,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -353,9 +354,9 @@ func kindName(kind string) string {
 	return kind
 }
 
-// describeTarget names an object in a line people and models read, unless its name is more than a name.
+// describeTarget names an object in a line people and models read, unless its name is more than a name or holds an email address.
 func describeTarget(t *agent.AlertTarget) string {
-	if !namesOnly(t) {
+	if !namesOnly(t) || sensitivity.HoldsAddress(t) {
 		return "something whose name is not shown"
 	}
 	if t.Namespace != "" {

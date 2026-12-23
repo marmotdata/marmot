@@ -10,7 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
-// What an agent's channel may be shown. Data marked sensitive never goes there. Text written outside Marmot that started a run, or that says why a pipeline failed, goes there only when whoever saved the agent was told that it would: "Posts what it receives to #ops". That choice holds for the agent, its owner, what starts it and the channel, all as they were saved.
+// What an agent's channel may be shown. Data marked sensitive never goes there. Text written outside Marmot that started a run, or that says why a pipeline failed in a run an event started, goes there only when whoever saved the agent was told that it would: "Posts what it receives to #ops". That choice holds for the agent, its owner, what starts it and the channel, all as they were saved.
 
 // receives reports whether what starts t can carry text written outside Marmot: a request, an alert, a plugin's event or why a pipeline failed.
 func (t Trigger) receives() bool {
@@ -31,17 +31,21 @@ func PostsWhatItReceives(t Trigger, to *ReportsTo) bool {
 	return to != nil && to.Type == ReportsToChannel && t.receives()
 }
 
-// postsReceived is whether t may post what it receives once it is saved, from what the person said and, when they said nothing, what t was before. Nil said keeps the choice only while the owner, the channel and what starts it are the same.
-func postsReceived(said *bool, t, was *Task) bool {
-	switch {
-	case !PostsWhatItReceives(t.Trigger, t.ReportsTo):
-		return false
-	case said != nil:
-		return *said
-	case was == nil || !was.PostsReceived || was.ReportsTo == nil || was.Owner == nil || t.Owner == nil:
-		return false
+// choosePosts sets whether t may post what it receives once it is saved, from what the person said and, when they said nothing, what it was before. Nil said keeps the choice only while the owner, the channel and what starts it are the same.
+func (t *Task) choosePosts(said *bool, was *Task) {
+	t.PostsReceived, t.postsTo = false, ""
+	if !PostsWhatItReceives(t.Trigger, t.ReportsTo) || t.ReportsTo.place == "" {
+		return
 	}
-	return was.Owner.Type == t.Owner.Type && was.Owner.ID == t.Owner.ID && was.ReportsTo.Type == t.ReportsTo.Type && was.ReportsTo.ID == t.ReportsTo.ID && sameStart(was.Trigger.On, t.Trigger.On)
+	if said != nil {
+		t.PostsReceived = *said
+	} else {
+		t.PostsReceived = was != nil && was.PostsReceived && was.postsTo == t.ReportsTo.place && was.ReportsTo.ID == t.ReportsTo.ID &&
+			was.Owner != nil && t.Owner != nil && was.Owner.Type == t.Owner.Type && was.Owner.ID == t.Owner.ID && sameStart(was.Trigger.On, t.Trigger.On)
+	}
+	if t.PostsReceived {
+		t.postsTo = t.ReportsTo.place
+	}
 }
 
 func sameStart(a, b *EventTrigger) bool {
@@ -53,17 +57,13 @@ func sameStart(a, b *EventTrigger) bool {
 	return err == nil && string(x) == string(y)
 }
 
-// covers reports whether everything in d is from what starts t as it is saved now. An event that waited while the agent was changed is not.
+// covers reports whether everything in d is what starts t as it is saved now. An event that waited while the agent was changed may not be.
 func (t Trigger) covers(d *triggerDetail) bool {
-	on := t.On
-	if d == nil {
-		return true
-	}
-	if on == nil {
-		return false
+	if d == nil || t.On == nil {
+		return d == nil
 	}
 	for _, e := range d.Events {
-		if isPipelineEvent(e.Type) && !t.coversPipeline(e.Pipeline) {
+		if isPipelineEvent(e.Type) && !t.On.matches(&incoming{kind: SourcePipelines, event: e.Type, catalog: &e, result: e.Result}) {
 			return false
 		}
 	}
@@ -75,7 +75,7 @@ func (t Trigger) covers(d *triggerDetail) bool {
 		if a.Origin == AlertOriginRunner {
 			kind = SourcePlugin
 		}
-		return on.SourceKind != kind || (a.Plugin != "" && a.Plugin != on.Plugin) || (len(on.Sources) > 0 && !slices.Contains(on.Sources, a.Source))
+		return !t.On.matches(a.incoming(kind))
 	})
 }
 
@@ -118,10 +118,10 @@ func (s *Service) KeptBack(ctx context.Context, runID string) (Kept, error) {
 
 // mayPost reports whether text from outside in the run m is of may go to the channel t reports to now: the choice held when it ran, for that channel, and holds still.
 func (m *readMark) mayPost(t *Task) bool {
-	return m.PostsTo != "" && t.PostsReceived && t.ReportsTo != nil && t.ReportsTo.ID == m.PostsTo
+	return m.PostsTo != "" && t.PostsReceived && t.postsTo == m.PostsTo
 }
 
-// received is what a run was told that was written outside Marmot, for the channel its agent reports to. What the agent's tools returned is not part of it.
+// received is what a run was told that was written outside Marmot, for the channel its agent reports to. What the agent looked up itself is not part of it, such as logs, or why pipelines failed for one on a schedule. In a run an event started that last one is, since whoever caused the event can have written it.
 type received struct {
 	any bool
 	// chosen is set when all of it is what the person who saved the agent said may be posted.
@@ -133,9 +133,11 @@ func (g *governed) received(t *Task, told *triggerDetail, last *readMark) receiv
 	if told.outside() {
 		out.any, out.chosen = true, out.chosen && t.Trigger.covers(told)
 	}
-	for _, r := range g.readSoFar() {
-		for _, p := range r.Failures {
-			out.any, out.chosen = true, out.chosen && t.Trigger.coversPipeline(p)
+	if g.byEvent {
+		for _, r := range g.readSoFar() {
+			for _, p := range r.Failures {
+				out.any, out.chosen = true, out.chosen && t.Trigger.coversPipeline(p)
+			}
 		}
 	}
 	// lastTold leaves out one that may not go to this channel
