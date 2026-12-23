@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,6 +17,9 @@ import (
 
 const (
 	callTimeout = 30 * time.Second
+	// agentTimeout is longer than the time Proxmox itself gives a guest's agent, and toolTimeout leaves a tool time to answer without the part that hangs.
+	agentTimeout = 8 * time.Second
+	toolTimeout  = 12 * time.Second
 	// maxAnswer bounds one JSON answer, so a wrong address cannot fill the memory.
 	maxAnswer = 64 << 20
 	// maxCalls is how many calls run at once: enough to be quick and few enough for a small server.
@@ -44,22 +48,26 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("%s: Proxmox answered %s", e.call, strings.TrimSpace(strconv.Itoa(e.status)+" "+http.StatusText(e.status)))
 }
 
-var errAnswer = errors.New("what answers there is not Proxmox VE. Check the address and port")
+var (
+	errAnswer  = errors.New("what answers there is not Proxmox VE. Check the address and port")
+	errTimeout = errors.New("did not answer in time")
+)
 
 // client reads the Proxmox VE API. It has no way to send anything but a GET.
 type client struct {
 	http *http.Client
 	s    *settings
+	// timeout bounds one call.
+	timeout time.Duration
 }
 
 func newClient(s *settings) *client {
-	return &client{s: s, http: &http.Client{
+	return &client{s: s, timeout: callTimeout, http: &http.Client{
 		// Proxy stays unset: the server is reached directly, whatever HTTPS_PROXY says.
 		Transport: &http.Transport{
 			TLSClientConfig:     tlsConfig(s.hostname, s.fingerprint),
 			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 10 * time.Second,
-			MaxConnsPerHost:     maxCalls,
 			MaxIdleConnsPerHost: maxCalls,
 		},
 		// A redirect would carry the token to wherever it points.
@@ -79,7 +87,7 @@ func path(segments ...string) string {
 
 // get reads the data of one answer into out.
 func (c *client) get(ctx context.Context, path string, query url.Values, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	call := "GET " + path
 	target := "https://" + c.s.address + "/api2/json" + path
@@ -109,8 +117,9 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 		}
 		return errAnswer
 	}
-	if answer.Data == nil {
-		return errAnswer
+	// An empty list is an answer and null is none: taken for empty, it would remove what the catalog knows.
+	if answer.Data == nil || string(answer.Data) == "null" {
+		return fmt.Errorf("%s: Proxmox answered without any data", call)
 	}
 	if err := json.Unmarshal(answer.Data, out); err != nil {
 		// A JSON error can quote what it read, so it is not passed on.
@@ -129,17 +138,22 @@ func (c *client) unreachable(err error) error {
 	}
 	var timeout net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
-		return fmt.Errorf("Proxmox at %s did not answer in time", c.s.address) //nolint:staticcheck // a sentence that starts with a name
+		return fmt.Errorf("Proxmox at %s %w", c.s.address, errTimeout) //nolint:staticcheck // a sentence that starts with a name
 	}
-	var u *url.Error
-	if errors.As(err, &u) {
-		err = u.Err
+	// Only the network's own errors are passed on. The rest can quote what the server sent.
+	reason := errors.New("what answers there doesn't speak HTTPS as Proxmox VE does")
+	var network *net.OpError
+	switch {
+	case errors.As(err, &network):
+		reason = network
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		reason = errors.New("it closed the connection")
 	}
 	hint := ""
 	if _, port, _ := net.SplitHostPort(c.s.address); port != defaultPort {
 		hint = ". Proxmox listens on port " + defaultPort + " unless something is in front of it"
 	}
-	return fmt.Errorf("cannot reach Proxmox at %s: %w%s", c.s.address, err, hint)
+	return fmt.Errorf("cannot reach Proxmox at %s: %w%s", c.s.address, reason, hint)
 }
 
 // number is a count Proxmox may send as a number or as text.
@@ -151,6 +165,10 @@ func (n *number) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	f, err := strconv.ParseFloat(text, 64)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		// A usage Proxmox could not work out.
+		return nil
+	}
 	*n = number(f)
 	return err
 }
@@ -211,6 +229,9 @@ const (
 )
 
 func (r *resource) isGuest() bool { return r.Type == kindVM || r.Type == kindCT }
+
+// stateUnknown is what Proxmox says of a guest when the service that watches the guests of a node has stopped reporting.
+const stateUnknown = "unknown"
 
 func (r *resource) id() string { return strconv.Itoa(int(r.VMID)) }
 

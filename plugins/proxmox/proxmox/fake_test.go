@@ -39,12 +39,11 @@ var allowed = []call{
 	{"/cluster/backup-info/not-backed-up", nil, []string{"vmid"}},
 	{"/storage", nil, []string{"storage"}},
 	{"/nodes/{node}/status", nil, []string{"pveversion", "uptime", "cpu", "loadavg", "cpuinfo", "memory", "rootfs"}},
-	{"/nodes/{node}/storage", []string{"content", "enabled"}, []string{"storage", "type", "active", "shared", "used", "total"}},
-	{"/nodes/{node}/storage/{storage}/content", []string{"content", "vmid"}, []string{"ctime", "size", "vmid", "verification"}},
+	{"/nodes/{node}/storage", []string{"enabled"}, []string{"storage", "type", "active", "shared", "used", "total"}},
 	{"/nodes/{node}/disks/list", nil, []string{"devpath", "model", "size", "health", "used"}},
 	{"/nodes/{node}/disks/zfs", nil, []string{"name", "health"}},
 	{"/nodes/{node}/apt/update", nil, nil},
-	{"/nodes/{node}/tasks", []string{"errors", "since", "limit"}, []string{"type", "id", "starttime", "endtime", "status"}},
+	{"/nodes/{node}/tasks", []string{"errors", "since", "limit", "typefilter"}, []string{"type", "id", "starttime", "endtime", "status"}},
 	{"/nodes/{node}/qemu/{vmid}/config", []string{"current"}, []string{"name", "ostype", "cores", "sockets", "memory", "onboot", "template", "protection", "agent", "scsi[n]", "net[n]", "efidisk0", "tpmstate0"}},
 	{"/nodes/{node}/lxc/{vmid}/config", []string{"current"}, []string{"hostname", "ostype", "cores", "memory", "onboot", "template", "protection", "unprivileged", "rootfs", "mp[n]", "net[n]"}},
 	{"/nodes/{node}/qemu/{vmid}/snapshot", nil, []string{"name", "snaptime", "vmstate"}},
@@ -79,7 +78,7 @@ func newFake(t *testing.T) *fakeProxmox {
 	t.Helper()
 	f := &fakeProxmox{t: t, fail: map[string]int{}, token: "PVEAPIToken=root@pam!marmot=" + secret}
 	f.data = map[string]any{
-		"/access/permissions":                obj{"/": auditor(), "/vms": auditor(), "/access": auditor()},
+		"/access/permissions":                rights(auditor()),
 		"/cluster/status":                    []obj{{"type": "node", "id": "node/pve", "name": "pve", "online": 1, "local": 1, "ip": "192.0.2.10"}},
 		"/cluster/resources":                 []obj{{"type": "node", "id": "node/pve", "node": "pve", "status": "online"}},
 		"/cluster/backup-info/not-backed-up": []obj{},
@@ -92,6 +91,11 @@ func newFake(t *testing.T) *fakeProxmox {
 	f.StartTLS()
 	t.Cleanup(f.Close)
 	return f
+}
+
+// rights is what Proxmox answers for a role on /: it always lists these paths too.
+func rights(role obj) obj {
+	return obj{"/": role, "/access": role, "/access/groups": role, "/nodes": role, "/pool": role, "/sdn": role, "/storage": role, "/vms": role}
 }
 
 // auditor is what the role PVEAuditor holds.
@@ -142,6 +146,9 @@ func (f *fakeProxmox) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, ok := f.data[path]
+	if kind := r.URL.Query().Get("typefilter"); kind != "" {
+		data = slices.DeleteFunc(slices.Clone(data.([]obj)), func(task obj) bool { return task["type"] != kind })
+	}
 	if !ok {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -201,7 +208,7 @@ func home(t *testing.T) *fakeProxmox {
 		{"storage": "nas", "type": "nfs", "server": "192.0.2.5", "export": "/mnt/tank/pve", "path": "/mnt/pve/nas", "options": canary, "username": canary, "password": canary},
 		{"storage": "local-zfs", "type": "zfspool", "pool": "rpool/data"},
 	}
-	f.data["/cluster/backup-info/not-backed-up"] = []obj{{"vmid": 103, "name": "web", "type": "qemu"}, {"vmid": 9000, "name": "debian", "type": "qemu"}}
+	f.data["/cluster/backup-info/not-backed-up"] = []obj{{"vmid": 103, "name": "web", "type": "qemu"}, {"vmid": 105, "name": "test", "type": "qemu"}, {"vmid": 9000, "name": "debian", "type": "qemu"}}
 
 	f.guest(kindVM, "pve1", "101", "docker", "running", obj{
 		"cores": 2, "sockets": 2, "memory": "4096", "ostype": "l26", "onboot": 1, "agent": "enabled=1,fstrim_cloned_disks=1",

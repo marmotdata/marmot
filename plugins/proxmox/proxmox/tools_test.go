@@ -46,17 +46,12 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// busy is home with backups, full storages, a failing disk and tasks that went wrong.
+// busy is home with full storages, a failing disk and tasks that went wrong.
 func busy(t *testing.T) *fakeProxmox {
 	f := home(t)
 	f.data["/nodes/pve1/storage"] = []obj{
 		{"storage": "nas", "type": "nfs", "content": "backup,iso", "active": 1, "enabled": 1, "shared": 1, "used": 950, "total": 1000},
-		{"storage": "usb", "type": "dir", "content": "backup", "active": 0, "enabled": 1, "shared": 0},
-	}
-	f.data["/nodes/pve1/storage/nas/content"] = []obj{
-		{"volid": "nas:backup/vzdump-qemu-101-old.vma.zst", "vmid": 101, "ctime": 1766000000, "size": 5, "notes": canary},
-		{"volid": "nas:backup/vzdump-qemu-101-new.vma.zst", "vmid": 101, "ctime": 1766300000, "size": 6, "notes": canary, "verification": obj{"state": "ok", "upid": canary}},
-		{"volid": "nas:backup/vzdump-qemu-999.vma.zst", "vmid": 999, "ctime": 1766400000, "size": 7},
+		{"storage": "usb", "type": "dir", "active": 0, "enabled": 1, "shared": 0},
 	}
 	f.data["/nodes/pve1/disks/list"] = []obj{
 		{"devpath": "/dev/sda", "model": "WDC ", "size": 4000, "health": "PASSED", "used": "ZFS", "serial": canary, "wwn": canary},
@@ -68,6 +63,7 @@ func busy(t *testing.T) *fakeProxmox {
 	f.data["/nodes/pve1/tasks"] = []obj{
 		{"type": "vzdump", "id": "101", "starttime": now - 500, "endtime": now - 400, "status": "command '/usr/bin/x --password " + canary + "' failed: got timeout", "user": canary + "@pam", "upid": canary},
 		{"type": "vzdump", "id": "", "starttime": now - 300, "endtime": now - 200, "status": "WARNINGS: 2"},
+		{"type": "vzdump", "id": "102", "starttime": now - 150, "endtime": now - 140, "status": "OK"},
 		{"type": "qmstart", "id": "104", "starttime": now - 100, "endtime": now - 90, "status": "OK"},
 	}
 	f.data["/nodes/pve2/tasks"] = []obj{
@@ -85,8 +81,11 @@ func TestGuestStatus(t *testing.T) {
 		assert.Equal(t, "pve1", g.Node)
 		assert.InDelta(t, 25, *g.CPUPercent, 0.01)
 		assert.Equal(t, []snapshotAnswer{{Name: "before-update", TakenAt: "2025-12-17T19:33:20Z", IncludesMemory: true}}, g.Snapshots)
-		assert.Equal(t, &backupAnswer{At: "2025-12-21T06:53:20Z", Storage: "nas", Size: 6, Verified: "ok"}, g.LastBackup)
-		assert.Equal(t, []string{"backups on usb, which is not reachable"}, g.NotRead)
+		// The run of several guests is newer than the one of this guest alone, and the newest is another guest's.
+		assert.Equal(t, "finished with warnings", g.LastBackupRun.Result)
+		assert.Equal(t, "several guests, which may not include this one", g.LastBackupRun.Covers)
+		assert.Equal(t, []string{"the backups themselves, which Proxmox doesn't show to a token that only reads"}, g.NotRead)
+		assert.NotContains(t, res.Summary, "Could not read")
 		assert.Equal(t, "answers", g.GuestAgent)
 		assert.Equal(t, "Media.home.example", g.HostName)
 		assert.True(t, *g.InBackupJob)
@@ -95,9 +94,10 @@ func TestGuestStatus(t *testing.T) {
 	g, res := read[guestStatus](t, f, toolGuest, map[string]any{"name": "105"})
 	assert.Equal(t, "stopped", g.State)
 	assert.True(t, *g.StartAtBoot)
-	assert.Nil(t, g.LastBackup)
+	assert.Nil(t, g.LastBackupRun)
+	assert.False(t, *g.InBackupJob)
+	assert.Contains(t, res.Summary, "in no backup job")
 	assert.Nil(t, g.CPUPercent)
-	assert.Contains(t, res.Summary, "no backup found")
 
 	_, err := execute(t, f, toolGuest, map[string]any{"name": "web"})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))

@@ -8,6 +8,69 @@
       "Sys.Audit": 1,
       "VM.Audit": 1,
       "VM.GuestAgent.Audit": 1
+    },
+    "/access": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/access/groups": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/nodes": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/pool": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/sdn": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/storage": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
+    },
+    "/vms": {
+      "Datastore.Audit": 1,
+      "Mapping.Audit": 1,
+      "Pool.Audit": 1,
+      "SDN.Audit": 1,
+      "Sys.Audit": 1,
+      "VM.Audit": 1,
+      "VM.GuestAgent.Audit": 1
     }
   },
   "/cluster/status": [
@@ -334,16 +397,6 @@
       "shared": 1,
       "used": 950,
       "total": 1000
-    }
-  ],
-  "/nodes/pve1/storage/nas/content": [
-    {
-      "volid": "nas:backup/vzdump-qemu-101-2025_12_21.vma.zst",
-      "vmid": 101,
-      "ctime": 1766300000,
-      "size": 6,
-      "format": "vma.zst",
-      "notes": "MARMOT_CANARY_e2e"
     }
   ],
   "/nodes/pve1/disks/list": [

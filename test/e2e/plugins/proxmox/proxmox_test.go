@@ -6,6 +6,7 @@ package proxmox
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -223,8 +224,8 @@ func testTools(t *testing.T, config map[string]any) {
 	}
 
 	guest := read("guest_status", map[string]any{"name": "docker"})
-	backup, _ := guest["last_backup"].(map[string]any)
-	if guest["state"] != "running" || guest["host_name"] != "media" || guest["guest_agent"] != "answers" || backup["at"] != "2025-12-21T06:53:20Z" {
+	inJob, _ := guest["in_backup_job"].(bool)
+	if guest["state"] != "running" || guest["host_name"] != "media" || guest["guest_agent"] != "answers" || !inJob || !strings.Contains(fmt.Sprint(guest["not_read"]), "the backups themselves") {
 		t.Errorf("guest_status: %v", guest)
 	}
 	node := read("node_status", map[string]any{"name": "pve1"})

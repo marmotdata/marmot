@@ -38,7 +38,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 	}
 	return []pluginsdk.ToolSpec{
 		read(toolGuest, "Read a guest's status",
-			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, its last backup, whether a backup job covers it, and whether its guest agent answers. Notes and cloud-init settings are never returned.", kindGuest,
+			"Returns whether a virtual machine or container runs and on which node, its processor and memory use, its snapshots, whether a backup job covers it, how the last backup run on its node ended, and whether its guest agent answers. The backups themselves can't be seen with a token that only reads. Notes and cloud-init settings are never returned.", kindGuest,
 			pluginsdk.ToolParam{Name: "name", Description: "Number or name of the virtual machine or container. Use the number when two have the same name", Type: pluginsdk.ParamString, Required: true, MaxLength: 255}),
 		read(toolNode, "Read the nodes' status",
 			"Returns whether each node is up, its load, memory and root disk, how full its storages are, the health of its disks and ZFS pools, and how many updates wait, with a list of what looks wrong. Use it first when something in Proxmox seems broken.", kindNode,
@@ -64,6 +64,7 @@ func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req p
 		return nil, err
 	}
 	c := newClient(set)
+	c.timeout = toolTimeout
 	defer c.close()
 	result, err := c.read(ctx, req)
 	return result, wireError(err)
@@ -102,7 +103,7 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			return nil, err
 		}
 		result.Target, result.TargetKind = "guest/"+g.id(), kindGuest
-		out, result.Summary, err = c.guestStatus(ctx, home, g)
+		out, result.Summary = c.guestStatus(ctx, home, g)
 	case toolNode:
 		nodes := home.nodes
 		result.Target, result.TargetKind = "cluster/"+home.name, kindNode
@@ -114,18 +115,19 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			nodes = home.nodes[i : i+1]
 			result.Target = "node/" + nodes[0]
 		}
-		out, result.Summary, err = c.nodesStatus(ctx, home, nodes)
+		out, result.Summary = c.nodesStatus(ctx, home, nodes)
 	case toolTasks:
 		hours, ok := req.IntParam("hours")
 		if !ok {
 			hours = defaultHours
 		}
 		result.Target, result.TargetKind = "cluster/"+home.name, kindCluster
-		out, result.Summary, err = c.recentTasks(ctx, home, int(hours))
+		out, result.Summary = c.recentTasks(ctx, home, int(hours))
 	default:
 		err = fmt.Errorf("unknown tool %q", req.Tool)
 	}
-	if err != nil {
+	// A part that wasn't read is named in the answer, unless the whole call was stopped.
+	if err = errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
 	if result.Output, err = json.Marshal(out); err != nil {

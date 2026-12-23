@@ -135,6 +135,7 @@ func TestNodeDown(t *testing.T) {
 	f.data["/cluster/status"].([]obj)[1]["online"] = 0
 	_, err := (&Source{}).Discover(t.Context(), f.config())
 	require.ErrorContains(t, err, "the node pve2 is down")
+	require.ErrorContains(t, err, "takes its guests and its own storages out of the catalog")
 
 	res := discoverFake(t, f, obj{"skip_nodes": []string{" PVE2 "}})
 	got := byMRN(t, res)
@@ -147,13 +148,21 @@ func TestNodeDown(t *testing.T) {
 
 func TestAFailedReadFailsTheRun(t *testing.T) {
 	for path := range home(t).data {
-		if strings.Contains(path, "/agent/") || strings.HasSuffix(path, "/interfaces") || strings.HasPrefix(path, "/nodes/pve/") ||
+		if strings.HasPrefix(path, "/nodes/pve/") ||
 			slices.ContainsFunc([]string{"/disks/list", "/disks/zfs", "/apt/update", "/tasks", "/storage"}, func(s string) bool { return strings.HasPrefix(path, "/nodes/") && strings.HasSuffix(path, s) }) {
 			continue
 		}
 		f := home(t)
 		f.fail[path] = 500
 		_, err := (&Source{}).Discover(t.Context(), f.config())
+		// A 500 on these is how Proxmox says that the guest itself doesn't answer. Any other failure is Proxmox's own.
+		if strings.Contains(path, "/agent/") || strings.HasSuffix(path, "/interfaces") {
+			require.NoError(t, err, path)
+			f.fail[path] = 596
+			_, err = (&Source{}).Discover(t.Context(), f.config())
+			assert.ErrorContains(t, err, "the node doesn't answer", path)
+			continue
+		}
 		if assert.ErrorContains(t, err, "Proxmox answered 500", path) {
 			assert.NotContains(t, err.Error(), canary)
 		}
@@ -208,9 +217,9 @@ func TestGuestWithoutAnAnswer(t *testing.T) {
 
 	// Proxmox VE 8 has no such privilege, so no agent is asked.
 	f = home(t)
-	rights := auditor()
-	delete(rights, privilegeAgent)
-	f.data["/access/permissions"] = obj{"/": rights}
+	role := auditor()
+	delete(role, privilegeAgent)
+	f.data["/access/permissions"] = rights(role)
 	discoverFake(t, f)
 	assert.NotContains(t, strings.Join(f.calls, " "), "/agent/")
 }
@@ -261,6 +270,11 @@ func TestOddNames(t *testing.T) {
 	assert.Equal(t, res, discoverFake(t, f))
 }
 
+func with(m obj, key string, value any) obj {
+	m[key] = value
+	return m
+}
+
 func TestAccess(t *testing.T) {
 	f := home(t)
 	for name, tc := range map[string]struct {
@@ -268,10 +282,10 @@ func TestAccess(t *testing.T) {
 		says   string
 	}{
 		"nothing given yet":    {obj{}, "can't read everything yet"},
-		"without storage":      {obj{"/": obj{"Sys.Audit": 1, "VM.Audit": 1}}, "can't read everything yet"},
-		"not below the root":   {obj{"/": obj{"Sys.Audit": 0, "VM.Audit": 0, "Datastore.Audit": 0}}, "can't read everything yet"},
-		"can change":           {obj{"/": obj{"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "VM.PowerMgmt": 1}}, "can change your Proxmox"},
-		"can change one thing": {obj{"/": auditor(), "/vms/101": obj{"VM.Config.Disk": 0}}, "can change your Proxmox"},
+		"without storage":      {rights(obj{"Sys.Audit": 1, "VM.Audit": 1}), "can't read everything yet"},
+		"not below the root":   {rights(obj{"Sys.Audit": 0, "VM.Audit": 0, "Datastore.Audit": 0}), "can't read everything yet"},
+		"can change":           {rights(obj{"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "VM.PowerMgmt": 1}), "can change your Proxmox"},
+		"can change one thing": {with(rights(auditor()), "/vms/101", obj{"VM.Config.Disk": 0}), "can change your Proxmox"},
 	} {
 		f.data["/access/permissions"] = tc.rights
 		_, err := (&Source{}).Discover(t.Context(), f.config())

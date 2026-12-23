@@ -69,10 +69,12 @@ func (g *guest) name() string {
 
 // checkAccess refuses a token that cannot see everything or that can change something. Proxmox leaves what a token may not see out of its lists without a word, so a missing right would read as removed guests.
 func checkAccess(p permissions, token string) error {
-	root := p["/"]
-	for _, privilege := range []string{"Sys.Audit", "VM.Audit", "Datastore.Audit"} {
-		if !root[privilege] {
-			return fmt.Errorf("the token %s can't read everything yet. In Proxmox open Datacenter, Permissions, select Add, API Token Permission, and give it the path /, the role PVEAuditor and Propagate", token)
+	for _, needed := range []struct{ path, privilege string }{
+		// Proxmox always lists /vms and /storage, where a role of their own replaces the one from /.
+		{"/", "Sys.Audit"}, {"/", "VM.Audit"}, {"/", "Datastore.Audit"}, {"/vms", "VM.Audit"}, {"/storage", "Datastore.Audit"},
+	} {
+		if !p[needed.path][needed.privilege] {
+			return fmt.Errorf("the token %s can't read everything yet: it has no right to read all of %s. In Proxmox open Datacenter, Permissions, select Add, API Token Permission, and give it the path /, the role PVEAuditor and Propagate, and no other role on %[2]s", token, needed.path)
 		}
 	}
 	for _, privileges := range p {
@@ -115,6 +117,10 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 		return nil, err
 	}
 
+	if err := d.checkPlaces(resources, nodes); err != nil {
+		return nil, err
+	}
+
 	for _, node := range nodes {
 		status, err := c.nodeStatus(ctx, node)
 		if err != nil {
@@ -122,7 +128,7 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 		}
 		d.addNode(node, status)
 	}
-	_, mayAskAgent := rights["/"][privilegeAgent]
+	_, mayAskAgent := rights["/vms"][privilegeAgent]
 	guests, err := c.guests(ctx, resources, nodes, mayAskAgent)
 	if err != nil {
 		return nil, err
@@ -141,7 +147,7 @@ func (d *discovery) nodes(members []member) ([]string, error) {
 			d.cluster = m.Name
 		case m.Type != "node" || d.skips(m.Name):
 		case !bool(m.Online):
-			return nil, fmt.Errorf("the node %s is down, so the catalog keeps what it knew about it and nothing was changed. Start the node, or add it to the nodes to leave out in the advanced settings", m.Name)
+			return nil, fmt.Errorf("the node %s is down, so the catalog keeps what it knew about it and nothing was changed. Start the node. If it stays off, add it to the nodes to leave out in the advanced settings, which also takes its guests and its own storages out of the catalog", m.Name)
 		default:
 			names = append(names, m.Name)
 		}
@@ -157,6 +163,16 @@ func (d *discovery) nodes(members []member) ([]string, error) {
 		d.name = names[0]
 	}
 	return names, nil
+}
+
+// checkPlaces fails the run when a guest or storage is on a node Proxmox doesn't count among its own, as after a node was removed, since it can't be read and would be taken for removed.
+func (d *discovery) checkPlaces(resources []resource, nodes []string) error {
+	for _, r := range resources {
+		if (r.isGuest() || r.Type == "storage") && !slices.Contains(nodes, r.Node) && !d.skips(r.Node) {
+			return fmt.Errorf("Proxmox lists guests or storages on the node %s, which is not a part of the cluster. If the node is gone for good, add it to the nodes to leave out in the advanced settings", r.Node) //nolint:staticcheck // a sentence that starts with a name
+		}
+	}
+	return nil
 }
 
 func (d *discovery) skips(node string) bool {
@@ -208,6 +224,9 @@ func (c *client) readGuest(ctx context.Context, g *guest, mayAskAgent bool) erro
 }
 
 func (c *client) tryGuest(ctx context.Context, g *guest, mayAskAgent bool) error {
+	if g.Status == stateUnknown {
+		return fmt.Errorf("Proxmox doesn't know whether guest %s on %s runs, so the catalog keeps what it knew. A storage that doesn't answer often causes this on a node, and so does a node that has just started", g.id(), g.Node) //nolint:staticcheck // a sentence that starts with a name
+	}
 	conf, err := c.guestConfig(ctx, &g.resource)
 	if err != nil {
 		return err
@@ -318,6 +337,7 @@ func (d *discovery) addStorages(resources []resource, places []storageConfig, no
 		where[p.Storage] = p
 	}
 	users := map[string][]string{}
+	sized := map[string]bool{}
 	var list []resource
 	for _, r := range resources {
 		if r.Type == "storage" && slices.Contains(nodes, r.Node) {
@@ -344,11 +364,12 @@ func (d *discovery) addStorages(resources []resource, places []storageConfig, no
 		}
 		if !d.sent[mrn] {
 			d.add(typeStorage, name, mrn, f)
-			// A storage that doesn't answer has no size, which is not a size of zero.
-			if r.MaxDisk > 0 {
-				d.count(mrn, "used_bytes", float64(r.Disk))
-				d.count(mrn, "total_bytes", float64(r.MaxDisk))
-			}
+		}
+		// A storage a node can't reach has no size there, which is not a size of zero, so the first node with one counts.
+		if r.MaxDisk > 0 && !sized[mrn] {
+			sized[mrn] = true
+			d.count(mrn, "used_bytes", float64(r.Disk))
+			d.count(mrn, "total_bytes", float64(r.MaxDisk))
 		}
 		d.link(d.nodeMRN(r.Node), mrn, edgeContains)
 	}

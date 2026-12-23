@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -143,7 +144,10 @@ func naturalOrder(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-func (g *guestConfig) agentEnabled() bool { return g.Agent == "1" }
+// agentEnabled reads the setting the way Proxmox reads a yes.
+func (g *guestConfig) agentEnabled() bool {
+	return slices.Contains([]string{"1", "on", "yes", "true"}, strings.ToLower(g.Agent))
+}
 
 func (c *client) guestConfig(ctx context.Context, g *resource) (*guestConfig, error) {
 	var out guestConfig
@@ -157,8 +161,8 @@ type inside struct {
 	// hostName is as the guest gives it, since that is also what Docker in it calls its host.
 	hostName  string
 	addresses []string
-	// answered is whether the agent of a running virtual machine replied.
-	answered bool
+	// answered is whether the agent of a running virtual machine replied, and refused whether the token may not ask it.
+	answered, refused bool
 }
 
 type networkInterface struct {
@@ -178,16 +182,23 @@ func (c *client) inside(ctx context.Context, g *resource, conf *guestConfig, may
 	running := g.Status == "running"
 	if g.Type == kindCT {
 		// Proxmox writes the part before the first dot into the container.
-		out.hostName, _, _ = strings.Cut(conf.Hostname, ".")
+		short, _, _ := strings.Cut(conf.Hostname, ".")
+		out.hostName = plainHostName(short)
 		if !running {
 			return out, nil
 		}
 		var list []networkInterface
-		err := c.get(ctx, path("nodes", g.Node, g.Type, g.id(), "interfaces"), nil, &list)
-		out.addresses = ownAddresses(list, conf.macs)
-		return out, unlessRefused(err)
+		answered, _, err := c.ask(ctx, path("nodes", g.Node, g.Type, g.id(), "interfaces"), &list)
+		if answered {
+			out.addresses = ownAddresses(list, conf.macs)
+		}
+		return out, err
 	}
-	if !running || !conf.agentEnabled() || !mayAskAgent {
+	if !running || !conf.agentEnabled() {
+		return out, nil
+	}
+	if !mayAskAgent {
+		out.refused = true
 		return out, nil
 	}
 	var name struct {
@@ -196,25 +207,46 @@ func (c *client) inside(ctx context.Context, g *resource, conf *guestConfig, may
 		} `json:"result"`
 	}
 	agent := path("nodes", g.Node, g.Type, g.id(), "agent")
-	if err := c.get(ctx, agent+"/get-host-name", nil, &name); err != nil {
-		return out, unlessRefused(err)
+	var err error
+	if out.answered, out.refused, err = c.ask(ctx, agent+"/get-host-name", &name); !out.answered {
+		return out, err
 	}
-	out.answered, out.hostName = true, name.Result.HostName
+	out.hostName = plainHostName(name.Result.HostName)
 	var list struct {
 		Result []networkInterface `json:"result"`
 	}
-	err := c.get(ctx, agent+"/network-get-interfaces", nil, &list)
-	out.addresses = ownAddresses(list.Result, conf.macs)
-	return out, unlessRefused(err)
+	answered, _, err := c.ask(ctx, agent+"/network-get-interfaces", &list)
+	if answered {
+		out.addresses = ownAddresses(list.Result, conf.macs)
+	}
+	return out, err
 }
 
-// unlessRefused forgives an answer that is an error: a guest that is starting, or whose agent isn't installed, has nothing to say, which is not a failed read of Proxmox.
-func unlessRefused(err error) error {
+// ask reads what only the guest itself knows. A guest that is starting or whose agent isn't installed has nothing to say, which Proxmox answers with a 500, and a token may be kept from asking. Any other failure is a failed read of Proxmox.
+func (c *client) ask(ctx context.Context, path string, out any) (answered, refused bool, err error) {
+	short := *c
+	short.timeout = min(c.timeout, agentTimeout)
+	err = short.get(ctx, path, nil, out)
 	var e *apiError
-	if errors.As(err, &e) {
-		return nil
+	switch {
+	case err == nil:
+		return true, false, nil
+	case errors.As(err, &e) && e.status == http.StatusForbidden:
+		return false, true, nil
+	case errors.As(err, &e) && e.status == http.StatusInternalServerError, errors.Is(err, errTimeout) && ctx.Err() == nil:
+		return false, false, nil
 	}
-	return err
+	return false, false, err
+}
+
+var hostName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,252}$`)
+
+// plainHostName drops what can't be a host name, since a guest can answer anything.
+func plainHostName(text string) string {
+	if text = strings.TrimSpace(text); hostName.MatchString(text) {
+		return text
+	}
+	return ""
 }
 
 // ownAddresses keeps the IPv4 addresses of the guest's own network cards. The networks Docker or a VPN make inside it are not where it is reached, and IPv6 addresses change by themselves.
