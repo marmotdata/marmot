@@ -304,6 +304,8 @@ type Task struct {
 	Owner *TaskOwner `json:"owner,omitempty"`
 	// ReportsTo is the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
+	// PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.
+	PostsReceived bool `json:"posts_received"`
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
 	// PausedFor is what was switched off when the task was saved, which is why it is paused, with whether each is on now. Switching them on does not start it: someone resumes it. Empty when it is on or was paused for anything else.
@@ -363,8 +365,10 @@ type Input struct {
 	MonthlyBudgetUSD          *float64 `json:"-"`
 	// ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
-	Sources   []string   `json:"sources"`
-	Limits    Limits     `json:"limits"`
+	// PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.
+	PostsReceived *bool    `json:"posts_received,omitempty"`
+	Sources       []string `json:"sources"`
+	Limits        Limits   `json:"limits"`
 	// Actions replaces the task's action bindings; leaving it out removes them, so saving a task never keeps actions the saver did not see.
 	Actions []ActionBinding `json:"actions"`
 	// DraftID names the draft a new task was made from, for the action log. It changes nothing about the task, which is checked like any other.

@@ -23,8 +23,8 @@ type runRead struct {
 	From *sensitivity.Origin
 	// Tool is set for a bound read through a runner: its output has no asset behind it, so it can never be shown clean.
 	Tool *toolRead
-	// Failure is set when the run read why a pipeline failed. That is written outside Marmot, and it counts only in a run an event started.
-	Failure bool
+	// Failures are the pipelines of which the run read why they failed. That is written outside Marmot. For a change it counts only in a run an event started.
+	Failures []string
 	// Last is set when the run was shown its agent's last result, which was written from sensitive data.
 	Last bool
 }
@@ -45,7 +45,7 @@ func (g *governed) recordRead(r runRead) {
 
 // sensitiveReason says in one line why the run's reads keep a write from running without approval, or "" when every read is shown clean. Anything that cannot be traced to the catalogue counts as sensitive. For a delivery, what bound reads returned (metrics, logs, alerts, workload status) does not count: only the catalogue's data does. Why a pipeline failed counts for both in a run an event started, since whoever can cause the failure writes what the run then reads, and in no other: an agent that checks the pipelines each morning may report them.
 func (g *governed) sensitiveReason(ctx context.Context, delivery bool) string {
-	if g.byEvent && slices.ContainsFunc(g.readSoFar(), func(r runRead) bool { return r.Failure }) {
+	if g.byEvent && slices.ContainsFunc(g.readSoFar(), func(r runRead) bool { return len(r.Failures) > 0 }) {
 		return reasonFailureRead
 	}
 	return g.sensitiveData(ctx, delivery)
@@ -82,27 +82,33 @@ type readMark struct {
 	ByLast bool `json:"by_last_result,omitempty"`
 	// LastRunID is the run whose result it was shown.
 	LastRunID string `json:"last_run_id,omitempty"`
+	// Received is set when the run was told text written outside Marmot, by what started it or as the reason a pipeline failed, and PostsTo is the channel that may have it all the same: see posts.go.
+	Received bool   `json:"received,omitempty"`
+	PostsTo  string `json:"posts_to,omitempty"`
 }
 
 // markRead is the step that records what the run read, last being the result it was shown. What cannot be told counts as sensitive.
-func (g *governed) markRead(ctx context.Context, last *agent.LastResult) agent.Step {
+func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, last *agent.LastResult, lastRead *readMark) agent.Step {
 	why := g.sensitiveData(ctx, true)
 	m := readMark{Sensitive: why != "", ByLast: why == reasonLastRead}
 	if last != nil {
 		m.LastRunID = last.RunID
 	}
 	step := agent.Step{Kind: agent.StepNote, Status: agent.StepOK, Summary: "Read nothing marked sensitive"}
+	if from := g.received(t, told, lastRead); from.any {
+		m.Received = true
+		if from.chosen && t.ReportsTo != nil {
+			m.PostsTo = t.ReportsTo.ID
+		}
+		if step.Summary = "Was told text from outside Marmot, which its agent was saved to post"; m.PostsTo == "" {
+			step.Summary = "Was told text from outside Marmot. A channel gets a link to the result, not the result, until its agent is saved to post that"
+		}
+	}
 	if m.Sensitive {
 		step.Summary = why + ". A channel gets a link to the result, not the result"
 	}
 	step.Input, _ = json.Marshal(m) //nolint:errchkjson // two booleans and a string
 	return step
-}
-
-// ReadSensitive reports whether a run read data marked sensitive, itself or through the last result it was shown. A run that did not record it counts as one that did.
-func (s *Service) ReadSensitive(ctx context.Context, runID string) (bool, error) {
-	m, err := s.store.readMark(ctx, runID)
-	return m == nil || m.Sensitive, err
 }
 
 // readMark is what a run recorded of what it read, or nil.

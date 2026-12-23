@@ -150,7 +150,8 @@ func (tl *telling) cards() []*chat.Card {
 func TestAnAgentsOwnerSharesItsResultsWithItsChannel(t *testing.T) {
 	const sensitive = "It read data marked sensitive, so the result is only in Marmot."
 	tl := newTelling(t)
-	tl.reportsTo(tl.task, tl.channel(tl.team, "C1", tl.alice, DestinationInput{}))
+	own := tl.channel(tl.team, "C1", tl.alice, DestinationInput{})
+	tl.reportsTo(tl.task, own)
 	last := func(marks ...string) *chat.Card {
 		t.Helper()
 		before := len(tl.cards())
@@ -171,6 +172,16 @@ func TestAnAgentsOwnerSharesItsResultsWithItsChannel(t *testing.T) {
 	assert.Equal(t, sensitive, last(`{"read_sensitive":true}`).Body)
 	assert.Equal(t, sensitive, last(`{"read_sensitive":true,"by_last_result":true}`).Body, "through the result before it")
 	assert.Equal(t, sensitive, last().Body, "a run that does not say what it read")
+
+	// What was sent to the agent is posted only while it is saved to do so, to the channel it was saved for
+	fromOutside, chosen := "It was sent text from outside Marmot, so the result is only in Marmot until its owner saves the agent to post that here.", `{"read_sensitive":false,"received":true,"posts_to":"`+own+`"}`
+	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true}`).Body)
+	assert.Equal(t, fromOutside, last(chosen).Body, "chosen when it ran and not any more")
+	tl.exec(`UPDATE tasks SET posts_received = TRUE WHERE id = $1`, tl.task)
+	assert.Equal(t, secretResult, last(chosen).Body)
+	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true}`).Body, "chosen only since it ran")
+	assert.Equal(t, fromOutside, last(`{"read_sensitive":false,"received":true,"posts_to":"another"}`).Body)
+	assert.Equal(t, sensitive, last(strings.Replace(chosen, "false", "true", 1)).Body)
 
 	// Another team in the same channel reads it as well, and a setting that shows results does not lift what holds for the owner's
 	tl.channel(tl.guests(), "C1", tl.admin, DestinationInput{Events: []string{EventResult}, IncludeResults: true})

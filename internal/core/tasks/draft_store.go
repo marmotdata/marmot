@@ -28,6 +28,10 @@ func (d *Draft) actions() []DraftAction { return append(slices.Clone(d.Reads), d
 // Input is the draft as a definition to create, once the person accepts it as it stands. Create checks it like any other.
 func (d *Draft) Input() Input {
 	in := Input{Name: d.Name, Prompt: d.Prompt, Trigger: d.Trigger, ModelConnectionID: d.ModelConnectionID, ReportsTo: d.ReportsTo, DraftID: d.ID}
+	if PostsWhatItReceives(d.Trigger, d.ReportsTo) {
+		// Whatever shows a draft to be saved says so
+		in.PostsReceived = new(true)
+	}
 	for _, a := range d.actions() {
 		in.Actions = append(in.Actions, a.Binding)
 	}

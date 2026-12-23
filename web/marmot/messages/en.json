@@ -551,6 +551,7 @@
 	"agents_provider_grafana": "Grafana",
 	"agents_provider_webhook": "Webhook",
 	"agents_question_placeholder": "Type an answer and press Enter",
+	"agents_posts_received": "Posts what it receives to {channel}.",
 	"agents_ran_at": "ran {time}",
 	"agents_ready_made_heading": "Start from a ready-made agent",
 	"agents_ready_made_review": "Review",

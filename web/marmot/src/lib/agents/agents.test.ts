@@ -391,3 +391,24 @@ test('a channel an agent reports to is named as people write it', async () => {
 	const draft = { ...emptyDraft(), reportsTo: { ...channel, name: 'x' } };
 	assert.deepEqual(inputFromDraft(draft).reports_to, { type: 'channel', id: 'c' });
 });
+
+test('an agent that posts what others send says so, and saving it says it was told', async () => {
+	const { postsReceived } = await import('./draft.ts');
+	const on = (source_kind: string, result?: string) =>
+		({ type: 'event', on: { source_kind, events: ['x'], filter: { result } } }) as never;
+	const channel = { type: 'channel' as const };
+	assert.equal(postsReceived(on('alert'), channel), true);
+	assert.equal(postsReceived(on('plugin'), channel), true);
+	assert.equal(postsReceived(on('pipelines', 'failed'), channel), true);
+	assert.equal(postsReceived(on('pipelines', 'succeeded'), channel), false);
+	assert.equal(postsReceived(on('catalogue'), channel), false);
+	assert.equal(postsReceived({ type: 'schedule', cron: '0 6 * * *' }, channel), false);
+	assert.equal(postsReceived(on('alert'), { type: 'team' }), false);
+	assert.equal(postsReceived(on('alert'), null), false);
+	assert.equal(inputFromDraft(emptyDraft()).posts_received, undefined);
+	const draft = emptyDraft();
+	draft.when = 'event';
+	draft.on.kind = 'alert';
+	draft.reportsTo = { type: 'channel', id: 'c' };
+	assert.equal(inputFromDraft(draft).posts_received, true);
+});

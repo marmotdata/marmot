@@ -558,7 +558,7 @@ function filtersFromDraft(on: DraftEvent): EventFilters {
 	}
 }
 
-function triggerFromDraft(draft: AgentDraft): AgentTrigger {
+export function triggerFromDraft(draft: AgentDraft): AgentTrigger {
 	switch (draft.when) {
 		case 'manual':
 			return { type: 'manual' };
@@ -590,6 +590,16 @@ function triggerFromDraft(draft: AgentDraft): AgentTrigger {
 	}
 }
 
+/** Whether an agent posts what others send Marmot to a chat channel, which is said wherever it can be saved. The server decides by the same rule. */
+export function postsReceived(
+	trigger: AgentTrigger,
+	reportsTo: Pick<ReportsTo, 'type'> | null | undefined
+): boolean {
+	const on = trigger.type === 'event' ? trigger.on : undefined;
+	if (reportsTo?.type !== 'channel' || !on || on.source_kind === 'catalogue') return false;
+	return on.source_kind !== 'pipelines' || on.filter?.result !== 'succeeded';
+}
+
 /** The request body for POST and PUT. A limit left blank is left out, which means the instance default. */
 export function inputFromDraft(draft: AgentDraft): AgentInput {
 	const limits: AgentLimits = {};
@@ -613,6 +623,8 @@ export function inputFromDraft(draft: AgentDraft): AgentInput {
 		...(draft.reportsTo
 			? { reports_to: { type: draft.reportsTo.type, id: draft.reportsTo.id } }
 			: {}),
+		// The form says so above its Save button
+		...(postsReceived(triggerFromDraft(draft), draft.reportsTo) ? { posts_received: true } : {}),
 		actions: draft.actions.map(bindingFromDraft),
 		...(draft.draftId ? { draft_id: draft.draftId } : {})
 	};

@@ -552,7 +552,7 @@ func TestLeaksAChannelNeverGetsAResultFromSensitiveData(t *testing.T) {
 			if r.Status != StatusSucceeded || len(m.inside.Find(tCanary)) == 0 {
 				t.Fatalf("this shows nothing: %+v", r)
 			}
-			got, err := h.svc.ReadSensitive(t.Context(), r.ID)
+			got, err := keptBack(t.Context(), h.svc, r.ID)
 			if err != nil || !got {
 				t.Errorf("LEAK: the channel is given the result of a run that held %+v: sensitive=%v %v", r.Held, got, err)
 			}

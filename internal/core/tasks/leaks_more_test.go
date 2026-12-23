@@ -159,7 +159,7 @@ func TestLeaksAResultMarmotWroteDoesNotReachALaterRunOutside(t *testing.T) {
 	if first.Result == nil || !strings.Contains(first.Result.Summary, tCanary) {
 		t.Fatalf("Marmot's own result does not quote the plugin (%s %s %+v), so this shows nothing", first.Status, first.ErrorCode, first.Result)
 	}
-	sensitive, err := a.svc.ReadSensitive(t.Context(), first.ID)
+	sensitive, err := keptBack(t.Context(), a.svc, first.ID)
 	t.Logf("the channel: sensitive=%v %v, held=%+v, result=%q", sensitive, err, first.Held, first.Result.Summary)
 	m.outside.Answer = llmtest.Script(tHands("Nothing new."))
 	second := run()

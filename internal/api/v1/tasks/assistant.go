@@ -361,6 +361,9 @@ func draftDisplay(d *core.Draft, unsaved string) *assistant.Display {
 		reports = cmp.Or(d.ReportsTo.Name, "A "+d.ReportsTo.Type)
 	}
 	line("Reports to", reports)
+	if d.ReportsTo != nil && core.PostsWhatItReceives(d.Trigger, d.ReportsTo) {
+		line("Posts", "What it receives, to "+cmp.Or(d.ReportsTo.Name, "a channel"))
+	}
 	model := "None is connected for agents, so it cannot run yet"
 	if d.RunsOn != nil {
 		model = d.RunsOn.Name

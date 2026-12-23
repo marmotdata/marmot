@@ -357,6 +357,8 @@ export interface Agent {
 	model?: string;
 	/** Who is told when a run finishes; left out, its owner. */
 	reports_to?: ReportsTo;
+	/** Whoever saved it was told that it posts what starts it to its channel. Without it such a result stays in Marmot. */
+	posts_received?: boolean;
 	/** The tools and events it waits for. While any is off the agent is paused. */
 	needs_switching_on?: SwitchOn[];
 	/** The catalog asset that stands for it. */
@@ -400,6 +402,8 @@ export interface AgentInput {
 	model_connection_id?: string;
 	/** Left out, its owner is told. */
 	reports_to?: Pick<ReportsTo, 'type' | 'id'>;
+	/** The person was told, before saving, that it posts what starts it to its channel: see postsReceived. */
+	posts_received?: boolean;
 	/** Replaces the bindings; left out, they are removed. */
 	actions: ActionBinding[];
 	/** The draft a new agent was made from, for the action log. */

@@ -81,11 +81,11 @@ func TestAColumnMarkedByHandIsSensitiveEverywhere(t *testing.T) {
 		}
 		reads(tc.statement, tc.column)
 		first := run()
-		sensitive, err := a.svc.ReadSensitive(ctx, first.ID)
+		sensitive, err := keptBack(ctx, a.svc, first.ID)
 		require.NoError(t, err)
 		assert.Equal(t, tc.why != "", sensitive, "whether its channel may have the result, %s", tc.name)
 		a.model.turns, a.model.replies = nil, []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "submit_result", map[string]any{"outcome": "completed", "summary": "All is well."}))}
-		sensitive, err = a.svc.ReadSensitive(ctx, run().ID)
+		sensitive, err = keptBack(ctx, a.svc, run().ID)
 		require.NoError(t, err)
 		assert.Equal(t, tc.why != "", sensitive, "the run that was shown that result, %s", tc.name)
 	}
@@ -119,7 +119,7 @@ func TestAConfidentialKnowledgeEntryCountsAsReadingSensitiveData(t *testing.T) {
 		require.NoError(t, err)
 		run := a.runOne(t)
 		require.Equal(t, StatusSucceeded, run.Status, run.Error)
-		sensitive, err := a.svc.ReadSensitive(ctx, run.ID)
+		sensitive, err := keptBack(ctx, a.svc, run.ID)
 		require.NoError(t, err)
 		assert.Equal(t, why != "", sensitive, mrn)
 	}

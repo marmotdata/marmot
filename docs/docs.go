@@ -33592,6 +33592,10 @@ const docTemplate = `{
                     "description": "Name is optional on create: left empty, the task is named after its prompt. Left empty on update, the task keeps its name.",
                     "type": "string"
                 },
+                "posts_received": {
+                    "description": "PostsReceived says that the person saving a task that is started by text from outside Marmot (a webhook, an alert, a plugin's event, a pipeline that failed) knows it is posted to the channel in ReportsTo. Left out, a task keeps what it had while its owner, what starts it and the channel stay the same.",
+                    "type": "boolean"
+                },
                 "prompt": {
                     "type": "string"
                 },
@@ -34759,6 +34763,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/TaskPausedFor"
                     }
+                },
+                "posts_received": {
+                    "description": "PostsReceived is set when whoever saved the task was told that it posts what starts it, such as a request to a webhook or why a pipeline failed, to the channel it reports to, and saved it so. Without it such a result stays in Marmot and the channel gets a link.",
+                    "type": "boolean"
                 },
                 "prompt": {
                     "type": "string"

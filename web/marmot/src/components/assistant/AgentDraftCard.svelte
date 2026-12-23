@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reportsToName } from '#lib/agents/format.ts';
 	import { wholeDraft } from '#lib/agents/api.ts';
-	import { draftFromProposal } from '#lib/agents/draft.ts';
+	import { draftFromProposal, postsReceived } from '#lib/agents/draft.ts';
 	import { pipelineHref } from '#lib/agents/links.ts';
 	import { bySource } from '#lib/agents/review.ts';
 	import {
@@ -285,6 +285,9 @@
 				<div slot="meta" class="audience">
 					<mm-text variant="dense">
 						{m.agents_reports_audience({ channel: visible(channel) })}
+						{#if proposal && postsReceived(proposal.trigger, proposal.reports_to)}
+							{m.agents_posts_received({ channel: visible(channel) })}
+						{/if}
 					</mm-text>
 				</div>
 			{/if}

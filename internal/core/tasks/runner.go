@@ -243,17 +243,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		Now:     s.now(),
 		Limits:  limits,
 	}
+	var lastRead *readMark
 	if t.ReportsTo != nil && t.ReportsTo.Type == ReportsToChannel {
 		cfg.Quiet = true
-		var sensitive bool
-		if cfg.Last, sensitive, err = s.lastTold(bg, t); err != nil {
+		if cfg.Last, lastRead, err = s.lastTold(bg, t); err != nil {
 			logger.Warn().Err(err).Msg("Reading an agent's last result failed; the run goes on without it")
 		}
 		if cfg.Last != nil && (modelconn.CheckContext(conn, agent.Needs(cfg)) != nil || !s.models.MayHave(bg, conn.ID, cfg.Last.Held)) {
 			// A small model has room for the task before it has room for what was said, and what its model may not have would end every run
-			cfg.Last = nil
+			cfg.Last, lastRead = nil, nil
 		}
-		if cfg.Last != nil && sensitive {
+		if lastRead != nil && lastRead.Sensitive {
 			g.recordRead(runRead{Last: true})
 		}
 	}
@@ -270,7 +270,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		Run: conn.ID, Planning: t.PlanningModelConnectionID, Fallback: t.FallbackModelConnectionID, BudgetUSD: t.MonthlyBudgetUSD,
 	}, g, rec, cfg)
 	if cfg.Quiet {
-		rec.Record(bg, g.markRead(bg, cfg.Last))
+		rec.Record(bg, g.markRead(bg, t, told, cfg.Last, lastRead))
 	}
 	cause := context.Cause(runCtx)
 	cancel(nil)
@@ -360,17 +360,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 // maxLastResult is how much of its last result an agent is shown, in characters.
 const maxLastResult = 3000
 
-// lastTold is t's last result with something to tell, or nil, and whether it was written from sensitive data. This is the one place where an earlier run's words reach a later one: they were written from what that run read, so the later run counts as having read it too. A result found with someone else's access is left out. So is one whose run did not record what it read, and one that is sensitive only for the result before it, or one sensitive run would keep every later result from the channel.
-func (s *Service) lastTold(ctx context.Context, t *Task) (last *agent.LastResult, sensitive bool, err error) {
+// lastTold is t's last result with something to tell, or nil, and what its run recorded of what it read. This is the one place where an earlier run's words reach a later one: they were written from what that run read, so the later run counts as having read it too. A result found with someone else's access is left out. So is one whose run did not record what it read, and one that is sensitive only for the result before it, or one sensitive run would keep every later result from the channel, and one that holds text from outside which this channel may not have.
+func (s *Service) lastTold(ctx context.Context, t *Task) (last *agent.LastResult, read *readMark, err error) {
 	r, err := s.store.latestNews(ctx, t)
 	if err != nil || r == nil || r.Result == nil || r.FinishedAt == nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	m, err := s.store.readMark(ctx, r.ID)
-	if err != nil || m == nil || m.ByLast {
-		return nil, false, err
+	if err != nil || m == nil || m.ByLast || (m.Received && !m.mayPost(t)) {
+		return nil, nil, err
 	}
-	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult), Held: r.Held}, m.Sensitive, nil
+	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult), Held: r.Held}, m, nil
 }
 
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.
@@ -524,6 +524,7 @@ func (s *Service) reportRun(ctx context.Context, runID string) {
 		return
 	}
 	s.reporter.RunFinished(ctx, t, ended)
+	s.tellOwnerKept(ctx, t, ended)
 }
 
 // recorder writes the record of a run as it happens.

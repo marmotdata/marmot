@@ -218,7 +218,7 @@ func TestARunRecordsWhetherItReadSensitiveData(t *testing.T) {
 	}
 	is := func(r *Run, want bool) {
 		t.Helper()
-		if got, err := h.svc.ReadSensitive(ctx, r.ID); err != nil || got != want {
+		if got, err := keptBack(ctx, h.svc, r.ID); err != nil || got != want {
 			t.Errorf("sensitive: %v %v, want %v", got, err, want)
 		}
 	}

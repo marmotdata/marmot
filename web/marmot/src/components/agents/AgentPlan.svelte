@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { errorsIn, type AgentDraft, type DraftErrors } from '#lib/agents/draft.ts';
+	import {
+		errorsIn,
+		postsReceived,
+		triggerFromDraft,
+		type AgentDraft,
+		type DraftErrors
+	} from '#lib/agents/draft.ts';
+	import { reportsToName } from '#lib/agents/format.ts';
 	import type { AgentModels } from '#lib/agents/models.ts';
 	import type { RunnerSource } from '#lib/agents/served.ts';
 	import { alertStarted, type StepPart } from '#lib/agents/steps.ts';
@@ -51,6 +58,7 @@
 	} = $props();
 
 	let fromAlert = $derived(alertStarted(draft));
+	let posts = $derived(postsReceived(triggerFromDraft(draft), draft.reportsTo));
 
 	function toggle(part: StepPart) {
 		updated = [];
@@ -110,6 +118,9 @@
 			/>
 		</div>
 	</mm-disclosure>
+	{#if posts && draft.reportsTo}
+		<mm-text>{m.agents_posts_received({ channel: reportsToName(draft.reportsTo) })}</mm-text>
+	{/if}
 </div>
 
 <style>
