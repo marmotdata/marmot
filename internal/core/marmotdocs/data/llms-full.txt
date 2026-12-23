@@ -660,7 +660,7 @@ A channel can hear from agents in two ways:
 
 | How | What the channel gets |
 | --- | --- |
-| An [agent reports to the channel](../create-an-agent.md#report-to-a-chat-channel) | Its result, for everyone in the channel to read. If the agent read data marked sensitive, only a title and a link |
+| An [agent reports to the channel](../create-an-agent.md#report-to-a-chat-channel) | Its result, for everyone in the channel to read. If the agent read data marked sensitive, or [text from outside Marmot](../create-an-agent.md#report-to-a-chat-channel) that nobody chose to post, only a title and a link |
 | **Post updates from the team's agents here** is on for the channel | That an agent of the team ended a run or waits for approval, with a link |
 
 Reply to a report to ask about it, such as "Why did that one fail?". In Slack, mention the bot in the report's thread.
@@ -15347,6 +15347,8 @@ An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). 
 3. Save the agent.
 
 Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
+
+An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link and the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
 
 ### Check that it worked
 
