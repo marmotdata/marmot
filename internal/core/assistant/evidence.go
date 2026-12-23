@@ -21,6 +21,8 @@ import (
 // evidence is what a conversation has read.
 type evidence struct {
 	numbers []float64
+	// workable is set once something read gives figures that others can be worked out from in ways invented does not try: the person's words, the page, a chat thread, an earlier query or answer, or a list of things.
+	workable bool
 	// shares are the percentages that follow from a query's rows: what each value is of its column's total, and how a column changed from its first row to its last.
 	shares []float64
 	// worked is what follows from the results of queries by simple arithmetic.
@@ -34,14 +36,22 @@ type evidence struct {
 	sources strings.Builder
 }
 
+// gives notes whether text gives a figure rather than only names of days and the like.
+func (e *evidence) gives(text string) {
+	dates := dateSpans(text)
+	e.workable = e.workable || slices.ContainsFunc(proseFigures(text), func(f proseFigure) bool { return !namesThing(text, f, dates) })
+}
+
 // said adds the person's own words.
 func (e *evidence) said(text string) {
+	e.gives(text)
 	e.numbers = append(e.numbers, numbersIn(text)...)
 	e.text.WriteString(text + "\n")
 }
 
 // answered adds an answer the person was shown, which was itself held to what was read, less the figures it was shown with although nothing held them.
 func (e *evidence) answered(text string) {
+	e.gives(text)
 	refused := numbersIn(strings.Join(e.refused, "\n"))
 	e.numbers = append(e.numbers, slices.DeleteFunc(numbersIn(text), func(n float64) bool { return slices.Contains(refused, n) })...)
 	e.text.WriteString(text + "\n")
@@ -81,6 +91,7 @@ func (e *evidence) counted(v any) {
 			e.counted(x)
 		}
 	case []any:
+		e.workable = e.workable || len(v) > 0
 		e.numbers = append(e.numbers, float64(len(v)))
 		same := map[string]int{}
 		for _, x := range v {

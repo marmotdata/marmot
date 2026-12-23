@@ -322,19 +322,22 @@ func (g *gate) clear(partial string) int {
 	return end
 }
 
-// nothingBehind reports whether the message is for a figure and there is no query behind the answer, so that a figure nothing holds leaves the person nothing to check it with. A query that was tried and failed says what the message is for when its words do not, as "What is our revenue by category?" does not.
-func (r *review) nothingBehind() bool { return !r.worked && (r.failure != "" || r.wantsFigure()) }
+// measureQuestion is a question for a figure that names what is measured and not that it wants a number.
+var measureQuestion = regexp.MustCompile(`(?i)\bwhat(?:'s|’s|\s+(?:is|are|was|were))\b.*\b(?:revenue|turnover|sales|costs?|spend|spending|profits?|margins?|income|rate|balance)\b`)
+
+// nothingBehind reports whether the message is for a figure from the data, no query of the turn worked and nothing else that was read gives figures to work one out from. A figure nothing holds is then the model's own, and there is no query for the person to check it with.
+func (r *review) nothingBehind() bool {
+	return !r.worked && !r.read.workable && (r.aboutData || r.failure != "" && (r.wantsFigure() || measureQuestion.MatchString(r.asked)))
+}
 
 // noFigure is what the person reads then in place of the answer.
 func (r *review) noFigure() string {
-	why, then := "nothing it read holds it", "ask again in other words"
+	why, then := "the model ran no query for it", "ask again and name the table that holds it"
 	switch {
 	case r.failure != "":
 		why, then = "the query failed ("+strings.TrimRight(r.failure, ". ")+")", whatToDo(r.failure)
-	case r.aboutData && !r.canQuery:
+	case !r.canQuery:
 		why, then = "none of your sources answers queries", "ask an administrator to turn that on for the pipeline that brings the data in"
-	case r.aboutData:
-		why, then = "the model ran no query for it", "ask again and name the table that holds it"
 	}
 	return fmt.Sprintf("Marmot could not get this figure because %s, so %s.", why, then)
 }
@@ -416,6 +419,8 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 	case call.Name == "query_data" && result.IsError:
 		// Its error may quote the statement, whose numbers are the model's own
 		r.queried, r.failure = true, shortReason(result.Content)
+		own := numbersIn(string(call.Input))
+		r.read.numbers = append(r.read.numbers, slices.DeleteFunc(numbersIn(r.failure), func(n float64) bool { return slices.Contains(own, n) })...)
 	case call.Name == "query_data":
 		r.queried, r.worked, r.failure = true, true, ""
 		var in struct {

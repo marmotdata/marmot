@@ -35,7 +35,7 @@ func TestAFigureWorkedOutFromWhatWasReadStands(t *testing.T) {
 		"a share of nothing read":            {[][][]string{{{"908", "1900"}}}, nil, "**47.89%** of showings, 908 of 1,900.", []string{"47.89%"}},
 		"this year and last":                 {[][][]string{{{"12"}}}, nil, "There were 12 in 2026, counting 2025 quarters apart.", nil},
 		"another year's number of a thing":   {[][][]string{{{"12"}}}, nil, "We sold 2019 boards.", []string{"2019"}},
-		"how many tables":                    {[][][]string{{{"12"}}}, nil, "None of the 15 tables holds a score, nor do the fifteen tables beside them.", nil},
+		"how many tables":                    {[][][]string{{{"12"}}}, nil, "None of the 15 tables holds a score, nor do the fifteen catalogued tables beside them.", nil},
 		"part of a name":                     {[][][]string{{{"12"}}}, nil, "The column holds 15A, which is no score.", nil},
 		"a time in a unit is no name":        {[][][]string{{{"12"}}}, nil, "It took 47h.", []string{"47"}},
 		"a run of days":                      {[][][]string{{{"12"}}}, nil, "That week, Monday 14 to Sunday 20 December, had 12.", nil},

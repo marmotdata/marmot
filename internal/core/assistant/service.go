@@ -909,9 +909,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		turn.Text = answerWithheld + turn.Text
 	}
 	// said is a reply as it is shown and stored, with the model that wrote it and what to know of its figures
-	said := func(text string) map[string]string {
+	said := func(text string, itsOwn bool) map[string]string {
 		body := map[string]string{"text": text, "model": model, "connection": conn.Name}
-		if figures := rv.invented(text); len(figures) > 0 {
+		if figures := rv.invented(text); itsOwn && len(figures) > 0 {
 			body["text"], body[untracedKey] = text+"\n\n"+untraced(figures), strings.Join(figures, "\n")
 		}
 		return body
@@ -978,7 +978,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				// The person stopped it, so what they had read of it stays and nothing went wrong
 				partial := written.String()[:shown]
 				if text := strings.TrimSpace(withAddress(sanitize(ownLinks(partial, s.address)), s.address)); text != "" && !leakedToolCall(partial) {
-					if _, serr := s.store.addMessage(saveCtx, convID, "assistant", said(text), s.now()); serr != nil {
+					if _, serr := s.store.addMessage(saveCtx, convID, "assistant", said(text, true), s.now()); serr != nil {
 						log.Warn().Err(serr).Str("conversation", convID).Msg("Could not keep a stopped answer")
 					}
 				}
@@ -1105,7 +1105,8 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			continue
 		}
 		// An answer nothing read holds up is asked for again once, then not shown (review.go)
-		withheld := false
+		// unshown is set when the person reads why instead, and withheld when that ends the turn
+		withheld, unshown := false, false
 		if text != "" && !leaked && len(reply.Calls) == 0 {
 			text = first.over(text, rv.cards())
 		}
@@ -1118,14 +1119,14 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				switch {
 				case rv.told[f] && f == faultAddress:
 					text = withoutLines(text, rv.read.unknownAddresses(text, rv.address))
-				case rv.told[f] && f == faultFigures && len(reply.Calls) > 0:
+				case rv.told[f] && f == faultFigures && slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return !presentational(c.Name) }):
 					// The answer may yet come from what it looks up now
 					text = ""
 				case rv.told[f] && f == faultFigures:
 					log.Info().Str("conversation", convID).Str("model", model).Bool("query_failed", rv.failure != "").Msg("An answer was not shown, because no query worked and nothing holds its figure")
-					withheld, text = true, rv.noFigure()
+					text, unshown, withheld = rv.noFigure(), true, len(reply.Calls) == 0
 				case rv.told[f]:
-					withheld, text = true, claimWithheld
+					text, unshown, withheld = claimWithheld, true, true
 				case len(reply.Calls) == 0:
 					if f == faultQuery {
 						first.keep(text, rv.cards())
@@ -1147,7 +1148,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			text, hold = plain, true
 		}
 		if text != "" {
-			body := said(text)
+			body := said(text, !unshown)
 			if hold {
 				sink.Event("text", map[string]string{"text": body["text"]})
 			} else {
@@ -1156,7 +1157,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 					sink.Event("text", map[string]string{"text": line})
 				}
 			}
-			if withheld {
+			if unshown {
 				body[withheldKey] = "true"
 			}
 			if m, err := s.store.addMessage(saveCtx, convID, "assistant", body, s.now()); err == nil {
@@ -1203,7 +1204,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
 				if f, _ := rv.fault(narration); narration != "" && f == noFault {
-					body := said(narration)
+					body := said(narration, true)
 					sink.Event("text", map[string]string{"text": body["text"]})
 					if m, err := s.store.addMessage(saveCtx, convID, "assistant", body, s.now()); err == nil {
 						sink.Event("message", m)
@@ -1396,6 +1397,16 @@ func (s *Service) reviewOf(ctx context.Context, convID string, q *question, chat
 	if q != nil {
 		r.asked = q.text
 		r.read.said(q.text)
+		if q.page != nil {
+			shown := []string{q.page.Title, q.page.Detail}
+			if q.page.Thread != nil {
+				shown = append(shown, q.page.Thread.Text)
+			}
+			for _, text := range shown {
+				r.read.gives(text)
+				r.read.looked(text)
+			}
+		}
 	}
 	since := 0
 	for i, m := range msgs {

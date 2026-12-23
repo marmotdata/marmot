@@ -233,7 +233,7 @@ var (
 	takesBack = regexp.MustCompile(`(?i)\b(?:wrong(?:ly)?|miscount(?:ed)?|misread|mistaken?|slip|error|withdraw|correct(?:ed|ing|ion)|should have been|instead of|rather than|(?:my|I had) earlier)\b`)
 	notThis   = regexp.MustCompile(`(?i)\bnot\W+$`)
 	// countsTables is what follows a number of tables, which the model was shown rather than told.
-	countsTables = regexp.MustCompile(`(?i)^\s*(?:other |queryable |of the |different )?(?:tables?|sources?|columns?)\b`)
+	countsTables = regexp.MustCompile(`(?i)^\s*(?:of the |[a-z]+ )?(?:tables?|sources?|columns?)\b`)
 )
 
 // excused reports whether a figure nothing read holds is no invention all the same: this year or the last, a number of tables, or one that was sent back and is now taken back.
