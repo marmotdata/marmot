@@ -66,6 +66,8 @@ var (
 	ErrDraftRateLimited = errors.New("too many drafts in a short time: wait a minute, or set the agent up yourself")
 	// ErrDraftFailed means the model gave no usable draft. The person can still set the task up themselves.
 	ErrDraftFailed = errors.New("the agent could not be drafted: try again, or set it up yourself")
+	// ErrDraftNotAsked means the words ask for no agent, such as a question to answer now.
+	ErrDraftNotAsked = errors.New("this does not read as something for an agent to do: say what it should do and when, or ask it as a question in the chat")
 	// ErrDraftModel means the model did not answer. The error that wraps it says why.
 	ErrDraftModel = errors.New("the model could not be reached or returned an error")
 	// ErrDraftBusy means the model was too busy to draft. The error wraps the model's, so llm.RetryAfter says how long it asked to wait.
@@ -366,6 +368,9 @@ type draftEventInfo struct {
 
 func toolKey(source, action string) string { return source + "\x00" + action }
 
+// whenUnclear is the start of an agent that nobody said a time or an event for.
+const whenUnclear = "unclear"
+
 // draftNudge asks a model that answered in prose for the draft itself.
 const draftNudge = "Answer only by calling " + draftToolName + " with the draft. Do not reply in text."
 
@@ -486,6 +491,9 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err := json.Unmarshal(call.Input, &proposed); err != nil {
 		log.Warn().Err(err).Msg("Drafting a task: the proposal is not valid JSON")
 		return nil, ErrDraftFailed
+	}
+	if in.Current == nil && saysNo(proposed.Request) {
+		return nil, ErrDraftNotAsked
 	}
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
 	cat.keep = newDraftKeep(in)
@@ -712,6 +720,8 @@ func (s *Service) draftSource(ctx context.Context, id Identity, src runnerSource
 
 // proposedTask is the model's answer, as the propose_task tool takes it.
 type proposedTask struct {
+	// Request is no where the words ask for no agent.
+	Request      string         `json:"is_request"`
 	Name         string         `json:"name"`
 	Summary      string         `json:"summary"`
 	Steps        []string       `json:"steps"`
@@ -825,7 +835,11 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 	d.ReportsTo = c.checkReportsTo(p.ReportsTo, drop)
 	d.Assumptions = notes(p.Assumptions)
 	d.Questions = []DraftQuestion{}
-	for _, q := range questions(p.Questions) {
+	asked := p.Questions
+	if p.When.Type == whenUnclear {
+		asked = append([]proposedQuestion{{Question: "When should it run?", Options: []string{"Every morning", "Every hour", "Once a week", "Only when I ask"}}}, asked...)
+	}
+	for _, q := range questions(asked) {
 		if c.answerable(q) {
 			// Left out whether or not the model settles it: the agent has the table to look at
 			d.issues = append(d.issues, draftIssue{Code: "asks_catalogue", Fix: sanitizeLine(truncate(fmt.Sprintf("The question %q is one the agent can answer by looking: take it out, say in the instructions which of the catalogue's tables and columns to use, or how to find them, and put the choice in assumptions.", q.Question), draftFixRunes))})
@@ -1081,8 +1095,11 @@ func (c *draftCatalogue) checkWhen(w proposedWhen, drop dropFunc) (Trigger, stri
 		return tr, summary
 	case TriggerManual, "":
 		return manual, ""
+	case whenUnclear:
+		drop("when_unclear", "", "Nothing says when it runs yet, so it runs when asked.")
+		return manual, ""
 	default:
-		drop("when_invalid", "when.type must be manual, schedule, once or event.", "%q is not a way an agent can start.", sanitizeLine(truncate(w.Type, 32)))
+		drop("when_invalid", "when.type must be manual, schedule, once, event or unclear.", "%q is not a way an agent can start.", sanitizeLine(truncate(w.Type, 32)))
 		return manual, ""
 	}
 }
@@ -1366,11 +1383,12 @@ A tool from the catalogue is only for what is not in that list: reading or chang
 
 You are given a <catalogue> of what this person could give a task here (can_query; the tables in those sources, the likeliest first and those with their columns; the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the instructions of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals, and change only what the new words say differently. Propose the whole task by calling propose_task once. Do not answer in text.
 
+- is_request: no when the description asks for no agent: a question to answer now, a question about something that exists, or a remark. Leave the rest empty then. Otherwise yes.
 - instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave and adding no work they did not ask for. Say what to find out and what to report, and name the source and the tables to query where they are known. The task runs many times, so settle once how it measures: which columns say what the person means, which column a day, week or month is taken from and where that period starts and ends (the last seven days or Monday to Sunday), which rows count and what one of them is, from the catalogue's tables and never by a column that is not there. Where one thing can have several rows, say to count each once. Do not describe the schedule there. Never tell the agent to say that something cannot be found out when a query, the catalog or another ability above can answer it.
 - name: a short name, at most six words.
 - summary: the whole task in one plain sentence a person grasps in five seconds, including when it runs and where results go, such as "Every morning at 08:00, checks Flux, pods and Grafana alerts, then posts a short report to #homelab."
 - steps: three to five short steps saying what it does, in plain words for the person, not the agent. Never name a tool by its id, never quote a query, parameter or code; say "Check which Flux objects are not ready", not "Call flux_status".
-- when: event whenever the description says the task starts when something happens (a run fails, a schema changes, an alert fires, a table appears): pick the matching event from the catalogue, never manual; manual only when no time or event is mentioned; schedule with a five field cron expression in the person's time zone (minute hour day-of-month month day-of-week; "morning at 08:00" every day is "0 8 * * *"); once with run_at as YYYY-MM-DDTHH:MM in their time zone; event with an event trigger built only from the catalogue's events (source_kind, plugin, events, sources, filter). summary says when it runs in a few words, in their time zone.
+- when: event whenever the description says the task starts when something happens (a run fails, a schema changes, an alert fires, a table appears): pick the matching event from the catalogue, never manual; manual only when a person starts it; unclear when they want it again and again but say neither a time nor an event, or so loosely that you would have to make one up; schedule with a five field cron expression in the person's time zone (minute hour day-of-month month day-of-week; "morning at 08:00" every day is "0 8 * * *"); once with run_at as YYYY-MM-DDTHH:MM in their time zone; event with an event trigger built only from the catalogue's events (source_kind, plugin, events, sources, filter). summary says when it runs in a few words, in their time zone.
 - tools: often none. Only tools from the catalogue, by source and action, and only one the instructions cannot do without: a read when none of the abilities above can answer, and a write only when the person asked for that change or named the place to post to. "Tell me", "report" and "list" need no tool, since the result reaches the person by itself. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals. A task with a tool or event marked switched_off does nothing until someone switches it on, so propose one only when the job is impossible without it, and never beside another way that works.
 - approvals on a write: when the person names who should approve ("the DevEx team approves", "ask Sam"), give approvers, each a team from the catalogue's teams or a person from its people, by the name listed there; never invent one. When they say a write needs no approval ("no approval needed", "post without asking"), set no_approval; it only takes effect where least_approvals is 0. When they say how many must approve, set approvals. When they say nothing about approval, leave approvers, no_approval and approvals out.
 - Prefer a sensible default to a question: when the person did not name objects, cover all of them (every Flux object, every namespace) rather than asking which. When a tool needs a specific object the person did not name and no tool lists them, say in the instructions how the agent should find them and note it in assumptions.
@@ -1388,8 +1406,9 @@ func draftToolDef() llm.ToolDef {
 	return llm.ToolDef{
 		Name:        draftToolName,
 		Description: "Propose the whole task, all of it in one call.",
-		Required:    []string{"name", "summary", "steps", "instructions", "when", "tools", "assumptions", "questions"},
+		Required:    []string{"is_request", "name", "summary", "steps", "instructions", "when", "tools", "assumptions", "questions"},
 		Schema: map[string]any{
+			"is_request":   map[string]any{"type": "string", "enum": []string{"yes", "no"}, "description": "Whether the description asks for an agent."},
 			"name":         str("A short name for the task."),
 			"summary":      str("The whole task in one plain sentence, with when it runs and where results go."),
 			"steps":        strs("Three to five short, plain steps for the person; no tool ids, queries or code."),
@@ -1398,7 +1417,7 @@ func draftToolDef() llm.ToolDef {
 				"type":     "object",
 				"required": []string{"type"},
 				"properties": map[string]any{
-					"type":    map[string]any{"type": "string", "enum": []string{TriggerManual, TriggerSchedule, TriggerOnce, TriggerEvent}},
+					"type":    map[string]any{"type": "string", "enum": []string{TriggerManual, TriggerSchedule, TriggerOnce, TriggerEvent, whenUnclear}},
 					"cron":    str("For schedule: five field cron in the person's time zone."),
 					"run_at":  str("For once: YYYY-MM-DDTHH:MM in the person's time zone."),
 					"summary": str("When it runs, in a few words, in the person's time zone."),

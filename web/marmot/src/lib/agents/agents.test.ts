@@ -190,6 +190,10 @@ test('a draft refusal the person can act on is said, anything else is not', () =
 		'Try again soon'
 	);
 	assert.equal(
+		draftRefusal(new ApiError({ message: 'Ask it', status: 409, code: 'not_a_request' })),
+		'Ask it'
+	);
+	assert.equal(
 		draftRefusal(new ApiError({ message: 'broke', status: 502, code: 'draft_failed' })),
 		''
 	);

@@ -85,7 +85,7 @@ func (k *draftKeep) proposal(c *draftCatalogue, p proposedTask) proposedTask {
 	if k.prompt != "" {
 		p.Instructions = k.prompt
 	}
-	if !k.when {
+	if !k.when || p.When.Type == whenUnclear {
 		p.When = proposedWhen{}
 	}
 	is := func(t proposedTool, b ActionBinding) bool { return t.Source == b.Source && t.Action == b.Action }
@@ -144,9 +144,9 @@ func (k *draftKeep) limits(t *proposedTool, b ActionBinding) {
 	}
 }
 
-// draft puts back what a proposal cannot say: the trigger as it was saved, the least and most a number may be, and that a tool may act on any target.
-func (k *draftKeep) draft(d *Draft) {
-	if !k.when {
+// draft puts back what a proposal cannot say: the trigger as it was saved where start is set, the least and most a number may be, and that a tool may act on any target.
+func (k *draftKeep) draft(d *Draft, start bool) {
+	if start {
 		if tr, err := validateTrigger(k.current.Trigger); err == nil {
 			d.Trigger, d.When = tr, ""
 		}

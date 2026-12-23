@@ -82,6 +82,7 @@ var codes = []struct {
 	// What the model's provider said stays in the log, since it can name the request and the address it went to.
 	{core.ErrDraftBusy, http.StatusServiceUnavailable, codeBusy, core.ErrDraftBusy.Error()},
 	{core.ErrDraftModel, http.StatusBadGateway, "model_failed", ""},
+	{core.ErrDraftNotAsked, http.StatusConflict, "not_a_request", "This does not read as something for an agent to do. Say what it should do and when, or ask it as a question in the chat"},
 	{core.ErrDraftFailed, http.StatusBadGateway, "draft_failed", core.ErrDraftFailed.Error()},
 
 	{core.ErrActionsUnavailable, http.StatusServiceUnavailable, "unavailable", ""},

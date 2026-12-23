@@ -18537,7 +18537,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, and secret_refused when the description looks like it holds a credential. It fails with model_failed when the model does not answer, and says why. It can take up to two minutes.",
+                "description": "Have the model for chat propose a whole agent from the person's own words: its instructions, when it runs, the tools it would use with a reason for each, and what it took for granted. What the person could not give an agent is left out and listed in dropped. Nothing is saved but the draft, which only they can read and which lapses after a day. Create the agent with it, edited or not, sending its id as draft_id. Refused with no_model when no model is connected, no_default when none is chosen for chat, secret_refused when the description looks like it holds a credential, and not_a_request when it asks for no agent, such as a question. It fails with model_failed when the model does not answer, and says why. It can take up to two minutes.",
                 "consumes": [
                     "application/json"
                 ],

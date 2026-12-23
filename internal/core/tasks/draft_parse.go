@@ -22,6 +22,7 @@ func (p *proposedTask) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*p = proposedTask{
+		Request:      looseText(obj["is_request"], " "),
 		Name:         looseText(obj["name"], " "),
 		Summary:      looseText(obj["summary"], " "),
 		Steps:        looseList(obj["steps"]),
@@ -200,13 +201,19 @@ func looseBool(raw json.RawMessage) bool {
 	return false
 }
 
+// saysNo reads a no written as no, "No." or false.
+func saysNo(s string) bool {
+	s = strings.ToLower(strings.Trim(s, " ."))
+	return s == "no" || s == "false"
+}
+
 // looseWhen reads when a task runs: an object, or only its type, or a cron expression on its own.
 func looseWhen(raw json.RawMessage) (w proposedWhen) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) > 0 && raw[0] == '"' {
 		text := strings.TrimSpace(looseText(raw, " "))
 		switch t := strings.ToLower(text); {
-		case t == TriggerManual || t == TriggerSchedule || t == TriggerOnce || t == TriggerEvent:
+		case t == TriggerManual || t == TriggerSchedule || t == TriggerOnce || t == TriggerEvent || t == whenUnclear:
 			return proposedWhen{Type: t}
 		case len(strings.Fields(t)) == 5:
 			if _, err := parseCron(t); err == nil {
@@ -243,7 +250,7 @@ func looseWhen(raw json.RawMessage) (w proposedWhen) {
 		w.Cron = cmp.Or(looseText(obj["schedule"], " "), looseText(obj["cron_expression"], " "), looseText(obj["expression"], " "))
 	}
 	// A cron, a time or an event says which it is where the type does not
-	if !slices.Contains([]string{TriggerManual, TriggerSchedule, TriggerOnce, TriggerEvent}, w.Type) {
+	if !slices.Contains([]string{TriggerManual, TriggerSchedule, TriggerOnce, TriggerEvent, whenUnclear}, w.Type) {
 		written := w.Type
 		w.Type = ""
 		defer func() { w.Type = cmp.Or(w.Type, written) }()

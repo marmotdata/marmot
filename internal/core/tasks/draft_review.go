@@ -89,12 +89,14 @@ func (c *draftCatalogue) personSaid(value string) bool {
 
 // review checks a proposal as a save would and against the person's words.
 func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p proposedTask, description string) reviewedDraft {
+	unclear := p.When.Type == whenUnclear
 	if c.keep != nil {
 		p = c.keep.proposal(c, p)
 	}
 	d := c.check(p, description)
 	if c.keep != nil {
-		c.keep.draft(d)
+		// Nothing said of a new start leaves the one there is
+		c.keep.draft(d, !c.keep.when || unclear)
 	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")

@@ -25,6 +25,7 @@ const FOR_THE_PERSON = new Set([
 	'no_model',
 	'no_default',
 	'context_too_small',
+	'not_a_request',
 	'model_unavailable',
 	'model_failed'
 ]);
