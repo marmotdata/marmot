@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/rs/zerolog/log"
 )
@@ -135,12 +136,49 @@ func askAgain(ctx context.Context, model string, turn Turn, onText func(string),
 	if len(broken) == 0 {
 		return reply, err
 	}
-	log.Warn().Str("model", model).Int("broke_off", len(broken)).Bool("answered", err == nil).AnErr("last_error", err).Msg("The model's server broke its reply off")
+	event := log.Warn().Str("model", model).Int("broke_off", len(broken)).Bool("answered", err == nil)
+	if err != nil {
+		kind, status := failureKind(err)
+		event = event.Str("last_error", kind)
+		if status != 0 {
+			event = event.Int("status", status)
+		}
+	}
+	event.Msg("The model's server broke its reply off")
 	if err != nil {
 		return nil, &brokenError{broken: broken, err: err}
 	}
 	reply.Broken = broken
 	return reply, nil
+}
+
+// failureKind is what kind of error err is and the status it came with, 0 when there was none, for a log. It leaves out the server's own words, which can repeat what the server was sent.
+func failureKind(err error) (string, int) {
+	status := 0
+	var answered *StatusError
+	var claude *anthropic.Error
+	if errors.As(err, &answered) {
+		status = answered.StatusCode
+	} else if errors.As(err, &claude) {
+		status = claude.StatusCode
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "stopped", status
+	case errors.Is(err, context.DeadlineExceeded):
+		return "out of time", status
+	case errors.Is(err, ErrContextOverflow):
+		return "too long for the model", status
+	case errors.Is(err, ErrRateLimited):
+		return "busy", status
+	case UnreadableCall(err):
+		return "unreadable tool call", status
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "cut off", status
+	case status != 0:
+		return "error from the server", status
+	}
+	return "connection failed or reply unreadable", status
 }
 
 // wait waits for d and reports whether ctx is still good.

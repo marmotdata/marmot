@@ -122,6 +122,7 @@ func TestBreakAnEmptyErrorBesideAGoodReply(t *testing.T) {
 	}
 }
 
+// The server's words can repeat the key or what the server was sent, so the log has neither them nor the key.
 func TestBreakNoKeyInTheLog(t *testing.T) {
 	var buf bytes.Buffer
 	old := log.Logger
@@ -144,7 +145,11 @@ func TestBreakNoKeyInTheLog(t *testing.T) {
 	require.Error(t, err)
 	t.Log(buf.String())
 	assert.NotContains(t, buf.String(), "sk-secret-key")
+	assert.NotContains(t, buf.String(), "failed\"")
+	assert.NotContains(t, buf.String(), "refused")
 	assert.Equal(t, 3, strings.Count(buf.String(), "broke_off"))
+	assert.Equal(t, 3, strings.Count(buf.String(), "last_error"))
+	assert.Contains(t, buf.String(), `"last_error":"error from the server","status":200`)
 }
 
 // A seeded conversation answers the last reply's calls once, however often it is asked.
