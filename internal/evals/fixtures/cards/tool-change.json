@@ -518,6 +518,7 @@
 							"approvals": [
 								{
 									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"name": "ben",
 									"username": "ben",
 									"authenticated_at": "2026-03-12T09:30:00Z",
 									"approved_at": "2026-03-12T09:30:00Z"
@@ -651,6 +652,7 @@
 							"approvals": [
 								{
 									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"name": "ben",
 									"username": "ben",
 									"authenticated_at": "2026-03-12T09:30:00Z",
 									"approved_at": "2026-03-12T09:30:00Z"
@@ -773,6 +775,7 @@
 							"approvals": [
 								{
 									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"name": "ben",
 									"username": "ben",
 									"authenticated_at": "2026-03-12T09:30:00Z",
 									"approved_at": "2026-03-12T09:30:00Z"
@@ -1229,6 +1232,7 @@
 							"approvals": [
 								{
 									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"name": "ben",
 									"username": "ben",
 									"authenticated_at": "2026-03-12T09:30:00Z",
 									"approved_at": "2026-03-12T09:30:00Z"
@@ -1347,6 +1351,7 @@
 							"approvals": [
 								{
 									"user_id": "628a2cfa-a40c-5509-9aff-8fced0174f42",
+									"name": "ben",
 									"username": "ben",
 									"authenticated_at": "2026-03-12T09:30:00Z",
 									"approved_at": "2026-03-12T09:30:00Z"
