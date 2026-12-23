@@ -52,16 +52,16 @@ func (s *Service) setPaused(ctx context.Context, paused bool, reason, actor stri
 		if tag.RowsAffected() != 1 {
 			return errSettingsMissing
 		}
-		if err := Append(ctx, tx, at, Entry{Kind: kind, Actor: actor, Detail: map[string]any{"reason": reason}}); err != nil {
-			return err
-		}
 		s.guardMu.RLock()
 		agents, ok := s.guards[OriginTaskRun].(Stopper)
 		s.guardMu.RUnlock()
-		if !paused || !ok {
-			return nil
+		if paused && ok {
+			if err := agents.StopAll(ctx, tx); err != nil {
+				return err
+			}
 		}
-		return agents.StopAll(ctx, tx)
+		// Last, as it takes the log's lock: whoever saves an agent takes its runs first and the log after them too
+		return Append(ctx, tx, at, Entry{Kind: kind, Actor: actor, Detail: map[string]any{"reason": reason}})
 	})
 }
 
@@ -130,7 +130,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 	}
 	p.TriggerTarget, p.Evidence, p.PlanReceipt, p.ExecuteReceipt = trig, evidence, planReceipt, execReceipt
 	p.ApprovalsRequired = needed(p.ApprovalRule, p.approvalsFloor)
-	p.OutcomeUnknown = p.ErrorCode == CodeOutcomeUnknown || p.ErrorCode == CodeReceiptUnverified || p.ErrorCode == codeInterrupted
+	p.OutcomeUnknown = mayHaveRun(p.ErrorCode)
 	for _, t := range []*time.Time{&p.ProposedAt, &p.ExpiresAt, p.ApprovalExpiresAt, p.DecidedAt, p.ExecutedAt, p.FinishedAt} {
 		if t != nil {
 			*t = t.UTC()

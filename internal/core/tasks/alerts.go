@@ -250,6 +250,10 @@ func (s *Service) dispatch(ctx context.Context, taskID string, ev *incoming, eve
 				return record(matchBreaker, "")
 			}
 		}
+		if errors.Is(off, actions.ErrPaused) {
+			// Every agent is stopped, also one that only reads
+			return record(matchPaused, "")
+		}
 		if off != nil || cur.ActionsPaused {
 			acts, err := cur.hasBindings(ctx, tx)
 			if err != nil {

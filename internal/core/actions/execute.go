@@ -86,10 +86,9 @@ const stopPoll = time.Second
 func isStopped(ctx context.Context) bool { return errors.Is(context.Cause(ctx), ErrPaused) }
 
 // watchStop calls stop once everything is stopped after now, even when it was let go on again since. It looks until ctx ends.
-func (s *Service) watchStop(ctx context.Context, stop context.CancelCauseFunc) error {
-	was, err := s.stopSeq(ctx)
-	if err != nil {
-		return err
+func (s *Service) watchStop(ctx context.Context, stop context.CancelCauseFunc) (was int64, err error) {
+	if was, err = s.stopSeq(ctx); err != nil {
+		return 0, err
 	}
 	go func() {
 		tick := time.NewTicker(stopPoll)
@@ -106,7 +105,7 @@ func (s *Service) watchStop(ctx context.Context, stop context.CancelCauseFunc) e
 			}
 		}
 	}()
-	return nil
+	return was, nil
 }
 
 // send makes the last checks, signs the approval and asks the runner to run p. stop ends ctx.
@@ -117,7 +116,8 @@ func (s *Service) send(ctx context.Context, stop context.CancelCauseFunc, p *Pro
 		}
 		return ending{status: StatusRefused, code: code, message: "Nothing was run: " + cleanLine(err.Error(), 500) + "."}
 	}
-	if err := s.watchStop(ctx, stop); err != nil {
+	was, err := s.watchStop(ctx, stop)
+	if err != nil {
 		return notSent(CodeUnavailable, err)
 	}
 	// The switches are read again at the last moment, so one thrown while people were approving stops it.
@@ -156,7 +156,10 @@ func (s *Service) send(ctx context.Context, stop context.CancelCauseFunc, p *Pro
 		}
 		call.Approval = approval
 	}
-	if isStopped(ctx) {
+	// The checks and the signing took a moment, in which everything may have been stopped
+	if now, err := s.stopSeq(ctx); err != nil {
+		return notSent(CodeUnavailable, err)
+	} else if now != was {
 		return notSent(CodeRefused, ErrPaused)
 	}
 	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, call)
@@ -289,14 +292,11 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 			return nil
 		}
 		undone := e.status == StatusSucceeded && p.UndoOf != ""
-		drifts := e.status == StatusSucceeded && p.Path == PathBreakGlass
 		var orig *Proposal
 		if undone {
 			if orig, err = oneProposal(ctx, tx, p.UndoOf, ""); err != nil {
 				return err
 			}
-			// Undone before anyone followed up, the target is as it is defined again
-			drifts = drifts && orig.FollowUp != FollowUpOpen
 			if _, err := tx.Exec(ctx, `
 				UPDATE task_action_proposals SET status = 'undone', undone_by = $2, updated_at = $3 WHERE id = $1 AND status = 'succeeded'`, p.UndoOf, p.ID, now); err != nil {
 				return fmt.Errorf("marking a change undone: %w", err)
@@ -309,11 +309,8 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 		if err := Append(ctx, tx, now, p.entry(endEvents[e.status], byMarmot, detail)); err != nil {
 			return err
 		}
-		if drifts {
-			if _, err := tx.Exec(ctx, `UPDATE task_action_proposals SET follow_up = 'open' WHERE id = $1`, p.ID); err != nil {
-				return fmt.Errorf("opening a change's follow-up: %w", err)
-			}
-			if err := Append(ctx, tx, now, p.entry(EventFollowUpOpened, byMarmot, nil)); err != nil {
+		if e.status == StatusSucceeded || mayHaveRun(e.code) {
+			if err := openFollowUp(ctx, tx, p, now); err != nil {
 				return err
 			}
 		}
@@ -327,6 +324,28 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 		}
 		return nil
 	})
+}
+
+// mayHaveRun reports whether code is of a change that nobody can say ran or not.
+func mayHaveRun(code string) bool {
+	return code == CodeOutcomeUnknown || code == CodeReceiptUnverified || code == codeInterrupted
+}
+
+// openFollowUp leaves something to do after a break-glass change that ran, or may have. Undoing one before anyone followed up leaves nothing: the target is as it is defined again, or what was left is open still.
+func openFollowUp(ctx context.Context, tx pgx.Tx, p *Proposal, now time.Time) error {
+	if p.Path != PathBreakGlass {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE task_action_proposals p SET follow_up = 'open' WHERE p.id = $1 AND p.follow_up = ''
+			AND NOT EXISTS (SELECT 1 FROM task_action_proposals o WHERE o.id = p.undo_of AND o.follow_up = 'open')`, p.ID)
+	if err != nil {
+		return fmt.Errorf("opening a change's follow-up: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+	return Append(ctx, tx, now, p.entry(EventFollowUpOpened, byMarmot, nil))
 }
 
 // Run sweeps every minute until ctx ends. Every replica may run it.
@@ -378,7 +397,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 				WHERE id IN (SELECT id FROM task_action_proposals WHERE status = 'executing' AND executed_at <= $2 FOR UPDATE SKIP LOCKED)
 				RETURNING id::text, COALESCE(task_id::text, '')`,
 				[]any{now, now.Add(-executingStale), CodeOutcomeUnknown, "Marmot stopped while this was being sent, so it may or may not have run. Check the target. Marmot will not send it again."},
-				EventFailed, map[string]any{"error_code": CodeOutcomeUnknown}},
+				EventFailed, map[string]any{"error_code": CodeOutcomeUnknown, receiptKey: ""}},
 		} {
 			rows, err := tx.Query(ctx, step.sql, step.args...)
 			if err != nil {
@@ -395,6 +414,16 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 		for _, e := range events {
 			if err := Append(ctx, tx, now, e); err != nil {
+				return err
+			}
+			if e.Kind != EventFailed {
+				continue
+			}
+			p, err := oneProposal(ctx, tx, e.ProposalID, "")
+			if err != nil {
+				return err
+			}
+			if err := openFollowUp(ctx, tx, p, now); err != nil {
 				return err
 			}
 		}

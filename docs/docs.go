@@ -36244,7 +36244,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "follow_up": {
-                    "description": "FollowUp is open once a break_glass change ran, until somebody says the same change was made where its target is defined, and then done.",
+                    "description": "FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.",
                     "type": "string",
                     "enum": [
                         "open",

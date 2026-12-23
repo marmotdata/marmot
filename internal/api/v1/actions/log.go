@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -82,8 +83,27 @@ func (h *Handler) exportLog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Content-Disposition", `attachment; filename="action-log-`+time.Now().UTC().Format("20060102-150405")+`.jsonl"`)
 	w.Header().Set("Cache-Control", "no-store")
-	if err := h.service.ExportLog(r.Context(), principal(r), w); err != nil {
-		// The header is out already, and the missing last line says that the file is not all of it
+	out := &began{Writer: w}
+	err := h.service.ExportLog(r.Context(), principal(r), out)
+	switch {
+	case err == nil:
+	case !out.yes:
+		w.Header().Del("Content-Disposition")
+		respond(w, r, err)
+	default:
 		log.Error().Err(err).Msg("Exporting the action log failed")
+		// Cut the connection, or what was sent so far looks like a whole download
+		panic(http.ErrAbortHandler)
 	}
+}
+
+// began notes whether anything was written.
+type began struct {
+	io.Writer
+	yes bool
+}
+
+func (b *began) Write(p []byte) (int, error) {
+	b.yes = true
+	return b.Writer.Write(p)
 }

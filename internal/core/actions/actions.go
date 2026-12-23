@@ -69,7 +69,7 @@ type TaskReader interface {
 	MayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error)
 }
 
-// Stopper is what the Guard for OriginTaskRun may also be, to stop what it runs when everything is stopped. StopAll runs inside the transaction that stops everything, once the log is locked, so it must not write to the log or wait for anything that does.
+// Stopper is what the Guard for OriginTaskRun may also be, to stop what it runs when everything is stopped. StopAll runs inside the transaction that stops everything, before the log is locked, and must not write to the log.
 type Stopper interface {
 	StopAll(ctx context.Context, tx pgx.Tx) error
 }
@@ -442,7 +442,7 @@ type Proposal struct {
 	UndoAskedBy   string `json:"undo_asked_by,omitempty"`
 	UndoAskedByID string `json:"undo_asked_by_id,omitempty"`
 	UndoneBy      string `json:"undone_by,omitempty"`
-	// FollowUp is open once a break_glass change ran, until somebody says the same change was made where its target is defined, and then done.
+	// FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.
 	FollowUp  string `json:"follow_up,omitempty" enums:"open,done"`
 	DecidedBy string `json:"decided_by,omitempty"`
 	// DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.

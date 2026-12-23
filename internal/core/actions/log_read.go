@@ -148,7 +148,7 @@ func VerifyExport(r io.Reader, noted LogHead) (*LogVerification, error) {
 			if out.Entries != *line.Entries || out.Head != line.Head {
 				c.fail(nil, "its last line is about another log")
 			}
-			if dec.More() {
+			if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 				c.fail(nil, "there is more after its last line")
 			}
 			return out, nil
