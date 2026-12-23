@@ -159,6 +159,41 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 	}
 }
 
+func TestACredentialInAnMRNIsFoundInAnyField(t *testing.T) {
+	require.NoError(t, registerProbed())
+	src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "Zx81/Kq93vTr"}}
+	held := mrn.Asset("Queue", "RabbitMQ", "Zx81/Kq93vTr").String()
+	const other = "mrn://asset/queue/rabbitmq/orders"
+	_, err := src.redaction(nil, nil).plan(&pluginsdk.ToolPlan{Target: held})
+	require.ErrorIs(t, err, errPlanHoldsSecret)
+	undo := func(m string) *pluginsdk.ToolResult {
+		return src.redaction(nil, nil).result(&pluginsdk.ToolResult{Target: m, Summary: "moved " + m + " to " + other, Undo: &pluginsdk.ToolRequest{Tool: "scale", Params: map[string]any{"assets": []string{m}}}})
+	}
+	res := undo(held)
+	assert.Nil(t, res.Undo)
+	assert.Equal(t, "[redacted]", res.Target)
+	assert.Equal(t, "moved [redacted] to "+other, res.Summary)
+	res = undo(other)
+	assert.NotNil(t, res.Undo)
+	assert.Equal(t, other, res.Target)
+
+	// Typed, it is no more told from another guess than anywhere else.
+	plan, err := src.redaction(map[string]any{"asset": held}, nil).plan(&pluginsdk.ToolPlan{Target: held, Summary: held})
+	require.NoError(t, err)
+	assert.Equal(t, held, plan.Target)
+	assert.Equal(t, held, plan.Summary)
+}
+
+func TestACredentialReadFromAFileIsFoundWithoutItsNewline(t *testing.T) {
+	require.NoError(t, registerProbed())
+	for _, end := range []string{"\n", "\r\n", " \n"} {
+		src := LocalSource{PluginID: "probed", Config: map[string]any{"password": "Zx81Kq93vTr" + end}}
+		assert.Equal(t, "login with [redacted] failed", src.clean("login with Zx81Kq93vTr failed"))
+		assert.Equal(t, "login with [redacted] failed", Redactor(src)("login with Zx81Kq93vTr failed"))
+	}
+	assert.Equal(t, "as it was", LocalSource{PluginID: "probed", Config: map[string]any{"password": "\n"}}.clean("as it was"))
+}
+
 // managedRefusal is a ManagedError as the SDK sends it.
 func managedRefusal(t *testing.T, msg, managed, target string) error {
 	t.Helper()

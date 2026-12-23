@@ -35,6 +35,11 @@ import (
 //
 // And a guess is only known for one in the request it is typed in, as it is typed. One that was stored before and is read back, or that the plugin makes into something else, such as blue horse 7 into blue-horse-7, is taken out when it is right and left when it is wrong. Nothing here can tell it from the plugin's own words, and leaving those alone would show the credential to everyone.
 
+// Known limits: a credential in base64 is not found.
+// One that is encoded as JSON twice is not found when that changes how it is written.
+// One in a URL with its percent codes in lower case is not found when it has any.
+// Someone who types a guess that the plugin puts in the password of a URL may see from what is taken out whether it was right.
+
 // credential is one credential in a source's settings.
 type credential struct {
 	// forms are how it is written: as it is, and as a URL and JSON write it.
@@ -48,7 +53,9 @@ func credentialsOf(src LocalSource) (out []credential, ordinaryKeys []string) {
 	values, ordinaryKeys := plugin.CredentialsForPlugin(src.PluginID, src.Config)
 	seen := map[string]bool{}
 	for _, v := range values {
-		if seen[v] {
+		// One read from a file often ends in a newline that nobody says with it.
+		v = strings.TrimSpace(v)
+		if v == "" || seen[v] {
 			continue
 		}
 		seen[v] = true
@@ -264,6 +271,7 @@ var (
 	besideKey  = regexp.MustCompile(`(?i)` + credentialKey + `(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?|\b(?:password|passwd|pwd|passphrase)\s+(?:is\s+|was\s+)?(?:\\*["'])?`)
 	inURL      = regexp.MustCompile(`://[^\s/:@"']*:`)
 	keyItself  = regexp.MustCompile(`(?i)` + credentialKey + `$`)
+	mrnInText  = regexp.MustCompile(`(?i)mrn://\S+`)
 	endOfValue = " \t\r\n,;&\"'`\\}])>"
 )
 
@@ -317,6 +325,11 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 		}
 		if n > 0 {
 			spans = append(spans, span{m[1], m[1] + n})
+		}
+	}
+	for _, m := range mrnInText.FindAllStringIndex(s, -1) {
+		if held, _ := r.heldByMRN(s[m[0]:m[1]]); held {
+			spans = append(spans, span{m[0], m[1]})
 		}
 	}
 	if len(spans) == 0 {
@@ -527,31 +540,47 @@ func (r *redaction) field(v reflect.Value) {
 
 // mrn returns the MRN s, or nothing when it holds a credential: with a part taken out it would name something else. A credential is looked for, there and in what was typed, as an MRN would write it.
 func (r *redaction) mrn(s string) string {
+	held, guessed := r.heldByMRN(s)
+	if held || !guessed && r.holds(s) {
+		return ""
+	}
+	in, write := writtenIn(s)
+	for i, c := range r.credentials {
+		if c.ordinary && c.writtenIn(in, write) {
+			// It is shown here, so taking it out elsewhere would point to it.
+			r.known[i] = true
+		}
+	}
+	return s
+}
+
+// heldByMRN reports whether the MRN s holds a credential, and whether it holds one that is known, which it may. An everyday word is neither.
+func (r *redaction) heldByMRN(s string) (held, known bool) {
+	in, write := writtenIn(s)
+	for i, c := range r.credentials {
+		if c.ordinary || !c.writtenIn(in, write) {
+			continue
+		}
+		if r.known[i] || slices.ContainsFunc(r.typed, func(t typedText) bool { return c.writtenIn(write(t.exact), write) }) {
+			known = true
+		} else {
+			held = true
+		}
+	}
+	return held, known
+}
+
+// writtenIn returns the MRN s to look in, and how a text is written in one of its kind.
+func writtenIn(s string) (string, func(string) string) {
 	write := inMRN
 	if m, err := mrn.ParseMRN(s); err == nil && (m.Kind == mrn.KindTeam || m.Kind == mrn.KindDataProduct) {
 		write = func(s string) string { return inMRN(mrn.Slug(s)) }
 	}
-	in := write(s)
-	drop, guessed := false, false
-	for i, c := range r.credentials {
-		holds := func(text string) bool {
-			return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWritten(text, write(f)) })
-		}
-		switch {
-		case !holds(in):
-		case c.ordinary:
-			// It is shown here, so taking it out elsewhere would point to it.
-			r.known[i] = true
-		case r.known[i], slices.ContainsFunc(r.typed, func(t typedText) bool { return holds(write(t.exact)) }):
-			guessed = true
-		default:
-			drop = true
-		}
-	}
-	if drop || !guessed && r.holds(s) {
-		return ""
-	}
-	return s
+	return write(s), write
+}
+
+func (c credential) writtenIn(in string, write func(string) string) bool {
+	return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWritten(in, write(f)) })
 }
 
 // inMRN is s in the case of an MRN, with one mark for all that separates its parts or takes the place of what would.
