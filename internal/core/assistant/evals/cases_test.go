@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/marmotdata/marmot/internal/evals/report"
 	"github.com/marmotdata/marmot/internal/evals/seeds"
@@ -124,6 +125,53 @@ func pick[T any](cases []T, by picked, of func(T) label) (kept []T, skipped []st
 	return kept, skipped, nil
 }
 
+// checkPicked checks a choice over the cases of every business before anything is started for it: a group or an id that no case has is a mistake here, in a file of ids too, though one of the suites that do not run is not.
+func checkPicked(seedsDir string, suites []string, by picked) error {
+	var all, ran []label
+	files, err := filepath.Glob(filepath.Join(seedsDir, "*", "*", "*.yaml"))
+	if err != nil {
+		return err
+	}
+	for _, path := range files {
+		suite := filepath.Base(filepath.Dir(path))
+		if suite != "chat" && suite != "agents" {
+			continue
+		}
+		raw, err := os.ReadFile(path) //nolint:gosec // G304: a file of the repository
+		if err != nil {
+			return err
+		}
+		var cases []struct {
+			ID, Group string
+			Holdout   bool
+		}
+		if err := yaml.Unmarshal(raw, &cases); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		for _, c := range cases {
+			l := label{c.ID, c.Group, c.Holdout}
+			if all = append(all, l); slices.Contains(suites, suite) {
+				ran = append(ran, l)
+			}
+		}
+	}
+	of := func(l label) label { return l }
+	_, unknown, err := pick(all, picked{cases: by.cases}, of)
+	if len(unknown) > 0 {
+		return fmt.Errorf("no case is called %s, which %s names", strings.Join(unknown, ", "), by.cases)
+	}
+	if err != nil {
+		return err
+	}
+	for group := range strings.FieldsFuncSeq(by.groups, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if !slices.ContainsFunc(ran, func(l label) bool { return l.group == group }) {
+			return fmt.Errorf("no group of cases is called %s", group)
+		}
+	}
+	_, _, err = pick(ran, by, of)
+	return err
+}
+
 func labelOf(c evalCase) label { return label{c.ID, c.Group, c.Holdout} }
 
 func write(t *testing.T, path, text string) string {
@@ -190,6 +238,24 @@ func TestPickingCases(t *testing.T) {
 	for _, wrong := range []picked{{cases: "a,z"}, {groups: "three"}, {set: "tunning"}, {cases: "@" + list + ".none"}, {cases: "@" + write(t, filepath.Join(t.TempDir(), "x.txt"), "# none\n")}} {
 		_, _, err := pick(cases, wrong, labelOf)
 		require.Error(t, err)
+	}
+}
+
+func TestAChoiceIsCheckedOverEveryBusinessBeforeAnythingStarts(t *testing.T) {
+	seeds := t.TempDir()
+	write(t, filepath.Join(seeds, "laundry", "chat", "a.yaml"), "- {id: l1, group: one}")
+	write(t, filepath.Join(seeds, "boats", "chat", "a.yaml"), "- {id: b1, group: two}")
+	write(t, filepath.Join(seeds, "boats", "agents", "a.yaml"), "- {id: b2, group: three}")
+	list := func(ids string) string { return "@" + write(t, filepath.Join(t.TempDir(), "list.txt"), ids) }
+	both, chat := []string{"chat", "agents"}, []string{"chat"}
+	require.NoError(t, checkPicked(seeds, both, picked{cases: list("l1\nb1\nb2\n")}))
+	require.NoError(t, checkPicked(seeds, chat, picked{cases: list("l1\nb2\n")}), "a list may name cases of a suite that does not run")
+	err := checkPicked(seeds, both, picked{cases: list("l1\nb1-typo # slip\n"), set: "all"})
+	require.ErrorContains(t, err, "no case is called b1-typo")
+	require.ErrorContains(t, checkPicked(seeds, chat, picked{groups: "three"}), "no group of cases is called three")
+	require.ErrorIs(t, checkPicked(seeds, chat, picked{cases: list("b2")}), errNoCase)
+	for _, name := range []string{"core.txt", "smoke.txt"} {
+		require.NoError(t, checkPicked(filepath.Join("..", "..", "..", "evals", "seeds"), both, picked{cases: "@internal/evals/" + name}), name)
 	}
 }
 
