@@ -2,12 +2,14 @@
 package ratelimit
 
 import (
+	"maps"
+	"slices"
 	"sync"
 	"time"
 )
 
 // maxKeys bounds memory. A flood of made-up keys must not grow it without
-// bound; forgetting buckets only ever lets a real sender through sooner.
+// bound, nor push out the limit of a sender who is held back right now.
 const maxKeys = 10000
 
 // Limiter allows Burst calls at once per key, refilled at PerMinute.
@@ -34,11 +36,11 @@ func New(burst, perMinute float64) *Limiter {
 func (l *Limiter) Allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.buckets) > maxKeys {
-		l.buckets = map[string]*bucket{}
-	}
 	b, ok := l.buckets[key]
 	if !ok {
+		if len(l.buckets) >= maxKeys {
+			l.makeRoom(now)
+		}
 		b = &bucket{tokens: l.burst, last: now}
 		l.buckets[key] = b
 	}
@@ -49,4 +51,24 @@ func (l *Limiter) Allow(key string, now time.Time) bool {
 	}
 	b.tokens--
 	return true
+}
+
+// makeRoom forgets the buckets that are full again, which changes nothing for
+// their keys, and when that is not enough the tenth used longest ago.
+func (l *Limiter) makeRoom(now time.Time) {
+	for key, b := range l.buckets {
+		if b.tokens+now.Sub(b.last).Minutes()*l.perMin >= l.burst {
+			delete(l.buckets, key)
+		}
+	}
+	keep := maxKeys - maxKeys/10
+	if len(l.buckets) <= keep {
+		return
+	}
+	oldest := slices.SortedFunc(maps.Keys(l.buckets), func(a, b string) int {
+		return l.buckets[a].last.Compare(l.buckets[b].last)
+	})
+	for _, key := range oldest[:len(oldest)-keep] {
+		delete(l.buckets, key)
+	}
 }

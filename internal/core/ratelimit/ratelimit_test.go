@@ -36,3 +36,39 @@ func TestLimiterForgetsKeysPastTheBound(t *testing.T) {
 		t.Fatalf("%d buckets kept", len(l.buckets))
 	}
 }
+
+func TestAFloodOfKeysForgetsTheOldestFirst(t *testing.T) {
+	l := New(1, 1)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	l.Allow("early", now)
+	for i := range maxKeys - 2 {
+		l.Allow(fmt.Sprint("flood ", i), now.Add(time.Second))
+	}
+	l.Allow("held back", now.Add(2*time.Second))
+	l.Allow("one more", now.Add(3*time.Second))
+	if len(l.buckets) > maxKeys {
+		t.Fatalf("%d keys are kept", len(l.buckets))
+	}
+	if l.Allow("held back", now.Add(3*time.Second)) {
+		t.Fatal("the sender held back last was forgotten")
+	}
+	if _, ok := l.buckets["early"]; ok {
+		t.Fatal("the key used longest ago was kept")
+	}
+}
+
+func TestARefilledKeyMakesRoomBeforeOneHeldBack(t *testing.T) {
+	l := New(1, 1)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range maxKeys / 2 {
+		l.Allow(fmt.Sprint("done ", i), now)
+	}
+	later := now.Add(2 * time.Minute)
+	for i := range maxKeys / 2 {
+		l.Allow(fmt.Sprint("held ", i), later)
+	}
+	l.Allow("one more", later)
+	if n := len(l.buckets); n != maxKeys/2+1 {
+		t.Fatalf("%d keys are kept, not only those held back", n)
+	}
+}
