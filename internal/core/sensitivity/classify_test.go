@@ -183,6 +183,7 @@ func TestAQueryCannotHideAColumn(t *testing.T) {
 		`SELECT '\' , o AS x FROM orders o -- '`,
 		"SELECT ' , o AS x FROM orders o",
 		"TABLE orders",
+		"SELECT 1 FROM orders; TABLE orders",
 		"FROM orders",
 		"MATCH (n:orders) RETURN n AS x",
 		// Through a view the statement does not name the table
@@ -220,11 +221,8 @@ func TestOrdinaryQueriesOnATableWithASensitiveColumnAreClean(t *testing.T) {
 func TestHarmlessReadsThatStillCountAsSensitive(t *testing.T) {
 	c := NewClassifier(testCatalog())
 	for name, o := range map[string]Origin{
-		"counting a tagged table":                         rows("SELECT count(*) FROM leads", []string{"count"}, leads),
-		"counting with a sensitive column in a condition": rows("SELECT count(*) FROM orders WHERE customer_email IS NOT NULL", []string{"count"}, orders),
-		"counting customers by a plain column":            rows("SELECT country, count(*) FROM customers GROUP BY country", []string{"country", "count"}, customers),
-		"counting orders through a view":                  rows("SELECT count(*) FROM recent_orders", []string{"count"}, orders),
-		"a run's token counts":                            {Kind: Record, Fields: []string{"status", "input_tokens"}},
+		"counting orders through a view": rows("SELECT count(*) FROM recent_orders", []string{"count"}, orders),
+		"a run's token counts":           {Kind: Record, Fields: []string{"status", "input_tokens"}},
 	} {
 		assert.Equal(t, Sensitive, c.Classify(t.Context(), o).Class, name)
 	}

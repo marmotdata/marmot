@@ -124,6 +124,8 @@ func readsWhole(statement string, names []string) bool {
 			if *cur == inFrom {
 				*cur = afterFrom
 			}
+		case ";":
+			*cur = noClause
 		case "union", "intersect", "except", "minus":
 			if *cur != inSelect {
 				*cur = noClause

@@ -35,8 +35,8 @@ var personTables = wordLists(
 	"employee", "employees", "patient", "patients", "contact", "contacts", "subscriber", "subscribers",
 )
 
-// aggregateSuffixes end a column name that counts or sums rather than holds a value: ip_address_count says how many, not which. Deliberately not "number", which ends account_number.
-var aggregateSuffixes = []string{"count", "cnt", "total", "sum", "avg", "average", "min", "max"}
+// aggregateSuffixes end a column name that counts or sums rather than holds a value: ip_address_count says how many, not which. Deliberately not "number", which ends account_number, nor "min" and "max", which are one of the values.
+var aggregateSuffixes = []string{"count", "cnt", "total", "sum", "avg", "average"}
 
 func wordLists(entries ...string) [][]string {
 	out := make([][]string, 0, len(entries))

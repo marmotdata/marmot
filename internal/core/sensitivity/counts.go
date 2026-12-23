@@ -1,0 +1,484 @@
+package sensitivity
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Counting people is not reading about them. This file finds the queries whose every result column is certain to be a count, a sum or an average, or what the rows are grouped by, so that how many customers there are in each country is not refused for being about customers. It reads the whole statement against a small grammar, and anything outside that grammar is left to sensitiveRead, however harmless it looks. To allow more, extend the grammar and never skip what it does not know.
+
+type tokenKind int
+
+const (
+	wordToken tokenKind = iota
+	quotedToken
+	stringToken
+	numberToken
+	symbolToken
+)
+
+type token struct {
+	kind tokenKind
+	// text is in lower case for a word and a quoted name, and empty for a string.
+	text string
+}
+
+// strictToken is every token the grammar knows. A quoted name holds nothing that a dialect which reads it as a string could read differently.
+var strictToken = regexp.MustCompile("^(?:([A-Za-z_][A-Za-z0-9_]*)|\"([A-Za-z0-9_ ]+)\"|`([A-Za-z0-9_ .-]+)`|('(?:[^'\\\\]|'')*')|([0-9]+(?:\\.[0-9]+)?)|(::|<>|<=|>=|!=|\\|\\||[-=<>+*/%(),.;]))")
+
+// strictTokens splits a statement, or reports false when it holds anything strictToken does not know: a comment, a backslash, a dollar, a bracket, a character outside ASCII that is not in a string, or a word or number that runs into the next token.
+func strictTokens(statement string) ([]token, bool) {
+	var out []token
+	for {
+		statement = strings.TrimLeft(statement, " \t\r\n")
+		if statement == "" {
+			return out, true
+		}
+		if strings.HasPrefix(statement, "--") || strings.HasPrefix(statement, "/*") {
+			return nil, false
+		}
+		m := strictToken.FindStringSubmatchIndex(statement)
+		if m == nil {
+			return nil, false
+		}
+		group := func(i int) string {
+			if m[2*i] < 0 {
+				return ""
+			}
+			return strings.ToLower(statement[m[2*i]:m[2*i+1]])
+		}
+		var t token
+		switch {
+		case group(1) != "":
+			t = token{wordToken, group(1)}
+		case group(2) != "":
+			t = token{quotedToken, group(2)}
+		case group(3) != "":
+			t = token{quotedToken, group(3)}
+		case group(4) != "":
+			t = token{kind: stringToken}
+		case group(5) != "":
+			t = token{numberToken, group(5)}
+		default:
+			t = token{symbolToken, group(6)}
+		}
+		out = append(out, t)
+		statement = statement[m[1]:]
+		// q'(it's)', 1e5 and "a""b" are read as something else by some dialects
+		if t.kind != symbolToken && statement != "" && strings.ContainsAny(statement[:1], "'\"`_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+			return nil, false
+		}
+	}
+}
+
+// refusedWords make a statement more than one plain SELECT, wherever they stand.
+var refusedWords = strings.Fields("with union intersect except minus over window lateral into qualify pivot unpivot filter within exists values table returning procedure prewhere connect start sample tablesample match_recognize rollup cube grouping sets array struct unnest insert update delete merge create call exec execute natural apply")
+
+// clauseWords end the clause before them, so none is a name or an alias.
+var clauseWords = strings.Fields("select from where group having order limit offset fetch for on using join inner left right full outer cross as by all distinct")
+
+// expressionWords may stand beside a value in a condition without an operator between them.
+var expressionWords = strings.Fields("and or not in is null like ilike between true false case when then else end as date time timestamp interval escape cast any all some similar to from at zone collate regexp rlike distinct day week month quarter year hour minute second")
+
+// tableRef is one table in FROM and what the statement calls it.
+type tableRef struct {
+	asset *Asset
+	alias string
+}
+
+// countReader reads one statement. Each method reads what it is named for and reports false when it is not there or not certain.
+type countReader struct {
+	toks   []token
+	pos    int
+	assets []Asset
+	refs   []tableRef
+}
+
+// onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
+func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
+	toks, ok := strictTokens(statement)
+	if !ok || len(assets) == 0 {
+		return false
+	}
+	selects := 0
+	for _, t := range toks {
+		if t.kind != wordToken {
+			continue
+		}
+		if t.text == "select" {
+			selects++
+		}
+		if slices.Contains(refusedWords, t.text) {
+			return false
+		}
+	}
+	return selects == 1 && (&countReader{toks: toks, assets: assets}).statement(len(resultColumns))
+}
+
+func (r *countReader) at(i int) token {
+	if i < len(r.toks) {
+		return r.toks[i]
+	}
+	return token{kind: symbolToken}
+}
+
+func (r *countReader) done() bool { return r.pos >= len(r.toks) }
+
+// take reads the words or symbols given, in order, or nothing.
+func (r *countReader) take(texts ...string) bool {
+	for i, text := range texts {
+		if t := r.at(r.pos + i); t.text != text || (t.kind != wordToken && t.kind != symbolToken) {
+			return false
+		}
+	}
+	r.pos += len(texts)
+	return true
+}
+
+// name reads a name that is not a clause's word.
+func (r *countReader) name() (string, bool) {
+	t := r.at(r.pos)
+	if t.kind != quotedToken && (t.kind != wordToken || slices.Contains(clauseWords, t.text)) {
+		return "", false
+	}
+	r.pos++
+	return t.text, true
+}
+
+// path reads a name with those before it, such as shop.public.orders.
+func (r *countReader) path() ([]string, bool) {
+	var out []string
+	for {
+		n, ok := r.name()
+		if !ok {
+			return nil, false
+		}
+		out = append(out, strings.Split(n, ".")...)
+		if !r.take(".") {
+			return out, true
+		}
+	}
+}
+
+// resultColumn is one column of the result as the statement writes it. For a sum or an average, and for a column on its own, column is what it is of.
+type resultColumn struct {
+	function string
+	column   []string
+}
+
+func (r *countReader) statement(results int) bool {
+	if !r.take("select") {
+		return false
+	}
+	var out []resultColumn
+	aliases := map[string]bool{}
+	for {
+		c, ok := r.resultColumn()
+		if !ok {
+			return false
+		}
+		out = append(out, c)
+		as := r.take("as")
+		if alias, ok := r.name(); ok {
+			aliases[alias] = true
+		} else if as {
+			return false
+		}
+		if !r.take(",") {
+			break
+		}
+	}
+	// The result must be the one this statement gives
+	if len(out) != results || !r.take("from") || !r.tables() {
+		return false
+	}
+	if r.take("where") && !r.expression("group", "having", "order", "limit", ";") {
+		return false
+	}
+	grouped := []*Column{}
+	hasGroups := r.take("group", "by")
+	if hasGroups {
+		for {
+			path, ok := r.path()
+			if !ok {
+				return false
+			}
+			c, _ := r.resolve(path)
+			if c == nil {
+				return false
+			}
+			grouped = append(grouped, c)
+			if !r.take(",") {
+				break
+			}
+		}
+	}
+	if r.take("having") && !r.expression("order", "limit", ";") {
+		return false
+	}
+	if r.take("order", "by") && !r.order(aliases, grouped) {
+		return false
+	}
+	if r.take("limit") && !r.number() || r.take("offset") && !r.number() {
+		return false
+	}
+	r.take(";")
+	return r.done() && r.allowed(out, hasGroups, grouped)
+}
+
+// allowed judges the result's columns once the statement is known to be one the grammar covers.
+func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Column) bool {
+	marked := slices.ContainsFunc(r.assets, func(a Asset) bool { return labelled(a) != "" || sensitiveText(a.Description) })
+	if marked && hasGroups {
+		return false
+	}
+	aggregates := 0
+	for _, c := range out {
+		if c.function != "" {
+			aggregates++
+		}
+		if c.function == "count" {
+			continue
+		}
+		col, of := r.resolve(c.column)
+		if marked || col == nil || !harmless(*of, col.Name) {
+			return false
+		}
+		if c.function == "" && (!slices.Contains(grouped, col) || (personTable(of.Name) && matchList(words(col.Name), onePerson) != "")) {
+			return false
+		}
+	}
+	// Without one the result is the table's own values, listed once each
+	return aggregates > 0
+}
+
+// onePerson are words in the name of a people table's column that tells one person from the next or holds what was written about them, so a group of it is a row about someone.
+var onePerson = wordLists("name", "names", "username", "nickname", "login", "handle", "id", "ids", "uuid", "guid", "number", "note", "notes", "comment", "comments", "bio")
+
+// harmless reports whether nothing the catalogue says of the asset's column called name, in its schema or as people marked it, makes it sensitive, and it holds no nested fields.
+func harmless(a Asset, name string) bool {
+	for _, c := range slices.Concat(a.Columns, a.Marked) {
+		if strings.HasPrefix(strings.ToLower(c.Name), strings.ToLower(name)+".") {
+			return false
+		}
+		if strings.EqualFold(c.Name, name) && (sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description)) {
+			return false
+		}
+	}
+	return true
+}
+
+// resultColumn reads count(anything), sum(column), avg(column) or a column.
+func (r *countReader) resultColumn() (resultColumn, bool) {
+	fn := r.at(r.pos).text
+	if r.at(r.pos).kind != wordToken || r.at(r.pos+1) != (token{symbolToken, "("}) {
+		path, ok := r.path()
+		return resultColumn{column: path}, ok
+	}
+	r.pos += 2
+	switch fn {
+	case "count":
+		if r.take("*", ")") {
+			return resultColumn{function: fn}, true
+		}
+		r.take("distinct")
+		return resultColumn{function: fn}, r.expression(")") && r.take(")")
+	case "sum", "avg":
+		path, ok := r.path()
+		return resultColumn{function: fn, column: path}, ok && r.take(")")
+	}
+	return resultColumn{}, false
+}
+
+// expression reads a condition or a count's argument up to one of ends outside brackets, or to the end of the statement. What it says does not matter, only that nothing else hides in it, so two values must have an operator or a word of expressionWords between them.
+func (r *countReader) expression(ends ...string) bool {
+	depth, start := 0, r.pos
+	afterValue := false
+	for ; !r.done(); r.pos++ {
+		t := r.at(r.pos)
+		if depth == 0 && t.kind != quotedToken && t.kind != stringToken && slices.Contains(ends, t.text) {
+			break
+		}
+		joins := t.kind == wordToken && slices.Contains(expressionWords, t.text)
+		switch {
+		case t.kind == symbolToken:
+			switch t.text {
+			case "(":
+				depth++
+			case ")":
+				if depth--; depth < 0 {
+					return false
+				}
+			case ";":
+				return false
+			}
+			afterValue = t.text == ")"
+			continue
+		case joins:
+			// FROM belongs to a function here, as in extract(year FROM at)
+			if t.text == "from" && depth == 0 {
+				return false
+			}
+			afterValue = false
+			continue
+		case t.kind == wordToken && slices.Contains(clauseWords, t.text), afterValue:
+			return false
+		}
+		afterValue = true
+	}
+	return depth == 0 && r.pos > start
+}
+
+// tables reads FROM: tables joined with ON or USING. Each must be one of the assets, and each asset must be there, or the query reached it through something the statement does not show, such as a view.
+func (r *countReader) tables() bool {
+	if !r.table() {
+		return false
+	}
+	for {
+		cross := r.take("cross", "join")
+		if !cross {
+			side := r.take("left") || r.take("right") || r.take("full")
+			if side {
+				r.take("outer")
+			} else {
+				side = r.take("inner")
+			}
+			if !r.take("join") {
+				if side {
+					return false
+				}
+				break
+			}
+		}
+		if !r.table() {
+			return false
+		}
+		if cross {
+			continue
+		}
+		switch {
+		case r.take("on"):
+			if !r.expression("join", "inner", "left", "right", "full", "cross", "where", "group", "having", "order", "limit", ";") {
+				return false
+			}
+		case r.take("using", "("):
+			if !r.expression(")") || !r.take(")") {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	for i := range r.assets {
+		if !slices.ContainsFunc(r.refs, func(ref tableRef) bool { return ref.asset == &r.assets[i] }) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *countReader) table() bool {
+	path, ok := r.path()
+	if !ok {
+		return false
+	}
+	ref := tableRef{alias: path[len(path)-1]}
+	for i := range r.assets {
+		if !namedBy(r.assets[i], path) {
+			continue
+		}
+		if ref.asset != nil {
+			return false
+		}
+		ref.asset = &r.assets[i]
+	}
+	if ref.asset == nil {
+		return false
+	}
+	as := r.take("as")
+	if alias, ok := r.name(); ok {
+		ref.alias = alias
+	} else if as {
+		return false
+	}
+	if slices.ContainsFunc(r.refs, func(other tableRef) bool { return other.alias == ref.alias }) {
+		return false
+	}
+	r.refs = append(r.refs, ref)
+	return true
+}
+
+// namedBy reports whether path is the end of the asset's MRN, part for part, so crm.orders is not taken for shop.orders.
+func namedBy(a Asset, path []string) bool {
+	name := strings.ToLower(a.MRN)
+	parts := strings.Split(name[strings.LastIndex(name, "/")+1:], ".")
+	return len(path) <= len(parts) && slices.Equal(parts[len(parts)-len(path):], path)
+}
+
+// resolve finds the one catalogued column a path names, with its table, or nil when there is none or more than one.
+func (r *countReader) resolve(path []string) (*Column, *Asset) {
+	if len(path) == 0 || len(path) > 2 {
+		return nil, nil
+	}
+	var (
+		found *Column
+		of    *Asset
+	)
+	for _, ref := range r.refs {
+		if len(path) == 2 && path[0] != ref.alias {
+			continue
+		}
+		for i := range ref.asset.Columns {
+			c := &ref.asset.Columns[i]
+			if !strings.EqualFold(c.Name, path[len(path)-1]) {
+				continue
+			}
+			if found != nil {
+				return nil, nil
+			}
+			found, of = c, ref.asset
+		}
+	}
+	return found, of
+}
+
+// order reads ORDER BY over what the result shows already: a grouped column, an alias, a position or a count.
+func (r *countReader) order(aliases map[string]bool, grouped []*Column) bool {
+	for {
+		switch t := r.at(r.pos); {
+		case t.kind == numberToken:
+			r.pos++
+		case t.text == "count" && r.at(r.pos+1) == (token{symbolToken, "("}):
+			if _, ok := r.resultColumn(); !ok {
+				return false
+			}
+		default:
+			path, ok := r.path()
+			if !ok {
+				return false
+			}
+			c, _ := r.resolve(path)
+			if !(len(path) == 1 && aliases[path[0]]) && (c == nil || !slices.Contains(grouped, c)) {
+				return false
+			}
+		}
+		if !r.take("asc") {
+			r.take("desc")
+		}
+		if r.take("nulls") && !r.take("first") && !r.take("last") {
+			return false
+		}
+		if !r.take(",") {
+			return true
+		}
+	}
+}
+
+func (r *countReader) number() bool {
+	if r.at(r.pos).kind != numberToken {
+		return false
+	}
+	r.pos++
+	return true
+}

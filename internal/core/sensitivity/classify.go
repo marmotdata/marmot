@@ -64,7 +64,7 @@ func (c *classifier) classify(ctx context.Context, o Origin) Held {
 	return Held{Class: UntracedText, Why: "Used text Marmot cannot trace to its catalog"}
 }
 
-// rows judges what a query returned. Every table it read is looked at, because a sensitive one counts for more than one that cannot be traced.
+// rows judges what a query returned. Every table it read is looked at, because a sensitive one counts for more than one that cannot be traced. A result that is certain to be only counts and the like is clean when every table is catalogued, whatever they hold.
 func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	on := ""
 	if o.Source != "" {
@@ -75,7 +75,8 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	if len(o.MRNs) == 0 {
 		held = untraced
 	}
-	for _, mrn := range o.MRNs {
+	var tables []Asset
+	for _, mrn := range slices.Compact(slices.Sorted(slices.Values(o.MRNs))) {
 		// The whole source stands in for tables the query's plan did not name
 		if mrn == "" || strings.HasPrefix(strings.ToLower(mrn), "mrn://source/") {
 			held = held.With(untraced)
@@ -89,10 +90,16 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 			held = held.With(Held{Class: UntracedText, Why: "Read " + mrn + ", which is not in the catalog"})
 			continue
 		}
-		if why := sensitiveRead(*a, o.Statement, o.Columns); why != "" {
+		tables = append(tables, *a)
+	}
+	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, tables) {
+		return held
+	}
+	for _, a := range tables {
+		if why := sensitiveRead(a, o.Statement, o.Columns); why != "" {
 			return Held{Class: Sensitive, Why: why}
 		}
-		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, tableNames(*a))) {
+		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, tableNames(a))) {
 			held = held.With(Held{Class: UntracedText, Why: "Read " + a.Name + ", whose columns are not in the catalog"})
 		}
 	}
