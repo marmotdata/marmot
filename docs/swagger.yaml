@@ -13762,10 +13762,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Change a bot. A new token must be for the bot''s own workspace,
-        and needs the person''s own sign-in from the last few minutes: it answers
-        403 with the code reauth_required otherwise. What is left out stays as it
-        is.'
+      description: 'Change a bot. A new token must be for the bot''s own workspace.
+        A new token or another address for links needs the person''s own sign-in from
+        the last few minutes: it answers 403 with the code reauth_required otherwise.
+        What is left out stays as it is.'
       operationId: updateChatConnection
       parameters:
       - description: Chat connection ID

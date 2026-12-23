@@ -342,6 +342,22 @@ func TestAnotherTokenNeedsARecentSignIn(t *testing.T) {
 	assert.Contains(t, f.refused(http.StatusBadRequest, "invalid", f.admin, "PUT", path, `{"bot_token":"two-other","app_token":"`+appToken+`"}`), "another workspace")
 }
 
+func TestWhereLinksLeadNeedsARecentSignIn(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect()
+	path, change := "/chat/connections/"+c.ID, `{"link_base":"https://other.example"}`
+	old := f.adminToken(map[string]any{"auth_time": time.Now().Add(-24 * time.Hour)})
+	f.refused(http.StatusForbidden, "own_sign_in_required", f.key, "PUT", path, change)
+	f.refused(http.StatusForbidden, "reauth_required", old, "PUT", path, change)
+
+	// What stays as it is asks for nothing
+	var now Connection
+	f.want(http.StatusOK, old, "PUT", path, `{"name":"Team chat","link_base":"`+c.LinkBase+`"}`, &now)
+	assert.Equal(t, c.LinkBase, now.LinkBase)
+	f.want(http.StatusOK, f.admin, "PUT", path, change, &now)
+	assert.Equal(t, "https://other.example", now.LinkBase)
+}
+
 func TestALinkCodeNeedsARecentSignIn(t *testing.T) {
 	f := newFixture(t)
 	f.connect()

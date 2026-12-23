@@ -207,7 +207,7 @@ func (h *Handler) createConnection(w http.ResponseWriter, r *http.Request) {
 
 // updateConnection changes a bot
 // @Summary Update a chat connection
-// @Description Change a bot. A new token must be for the bot's own workspace, and needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
+// @Description Change a bot. A new token must be for the bot's own workspace. A new token or another address for links needs the person's own sign-in from the last few minutes: it answers 403 with the code reauth_required otherwise. What is left out stays as it is.
 // @Tags chat
 // @Accept json
 // @Produce json
@@ -245,6 +245,16 @@ func (h *Handler) updateConnection(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		respond(w, r, err)
 		return
+	}
+	// Whoever sets where the links in messages lead decides where people sign in
+	if in.LinkBase != nil && *in.LinkBase != current.LinkBase {
+		if !h.inPerson(w, r) {
+			return
+		}
+		if !common.SignedInRecently(r, h.authService, time.Now()) {
+			common.RespondCoded(w, http.StatusForbidden, "reauth_required", "Sign in again to change where a bot's links lead")
+			return
+		}
 	}
 	input := chatops.ConnectionInput{Name: current.Name, BotToken: in.BotToken, AppToken: in.AppToken, LinkBase: current.LinkBase}
 	if in.Name != nil {
