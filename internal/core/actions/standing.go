@@ -117,33 +117,42 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 	name, kind := p.Target, ""
+	spelt := func(v any) string { return fmt.Sprint(v) }
 	if first, rest, ok := strings.Cut(name, "/"); ok && suits(p.TargetKind, first) {
 		kind, name = first, rest
 	} else if mrn, ok := strings.CutPrefix(name, "mrn://asset/"); ok {
-		// Its type and provider are nobody's choice
+		// Its type and provider are nobody's choice, and it is in small letters however the provider spells the name
+		spelt = func(v any) string { return strings.ToLower(fmt.Sprint(v)) }
 		if parts := strings.SplitN(mrn, "/", 3); len(parts) == 3 {
 			name = parts[2]
 		}
 	}
 	// A value a tool needs that is a part of the target's name only says which target it is, unless another value could be that part as well
 	spare := map[string]int{}
+	name = spelt(name)
 	for _, part := range partsOf(name) {
 		spare[part]++
 	}
 	for _, v := range p.Params {
-		for _, part := range partsOf(fmt.Sprint(v)) {
+		for _, part := range partsOf(spelt(v)) {
 			spare[part]--
+		}
+	}
+	kinds := 0
+	for _, param := range sa.spec.Params {
+		if v, ok := p.Params[param.Name]; ok && len(param.Enum) > 0 && strings.EqualFold(fmt.Sprint(v), kind) {
+			kinds++
 		}
 	}
 	const edge = "\x00"
 	whole := edge + strings.Join(partsOf(name), edge) + edge
 	names := func(param pluginsdk.ToolParam) bool {
 		v, ok := p.Params[param.Name]
-		said := fmt.Sprint(v)
+		said := spelt(v)
 		if !ok || !param.Required {
 			return false
 		}
-		if kind != "" && len(param.Enum) > 0 && strings.EqualFold(said, kind) {
+		if kind != "" && kinds == 1 && len(param.Enum) > 0 && strings.EqualFold(said, kind) {
 			return true
 		}
 		parts := partsOf(said)
