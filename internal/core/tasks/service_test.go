@@ -132,6 +132,8 @@ func (f *fakeCatalog) GetByMRN(_ context.Context, mrn string) (*asset.Asset, err
 	return nil, asset.ErrAssetNotFound
 }
 
+func (f *fakeCatalog) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
+
 // fakeAccess is the access of an instance on roles, except that everyone may do what perms say, written "resource:action". It counts how often it is asked and how many searches were narrowed.
 type fakeAccess struct {
 	*FlatAccess

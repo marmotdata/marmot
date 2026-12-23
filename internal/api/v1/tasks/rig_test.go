@@ -340,6 +340,8 @@ func (warehouse) Search(context.Context, asset.SearchFilter, bool) ([]*asset.Ass
 	return nil, 0, asset.AvailableFilters{}, nil
 }
 
+func (warehouse) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
+
 func (warehouse) GetByMRN(context.Context, string) (*asset.Asset, error) {
 	return nil, asset.ErrAssetNotFound
 }

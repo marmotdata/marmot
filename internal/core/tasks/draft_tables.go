@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -116,6 +117,44 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 		}
 	}
 	cat.Tables = all
+}
+
+// schemaColumn is one column as a plugin described it in an asset's schema.
+type schemaColumn struct{ Name, Type string }
+
+// schemaColumns reads the columns from an asset's schema: SQL column lists (column_name), dbt-style lists (name) and JSON Schema properties. What does not parse is skipped.
+func schemaColumns(schema map[string]string) []schemaColumn {
+	var out []schemaColumn
+	for _, raw := range schema {
+		var list []map[string]any
+		if json.Unmarshal([]byte(raw), &list) == nil {
+			for _, item := range list {
+				if name := firstString(item, "column_name", "name"); name != "" {
+					out = append(out, schemaColumn{Name: name, Type: firstString(item, "data_type", "type")})
+				}
+			}
+			continue
+		}
+		var obj struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if json.Unmarshal([]byte(raw), &obj) == nil {
+			for name := range obj.Properties {
+				out = append(out, schemaColumn{Name: name})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b schemaColumn) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+func firstString(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s, ok := m[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // stems are the words of a text or a name without their plural endings, so that "loans" finds loan_items.

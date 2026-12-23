@@ -118,3 +118,22 @@ func TestADraftSettlesWhatAPeriodIsTakenFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestSchemaColumnsReadsEveryShapePluginsEmit(t *testing.T) {
+	cols := schemaColumns(map[string]string{
+		"columns": `[{"column_name":"email","data_type":"text","comment":"contact"},{"column_name":"id","data_type":"int"}]`,
+		"dbt":     `[{"name":"notes","description":"free text","tags":["pii"]}]`,
+		"json":    `{"type":"object","properties":{"total":{"description":"order total"}}}`,
+		"broken":  `not json`,
+	})
+	var names []string
+	for _, c := range cols {
+		names = append(names, c.Name)
+	}
+	if !slices.Equal(names, []string{"email", "id", "notes", "total"}) {
+		t.Fatalf("columns: %v", names)
+	}
+	if cols[0].Type != "text" || cols[1].Type != "int" {
+		t.Errorf("types come through: %+v", cols)
+	}
+}

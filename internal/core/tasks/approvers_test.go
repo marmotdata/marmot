@@ -185,7 +185,7 @@ func TestANoApprovalWriteWaitsWhenTheRunReadSomethingSensitive(t *testing.T) {
 			if _, err := g.Query(t.Context(), "warehouse", "SELECT n FROM ghost", 10); err != nil {
 				t.Fatal(err)
 			}
-		}, "Read mrn://table/postgresql/ghost, which is not in the catalogue", 0},
+		}, "Read mrn://table/postgresql/ghost, which is not in the catalog", 0},
 		"a tool's output": {func(t *testing.T, a *actionHarness, g *governed) {
 			if _, err := g.Observe(t.Context(), agent.ObserveCall{Source: servedSource, Action: "workload_status",
 				Params: map[string]any{"namespace": "payments", "name": "api"}}); err != nil {

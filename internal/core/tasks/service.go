@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/docs"
@@ -28,6 +29,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -67,6 +69,7 @@ type QueryService interface {
 type Catalog interface {
 	Search(ctx context.Context, filter asset.SearchFilter, calculateCounts bool) ([]*asset.Asset, int, asset.AvailableFilters, error)
 	GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error)
+	GetTerms(ctx context.Context, assetID string) ([]asset.AssetTerm, error)
 }
 
 // Knowledge is the part of the knowledge service the agent reads. Entries are catalog assets, so whether the run-as principal may see one is the catalog's ordinary asset:view decision.
@@ -147,7 +150,9 @@ type Service struct {
 	know     Knowledge
 	docs     Docs
 	runs     PipelineRuns
-	actions  Actions
+	// sensitive tells whether what a run read is sensitive.
+	sensitive sensitivity.Classifier
+	actions   Actions
 	// people is never nil.
 	people   actions.People
 	triggers Triggers
@@ -227,6 +232,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		alertWatch: deps.AlertWatch,
 		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
+		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB))),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
 	}

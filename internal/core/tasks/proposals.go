@@ -222,10 +222,7 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 			return nil, refuse("The proposal was not made: %v.", first)
 		}
 	}
-	because, err := g.approvalReason(ctx, sa, b)
-	if err != nil {
-		return nil, err
-	}
+	because := g.approvalReason(ctx, sa, b)
 	req := actions.Request{
 		By: id.Principal(), Origin: g.origin(), Pipeline: b.Source, Tool: b.Action, Params: params, Reason: call.Reason, Rule: b.rule(because),
 		TaskID: t.ID, RunID: g.runID, TaskName: t.Name,
@@ -315,12 +312,12 @@ func approvalsNeeded(sa *servedAction, b ActionBinding) int {
 }
 
 // approvalReason is why a write waits for approval even where its binding and the runner's policy need none, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
-func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) (string, error) {
+func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) string {
 	if why := g.mustWait(); why != "" {
-		return why, nil
+		return why
 	}
 	if approvalsNeeded(sa, b) > 0 {
-		return "", nil
+		return ""
 	}
 	return g.sensitiveReason(ctx, isDelivery(sa.spec, b))
 }
