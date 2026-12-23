@@ -45,7 +45,7 @@ func setup(t *testing.T) (direct, filtered string) {
 		t.Fatal(err)
 	}
 	fx.Exec(t, "dind", filter, "sh", "-c", "cat > /usr/local/bin/marmot && chmod +x /usr/local/bin/marmot")
-	fx.Exec(t, "dind", nil, "sh", "-c", "marmot docker-proxy --listen 0.0.0.0:2399 --all-addresses > /tmp/filter.log 2>&1 & for i in $(seq 50); do wget -qO- http://127.0.0.1:2399/version > /dev/null 2>&1 && exit 0; sleep 0.2; done; cat /tmp/filter.log; exit 1")
+	fx.Exec(t, "dind", nil, "sh", "-c", "marmot docker-proxy --listen 0.0.0.0:2399 --all-addresses --level lifecycle > /tmp/filter.log 2>&1 & for i in $(seq 50); do wget -qO- http://127.0.0.1:2399/version > /dev/null 2>&1 && exit 0; sleep 0.2; done; cat /tmp/filter.log; exit 1")
 	return direct, "tcp://127.0.0.1:" + fx.Port(t, "dind", 2399)
 }
 

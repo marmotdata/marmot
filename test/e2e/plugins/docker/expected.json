@@ -97,9 +97,9 @@
           "aaa/other-tag:1",
           "home/web:1"
         ],
-        "source_repository": "https://ci:[REDACTED]@git.example.com/home/web",
+        "source_repository": "https://git.example.com/home/web",
         "labels": {
-          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web"
+          "org.opencontainers.image.source": "https://git.example.com/home/web"
         },
         "label_names": [
           "build.token"
@@ -306,7 +306,7 @@
           "TZ"
         ],
         "labels": {
-          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "org.opencontainers.image.source": "https://git.example.com/home/web",
           "com.docker.compose.project": "media",
           "com.docker.compose.service": "web",
           "com.docker.compose.project.working_dir": "/srv/media",
@@ -420,7 +420,7 @@
           "PATH"
         ],
         "labels": {
-          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "org.opencontainers.image.source": "https://git.example.com/home/web",
           "com.docker.compose.project": "paper",
           "com.docker.compose.service": "paper",
           "com.docker.compose.project.working_dir": "/data/compose/7",
@@ -510,7 +510,7 @@
           "PATH"
         ],
         "labels": {
-          "org.opencontainers.image.source": "https://ci:[REDACTED]@git.example.com/home/web",
+          "org.opencontainers.image.source": "https://git.example.com/home/web",
           "com.centurylinklabs.watchtower.enable": "false"
         },
         "mounts": [
