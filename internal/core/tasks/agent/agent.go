@@ -262,6 +262,8 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 	nudges := 0
 	// cutOffEarly counts replies in a row cut off almost at once
 	cutOffEarly := 0
+	// garbled is set once the model was asked again for a call its server could not read, until it writes one that can be
+	garbled := false
 	for {
 		if f := r.contextFailure(ctx); f != nil {
 			return nil, f
@@ -279,6 +281,11 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			if f := r.contextFailure(ctx); f != nil {
 				return nil, f
 			}
+			if !garbled && llm.UnreadableCall(err) {
+				garbled = true
+				turn.Text = llm.CallAgain + turn.Text
+				continue
+			}
 			if errors.Is(err, llm.ErrRateLimited) {
 				log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model was busy")
 				return nil, &Failure{Code: CodeModelBusy, Message: busyMessage(err)}
@@ -286,6 +293,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model call failed")
 			return nil, &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error", Err: err}
 		}
+		garbled = false
 		r.usage.Steps++
 		if reply.Model != "" {
 			r.model = reply.Model

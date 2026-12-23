@@ -882,13 +882,13 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 		}
-		if err != nil && !garbled && ctx.Err() == nil && unreadableCall.MatchString(err.Error()) {
+		if err != nil && !garbled && ctx.Err() == nil && llm.UnreadableCall(err) {
 			// Sent the same again it writes the same, so it is told
 			garbled = true
 			if !hold && shown > 0 {
 				sink.Event("retract", map[string]string{})
 			}
-			turn.Text = callAgain + turn.Text
+			turn.Text = llm.CallAgain + turn.Text
 			continue
 		}
 		if err != nil {
@@ -915,7 +915,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				s.errorMessage(saveCtx, convID, codeStopped, sink)
 			case errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil:
 				s.busyMessage(saveCtx, convID, err, sink)
-			case unreadableCall.MatchString(err.Error()) && ctx.Err() == nil:
+			case llm.UnreadableCall(err) && ctx.Err() == nil:
 				// It answers other requests, so its connection is not at fault
 				s.errorMessage(saveCtx, convID, "model_failed", sink, unreadableTwice)
 			default:
@@ -1424,13 +1424,7 @@ func presentational(name string) bool {
 // answerNow is what the model hears when it ended a turn that looked things up without writing anything to the person.
 const answerNow = "You ended without writing anything to the person. If you still need to look something up, such as a table's columns with fetch or its figures with query_data, make that call now. Otherwise answer their question from what you found, and when that does not hold the answer, say so. Never give a figure you have not read."
 
-// unreadableCall matches the error of a server that could not read the tool call its model wrote, as Ollama's is.
-var unreadableCall = regexp.MustCompile(`(?i)pars(?:e|ing) tool call`)
-
-// callAgain is what the model hears then, before what it was sent.
-const callAgain = "(Your last reply held a tool call that was not valid JSON, so nothing ran. Make one call, with a plain JSON object as its input.)\n\n"
-
-// unreadableTwice is what the person reads when that did not help.
+// unreadableTwice is what the person reads when a model wrote a call its server could not read, and wrote another when told.
 const unreadableTwice = "The model twice asked for a lookup in a form its own server could not read, so there is no answer. Ask again in other words. If it keeps happening, a larger model makes this mistake less often."
 
 // shorter is what the model hears when its output limit cut its reply off.

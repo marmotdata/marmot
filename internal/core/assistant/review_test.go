@@ -213,7 +213,7 @@ func TestAToolCallTheServerCouldNotReadIsAskedForAgain(t *testing.T) {
 		errors.New("status 500: error parsing tool call: invalid character 'W' looking for beginning of value"),
 		answer("Hello."),
 	)
-	if _, _, replies := ask(t, h, "", "hello"); !slices.Equal(replies, []string{"Hello."}) || !strings.HasPrefix(h.model.Turns[len(h.model.Turns)-1].Text, callAgain) {
+	if _, _, replies := ask(t, h, "", "hello"); !slices.Equal(replies, []string{"Hello."}) || !strings.HasPrefix(h.model.Turns[len(h.model.Turns)-1].Text, llm.CallAgain) {
 		t.Errorf("replies = %q", replies)
 	}
 }
