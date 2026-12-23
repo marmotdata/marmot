@@ -90,14 +90,14 @@ func raw(t *testing.T, url, request string) string {
 func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	_, url, logged := start(t, LevelRead, says(`{
 		"Id":"abc","Name":"/web","RestartCount":2,"Path":"sh","Args":["-c","`+canary+`"],
-		"State":{"Status":"running","Error":"bad `+canary+`","Health":{"Status":"unhealthy","Log":[{"Output":"login with `+canary+`=x failed, code 1"}]}},
+		"State":{"Status":"running","Error":"bad `+canary+`","Health":{"Status":"unhealthy","Log":[{"ExitCode":1,"Output":"login with `+canary+`=x failed"},{"Output":"cut `+canary[:9]+`"}]}},
 		"Config":{"Image":"nginx","Env":["PASSWORD=`+canary+`","URL=a=`+canary+`=x","LINES=1\n`+canary+`","FLAG=1","EMPTY=","BARE"],"Cmd":["`+canary+`"],"Entrypoint":["env","A=`+canary+`"],"Healthcheck":{"Test":["`+canary+`"]},"CreateCommand":["-e","A=`+canary+`"],"Labels":{"env":"prod"}},
 		"ContainerConfig":{"Env":["A=`+canary+`"]},
 		"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"},"LogConfig":{"Config":{"splunk-token":"`+canary+`"}},"Env":["A=`+canary+`"]},
 		"Later":{"Environment":{"A":"`+canary+`"}}}`))
 	status, body := call(t, "GET", url+"/v1.47/containers/web/json")
 	require.Equal(t, 200, status)
-	assert.NotContains(t, body, canary)
+	assert.NotContains(t, body, canary[:9], "whole or cut short")
 	assert.NotContains(t, logged.String(), canary)
 	var got containerDetail
 	require.NoError(t, json.Unmarshal([]byte(body), &got))
@@ -105,7 +105,8 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	assert.Equal(t, "prod", got.Config.Labels["env"])
 	assert.Equal(t, "always", got.HostConfig.RestartPolicy.Name)
 	assert.Equal(t, "bad [removed]", got.State.Error)
-	assert.Contains(t, got.State.Health.Log[0].Output, "failed, code 1")
+	assert.Equal(t, "unhealthy", got.State.Health.Status)
+	assert.Equal(t, 1, got.State.Health.Log[0].ExitCode)
 }
 
 func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {

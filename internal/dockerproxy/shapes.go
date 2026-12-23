@@ -118,6 +118,7 @@ type containerDetail struct {
 	}
 }
 
+// health leaves out what the check printed: Docker cuts that text at 4 KiB, and a value cut in half can no longer be found and removed.
 type health struct {
 	Status        string
 	FailingStreak int
@@ -125,11 +126,10 @@ type health struct {
 		Start    string
 		End      string
 		ExitCode int
-		Output   string
 	}
 }
 
-// clean keeps the names of the environment variables only, and takes their values out of the two texts in which a program or Docker may repeat them.
+// clean keeps the names of the environment variables only, and takes their values out of the error, in case Docker repeats one there.
 func (c *containerDetail) clean() {
 	var values []string
 	for i, entry := range c.Config.Env {
@@ -142,12 +142,6 @@ func (c *containerDetail) clean() {
 	slices.SortFunc(values, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	for _, value := range values {
 		c.State.Error = strings.ReplaceAll(c.State.Error, value, "[removed]")
-		if c.State.Health == nil {
-			continue
-		}
-		for i := range c.State.Health.Log {
-			c.State.Health.Log[i].Output = strings.ReplaceAll(c.State.Health.Log[i].Output, value, "[removed]")
-		}
 	}
 }
 
