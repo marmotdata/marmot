@@ -967,10 +967,10 @@ func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
 var (
 	imagePattern = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	linkPattern  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	// destPattern and refPattern are where a link leads when its label holds brackets of its own or stands elsewhere, and only when that is an address: "[ERROR]: failed" is a line of a log.
-	destPattern  = regexp.MustCompile(`(?i)\]\(\s*<?(?:[a-z][a-z0-9+.-]*:|//)[^)]*\)`)
-	refPattern   = regexp.MustCompile(`(?im)^([\s>]*\[[^\]]+\]:\s*)<?(?:[a-z][a-z0-9+.-]*:|//)\S+`)
-	urlPattern   = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*:(?:\\*/){2}` + restOfLink)
+	// destPattern is what a link's label leaves behind when it holds brackets of its own. refPattern is a definition of where a label leads, on a line of its own or in a list, when that can be an address: "[ERROR]: failed" is a line of a log.
+	destPattern  = regexp.MustCompile(`\]\([^)]*[/\\:&][^)]*\)`)
+	refPattern   = regexp.MustCompile(`(?im)^((?:[\s>*+-]|\d+[.)])*\[[^\]]+\]:\s*)<?(?:(?:mailto|javascript|data|tel):|\S*[/\\]{2}|\S*&#?\w+;)\S*`)
+	urlPattern   = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*:(?:\\*/|\\+u002f){2}` + restOfLink)
 	wwwPattern   = regexp.MustCompile(`(?i)(?:\b|_)www\.[a-z0-9]` + restOfLink)
 	autoPattern  = regexp.MustCompile(`<[^<>\s]*[:@][^<>\s]*>`)
 	blankPattern = regexp.MustCompile(`\n{3,}`)
@@ -991,6 +991,10 @@ var startsJSON = regexp.MustCompile(`^\s*(?:\{\s*(?:["}]|$)|\[\s*(?:["{\[\]\d-]|
 func sanitizePayload(s string) string {
 	if !startsJSON.MatchString(s) {
 		return sanitizeText(s)
+	}
+	if strings.Contains(jsonString.ReplaceAllString(s, ""), "<") {
+		// JSON has none outside its strings, so this is markup whose quotes look like them. A cut string may hold one, and loses little by it.
+		s = sanitizeText(s)
 	}
 	var b strings.Builder
 	at := 0

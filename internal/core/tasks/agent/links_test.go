@@ -28,6 +28,7 @@ func TestALinkInAWebhooksBodyTakesNothingElseWithIt(t *testing.T) {
 		{"no JSON", `pickup 44569, see https://x.example/a, thanks`, `pickup 44569, see ` + gone + `, thanks`},
 		{"quoted in no JSON", `"https://x.example/a",44569`, `"` + gone + `",44569`},
 		{"a line of a log", `{"message":"[ERROR]: pickup 44569 failed","id":1}`, `{"message":"[ERROR]: pickup 44569 failed","id":1}`},
+		{"a value after a label", `{"m":"[ERROR]: pickup:44569 failed in /var/log","id":1}`, `{"m":"[ERROR]: pickup:44569 failed in /var/log","id":1}`},
 		{"other signs beside it", `{"a":"R&D see https://x.example/a","b":2}`, `{"a":"R&D see ` + gone + `","b":2}`},
 		{"JSON in a string", `{"Message":"{\"a\":\"weight < 5, https://x.example/a\",\"b\":\"weight > 3\"}"}`, `{"Message":"{\"a\":\"weight < 5, ` + gone + `\",\"b\":\"weight > 3\"}"}`},
 		{"JSON in lines", "{\"a\":\"https://x.example\",\"b\":1}\n{\"b\":2}", "{\"a\":\"" + gone + "\",\"b\":1}\n{\"b\":2}"},
@@ -58,6 +59,8 @@ func TestNoAddressIsLeft(t *testing.T) {
 	address := regexp.MustCompile(`example`)
 	for _, s := range []string{
 		"see https://x.example/a(//x.example/c?d=1 ) now", "https://x: //x.example/c?d=1\n\nmore https://y.example", "[a [b] c](//x.example/a)", "[[[a](b)](c)](//x.example/a)", "> [n]: //x.example/a", "[n]: <//x.example/a>",
+		"[x][n]\n\n- [n]: //x.example/c", "[x][n]\n\n1. [n]: //x.example/c", `[a [b] c](/\x.example/c)`, `[a [b] c](\/\/x.example/c)`, "[a [b] c](&#47;/x.example/c)", "[a [b] c](https&#58;//x.example/c)", "[x][n]\n\n[n]: /\\x.example/c",
+		`{"a":"see https:\u002f\u002fx.example`, `[1, <a href="//x.example/a">click</a>]`,
 		`[click "here"](//x.example/a)`, `[<a href="//x.example/a">click</a>]`, `["a"](//x.example/a)`,
 		"_https://x.example/c_", "_www.x.example/c_", "https:<b></b>//x.example/c", `{"a":"see https:\/\/x.example\/a`, `{"a":"bad \x https:\/\/x.example\/a"}`, `{"a":"{\"b\":\"https:\\/\\/x.example\"}"}`,
 	} {
