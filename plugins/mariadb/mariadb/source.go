@@ -975,6 +975,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// Names that differ only in an accent or case are equal to information_schema, so BINARY keeps each key's columns together.
 	query := `
 		SELECT
 			kcu.TABLE_NAME AS source_table,
@@ -984,13 +985,9 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			kcu.REFERENCED_COLUMN_NAME AS target_column,
 			kcu.CONSTRAINT_NAME AS constraint_name
 		FROM information_schema.KEY_COLUMN_USAGE kcu
-		JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
-			ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
-			AND kcu.TABLE_SCHEMA = rc.CONSTRAINT_SCHEMA
-			AND kcu.TABLE_NAME = rc.TABLE_NAME
 		WHERE kcu.TABLE_SCHEMA = ?
 			AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-		ORDER BY kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
+		ORDER BY kcu.TABLE_NAME, BINARY kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
 	`
 
 	rows, err := s.db.QueryContext(queryCtx, query, s.config.Database)
