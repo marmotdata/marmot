@@ -30,6 +30,16 @@ export function toolChange(action: Pick<Action, 'details'>): Change | undefined 
 export const changeId = (action: Pick<Action, 'ref' | 'details'>): string =>
 	toolChange(action)?.id ?? (action.ref ?? '').replace(/^[^:]*:/, '');
 
+/** The conversation's cards once the person says something new. The server lets go of what still waits for them and tells nobody, except of what is kept outside the conversation. */
+export function movedOn(actions: Record<string, Action>): Record<string, Action> {
+	return Object.fromEntries(
+		Object.entries(actions).map(([id, a]) => [
+			id,
+			a.status === 'pending' && !a.stays ? { ...a, status: 'dismissed' as const } : a
+		])
+	);
+}
+
 export const isAgentDraft = (action: Pick<Action, 'operation'>): boolean =>
 	action.operation === 'draft_agent';
 

@@ -117,7 +117,7 @@
 			? m.assistant_draft_kicker_saved()
 			: m.assistant_draft_kicker()}
 		{heading}
-		state={SHOWN[stands]}
+		state={action.status === 'dismissed' && stands === 'closed' ? 'dismissed' : SHOWN[stands]}
 		{busy}
 		class:open={stands === 'open'}
 	>

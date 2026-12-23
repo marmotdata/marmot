@@ -19,7 +19,7 @@ import {
 	type StreamEvent
 } from './api.ts';
 import { applyInPlace } from './applied.ts';
-import { toolChange } from './held.ts';
+import { movedOn, toolChange } from './held.ts';
 
 const SESSION_KEY = 'marmot:assistant';
 
@@ -396,7 +396,10 @@ class AssistantState {
 				// The person's own message replaces the copy shown while sending
 				const list =
 					m.role === 'user' ? this.messages.filter((x) => x.id >= 0) : this.messages.slice();
-				if (m.role === 'user') this.stored = true;
+				if (m.role === 'user') {
+					this.stored = true;
+					this.actions = movedOn(this.actions);
+				}
 				if (!list.some((x) => x.id === m.id)) list.push(m);
 				this.messages = list;
 				if (m.role === 'assistant') this.streaming = '';
