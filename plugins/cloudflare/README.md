@@ -42,7 +42,7 @@ Marmot works it out from your settings in Cloudflare and never visits a name. Wh
 
 When you ask what is open, names that start with an underscore are listed apart and not counted, such as those of mail providers and certificates. One that leads to an address or a tunnel counts as any other.
 
-Marmot doesn't read load balancers, Workers, Pages or other Cloudflare products, so names that only they serve don't appear. A load balancer takes the place of the DNS record of the same name, so check yourself who can reach the names you use one for. For the same reason Marmot never says that nobody can reach a name: one with no record or no service behind it is shown as "unknown".
+Marmot doesn't read load balancers, Workers, Pages or other Cloudflare products, so names that only they serve don't appear. A load balancer takes the place of the DNS record of the same name, so check yourself who can reach the names you use one for. For the same reason Marmot never says that nobody can reach a name: one with no record or no service behind it is shown as "unknown". "Only your own network" means a private address that isn't proxied.
 
 ## Tunnels set up on their machine
 

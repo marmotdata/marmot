@@ -269,6 +269,9 @@ func TestReach(t *testing.T) {
 		"on to a name without a record": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content, r.Proxied = "gone.example.com", false })
 		}, "app.example.com", whoUnknown},
+		"a private address through Cloudflare": {nil, func(e *estate) {
+			cname(e, "app.example.com", func(r *record) { r.Type, r.Content = "A", "192.168.1.2" })
+		}, "app.example.com", whoUnknown},
 		"round in circles": {nil, func(e *estate) {
 			cname(e, "app.example.com", func(r *record) { r.Content = "b.example.com" })
 			cname(e, "b.example.com", func(r *record) { r.Content = "app.example.com" })

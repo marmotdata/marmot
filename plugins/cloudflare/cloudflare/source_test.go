@@ -114,9 +114,8 @@ func TestHome(t *testing.T) {
 		zone + "nas.example.com (A)", zone + "old.example.com (A)", zone + "photos.example.com (CNAME)", zone + "stray.example.com (CNAME)", zone + "vpn.example.com (A)", zone + "www.example.com (CNAME)",
 	}, edges(t, res))
 	assert.Contains(t, res.Statistics, pluginsdk.Statistic{AssetMRN: *got["Tunnel home"].MRN, MetricName: "connections", Value: 4})
-	for _, name := range []string{"DNS Record stray.example.com (CNAME)", "Tunnel Route ghost.example.com"} {
-		assert.Contains(t, got[name].Metadata["why"], "A load balancer or a Worker, which Marmot doesn't read, could still serve it", "nothing Marmot read is not nothing there")
-	}
+	assert.Equal(t, "The tunnel has no service for this name. A load balancer or a Worker, which Marmot doesn't read, could still serve it", got["DNS Record stray.example.com (CNAME)"].Metadata["why"])
+	assert.Equal(t, "No DNS record leads to this route. A load balancer, which Marmot doesn't read, could still serve it", got["Tunnel Route ghost.example.com"].Metadata["why"], "a Worker needs a record")
 	assert.Equal(t, res, discoverFake(t, f, obj{"tags": []string{"home"}}), "a second run differs")
 }
 

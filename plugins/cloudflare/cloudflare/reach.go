@@ -176,8 +176,10 @@ const maxHops = 8
 
 const (
 	unread      = ". A load balancer or a Worker, which Marmot doesn't read, could still serve it"
-	whyGone     = "It leads to a tunnel that Marmot doesn't find" + unread
-	whyNoRecord = "It has no DNS record that leads to a service" + unread
+	balancer    = ". A load balancer, which Marmot doesn't read, could still serve it"
+	gone        = "It leads to a tunnel that Marmot doesn't find"
+	whyGone     = gone + unread
+	whyNoRecord = "It has no DNS record that leads to a service" + balancer
 )
 
 // reachOf follows a record and says who gets to what it ends at. host is the name a visitor asks for, which differs from the record's when that is a wildcard.
@@ -203,7 +205,10 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		next := a.recordsFor(target)
 		if z := a.zoneOf(target); z != nil && len(next) == 0 && a.canRead(partDNS, z.Name) {
 			none := a.unrecorded(z, target)
-			out.who, out.why = none.who, "It leads to "+target+". "+none.why
+			out.who, out.why = none.who, "It leads to "+target+". About that name: "+none.why
+			if none.why == whyNoRecord {
+				out.why = "It leads to " + target + ", and that name has no DNS record that leads to a service" + balancer
+			}
 			return a.placed(set, out)
 		}
 		if z := a.zoneOf(target); z != nil && out.doubt == "" {
@@ -232,8 +237,10 @@ func (a *atlas) reachOf(set *rrset, host string) reach {
 		}
 	}
 	switch {
+	case inside && proxied:
+		out.who, out.why = whoUnknown, "The address is a private one, which Cloudflare can't reach. A load balancer or a Worker, which Marmot doesn't read, could still answer for the name"
 	case inside:
-		out.who, out.why = whoNetwork, "The address is a private one, which the internet can't reach. Only a load balancer of the same name, which Marmot doesn't read, could change that"
+		out.who, out.why = whoNetwork, "The address is a private one, which the internet can't reach. Only a load balancer for this name or one it leads to, which Marmot doesn't read, could change that"
 	case !proxied && set.zone.Paused:
 		out.who, out.why = whoAnyone, "Cloudflare is paused for this domain, so visitors go straight to the address"
 	case !proxied:
@@ -642,7 +649,7 @@ func (r *rule) leadsTo() string {
 
 // reachOfRoute says who gets to what a tunnel publishes under one name, by the records that lead there. The worst answer counts when there are several.
 func (a *atlas) reachOfRoute(t *tunnel, host string) reach {
-	best := reach{who: whoUnknown, why: "No DNS record leads to this route" + unread}
+	best := reach{who: whoUnknown, why: "No DNS record leads to this route" + balancer}
 	z := a.zoneOf(strings.TrimPrefix(host, "*."))
 	if z != nil {
 		if r := a.unrecorded(z, host); r.why != whyNoRecord {

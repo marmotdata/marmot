@@ -282,7 +282,7 @@ func (a *atlas) problems(host string, r reach) []string {
 			out = append(out, "The tunnel "+t.Name+" has no route for "+host)
 		}
 	} else if r.why == whyGone {
-		out = append(out, r.why)
+		out = append(out, gone)
 	}
 	return out
 }
