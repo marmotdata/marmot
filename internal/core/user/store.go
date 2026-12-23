@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/crypto"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Repository interface {
@@ -548,7 +547,7 @@ func (r *PostgresRepository) ValidatePassword(ctx context.Context, userID string
 		return ErrInvalidPassword
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(password)); err != nil {
+	if err := comparePassword([]byte(storedHash), []byte(password)); err != nil {
 		return ErrInvalidPassword
 	}
 

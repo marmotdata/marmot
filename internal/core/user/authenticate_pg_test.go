@@ -3,11 +3,12 @@ package user
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // A failed sign-in takes about as long whatever the reason, so how quickly the answer comes back does not tell anyone whether the username exists, is deactivated or signs in with single sign-on only.
@@ -31,26 +32,30 @@ func TestAuthenticate_FailedSignInsTakeTheSameTime_Postgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The fastest of several runs, so a slow scheduler tick cannot make a fast path look slow.
-	fastest := func(username string) time.Duration {
-		t.Helper()
-		best := time.Duration(1<<63 - 1)
-		for range 5 {
-			start := time.Now()
-			_, err := svc.Authenticate(ctx, username, "wrong-password")
-			elapsed := time.Since(start)
-			if !errors.Is(err, ErrInvalidPassword) && !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("Authenticate(%s) err = %v, want a refusal", username, err)
-			}
-			best = min(best, elapsed)
-		}
-		return best
+	// The work and not the time, which depends on what else the machine does. Checking the password is nearly all of what a sign-in costs.
+	type check struct {
+		password string
+		cost     int
 	}
-
-	wrongPassword := fastest("known@example.com")
-	for _, username := range []string{"nobody@example.com", "gone@example.com", "sso@example.com"} {
-		if got := fastest(username); got < wrongPassword/2 {
-			t.Errorf("Authenticate(%s) took %v, a wrong password for an existing member took %v", username, got, wrongPassword)
+	var checks []check
+	real := comparePassword
+	t.Cleanup(func() { comparePassword = real })
+	comparePassword = func(hash, password []byte) error {
+		cost, err := bcrypt.Cost(hash)
+		if err != nil {
+			t.Errorf("a hash that ends the comparison at once: %v", err)
+		}
+		checks = append(checks, check{string(password), cost})
+		return real(hash, password)
+	}
+	want := []check{{"wrong-password", bcrypt.DefaultCost}}
+	for _, username := range []string{"known@example.com", "nobody@example.com", "gone@example.com", "sso@example.com"} {
+		checks = nil
+		if _, err := svc.Authenticate(ctx, username, "wrong-password"); !errors.Is(err, ErrInvalidPassword) && !errors.Is(err, ErrUnauthorized) {
+			t.Fatalf("Authenticate(%s) err = %v, want a refusal", username, err)
+		}
+		if !slices.Equal(checks, want) {
+			t.Errorf("Authenticate(%s) checked %v, want %v as for a wrong password", username, checks, want)
 		}
 	}
 }
