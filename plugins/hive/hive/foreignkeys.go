@@ -37,11 +37,8 @@ func tableKeys(columns []foreignKey, database string) []tableKey {
 		return cmp.Or(strings.Compare(a.Name, b.Name), a.Position-b.Position)
 	})
 	var keys []tableKey
-	for i, c := range columns {
-		if c.ParentTable == "" {
-			continue
-		}
-		if i == 0 || len(keys) == 0 || columns[i-1].Name != c.Name {
+	for _, c := range columns {
+		if len(keys) == 0 || keys[len(keys)-1].Name != c.Name {
 			table := c.ParentTable
 			if parent, name, ok := strings.Cut(table, "."); ok && strings.EqualFold(parent, database) {
 				table = name
@@ -52,5 +49,5 @@ func tableKeys(columns []foreignKey, database string) []tableKey {
 		last.Columns = append(last.Columns, c.Column)
 		last.ReferencedColumns = append(last.ReferencedColumns, c.ParentColumn)
 	}
-	return keys
+	return slices.DeleteFunc(keys, func(k tableKey) bool { return k.ReferencedTable == "" })
 }
