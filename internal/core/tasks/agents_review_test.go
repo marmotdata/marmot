@@ -666,3 +666,28 @@ func TestReviewATakeoverDuringARunStopsItsChanges(t *testing.T) {
 		t.Errorf("it changed something: %+v", p)
 	}
 }
+
+// Pressed twice, an agent leaves one change to decide on, which both of its runs speak of.
+func TestAnAgentRunTwiceAsksForAChangeOnce(t *testing.T) {
+	a := newActionHarness(t)
+	b := scaleBinding()
+	b.Approvers = only(a.bob.ID)
+	task := a.mustCreate(t, writeTask(b))
+	first := a.propose(t, task, scaleCall("api", 4))
+	a.finishRuns(t, task.ID)
+	second := a.propose(t, task, scaleCall("api", 4))
+	if second.ID != first.ID || second.Status != actions.StatusPending {
+		t.Errorf("asked for twice: %s and %s (%s)", first.ID, second.ID, second.Status)
+	}
+	a.finishRuns(t, task.ID)
+	if other := a.propose(t, task, scaleCall("api", 5)); other.ID == first.ID {
+		t.Error("another change is not the one that waits")
+	}
+	if _, err := a.approve(t, a.bob, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.finishRuns(t, task.ID)
+	if again := a.propose(t, task, scaleCall("api", 4)); again.ID == first.ID {
+		t.Error("one that ran is over, and asking again asks anew")
+	}
+}

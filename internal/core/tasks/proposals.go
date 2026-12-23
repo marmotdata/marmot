@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -235,6 +236,17 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 	if req.Evidence, err = json.Marshal(call.Evidence); err != nil {
 		return nil, err
 	}
+	open, err := g.waitingAlready(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if open != nil {
+		if !slices.Contains(g.proposed, open.ID) {
+			g.proposed = append(g.proposed, open.ID)
+		}
+		change := changeOf(open)
+		return &change, nil
+	}
 	out, err := svc.actions.Propose(ctx, req)
 	if err != nil {
 		return nil, g.actionError(ctx, actions.EventProposalRefused, b, err)
@@ -245,6 +257,36 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 	g.proposed = append(g.proposed, out.Proposal.ID)
 	change := changeOf(out.Proposal)
 	return &change, nil
+}
+
+// waitingAlready is the same change that an earlier run of the task asked for and nobody has decided on, or nil. Asked for again it would be a second card for one decision, and approving both would do it twice.
+func (g *governed) waitingAlready(ctx context.Context, req actions.Request) (*actions.Proposal, error) {
+	list, _, err := g.svc.actions.List(ctx, req.By, actions.Filter{TaskID: req.TaskID, Status: []string{actions.StatusPending, actions.StatusApproving}, Limit: 100})
+	if err != nil {
+		return nil, fmt.Errorf("reading the changes of the task that wait: %w", err)
+	}
+	for _, p := range list {
+		if p.RunID != req.RunID && p.Source == req.Pipeline && p.Action == req.Tool && p.UndoOf == "" && p.RunAs.Type == string(req.By.Type()) && p.RunAs.ID == req.By.ID() && p.ExpiresAt.After(g.svc.now()) &&
+			sameJSON(p.Params, req.Params) && sameJSON(p.TriggerTarget, req.TriggerTarget) {
+			return p, nil
+		}
+	}
+	return nil, nil
+}
+
+// sameJSON reports whether two values are written the same, whatever order their keys had. Nothing and an empty object are the same.
+func sameJSON(a, b any) bool {
+	var out [2]any
+	for i, v := range []any{a, b} {
+		raw, err := json.Marshal(v)
+		if err != nil || json.Unmarshal(raw, &out[i]) != nil {
+			return false
+		}
+		if m, ok := out[i].(map[string]any); ok && len(m) == 0 {
+			out[i] = nil
+		}
+	}
+	return reflect.DeepEqual(out[0], out[1])
 }
 
 // reasonWebhook is why every change of a run a webhook started waits for a person.
