@@ -797,9 +797,10 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		status  = "done"
 		called  bool
 		nudged  bool
-		// pressed is set once the model was asked for the answer it ended without, until it makes another lookup, and garbled is set once it was asked again for a call its server could not read
+		// pressed is set once the model was asked for the answer it ended without, until it makes another lookup, garbled while it was asked again for a call its server could not read, and cutOff once it was asked again for a reply its output limit cut off
 		pressed bool
 		garbled bool
+		cutOff  bool
 		// toolCalls counts the lookups and changes made; capped is set once the model has been told to stop
 		toolCalls int
 		capped    bool
@@ -906,15 +907,36 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				s.errorMessage(saveCtx, convID, codeStopped, sink)
 			case errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil:
 				s.busyMessage(saveCtx, convID, err, sink)
+			case unreadableCall.MatchString(err.Error()) && ctx.Err() == nil:
+				// It answers other requests, so its connection is not at fault
+				s.errorMessage(saveCtx, convID, "model_failed", sink, unreadableTwice)
 			default:
 				s.modelFailed(ctx, saveCtx, c, convID, sess, err, sink)
 			}
 			break
 		}
-		moved, replied = false, true
+		moved, replied, garbled = false, true, false
 		used += reply.Usage.Input + reply.Usage.Output
 		if err := s.store.addUsage(saveCtx, turnID, reply.Usage.Input, reply.Usage.Output, reply.Usage.CacheRead, reply.Usage.CacheWrite); err != nil {
 			log.Warn().Err(err).Msg("Could not count the assistant's usage")
+		}
+		if reply.Stop == llm.StopMaxTokens {
+			// Nothing it asked for has run, so it can be asked again
+			unrun := notRun(reply.Calls)
+			if !hold {
+				sink.Event("retract", map[string]string{})
+			}
+			if !cutOff {
+				cutOff = true
+				turn = llm.Turn{Results: unrun, Text: shorter}
+				continue
+			}
+			if len(unrun) > 0 || strings.TrimSpace(reply.Text) == "" {
+				status, pending = "failed", heldFrom(unrun)
+				s.errorMessage(saveCtx, convID, "cut_off", sink)
+				break
+			}
+			// What it wrote of its answer is shown, with why it stops
 		}
 		leaked := leakedToolCall(reply.Text)
 		// gpt-oss ends a reply with "navigate to API reference" instead of calling navigate: the line becomes the button or docs link it meant, or goes
@@ -1078,7 +1100,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 			if reply.Stop == llm.StopMaxTokens {
-				s.errorMessage(saveCtx, convID, "too_long", sink)
+				s.errorMessage(saveCtx, convID, "cut_off", sink)
 			}
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
@@ -1389,6 +1411,21 @@ var unreadableCall = regexp.MustCompile(`(?i)pars(?:e|ing) tool call`)
 
 // callAgain is what the model hears then, before what it was sent.
 const callAgain = "(Your last reply held a tool call that was not valid JSON, so nothing ran. Make one call, with a plain JSON object as its input.)\n\n"
+
+// unreadableTwice is what the person reads when that did not help.
+const unreadableTwice = "The model twice asked for a lookup in a form its own server could not read, so there is no answer. Ask again in other words. If it keeps happening, a larger model makes this mistake less often."
+
+// shorter is what the model hears when its output limit cut its reply off.
+const shorter = "Your last reply reached the most you may write at once and was cut off, so the person has not seen it and nothing in it ran. Think briefly, then make one call or answer in a few sentences."
+
+// notRun answers the calls of a reply that was cut off, since every call in a history needs an answer.
+func notRun(calls []llm.ToolCall) []llm.ToolResult {
+	out := make([]llm.ToolResult, 0, len(calls))
+	for _, call := range calls {
+		out = append(out, llm.ToolResult{CallID: call.ID, Content: "Nothing ran: the reply was cut off.", IsError: true})
+	}
+	return out
+}
 
 // runIt is what the model hears when it answers a question about the data with a statement for the person to run.
 const runIt = "Your answer gives the person a SQL statement to run, and they asked for what it returns. Run it yourself with query_data, with names from list_queryable_sources and fetch, and answer with the result. If you cannot, say why in one sentence."

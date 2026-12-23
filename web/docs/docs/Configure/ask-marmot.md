@@ -96,6 +96,8 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "The query ran, but the answer the model wrote about it gave figures that its result does not hold" | Read the figures on the query card under the message. |
 | "The model wrote out a lookup instead of an answer." | Ask again. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
+| "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |
+| "The model asked for a lookup in a form its own server could not read" | The model wrote a broken request twice in a row. Ask again. If it happens often, use a larger model. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |

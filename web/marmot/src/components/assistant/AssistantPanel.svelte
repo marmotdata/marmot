@@ -69,6 +69,7 @@
 		model_busy: m.assistant_error_model_busy,
 		model_failed: m.assistant_error_model_failed,
 		too_long: m.assistant_error_too_long,
+		cut_off: m.assistant_error_cut_off,
 		refused: m.assistant_error_refused,
 		undo_closed: m.assistant_error_undo_closed,
 		undo_changed: m.assistant_error_undo_changed,

@@ -1480,6 +1480,7 @@
 	"assistant_error_action_closed": "That change was already decided or has expired.",
 	"assistant_error_busy": "Marmot is still answering in this conversation.",
 	"assistant_error_context_too_small": "The connected model doesn't have room for Marmot's instructions.",
+	"assistant_error_cut_off": "The model reached the most it can write at once before it finished. Ask for one thing at a time, or ask an administrator to raise the model's Maximum output tokens in Settings.",
 	"assistant_error_failed": "Marmot couldn't answer. Try again.",
 	"assistant_error_invalid": "That message can't be sent.",
 	"assistant_error_limit_reached": "Marmot has reached this instance's limit for now. Try again later.",

@@ -163,6 +163,7 @@ The model decides how good the answers are. Small models that run on one machine
 
 - Answers can be wrong. Check anything that matters against the asset, run or query it came from.
 - One answer makes at most 20 lookups and changes, and takes at most 5 minutes. For a large request, ask about one asset or pipeline at a time.
+- A model can run out of room before it finishes an answer. Marmot asks it once for a shorter one, then tells you. Ask for less at a time, such as fewer rows or one table.
 - A message holds up to 8,000 characters.
 - You can send 10 messages in a burst, then about 6 a minute.
 - It works only while you're there. For something that runs on a schedule or when something happens, ask it to draft an [agent](create-an-agent.md).
