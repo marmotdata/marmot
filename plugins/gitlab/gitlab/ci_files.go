@@ -212,7 +212,7 @@ func ciIncludes(p *project, text string) (ciIncluded, error) {
 			return out, nil
 		}
 		if err == nil {
-			err = out.walk(p, &doc, false)
+			err = out.walk(p, &doc)
 		}
 		if err != nil {
 			return out, err
@@ -221,39 +221,85 @@ func ciIncludes(p *project, text string) (ciIncluded, error) {
 }
 
 // walk looks for include keys. An alias is not followed, as what it stands for is walked where it is written.
-func (c *ciIncluded) walk(p *project, n *yaml.Node, trigger bool) error {
+func (c *ciIncluded) walk(p *project, n *yaml.Node) error {
 	for i, child := range n.Content {
-		isTrigger := false
 		if n.Kind == yaml.MappingNode && i%2 == 1 {
-			key := n.Content[i-1].Value
-			isTrigger = key == "trigger"
-			if key == "include" {
-				if err := c.add(p, child, trigger, map[*yaml.Node]bool{}); err != nil {
-					return err
+			var err error
+			switch n.Content[i-1].Value {
+			case "include":
+				err = c.add(p, child, false, map[*yaml.Node]bool{})
+			case "trigger":
+				for _, include := range fieldsOf(child)["include"] {
+					err = errors.Join(err, c.add(p, include, true, map[*yaml.Node]bool{}))
 				}
 			}
+			if err != nil {
+				return err
+			}
 		}
-		if err := c.walk(p, child, isTrigger); err != nil {
+		if err := c.walk(p, child); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// fieldsOf returns every value a mapping has for each key, merged mappings included. Which of several GitLab takes does not matter, as any of them may name a file.
+func fieldsOf(n *yaml.Node) map[string][]*yaml.Node {
+	fields, seen := map[string][]*yaml.Node{}, map[*yaml.Node]bool{}
+	var collect func(n *yaml.Node)
+	collect = func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
+		if seen[n] {
+			return
+		}
+		seen[n] = true
+		if n.Kind == yaml.SequenceNode {
+			for _, item := range n.Content {
+				collect(item)
+			}
+		}
+		if n.Kind != yaml.MappingNode {
+			return
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, v := n.Content[i].Value, n.Content[i+1]
+			if key == "<<" {
+				collect(v)
+				continue
+			}
+			if v.Kind == yaml.AliasNode {
+				v = v.Alias
+			}
+			fields[key] = append(fields[key], v)
+		}
+	}
+	collect(n)
+	return fields
+}
+
+// add records what one include value names. child says a job runs it as a child pipeline.
 func (c *ciIncluded) add(p *project, n *yaml.Node, child bool, seen map[*yaml.Node]bool) error {
 	if seen[n] {
 		return nil
 	}
 	seen[n] = true
+	foreign := func(from string) {
+		if child {
+			c.foreignChildren = append(c.foreignChildren, from)
+		}
+	}
 	switch {
 	case n.Tag == "!reference":
 		return errReference
 	case n.Kind == yaml.AliasNode:
 		return c.add(p, n.Alias, child, seen)
-	case n.Kind == yaml.ScalarNode:
-		if n.Tag != "!!null" && !strings.Contains(n.Value, "://") {
-			c.own = append(c.own, n.Value)
-		}
+	case n.Kind == yaml.ScalarNode && strings.Contains(n.Value, "://"):
+		foreign(n.Value)
+	case n.Kind == yaml.ScalarNode && n.Tag != "!!null":
+		c.own = append(c.own, n.Value)
 	case n.Kind == yaml.SequenceNode:
 		for _, item := range n.Content {
 			if err := c.add(p, item, child, seen); err != nil {
@@ -261,42 +307,41 @@ func (c *ciIncluded) add(p *project, n *yaml.Node, child bool, seen map[*yaml.No
 			}
 		}
 	case n.Kind == yaml.MappingNode:
-		var file *yaml.Node
-		var project string
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			key, v := n.Content[i].Value, n.Content[i+1]
-			if v.Kind == yaml.AliasNode {
-				v = v.Alias
-			}
-			var err error
-			switch key {
-			case "<<", "local":
-				err = c.add(p, v, child, seen)
-			case "file":
-				file = v
-			case "project":
-				project = v.Value
-			case "component":
-				c.own = append(c.own, componentFiles(p, v.Value)...)
-			}
-			if err != nil {
-				return err
+		fields := fieldsOf(n)
+		files := fields["local"]
+		for _, remote := range fields["remote"] {
+			foreign(remote.Value)
+		}
+		for _, component := range fields["component"] {
+			own := componentFiles(p, component.Value)
+			if c.own = append(c.own, own...); own == nil {
+				foreign(component.Value)
 			}
 		}
-		switch {
-		case project == "":
-		case file != nil && mayBeOwn(p, project):
-			return c.add(p, file, child, seen)
-		case child:
-			c.foreignChildren = append(c.foreignChildren, project)
+		for _, project := range fields["project"] {
+			if mayBeOwn(p, project.Value) {
+				files = append(files, fields["file"]...)
+			}
+			if !isOwn(p, project.Value) {
+				foreign(project.Value)
+			}
+		}
+		for _, file := range files {
+			if err := c.add(p, file, child, seen); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
+func isOwn(p *project, name string) bool {
+	return name == "$CI_PROJECT_PATH" || name == "${CI_PROJECT_PATH}" || strings.EqualFold(strings.Trim(name, "/"), p.PathWithNamespace)
+}
+
 // mayBeOwn reports whether a project named in CI is this one. A variable in the name may be anything.
 func mayBeOwn(p *project, name string) bool {
-	return strings.Contains(name, "$") || strings.EqualFold(strings.Trim(name, "/"), p.PathWithNamespace)
+	return strings.Contains(name, "$") || isOwn(p, name)
 }
 
 // componentFiles are the files a CI/CD component named <host>/<project>/<name>@<version> can be in, when the project is this one.

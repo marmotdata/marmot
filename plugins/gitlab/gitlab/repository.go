@@ -333,7 +333,7 @@ func diffOf(files []*fileChange) (string, error) {
 	return diff.String(), nil
 }
 
-// isHidden reports a character that shows as nothing or reorders what does, by the runes beside it. A joiner is spelling in some scripts and in emoji, and an emoji selector after a symbol or digit is seen, as Marmot's own cleaning has it.
+// isHidden reports a character that shows as nothing or reorders what does, by the runes beside it. A joiner is spelling in some scripts and in emoji, and an emoji selector after a symbol or in a keycap is seen, as Marmot's own cleaning has it.
 func isHidden(last, r, next rune) bool {
 	switch {
 	case r == '\n' || r == '\t' || r == '\r':
@@ -344,7 +344,7 @@ func isHidden(last, r, next rune) bool {
 	case r == 0x200C || r == 0x200D:
 		return !joins(last) || !joins(next) || (!needsJoiner(last) && !needsJoiner(next))
 	case r == 0xFE0E || r == 0xFE0F:
-		return last <= ' ' || unicode.IsLetter(last) || unicode.IsMark(last)
+		return (last < 0x80 || unicode.IsLetter(last) || unicode.IsMark(last) || unicode.IsSpace(last)) && next != 0x20E3
 	case r >= 0xFE00 && r <= 0xFE0F:
 		return true
 	}
