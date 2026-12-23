@@ -421,7 +421,7 @@ func (r Row) ended() string {
 	}
 	silent := ""
 	if n := len(r.Silent); n > 0 {
-		silent = fmt.Sprintf(", with no answer at all to %d more cases", n)
+		silent = fmt.Sprintf(", cases without any answer: %d", n)
 	}
 	return fmt.Sprintf("%d of %d (%s)%s", r.Ended(), r.Ended()+r.Runs, most(r.Provider, 0), silent)
 }

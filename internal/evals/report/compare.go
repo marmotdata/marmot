@@ -21,7 +21,7 @@ const (
 	TopUp Verdict = "cannot tell yet, top up and compare again"
 	// NotComparable is a difference that is not that of the change alone
 	NotComparable Verdict = "not comparable"
-	// TooManyEnded is a difference that is gone or turns round when the runs that the provider ended count as wrong, so it may be only in which runs were left
+	// TooManyEnded is a difference that is inside the noise when the runs that the provider ended count as wrong, or a fall that shows only then
 	TooManyEnded Verdict = "cannot tell, the provider ended too many runs"
 	// Unclear is a fall that may be noise, where the noise was not measured
 	Unclear Verdict = "cannot tell, the noise band is not measured"
@@ -82,6 +82,9 @@ type ModelChange struct {
 	Verdict              Verdict
 	// Counted is the difference with those runs as wrong, over the cases that either side answered and both asked
 	Counted float64
+	// countedAimed is that over the cases aimed at, and countedIn where Counted lies
+	countedAimed float64
+	countedIn    Interval
 	// Silent are cases that both sides asked and one got no answer to in any run
 	Silent []string
 }
@@ -92,6 +95,21 @@ func (m ModelChange) improved() bool {
 		return m.Aimed.Low > 0 && m.AimedDifference > m.AimedBand
 	}
 	return m.Verdict == Better
+}
+
+// hidden reports whether the verdict rests on which runs the provider left: a gain or a fall that is inside the noise with the ended runs as wrong, or a fall beyond it that shows only then.
+func (m ModelChange) hidden() bool {
+	gain, band := m.Counted, m.Band
+	if m.Aimed != nil {
+		gain, band = m.countedAimed, m.AimedBand
+	}
+	switch {
+	case m.Verdict == Worse:
+		return -m.Counted <= m.Band
+	case m.improved():
+		return gain <= band
+	}
+	return m.countedIn.High < 0 && -m.Counted > m.Band
 }
 
 // Comparison is a change over every model that both sides asked.
@@ -159,7 +177,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	for _, c := range b.Cases {
 		after[c.Name()] = c
 	}
-	var ratesA, ratesB, changes, aimed, counted []float64
+	var ratesA, ratesB, changes, aimed, counted, countedAim []float64
 	var both, aimedAt []*CaseRuns
 	fewest := math.MaxInt
 	for _, ca := range a.Cases {
@@ -184,7 +202,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 			}
 		}
 		if isAimed {
-			aimed, aimedAt = append(aimed, c.Difference), append(aimedAt, ca)
+			aimed, aimedAt, countedAim = append(aimed, c.Difference), append(aimedAt, ca), append(countedAim, cb.counted()-ca.counted())
 		}
 		switch {
 		case c.Difference < 0:
@@ -204,7 +222,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 			m.OneSide = append(m.OneSide, name)
 		}
 	}
-	m.Counted = tidy(mean(counted))
+	m.Counted, m.countedAimed, m.countedIn = tidy(mean(counted)), tidy(mean(countedAim)), resample(counted)
 	largest := func(x, y CaseChange) int {
 		return cmp.Or(cmp.Compare(math.Abs(y.Difference), math.Abs(x.Difference)), strings.Compare(x.Name, y.Name))
 	}
@@ -221,7 +239,7 @@ func compareModel(a, b Row, aim []string, met map[string]bool) ModelChange {
 	m.Band, m.NoBand = measureBand(both, m.BandRuns)
 	m.AimedBand, _ = measureBand(aimedAt, m.BandRuns)
 	m.Verdict = m.judge()
-	if m.improved() && m.Counted <= 0 || m.Verdict == Worse && m.Counted >= 0 {
+	if m.EndedA+m.EndedB > 0 && m.hidden() {
 		m.Verdict = TooManyEnded
 	}
 	return m

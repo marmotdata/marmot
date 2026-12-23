@@ -202,7 +202,7 @@ func TestACaseThatGotNoAnswerIsSaidToHaveNone(t *testing.T) {
 	require.Contains(t, text, "no answers")
 	require.NotContains(t, text, "95% interval")
 	some := oneLaunch(endedRuns("a", 2, 0, 0), endedRuns("b", 0, 0, 2))
-	require.Contains(t, Summarise(some).Text(false), "2 of 4 (broke_off ×2), with no answer at all to 1 more cases")
+	require.Contains(t, Summarise(some).Text(false), "2 of 4 (broke_off ×2), cases without any answer: 1")
 	c, err := Compare(oneLaunch(endedRuns("a", 2, 0, 0), endedRuns("b", 2, 0, 0)), some, nil)
 	require.NoError(t, err)
 	require.Contains(t, c.Text(), "ended every run on one side: chat/b")
@@ -224,4 +224,39 @@ func TestTwoBusinessesAreNoMixture(t *testing.T) {
 	c, err = Compare(side(""), side(" changed"), nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{"cases"}, c.Models[0].Differs)
+}
+
+func TestWhatTheProviderEndedHidesNoFall(t *testing.T) {
+	of := func(model string, results ...[]Result) Launch {
+		l := oneLaunch(results...)[0]
+		l.Meta.Model = model
+		return l
+	}
+	var half, all, small, silent, aimed [][]Result
+	for i := range 20 {
+		name := fmt.Sprint("c", i)
+		half, all, small = append(half, endedRuns(name, 5, 5, 0)), append(all, endedRuns(name, 10, 0, 0)), append(small, endedRuns(name, 3, 0, 2))
+		if silent = append(silent, endedRuns(name, 0, 0, 5)); i == 0 {
+			silent[0] = endedRuns(name, 5, 0, 0)
+		}
+		if aimed = append(aimed, endedRuns(name, 4, 1, 0)); i < 10 {
+			aimed[i] = endedRuns(name, 2, 0, 3)
+		}
+	}
+	var aim []string
+	for i := range 10 {
+		aim = append(aim, fmt.Sprint("c", i))
+	}
+	for name, x := range map[string]struct {
+		before, after []Launch
+		aim           []string
+	}{
+		"a gain inside the noise":                     {[]Launch{of("m", half...)}, []Launch{of("m", small...)}, nil},
+		"the cases aimed at, beside others that rose": {[]Launch{of("m", half...)}, []Launch{of("m", aimed...)}, aim},
+		"a second model that hardly answered":         {[]Launch{of("m", half...), of("n", all...)}, []Launch{of("m", all...), of("n", silent...)}, nil},
+	} {
+		c, err := Compare(x.before, x.after, x.aim)
+		require.NoError(t, err)
+		require.Equal(t, NoCall, c.Verdict, name)
+	}
 }
