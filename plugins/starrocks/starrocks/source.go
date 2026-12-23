@@ -507,7 +507,9 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 		d.viewRefs = append(d.viewRefs, viewReference{database: database, mrn: mrnValue, refs: refs})
 	}
 
+	var keys []tableKey
 	for _, fk := range parsed.ForeignKeys {
+		keys = append(keys, fk.tableKey(s.config.Catalog, database))
 		ref := fk.ReferencedTable
 		if fk.ReferencedDB != "" {
 			ref = fk.ReferencedDB + "." + ref
@@ -517,6 +519,7 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 		}
 		d.foreignKeys = append(d.foreignKeys, foreignKeyReference{database: database, mrn: mrnValue, ref: ref})
 	}
+	setForeignKeys(metadata, keys)
 
 	columnCount := -1
 	if s.config.IncludeColumns {

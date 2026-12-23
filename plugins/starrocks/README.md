@@ -2,6 +2,8 @@ The StarRocks plugin catalogues the databases, tables, views and asynchronous ma
 
 Each configuration block discovers one catalog, `default_catalog` (the cluster's own storage) unless `catalog` names an external one. Add a second run to cover a second catalog.
 
+Each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references, with the database when it is another one. A table with more than 50 keys lists the first 50 and gives the total as `foreign_key_count`. They come from the `foreign_key_constraints` table property.
+
 ## Required permissions
 
 The user needs read access to the databases you want in the catalog:
