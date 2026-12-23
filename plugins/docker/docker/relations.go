@@ -96,23 +96,15 @@ func (m *marmot) reliesOn(c *containerInfo, all []*containerInfo) string {
 	return ""
 }
 
-// homes returns the containers Marmot runs in: those of its image, and its own. When several share the network this process is on and none has the image, any of them may be the one, so all count.
+// homes returns the containers Marmot runs in: those of its image, and its own. When several share the network this process is on, any of them may be the one, so all count. An image proves nothing there, as the filter has Marmot's too.
 func (m *marmot) homes(all []*containerInfo) []*containerInfo {
-	var out, family []*containerInfo
-	known := false
+	var out []*containerInfo
 	for _, c := range all {
 		repo := repository(c.Config.Image)
 		image := path.Base(repo) == "marmot" && path.Base(path.Dir(repo)) == "marmotdata"
-		if image {
+		if image || (m.self != "" && networkOwner(c, all).ID == m.self) {
 			out = append(out, c)
 		}
-		if m.self != "" && networkOwner(c, all).ID == m.self {
-			family = append(family, c)
-			known = known || image
-		}
-	}
-	if !known {
-		out = append(out, family...)
 	}
 	return out
 }

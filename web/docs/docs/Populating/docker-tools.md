@@ -63,7 +63,7 @@ On the agent's page, select **Run now**. The change waits under **Changes**, whe
 Marmot refuses to change a container it relies on, whatever the list says:
 
 - the one it runs in, and any other that runs the Marmot image, such as the filter;
-- the one whose network it uses, such as a VPN container;
+- the one whose network it uses, such as a VPN container, and all others that use it too;
 - the one it reaches Docker through, if you use another proxy;
 - those its Compose file says it depends on;
 - a PostgreSQL on the same network, because it may be Marmot's database.

@@ -152,6 +152,50 @@ func TestNoStorm(t *testing.T) {
 	assert.Equal(t, []string{"app crash_loop", "worker crash_loop", "web crash_loop"}, s.pass(3, crash), "told when it is back and they are not")
 }
 
+func TestARecreatedOrRemovedDatabase(t *testing.T) {
+	service := func(name, needs string) *containerInfo {
+		return running(name, map[string]string{labelProject: "p", labelService: name, labelDependsOn: needs})
+	}
+	db, api, web := service("db", ""), service("api", "db:service_started:false"), service("web", "api:service_started:false")
+	s := newScene(nil, db, api, web)
+	crash := func() { web.RestartCount++ }
+	s.exit(db, 0)
+	s.w.asked[db.ID] = s.now
+	assert.Empty(t, s.pass(10, crash), "it needs the database through the api")
+	s.all = []*containerInfo{api, web}
+	assert.Empty(t, s.pass(10, crash), "removed")
+	again := service("db", "")
+	again.ID = "id-new"
+	s.all = append(s.all, again)
+	assert.Empty(t, s.pass(4, crash), "created anew")
+	assert.Equal(t, []string{"web crash_loop"}, s.pass(4, crash))
+
+	// A job that was done may be removed without silencing those that waited for it.
+	job, app := service("job", ""), service("app", "job:service_completed_successfully:false")
+	s = newScene(nil, job, app)
+	s.exit(job, 0)
+	assert.Empty(t, s.pass(1, nil))
+	s.all = []*containerInfo{app}
+	s.pass(1, nil)
+	s.exit(app, 1)
+	assert.Equal(t, []string{"app stopped"}, s.pass(10, nil))
+}
+
+func TestWhatAnAppRanWithout(t *testing.T) {
+	opt := running("opt", map[string]string{labelProject: "p", labelService: "opt"})
+	app := running("app", map[string]string{labelProject: "p", labelService: "app", labelDependsOn: "opt:service_started:false"})
+	opt.State.Status, opt.State.ExitCode, opt.State.FinishedAt = "exited", 137, app.State.StartedAt.Add(-time.Hour)
+	s := newScene(nil, opt, app)
+	s.exit(app, 1)
+	assert.Equal(t, []string{"app stopped"}, s.pass(10, nil), "it did without")
+
+	opt.State.FinishedAt = app.State.StartedAt.Add(time.Minute)
+	app.State.Status = "running"
+	s = newScene(nil, opt, app)
+	s.exit(app, 1)
+	assert.Empty(t, s.pass(10, nil), "it went down under it")
+}
+
 func TestWatchAsksWhoStoppedIt(t *testing.T) {
 	oldEvents, oldLook := eventsEvery, lookEvery
 	eventsEvery, lookEvery = 5*time.Millisecond, 5*time.Millisecond

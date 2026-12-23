@@ -234,14 +234,18 @@ func TestMarmotBehindABorrowedNetwork(t *testing.T) {
 	_, err := planOf(t, f, toolStart, "torrent", mayChange("*"))
 	assert.ErrorContains(t, err, "is never changed by Marmot", "it may be the one")
 
-	app["Config"].(obj)["Image"] = "ghcr.io/marmotdata/marmot:1"
-	_, err = planOf(t, f, toolStart, "torrent", mayChange("*"))
-	assert.NoError(t, err, "the image says which one it is")
-	_, err = planOf(t, f, toolRestart, "vpn", mayChange("*"))
-	assert.ErrorContains(t, err, "Marmot needs it to run")
-	f.containers = append(f.containers, container("db", "db", "postgres:17", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"], c["NetworkSettings"] = "container:own", obj{} }))
+	// The filter beside it has Marmot's image, which must not clear the others.
+	f.containers = append(f.containers, container("filter", "filter", "ghcr.io/marmotdata/marmot:1", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"] = "container:c3" }))
+	_, err = planOf(t, f, toolStop, "app", mayChange("*"))
+	assert.ErrorContains(t, err, "is never changed by Marmot")
+
+	// Not on its own network, the image is what tells, and what borrows from Marmot counts as on its networks.
+	ownContainer = func() string { return "" }
+	f.containers = append(f.containers, container("db", "db", "postgres:17", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"], c["NetworkSettings"] = "container:c3", obj{} }))
 	_, err = planOf(t, f, toolRestart, "db", mayChange("*"))
 	assert.ErrorContains(t, err, "may be Marmot's database")
+	_, err = planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	assert.ErrorContains(t, err, "Marmot needs it to run")
 }
 
 func TestThePlanFollowsTheChain(t *testing.T) {

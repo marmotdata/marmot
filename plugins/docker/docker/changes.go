@@ -145,6 +145,9 @@ func lenderRuns(target *containerInfo, all []*containerInfo) error {
 		if i < 0 {
 			return refused("%s is tied to a container that no longer exists. Create it again on the Docker host, for example with docker compose up -d", target.Name)
 		}
+		if all[i].State.Status == "paused" {
+			return refused("%s needs %s, which is paused. Unpause that one on the Docker host first", target.Name, all[i].Name)
+		}
 		if all[i].State.Status != "running" {
 			return refused("%s needs %s, which is %s. Start that one first", target.Name, all[i].Name, all[i].State.Status)
 		}

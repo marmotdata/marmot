@@ -174,6 +174,11 @@ type history struct {
 	// unwell says that others cannot count on it: it is in trouble, or down for whatever reason other than being done. wellSince is when that ended.
 	unwell    bool
 	wellSince time.Time
+	// service is its compose project and service, and done says that it ended well by itself.
+	service [2]string
+	done    bool
+	// without holds the IDs of those it needs by its compose file but already ran without when the watch began.
+	without map[string]bool
 }
 
 type watch struct {
@@ -184,10 +189,12 @@ type watch struct {
 	begun bool
 	seen  map[string]*history
 	asked map[string]time.Time
+	// gone holds the compose services whose container was removed while the watch looked on.
+	gone map[[2]string]bool
 }
 
 func newWatch(params map[string]any) *watch {
-	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}}
+	w := &watch{conditions: conditions, patience: defaultForMinutes * time.Minute, seen: map[string]*history{}, asked: map[string]time.Time{}, gone: map[[2]string]bool{}}
 	w.containers, _ = params["containers"].([]string)
 	if c, _ := params["conditions"].([]string); len(c) > 0 {
 		w.conditions = c
@@ -208,6 +215,8 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 			h = &history{restarts: c.RestartCount}
 			if !w.begun {
 				h.oldEnd = c.State.FinishedAt
+			} else {
+				h.wellSince = now
 			}
 			w.seen[c.ID] = h
 		}
@@ -232,14 +241,35 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 			h.wellSince = now
 		}
 		h.unwell = unwell
+		h.done = c.State.Status == "exited" && !unwell
+		h.service = serviceOf(c)
 	}
-	w.begun = true
-	for id := range w.seen {
+	for id, h := range w.seen {
 		if !alive[id] {
+			if h.service[1] != "" && !h.done {
+				w.gone[h.service] = true
+			}
 			delete(w.seen, id)
 			delete(w.asked, id)
 		}
 	}
+
+	for _, c := range all {
+		h := w.seen[c.ID]
+		delete(w.gone, h.service)
+		for _, o := range needs(c, all) {
+			switch {
+			case !w.seen[o.ID].unwell:
+				delete(h.without, o.ID)
+			case !w.begun && c.State.Status == "running" && now.Sub(c.State.StartedAt) > w.patience && c.State.StartedAt.After(o.State.FinishedAt):
+				if h.without == nil {
+					h.without = map[string]bool{}
+				}
+				h.without[o.ID] = true
+			}
+		}
+	}
+	w.begun = true
 
 	var out []pluginsdk.TriggerEvent
 	for _, c := range all {
@@ -250,16 +280,40 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 		if h.trouble == conditionLoop && now.Sub(h.lastRestart) > loopFresh {
 			continue
 		}
-		// One that needs another that is down is a consequence. It is told only if it is still in trouble when the other has been well for as long as anything gets.
-		if slices.ContainsFunc(needs(c, all), func(o *containerInfo) bool {
-			return w.seen[o.ID].unwell || now.Sub(w.seen[o.ID].wellSince) < w.patience
-		}) {
+		if w.follows(c, all, now) {
 			continue
 		}
 		h.told = h.trouble
 		out = append(out, h.event(c, now))
 	}
 	return out
+}
+
+// follows reports whether the trouble of a container may only be a consequence: something it needs, directly or through others, is down, or has not been well for as long as anything gets.
+func (w *watch) follows(c *containerInfo, all []*containerInfo, now time.Time) bool {
+	found := []*containerInfo{c}
+	for i := 0; i < len(found); i++ {
+		h := w.seen[found[i].ID]
+		for _, service := range dependsOn(found[i].Config.Labels) {
+			if w.gone[[2]string{h.service[0], service}] {
+				return true
+			}
+		}
+		for _, o := range needs(found[i], all) {
+			if holds(found, o) || h.without[o.ID] {
+				continue
+			}
+			if n := w.seen[o.ID]; n.unwell || now.Sub(n.wellSince) < w.patience {
+				return true
+			}
+			found = append(found, o)
+		}
+	}
+	return false
+}
+
+func serviceOf(c *containerInfo) [2]string {
+	return [2]string{c.Config.Labels[labelProject], c.Config.Labels[labelService]}
 }
 
 // forgive takes every end since from as no news: while Docker could not be asked, nobody can tell whether a container failed or went down with Docker.
