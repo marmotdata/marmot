@@ -115,7 +115,6 @@ func clean(ctx context.Context, o sensitivity.Origin) bool {
 const (
 	hasAddress = "an email address"
 	unplanned  = "what a source said of a query it could not plan"
-	itsErrors  = "what sources said of queries that failed"
 	planned    = "what a plugin said of a change that waits for approval"
 )
 
@@ -125,7 +124,7 @@ func leavable(part string, entries ...string) sensitivity.Origin {
 }
 
 func canLeave(o sensitivity.Origin) bool {
-	return o.Kind == sensitivity.Derived && slices.Contains([]string{hasAddress, unplanned, itsErrors, planned}, o.Source)
+	return o.Kind == sensitivity.Derived && slices.Contains([]string{hasAddress, unplanned, planned}, o.Source)
 }
 
 // What stands in a text for a part that was left out of it.
@@ -187,18 +186,12 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 	if from.Source == planned {
 		return "The change was asked for and waits for a person to approve it. Nothing has changed yet. Do not ask for it again. What its plugin said it would do is left out, because this model may not receive it, and the person sees it with the change.", byMarmot, true
 	}
-	if from.Source == itsErrors {
-		text = errorField.ReplaceAllString(text, `"$1":"`+LeftOut+`"`)
-	}
 	rest := ofCatalog
 	if len(from.MRNs) > 0 {
 		rest = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: from.MRNs}
 	}
 	return addresses(text, func() {}), rest, true
 }
-
-// errorField is an error in JSON or the signed receipt that repeats it, also one that the end of a shortened result cuts off.
-var errorField = regexp.MustCompile(`"(error|signed)":\s*"(?:[^"\\\n]|\\.)*"?`)
 
 // QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
 type QueryLog interface {
@@ -338,9 +331,9 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	case strings.HasPrefix(op.Path, "/api/v1/docs/"), strings.HasPrefix(op.Path, "/api/v1/assets/documentation/"):
 		return withAddresses(ctx, docsOrigin(ctx, tr, parts, body), text)
 	case op.Path == "/api/v1/query/history", op.Path == "/api/v1/query/history/{id}":
-		// Marmot wrote all of it but a source's errors. Its credential field says how someone signed in and holds no secret.
+		// Marmot wrote all of it but what ownWords leaves out. Its credential field says how someone signed in and holds no secret.
 		if outsideText(body) {
-			return leavable(itsErrors)
+			return untracedOrigin
 		}
 		return withAddresses(ctx, ofCatalog, text)
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):

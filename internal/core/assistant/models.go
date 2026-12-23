@@ -12,12 +12,15 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Models finds the model a turn runs on and is the way to it. It is asked for each turn, so a model connected or changed while the server runs is used from the next message on.
 type Models interface {
 	modelconn.Gate
 	Resolve(ctx context.Context, purpose modelconn.Purpose, id string) (*modelconn.Resolved, error)
+	// MayHave says whether the connection id may be sent what holds h, to leave out what would only be refused.
+	MayHave(ctx context.Context, id string, h sensitivity.Held) bool
 }
 
 // Why Status says the assistant cannot answer.

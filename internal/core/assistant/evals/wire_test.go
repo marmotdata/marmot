@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/evals/spend"
@@ -39,6 +40,8 @@ func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelco
 func (c connected) Open(_ context.Context, o modelconn.Opening) (modelconn.Session, error) {
 	return modelconntest.Open((*modelconn.Resolved)(&c), o)
 }
+
+func (c connected) MayHave(context.Context, string, sensitivity.Held) bool { return true }
 
 // newAssistant is the assistant on one model, answering about the Marmot at address through api.
 func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address string, handler http.Handler) *assistant.Service {

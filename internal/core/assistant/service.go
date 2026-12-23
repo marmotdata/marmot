@@ -2117,7 +2117,8 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if res.Status == http.StatusOK {
 			rows.add(extractRefs(p.op.Name, res.Body))
 		}
-		return toolResult(call, llm.WrapData(nonce, describeResult(res)), res.Status >= 400, s.apiOrigin(ctx, tr, p.op, p.target, res)), nil
+		text, from := s.record(ctx, sess.res.Connection, tr, p.op, p.target, res)
+		return toolResult(call, llm.WrapData(nonce, text), res.Status >= 400, from), nil
 
 	case cat.has(call.Name):
 		if call.Name == "query_data" {

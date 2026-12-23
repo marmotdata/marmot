@@ -257,26 +257,3 @@ func TestWhatIsAnAddress(t *testing.T) {
 		assert.Equal(t, s, addresses(s, func() {}))
 	}
 }
-
-func TestWhatSourcesSaidIsLeftOutOfTheQueryHistory(t *testing.T) {
-	s := &Service{}
-	for _, body := range []string{
-		`{"queries":[{"statement":"SELECT 1 -- ann@example.com","credential":"session","error":"no \"canary\" here","runner_receipt":{"error":"canary","signed":"canary","status":"verified"}}]}`,
-		`{"queries":[{"statement":"SELECT 1 -- ann@example.com","error":"no canary`,
-	} {
-		read := body
-		if !strings.HasSuffix(read, "}") {
-			read += `"}]}`
-		}
-		from := s.apiOrigin(t.Context(), nil, &Operation{Path: "/api/v1/query/history"}, "/api/v1/query/history", &apiResult{Status: 200, Body: []byte(read)})
-		text, rest, ok := without(llm.WrapData("n1", body), from)
-		require.True(t, ok, body)
-		assert.Equal(t, ofCatalog, rest)
-		assert.Contains(t, text, "SELECT 1")
-		assert.NotContains(t, text, "canary")
-		assert.NotContains(t, text, "ann@")
-		assert.Contains(t, text, "</data-n1>", "the end of the data is kept")
-	}
-	from := s.apiOrigin(t.Context(), nil, &Operation{Path: "/api/v1/query/history"}, "/api/v1/query/history", &apiResult{Status: 200, Body: []byte(`{"queries":[{"statement":"SELECT 1","credential":"session"}]}`)})
-	assert.Equal(t, sensitivity.Clean, classOf(t, from))
-}

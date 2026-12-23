@@ -32,6 +32,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/tasks/taskstest"
@@ -283,6 +284,8 @@ type model struct {
 	fails error
 	calls []llm.ToolCall
 }
+
+func (m *model) MayHave(context.Context, string, sensitivity.Held) bool { return true }
 
 func (m *model) Resolve(_ context.Context, _ modelconn.Purpose, id string) (*modelconn.Resolved, error) {
 	m.mu.Lock()

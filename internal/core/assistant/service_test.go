@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -165,6 +166,8 @@ func (c *connected) Resolve(_ context.Context, purpose modelconn.Purpose, _ stri
 	}
 	return c.res, c.err
 }
+
+func (c *connected) MayHave(context.Context, string, sensitivity.Held) bool { return true }
 
 func connect(m llm.ChatModel) *connected {
 	return &connected{res: &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "c-" + m.Name(), Name: "Scripted", ContextTokens: 200_000}}}
