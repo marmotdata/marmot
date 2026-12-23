@@ -327,10 +327,11 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 		out = append(out, c.timeIssues(p.When, d.Trigger, said)...)
 	}
 
-	// A change the person asked for has a write to make it
+	// A change the person asked for has a write to make it. What starts the task is no request: "when a table is deleted" asks for nothing to be deleted
+	asked := startClause.ReplaceAllString(said, " ")
 	for _, verb := range c.writeVerbs() {
 		does := func(action, title string) bool { return slices.Contains(toolVerbs(action, title), verb) }
-		if !mentions(said, verb) || slices.ContainsFunc(d.Writes, func(a DraftAction) bool { return does(a.Binding.Action, a.Binding.Title) }) {
+		if !mentions(asked, verb) || slices.ContainsFunc(d.Writes, func(a DraftAction) bool { return does(a.Binding.Action, a.Binding.Title) }) {
 			continue
 		}
 		writes := c.writesOn(func(_ string, t draftTool) bool { return does(t.spec.Name, t.spec.Title) && !flagged[t.plugin] })
@@ -355,6 +356,9 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	}
 	return dedupeIssues(out)
 }
+
+// startClause matches the words for what starts a task, up to the comma or the end of the sentence.
+var startClause = regexp.MustCompile(`\b(?:whenever|when|as soon as|every time|each time|once|after|if)\b[^,.;:\n]*`)
 
 // estimateWords matches instructions that make do with a rough number.
 var estimateWords = regexp.MustCompile(`(?i)\b(?:estimat(?:e|es|ed|ing|ion)|approximate(?:ly)?)\b`)
@@ -509,7 +513,7 @@ func limitedTo(a DraftAction, value string) bool {
 	return false
 }
 
-// mentions reports whether text asks for verb (restart, restarts, restarting), and not as "never restart" or "without restarting".
+// mentions reports whether text asks for verb (restart, restarts, restarting), and not as "never restart" or "without restarting". One that was restarted is something that happened.
 func mentions(text, verb string) bool {
 	for i := 0; ; {
 		j := strings.Index(text[i:], verb)
@@ -526,7 +530,7 @@ func mentions(text, verb string) bool {
 		if end < 0 {
 			end = len(rest)
 		}
-		if suffix := rest[:end]; suffix != "" && !slices.Contains([]string{"s", "es", "ed", "d", "ing", "ting", "ning", "ling"}, suffix) {
+		if suffix := rest[:end]; suffix != "" && !slices.Contains([]string{"s", "es", "ing", "ting", "ning", "ling"}, suffix) {
 			continue
 		}
 		if !negation.MatchString(text[max(0, j-40):j]) {

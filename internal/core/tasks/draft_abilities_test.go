@@ -239,3 +239,21 @@ func TestADraftCountsUnlessAnEstimateIsAskedFor(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatStartsATaskIsNoRequestToDoIt(t *testing.T) {
+	for said, back := range map[string]bool{
+		"As soon as a deployment is deleted, tell me who owns it": false,
+		"When someone deletes a deployment, say who owns it":       false,
+		"List the deployments that were deleted today":            false,
+		"When a deployment is unhealthy, delete it":                true,
+		"Delete the api when it crashes":                           true,
+	} {
+		cat := testCatalogue(t)
+		cat.said = strings.ToLower(said)
+		p := proposedTask{Name: "Deployments", Instructions: "Look at the deployments."}
+		fix, _ := issueCodes(cat.consistency(p, cat.check(p, "x"), nil))
+		if slices.Contains(fix, "write_unbound") != back {
+			t.Errorf("%q: %v", said, fix)
+		}
+	}
+}
