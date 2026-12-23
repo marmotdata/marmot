@@ -71,13 +71,13 @@ func TestNamesThatDifferInCase(t *testing.T) {
 	f.items["pool.dataset.query"] = append(f.items["pool.dataset.query"], zfs("tank/Media", "FILESYSTEM", "/mnt/tank/Media", "7", "7", "0", "0"))
 	got, err := run(t, f)
 	require.NoError(t, err)
-	assert.Equal(t, "tank/Media", *got.assets["dataset/truenas/nas.tank.media"].Name)
+	assert.Equal(t, "tank/media", *got.assets["dataset/truenas/nas.tank.media"].Name, "the one that was there keeps its name")
+	assert.Contains(t, got.edges, "dataset/truenas/nas.tank.media DEPENDS_ON share/truenas/nas.smb.media")
 	n := 0
 	for mrn, a := range got.assets {
 		if strings.HasPrefix(mrn, "dataset/truenas/nas.tank.media~") {
 			n++
-			assert.Equal(t, "tank/media", *a.Name)
-			assert.Contains(t, got.edges, mrn+" DEPENDS_ON share/truenas/nas.smb.media")
+			assert.Equal(t, "tank/Media", *a.Name)
 		}
 	}
 	assert.Equal(t, 1, n)
@@ -212,18 +212,20 @@ func TestHost(t *testing.T) {
 
 func TestSchedule(t *testing.T) {
 	for want, s := range map[string]schedule{
-		"every hour":                       {"00", "*", "*", "*", "*"},
-		"every day at 03:05":               {"5", "3", "*", "*", "*"},
-		"every Sunday at 00:00":            {"0", "0", "*", "*", "7"},
-		"every Monday at 00:00":            {"0", "0", "*", "*", "mon"},
-		"on day 1 of every month at 12:30": {"30", "12", "1", "*", "*"},
-		"at the cron times */15 * * * *":   {"*/15", "*", "*", "*", "*"},
-		"at the cron times 0 0 * * 1-5":    {"0", "0", "*", "*", "1-5"},
-		"at the cron times 0 0 1 * 1":      {"0", "0", "1", "*", "1"},
-		"at the cron times 0 * * * 1":      {"0", "*", "*", "*", "1"},
-		"at the cron times 0 0,12 * * *":   {"0", "0,12", "*", "*", "*"},
-		"at the cron times 0 0 1,15 * *":   {"0", "0", "1,15", "*", "*"},
-		"at the cron times 0 0 1 6 *":      {"0", "0", "1", "6", "*"},
+		"every hour":                         {"00", "*", "*", "*", "*", "00:00", "23:59"},
+		"every day at 03:05":                 {"5", "3", "*", "*", "*", "00:00", "23:59"},
+		"every Sunday at 00:00":              {"0", "0", "*", "*", "7", "00:00", "23:59"},
+		"every Monday at 00:00":              {"0", "0", "*", "*", "mon", "00:00", "23:59"},
+		"on day 1 of every month at 12:30":   {"30", "12", "1", "*", "*", "00:00", "23:59"},
+		"at the cron times */15 * * * *":     {"*/15", "*", "*", "*", "*", "00:00", "23:59"},
+		"at the cron times 0 0 * * 1-5":      {"0", "0", "*", "*", "1-5", "00:00", "23:59"},
+		"at the cron times 0 0 1 * 1":        {"0", "0", "1", "*", "1", "00:00", "23:59"},
+		"at the cron times 0 * * * 1":        {"0", "*", "*", "*", "1", "00:00", "23:59"},
+		"at the cron times 0 0,12 * * *":     {"0", "0,12", "*", "*", "*", "00:00", "23:59"},
+		"at the cron times 0 0 1,15 * *":     {"0", "0", "1,15", "*", "*", "00:00", "23:59"},
+		"at the cron times 0 0 1 6 *":        {"0", "0", "1", "6", "*", "00:00", "23:59"},
+		"every hour between 09:00 and 17:00": {"0", "*", "*", "*", "*", "09:00", "17:00"},
+		"every hour between 00:00 and 06:00": {"0", "*", "*", "*", "*", "", "06:00"},
 	} {
 		assert.Equal(t, want, s.String())
 	}
@@ -237,4 +239,88 @@ func TestCovers(t *testing.T) {
 	assert.False(t, covers("tank/a/b/c", "tank", true, []string{"tank/a"}))
 	assert.False(t, covers("tank/a/tmp", "tank", true, []string{"*/tmp"}))
 	assert.True(t, covers("tank/a", "tank", true, []string{"tank/b"}))
+	assert.True(t, covers("tank/a/tmp/x", "tank", true, []string{"*/tmp"}), "a pattern is for the whole name")
+	assert.False(t, covers("tank/a/b", "tank", true, []string{"tank/*"}), "a star takes in slashes")
+	assert.False(t, covers("tank/a1", "tank", true, []string{"tank/a[!2]"}))
+	assert.True(t, covers("tank/a", "tank", true, []string{"["}))
+}
+
+func TestReplication(t *testing.T) {
+	both := func(id string, r replication) (to, from []string) {
+		r.Enabled = true
+		d := &dataset{ID: id}
+		d.cover(nil, []replication{r})
+		return d.replicatedTo, d.replicatedFrom
+	}
+	one := replication{Direction: "PUSH", Transport: "LOCAL", Sources: []string{"tank/media"}, Target: "fast/backup"}
+	_, from := both("fast/backup", one)
+	assert.Equal(t, []string{"tank/media"}, from)
+	_, from = both("fast/backup/own-documents", one)
+	assert.Empty(t, from, "the task doesn't write there")
+
+	deep := one
+	deep.Recursive, deep.Exclude = true, []string{"tank/media/tmp"}
+	_, from = both("fast/backup/films", deep)
+	assert.Equal(t, []string{"tank/media/films"}, from)
+	_, from = both("fast/backup/tmp", deep)
+	assert.Empty(t, from)
+	to, _ := both("tank/media/films", deep)
+	assert.Equal(t, []string{"fast/backup/films"}, to)
+
+	many := replication{Direction: "PUSH", Transport: "SSH", Sources: []string{"tank/a", "tank/b/c"}, Target: "vault/nas"}
+	to, from = both("tank/b/c", many)
+	assert.Equal(t, []string{"vault/nas/b/c on another system"}, to)
+	assert.Empty(t, from)
+	_, from = both("vault/nas/b", many)
+	assert.Empty(t, from, "the target of a push is not here")
+	many.Direction = "PULL"
+	to, from = both("vault/nas/b/c", many)
+	assert.Equal(t, []string{"tank/b/c on another system"}, from)
+	assert.Empty(t, to)
+	_, from = both("vault/nas/b", many)
+	assert.Empty(t, from)
+
+	pools := replication{Direction: "PUSH", Transport: "LOCAL", Sources: []string{"tank", "fast/b"}, Target: "vault"}
+	to, _ = both("fast/b", pools)
+	assert.Equal(t, []string{"vault/fast/b"}, to)
+	_, from = both("vault/tank", pools)
+	assert.Equal(t, []string{"tank"}, from)
+}
+
+func TestAppsPoolTakenAway(t *testing.T) {
+	f := newFake(t)
+	f.answers["docker.status"], f.leftover = obj{"status": "UNCONFIGURED"}, "fast/ix-apps"
+	const says = "Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool fast still holds apps, so choose it again to get them back."
+	_, err := run(t, f)
+	require.EqualError(t, err, says)
+	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
+	require.ErrorContains(t, err, says)
+	out, _ := read(t, f, toolHealth, nil)
+	assert.Equal(t, []any{says}, out["not_read"])
+}
+
+func TestDiskIdentity(t *testing.T) {
+	f := newFake(t)
+	f.items["disk.query"] = []obj{diskOf("sda", "SAME", "tank"), diskOf("sdb", "SAME", "tank")}
+	f.edit("disk.query", "sda", obj{"identifier": "{serial_lunid}SAME_1"})
+	f.edit("disk.query", "sdb", obj{"identifier": "{serial_lunid}SAME_2"})
+	before, err := run(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, "sda", before.assets["disk/truenas/nas.same_1"].Metadata["device"])
+	f.items["disk.query"][0]["name"], f.items["disk.query"][1]["name"] = "sdb", "sda"
+	after, err := run(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, "sdb", after.assets["disk/truenas/nas.same_1"].Metadata["device"], "the same disk keeps its name when the devices swap")
+	assert.Len(t, after.assets, len(before.assets))
+}
+
+func TestLockedShareAndPausedScrub(t *testing.T) {
+	f := newFake(t)
+	f.edit("pool.dataset.query", "tank/media", obj{"locked": true, "encrypted": true})
+	f.edit("pool.query", "tank", obj{"scan": obj{"function": "SCRUB", "state": "SCANNING", "start_time": date("2026-12-20T00:00:00Z"), "pause": date("2026-12-21T00:00:00Z"), "end_time": nil}})
+	got, err := run(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, false, got.assets["share/truenas/nas.smb.media"].Metadata["reachable"])
+	assert.Equal(t, true, got.assets["share/truenas/nas.smb.media"].Metadata["enabled"])
+	assert.Equal(t, "scrub paused since 2026-12-21", got.assets["pool/truenas/nas.tank"].Metadata["last_scan"])
 }

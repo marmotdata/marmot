@@ -55,7 +55,7 @@ type ShareFields struct {
 	Protocol string   `json:"protocol" metadata:"protocol" description:"SMB or NFS"`
 	Path     string   `json:"path,omitempty" metadata:"path" description:"Folder that is shared"`
 	Enabled  bool     `json:"enabled" metadata:"enabled" description:"Whether the share is switched on"`
-	Serving  bool     `json:"reachable" metadata:"reachable" description:"Whether the share is switched on and its service runs"`
+	Serving  bool     `json:"reachable" metadata:"reachable" description:"Whether the share is switched on, its service runs and its data is not locked"`
 	ReadOnly bool     `json:"read_only" metadata:"read_only" description:"Whether clients can only read"`
 	Purpose  string   `json:"purpose,omitempty" metadata:"purpose" description:"Preset an SMB share uses, such as TIMEMACHINE_SHARE"`
 	Clients  []string `json:"allowed_clients,omitempty" metadata:"allowed_clients" description:"Networks and machines that may mount an NFS share. Missing when any may"`

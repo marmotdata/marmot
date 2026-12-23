@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -109,8 +110,8 @@ func (n *nas) health(ctx context.Context) (shortened, string, error) {
 		}
 	}
 	for _, a := range n.apps {
-		if a.State == "CRASHED" {
-			h.apps.add(problem{a.Name, "crashed"})
+		if text := a.trouble(); text != "" {
+			h.apps.add(problem{a.Name, text})
 		}
 		if a.Upgrade {
 			h.updates.add(problem{a.Name, "can be updated from " + a.Version + " to " + firstOf(a.Latest, "a newer version")})
@@ -121,9 +122,7 @@ func (n *nas) health(ctx context.Context) (shortened, string, error) {
 			h.unprotected.add(d.ID)
 		}
 	}
-	for _, p := range n.notRead {
-		h.notRead = append(h.notRead, p.reason)
-	}
+	h.notRead = n.reasons()
 	return h, h.summary(), nil
 }
 
@@ -144,7 +143,7 @@ func (h *nasHealth) summary() string {
 	say(h.alerts.Count, "active alert", "active alerts")
 	say(h.pools.Count, "pool with a problem", "pools with a problem", names(h.pools)...)
 	say(h.replications.Count, "failed replication task", "failed replication tasks", names(h.replications)...)
-	say(h.apps.Count, "crashed app", "crashed apps", names(h.apps)...)
+	say(h.apps.Count, "app with a problem", "apps with a problem", names(h.apps)...)
 	say(h.updates.Count, "app update", "app updates", names(h.updates)...)
 	say(h.unprotected.Count, "dataset without a snapshot or replication task", "datasets without a snapshot or replication task")
 	text := "Nothing needs attention"
@@ -205,6 +204,19 @@ func (p *pool) trouble() string {
 	return ""
 }
 
+// trouble says what is wrong with an app, and is empty when nothing is.
+func (a *app) trouble() string {
+	if a.State == "CRASHED" {
+		return "it has crashed"
+	}
+	for _, c := range a.Workloads.Containers {
+		if c.State == "crashed" {
+			return "its container " + clip(c.Service, maxText) + " has crashed"
+		}
+	}
+	return ""
+}
+
 type diskLine struct {
 	Device      string   `json:"device"`
 	Serial      string   `json:"serial,omitempty"`
@@ -242,7 +254,7 @@ func (n *nas) poolStatus(ctx context.Context, name string) (shortened, string, e
 	if err := n.readPools(ctx); err != nil {
 		return nil, "", err
 	}
-	if err := n.mustHaveRead(); err != nil {
+	if err := n.mustHaveRead(typePool); err != nil {
 		return nil, "", err
 	}
 	i := slices.IndexFunc(n.pools, func(p pool) bool { return p.Name == name })
@@ -260,9 +272,25 @@ func (n *nas) poolStatus(ctx context.Context, name string) (shortened, string, e
 	out := poolStatus{Name: p.Name, Status: p.Status, Healthy: p.Healthy, Problem: p.trouble(), Layout: p.layout(), LastScan: p.lastScan(), Size: p.Size, Used: p.Allocated, Free: p.Free}
 	disks := &list[diskLine]{}
 	errorsOf := map[string]vdev{}
+	var gone []diskLine
+	var broken []string
 	for _, group := range p.Topology {
-		collect(group, errorsOf)
+		for _, v := range leaves(group) {
+			name := firstOf(v.Disk, "a missing disk")
+			if v.Disk != "" {
+				errorsOf[v.Disk] = v
+			}
+			// A spare disk that waits says AVAIL.
+			if v.Status != "ONLINE" && v.Status != "AVAIL" && v.Status != "INUSE" && v.Status != "" {
+				broken = append(broken, name+" ("+v.Status+")")
+			}
+			if !slices.ContainsFunc(n.disks, func(k disk) bool { return k.Pool == p.Name && k.Name == v.Disk }) {
+				gone = append(gone, diskLine{Device: name, State: v.Status, ReadErrors: v.Stats.Read, WriteErrors: v.Stats.Write, Checksum: v.Stats.Checksum})
+			}
+		}
 	}
+	slices.Sort(broken)
+	disks.add(gone...)
 	var devices []string
 	for _, k := range n.disks {
 		if k.Pool == p.Name {
@@ -281,15 +309,16 @@ func (n *nas) poolStatus(ctx context.Context, name string) (shortened, string, e
 		}
 	}
 	out.Disks = disks
-	for _, part := range n.notRead {
-		out.NotRead = append(out.NotRead, part.reason)
-	}
+	out.NotRead = n.reasons()
 
 	summary := fmt.Sprintf("%s is %s", p.Name, firstOf(map[bool]string{true: "healthy"}[out.Problem == "" && !p.Warning], strings.ToLower(p.Status)))
 	if out.Problem != "" {
 		summary = fmt.Sprintf("%s has a problem: %s", p.Name, out.Problem)
 	} else if p.Warning {
 		summary = fmt.Sprintf("%s works, and TrueNAS warns about it. Its alerts say why", p.Name)
+	}
+	if len(broken) > 0 {
+		summary += ". Disks that don't work: " + strings.Join(cut(broken, maxNamed), ", ")
 	}
 	if p.Size != nil && p.Allocated != nil && *p.Size > 0 {
 		full := int(100 * float64(*p.Allocated) / float64(*p.Size))
@@ -302,14 +331,17 @@ func (n *nas) poolStatus(ctx context.Context, name string) (shortened, string, e
 	return out, summary, nil
 }
 
-// collect finds the disks in the groups of a pool.
-func collect(group []vdev, into map[string]vdev) {
+// leaves are the disks in the groups of a pool. One that dropped out has no name.
+func leaves(group []vdev) []vdev {
+	var out []vdev
 	for _, v := range group {
-		if v.Disk != "" {
-			into[v.Disk] = v
+		if len(v.Children) == 0 {
+			out = append(out, v)
+		} else {
+			out = append(out, leaves(v.Children)...)
 		}
-		collect(v.Children, into)
 	}
+	return out
 }
 
 type usageLine struct {
@@ -332,6 +364,7 @@ type datasetUsage struct {
 	ReplicatedFrom []string         `json:"replicated_from,omitempty"`
 	NotRead        []string         `json:"not_read,omitempty"`
 	UsedBy         *list[string]    `json:"used_by,omitempty"`
+	Note           string           `json:"note,omitempty"`
 	Largest        *list[usageLine] `json:"largest_below_it,omitempty"`
 }
 
@@ -347,15 +380,22 @@ func (d datasetUsage) short(most int) any {
 }
 
 func (n *nas) datasetUsage(ctx context.Context, name string) (shortened, string, error) {
-	if err := n.readDatasets(ctx); err != nil {
-		return nil, "", err
+	for _, read := range []func(context.Context) error{n.readPools, n.readDatasets} {
+		if err := read(ctx); err != nil {
+			return nil, "", err
+		}
 	}
-	if err := n.mustHaveRead(); err != nil {
+	if err := n.mustHaveRead(typeDataset); err != nil {
 		return nil, "", err
 	}
 	name = strings.TrimSuffix(name, "/")
 	i := slices.IndexFunc(n.datasets, func(d *dataset) bool { return d.ID == name || d.Mountpoint == name && name != "" })
 	if i < 0 {
+		for j := range n.pools {
+			if p := &n.pools[j]; p.offline() && within(strings.TrimPrefix(name, "/mnt/"), p.Name) {
+				return nil, "", status.Error(codes.FailedPrecondition, p.unreadable())
+			}
+		}
 		var tops []string
 		for _, d := range n.datasets {
 			if !strings.Contains(d.ID, "/") {
@@ -365,7 +405,7 @@ func (n *nas) datasetUsage(ctx context.Context, name string) (shortened, string,
 		return nil, "", unknown("dataset", name, tops)
 	}
 	d := n.datasets[i]
-	for _, read := range []func(context.Context) error{n.readPools, n.readShares, n.readApps, n.readMachines} {
+	for _, read := range []func(context.Context) error{n.readShares, n.readApps, n.readMachines} {
 		if err := read(ctx); err != nil {
 			return nil, "", err
 		}
@@ -385,10 +425,8 @@ func (n *nas) datasetUsage(ctx context.Context, name string) (shortened, string,
 	}
 	slices.SortStableFunc(largest.Items, func(a, b usageLine) int { return int(min(max(b.Used-a.Used, -1), 1)) })
 	out.Largest = largest
-	out.UsedBy = n.users(d.ID)
-	for _, part := range n.notRead {
-		out.NotRead = append(out.NotRead, part.reason)
-	}
+	out.UsedBy, out.Note = n.users(d)
+	out.NotRead = n.reasons()
 
 	summary := fmt.Sprintf("%s uses %s: %s of its own data, %s in snapshots and %s below it", d.ID, size(out.Used), size(out.OwnData), size(out.SnapshotData), size(out.ChildData))
 	if largest.Count > 0 && out.ChildData > out.OwnData {
@@ -400,8 +438,8 @@ func (n *nas) datasetUsage(ctx context.Context, name string) (shortened, string,
 	return out, summary, nil
 }
 
-// users names what is on a dataset, by the same links the catalog has.
-func (n *nas) users(id string) *list[string] {
+// users names what is on a dataset, by the same links the catalog has, and what reaches it through a folder above it. The note says what that can't show.
+func (n *nas) users(of *dataset) (*list[string], string) {
 	d := n.discovery("nas")
 	d.addAll()
 	kinds := map[string]string{}
@@ -412,11 +450,42 @@ func (n *nas) users(id string) *list[string] {
 	}
 	out := &list[string]{}
 	for _, e := range d.result.Lineage {
-		if e.Type == edgeDependsOn && e.Source == d.data[id] && kinds[e.Target] != "" {
+		if e.Type == edgeDependsOn && e.Source == d.data[of.ID] && kinds[e.Target] != "" {
 			out.add(kinds[e.Target])
 		}
 	}
-	return out
+	above := func(kind, name string, paths ...string) {
+		for _, p := range paths {
+			if p = path.Clean(p); of.Mountpoint != "" && p != of.Mountpoint && within(of.Mountpoint, p) {
+				out.add(kind + " " + name + " (through " + p + ")")
+				return
+			}
+		}
+	}
+	for _, s := range n.shares {
+		// NFS doesn't show clients the datasets below the one it shares.
+		if s.protocol == "SMB" {
+			above(typeShare, s.label(), s.Path)
+		}
+	}
+	var stopped []string
+	for i := range n.apps {
+		a := &n.apps[i]
+		above(typeApp, a.Name, a.paths()...)
+		if len(a.Workloads.Containers) == 0 {
+			stopped = append(stopped, a.Name)
+		}
+	}
+	for i := range n.vms {
+		above(typeVM, n.vms[i].Name, n.vms[i].paths()...)
+	}
+	for i := range n.lxc {
+		above(typeContainer, n.lxc[i].Name, n.lxc[i].paths()...)
+	}
+	if len(stopped) == 0 {
+		return out, ""
+	}
+	return out, "These apps may use it too, because TrueNAS shows an app's folders only while it runs: " + strings.Join(cut(stopped, 10), ", ")
 }
 
 type containerLine struct {
@@ -448,7 +517,7 @@ func (n *nas) appStatus(ctx context.Context, name string) (shortened, string, er
 	if err := n.readApps(ctx); err != nil {
 		return nil, "", err
 	}
-	if err := n.mustHaveRead(); err != nil {
+	if err := n.mustHaveRead(typeApp); err != nil {
 		return nil, "", err
 	}
 	i := slices.IndexFunc(n.apps, func(a app) bool { return strings.EqualFold(a.Name, name) })
@@ -470,6 +539,8 @@ func (n *nas) appStatus(ctx context.Context, name string) (shortened, string, er
 	summary := fmt.Sprintf("%s is %s", a.Name, strings.ToLower(a.State))
 	if a.State == "CRASHED" {
 		summary = a.Name + " has crashed"
+	} else if text := a.trouble(); text != "" {
+		summary += ", but " + text
 	}
 	if a.Upgrade {
 		out.Latest = a.Latest
@@ -478,12 +549,25 @@ func (n *nas) appStatus(ctx context.Context, name string) (shortened, string, er
 	return out, summary, nil
 }
 
-// mustHaveRead refuses an answer about something that could not be read.
-func (n *nas) mustHaveRead() error {
-	if len(n.notRead) == 0 {
-		return nil
+// mustHaveRead refuses an answer about something of which nothing could be read.
+func (n *nas) mustHaveRead(assetType string) error {
+	for _, p := range n.notRead {
+		if p.assetType == assetType && p.under == "" {
+			return status.Error(codes.FailedPrecondition, p.reason)
+		}
 	}
-	return status.Error(codes.FailedPrecondition, n.notRead[0].reason)
+	return nil
+}
+
+// reasons says once each what could not be read.
+func (n *nas) reasons() []string {
+	var out []string
+	for _, p := range n.notRead {
+		if !slices.Contains(out, p.reason) {
+			out = append(out, p.reason)
+		}
+	}
+	return out
 }
 
 func unknown(kind, name string, known []string) error {

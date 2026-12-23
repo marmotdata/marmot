@@ -53,10 +53,11 @@ func (e *callError) missing() bool { return e.code == codeNoMethod || e.name == 
 
 // client is one signed-in connection. TrueNAS counts sign-ins and locks an address out after too many, so a run or a tool makes one and sends its calls down it one after the other.
 type client struct {
-	config *Config
-	conn   *websocket.Conn
-	trust  certificateTrust
-	last   int
+	config   *Config
+	conn     *websocket.Conn
+	trust    certificateTrust
+	last     int
+	signedIn bool
 	// rights are the names of the roles TrueNAS reports for the user.
 	rights []string
 }
@@ -102,7 +103,7 @@ func (c *client) signIn(ctx context.Context) error {
 	}
 	switch answer.Type {
 	case "SUCCESS":
-		c.rights = words(answer.User.Privilege)
+		c.rights, c.signedIn = words(answer.User.Privilege), true
 		return nil
 	case "EXPIRED":
 		return fmt.Errorf("%w: the API key has expired. Make a new one", errSignIn)
@@ -230,7 +231,11 @@ func (c *client) broken(ctx context.Context, err error) error {
 	case errors.Is(err, websocket.ErrReadLimit):
 		return errors.New("TrueNAS sent more than Marmot reads at once") //nolint:staticcheck // a sentence that starts with a name
 	}
-	return fmt.Errorf("TrueNAS at %s closed the connection. It does so for 10 minutes after too many sign-ins in a row", c.config.address) //nolint:staticcheck // a sentence that starts with a name
+	hint := ""
+	if !c.signedIn {
+		hint = ". It does so for 10 minutes after too many sign-ins in a row"
+	}
+	return fmt.Errorf("TrueNAS at %s closed the connection%s", c.config.address, hint) //nolint:staticcheck // a sentence that starts with a name
 }
 
 // unreachable says what a failed connection means, since a person sees it while setting up.

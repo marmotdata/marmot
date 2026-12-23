@@ -54,10 +54,10 @@ func TestHealth(t *testing.T) {
 	}, items(out, "alerts"))
 	assert.Equal(t, []any{obj{"name": "fast", "problem": "its state is DEGRADED"}}, items(out, "pools"))
 	assert.Equal(t, []any{obj{"name": "media to fast", "problem": "its last run failed"}}, items(out, "replication_tasks"))
-	assert.Equal(t, []any{obj{"name": "old", "problem": "crashed"}}, items(out, "apps"))
+	assert.Equal(t, []any{obj{"name": "old", "problem": "it has crashed"}}, items(out, "apps"))
 	assert.Equal(t, []any{obj{"name": "jellyfin", "problem": "can be updated from 1.2.0 to 1.3.0"}}, items(out, "app_updates"))
 	assert.Equal(t, []any{"tank/Photo Album", "tank/vm", "tank/vm/home assistant"}, items(out, "datasets_without_snapshot_or_replication_task"))
-	assert.Equal(t, "2 active alerts, 1 pool with a problem (fast), 1 failed replication task (media to fast), 1 crashed app (old), 1 app update (jellyfin), 3 datasets without a snapshot or replication task", summary)
+	assert.Equal(t, "2 active alerts, 1 pool with a problem (fast), 1 failed replication task (media to fast), 1 app with a problem (old), 1 app update (jellyfin), 3 datasets without a snapshot or replication task", summary)
 	assert.NotContains(t, out, "not_read")
 
 	f.refuse["alert.list"], f.answers["docker.status"] = "EACCES", obj{"status": "FAILED"}
@@ -84,7 +84,7 @@ func TestPoolStatus(t *testing.T) {
 	assert.NotContains(t, disks[2], "celsius")
 
 	out, summary = read(t, f, toolPool, obj{"name": "fast"})
-	assert.Equal(t, "fast has a problem: its state is DEGRADED. It is 10% full", summary)
+	assert.Equal(t, "fast has a problem: its state is DEGRADED. Disks that don't work: nvme1n1 (FAULTED). It is 10% full", summary)
 	assert.Equal(t, "FAULTED", items(out, "disks")[1].(obj)["state"])
 
 	f.refuse["disk.temperatures"] = "EACCES"
@@ -106,6 +106,7 @@ func TestDatasetUsage(t *testing.T) {
 		assert.Equal(t, 14.0, out["snapshots"])
 		assert.Equal(t, []any{"every day at 03:00, kept for 2 weeks"}, out["snapshot_schedules"])
 		assert.ElementsMatch(t, []any{"Share Media", "Share /mnt/tank/media/films", "App jellyfin", "LXC Container pihole"}, items(out, "used_by"))
+		assert.Contains(t, out["note"], "only while it runs: old")
 	}
 	out, summary := read(t, f, toolDataset, obj{"name": "tank"})
 	assert.Equal(t, []any{obj{"name": "tank/media", "used_bytes": 4000.0}, obj{"name": "tank/Photo Album", "used_bytes": 900.0}, obj{"name": "tank/vm", "used_bytes": 500.0}}, items(out, "largest_below_it"))
@@ -168,4 +169,48 @@ func TestToolsOnlyRead(t *testing.T) {
 		}
 		assert.True(t, slices.Contains([]string{"query", "info", "ip_in_use", "status", "config", "temperatures", "snapshot_count", "list", "login_ex"}, verb), call)
 	}
+}
+
+func TestAnswersAboutBrokenThings(t *testing.T) {
+	f := newFake(t)
+	f.edit("pool.query", "fast", obj{"topology": obj{"data": []obj{{"type": "MIRROR", "status": "DEGRADED", "children": []obj{member("nvme0n1", "ONLINE", 0), {"type": "DISK", "disk": nil, "status": "UNAVAIL", "children": []obj{}}}}}, "spare": []obj{member("sdz", "AVAIL", 0)}}})
+	out, summary := read(t, f, toolPool, obj{"name": "fast"})
+	assert.Equal(t, "fast has a problem: its state is DEGRADED. Disks that don't work: a missing disk (UNAVAIL). It is 10% full", summary)
+	assert.Contains(t, fmt.Sprint(items(out, "disks")), "a missing disk")
+
+	jellyfin := f.items["app.query"][0]["active_workloads"].(obj)["container_details"].([]obj)[0]
+	jellyfin["state"] = "crashed"
+	_, summary = read(t, f, toolApp, obj{"name": "jellyfin"})
+	assert.Contains(t, summary, "jellyfin is running, but its container jellyfin has crashed")
+	out, _ = read(t, f, toolHealth, nil)
+	assert.Contains(t, items(out, "apps"), any(obj{"name": "jellyfin", "problem": "its container jellyfin has crashed"}))
+
+	f.items["sharing.smb.query"] = append(f.items["sharing.smb.query"], obj{"name": "Everything", "path": "/mnt/tank", "enabled": true})
+	out, _ = read(t, f, toolDataset, obj{"name": "tank/media"})
+	assert.Contains(t, items(out, "used_by"), "Share Everything (through /mnt/tank)")
+
+	f.edit("pool.query", "fast", obj{"status": "OFFLINE", "healthy": false, "topology": nil, "size": nil, "allocated": nil, "free": nil})
+	f.items["pool.dataset.query"] = f.items["pool.dataset.query"][:6]
+	const offline = "Marmot can't read the datasets of the pool fast, because the pool is offline."
+	for _, name := range []string{"fast/backup", "/mnt/fast/backup", "fast"} {
+		_, err := execute(t, f, toolDataset, obj{"name": name})
+		require.ErrorContains(t, err, offline)
+	}
+	out, _ = read(t, f, toolDataset, obj{"name": "tank/media"})
+	assert.Equal(t, []any{offline}, out["not_read"])
+	_, summary = read(t, f, toolPool, obj{"name": "fast"})
+	assert.Contains(t, summary, "it is offline")
+	_, err := execute(t, f, toolApp, obj{"name": "jellyfin"})
+	require.NoError(t, err)
+}
+
+func TestLongReplicationTask(t *testing.T) {
+	f := newFake(t)
+	var sources []string
+	for i := range 120 {
+		sources = append(sources, fmt.Sprintf("tank/%s%d", strings.Repeat("s", 180), i))
+	}
+	f.edit("replication.query", "media to fast", obj{"source_datasets": append(sources, "tank/media")})
+	out, _ := read(t, f, toolDataset, obj{"name": "tank/media"})
+	assert.Equal(t, []any{"fast/backup/media"}, out["replicated_to"])
 }

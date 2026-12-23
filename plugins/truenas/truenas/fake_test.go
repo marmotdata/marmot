@@ -39,8 +39,10 @@ type fake struct {
 	whole bool
 	// nothing is a call answered with null.
 	nothing string
-	calls   []string
-	signIns int
+	// leftover is a dataset TrueNAS keeps for itself, which it counts snapshots of and lists nowhere.
+	leftover string
+	calls    []string
+	signIns  int
 }
 
 func date(text string) obj {
@@ -69,11 +71,7 @@ func zfs(id, kind, mount string, used, own, snaps, below string) obj {
 }
 
 func diskOf(name, serial, pool string) obj {
-	d := obj{"identifier": "{serial}" + serial, "name": name, "serial": serial, "model": "WDC WD40", "type": "HDD", "size": 4000787030016, "rotationrate": 5400, "bus": "ATA", "pool": pool, "description": canary, "passwd": canary}
-	if pool == "" {
-		d["pool"] = nil
-	}
-	return d
+	return obj{"identifier": "{serial}" + serial, "name": name, "serial": serial, "model": "WDC WD40", "type": "HDD", "size": 4000787030016, "rotationrate": 5400, "bus": "ATA", "pool": pool, "description": canary, "passwd": canary}
 }
 
 func member(name, status string, checksum int) obj {
@@ -112,17 +110,17 @@ func newFake(t *testing.T) *fake {
 		"replication.query": {
 			{"id": 1, "name": "media to fast", "direction": "PUSH", "transport": "LOCAL", "source_datasets": []string{"tank/media"}, "target_dataset": "fast/backup", "recursive": true, "exclude": []string{}, "enabled": true, "encryption_key": canary, "ssh_credentials": obj{"attributes": obj{"private_key": canary}}, "state": obj{"state": "ERROR", "error": canary}},
 		},
-		"disk.query": {diskOf("sda", "WD-1", "tank"), diskOf("sdb", "WD-2", "tank"), diskOf("sdc", "WD-3", "tank"), diskOf("nvme0n1", "NV-1", "fast"), diskOf("nvme1n1", "NV-2", "fast"), diskOf("sdd", "", "")},
+		"disk.query": {diskOf("sda", "WD-1", "tank"), diskOf("sdb", "WD-2", "tank"), diskOf("sdc", "WD-3", "tank"), diskOf("nvme0n1", "NV-1", "fast"), diskOf("nvme1n1", "NV-2", "fast"), {"identifier": "{devicename}sdd", "name": "sdd", "serial": "", "model": "Virtual", "type": "HDD", "size": 5, "rotationrate": nil, "bus": "SCSI", "pool": nil, "description": canary}},
 		"service.query": {
 			{"id": 4, "service": "cifs", "state": "RUNNING", "enable": true, "pids": []int{1}}, {"id": 9, "service": "nfs", "state": "STOPPED", "enable": false, "pids": []int{}}, {"id": 5, "service": "ssh", "state": "RUNNING"},
 		},
 		"sharing.smb.query": {
-			{"id": 1, "name": "Media", "path": "/mnt/tank/media", "dataset": "tank/media", "relative_path": "", "enabled": true, "readonly": false, "purpose": "DEFAULT_SHARE", "comment": canary, "options": obj{"x": canary}},
+			{"id": 1, "name": "Media", "path": "/mnt/tank/media", "enabled": true, "readonly": false, "purpose": "DEFAULT_SHARE", "comment": canary, "options": obj{"x": canary}},
 		},
 		"sharing.nfs.query": {
-			{"id": 1, "path": "/mnt/tank/media/films", "dataset": nil, "enabled": true, "ro": true, "networks": []string{"192.0.2.0/24"}, "hosts": []string{}, "comment": canary},
-			{"id": 2, "path": "/mnt/tank/media/films", "dataset": nil, "enabled": true, "ro": true, "networks": []string{}, "hosts": []string{"desk.lan"}, "comment": canary},
-			{"id": 3, "path": "/mnt/tank/media/films", "dataset": nil, "enabled": false, "ro": false, "networks": []string{}, "hosts": []string{}, "comment": canary},
+			{"id": 1, "path": "/mnt/tank/media/films", "enabled": true, "ro": true, "networks": []string{"192.0.2.0/24"}, "hosts": []string{}, "comment": canary},
+			{"id": 2, "path": "/mnt/tank/media/films", "enabled": true, "ro": true, "networks": []string{}, "hosts": []string{"desk.lan"}, "comment": canary},
+			{"id": 3, "path": "/mnt/tank/media/films", "enabled": false, "ro": false, "networks": []string{}, "hosts": []string{}, "comment": canary},
 		},
 		"app.query": {
 			{"id": "jellyfin", "name": "jellyfin", "state": "RUNNING", "version": "1.2.0", "human_version": "10.11.1_1.2.0", "latest_version": "1.3.0", "upgrade_available": true, "image_updates_available": false, "custom_app": false, "notes": canary, "config": obj{"password": canary}, "portals": obj{"Web UI": canary},
@@ -247,6 +245,9 @@ func (f *fake) answer(method string, params []any, signedIn *bool) (any, string)
 			out = append(out, item)
 		}
 		return out, ""
+	}
+	if method == "pool.dataset.snapshot_count" && len(params) == 1 && strings.HasSuffix(fmt.Sprint(params[0]), "/ix-apps") && params[0] != f.leftover {
+		return nil, "ENOENT"
 	}
 	want := map[string]int{"interface.ip_in_use": 1, "disk.temperatures": 1, "pool.dataset.snapshot_count": 1}[method]
 	answer, ok := f.answers[method]

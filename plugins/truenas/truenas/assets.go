@@ -38,8 +38,9 @@ type discovery struct {
 	name   string
 	result pluginsdk.DiscoveryResult
 	// names holds the exact name behind each MRN given out, and sent the MRNs of the assets sent, so no edge points at an asset that is not there.
-	names map[string]string
-	sent  map[string]bool
+	names  map[string]string
+	sent   map[string]bool
+	locked map[string]bool
 	// data maps the ID and the folder of each dataset and pool to its MRN.
 	data map[string]string
 }
@@ -67,7 +68,7 @@ func discover(ctx context.Context, c *client) (*pluginsdk.DiscoveryResult, error
 }
 
 func (n *nas) discovery(name string) *discovery {
-	return &discovery{nas: n, name: name, names: map[string]string{}, sent: map[string]bool{}, data: map[string]string{}}
+	return &discovery{nas: n, name: name, names: map[string]string{}, sent: map[string]bool{}, locked: map[string]bool{}, data: map[string]string{}}
 }
 
 // addAll turns what was read into assets and links. Pools and datasets come first, because the rest is linked to them.
@@ -101,7 +102,7 @@ func shortHost(name string) string {
 	return short
 }
 
-// mrn names an asset. MRNs ignore case and ZFS does not, so of two datasets named Media and media the second carries a digest of its name.
+// mrn names an asset. MRNs ignore case and ZFS does not, so of two datasets named Media and media one carries a digest of its name.
 func (d *discovery) mrn(assetType string, parts ...string) string {
 	parts = slices.Concat([]string{d.name}, parts)
 	exact := strings.Join(parts, "/")
@@ -166,9 +167,6 @@ func (d *discovery) addPools(system string) {
 			d.count(mrn, "total_bytes", *p.Size)
 			d.count(mrn, "used_bytes", *p.Allocated)
 		}
-		if p.offline() {
-			d.leaveOut(mrn, typeDataset, fmt.Sprintf("Marmot can't read the datasets of the pool %s, because the pool is offline.", p.Name))
-		}
 	}
 }
 
@@ -206,6 +204,9 @@ func (p *pool) lastScan() string {
 	case "FINISHED":
 		return fmt.Sprintf("%s finished on %s with %d errors", kind, s.End.day(), s.Errors)
 	case "SCANNING":
+		if s.Pause != nil && !s.Pause.IsZero() {
+			return fmt.Sprintf("%s paused since %s", kind, s.Pause.day())
+		}
 		return fmt.Sprintf("%s running since %s", kind, s.Start.day())
 	}
 	return fmt.Sprintf("%s of %s was %s", kind, s.Start.day(), strings.ToLower(s.State))
@@ -213,6 +214,12 @@ func (p *pool) lastScan() string {
 
 func (d *discovery) addDatasets() {
 	slices.SortFunc(d.datasets, func(a, b *dataset) int { return strings.Compare(a.ID, b.ID) })
+	for _, s := range d.datasets {
+		// Of names that differ only in what an MRN ignores, the one an MRN can hold as it is keeps it, whichever came first.
+		if strings.Contains(s.ID, "/") && s.ID == strings.ToLower(s.ID) && !strings.ContainsAny(s.ID, " ") {
+			d.mrn(typeDataset, strings.Split(s.ID, "/")...)
+		}
+	}
 	for _, s := range d.datasets {
 		if !strings.Contains(s.ID, "/") {
 			// The dataset at the top of a pool is the pool to people, so it is not told apart.
@@ -223,7 +230,7 @@ func (d *discovery) addDatasets() {
 		}
 		mrn := d.mrn(typeDataset, strings.Split(s.ID, "/")...)
 		parent := d.dataset(path.Dir(s.ID))
-		d.data[s.ID] = mrn
+		d.data[s.ID], d.locked[mrn] = mrn, s.Locked
 		if s.Mountpoint != "" {
 			d.data[s.Mountpoint] = mrn
 		}
@@ -274,7 +281,7 @@ func (d *discovery) addDisks(system string) {
 			// Two disks with one serial number, as some virtual ones have.
 			mrn = d.mrn(typeDisk, k.id(), k.Name)
 		}
-		d.add(typeDisk, firstOf(k.Model, "Disk")+" "+k.id(), mrn, DiskFields{Device: k.Name, Serial: k.Serial, Model: k.Model, Kind: k.Type, Size: k.Size, Rotation: k.Rotation, Bus: k.Bus, Pool: k.Pool})
+		d.add(typeDisk, firstOf(k.Model, "Disk")+" "+firstOf(strings.TrimSpace(k.Serial), k.id()), mrn, DiskFields{Device: k.Name, Serial: k.Serial, Model: k.Model, Kind: k.Type, Size: k.Size, Rotation: k.Rotation, Bus: k.Bus, Pool: k.Pool})
 		d.link(system, mrn, edgeContains)
 		d.link(mrn, d.data[k.Pool], edgeDependsOn)
 	}
@@ -293,9 +300,12 @@ func (d *discovery) addShares(system string) {
 			end++
 		}
 		mrn := d.mrn(typeShare, append([]string{strings.ToLower(s.protocol)}, strings.Split(strings.Trim(s.label(), "/"), "/")...)...)
-		d.add(typeShare, s.label(), mrn, shareFields(d.shares[i:end]))
+		home := d.holder(s.Path)
+		fields := shareFields(d.shares[i:end])
+		fields.Serving = fields.Serving && !d.locked[home]
+		d.add(typeShare, s.label(), mrn, fields)
 		d.link(system, mrn, edgeContains)
-		d.link(firstOf(d.dataset(s.Dataset), d.holder(s.Path)), mrn, edgeDependsOn)
+		d.link(home, mrn, edgeDependsOn)
 	}
 }
 

@@ -24,7 +24,7 @@ An app is linked to its containers if your Docker pipeline uses the host name of
 
 ## When something can't be read
 
-A run fails and says why when Marmot can't read a part of the server, such as when a pool is offline, the apps service is stopped or the key lacks a right. The catalog then keeps what it knew.
+A run fails and says why when Marmot can't read a part of the server, such as when a pool is offline, the apps service is stopped, no pool is chosen for apps that are still there or the key lacks a right. The catalog then keeps what it knew.
 
 ## What Marmot leaves out
 
@@ -34,7 +34,7 @@ A dataset without a snapshot or replication task can still have a backup made in
 
 ## Naming
 
-Everything is named after the host name of the server, and a disk after its serial number. When you rename the server, set **Name in the catalog** to the old name to keep the same assets. Every new TrueNAS is called `truenas`, so if you have two, rename one or give each pipeline its own **Zone**.
+Everything is named after the host name of the server, and a disk after what TrueNAS itself knows it by, which is the serial number for most. A disk without one is named after its device, such as `sdd`, and that can change when the server restarts. When you rename the server, set **Name in the catalog** to the old name to keep the same assets. Every new TrueNAS is called `truenas`, so if you have two, rename one or give each pipeline its own **Zone**.
 
 ## Supported versions
 

@@ -38,7 +38,9 @@ type pool struct {
 		Start    instant `json:"start_time"`
 		End      instant `json:"end_time"`
 		Errors   int64   `json:"errors"`
-		Percent  float64 `json:"percentage"`
+		// Pause is set while a scan is paused.
+		Pause   *instant `json:"pause"`
+		Percent float64  `json:"percentage"`
 	} `json:"scan"`
 	Topology map[string][]vdev `json:"topology"`
 }
@@ -59,6 +61,10 @@ type vdev struct {
 // offline reports a pool TrueNAS knows and can't open, whose datasets it doesn't list.
 func (p *pool) offline() bool {
 	return p.Topology == nil || p.Status == "OFFLINE" || p.Status == "UNAVAIL"
+}
+
+func (p *pool) unreadable() string {
+	return fmt.Sprintf("Marmot can't read the datasets of the pool %s, because the pool is offline.", p.Name)
 }
 
 type dataset struct {
@@ -98,6 +104,7 @@ func (p property) bytes() int64 {
 
 type disk struct {
 	Name     string `json:"name"`
+	Identity string `json:"identifier"`
 	Serial   string `json:"serial"`
 	Model    string `json:"model"`
 	Type     string `json:"type"`
@@ -107,7 +114,11 @@ type disk struct {
 	Pool     string `json:"pool"`
 }
 
-func (d *disk) id() string { return firstOf(strings.TrimSpace(d.Serial), d.Name) }
+// id is what TrueNAS itself knows the disk by, such as {serial}WD-1 or {devicename}sda, without the kind in front. Device names change hands when the server restarts, so they come last.
+func (d *disk) id() string {
+	_, id, _ := strings.Cut(d.Identity, "}")
+	return firstOf(strings.TrimSpace(id), strings.TrimSpace(d.Serial), d.Name)
+}
 
 type snapshotTask struct {
 	Dataset   string   `json:"dataset"`
@@ -125,6 +136,8 @@ type schedule struct {
 	Day    string `json:"dom"`
 	Month  string `json:"month"`
 	Week   string `json:"dow"`
+	Begin  string `json:"begin"`
+	End    string `json:"end"`
 }
 
 var weekdays = map[string]string{
@@ -132,8 +145,17 @@ var weekdays = map[string]string{
 	"sun": "Sunday", "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday",
 }
 
-// String says when a task runs in words, and as cron has it when it is none of the common times.
+// String says when a task runs. A window that is not the whole day limits the times.
 func (s schedule) String() string {
+	begin, end := firstOf(s.Begin, "00:00"), firstOf(s.End, "23:59")
+	if begin == "00:00" && end == "23:59" {
+		return s.times()
+	}
+	return s.times() + " between " + begin + " and " + end
+}
+
+// times says the times in words, and as cron has them when they are none of the common ones.
+func (s schedule) times() string {
 	minute, err := strconv.Atoi(s.Minute)
 	hour, hourErr := strconv.Atoi(s.Hour)
 	at := fmt.Sprintf(" at %02d:%02d", hour, minute)
@@ -192,7 +214,6 @@ type share struct {
 	protocol string
 	Name     string   `json:"name"`
 	Path     string   `json:"path"`
-	Dataset  string   `json:"dataset"`
 	Enabled  bool     `json:"enabled"`
 	ReadOnly bool     `json:"readonly"`
 	RO       bool     `json:"ro"`
@@ -290,7 +311,7 @@ func (t instant) day() string {
 	return t.UTC().Format(time.DateOnly)
 }
 
-// notRead is a part this run could not read: the assets of a type, under one asset or all of them. It has the shape plugin-sdk will take such parts in.
+// notRead is a part this run could not read: the assets of a type, in one pool or all of them. It has the shape plugin-sdk will take such parts in.
 type notRead struct{ under, assetType, reason string }
 
 // nas is what one connection read, for a run or for one answer.
@@ -343,6 +364,11 @@ func (n *nas) readSystem(ctx context.Context) error {
 func (n *nas) readPools(ctx context.Context) error {
 	return n.optional(typePool, "pools", func() (err error) {
 		n.pools, err = query[pool](ctx, n.c, "pool.query", nil, nil, "name", "status", "healthy", "warning", "path", "size", "allocated", "free", "scan", "topology")
+		for i := range n.pools {
+			if p := &n.pools[i]; p.offline() {
+				n.leaveOut(p.Name, typeDataset, p.unreadable())
+			}
+		}
 		return err
 	})
 }
@@ -403,50 +429,57 @@ func (d *dataset) cover(snapshots []snapshotTask, replications []replication) {
 		if !r.Enabled {
 			continue
 		}
-		local := r.Transport == "LOCAL"
-		if r.Direction == "PULL" && !local {
-			if covers(d.ID, r.Target, true, nil) {
-				d.replicatedFrom = append(d.replicatedFrom, strings.Join(r.Sources, ", ")+" on another system")
-			}
-			continue
+		local, elsewhere := r.Transport == "LOCAL", " on another system"
+		if local {
+			elsewhere = ""
 		}
-		for _, source := range r.Sources {
-			if covers(d.ID, source, r.Recursive, r.Exclude) {
-				target := r.Target
-				if !local {
-					target += " on another system"
-				}
-				d.replicatedTo = append(d.replicatedTo, target)
-				break
-			}
+		if (local || r.Direction != "PULL") && r.copies(d.ID) {
+			below := strings.TrimPrefix(d.ID, strings.TrimPrefix(r.base(), "."))
+			d.replicatedTo = append(d.replicatedTo, path.Join(r.Target, below)+elsewhere)
 		}
-		if local && covers(d.ID, r.Target, true, nil) {
-			d.replicatedFrom = append(d.replicatedFrom, strings.Join(r.Sources, ", "))
+		if (local || r.Direction == "PULL") && within(d.ID, r.Target) {
+			if source := path.Join(r.base(), strings.TrimPrefix(d.ID, r.Target)); r.copies(source) {
+				d.replicatedFrom = append(d.replicatedFrom, source+elsewhere)
+			}
 		}
 	}
 }
 
-// covers reports whether a task on one dataset takes in another. What is left out may be a pattern, and takes what is below it along.
+// covers reports whether a task on one dataset takes in another. What is left out is a dataset with all below it, or a pattern for a whole name in which a star matches slashes too.
 func covers(id, root string, recursive bool, exclude []string) bool {
-	if id != root && (!recursive || !strings.HasPrefix(id, root+"/")) {
+	if !within(id, root) || id != root && !recursive {
 		return false
 	}
-	for _, pattern := range exclude {
-		for at := id; at != "." && at != "/"; at = path.Dir(at) {
-			if at == pattern {
-				return false
-			}
-			if match, _ := path.Match(strings.ReplaceAll(pattern, "/", "\x00"), strings.ReplaceAll(at, "/", "\x00")); match {
-				return false
-			}
+	return !slices.ContainsFunc(exclude, func(pattern string) bool {
+		flat := strings.NewReplacer("/", "\x00", "[!", "[^").Replace(pattern)
+		match, _ := path.Match(flat, strings.ReplaceAll(id, "/", "\x00"))
+		return match || within(id, pattern)
+	})
+}
+
+func within(id, root string) bool { return id == root || strings.HasPrefix(id, root+"/") }
+
+func (r *replication) copies(source string) bool {
+	return slices.ContainsFunc(r.Sources, func(root string) bool { return covers(source, root, r.Recursive, r.Exclude) })
+}
+
+// base is what the names of all sources start with. A copy has the name of the target and then what follows the base in the name of its source.
+func (r *replication) base() string {
+	if len(r.Sources) == 0 {
+		return ""
+	}
+	base := r.Sources[0]
+	for _, s := range r.Sources {
+		for base != "." && !within(s, base) {
+			base = path.Dir(base)
 		}
 	}
-	return true
+	return base
 }
 
 func (n *nas) readDisks(ctx context.Context) error {
 	return n.optional(typeDisk, "disks", func() (err error) {
-		n.disks, err = query[disk](ctx, n.c, "disk.query", nil, map[string]any{"pools": true}, "name", "serial", "model", "type", "size", "rotationrate", "bus", "pool")
+		n.disks, err = query[disk](ctx, n.c, "disk.query", nil, map[string]any{"pools": true}, "name", "identifier", "serial", "model", "type", "size", "rotationrate", "bus", "pool")
 		return err
 	})
 }
@@ -464,14 +497,14 @@ func (n *nas) readShares(ctx context.Context) error {
 		for _, s := range services {
 			running[s.Name] = s.State == "RUNNING"
 		}
-		smb, err := query[*share](ctx, n.c, "sharing.smb.query", nil, nil, "name", "path", "dataset", "enabled", "readonly", "purpose")
+		smb, err := query[*share](ctx, n.c, "sharing.smb.query", nil, nil, "name", "path", "enabled", "readonly", "purpose")
 		if err != nil {
 			return err
 		}
 		for _, s := range smb {
 			s.protocol, s.serving = "SMB", s.Enabled && running["cifs"]
 		}
-		nfs, err := query[*share](ctx, n.c, "sharing.nfs.query", nil, nil, "path", "dataset", "enabled", "ro", "networks", "hosts")
+		nfs, err := query[*share](ctx, n.c, "sharing.nfs.query", nil, nil, "path", "enabled", "ro", "networks", "hosts")
 		if err != nil {
 			return err
 		}
@@ -493,8 +526,7 @@ func (n *nas) readApps(ctx context.Context) error {
 		}
 		switch service.Status {
 		case "UNCONFIGURED":
-			// No pool was ever chosen for apps, so there are none.
-			return nil
+			return n.appsLeftBehind(ctx)
 		case "RUNNING":
 		default:
 			n.leaveOut("", typeApp, "Marmot can't read the apps, because the apps service of TrueNAS isn't running.")
@@ -511,6 +543,31 @@ func (n *nas) readApps(ctx context.Context) error {
 		n.apps, err = query[app](ctx, n.c, "app.query", nil, nil, "name", "state", "version", "human_version", "latest_version", "upgrade_available", "image_updates_available", "custom_app", "active_workloads")
 		return err
 	})
+}
+
+// appsLeftBehind tells a server that never had apps from one whose pool for apps was taken away. The apps are then kept on that pool and come back with it. TrueNAS leaves its own datasets out of its lists, but counts their snapshots.
+func (n *nas) appsLeftBehind(ctx context.Context) error {
+	if n.pools == nil {
+		if err := n.readPools(ctx); err != nil {
+			return err
+		}
+	}
+	for i := range n.pools {
+		if n.pools[i].offline() {
+			continue
+		}
+		var count int
+		err := n.c.call(ctx, "pool.dataset.snapshot_count", &count, n.pools[i].Name+"/ix-apps")
+		var refused *callError
+		switch {
+		case err == nil:
+			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't read the apps, because no pool is chosen for them in TrueNAS. The pool %s still holds apps, so choose it again to get them back.", n.pools[i].Name))
+			return nil
+		case !errors.As(err, &refused) || refused.denied():
+			return err
+		}
+	}
+	return nil
 }
 
 func (n *nas) readMachines(ctx context.Context) error {

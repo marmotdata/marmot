@@ -111,6 +111,9 @@ func (n *nas) answer(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk
 			break
 		}
 	}
+	if err == nil && len(result.Output) > maxOutput {
+		return nil, errors.New("the answer is too long to pass on")
+	}
 	return result, err
 }
 
