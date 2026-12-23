@@ -712,7 +712,8 @@
 			{/key}
 		</div>
 
-		{#if events.length && !chat}
+		<!-- That it was asked for, by whom and when, is on the card already -->
+		{#if !chat && events.some((e) => e.kind !== 'proposed')}
 			<mm-section level={2} heading={m.changes_history()}>
 				<ChangeHistory {events} cancelled={phase === 'cancelled'} />
 			</mm-section>
