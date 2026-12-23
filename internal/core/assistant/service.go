@@ -377,7 +377,7 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 		if err != nil {
 			return err
 		}
-		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(text), maxTitleRunes), nonce, now)
+		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(text), maxTitleRunes), nonce, c.Via.Surface, now)
 		if err != nil {
 			return err
 		}

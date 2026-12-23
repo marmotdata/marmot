@@ -27,7 +27,7 @@ func TestOldConversationsAreDeletedAndAContinuedOneIsKept(t *testing.T) {
 	ctx := t.Context()
 	at := func(days int) time.Time { return h.clock.AddDate(0, 0, -days) }
 	conv := func(days int) string {
-		c, err := h.svc.store.createConversation(ctx, h.alice.UserID, "t", "nonce", at(days))
+		c, err := h.svc.store.createConversation(ctx, h.alice.UserID, "t", "nonce", "", at(days))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestClearingTakesOnlyThePersonsOwnConversations(t *testing.T) {
 	h := newHarness(t, PlanLimits{})
 	ctx := t.Context()
 	for _, c := range []Caller{h.alice, h.alice, h.bob} {
-		if _, err := h.svc.store.createConversation(ctx, c.UserID, "t", "nonce", h.clock); err != nil {
+		if _, err := h.svc.store.createConversation(ctx, c.UserID, "t", "nonce", "", h.clock); err != nil {
 			t.Fatal(err)
 		}
 	}

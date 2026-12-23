@@ -738,6 +738,10 @@ definitions:
         type: string
       id:
         type: string
+      surface:
+        description: 'Surface is where it began: web, or a chat platform''s name such
+          as slack. Absent for one from before that was kept.'
+        type: string
       title:
         type: string
       updated_at:
@@ -757,6 +761,10 @@ definitions:
         items:
           $ref: '#/definitions/AssistantMessage'
         type: array
+      surface:
+        description: 'Surface is where it began: web, or a chat platform''s name such
+          as slack. Absent for one from before that was kept.'
+        type: string
       title:
         type: string
       updated_at:

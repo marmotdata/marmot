@@ -22,6 +22,8 @@ type Conversation struct {
 	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Surface is where it began: web, or a chat platform's name such as slack. Absent for one from before that was kept.
+	Surface string `json:"surface,omitempty"`
 } // @name AssistantConversation
 
 // Message is one entry the person sees in a conversation. Role is user, assistant, step (a tool the assistant used), action (a change it asked for), navigate (a page it offered), notice (something Marmot itself tells the person, such as that another model carries on), items (things it showed as rows), query (the result of a query it ran) or error.
@@ -117,11 +119,11 @@ type store struct {
 // errBusy means another turn of the conversation is running.
 var errBusy = errors.New("the conversation is busy")
 
-func (s *store) createConversation(ctx context.Context, userID, title, nonce string, now time.Time) (*Conversation, error) {
-	c := &Conversation{Title: title}
+func (s *store) createConversation(ctx context.Context, userID, title, nonce, surface string, now time.Time) (*Conversation, error) {
+	c := &Conversation{Title: title, Surface: surface}
 	err := s.db.QueryRow(ctx, `
-		INSERT INTO assistant_conversations (user_id, title, nonce, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)
-		RETURNING id::text, created_at, updated_at`, userID, title, nonce, now).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
+		INSERT INTO assistant_conversations (user_id, title, nonce, created_at, updated_at, surface) VALUES ($1, $2, $3, $4, $4, $5)
+		RETURNING id::text, created_at, updated_at`, userID, title, nonce, now, surface).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("creating a conversation: %w", err)
 	}
@@ -132,8 +134,8 @@ func (s *store) createConversation(ctx context.Context, userID, title, nonce str
 func (s *store) conversation(ctx context.Context, userID, id string) (*Conversation, error) {
 	c := &Conversation{}
 	err := s.db.QueryRow(ctx, `
-		SELECT id::text, title, created_at, updated_at FROM assistant_conversations
-		WHERE id::text = $1 AND user_id = $2`, id, userID).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
+		SELECT id::text, title, created_at, updated_at, surface FROM assistant_conversations
+		WHERE id::text = $1 AND user_id = $2`, id, userID).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Surface)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -149,7 +151,7 @@ func (s *store) listConversations(ctx context.Context, userID string, limit, off
 		return nil, 0, fmt.Errorf("counting conversations: %w", err)
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT id::text, title, created_at, updated_at FROM assistant_conversations
+		SELECT id::text, title, created_at, updated_at, surface FROM assistant_conversations
 		WHERE user_id = $1 ORDER BY updated_at DESC, id LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing conversations: %w", err)
@@ -158,7 +160,7 @@ func (s *store) listConversations(ctx context.Context, userID string, limit, off
 	out := []*Conversation{}
 	for rows.Next() {
 		c := &Conversation{}
-		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Surface); err != nil {
 			return nil, 0, fmt.Errorf("reading a conversation: %w", err)
 		}
 		out = append(out, c)

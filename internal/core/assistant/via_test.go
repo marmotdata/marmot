@@ -101,3 +101,39 @@ func TestAChangeIsNotMadeOrUndoneFromChat(t *testing.T) {
 		t.Errorf("turning it down = %v", err)
 	}
 }
+
+// A conversation says where it began, wherever it is carried on from.
+func TestAConversationSaysWhereItBegan(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, answer("Hello."), answer("Hello again."), answer("Hi."), answer("Hey."))
+	began := map[string]string{}
+	for _, surface := range []string{"slack", SurfaceWeb, ""} {
+		c := h.alice
+		c.Via.Surface = surface
+		e := &events{}
+		if err := h.svc.Send(t.Context(), c, "", "Hello", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		began[conversationID(t, e)] = surface
+		if got := e.last("conversation").(*Conversation).Surface; got != surface {
+			t.Errorf("one from %q was sent as from %q", surface, got)
+		}
+		if surface == "slack" {
+			if err := h.svc.Send(t.Context(), h.alice, conversationID(t, e), "Still there?", nil, &events{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	list, _, err := h.svc.store.listConversations(t.Context(), h.alice.UserID, 10, 0)
+	if err != nil || len(list) != len(began) {
+		t.Fatalf("listed %d, %v", len(list), err)
+	}
+	for _, c := range list {
+		one, err := h.svc.store.conversation(t.Context(), h.alice.UserID, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := began[c.ID]; c.Surface != want || one.Surface != want {
+			t.Errorf("listed as from %q and read as from %q, want %q", c.Surface, one.Surface, want)
+		}
+	}
+}

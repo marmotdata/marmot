@@ -22246,6 +22246,10 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "surface": {
+                    "description": "Surface is where it began: web, or a chat platform's name such as slack. Absent for one from before that was kept.",
+                    "type": "string"
+                },
                 "title": {
                     "type": "string"
                 },
@@ -22274,6 +22278,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/AssistantMessage"
                     }
+                },
+                "surface": {
+                    "description": "Surface is where it began: web, or a chat platform's name such as slack. Absent for one from before that was kept.",
+                    "type": "string"
                 },
                 "title": {
                     "type": "string"
