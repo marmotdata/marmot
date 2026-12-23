@@ -91,6 +91,9 @@ func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID strin
 	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: returned}
 	if slices.Contains(listing, call.Name) {
 		result.From = sensitivity.Origin{Kind: sensitivity.Catalog}
+	} else if got.Ours {
+		// It may repeat what the model asked with
+		result.From = sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}
 	}
 	if got.Change == nil {
 		return result, nil

@@ -168,7 +168,7 @@ func (a *ActionTools) entries(by auth.Principal, root string) []toolEntry {
 			return a.describe(ctx, by, in), nil, nil
 		}),
 		entry(runActionTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in RunActionInput) (*mcpsdk.CallToolResult, any, error) {
-			res, _ := a.run(ctx, by, actions.Origin(actions.OriginMCPCall, uuid.NewString()), root, in)
+			res, _, _ := a.run(ctx, by, actions.Origin(actions.OriginMCPCall, uuid.NewString()), root, in)
 			return res, nil, nil
 		}),
 	}
@@ -180,6 +180,8 @@ type ActionAnswer struct {
 	Failed bool
 	// Change is the change the call asked for, unless it asked for none.
 	Change *actions.Proposal
+	// Ours is set when the call failed and Text is sure to have nothing in it that a plugin said.
+	Ours bool
 }
 
 // Call runs one of the tools by name for by, whose request origin names. The answer has no link: whoever calls this shows the change itself.
@@ -187,6 +189,7 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 	var (
 		res    *mcpsdk.CallToolResult
 		change *actions.Proposal
+		ours   = true
 		find   FindActionsInput
 		one    DescribeActionInput
 		run    RunActionInput
@@ -205,7 +208,7 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 		}
 	case name == toolRunAction:
 		if err = decodeInput(input, &run); err == nil {
-			res, change = a.run(ctx, by, origin, "", run)
+			res, change, ours = a.run(ctx, by, origin, "", run)
 		}
 	default:
 		res = toolError(codeNotFound, fmt.Sprintf("There is no tool %s.", named(name)))
@@ -213,7 +216,7 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 	if err != nil {
 		res = toolError(codeInvalidArgument, err.Error()+".")
 	}
-	out := ActionAnswer{Failed: res.IsError, Change: change}
+	out := ActionAnswer{Failed: res.IsError, Change: change, Ours: ours && res.IsError}
 	for _, c := range res.Content {
 		if t, ok := c.(*mcpsdk.TextContent); ok {
 			out.Text += t.Text
@@ -414,36 +417,42 @@ func needsTool() *mcpsdk.CallToolResult {
 	return toolError(codeInvalidArgument, "pipeline and tool are both required. find_actions lists them.", step{"list the pipelines that have tools", toolFindActions, nil})
 }
 
-// run asks for a tool, or says how a change stands. It returns the change a call became, and never one that was only looked up.
-func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root string, in RunActionInput) (*mcpsdk.CallToolResult, *actions.Proposal) {
+// run asks for a tool, or says how a change stands. It returns the change a call became, and never one that was only looked up. ours is ActionAnswer's.
+func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root string, in RunActionInput) (res *mcpsdk.CallToolResult, change *actions.Proposal, ours bool) {
 	if in.ActionID != "" {
 		if in.Pipeline != "" || in.Tool != "" || in.Params != nil {
-			return toolError(codeInvalidArgument, "Send action_id alone to see how a change stands, or pipeline and tool to ask for a new one."), nil
+			return toolError(codeInvalidArgument, "Send action_id alone to see how a change stands, or pipeline and tool to ask for a new one."), nil, true
 		}
 		p, err := a.broker.Get(ctx, by, in.ActionID)
 		if err != nil {
-			return a.refusal(ctx, err, ""), nil
+			return a.refusal(ctx, err, ""), nil, !mayQuote(err)
 		}
-		return a.change(p, root, false), nil
+		return a.change(p, root, false), nil, false
 	}
 	if in.Pipeline == "" || in.Tool == "" {
-		return needsTool(), nil
+		return needsTool(), nil, true
 	}
 	t, err := a.broker.Describe(ctx, by, in.Pipeline, in.Tool)
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline), nil
+		return a.refusal(ctx, err, in.Pipeline), nil, true
 	}
 	if limited := a.limit(ctx, by, origin, t); limited != nil {
-		return limited, nil
+		return limited, nil, true
 	}
 	out, err := a.broker.Propose(ctx, actions.Request{By: by, Origin: origin, Pipeline: in.Pipeline, Tool: in.Tool, Params: in.Params, Reason: in.Reason})
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline), nil
+		return a.refusal(ctx, err, in.Pipeline), nil, !mayQuote(err)
 	}
 	if out.Read != nil {
-		return readAnswer(t, out.Read), nil
+		return readAnswer(t, out.Read), nil, false
 	}
-	return a.change(out.Proposal, root, true), out.Proposal
+	return a.change(out.Proposal, root, true), out.Proposal, false
+}
+
+// mayQuote reports whether a refusal may have a plugin's own words in it. Those of refusal's other errors are Marmot's.
+func mayQuote(err error) bool {
+	var r *actions.Refusal
+	return errors.As(err, &r) && !errors.Is(err, actions.ErrPluginOutdated)
 }
 
 // limit counts a request against what one person may make, and refuses it past that.

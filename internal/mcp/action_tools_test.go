@@ -316,6 +316,26 @@ func TestCallingActionsWithoutMCP(t *testing.T) {
 	assert.Len(t, b.asked, 1)
 }
 
+func TestWhichAnswersHoldNothingAPluginSaid(t *testing.T) {
+	b := &stubBroker{read: &actions.ReadResult{}}
+	_, a := actionServer(b, &stubSources{})
+	ours := func(tool, in string) bool {
+		return a.Call(t.Context(), mayUse, "chat_turn:t1", tool, json.RawMessage(in)).Ours
+	}
+	for _, in := range []string{`{"pipeline":"prod"}`, `{"approve":true}`, `{"pipeline":"prod","tool":"none"}`, `{"action_id":"none"}`} {
+		assert.True(t, ours("run_action", in), in)
+	}
+	const read, change = `{"pipeline":"prod","tool":"workload_status"}`, `{"pipeline":"prod","tool":"scale","params":{"replicas":3}}`
+	assert.False(t, ours("run_action", read), "what a tool read")
+	assert.False(t, ours("run_action", change), "a plan")
+	assert.False(t, ours("run_action", `{"action_id":"p2"}`), "how a change stands")
+	assert.False(t, ours("find_actions", `{}`), "a tool's description")
+	b.err = &actions.Refusal{Message: "Planning failed: the plugin's own words"}
+	assert.False(t, ours("run_action", change), "a refusal that may quote the plugin")
+	b.err = &actions.PluginOutdatedError{Refusal: actions.Refusal{Denied: true, Message: "x"}, Pipeline: "prod"}
+	assert.True(t, ours("run_action", change), "a plugin that was never asked")
+}
+
 func TestRefusalsOfTheActionTools(t *testing.T) {
 	b := &stubBroker{}
 	_, a := actionServer(b, &stubSources{})
