@@ -120,6 +120,29 @@ type Caller struct {
 	// Principal and Credential are what their request authenticated as, for ExtraTools with permissions and sign-in checks of their own.
 	Principal  auth.Principal
 	Credential auth.Credential
+	// Via is where the turn came from and who else reads its answer.
+	Via Via
+}
+
+// SurfaceWeb is the surface of a turn from Marmot's own pages. A chat platform's is its provider's name, such as slack.
+const SurfaceWeb = "web"
+
+// Via says where a turn came from.
+type Via struct {
+	// Surface is SurfaceWeb or a chat platform's name. Empty means it was not said, which is read as the web.
+	Surface string
+	// AudienceTeamID is the team whose members read the answer, for a turn asked in a channel, and empty when only the person asking does. It only says so: what the turn may read is up to Caller.Principal and Caller.Token, which must be narrowed to that team already.
+	AudienceTeamID string
+}
+
+type surfaceKey struct{}
+
+// from marks ctx with where c's request came from, for the record of what is done under it.
+func from(ctx context.Context, c Caller) context.Context {
+	if c.Via.Surface == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, surfaceKey{}, c.Via.Surface)
 }
 
 // Sink receives a turn's events as they happen, to stream to the person.
@@ -319,6 +342,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 
 // Send adds the person's message to a conversation, starting one when id is empty, and runs the turn it starts, streaming it to sink. Changes the person has not decided on are dismissed: they wrote instead. Those that Stay go on waiting where they are kept, and the model is told so. A message that is refused, because it looks like it holds a credential or no model can answer it, is refused before anything is stored or sent.
 func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *PageContext, sink Sink) error {
+	ctx = from(ctx, c)
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return fmt.Errorf("%w: write a message", ErrInvalid)
@@ -407,6 +431,7 @@ func (s *Service) Decide(ctx context.Context, c Caller, actionID string, approve
 
 // DecideOn is Decide with what the card showed the person and what they typed on it, which a change from ExtraTools may need.
 func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Decision, sink Sink) error {
+	ctx = from(ctx, c)
 	a, err := s.store.action(ctx, c.UserID, actionID)
 	if err != nil {
 		return err
@@ -554,6 +579,7 @@ const undoWindow = time.Hour
 
 // Undo puts back a change that ran, by the request stored with it when it was asked for, checked against the allow list again and run as the person undoing it. It runs once; a removal needs a recent sign-in, as approving one does.
 func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action, error) {
+	ctx = from(ctx, c)
 	a, err := s.store.action(ctx, c.UserID, actionID)
 	if err != nil {
 		return nil, err
@@ -1527,6 +1553,9 @@ func (s *Service) busyMessage(ctx context.Context, convID string, err error, sin
 }
 
 func (s *Service) audit(ctx context.Context, userID, convID, actionID, kind string, detail map[string]any) {
+	if surface, ok := ctx.Value(surfaceKey{}).(string); ok {
+		detail["surface"] = surface
+	}
 	if err := s.store.event(context.WithoutCancel(ctx), userID, convID, actionID, kind, detail, s.now()); err != nil {
 		log.Error().Err(err).Str("kind", kind).Msg("Could not record what the assistant did")
 	}

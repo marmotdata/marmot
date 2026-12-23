@@ -147,6 +147,7 @@ func (h *Handler) caller(r *http.Request) (core.Caller, bool) {
 		AuthenticatedAt:  signedInAt,
 		Principal:        p,
 		Credential:       cred,
+		Via:              core.Via{Surface: core.SurfaceWeb},
 	}, true
 }
 
