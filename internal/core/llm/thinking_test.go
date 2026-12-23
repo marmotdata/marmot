@@ -137,7 +137,7 @@ func openChat(t *testing.T, a *boundAPI, system string, history json.RawMessage)
 	return c
 }
 
-func send(t *testing.T, c Chat, turns ...Turn) {
+func send(t *testing.T, c Conversation, turns ...Turn) {
 	t.Helper()
 	for _, turn := range turns {
 		_, err := c.Send(context.Background(), turn)
@@ -267,4 +267,15 @@ func TestRedactedThinkingIsLeftOutToo(t *testing.T) {
 	require.NoError(t, err)
 	send(t, c, Turn{Text: "and?"})
 	assert.JSONEq(t, `[{"type":"text","text":"(No reply)"}]`, asJSON(t, api.requests[0]["messages"].([]any)[1].(map[string]any)["content"]))
+}
+
+// The API looks back only 20 blocks for something it cached, fewer than a long run of calls makes, so the prompt and the tools have an entry of their own. It follows the scope, which keeps it this conversation's.
+func TestThePromptIsCachedApartFromTheMessages(t *testing.T) {
+	api := &fakeMessagesAPI{t: t, replies: []string{message("end_turn", said, 1, 1)}}
+	send(t, newTestModel(t, api).Start("the system prompt", testTools()), Turn{Text: "go"})
+	system := api.requests[0]["system"].([]any)
+	require.Len(t, system, 2)
+	assert.NotContains(t, system[0], "cache_control")
+	assert.Contains(t, system[1], "cache_control")
+	assert.Contains(t, api.requests[0], "cache_control")
 }

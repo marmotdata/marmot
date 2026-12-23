@@ -336,13 +336,15 @@ func (c *anthropicConversation) params(messages []anthropic.MessageParam) anthro
 		MaxTokens: c.model.maxOutput,
 		System: []anthropic.TextBlockParam{
 			{Text: "Conversation " + c.scope + "."},
-			{Text: c.system},
+			{Text: c.system, CacheControl: anthropic.NewCacheControlEphemeralParam()},
 		},
 		Tools:    c.tools,
 		Messages: messages,
 		// Each turn extends the one before, so the prefix is cached. The
-		// only breakpoint is the last block, which follows the scope, so
-		// no entry is ever written that another conversation could match.
+		// breakpoints are the system prompt, for when the messages have
+		// changed further back than the API looks, and the last block. Both
+		// follow the scope, so no entry is ever written that another
+		// conversation could match.
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 	}
 	if c.model.effort != "" {
