@@ -329,8 +329,10 @@ func (r *nameReader) filledIn(id string, written int) bool {
 		filled = []string{path[0]}
 	case "sql-server":
 		filled = []string{cmp.Or(set("query_database"), set("database")), "dbo"}
-	case "mysql", "mariadb":
+	case "mysql":
 		filled = []string{set("database")}
+	case "mariadb":
+		filled = []string{cmp.Or(set("query_database"), set("database"))}
 	case "clickhouse":
 		if database, known := r.setting("database"); known {
 			filled = []string{cmp.Or(database, "default")}
