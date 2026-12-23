@@ -32,7 +32,6 @@ const (
 	// symlinkMode and submoduleType are git entries that are not files.
 	symlinkMode   = "120000"
 	submoduleType = "commit"
-	diffContext   = 3
 )
 
 // engine plans and executes the plugin's tools against one owner.
@@ -194,6 +193,8 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.merge(ctx, r, req)
 	case toolOpenRevert:
 		return e.openRevert(ctx, r, req)
+	case toolUndoPullRequest:
+		return e.undoPullRequest(ctx, r, req)
 	case toolOpenIssue:
 		return e.openIssue(ctx, r, req)
 	case toolCloseIssue:
@@ -266,15 +267,6 @@ func checkPath(p string) error {
 	return nil
 }
 
-// isCIPath reports whether a path defines CI. A pull request from a branch
-// in the same repository runs its own version of these, with the
-// repository's secrets, before anyone reviews it. Matched without case so
-// no spelling slips past on a case-insensitive checkout.
-func isCIPath(p string) bool {
-	lower := strings.ToLower(p)
-	return strings.HasPrefix(lower, ".github/workflows/") || strings.HasPrefix(lower, ".github/actions/")
-}
-
 var refSegment = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
 // checkRef holds a ref to git's own rules, within what the pattern allows.
@@ -288,16 +280,6 @@ func checkRef(ref string) error {
 		}
 	}
 	return nil
-}
-
-// fileChange is one file open_pull_request rewrites.
-type fileChange struct {
-	path    string
-	mode    string
-	oldSHA  string
-	newSHA  string
-	oldText string
-	newText string
 }
 
 // checkEdits reads a request's edits and holds them to the runner's
@@ -328,19 +310,13 @@ func (e *engine) checkEdits(req pluginsdk.ToolRequest) ([]edit, []string, error)
 	return edits, paths, nil
 }
 
-// checkCIPath refuses a change to a CI definition unless the runner allows
-// them.
-func (e *engine) checkCIPath(path string) error {
-	if isCIPath(path) && !e.config.Tools.AllowCIChanges {
-		return fmt.Errorf("%s is %w, which a pull request from this repository would run unreviewed with its secrets; set tools.allow_ci_changes to allow it: %w", path, ErrCIPath, ErrOutOfScope)
-	}
-	return nil
-}
-
 // applyEdits reads each path in the tree of commit and applies the edits to
 // it, refusing an edit whose old text does not occur exactly once.
 func (e *engine) applyEdits(ctx context.Context, r *repository, commit gitCommit, edits []edit, paths []string) ([]*fileChange, error) {
 	walker := &treeWalker{client: e.client, repo: repoPath(e.config.Owner, r.Name), cache: map[string]*tree{}}
+	if err := e.checkActionFiles(ctx, walker, commit.Tree.SHA, paths); err != nil {
+		return nil, err
+	}
 	var files []*fileChange
 	for _, p := range paths {
 		fc, err := e.readForEdit(ctx, walker, commit.Tree.SHA, p)
@@ -384,9 +360,12 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 	fullName := e.config.Owner + "/" + r.Name
 	branch := e.config.Tools.branchPrefix() + branchName(req)
 	if req.StringParam("fingerprint") != "" {
-		existing, err := e.proposed(ctx, r, branch)
-		if err != nil || existing != nil {
-			return existing, err
+		// Earlier releases put the title in the name, so a pull request they opened is looked for under it too.
+		for _, name := range []string{branch, e.config.Tools.branchPrefix() + nameSlug(req) + "-" + req.StringParam("fingerprint")} {
+			existing, err := e.proposed(ctx, r, name)
+			if err != nil || existing != nil {
+				return existing, err
+			}
 		}
 	}
 	switch err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(branch), nil, nil, &gitRef{}); {
@@ -414,13 +393,15 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		return nil, err
 	}
 
-	title, body, draft := req.StringParam("title"), req.StringParam("body"), req.BoolParam("draft")
+	title, body, draft := capText(inert(req.StringParam("title")), maxTitle), inert(req.StringParam("body")), req.BoolParam("draft")
+	diff, err := diffOf(files)
+	if err != nil {
+		return nil, err
+	}
 	beforeFiles, afterFiles := map[string]any{}, map[string]any{}
-	var diff strings.Builder
 	for _, fc := range files {
 		beforeFiles[fc.path] = map[string]string{"blob": fc.oldSHA}
 		afterFiles[fc.path] = map[string]string{"blob": fc.newSHA}
-		diff.WriteString(unifiedDiff(fc.path, fc.oldText, fc.newText))
 	}
 	p := &prepared{
 		target:       fmt.Sprintf("%s:%s", fullName, branch),
@@ -428,8 +409,8 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		summary:      fmt.Sprintf("Open a pull request on %s from %s into %s changing %d file(s): %s", fullName, branch, base, len(files), title),
 		before:       map[string]any{"base": base, "base_sha": baseSHA, "files": beforeFiles},
 		after:        map[string]any{"branch": branch, "files": afterFiles, "pull_request": map[string]any{"title": title, "base": base, "head": branch, "draft": draft}},
-		diff:         diff.String(),
-		precondition: baseSHA,
+		diff:         diff,
+		precondition: basePrecondition(base, baseSHA),
 		warnings:     []string{"workflows that run on pull_request will run against the new branch"},
 	}
 	if base != r.DefaultBranch {
@@ -440,7 +421,7 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		repo := repoPath(e.config.Owner, r.Name)
 		entries := make([]map[string]string, 0, len(files))
 		for _, fc := range files {
-			entries = append(entries, map[string]string{"path": fc.path, "mode": fc.mode, "type": "blob", "content": fc.newText})
+			entries = append(entries, map[string]string{"path": fc.path, "mode": fc.newMode, "type": "blob", "content": fc.newText})
 		}
 		var newTree tree
 		if err := e.client.do(ctx, "POST", repo+"/git/trees", nil, map[string]any{"base_tree": commit.Tree.SHA, "tree": entries}, &newTree); err != nil {
@@ -451,28 +432,63 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		if err := e.client.do(ctx, "POST", repo+"/git/commits", nil, map[string]any{"message": message, "tree": newTree.SHA, "parents": []string{baseSHA}}, &newCommit); err != nil {
 			return nil, nil, fmt.Errorf("creating the commit: %w", err)
 		}
-		// Creating a ref fails if it exists, so this can never move a
-		// branch someone else made in the meantime.
-		if err := e.client.do(ctx, "POST", repo+"/git/refs", nil, map[string]string{"ref": "refs/heads/" + branch, "sha": newCommit.SHA}, nil); err != nil {
-			return nil, nil, fmt.Errorf("creating branch %s: %w", branch, err)
-		}
-		var pr pullRequest
 		prBody := strings.TrimSpace(body) + footer("Proposed", e.config.marmotRoot(), req.Origin)
-		if err := e.client.do(ctx, "POST", repo+"/pulls", nil, map[string]any{"title": title, "head": branch, "base": base, "body": prBody, "draft": draft}, &pr); err != nil {
-			// The branch is the plugin's own and was made a moment ago, so
-			// it is removed rather than left behind with nothing pointing
-			// at it.
-			if derr := e.client.do(ctx, "DELETE", repo+"/git/refs/heads/"+escapePath(branch), nil, nil, nil); derr != nil {
-				log.Warn().Err(derr).Str("branch", branch).Msg("Failed to delete the branch of a pull request that could not be opened")
-			}
-			return nil, nil, fmt.Errorf("opening the pull request: %w", err)
+		pr, err := e.openFrom(ctx, r, branch, newCommit.SHA, map[string]any{"title": title, "head": branch, "base": base, "body": prBody, "draft": draft})
+		if err != nil {
+			return nil, nil, err
 		}
 		after := map[string]any{"branch": branch, "commit": newCommit.SHA, "files": afterFiles,
 			"pull_request": map[string]any{"number": pr.Number, "url": pr.HTMLURL, "title": title, "base": base, "head": branch, "draft": pr.Draft}}
-		undo := &pluginsdk.ToolRequest{Tool: toolClosePullRequest, Params: map[string]any{"repo": r.Name, "number": int64(pr.Number)}}
+		undo := &pluginsdk.ToolRequest{Tool: toolUndoPullRequest, Params: map[string]any{"repo": r.Name, "number": int64(pr.Number)}}
 		return after, undo, nil
 	}
 	return p, nil
+}
+
+// openFrom creates a branch at commit and opens a pull request from it. When that fails, the branch is removed again.
+func (e *engine) openFrom(ctx context.Context, r *repository, branch, commit string, payload map[string]any) (*pullRequest, error) {
+	repo := repoPath(e.config.Owner, r.Name)
+	// Creating a ref fails if it exists, so this can never move a branch someone else made in the meantime.
+	if err := e.client.do(ctx, "POST", repo+"/git/refs", nil, map[string]string{"ref": "refs/heads/" + branch, "sha": commit}, nil); err != nil {
+		err = fmt.Errorf("creating branch %s: %w", branch, err)
+		// A 4xx made nothing; after any other failure the branch may be there.
+		if status := statusOf(err); status < 400 || status >= 500 {
+			err = e.cleanUp(ctx, r, branch, commit, err)
+		}
+		return nil, err
+	}
+	var pr pullRequest
+	if err := e.client.do(ctx, "POST", repo+"/pulls", nil, payload, &pr); err != nil {
+		return nil, e.cleanUp(ctx, r, branch, commit, fmt.Errorf("opening the pull request: %w", err))
+	}
+	return &pr, nil
+}
+
+// cleanUp removes the branch of a proposal that failed, and returns failed with what is left. A branch that holds anyone else's commit, or that a pull request was opened from after all, is kept.
+func (e *engine) cleanUp(ctx context.Context, r *repository, branch, commit string, failed error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanUpTimeout)
+	defer cancel()
+	head, err := e.branchHead(ctx, r, branch)
+	if isNotFound(err) {
+		return failed
+	}
+	if err == nil && head != commit {
+		return fmt.Errorf("%w (branch %s is kept, as it holds other commits)", failed, branch)
+	}
+	if err == nil {
+		var existing *prepared
+		if existing, err = e.proposed(ctx, r, branch); existing != nil {
+			return fmt.Errorf("%w (a pull request from %s was opened all the same)", failed, branch)
+		}
+	}
+	if err == nil {
+		err = e.client.do(ctx, "DELETE", repoPath(e.config.Owner, r.Name)+"/git/refs/heads/"+escapePath(branch), nil, nil, nil)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("branch", branch).Msg("Failed to remove the branch of a pull request that could not be opened")
+		return fmt.Errorf("%w (branch %s may be left behind)", failed, branch)
+	}
+	return failed
 }
 
 // proposed looks for the plugin's own pull requests from a fingerprint's
@@ -550,7 +566,7 @@ func (e *engine) readForEdit(ctx context.Context, w *treeWalker, rootTree, path 
 	if isBinary(data) {
 		return nil, fmt.Errorf("%s is binary", path)
 	}
-	return &fileChange{path: path, mode: entry.Mode, oldSHA: entry.SHA, oldText: string(data), newText: string(data)}, nil
+	return &fileChange{path: path, oldMode: entry.Mode, newMode: entry.Mode, oldSHA: entry.SHA, oldText: string(data), newText: string(data)}, nil
 }
 
 // treeWalker finds paths one directory at a time, which reads only the
@@ -634,10 +650,19 @@ var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 // branchName is the same for a plan and its execution, which carry the
 // same origin and parameters, and differs for any other request, so
 // executing twice finds the branch already there instead of opening a
-// second pull request. With a fingerprint it depends on the slug and the
-// fingerprint only, so every request for one finding, from any origin,
-// names one branch.
+// second pull request. With a fingerprint it depends on that only, so
+// every request for one finding, whatever its title or origin, names one
+// branch.
 func branchName(req pluginsdk.ToolRequest) string {
+	if fp := req.StringParam("fingerprint"); fp != "" {
+		return "finding-" + fp
+	}
+	params, _ := json.Marshal(req.Params)
+	sum := sha256.Sum256([]byte(req.Origin + "\x00" + string(params)))
+	return nameSlug(req) + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
+func nameSlug(req pluginsdk.ToolRequest) string {
 	name := req.StringParam("branch")
 	if name == "" {
 		name = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(req.StringParam("title")), "-"), "-")
@@ -648,12 +673,16 @@ func branchName(req pluginsdk.ToolRequest) string {
 			name = "change"
 		}
 	}
-	if fp := req.StringParam("fingerprint"); fp != "" {
-		return name + "-" + fp
+	return name
+}
+
+// basePrecondition binds a plan to its base branch and that branch's commit. The SDK bounds a precondition, and a branch name can be as long as that alone.
+func basePrecondition(base, sha string) string {
+	if len(base) > 100 {
+		sum := sha256.Sum256([]byte(base))
+		base = hex.EncodeToString(sum[:])
 	}
-	params, _ := json.Marshal(req.Params)
-	sum := sha256.Sum256([]byte(req.Origin + "\x00" + string(params)))
-	return name + "-" + hex.EncodeToString(sum[:])[:8]
+	return base + "@" + sha
 }
 
 // taskRunOrigin is the origin of a request made by a Marmot task run.
@@ -680,80 +709,6 @@ func shortSHA(sha string) string {
 		return sha[:12]
 	}
 	return sha
-}
-
-// unifiedDiff renders a change as a unified diff. An edit that keeps the
-// line count is shown line by line; one that adds or removes lines is shown
-// as the block between the lines both sides share at the start and end, so
-// every line an approver is asked about is in the diff.
-func unifiedDiff(path, before, after string) string {
-	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")
-	if len(a) != len(b) {
-		return blockDiff(path, a, b)
-	}
-	var changed []int
-	for i := range a {
-		if a[i] != b[i] {
-			changed = append(changed, i)
-		}
-	}
-	var out strings.Builder
-	fmt.Fprintf(&out, "--- a/%s\n+++ b/%s\n", path, path)
-	for i := 0; i < len(changed); {
-		start := max(changed[i]-diffContext, 0)
-		end := changed[i]
-		j := i
-		// Changes close enough to share context share a hunk.
-		for j < len(changed) && changed[j] <= end+2*diffContext {
-			end = changed[j]
-			j++
-		}
-		end = min(end+diffContext, len(a)-1)
-		n := end - start + 1
-		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", start+1, n, start+1, n)
-		for k := start; k <= end; k++ {
-			if a[k] == b[k] {
-				fmt.Fprintf(&out, " %s\n", a[k])
-				continue
-			}
-			fmt.Fprintf(&out, "-%s\n+%s\n", a[k], b[k])
-		}
-		i = j
-	}
-	return out.String()
-}
-
-// blockDiff renders the lines between a and b's common first and last lines
-// as one hunk, with diffContext lines of context on each side.
-func blockDiff(path string, a, b []string) string {
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
-	}
-	start := max(prefix-diffContext, 0)
-	endA := min(len(a)-suffix+diffContext, len(a))
-	endB := min(len(b)-suffix+diffContext, len(b))
-
-	var out strings.Builder
-	fmt.Fprintf(&out, "--- a/%s\n+++ b/%s\n", path, path)
-	fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", start+1, endA-start, start+1, endB-start)
-	for k := start; k < prefix; k++ {
-		fmt.Fprintf(&out, " %s\n", a[k])
-	}
-	for k := prefix; k < len(a)-suffix; k++ {
-		fmt.Fprintf(&out, "-%s\n", a[k])
-	}
-	for k := prefix; k < len(b)-suffix; k++ {
-		fmt.Fprintf(&out, "+%s\n", b[k])
-	}
-	for k := len(a) - suffix; k < endA; k++ {
-		fmt.Fprintf(&out, " %s\n", a[k])
-	}
-	return out.String()
 }
 
 // pullRequestPrecondition changes with any push to the pull request and
@@ -801,23 +756,38 @@ func (e *engine) setPullRequestState(ctx context.Context, r *repository, req plu
 		return nil, fmt.Errorf("%s is already %s", target, want)
 	}
 	if want == "open" {
-		err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(pr.Head.Ref), nil, nil, &gitRef{})
-		if isNotFound(err) {
-			return nil, fmt.Errorf("%s cannot be reopened: its branch %s has been deleted", target, pr.Head.Ref)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("checking branch %s: %w", pr.Head.Ref, err)
-		}
+		return e.reopen(ctx, r, pr, target, toolClosePullRequest)
 	}
+	return e.changeState(r, pr, target, want, toolReopenPullRequest), nil
+}
 
-	verb, inverse := "Close", toolReopenPullRequest
+// reopen plans reopening a closed pull request. Its branch may hold other commits by now, which the plan says.
+func (e *engine) reopen(ctx context.Context, r *repository, pr *pullRequest, target, inverse string) (*prepared, error) {
+	head, err := e.branchHead(ctx, r, pr.Head.Ref)
+	if isNotFound(err) {
+		return nil, fmt.Errorf("%s cannot be reopened: its branch %s has been deleted", target, pr.Head.Ref)
+	}
+	if err != nil {
+		return nil, err
+	}
+	p := e.changeState(r, pr, target, "open", inverse)
+	p.precondition += "@" + head
+	if head != pr.Head.SHA {
+		p.warnings = append(p.warnings, fmt.Sprintf("branch %s changed since %s was closed: it was at %s and is now at %s, and reopening proposes what it holds now", pr.Head.Ref, target, shortSHA(pr.Head.SHA), shortSHA(head)))
+	}
+	return p, nil
+}
+
+func (e *engine) changeState(r *repository, pr *pullRequest, target, want, inverse string) *prepared {
+	number := int64(pr.Number)
+	summary := fmt.Sprintf("Close %s, which is not merged, and keep its branch %s", target, pr.Head.Ref)
 	if want == "open" {
-		verb, inverse = "Reopen", toolClosePullRequest
+		summary = fmt.Sprintf("Reopen %s, which was closed without merging, from %s", target, pr.Head.Ref)
 	}
 	return &prepared{
 		target:       target,
 		kind:         kindPullRequest,
-		summary:      fmt.Sprintf("%s %s from %s", verb, target, pr.Head.Ref),
+		summary:      summary,
 		before:       map[string]string{"state": pr.State},
 		after:        map[string]string{"state": want},
 		diff:         fmt.Sprintf("- state: %s\n+ state: %s\n", pr.State, want),
@@ -827,10 +797,14 @@ func (e *engine) setPullRequestState(ctx context.Context, r *repository, req plu
 			if err := e.client.do(ctx, "PATCH", repoPath(e.config.Owner, r.Name)+"/pulls/"+strconv.FormatInt(number, 10), nil, map[string]string{"state": want}, &updated); err != nil {
 				return nil, nil, fmt.Errorf("setting %s %s: %w", target, want, err)
 			}
+			// GitHub calls a merged pull request closed too.
+			if updated.State != want || updated.MergedAt != nil {
+				return nil, nil, fmt.Errorf("%s %w: GitHub left it %s, merged: %t", target, ErrStale, stripControl(updated.State), updated.MergedAt != nil)
+			}
 			undo := &pluginsdk.ToolRequest{Tool: inverse, Params: map[string]any{"repo": r.Name, "number": number}}
 			return map[string]string{"state": updated.State}, undo, nil
 		},
-	}, nil
+	}
 }
 
 func (e *engine) comment(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
@@ -844,7 +818,7 @@ func (e *engine) comment(ctx context.Context, r *repository, req pluginsdk.ToolR
 		return nil, fmt.Errorf("%s is %s; only open pull requests take comments", target, pr.State)
 	}
 	text := req.StringParam("body")
-	body := text + footer("Posted", e.config.marmotRoot(), req.Origin)
+	body := inert(text) + footer("Posted", e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:  target,
 		kind:    kindPullRequest,
@@ -952,7 +926,7 @@ func (e *engine) deleteComment(ctx context.Context, r *repository, req pluginsdk
 			if err := e.client.do(ctx, "DELETE", repo+"/issues/comments/"+strconv.FormatInt(id, 10), nil, nil, nil); err != nil {
 				return nil, nil, fmt.Errorf("deleting %s: %w", target, err)
 			}
-			undo := &pluginsdk.ToolRequest{Tool: toolComment, Params: map[string]any{"repo": r.Name, "number": number, "body": text}}
+			undo := &pluginsdk.ToolRequest{Tool: toolComment, Params: map[string]any{"repo": r.Name, "number": number, "body": asWritten(text)}}
 			return map[string]any{}, undo, nil
 		},
 	}, nil

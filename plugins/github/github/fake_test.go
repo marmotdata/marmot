@@ -50,6 +50,10 @@ type fakeGitHub struct {
 	requests   []string
 	userAgents []string
 	failPulls  bool
+	// lose answers a request 502 after doing it, when its "METHOD /path" starts so.
+	lose string
+	// before runs ahead of the request that starts so, as someone else's change in between would.
+	before map[string]func()
 	// foreignNext makes list pages link to another host.
 	foreignNext bool
 	// installed is what /installation/repositories lists: every repository
@@ -126,6 +130,8 @@ type fakePR struct {
 	// mergeableState is GitHub's merge state; empty means clean.
 	mergeableState string
 	mergeCommit    string
+	// start is the commit it branched from, kept once it is merged.
+	start string
 }
 
 type fakeComment struct {
@@ -295,6 +301,17 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, req *http.Request) {
 	}
 	seg := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
 	route := req.Method + " " + seg[0]
+	for prefix, hook := range f.before {
+		if strings.HasPrefix(req.Method+" "+req.URL.Path, prefix) {
+			delete(f.before, prefix)
+			hook()
+		}
+	}
+	if f.lose != "" && strings.HasPrefix(req.Method+" "+req.URL.Path, f.lose) {
+		f.lose = ""
+		defer func(real http.ResponseWriter) { fail(real, http.StatusBadGateway, "bad gateway") }(w)
+		w = httptest.NewRecorder()
+	}
 
 	switch {
 	case route == "POST graphql" && len(seg) == 1:

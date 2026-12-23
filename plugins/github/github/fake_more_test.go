@@ -66,8 +66,14 @@ func (f *fakeGitHub) ancestors(sha string) map[string]bool {
 // prCommits counts the commits on a pull request's head that its base
 // does not have.
 func (f *fakeGitHub) prCommits(repo string, pr *fakePR) int {
-	base := f.ancestors(f.repos[repo].branches[pr.base])
 	n := 0
+	if pr.start != "" {
+		for c := pr.headSHA; c != pr.start; c = f.commits[c].parents[0] {
+			n++
+		}
+		return n
+	}
+	base := f.ancestors(f.repos[repo].branches[pr.base])
 	for c := range f.ancestors(pr.headSHA) {
 		if !base[c] {
 			n++
@@ -250,6 +256,13 @@ func (f *fakeGitHub) servePullExtras(w http.ResponseWriter, req *http.Request, n
 	}
 	m := req.Method
 	switch {
+	case m == "GET" && len(rest) == 3 && rest[2] == "commits":
+		// Oldest first, as on GitHub.
+		start, out := pr.start, []map[string]any{}
+		for c := pr.headSHA; c != start; c = f.commits[c].parents[0] {
+			out = append([]map[string]any{{"sha": c, "commit": map[string]any{"message": f.commits[c].message}}}, out...)
+		}
+		writeJSON(w, 200, out)
 	case m == "GET" && len(rest) == 3 && rest[2] == "files":
 		files := f.diffFiles(r.branches[pr.base], pr.headSHA)
 		if files == nil {
@@ -266,6 +279,10 @@ func (f *fakeGitHub) servePullExtras(w http.ResponseWriter, req *http.Request, n
 			return true
 		}
 		base := r.branches[pr.base]
+		pr.start = pr.headSHA
+		for set := f.ancestors(base); !set[pr.start]; {
+			pr.start = f.commits[pr.start].parents[0]
+		}
 		message, _ := body["commit_message"].(string)
 		var sha string
 		switch body["merge_method"] {

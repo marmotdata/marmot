@@ -27,7 +27,7 @@ func issueWriteSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenIssue,
-			Version: 1,
+			Version: 2,
 			Title:   "Open an issue",
 			Description: "Opens an issue. Each request is opened once: with a fingerprint, every request for that finding names one issue, so an open one is returned and nothing changes, and a closed one refuses the request. " +
 				"Undone by closing the issue.",
@@ -35,7 +35,7 @@ func issueWriteSpecs() []pluginsdk.ToolSpec {
 			Params: []pluginsdk.ToolParam{
 				repoParam,
 				{Name: "title", Description: "Issue title", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
-				{Name: "body", Description: "Markdown. One short paragraph saying what is wrong and why it matters, then links to the evidence (assets, lineage, runs). No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. One short paragraph saying what is wrong and why it matters, then links to the evidence (assets, lineage, runs). No raw query rows. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "fingerprint", Description: "Names the finding this issue reports. With it, every request for one finding uses one issue: if it is open it is returned and nothing changes, and if it was closed the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			},
 			Reversibility: pluginsdk.ReversibilityReversible,
@@ -67,13 +67,13 @@ func issueWriteSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name:        toolCommentIssue,
-			Version:     1,
+			Version:     2,
 			Title:       "Comment on an issue",
 			Description: "Adds a comment to an open issue, not a pull request. Undone by deleting the comment, though notifications already sent stay sent.",
 			Targets:     []pluginsdk.TargetKind{kindIssue},
 			Params: []pluginsdk.ToolParam{
 				repoParam, issueNumberParam,
-				{Name: "body", Description: "Markdown. Short and specific; Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			},
 			Reversibility: pluginsdk.ReversibilityReversible,
 			Risk:          pluginsdk.RiskBounded,
@@ -164,7 +164,8 @@ func (e *engine) openIssue(ctx context.Context, r *repository, req pluginsdk.Too
 	}
 
 	title, text := req.StringParam("title"), req.StringParam("body")
-	body := strings.TrimSpace(text) + footer("Reported", e.config.marmotRoot(), req.Origin) + "\n" + marker
+	title = capText(inert(title), maxTitle)
+	body := strings.TrimSpace(inert(text)) + footer("Reported", e.config.marmotRoot(), req.Origin) + "\n" + marker
 	return &prepared{
 		target:  fullName,
 		kind:    kindIssue,
@@ -246,7 +247,7 @@ func (e *engine) commentOnIssue(ctx context.Context, r *repository, req pluginsd
 		return nil, fmt.Errorf("%s is locked", target)
 	}
 	text := req.StringParam("body")
-	body := text + footer("Posted", e.config.marmotRoot(), req.Origin)
+	body := inert(text) + footer("Posted", e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:  target,
 		kind:    kindIssue,
@@ -309,7 +310,7 @@ func (e *engine) deleteIssueComment(ctx context.Context, r *repository, req plug
 			if err := e.client.do(ctx, "DELETE", repo+"/issues/comments/"+strconv.FormatInt(id, 10), nil, nil, nil); err != nil {
 				return nil, nil, fmt.Errorf("deleting %s: %w", target, err)
 			}
-			undo := &pluginsdk.ToolRequest{Tool: toolCommentIssue, Params: map[string]any{"repo": r.Name, "number": number, "body": text}}
+			undo := &pluginsdk.ToolRequest{Tool: toolCommentIssue, Params: map[string]any{"repo": r.Name, "number": number, "body": asWritten(text)}}
 			return map[string]any{}, undo, nil
 		},
 	}, nil

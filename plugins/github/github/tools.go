@@ -23,7 +23,7 @@ type ToolsConfig struct {
 	MaxEdits       int      `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_pull_request or push_to_pull_request may make, from 1 to 10" default:"10"`
 	MaxFiles       int      `json:"max_files,omitempty" label:"Most files" description:"Most files one open_pull_request or push_to_pull_request may change, from 1 to 10. The same as the most edits when empty"`
 	MaxFileBytes   int      `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a pull request may edit, up to 1 MiB" default:"524288"`
-	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change .github/workflows or .github/actions. A pull request from a branch in the repository runs its own workflow changes, with the repository's secrets"`
+	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change files that define CI: anything under .github, actions the repository holds, and the files of other CI systems. A pull request from a branch in the repository runs its own changes to them, with the repository's secrets"`
 	// AllowApprove is off by default because an approval from the
 	// plugin's token can satisfy a required review on a protected branch,
 	// though no person looked at the change.
@@ -144,6 +144,7 @@ const (
 	toolWithdrawReview     = "withdraw_review"
 	toolMerge              = "merge_pull_request"
 	toolOpenRevert         = "open_revert_pull_request"
+	toolUndoPullRequest    = "undo_pull_request"
 	toolOpenIssue          = "open_issue"
 	toolCloseIssue         = "close_issue"
 	toolReopenIssue        = "reopen_issue"
@@ -227,17 +228,17 @@ func writeSpecs() []pluginsdk.ToolSpec {
 	return append(append([]pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenPullRequest,
-			Version: 3,
+			Version: 4,
 			Title:   "Open a pull request",
 			Description: "Creates a branch from the base branch, with a name that starts with tools.branch_prefix, commits text edits to existing files in one commit (up to tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
-				"Changes to .github/workflows and .github/actions are refused unless tools.allow_ci_changes is on. Undone by closing the pull request.",
+				"Changes to files that define CI, such as anything under .github or in an action the repository holds, are refused unless tools.allow_ci_changes is on. Undone by closing the pull request, or by proposing a revert once it is merged.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title. Not used with a fingerprint, which names the branch itself", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
-				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},
 				{Name: "fingerprint", Description: "Names the finding this change fixes. With it, every request for one finding uses one branch: if that branch already has an open pull request it is returned and nothing changes, and if its pull request was closed or merged the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			}, editParams()...),
@@ -245,7 +246,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			// Nothing reaches the base branch without a person merging it,
 			// so it is bounded, though CI may run on the new branch.
 			Risk:    pluginsdk.RiskBounded,
-			Inverse: toolClosePullRequest,
+			Inverse: toolUndoPullRequest,
 		},
 		{
 			Name:          toolClosePullRequest,
@@ -273,13 +274,13 @@ func writeSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name:        toolComment,
-			Version:     2,
+			Version:     3,
 			Title:       "Comment on a pull request",
 			Description: "Adds a comment to an open pull request. Undone by deleting the comment, though notifications already sent stay sent.",
 			Targets:     []pluginsdk.TargetKind{kindPullRequest},
 			Params: []pluginsdk.ToolParam{
 				repoParam, numberParam,
-				{Name: "body", Description: "Markdown. Short and specific; Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			},
 			// Reversible rather than irreversible: delete_comment removes
 			// the comment and everything it says, which is the change. The

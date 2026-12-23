@@ -419,7 +419,8 @@ type gitCommit struct {
 type commitInfo struct {
 	SHA    string `json:"sha"`
 	Commit struct {
-		Tree struct {
+		Message string `json:"message"`
+		Tree    struct {
 			SHA string `json:"sha"`
 		} `json:"tree"`
 	} `json:"commit"`

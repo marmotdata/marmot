@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -27,6 +28,16 @@ const (
 	// compareFilesCap is how many files GitHub lists in a comparison
 	// before it stops.
 	compareFilesCap = 300
+	// maxRevertCommits bounds the commits of a rebased pull request a revert looks back over.
+	maxRevertCommits = 100
+	submoduleMode    = "160000"
+	cleanUpTimeout   = 30 * time.Second
+)
+
+var (
+	// plainPath is a path that shows as it is: printable ASCII with single spaces inside.
+	plainPath = regexp.MustCompile(`^[!-~]+( [!-~]+)*$`)
+	fullSHA   = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
 var reviewEvents = []string{"COMMENT", "APPROVE", "REQUEST_CHANGES"}
@@ -56,10 +67,10 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolPush,
-			Version: 1,
+			Version: 2,
 			Title:   "Push to a pull request",
 			Description: "Commits text edits to existing files, as one commit, to an open pull request from one of the plugin's own branches. Never the default branch, a branch someone else made or a fork. " +
-				"Refused if the pull request has new commits since the plan. Changes to .github/workflows and .github/actions are refused unless tools.allow_ci_changes is on. Undone by a commit restoring the files as they were.",
+				"Refused if the pull request has new commits since the plan. Changes to files that define CI, such as anything under .github, are refused unless tools.allow_ci_changes is on. Undone by a commit restoring the files as they were.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam, numberParam,
@@ -90,7 +101,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name:    toolReview,
-			Version: 1,
+			Version: 2,
 			Title:   "Review a pull request",
 			Description: "Submits a review of an open pull request, on the commit the plan saw: COMMENT, REQUEST_CHANGES or, only with tools.allow_approve on, APPROVE, with a body and optional line comments. " +
 				"A review from the plugin's token is an agent's, not a person's: never rely on its approval as a human review. Undone by dismissing the review, or a follow-up comment where GitHub cannot dismiss it.",
@@ -98,7 +109,7 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Params: append([]pluginsdk.ToolParam{
 				repoParam, numberParam,
 				{Name: "event", Description: "What the review says", Type: pluginsdk.ParamEnum, Required: true, Enum: reviewEvents},
-				{Name: "body", Description: "Markdown. Short and specific; Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and commands to bots in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			}, reviewCommentParams()...),
 			Reversibility: pluginsdk.ReversibilityReversible,
 			// Costly rather than bounded: an approval can count towards a
@@ -158,6 +169,19 @@ func pullRequestWriteSpecs() []pluginsdk.ToolSpec {
 			Reversibility: pluginsdk.ReversibilityReversible,
 			Risk:          pluginsdk.RiskBounded,
 			Inverse:       toolClosePullRequest,
+		},
+		{
+			// Its own inverse, since a manifest names one inverse for each tool: undoing a close reopens, undoing a revert closes it.
+			Name:    toolUndoPullRequest,
+			Version: 1,
+			Title:   "Undo a pull request",
+			Description: "Takes back a pull request from one of the plugin's own branches. An open one is closed and its branch kept. A merged one stays merged: a new pull request is opened that restores the files it changed, for a person to merge, and it is refused if those files changed since. One that was closed without merging is reopened. " +
+				"The plan says which. Undone by running it again on the pull request it returns.",
+			Targets:       []pluginsdk.TargetKind{kindPullRequest},
+			Params:        []pluginsdk.ToolParam{repoParam, numberParam},
+			Reversibility: pluginsdk.ReversibilityReversible,
+			Risk:          pluginsdk.RiskBounded,
+			Inverse:       toolUndoPullRequest,
 		},
 	}
 }
@@ -290,15 +314,17 @@ func (e *engine) pushToPullRequest(ctx context.Context, r *repository, req plugi
 		return nil, err
 	}
 
-	message := req.StringParam("message")
+	diff, err := diffOf(files)
+	if err != nil {
+		return nil, err
+	}
+	message := inert(req.StringParam("message"))
 	beforeFiles, afterFiles := map[string]any{}, map[string]any{}
-	var diff strings.Builder
 	entries := make([]map[string]any, 0, len(files))
 	for _, fc := range files {
 		beforeFiles[fc.path] = map[string]string{"blob": fc.oldSHA}
 		afterFiles[fc.path] = map[string]string{"blob": fc.newSHA}
-		diff.WriteString(unifiedDiff(fc.path, fc.oldText, fc.newText))
-		entries = append(entries, map[string]any{"path": fc.path, "mode": fc.mode, "type": "blob", "content": fc.newText})
+		entries = append(entries, map[string]any{"path": fc.path, "mode": fc.newMode, "type": "blob", "content": fc.newText})
 	}
 	branch := pr.Head.Ref
 	return &prepared{
@@ -307,7 +333,7 @@ func (e *engine) pushToPullRequest(ctx context.Context, r *repository, req plugi
 		summary: fmt.Sprintf("Push one commit to %s on %s changing %d file(s): %s", target, branch, len(files), message),
 		before:  map[string]any{"branch": branch, "head_sha": head, "files": beforeFiles},
 		after:   map[string]any{"branch": branch, "files": afterFiles},
-		diff:    diff.String(),
+		diff:    diff,
 		// The commit is built on this head and the branch only
 		// fast-forwards, so a push in between fails rather than being lost.
 		precondition: head,
@@ -324,14 +350,6 @@ func (e *engine) pushToPullRequest(ctx context.Context, r *repository, req plugi
 			return map[string]any{"branch": branch, "commit": sha, "files": afterFiles}, undo, nil
 		},
 	}, nil
-}
-
-// restore is one path a revert puts back: to before, or removed when before
-// is nil.
-type restore struct {
-	path   string
-	before *treeEntry
-	after  *treeEntry
 }
 
 // lookupOptional is lookup with a missing path as nil rather than an error.
@@ -360,7 +378,7 @@ func sameEntry(a, b *treeEntry) bool {
 // commit from to commit to. Every path to changed must still be as to left
 // it at onto: otherwise someone changed it since, and restoring the old
 // version would silently drop their change.
-func (e *engine) restoreChanges(ctx context.Context, r *repository, from, to, onto string) ([]restore, string, string, error) {
+func (e *engine) restoreChanges(ctx context.Context, r *repository, from, to, onto string) ([]*fileChange, string, string, error) {
 	cmp, err := e.compare(ctx, r, from, to)
 	if err != nil {
 		return nil, "", "", err
@@ -387,11 +405,14 @@ func (e *engine) restoreChanges(ctx context.Context, r *repository, from, to, on
 		trees[sha] = c.Tree.SHA
 	}
 	w := &treeWalker{client: e.client, repo: repoPath(e.config.Owner, r.Name), cache: map[string]*tree{}}
-	var out []restore
-	var diff strings.Builder
+	var changed []string
+	var out []*fileChange
 	for _, p := range paths {
 		if err := checkPath(p); err != nil {
 			return nil, "", "", err
+		}
+		if !plainPath.MatchString(p) {
+			return nil, "", "", fmt.Errorf("the path %q has characters that may not show as they are; revert it by hand", p)
 		}
 		before, err := lookupOptional(ctx, w, trees[from], p)
 		if err != nil {
@@ -414,80 +435,91 @@ func (e *engine) restoreChanges(ctx context.Context, r *repository, from, to, on
 		if err := e.checkCIPath(p); err != nil {
 			return nil, "", "", err
 		}
-		out = append(out, restore{path: p, before: before, after: after})
-		diff.WriteString(e.restoreDiff(ctx, w, p, after, before))
+		fc, err := e.restoreFile(ctx, w, p, after, before)
+		if err != nil {
+			return nil, "", "", err
+		}
+		changed, out = append(changed, p), append(out, fc)
 	}
 	if len(out) == 0 {
 		return nil, "", "", fmt.Errorf("%s changes no files, so there is nothing to revert", shortSHA(to))
 	}
-	return out, trees[onto], diff.String(), nil
+	// Both trees, as a revert can put an action back or change one that is there.
+	for _, commit := range []string{onto, from} {
+		if err := e.checkActionFiles(ctx, w, trees[commit], changed); err != nil {
+			return nil, "", "", err
+		}
+	}
+	diff, err := diffOf(out)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return out, trees[onto], diff, nil
 }
 
-// restoreDiff shows one restored path: a unified diff for a text file
-// small enough to edit, a line naming the blobs otherwise.
-func (e *engine) restoreDiff(ctx context.Context, w *treeWalker, path string, from, to *treeEntry) string {
-	text := func(entry *treeEntry) (string, bool) {
+// restoreFile is the change of one path from one entry to another, with its text when it is a text file small enough to edit.
+func (e *engine) restoreFile(ctx context.Context, w *treeWalker, path string, from, to *treeEntry) (*fileChange, error) {
+	fc := &fileChange{path: path}
+	text := func(entry *treeEntry) (string, error) {
 		if entry == nil {
-			return "", true
+			return "", nil
 		}
 		if entry.Type != "blob" || entry.Mode == symlinkMode || entry.Size > e.config.Tools.maxFileBytes() {
-			return "", false
+			fc.opaque = true
+			return "", nil
 		}
 		data, err := w.blob(ctx, entry.SHA)
-		if err != nil || isBinary(data) {
-			return "", false
+		if err != nil {
+			return "", fmt.Errorf("reading %s: %w", path, err)
 		}
-		return string(data), true
-	}
-	a, okA := text(from)
-	b, okB := text(to)
-	switch {
-	case okA && okB && from != nil && to != nil:
-		return unifiedDiff(path, a, b)
-	case okA && okB && to == nil:
-		return fmt.Sprintf("--- a/%s\n+++ /dev/null\n%s", path, prefixLines(a, "-"))
-	case okA && okB:
-		return fmt.Sprintf("--- /dev/null\n+++ b/%s\n%s", path, prefixLines(b, "+"))
-	}
-	name := func(entry *treeEntry) string {
-		if entry == nil {
-			return "(none)"
+		if isBinary(data) {
+			fc.opaque = true
 		}
-		return entry.SHA
+		return string(data), nil
 	}
-	return fmt.Sprintf("%s: not shown as text; %s -> %s\n", path, name(from), name(to))
+	var err error
+	if from != nil {
+		fc.oldSHA, fc.oldMode = from.SHA, from.Mode
+	}
+	if to != nil {
+		fc.newSHA, fc.newMode = to.SHA, to.Mode
+	}
+	if fc.oldText, err = text(from); err != nil {
+		return nil, err
+	}
+	fc.newText, err = text(to)
+	return fc, err
 }
 
-func prefixLines(text, prefix string) string {
-	var out strings.Builder
-	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-		out.WriteString(prefix + line + "\n")
+func restoreEntries(files []*fileChange) []map[string]any {
+	kind := func(mode string) string {
+		if mode == submoduleMode {
+			return submoduleType
+		}
+		return "blob"
 	}
-	return out.String()
-}
-
-func restoreEntries(restores []restore) []map[string]any {
-	entries := make([]map[string]any, 0, len(restores))
-	for _, rs := range restores {
-		if rs.before == nil {
+	entries := make([]map[string]any, 0, len(files))
+	for _, fc := range files {
+		if fc.newSHA == "" {
 			// A null sha removes the path from the tree.
-			entries = append(entries, map[string]any{"path": rs.path, "mode": rs.after.Mode, "type": rs.after.Type, "sha": nil})
+			entries = append(entries, map[string]any{"path": fc.path, "mode": fc.oldMode, "type": kind(fc.oldMode), "sha": nil})
 			continue
 		}
-		entries = append(entries, map[string]any{"path": rs.path, "mode": rs.before.Mode, "type": rs.before.Type, "sha": rs.before.SHA})
+		entries = append(entries, map[string]any{"path": fc.path, "mode": fc.newMode, "type": kind(fc.newMode), "sha": fc.newSHA})
 	}
 	return entries
 }
 
-func restoreState(restores []restore) (map[string]any, map[string]any) {
-	before, after := map[string]any{}, map[string]any{}
-	for _, rs := range restores {
-		before[rs.path] = map[string]string{"blob": rs.after.SHA}
-		if rs.before == nil {
-			after[rs.path] = nil
-		} else {
-			after[rs.path] = map[string]string{"blob": rs.before.SHA}
+func restoreState(files []*fileChange) (map[string]any, map[string]any) {
+	state := func(sha string) any {
+		if sha == "" {
+			return nil
 		}
+		return map[string]string{"blob": sha}
+	}
+	before, after := map[string]any{}, map[string]any{}
+	for _, fc := range files {
+		before[fc.path], after[fc.path] = state(fc.oldSHA), state(fc.newSHA)
 	}
 	return before, after
 }
@@ -661,13 +693,17 @@ func (e *engine) review(ctx context.Context, r *repository, req pluginsdk.ToolRe
 	}
 
 	text := req.StringParam("body")
-	body := text + footer("Reviewed", e.config.marmotRoot(), req.Origin)
+	body := inert(text) + footer("Reviewed", e.config.marmotRoot(), req.Origin)
 	var diff strings.Builder
 	fmt.Fprintf(&diff, "+ review: %s on %s\n+ body: %s\n", event, shortSHA(pr.Head.SHA), strconv.Quote(text))
 	posted := make([]map[string]any, 0, len(comments))
-	for _, c := range comments {
+	for i, c := range comments {
+		text, err := inertComment(c.body)
+		if err != nil {
+			return nil, fmt.Errorf("line comment %d: %w", i+1, err)
+		}
 		fmt.Fprintf(&diff, "+ %s:%d: %s\n", c.path, c.line, strconv.Quote(c.body))
-		posted = append(posted, map[string]any{"path": c.path, "line": c.line, "side": "RIGHT", "body": c.body + "\n\n" + commentMarker})
+		posted = append(posted, map[string]any{"path": c.path, "line": c.line, "side": "RIGHT", "body": text + "\n\n" + commentMarker})
 	}
 	warnings := []string{"people watching the pull request are notified when the review is submitted, and withdrawing it later does not recall that"}
 	if event == "APPROVE" {
@@ -755,7 +791,7 @@ func (e *engine) withdrawReview(ctx context.Context, r *repository, req pluginsd
 	if err != nil {
 		return nil, fmt.Errorf("reading the comments of %s: %w", target, err)
 	}
-	text := withoutFooter(rv.Body)
+	text := asWritten(withoutFooter(rv.Body))
 	undoParams := map[string]any{"repo": r.Name, "number": number, "event": event, "body": text}
 	if len(comments) > maxReviewComments {
 		return nil, fmt.Errorf("%s has more than %d line comments, more than a review from this plugin can have", target, maxReviewComments)
@@ -767,7 +803,7 @@ func (e *engine) withdrawReview(ctx context.Context, r *repository, req pluginsd
 		n := i + 1
 		undoParams[fmt.Sprintf("comment_path_%d", n)] = c.Path
 		undoParams[fmt.Sprintf("comment_line_%d", n)] = int64(*c.Line)
-		undoParams[fmt.Sprintf("comment_body_%d", n)] = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(c.Body), commentMarker))
+		undoParams[fmt.Sprintf("comment_body_%d", n)] = asWritten(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(c.Body), commentMarker)))
 	}
 
 	dismissable := rv.State != "COMMENTED"
@@ -969,11 +1005,17 @@ func (e *engine) openRevert(ctx context.Context, r *repository, req pluginsdk.To
 	if err != nil {
 		return nil, err
 	}
+	if pr.MergedAt == nil {
+		return nil, fmt.Errorf("%s/%s#%d is not merged, so there is nothing to revert", e.config.Owner, r.Name, number)
+	}
+	return e.revertMerged(ctx, r, pr, parent, merged, toolClosePullRequest, req)
+}
+
+// revertMerged plans a pull request that restores what a merged one changed, from the base branch's commit before the merge to the one it made. A person merges it.
+func (e *engine) revertMerged(ctx context.Context, r *repository, pr *pullRequest, parent, merged, inverse string, req pluginsdk.ToolRequest) (*prepared, error) {
+	number := int64(pr.Number)
 	fullName := e.config.Owner + "/" + r.Name
 	target := fmt.Sprintf("%s#%d", fullName, number)
-	if pr.MergedAt == nil {
-		return nil, fmt.Errorf("%s is not merged, so there is nothing to revert", target)
-	}
 	base := pr.Base.Ref
 	if err := checkRef(base); err != nil {
 		return nil, err
@@ -1009,37 +1051,99 @@ func (e *engine) openRevert(ctx context.Context, r *repository, req pluginsdk.To
 		return nil, err
 	}
 	beforeFiles, afterFiles := restoreState(restores)
-	title := capText(fmt.Sprintf("Revert #%d: %s", number, stripControl(pr.Title)), maxTitle)
+	title := capText(inert(fmt.Sprintf("Revert #%d: %s", number, visible(stripControl(pr.Title)))), maxTitle)
 	body := fmt.Sprintf("Reverts #%d, merged as %s.", number, merged) + footer("Proposed", e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:       fmt.Sprintf("%s:%s", fullName, branch),
 		kind:         kindPullRequest,
-		summary:      fmt.Sprintf("Open a pull request on %s from %s into %s reverting #%d, restoring %d file(s)", fullName, branch, base, number, len(restores)),
+		summary:      fmt.Sprintf("%s is already merged, so open a pull request from %s into %s that reverts it, restoring %d file(s); nothing changes until a person merges it", target, branch, base, len(restores)),
 		before:       map[string]any{"base": base, "base_sha": baseHead, "files": beforeFiles},
 		after:        map[string]any{"branch": branch, "files": afterFiles, "pull_request": map[string]any{"title": title, "base": base, "head": branch}},
 		diff:         diff,
-		precondition: baseHead,
+		precondition: basePrecondition(base, baseHead),
 		warnings:     []string{"workflows that run on pull_request will run against the new branch"},
 		run: func(ctx context.Context) (any, *pluginsdk.ToolRequest, error) {
-			repo := repoPath(e.config.Owner, r.Name)
 			sha, err := e.createCommit(ctx, r, baseTree, baseHead, restoreEntries(restores), title, "This reverts #"+strconv.FormatInt(number, 10)+", merged as "+merged+".", req)
 			if err != nil {
 				return nil, nil, err
 			}
-			if err := e.client.do(ctx, "POST", repo+"/git/refs", nil, map[string]string{"ref": "refs/heads/" + branch, "sha": sha}, nil); err != nil {
-				return nil, nil, fmt.Errorf("creating branch %s: %w", branch, err)
-			}
-			var opened pullRequest
-			if err := e.client.do(ctx, "POST", repo+"/pulls", nil, map[string]any{"title": title, "head": branch, "base": base, "body": body}, &opened); err != nil {
-				if derr := e.client.do(ctx, "DELETE", repo+"/git/refs/heads/"+escapePath(branch), nil, nil, nil); derr != nil {
-					log.Warn().Err(derr).Str("branch", branch).Msg("Failed to delete the branch of a revert pull request that could not be opened")
-				}
-				return nil, nil, fmt.Errorf("opening the revert pull request: %w", err)
+			opened, err := e.openFrom(ctx, r, branch, sha, map[string]any{"title": title, "head": branch, "base": base, "body": body})
+			if err != nil {
+				return nil, nil, err
 			}
 			after := map[string]any{"branch": branch, "commit": sha, "files": afterFiles,
 				"pull_request": map[string]any{"number": opened.Number, "url": opened.HTMLURL, "title": title, "base": base, "head": branch}}
-			undo := &pluginsdk.ToolRequest{Tool: toolClosePullRequest, Params: map[string]any{"repo": r.Name, "number": int64(opened.Number)}}
+			undo := &pluginsdk.ToolRequest{Tool: inverse, Params: map[string]any{"repo": r.Name, "number": int64(opened.Number)}}
 			return after, undo, nil
 		},
 	}, nil
+}
+
+func (e *engine) undoPullRequest(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
+	number, _ := req.IntParam("number")
+	pr, err := e.getPullRequest(ctx, r, number)
+	if err != nil {
+		return nil, err
+	}
+	target := fmt.Sprintf("%s/%s#%d", e.config.Owner, r.Name, number)
+	if !e.isOurs(r, pr) || pr.Head.Ref == r.DefaultBranch {
+		return nil, fmt.Errorf("%s is %w: it is not from a %s branch of this repository", target, ErrNotOurs, e.config.Tools.branchPrefix())
+	}
+	switch {
+	case pr.MergedAt != nil:
+		parent, err := e.beforeMerge(ctx, r, pr)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", target, err)
+		}
+		return e.revertMerged(ctx, r, pr, parent, pr.MergeCommitSHA, toolUndoPullRequest, req)
+	case pr.State == "open":
+		return e.changeState(r, pr, target, "closed", toolUndoPullRequest), nil
+	}
+	return e.reopen(ctx, r, pr, target, toolUndoPullRequest)
+}
+
+// beforeMerge finds the base branch's commit before a pull request was merged. GitHub does not say how it was merged: a merge commit has two parents, a squash is one commit, and a rebase ends in copies of the pull request's own commits, which their messages tell.
+func (e *engine) beforeMerge(ctx context.Context, r *repository, pr *pullRequest) (string, error) {
+	unknown := errors.New("GitHub does not say which commits it merged; revert it by hand")
+	if !fullSHA.MatchString(pr.MergeCommitSHA) {
+		return "", unknown
+	}
+	last, err := e.getCommit(ctx, r, pr.MergeCommitSHA)
+	if err != nil {
+		return "", err
+	}
+	if len(last.Parents) == 0 {
+		return "", unknown
+	}
+	if len(last.Parents) > 1 || pr.Commits == 1 {
+		return last.Parents[0].SHA, nil
+	}
+	if pr.Commits < 1 || pr.Commits > maxRevertCommits {
+		return "", unknown
+	}
+	own, err := getPaged[commitInfo](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls/"+strconv.Itoa(pr.Number)+"/commits", nil, maxRevertCommits)
+	if err != nil {
+		return "", fmt.Errorf("listing its commits: %w", err)
+	}
+	if len(own) != pr.Commits {
+		return "", unknown
+	}
+	same := func(c *gitCommit, i int) bool {
+		return strings.TrimSpace(c.Message) == strings.TrimSpace(own[i].Commit.Message)
+	}
+	if !same(last, len(own)-1) {
+		return last.Parents[0].SHA, nil
+	}
+	at := last
+	for i := len(own) - 1; ; i-- {
+		if len(at.Parents) != 1 || !same(at, i) {
+			return "", unknown
+		}
+		if i == 0 {
+			return at.Parents[0].SHA, nil
+		}
+		if at, err = e.getCommit(ctx, r, at.Parents[0].SHA); err != nil {
+			return "", err
+		}
+	}
 }
