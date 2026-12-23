@@ -68,11 +68,18 @@
 	let settings = $state<ChangeSettings | null>(null);
 
 	let filtered = $derived(!!(status || pipeline || search));
+	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
+	let mine = $derived(filtered ? [] : waiting);
+	let rest = $derived(rows.filter((r) => !mine.some((w) => w.id === r.id)));
+	let onlyMine = $derived(
+		!filtered && !loading && !error && total > 0 && total <= PAGE_SIZE && !rest.length
+	);
 
 	const href = (c: Change) => resolve('/actions/[id]', { id: c.id });
 	// Undoing an agent's change is a person's own request
 	const asker = (c: Change) => (!c.undo_of && c.task_name ? visible(c.task_name) : askerName(c));
-	const about = (c: Change) => m.changes_row_about({ name: asker(c), pipeline: visible(c.source) });
+	const about = (c: Change) =>
+		`${m.changes_row_about({ name: asker(c), pipeline: visible(c.source) })} · ${riskWords(c.risk)}`;
 
 	const pill = (c: Change) => {
 		const p = pillOf(phaseOf(c), c);
@@ -81,14 +88,22 @@
 		>`;
 	};
 
+	// On two lines where the column is too narrow for one, so a risk is never cut off before the part that matters
+	const wrapped = (text: string) =>
+		html`<span
+			style="white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden"
+			>${text}</span
+		>`;
+
 	const columns: DataTableColumn<Change>[] = [
 		{
 			key: 'summary',
 			header: m.changes_col_change(),
 			width: 340,
 			minWidth: 200,
-			value: changeTitle,
-			href
+			type: 'custom',
+			href,
+			render: (c) => wrapped(changeTitle(c))
 		},
 		{
 			key: 'status',
@@ -105,7 +120,14 @@
 			width: 150,
 			value: asker
 		},
-		{ key: 'risk', header: m.changes_risk(), width: 190, value: (c) => riskWords(c.risk) },
+		{
+			key: 'risk',
+			header: m.changes_risk(),
+			width: 190,
+			minWidth: 160,
+			type: 'custom',
+			render: (c) => wrapped(riskWords(c.risk))
+		},
 		{
 			key: 'proposed_at',
 			header: m.changes_col_asked(),
@@ -243,10 +265,10 @@
 			</mm-callout>
 		{/if}
 
-		{#if waiting.length}
+		{#if mine.length}
 			<mm-panel heading={m.changes_state_yours()} count={waitingTotal} padding="none">
 				<mm-list aria-label={m.changes_state_yours()}>
-					{#each waiting as c (c.id)}
+					{#each mine as c (c.id)}
 						<mm-list-item href={href(c)} secondary={about(c)}>
 							{changeTitle(c)}
 							<mm-text slot="end" variant="dense" tone="secondary">
@@ -255,9 +277,9 @@
 						</mm-list-item>
 					{/each}
 				</mm-list>
-				{#if waitingTotal > waiting.length}
+				{#if waitingTotal > mine.length}
 					<mm-text variant="dense" tone="secondary" block class="more">
-						{m.changes_waiting_more({ count: waitingTotal - waiting.length })}
+						{m.changes_waiting_more({ count: waitingTotal - mine.length })}
 					</mm-text>
 				{/if}
 			</mm-panel>
@@ -269,8 +291,8 @@
 					{m.changes_open_plugins()}
 				</mm-button>
 			</mm-empty-state>
-		{:else}
-			<mm-section heading={m.changes_all()}>
+		{:else if !onlyMine}
+			<mm-section heading={mine.length ? m.changes_rest() : m.changes_all()}>
 				<div class="mm-stack" style="--mm-gap: var(--space-3)">
 					<mm-toolbar label={m.changes_filters()}>
 						<mm-search-field
@@ -316,11 +338,11 @@
 						{/if}
 					</mm-toolbar>
 					<mm-data-table
-						label={m.changes_all()}
+						label={mine.length ? m.changes_rest() : m.changes_all()}
 						row-key="id"
 						columns={phone.current ? stacked : columns}
-						style:--mm-row={phone.current ? '64px' : null}
-						{rows}
+						style:--mm-row={phone.current ? '64px' : '56px'}
+						rows={rest}
 						{loading}
 						{error}
 						empty-heading={m.changes_none_match()}
