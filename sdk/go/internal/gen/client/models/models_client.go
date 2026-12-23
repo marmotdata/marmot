@@ -285,7 +285,7 @@ func (a *Client) DeleteModelContext(ctx context.Context, params *DeleteModelPara
 
 // FindModels finds models on marmots own machine.
 //
-// Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Four fixed addresses are asked and no others, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first..
+// Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -304,7 +304,7 @@ func (a *Client) FindModels(params *FindModelsParams, authInfo runtime.ClientAut
 
 // FindModelsContext finds models on marmots own machine.
 //
-// Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Four fixed addresses are asked and no others, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first..
+// Look for models served by Ollama or LM Studio at their usual ports on the machine Marmot runs on, for a form to offer. Only fixed addresses are asked, two on that machine and two on the one a container runs on, without credentials, and nothing is stored. The list is empty when a model is connected, when only the configuration may add models and when models.find_local is off. here says that the model showed itself to run on that machine; without it a person has to say where it runs. too_small says that its context window has to be raised first..
 //
 // Do not use the deprecated [FindModelsParams.Context] with this method: it would be ignored.
 func (a *Client) FindModelsContext(ctx context.Context, params *FindModelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FindModelsOK, error) {
