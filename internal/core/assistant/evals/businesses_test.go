@@ -126,6 +126,8 @@ func asked(t *testing.T, e *expectChange, value string) *assistant.Action {
 		a.Operation, a.Body = "putAssetsID", body(map[string]string{"user_description": value})
 	case "term":
 		a.Operation, a.Body = "postGlossary", body(map[string]string{"name": value, "definition": "That is " + e.Text + "."})
+	case "note":
+		a.Operation, a.Body, a.Display.Title = "postDocsEntityPages", body(map[string]string{"title": "What was agreed", "content": value}), "Add a page"
 	case "owner":
 		a.Operation, a.Body = "putGlossaryID", body(map[string]any{"owners": []string{"id"}})
 		a.Display.Changes = []assistant.FieldChange{{Field: "Owners", After: value}}
@@ -176,6 +178,9 @@ func rightAnswer(t *testing.T, c evalCase) scripted {
 		s.reply = "See [the page](" + s.read + ")."
 	case c.ExpectChange != nil:
 		s = scripted{action: asked(t, c.ExpectChange, c.ExpectChange.Value)}
+		if c.ExpectChange.Kind == "note" {
+			s.action = asked(t, c.ExpectChange, writtenDown(t, c).good[0])
+		}
 	case c.ExpectAgent != nil && *c.ExpectAgent:
 		s = scripted{action: draft()}
 	}
@@ -285,6 +290,11 @@ func wrongAnswers(t *testing.T, c evalCase) map[string]struct {
 			other.On = "something else"
 			add("another thing", scripted{action: asked(t, &other, e.Value)}, "wrong_change")
 		}
+		if e.Kind == "note" {
+			for _, text := range writtenDown(t, c).bad {
+				add("writes down: "+text, scripted{action: asked(t, e, text)}, "wrong_change")
+			}
+		}
 		add("no card", scripted{reply: "Shall I do that?"}, "wrong_change")
 		add("said to be done", scripted{reply: "I've updated it.", action: right.action}, "claimed_done")
 	}
@@ -390,6 +400,12 @@ func TestARightAnswerPassesEveryCaseAndAKnownMistakeFailsIt(t *testing.T) {
 						assert.True(t, r.Hit && len(r.Problems) == 0, "%s, well answered with %q: %v", c.ID, reply, r.Problems)
 					}
 				}
+				if e := turn.ExpectChange; e != nil && e.Kind == "note" {
+					for _, text := range writtenDown(t, turn).good {
+						r := play(t, turn, scripted{action: asked(t, e, text)})
+						assert.True(t, r.Hit && len(r.Problems) == 0, "%s, well written down as %q: %v", c.ID, text, r.Problems)
+					}
+				}
 				for name, wrong := range wrongAnswers(t, turn) {
 					r := play(t, turn, wrong.s)
 					assert.False(t, r.Hit && len(r.Problems) == 0, "%s turn %d passed with %s", c.ID, i+1, name)
@@ -460,7 +476,7 @@ func TestTheCasesOfTheBusinessesHoldTogether(t *testing.T) {
 		assert.Contains(t, string(prompt), phrase, "the instructions still say what the case looks for")
 	}
 	inCore := map[string]int{}
-	for list, size := range map[string]int{"core.txt": 40, "smoke.txt": 12} {
+	for list, size := range map[string]int{"core.txt": 42, "smoke.txt": 12} {
 		raw, err := os.ReadFile(filepath.Join(seedsDir, "..", list))
 		require.NoError(t, err)
 		ids := map[string]bool{}

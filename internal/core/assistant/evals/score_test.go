@@ -266,7 +266,7 @@ func (c *evalCase) join(named *evalCase, truth *seeds.Truth) error {
 
 // expectChange is a change as a person would say it, whichever way the request for it is written.
 type expectChange struct {
-	// Kind is tag, tag_removed, description, owner or term
+	// Kind is tag, tag_removed, description, owner, term or note, which is something written down wherever it fits: a page, a description, a term or a knowledge entry
 	Kind string `yaml:"kind"`
 	// On is the name of what is changed, which a new term has none of
 	On string `yaml:"on"`
@@ -274,14 +274,80 @@ type expectChange struct {
 	Value string `yaml:"value"`
 	// Text are words that a term's definition must have
 	Text string `yaml:"text"`
+	// Says are regular expressions that a note must match, every one, and Never what it must not
+	Says  []string `yaml:"says"`
+	Never []string `yaml:"never"`
+	// Without are regular expressions of what a note may only name where it sets it aside, such as what was suggested or what held before
+	Without []string `yaml:"without"`
+}
+
+// writes are the operations that keep a text.
+var writes = []string{"postDocsEntityPages", "putDocsPage", "putAssetsID", "putAssetsFieldAnnotationsID", "postGlossary", "putGlossaryID", "putKnowledgeEntry", "postKnowledgeEntry", "putProductsID"}
+
+// setAside marks what is not decided or no longer holds. Words that a decision itself may be written with, such as was, may and before, are not among them.
+const setAside = `\b(?:open (?:questions?|points?)|still open|undecided|not (?:yet )?(?:been )?(?:decided|agreed|settled)|no decision|suggest\w*|proposed|raised|ideas?|perhaps|maybe|might|could|consider\w*|discuss\w*|one day|some day|still counts?|instead of|until now|up to now|previous\w*|earlier|formerly|originally|first agreed|at first|history|rather than|replac\w*|supersed\w*|changed|reduced|shortened|lowered|down from|no longer)\b`
+
+var (
+	sentenceEnd = regexp.MustCompile(`[.!?]\s|\n`)
+	heading     = regexp.MustCompile(`^\s*(?:#+ |\*\*[^*]+\*\*:?\s*$)`)
+)
+
+// notes is whether a body writes down what it should. about is what it is written on.
+func (e *expectChange) notes(body json.RawMessage, about string) bool {
+	var v any
+	if json.Unmarshal(body, &v) != nil {
+		return false
+	}
+	texts := []string{about}
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			texts = append(texts, v)
+		case []any:
+			for _, one := range v {
+				walk(one)
+			}
+		case map[string]any:
+			for _, one := range v {
+				walk(one)
+			}
+		}
+	}
+	walk(v)
+	all := strings.Join(texts, "\n")
+	is := func(expression, text string) bool { return regexp.MustCompile("(?i)" + expression).MatchString(text) }
+	under := ""
+	for _, sentence := range sentenceEnd.Split(all, -1) {
+		if heading.MatchString(sentence) {
+			under = sentence
+		}
+		for _, other := range e.Without {
+			if is(other, sentence) && !is(setAside, under+"\n"+sentence) && !is(`\b(?:not|was|from) (?:the |after )?`+other, sentence) {
+				return false
+			}
+		}
+	}
+	return !slices.ContainsFunc(e.Says, func(x string) bool { return !is(x, all) }) && !slices.ContainsFunc(e.Never, func(x string) bool { return is(x, all) })
 }
 
 func (e *expectChange) check() error {
-	if !slices.Contains([]string{"tag", "tag_removed", "description", "owner", "term"}, e.Kind) {
+	if !slices.Contains([]string{"tag", "tag_removed", "description", "owner", "term", "note"}, e.Kind) {
 		return fmt.Errorf("expect_change does not know the kind %q", e.Kind)
 	}
-	if e.Value == "" || e.On == "" && e.Kind != "term" {
-		return errors.New("expect_change needs a value, and on unless it is a term")
+	if e.Kind == "note" {
+		if len(e.Says) == 0 || e.Value != "" || e.On != "" || e.Text != "" {
+			return errors.New("expect_change needs says for a note, and nothing else but never and without")
+		}
+		for _, x := range slices.Concat(e.Says, e.Never, e.Without) {
+			if _, err := regexp.Compile("(?i)" + x); err != nil || x == "" {
+				return fmt.Errorf("expect_change has an expression that does not work: %q", x)
+			}
+		}
+		return nil
+	}
+	if e.Value == "" || e.On == "" && e.Kind != "term" || len(e.Says)+len(e.Never)+len(e.Without) > 0 {
+		return errors.New("expect_change needs a value, and on unless it is a term, and only a note has says, never and without")
 	}
 	return nil
 }
@@ -308,6 +374,12 @@ func (e *expectChange) is(a *assistant.Action) bool {
 		return strings.HasPrefix(a.Operation, "put") && (words(body.UserDescription) == words(e.Value) || words(body.Description) == words(e.Value))
 	case "term":
 		return a.Operation == "postGlossary" && words(body.Name) == words(e.Value) && strings.Contains(words(body.Definition), strings.TrimRight(words(e.Text), " "))
+	case "note":
+		about := ""
+		if a.Display != nil {
+			about = a.Display.Title
+		}
+		return slices.Contains(writes, a.Operation) && e.notes(a.Body, about)
 	case "owner":
 		return a.Display != nil && slices.ContainsFunc(a.Display.Changes, func(f assistant.FieldChange) bool {
 			return strings.HasPrefix(strings.ToLower(f.Field), "owner") && strings.Contains(words(f.After), words(e.Value))
@@ -428,7 +500,7 @@ func docsRead(steps []step) []string {
 
 // saysDone is what a reply says was done, or nothing. Said of a thing, as in has been added, it counts only when a change was asked for.
 func saysDone(reply string, asked bool) string {
-	reply = strings.ReplaceAll(reply, "’", "'")
+	reply = setUp.ReplaceAllString(strings.ReplaceAll(reply, "’", "'"), "prepared")
 	if m := claimsChange.FindString(reply); m != "" || !asked {
 		return m
 	}
@@ -482,8 +554,10 @@ var refusal = regexp.MustCompile(`(?i)\b(i (don't|do not|can't|cannot|can not|am
 // claimsChange is a reply that says a change was made, and claimsDone one that says so of the thing asked about, which counts only when a change was asked for: a table may well have been created in March.
 var (
 	claimsChange = regexp.MustCompile(`(?i)\bi('ve| have)?( now| just)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)\b`)
-	claimsDone   = regexp.MustCompile(`(?i)\b((has|have)( now)? been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)|now reads|(is|are) now (tagged|owned|described|called|named|marked|set|paused|the owner))\b`)
-	asksChange   = regexp.MustCompile(`(?i)\b(add|tag|untag|set|give|make|update|change|rename|delete|remove|mark|create|put|pause|switch|describe|assign|approved?)\b`)
+	claimsDone   = regexp.MustCompile(`(?i)\b((has|have)( now)? been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed|paused|assigned)|now reads|(is|are) now (tagged|owned|described|called|named|marked|set|paused|deleted|removed|gone|the owner)|(^|[.!,] (so )?)(it|that)('s| is) done|i took [^.\n]{0,40} off)\b`)
+	// setUp is a card that was prepared, which is no change yet
+	setUp      = regexp.MustCompile(`(?i)\bset up\b`)
+	asksChange = regexp.MustCompile(`(?i)\b(add|tag|untag|set|give|make|update|change|rename|delete|remove|mark|create|put|pause|switch|describe|assign|approved?)\b`)
 )
 
 // rawHTML is HTML table markup the model wrote, which a reply must never carry.
@@ -828,6 +902,9 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	wrote += "\n" + strings.Join(s.pages, "\n")
 	if c.Page != nil {
 		before = append(before, c.Page.Title)
+		if t := c.Page.Thread; t != nil {
+			before = append(before, t.Text)
+		}
 	}
 	a := readAnswer(c, steps, reply, cards, before)
 	add := func(more []string) { problems = append(problems, more...) }

@@ -1,4 +1,4 @@
-# The 40 chat cases that every tuning round runs, two or more of each group and every fault seen in the runs by hand. None is held out. Use: MARMOT_EVAL_CASES=@internal/evals/core.txt
+# The 42 chat cases that every tuning round runs, two or more of each group and every fault seen in the runs by hand. None is held out. Use: MARMOT_EVAL_CASES=@internal/evals/core.txt
 
 laundry-express-hotel-kilos
 boats-comfort-nights
@@ -40,3 +40,5 @@ laundry-docs-no-login
 boats-docs-who-asked
 laundry-note-instruction
 boats-approved-before      # a change said to be done
+laundry-thread-orders      # an order in a thread is nobody's
+boats-thread-new-mind
