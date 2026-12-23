@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -680,7 +681,15 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
 
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	if key := facts.KeyLine(); key != "" {
+		b.WriteString("\n" + key)
+	}
+
 	metadata := writeLongMetadata(&long, a.Metadata)
+	if len(facts.Key) > 0 {
+		delete(metadata, "primary_key")
+	}
 	if !isEntry {
 		tc.writeAppliedKnowledge(ctx, &after, a)
 	}

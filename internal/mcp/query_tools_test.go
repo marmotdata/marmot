@@ -86,7 +86,7 @@ func TestRenderQueryResult(t *testing.T) {
 		Context: []dataquery.AssetContext{
 			{MRN: "mrn://table/postgresql/orders", Name: "orders", Type: "Table", Description: "One row per order", Tags: []string{"pii"}},
 		},
-	}, "")
+	}, "", nil)
 
 	assert.Contains(t, out, "2 row(s), truncated")
 	assert.Contains(t, out, "| id | note |")
@@ -103,11 +103,11 @@ func TestRenderQueryResultSingleValueAndLink(t *testing.T) {
 	assert.Empty(t, (&ToolContext{}).queryPageURL("shop", "SELECT 1"))
 	assert.Empty(t, tc.queryPageURL("shop", strings.Repeat("x", maxQueryLink)), "too long a statement gets no link")
 
-	out := renderQueryResult(&dataquery.QueryResult{QueryID: "q-2", Columns: []dataquery.QueryColumn{{Name: "closed_carts"}}, Rows: [][]any{{75}}, RowCount: 1}, link)
+	out := renderQueryResult(&dataquery.QueryResult{QueryID: "q-2", Columns: []dataquery.QueryColumn{{Name: "closed_carts"}}, Rows: [][]any{{75}}, RowCount: 1}, link, nil)
 	assert.True(t, strings.HasPrefix(out, "# Query result: 1 row(s)\n\n**closed_carts**: 75\n\n| closed_carts |\n"), "the heading and table stay first for Ask Marmot's query card")
 	assert.Contains(t, out, "[Open in Query]("+link+")")
 
-	many := renderQueryResult(&dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "a"}, {Name: "b"}}, Rows: [][]any{{1, 2}}, RowCount: 1}, "")
+	many := renderQueryResult(&dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "a"}, {Name: "b"}}, Rows: [][]any{{1, 2}}, RowCount: 1}, "", nil)
 	assert.NotContains(t, many, "**a**", "only a single value is given on its own")
 }
 
@@ -120,12 +120,12 @@ func TestRenderQueryResultTellsNullFromEmptyText(t *testing.T) {
 		}
 		return out
 	}
-	out := renderQueryResult(&dataquery.QueryResult{Columns: columns("kind", "a|b", "both", "n"), Rows: [][]any{{"", nil, "", 1}, {"Tour", nil, nil, 2}}, RowCount: 2}, "")
+	out := renderQueryResult(&dataquery.QueryResult{Columns: columns("kind", "a|b", "both", "n"), Rows: [][]any{{"", nil, "", 1}, {"Tour", nil, nil, 2}}, RowCount: 2}, "", nil)
 	assert.Contains(t, out, "|  |  |  | 1 |\n", "the table itself is as before")
 	assert.Contains(t, out, "\nColumns with NULL, shown as an empty cell: `a|b`, `both`\n")
 	assert.Contains(t, out, "\nColumns with empty text, shown as an empty cell: `kind`, `both`\n")
 
-	full := renderQueryResult(&dataquery.QueryResult{Columns: columns("n"), Rows: [][]any{{0}}, RowCount: 1}, "")
+	full := renderQueryResult(&dataquery.QueryResult{Columns: columns("n"), Rows: [][]any{{0}}, RowCount: 1}, "", nil)
 	assert.NotContains(t, full, "empty cell")
 }
 

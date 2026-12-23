@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
 
@@ -128,7 +129,24 @@ func (tc *ToolContext) queryData(
 	}
 
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement))), nil, nil
+	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement), tc.tableFacts(ctx, result, args.Statement))), nil, nil
+}
+
+// tableFacts is what the catalogue knows of the tables a query read that bears on its statement, by their MRNs. Ask Marmot says the same in a note of its own.
+func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryResult, statement string) map[string][]string {
+	if origin.IsAssistant(ctx) || tc.assetService == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, c := range result.Context[:min(len(result.Context), tablefacts.MaxTables)] {
+		a, err := tc.assetService.GetByMRN(ctx, c.MRN)
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
+			continue
+		}
+		out[c.MRN] = tablefacts.Of(a.Providers, a.Schema, a.Metadata).Lines(statement, tablefacts.Room)
+	}
+	return out
 }
 
 // queryBudget and maxCell keep a result table under the size clients warn about; a wide text column can't push one row past maxCell runes.
@@ -152,8 +170,8 @@ func (tc *ToolContext) queryPageURL(source, statement string) string {
 	return u
 }
 
-// renderQueryResult formats rows as a markdown table, with a single value also given on its own with its column's name, then the catalog's description of every table the query read, so the agent gets meaning alongside the data, and a link to open the query in Marmot. The heading and table come first in that shape, as Ask Marmot's query card reads them.
-func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
+// renderQueryResult formats rows as a markdown table, with a single value also given on its own with its column's name, then the catalog's description of every table the query read with facts, by MRN, on the lines below it, so the agent gets meaning alongside the data, and a link to open the query in Marmot. The heading and table come first in that shape, as Ask Marmot's query card reads them.
+func renderQueryResult(result *dataquery.QueryResult, openURL string, facts map[string][]string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "# Query result: %d row(s)", result.RowCount)
@@ -230,6 +248,9 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 				fmt.Fprintf(&b, " · tags: %s", oneLine(strings.Join(c.Tags, ", ")))
 			}
 			fmt.Fprintf(&b, " · `%s`\n", oneLine(c.MRN))
+			for _, f := range facts[c.MRN] {
+				b.WriteString("  " + f + "\n")
+			}
 		}
 	}
 
