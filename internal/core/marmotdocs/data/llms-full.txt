@@ -5465,7 +5465,7 @@ See [serve queries from your network](./serving-plugins.md).
 
 ### Language models
 
-Define the models Marmot's assistant and agents use. Each entry of `models.connections` takes these settings:
+Define the models Ask Marmot and agents use. Each entry of `models.connections` takes these settings:
 
 | Key | Description | Default |
 | --- | --- | --- |
@@ -5486,7 +5486,7 @@ These settings choose the default models:
 
 | Key | Description | Default |
 | --- | --- | --- |
-| `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
+| `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 
 This setting keeps the list of models to the configuration:
@@ -6013,7 +6013,7 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 
 ## Connect language models
 
-Marmot's assistant and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
+Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
 You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
 
@@ -6230,13 +6230,13 @@ Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: 
 
 ### Choose the defaults
 
-One default answers people in the assistant, and the other runs agents that work on their own.
+One default answers people in Ask Marmot, and the other runs agents that work on their own.
 
 **UI**
 
 Under **Defaults** in **Settings → Models**, choose:
 
-- **Default model for chat**, which answers people in the assistant.
+- **Default model for chat**, which answers people in Ask Marmot.
 - **Default model for agents**, which runs agents that work on their own.
 
 A default that the configuration sets is shown there and can't be changed.
@@ -13241,7 +13241,7 @@ Marmot can also pause only an agent's tools. That happens when the same problem 
 
 ### Limits for each run
 
-Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them [through the API](api-reference.md), up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
+Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. The agent's page lists them under **What it does**. You can change them [through the API](api-reference.md), up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
 
 ### Limitations
 
@@ -13552,7 +13552,7 @@ When Ask Marmot runs a query, a card under the answer shows the result as a sing
 
 The card for "How many orders did each country place?", with its SQL open:
 
-A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with MCP as the client.
+A statement that isn't a single read is refused before it reaches the source. Every query that reaches it is recorded in the [query audit](query-audit.md) under your name, with Ask Marmot as the client.
 
 Marmot compares the figures in an answer with what it read: query results, assets, docs pages and your own words, plus sums, differences and percentages of those. When a figure matches none of them, the model has to write the answer again. If it still doesn't match, you don't see the answer. A sentence says why Marmot could not get the figure, such as the query's error, and what you can do. An answer that claims a change nobody made is held back in the same way.
 
@@ -14135,7 +14135,7 @@ marmot models <list | get | add | edit | test | delete> [flags]
 marmot models defaults <show | set> [flags]
 ```
 
-Manage the [language models](Configure/models.md) the assistant and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
+Manage the [language models](Configure/models.md) Ask Marmot and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
 
 ```bash
 marmot models add --name "Local GPU" \
@@ -15476,7 +15476,7 @@ Each query keeps:
 
 - the statement and the source it ran against;
 - who ran it: a person, or a service account and the agent acting through it;
-- the client: the Query editor, the API, the CLI or MCP;
+- the client: the Query editor, Ask Marmot, the API, the CLI or MCP;
 - the tables it read, and their owners and personal data columns as the catalog had them;
 - the outcome, the row count and whether the result was cut off at the row limit.
 
