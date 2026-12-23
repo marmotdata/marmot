@@ -70,8 +70,8 @@ type redactor struct {
 const (
 	// hiddenName is a name that says its value is secret. The short words count only as a whole part of a name, so compass and bypass do not.
 	hiddenName = `(?:[a-z0-9_.\-]*(?:password|passwd|passphrase|pwd|secret|token|credential|session[_\-]?id|(?:db|root|admin|user|sql|smtp)(?:pass|pw)|(?:api|access|private|jwt|encryption|signing|auth|master|account|pre-?shared|pass)[_\-]?key)[a-z0-9_.\-]*|(?:[a-z0-9_.\-]*[_.\-])?(?:pass|pw|psk)|[a-z0-9]*(?-i:Pass)|(?:api|access|private|encryption) key)`
-	// quoted is a list or a quoted text. A quote that is itself escaped ends nowhere certain, so the rest of the line goes.
-	quoted = `\\+["'].*|\[[^\]]*\]?|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?`
+	// quoted is a list, an object or a quoted text. A quote that is itself escaped ends nowhere certain, so the rest of the line goes.
+	quoted = `\\+["'].*|\[[^\]]*\]?|\{[^}]*\}?|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?`
 	// hiddenValue takes everything up to a space, and after a closing quote what is stuck to it.
 	hiddenValue = `((?:` + quoted + `)[^\s,;&)}\]]*|\S+)`
 	assigned    = `\s*(?:=>|[:=]+)\s*`
@@ -94,7 +94,7 @@ var (
 		regexp.MustCompile(`(?i)(\b(?:password|identified\s+by)\s+)('(?:[^'\\]|\\.)*'?)`),
 		regexp.MustCompile(`(?i)(<` + hiddenName + `(?:\s[^>]*)?>)([^<]+)`),
 		regexp.MustCompile(`(?i)([?&](?:sig|signature|x-amz-signature|x-amz-credential|x-goog-signature)=)([^&\s"']+)`),
-		regexp.MustCompile(`(?i)([?&](?:key|code)=)([^&\s"']{8,})`),
+		regexp.MustCompile(`(?i)([?&](?:key|code)=)([^&\s"']{5,})`),
 		regexp.MustCompile(`(?i)(hooks\.slack\.com/[a-z]+/|discord(?:app)?\.com/api/webhooks/)([^\s"']+)`),
 		// The password in an address, such as postgres://app:secret@db, or a token alone before the @. A password can hold an @ or a slash, so it ends at the last @.
 		regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@"']*:)([^\s"']+)@`),

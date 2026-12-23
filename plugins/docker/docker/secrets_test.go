@@ -116,11 +116,11 @@ func TestRedactCommonLogShapes(t *testing.T) {
 		"https://api.telegram.org/bot123456789:AA" + strings.ReplaceAll(canary, "_", "") + strings.Repeat("b", 15) + "/sendMessage failed",
 		"dbpass=" + canary, "rootpw=" + canary, "WPA_PSK=" + canary, "PresharedKey = " + canary, "AccountKey=" + canary, "session_id=" + canary, `{"auth": "` + canary + `"}`, `{"name":"DB_PASSWORD","value":"` + canary + `"}`,
 		"ALTER USER a PASSWORD '" + canary + "'", "CREATE USER a IDENTIFIED BY '" + canary + "'", "requirepass " + canary, "password := " + canary, `password="a"` + canary,
-		`Authorization: Digest username="bob", response="` + canary + `"`, `Cookie: a="b"; sid=` + canary, "eyJ" + strings.Repeat("a", 40) + canary, `{"token":null,"password":"` + canary + `"}`, "password_file=" + canary,
+		`Authorization: Digest username="bob", response="` + canary + `"`, `Cookie: a="b"; sid=` + canary, "eyJ" + strings.Repeat("a", 40) + canary, `{"token":null,"password":"` + canary + `"}`, "password_file=" + canary, "GET /reset?code=12345" + canary, `"credentials": {"user":"a","value":"` + canary + `"}`,
 	} {
 		assert.NotRegexp(t, "MARMOT_?CANARY", redact(s), s)
 	}
-	for _, s := range []string{"compass: north", "bypass=true", "pass 3 of 7", "keyboard: us", "risk-assessment-of-the-whole-thing done", "listening on [::]:8080", "monkey: 1", "Access denied for user 'a'@'b' (using password: NO)", "prompt_tokens=812", "Unexpected token: }", "DB_PASSWORD_FILE=/run/secrets/db", "GET /?code=404&key=status", "http://vite:5173/@vite/client",
+	for _, s := range []string{"compass: north", "bypass=true", "pass 3 of 7", "keyboard: us", "risk-assessment-of-the-whole-thing done", "listening on [::]:8080", "monkey: 1", "Access denied for user 'a'@'b' (using password: NO)", "prompt_tokens=812", "Unexpected token: }", "DB_PASSWORD_FILE=/run/secrets/db", "GET /?code=404&key=up", "http://vite:5173/@vite/client",
 		`{"prompt_tokens":812,"level":"error","err":"disk_full","path":"/data"}`, `{"token":null,"error":"connection_refused","host":"db"}`, "2026-12-23 10:00:00 took 12ms"} {
 		assert.Equal(t, s, redact(s))
 	}
