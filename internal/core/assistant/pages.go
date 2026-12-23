@@ -253,7 +253,6 @@ var pageNames = map[string]string{
 	"/query-audit":               "Query audit",
 	"/settings":                  "Settings",
 	"/settings/alert-sources":    "Alert sources",
-	"/settings/assistant":        "Ask Marmot",
 	"/settings/authentication":   "Authentication",
 	"/settings/chat":             "Chat",
 	"/settings/integrations":     "Integrations",

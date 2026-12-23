@@ -2,6 +2,7 @@ package modelconn
 
 import (
 	"context"
+	"errors"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
@@ -14,6 +15,8 @@ type Offered struct {
 	Suggested string `json:"suggested,omitempty"`
 	// BaseURL is where the models were found: the address given, with the /v1 it lacked.
 	BaseURL string `json:"base_url"`
+	// Problem says why there is no list when the address or the key is to blame.
+	Problem string `json:"problem,omitempty" enums:"key_refused,no_answer"`
 } // @name OfferedModels
 
 // OfferedModel is one model a service has.
@@ -46,6 +49,12 @@ func (s *Service) Offered(ctx context.Context, in Input, id string) (*Offered, e
 		if found, at, err = llm.OfferedOpenAI(ctx, in.BaseURL, key); err == nil {
 			out.BaseURL = at
 		}
+	}
+	switch {
+	case errors.Is(err, llm.ErrKeyRefused):
+		out.Problem = "key_refused"
+	case errors.Is(err, llm.ErrNoAnswer):
+		out.Problem = "no_answer"
 	}
 	if err != nil {
 		return out, nil //nolint:nilerr // a service that does not list its models can still be connected, and a test says what is wrong

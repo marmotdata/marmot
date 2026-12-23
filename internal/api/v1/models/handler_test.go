@@ -355,4 +355,22 @@ func TestOfferedModels(t *testing.T) {
 	rec, got = ask(`{"protocol":"openai","base_url":"` + srv.URL + `/elsewhere"}`)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Empty(t, got.Models)
+	assert.Empty(t, got.Problem)
+
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	_, got = ask(`{"protocol":"openai","base_url":"` + closed.URL + `"}`)
+	assert.Equal(t, "no_answer", got.Problem)
+	locked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer locked.Close()
+	for _, protocol := range []string{"openai", "anthropic"} {
+		_, got = ask(`{"protocol":"` + protocol + `","base_url":"` + locked.URL + `","api_key":"` + secretKey + `"}`)
+		assert.Equal(t, "key_refused", got.Problem, protocol)
+	}
 }

@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -22,6 +23,13 @@ type OfferedModel struct {
 	Suggested bool
 }
 
+var (
+	// ErrKeyRefused is returned when a service does not list its models without a key it accepts.
+	ErrKeyRefused = errors.New("the service refused the API key")
+	// ErrNoAnswer is returned when nothing answers at an address.
+	ErrNoAnswer = errors.New("nothing answered at the address")
+)
+
 const (
 	offeredTimeout = 10 * time.Second
 	// maxOffered bounds what is passed on of a service's list. The largest routers offer several hundred.
@@ -36,9 +44,9 @@ func OfferedOpenAI(ctx context.Context, baseURL, key string) ([]OfferedModel, st
 	defer cancel()
 	base := strings.TrimRight(baseURL, "/")
 	found, err := listOpenAI(ctx, base, key)
-	if err != nil && !strings.HasSuffix(base, "/v1") && ctx.Err() == nil {
-		if again, errAgain := listOpenAI(ctx, base+"/v1", key); errAgain == nil {
-			found, base, err = again, base+"/v1", nil
+	if err != nil && !strings.HasSuffix(base, "/v1") && !errors.Is(err, ErrNoAnswer) && !errors.Is(err, ErrKeyRefused) {
+		if again, errAgain := listOpenAI(ctx, base+"/v1", key); errAgain == nil || errors.Is(errAgain, ErrKeyRefused) {
+			found, base, err = again, base+"/v1", errAgain
 		}
 	}
 	if err != nil {
@@ -61,10 +69,14 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	}
 	resp, err := modelHTTPClient().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("listing the models: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrNoAnswer, err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // read in full below
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, ErrKeyRefused
+	default:
 		return nil, fmt.Errorf("the server answered %d", resp.StatusCode)
 	}
 	var list struct {
@@ -128,7 +140,13 @@ func OfferedAnthropic(ctx context.Context, baseURL, key string) ([]OfferedModel,
 	}
 	client := anthropic.NewClient(opts...)
 	page, err := client.Models.List(ctx, anthropic.ModelListParams{Limit: anthropic.Int(maxOffered)})
-	if err != nil {
+	var refused *anthropic.Error
+	switch {
+	case errors.As(err, &refused) && (refused.StatusCode == http.StatusUnauthorized || refused.StatusCode == http.StatusForbidden):
+		return nil, ErrKeyRefused
+	case err != nil && refused == nil && ctx.Err() == nil:
+		return nil, fmt.Errorf("%w: %w", ErrNoAnswer, err)
+	case err != nil:
 		return nil, fmt.Errorf("listing the models: %w", err)
 	}
 	out := []OfferedModel{}

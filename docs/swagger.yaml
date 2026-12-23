@@ -4608,6 +4608,13 @@ definitions:
         items:
           $ref: '#/definitions/OfferedModel'
         type: array
+      problem:
+        description: Problem says why there is no list when the address or the key
+          is to blame.
+        enum:
+        - key_refused
+        - no_answer
+        type: string
       suggested:
         description: Suggested is the id of the model to start with, one that can
           use tools. It is empty when nothing tells the models apart.
@@ -17721,8 +17728,9 @@ paths:
         offer. Only the API key is sent, and nothing is stored. suggested is one that
         can use tools, when that can be told. base_url is the address the models were
         found at, with the /v1 it lacked. The list is empty when the service does
-        not answer or does not list its models. Give id to use a stored connection's
-        API key when the request has none.
+        not answer or does not list its models, and problem says so when the address
+        (no_answer) or the key (key_refused) is to blame. Give id to use a stored
+        connection's API key when the request has none.
       operationId: listOfferedModels
       parameters:
       - description: Service to ask
