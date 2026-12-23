@@ -147,7 +147,7 @@ type Outcome struct {
 	Model string
 	// Connection is the one that last answered or was last asked, empty when the run never had one.
 	Connection modelconn.Connection
-	// Held is what the run's context held when it ended.
+	// Held is what the run held when it ended: what its model was sent and what its tools returned.
 	Held sensitivity.Held
 	// FellBack says that a fallback finished the run and why, and is empty when none did. A result already starts with it.
 	FellBack string
@@ -158,6 +158,8 @@ type run struct {
 	session modelconn.Session
 	// from says where what the call under way returned came from. It is untraced until the tool says otherwise.
 	from sensitivity.Origin
+	// returned is what the results of all calls so far hold, sent to the model or not: a result can take rows from a query no model has seen the answer of.
+	returned sensitivity.Held
 	// fellBack says that a fallback took over and why.
 	fellBack string
 	cfg      Config
@@ -258,8 +260,9 @@ func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backe
 			failure = r.notAnswered(err)
 		}
 	} else {
+		r.returned = sensitivity.Held{Class: sensitivity.Clean}
 		res, failure = r.loop(ctx)
-		out.Connection, out.Held = r.session.Connection(), r.session.Holds()
+		out.Connection, out.Held = r.session.Connection(), r.session.Holds().With(r.returned)
 		r.session.Close(context.WithoutCancel(ctx))
 	}
 	if res != nil && r.fellBack != "" {
@@ -619,6 +622,8 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	step := Step{Kind: StepTool, Tool: call.Name, Input: recordInput(call.Input), Status: StepOK}
 	defer func() {
 		step.Duration = time.Since(started)
+		// Also for a run that is stopped now, whose catalog would else fail to answer
+		r.returned = r.returned.With(r.session.Classify(context.WithoutCancel(ctx), r.from))
 		if slices.Contains(troubleTools, call.Name) {
 			r.tried(call, step.Status == StepOK)
 		}

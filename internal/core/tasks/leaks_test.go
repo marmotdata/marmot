@@ -692,3 +692,55 @@ func TestLeaksBudgets(t *testing.T) {
 		})
 	}
 }
+
+// A model can ask for rows and hand in a result with them in one reply, so no model is ever sent them. The run holds them all the same, and so does one that is stopped before the next call.
+func TestLeaksRowsNoModelWasSent(t *testing.T) {
+	ask := toolCall("c1", "run_query", map[string]any{"source": "warehouse", "statement": "SELECT region FROM customers"})
+	hand := toolCall("c2", "submit_result", map[string]any{"outcome": "completed", "summary": "Regions: {{table:t}}", "tables": []map[string]any{{"id": "t", "title": "Regions", "query": "q1"}}})
+	for name, tc := range map[string]struct {
+		mrns []string
+		want sensitivity.Class
+	}{"tagged PII": {[]string{tPII}, sensitivity.Sensitive}, "untraced": {nil, sensitivity.UntracedText}} {
+		t.Run(name+", handed in at once", func(t *testing.T) {
+			h := newHarness(t)
+			m := h.outsideDefault()
+			h.queries.result = tRows(tc.mrns, "region")
+			team, channel := h.addChannel(t, "sales")
+			h.join(t, team, h.alice.Principal.ID())
+			in := ordersTask()
+			in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel}
+			m.outside.Answer = llmtest.Script(tCalls(ask, hand))
+			r := h.tRun(t, in)
+			if r.Status != StatusSucceeded || r.Result == nil || len(r.Result.Tables) != 1 || !strings.Contains(fmt.Sprint(r.Result.Tables[0].Rows), tCanary) {
+				t.Fatalf("%s %s, result %+v: without the rows in it this shows nothing", r.Status, r.ErrorCode, r.Result)
+			}
+			if r.Held.Class != tc.want {
+				t.Errorf("held %+v, want %s", r.Held, tc.want)
+			}
+			m.outside.Answer = llmtest.Script(tHands("Nothing new."))
+			if _, err := h.svc.RunNow(t.Context(), h.alice, r.TaskID); err != nil {
+				t.Fatal(err)
+			}
+			next := h.runOne(t)
+			tKept(t, m, next)
+			if next.Status != StatusSucceeded {
+				t.Errorf("the next run ends %s %s", next.Status, next.ErrorCode)
+			}
+		})
+		for stopped, steps := range map[string]int{"stopped by the gate": 5, "out of steps": 1} {
+			t.Run(name+", "+stopped, func(t *testing.T) {
+				h := newHarness(t)
+				m := h.outsideDefault()
+				h.queries.result = tRows(tc.mrns, "region")
+				in := ordersTask()
+				in.Limits.MaxSteps = steps
+				m.outside.Answer = llmtest.Script(tCalls(ask), tCalls(hand))
+				r := h.tRun(t, in)
+				tKept(t, m, r)
+				if r.Status != StatusFailed || r.Held.Class != tc.want {
+					t.Errorf("%s, held %+v, want %s", r.Status, r.Held, tc.want)
+				}
+			})
+		}
+	}
+}

@@ -59,6 +59,14 @@ func (s *Session) Holds() sensitivity.Held {
 	return sensitivity.Held{Class: cmp.Or(s.Opening.Holds.Class, sensitivity.Clean), Why: s.Opening.Holds.Why}
 }
 
+// Classify tells only untraced text apart, since a test has no catalog to look anything else up in.
+func (s *Session) Classify(_ context.Context, o sensitivity.Origin) sensitivity.Held {
+	if o.Kind == sensitivity.Untraced {
+		return sensitivity.Held{Class: sensitivity.UntracedText}
+	}
+	return sensitivity.Held{Class: sensitivity.Clean}
+}
+
 func (s *Session) History() (json.RawMessage, error) { return s.chat.History() }
 
 func (s *Session) TrimResults(trim func(llm.PastResult) (string, bool)) { s.chat.TrimResults(trim) }

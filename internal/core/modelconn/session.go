@@ -81,7 +81,7 @@ func (s *Service) open(ctx context.Context, o Opening, purpose Purpose, res *Res
 	held := n.holds
 	for _, p := range o.System {
 		system.WriteString(p.Text)
-		held = held.With(n.classify(ctx, p.From))
+		held = held.With(n.Classify(ctx, p.From))
 	}
 	n.system = system.String()
 	other, err := n.place(ctx, held, tokens(n.size(nil, llm.Turn{})))
@@ -174,8 +174,8 @@ type failure struct {
 // keeps reports whether the session keeps its own record of what was said and moves between connections by itself.
 func (n *session) keeps() bool { return n.use == UseAgent || n.use == UseDraft }
 
-// classify says what one piece adds. An answer that is not clean always comes with a reason.
-func (n *session) classify(ctx context.Context, o sensitivity.Origin) sensitivity.Held {
+// Classify says what one piece adds. An answer that is not clean always comes with a reason.
+func (n *session) Classify(ctx context.Context, o sensitivity.Origin) sensitivity.Held {
 	if n.classifier == nil {
 		return sensitivity.Held{Class: sensitivity.Sensitive, Why: "Marmot has nothing to tell sensitive data by"}
 	}
@@ -341,12 +341,12 @@ func (n *session) Send(ctx context.Context, t Turn, onText func(string)) (*llm.R
 	var text strings.Builder
 	for _, p := range t.Text {
 		text.WriteString(p.Text)
-		held = held.With(n.classify(ctx, p.From))
+		held = held.With(n.Classify(ctx, p.From))
 	}
 	turn := llm.Turn{}
 	for _, r := range t.Results {
 		turn.Results = append(turn.Results, r.ToolResult)
-		held = held.With(n.classify(ctx, r.From))
+		held = held.With(n.Classify(ctx, r.From))
 	}
 	turn.Text = text.String()
 

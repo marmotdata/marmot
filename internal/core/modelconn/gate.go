@@ -99,8 +99,10 @@ type Session interface {
 	Planning(ctx context.Context) (again bool, err error)
 	// Connection is the one that answers the next call.
 	Connection() Connection
-	// Holds is what to store with the context.
+	// Holds is what to store with the context. It counts only what was sent.
 	Holds() sensitivity.Held
+	// Classify is what text from o would add to what the context holds, without sending any.
+	Classify(ctx context.Context, o sensitivity.Origin) sensitivity.Held
 	History() (json.RawMessage, error)
 	// TrimResults shortens results already in the context. trim may only cut and mark what it cut, because what it returns is not classified. It may be asked about a result more than once and must answer the same.
 	TrimResults(trim func(llm.PastResult) (string, bool))

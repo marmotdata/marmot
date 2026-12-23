@@ -55,6 +55,13 @@ func (s *openSession) Connection() modelconn.Connection       { return modelconn
 func (s *openSession) History() (json.RawMessage, error)      { return nil, errors.New("not used") }
 func (s *openSession) TrimResults(func(llm.PastResult) (string, bool)) {
 }
+func (s *openSession) Classify(_ context.Context, o sensitivity.Origin) sensitivity.Held {
+	if o.Kind == sensitivity.Untraced {
+		return sensitivity.Held{Class: sensitivity.UntracedText}
+	}
+	return sensitivity.Held{Class: sensitivity.Clean}
+}
+
 func (s *openSession) Holds() sensitivity.Held {
 	if s.untraced {
 		return sensitivity.Held{Class: sensitivity.UntracedText}
