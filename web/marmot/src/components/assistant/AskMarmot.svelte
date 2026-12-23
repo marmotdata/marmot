@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
-	import { addedSuggestions, type AskSuggestion } from '#lib/assistant/registry.ts';
+	import { addedSuggestions, pickSuggestion, type AskSuggestion } from '#lib/assistant/registry.ts';
 	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
@@ -30,7 +30,7 @@
 				]
 	);
 
-	// A build may offer questions of its own, asked for once Marmot can answer them. Until they come, or when there are none, the usual ones stand.
+	// A build may offer suggestions of its own, asked for once Marmot can answer them. Until they come, or when there are none, the usual ones stand.
 	let added = $state<AskSuggestion[]>([]);
 	const suggestions = $derived(added.length > 0 ? added : usual);
 	$effect(() => {
@@ -56,10 +56,10 @@
 		assistant.ask(question, pageContext(page.route.id, page.params, page.url, ''));
 	}
 
-	// A suggestion is asked straight away rather than left in the box
+	// A suggestion is asked, or does what it does in the console, straight away rather than left in the box
 	function onSuggest(e: CustomEvent<MmValueDetail>) {
 		e.preventDefault();
-		ask(e.detail.value);
+		pickSuggestion(suggestions, e.detail.value, ask);
 	}
 </script>
 

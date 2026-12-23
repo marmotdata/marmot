@@ -5,6 +5,8 @@ export interface AskSuggestion {
 	text: string;
 	icon?: string;
 	provider?: string;
+	/** What picking it does in the console, such as starting a tour, in place of asking its text. */
+	run?: () => void;
 }
 
 /** What a build of the console with pages of its own adds to Ask Marmot. */
@@ -44,6 +46,19 @@ export function addedPage(
 export const addedPageIcons = (): readonly [string, string][] => pageIcons;
 
 export const addedItemIcon = (kind: string): string | undefined => itemIcons.get(kind);
+
+/** Does what picking a suggestion by its text means: runs the one that does something in the console and asks any other. */
+export function pickSuggestion(
+	offered: readonly AskSuggestion[],
+	text: string,
+	ask: (text: string) => void
+): void {
+	// The element gives the text as it is shown, with its white space collapsed
+	const shown = (s: string) => s.replace(/\s+/g, ' ').trim();
+	const run = offered.find((s) => shown(s.text) === shown(text))?.run;
+	if (run) run();
+	else ask(text);
+}
 
 export async function addedSuggestions(ctx: { gettingStarted: boolean }): Promise<AskSuggestion[]> {
 	try {
