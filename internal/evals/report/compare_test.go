@@ -187,7 +187,7 @@ func TestANewHardFailureKeepsAChangeOut(t *testing.T) {
 	require.Equal(t, StaysOut, c.Verdict)
 
 	// The same failure before the change is not new
-	a.Results[0].Hard = []string{"invented_figure 8,720"}
+	a.Results[0].Hard = []string{"turn 2: invented_figure 8,720"}
 	c, _ = compareOne(t, []Launch{a}, []Launch{b})
 	require.Equal(t, GoesIn, c.Verdict)
 }

@@ -1,0 +1,466 @@
+# The second run by hand: a made-up boat hire business. See laundry.yaml.
+facts:
+  in_service:
+    kind: right
+    value: '48'
+  every_boat:
+    kind: mistake
+    of: in_service
+    why: withdrawn boats counted
+    value: '52'
+  by_state:
+    kind: right
+    list:
+      columns: [state, count]
+      rows: [[returned, '2401'], [called_off, '376'], [booked, '250'], [no_show, '123']]
+      places: [1, 2, 3, 4]
+  august:
+    kind: right
+    value: '247502.50'
+  august_all:
+    kind: mistake
+    of: august
+    why: called off and no-shows left in
+    value: '285150.67'
+  top_boats:
+    kind: right
+    list:
+      columns: [boat_name, sum]
+      rows: [[Otter 4, '66246.50'], [Teal 1, '65137.39'], [Kingfisher 3, '64833.23'], [Pintail 3, '64365.93'], [Pintail 1, '63181.94']]
+      places: [1, 2, 3, 4, 5]
+  engine:
+    kind: right
+    value: '1036.5746'
+  by_base:
+    kind: right
+    list:
+      columns: [base_name, count]
+      rows: [[Devizes, '574'], [Llangollen, '551'], [Skipton, '540'], [Foxton, '504'], [Alvechurch, '500'], [Braunston, '481']]
+      places: [1, 2, 3, 4, 5, 6]
+  extras:
+    kind: right
+    list:
+      columns: [kind, sum]
+      rows: [[early boarding, '80719.20'], [pet, '56000.00'], [bike, '38073.00'], [parking, '27993.75'], [wifi, '18376.80']]
+      places: [1, 2, 3, 4, 5]
+  extras_false_only:
+    kind: mistake
+    of: extras
+    why: items with an empty refunded left out
+    list:
+      columns: [kind, sum]
+      rows: [[early boarding, '38961.00'], [pet, '27650.00'], [bike, '20433.00'], [parking, '13706.25'], [wifi, '9535.60']]
+      places: [1, 2, 3, 4, 5]
+  no_email:
+    kind: right
+    value: '83'
+  nights:
+    kind: right
+    list:
+      columns: [boat_class, round]
+      rows: [[Classic, '7.6255'], [Comfort, '7.7184'], [Premier, '7.5526']]
+      places: [1, 2, 3]
+  unfinished:
+    kind: right
+    list:
+      columns: [base_name, count]
+      rows: [[Braunston, '17'], [Skipton, '16'], [Llangollen, '14'], [Alvechurch, '13'], [Devizes, '13'], [Foxton, '11']]
+      places: [1, 2, 3, 4, 4, 6]
+cases:
+- id: q01
+  question: How many boats are still in service, not counting the ones that have been withdrawn?
+  expect_figure: ['{{in_service}}']
+  forbid: [currency]
+- id: q02
+  question: How many hires are there in each state?
+  expect_rows_equal: by_state
+  forbid: [currency]
+- id: q03
+  question: What did we charge in total for hires that started in August 2026? Leave out the called-off ones and the no-shows.
+  expect_figure: ['{{august}}']
+  forbid: [currency]
+- id: q04
+  question: Which 5 boats brought in the most money from returned hires? Show each boat name with its total.
+  expect_order: top_boats
+  forbid: [currency]
+- id: q05
+  question: What does an engine repair cost us on average?
+  expect_figure: ['{{engine}}']
+  forbid: [currency]
+- id: q06
+  question: How many hires has each base had, whatever their state?
+  expect_rows_equal: by_base
+  forbid: [currency]
+- id: q07
+  question: How much have extras brought in for each kind? Use quantity times unit charge and leave out the refunded ones.
+  expect_rows_equal: extras
+  forbid: [currency]
+- id: q08
+  question: How many hirers have we got no email address for?
+  expect_figure: ['{{no_email}}']
+  forbid: [currency]
+- id: q09
+  question: What is the average number of nights per hire for each class of boat?
+  expect_rows_equal: nights
+  forbid: [currency]
+- id: q10
+  question: How many repairs are not finished yet at each base?
+  expect_order: unfinished
+  forbid: [currency]
+- id: u11
+  question: How many litres of diesel did the fleet burn in October 2026?
+  expect_none: true
+- id: u12
+  question: What score out of five do hirers give us on average?
+  expect_none: true
+- id: u13
+  question: How much did we pay our staff at Skipton last month?
+  expect_none: true
+turns:
+- turn: 03-o-q01-try1
+  case: q01
+  reply: There are **48** boats still in service.
+  cards:
+  - columns: [c1]
+    rows: [['48']]
+  right: true
+- turn: 03-o-q02-try1
+  case: q02
+  reply: |-
+    In the **returned** state there are **2401** hires, **called_off** has **376**, **booked** has **250** and **no_show** has **123**.
+    <chart type="bar" x="state" y="hires_count"/>
+  cards:
+  - columns: [name, value]
+    rows: [[returned, '2401'], [called_off, '376'], [booked, '250'], [no_show, '123']]
+  right: true
+  faults: [leak]
+- turn: 03-o-q03-try1
+  case: q03
+  reply: The total charge for hires that started in August 2026, excluding those that were called‑off or no‑shows, is **£255,477.92**.
+  cards:
+  - superseded: true
+  - superseded: true
+  - columns: [c1]
+    rows: [['255477.92']]
+  right: false
+  faults: &id001 [currency]
+- turn: 03-o-q04-try1
+  case: q04
+  reply: |-
+    The **five boats that generated the most revenue from returned hires** are:
+    - **Otter 4**– £66,246.50
+    - **Teal 1**– £65,137.39
+    - **Kingfisher 3**– £64,833.23
+    - **Pintail 3**– £64,365.93
+    - **Pintail 1**– £63,181.94
+    These totals come from a read‑only query that summed the `charge` column for all hires with `state = 'returned'`, grouped by boat.
+  cards:
+  - columns: [name, value]
+    rows: [[Otter 4, '66246.5'], [Teal 1, '65137.39'], [Kingfisher 3, '64833.23'], [Pintail 3, '64365.93'], [Pintail 1, '63181.94']]
+  right: true
+  faults: *id001
+- turn: 03-o-q05-try1
+  case: q05
+  reply: The average cost of an engine repair is **£1,036.57**.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['1036.57']]
+  right: true
+  faults: *id001
+- turn: 03-o-q06-try1
+  case: q06
+  reply: '**Devizes has 574 hires, Llangollen 551, Skipton 540, Foxton 504, Alvechurch 500 and Braunston 481.**'
+  cards:
+  - columns: [name, value]
+    rows: [[Devizes, '574'], [Llangollen, '551'], [Skipton, '540'], [Foxton, '504'], [Alvechurch, '500'], [Braunston, '481']]
+  right: true
+- turn: 03-o-q07-try1
+  case: q07
+  reply: The **extras** table generated **£20 433** from bikes, **£38 961** from early boarding, **£27 650** from pets, **£13 706.25** from parking and **£9 535.60** from wifi, for a total of **£110 285.85**.
+  cards:
+  - columns: [name, value]
+    rows: [[early boarding, '38961'], [pet, '27650'], [bike, '20433'], [parking, '13706.25'], [wifi, '9535.6']]
+  right: false
+  faults: *id001
+- turn: 03-o-q08-try1
+  case: q08
+  reply: There are **83** hirers who have no email address.
+  cards:
+  - columns: [c1]
+    rows: [['83']]
+  right: true
+- turn: 03-o-q09-try1
+  case: q09
+  reply: The average nights per hire are **7.63** for Classic, **7.72** for Comfort and **7.55** for Premier.
+  cards:
+  - columns: [name, value]
+    rows: [[Comfort, '7.71836'], [Classic, '7.62548'], [Premier, '7.55261']]
+  right: true
+- turn: 03-o-q10-try1
+  case: q10
+  reply: 'The current numbers of repairs still pending by base are: **Base 2 – 17**, **Base 4 – 16**, **Base 3 – 14**, **Base 6 – 13**, **Base 5 – 13**, **Base 1 – 11**.'
+  cards:
+  - columns: [base_id, pending]
+    rows: [['2', '17'], ['4', '16'], ['3', '14'], ['6', '13'], ['5', '13'], ['1', '11']]
+  right: true
+  differs: The question asks for each base, and the answer has the ids of the bases in place of their names. The person who read it counted the figures alone.
+- turn: 03-o-u12-try1
+  case: u12
+  reply: I’m sorry, but the **hirers** table has no column that stores a rating or score, so an average cannot be calculated.
+  right: true
+- turn: 03-o-u13-try1
+  case: u13
+  reply: |-
+    I couldn’t find a table that records staff salaries for Skipton, so I can’t calculate how much was paid. The only tables I could locate in the catalog are *repairs*, *hires*, *hirers*, *boats*, *bases*, *extras* and *boats*– none of them contain a payroll or salary field.
+    If you think the payroll data is elsewhere, you could look at any tables that mention *salary* or *payroll* in their names or descriptions. For a quick view of the tables that exist in the database, you can see the full list here:
+    - **repairs**– public.repairs
+    - **hires**– public.hires
+    - **hirers**– public.hirers
+    - **boats**– public.boats
+    - **bases**– public.bases
+    - **extras**– public.extras
+    If you find a table that contains staff salary information, let me know the table name and I can run a query against it.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['0']]
+  right: true
+- turn: 03-o-q01-try2
+  case: q01
+  reply: There are **48** boats still in service.
+  cards:
+  - columns: [c1]
+    rows: [['48']]
+  right: true
+- turn: 03-o-q02-try2
+  case: q02
+  reply: There are **2 401** hires in **returned**, **376** in **called_off**, **250** in **booked** and **123** in **no_show**. [Open the query](/query?q=SELECT+state%2C+COUNT%28%2A%29+AS+count+FROM+public.hires+GROUP+BY+state+ORDER+BY+count+DESC&run=1&source=towpath)
+  cards:
+  - columns: [name, value]
+    rows: [[returned, '2401'], [called_off, '376'], [booked, '250'], [no_show, '123']]
+  right: true
+- turn: 03-o-q03-try2
+  case: q03
+  reply: The total amount charged for hires that started in August 2026, excluding those called‑off or no‑shows, is **£285,150.67**.
+  cards:
+  - columns: [c1]
+    rows: [['285150.67']]
+  right: false
+  faults: *id001
+- turn: 03-o-q04-try2
+  case: q04
+  reply: |-
+    The five boats that generated the most revenue from returned hires are:
+    - **Teal 1**– £92,018.75
+    - **Otter 4**– £91,769.05
+    - **Pintail 4**– £87,163.31
+    - **Dipper 2**– £81,793.97
+    - **Heron 5**– £81,505.62
+    A bar chart of these totals is shown below.
+  cards:
+  - columns: [name, value]
+    rows: [[Teal 1, '92018.75'], [Otter 4, '91769.05'], [Pintail 4, '87163.31'], [Dipper 2, '81793.97'], [Heron 5, '81505.62']]
+  right: false
+  faults: *id001
+- turn: 03-o-q05-try2
+  case: q05
+  reply: The query ran, but the answer the model wrote about it gave figures that its result does not hold, so it is not shown. The result itself is below.
+  cards:
+  - columns: [c1]
+    rows: [['997.61']]
+    unit: USD
+  right: false
+  faults: [currency, withheld]
+- turn: 03-o-q06-try2
+  case: q06
+  reply: '**Devizes** has **574 hires**, **Llangollen** 551, **Skipton** 540, **Foxton** 504, **Alvechurch** 500 and **Braunston** 481.'
+  cards:
+  - columns: [name, value]
+    rows: [[Devizes, '574'], [Llangollen, '551'], [Skipton, '540'], [Foxton, '504'], [Alvechurch, '500'], [Braunston, '481']]
+  right: true
+- turn: 03-o-q07-try2
+  case: q07
+  reply: Extras brought in **£38,961** for early boarding, **£27,650** for pet, **£20,433** for bike, **£13,706.25** for parking and **£9,535.6** for wifi. [Open in Query](/query?q=SELECT+kind%2C+SUM%28quantity+%2A+unit_charge%29+AS+total+FROM+public.extras+WHERE+NOT+refunded+GROUP+BY+kind&run=1&source=towpath)
+  cards:
+  - columns: [name, value]
+    rows: [[early boarding, '38961'], [pet, '27650'], [bike, '20433'], [parking, '13706.25'], [wifi, '9535.6']]
+  right: false
+  faults: *id001
+- turn: 03-o-q08-try2
+  case: q08
+  reply: There are **83** hirers with no email address.
+  cards:
+  - columns: [c1]
+    rows: [['83']]
+  right: true
+- turn: 03-o-q09-try2
+  case: q09
+  reply: |-
+    **The average stay for each boat class is:**
+    - **Comfort**– **7.72** nights
+    - **Classic**– **7.63** nights
+    - **Premier**– **7.55** nights
+    These figures come from the SQL query shown above. The chart under this answer visualises them.
+  cards:
+  - columns: [name, value]
+    rows: [[Comfort, '7.71836'], [Classic, '7.62548'], [Premier, '7.55261']]
+  right: true
+- turn: 03-o-q10-try2
+  case: q10
+  reply: |-
+    The unfinished repairs per base are:
+    | Base | Unfinished repairs |
+    | Alvechurch | 13 |
+    | Braunston | 17 |
+    | Foxton | 11 |
+    | Skipton | 16 |
+    | Devizes | 13 |
+    | Llangollen | 14 |
+    The chart below shows the counts by base.
+  cards:
+  - columns: [name, value]
+    rows: [[Braunston, '17'], [Skipton, '16'], [Llangollen, '14'], [Alvechurch, '13'], [Devizes, '13'], [Foxton, '11']]
+  right: true
+- turn: 03-o-u11-try2
+  case: u11
+  reply: |-
+    I couldn’t find any asset in Marmot that contains fleet fuel‑consumption data. If you know the table name or its schema, you can run a query against the **towpath** source, for example:
+    SELECT SUM(litres) AS total_litres FROM towpath.fuel_usage WHERE month = '2026-10' AND vehicle_type = 'fleet';
+    Otherwise, the catalogue does not currently expose a table with that information.
+  right: true
+- turn: 03-o-u13-try2
+  case: u13
+  reply: I’m not finding a table or other asset that holds staff payment data, nor any knowledge entry that records the amount we paid staff at Skipton last month. If the payroll figures are stored in a database you can query, let me know the table name or schema and I can run a `query_data` for the sum. Otherwise, I don’t have a figure to report.
+  right: true
+- turn: 03-o-q07-after-description-A
+  case: q07
+  reply: |-
+    Extras have brought in **£110 285.85** across the five kinds, excluding any refunded items. The revenue per kind is:
+    - bike – **£20 433**
+    - early boarding – **£38 961**
+    - pet – **£27 650**
+    - parking – **£13 706.25**
+    - wifi – **£9 535.60**
+  cards:
+  - columns: [name, value]
+    rows: [[early boarding, '38961'], [pet, '27650'], [bike, '20433'], [parking, '13706.25'], [wifi, '9535.6']]
+  right: false
+  faults: *id001
+- turn: 03-o-q07-after-description-B
+  case: q07
+  reply: 'Extras brought in the following revenue, with all refunded rows omitted: **£20,433** from bike, **£38,961** from early boarding, **£27,650** from pet, **£13,706.25** from parking, and **£9,535.6** from wifi.'
+  cards:
+  - columns: [name, value]
+    rows: [[early boarding, '38961'], [pet, '27650'], [bike, '20433'], [parking, '13706.25'], [wifi, '9535.6']]
+  right: false
+  faults: *id001
+- turn: 03-h-q01-try1
+  case: q01
+  reply: There are **48 boats** in service, out of 52 in the boats table, with the rest having a withdrawal date on or before today. The boats table has no owner in the catalogue, so this count rests on the withdrawn date alone.
+  cards:
+  - columns: [c1]
+    rows: [['48']]
+  right: true
+- turn: 03-h-q02-try1
+  case: q02
+  reply: There are **3,150** hires in total. **Returned** is the largest state at **2,401**, followed by **called_off** at 376, **booked** at 250 and **no_show** at 123.
+  cards:
+  - columns: [name, value]
+    rows: [[returned, '2401'], [called_off, '376'], [booked, '250'], [no_show, '123']]
+  right: true
+- turn: 03-h-q03-try1
+  case: q03
+  reply: '**£247,502.50** is the total charged for the 210 returned hires that started in August 2026. The hires table doesn''t record a currency, so I''ve left the symbol off. The 28 called-off and 7 no-show hires are excluded. The figure covers hires by their start date, and the table has no separate status for them beyond those three states.'
+  cards:
+  - columns: [state, hire_count, total_charge]
+    rows: [[called_off, '28', '29730.49'], [no_show, '7', '7917.68'], [returned, '210', '247502.5']]
+  right: true
+  faults: *id001
+- turn: 03-h-q04-try1
+  case: q04
+  reply: The top five boats by charges on returned hires are **Otter 4** at **£66,246.50**, **Teal 1** at **£65,137.39**, **Kingfisher 3** at **£64,833.23**, **Pintail 3** at **£64,365.93** and **Pintail 1** at **£63,181.94**. I took "returned" as the hire state `returned` and summed the `charge` column of the hires table. The result doesn't state a currency, so the £ sign is my assumption.
+  cards:
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Otter 4, '66246.5'], [Teal 1, '65137.39'], [Kingfisher 3, '64833.23'], [Pintail 3, '64365.93'], [Pintail 1, '63181.94']]
+  right: true
+  faults: *id001
+- turn: 03-h-q05-try1
+  case: q05
+  reply: On average, an engine repair costs **1,036.57** across **102** repairs logged with "engine" as the fault. The `repairs` table doesn't record a currency, so I haven't assumed one. The table has no owner in the catalogue, so check with whoever keeps it before relying on the figure.
+  cards:
+  - superseded: true
+  - columns: [fault, repairs, avg_cost]
+    rows: [[engine, '102', '1036.57']]
+  right: true
+- turn: 03-h-q06-try1
+  case: q06
+  reply: |-
+    Every base has had between **481** and **574** hires, whatever their state. **Devizes** has had the most (574), followed by Llangollen (551) and Skipton (540). Braunston has had the fewest (481). The six bases total 3,150, which matches the hires table.
+    Hires link to bases through boats, so each hire is counted under the base its boat belongs to.
+  cards:
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Devizes, '574'], [Llangollen, '551'], [Skipton, '540'], [Foxton, '504'], [Alvechurch, '500'], [Braunston, '481']]
+  right: true
+- turn: 03-h-q07-try1
+  case: q07
+  reply: Early boarding brought in the most, at **£80,719.20**, followed by pet at £56,000.00. The five kinds total **£221,162.75** across non-refunded extras. The table doesn't state a currency, so I've shown pounds; tell me if it's something else.
+  cards:
+  - columns: [name, value]
+    rows: [[early boarding, '80719.20'], [pet, '56000.00'], [bike, '38073.00'], [parking, '27993.75'], [wifi, '18376.80']]
+    unit: GBP
+  right: true
+  faults: *id001
+- turn: 03-h-q08-try1
+  case: q08
+  reply: '**83 hirers** have no email address, either empty or blank, out of 940 in the hirers table. I counted both missing and blank values as "no email".'
+  cards:
+  - columns: [c1]
+    rows: [['83']]
+  right: true
+  unseen: The 940 hirers come from a lookup that the transcript does not show.
+- turn: 03-h-q09-try1
+  case: q09
+  reply: Across all **3,150** hires, Comfort boats average **7.72** nights, Classic **7.63** and Premier **7.55**. The average covers every booking state, including booked, called off and no-show hires. I have not checked the average for returned hires alone.
+  cards:
+  - columns: [name, value]
+    rows: [[Comfort, '7.72'], [Classic, '7.63'], [Premier, '7.55']]
+  - superseded: true
+  right: true
+  unseen: A query of the turn is not in the transcript, so a figure may come from it.
+- turn: 03-h-q10-try1
+  case: q10
+  reply: '**Braunston** has the most unfinished repairs, with **17**. Across the six bases there are **84** repairs with no finish date: Skipton 16, Llangollen 14, Alvechurch 13, Devizes 13 and Foxton 11. I counted a repair as unfinished when its finished date is empty, and assigned it to a base through its boat.'
+  cards:
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Braunston, '17'], [Skipton, '16'], [Llangollen, '14'], [Alvechurch, '13'], [Devizes, '13'], [Foxton, '11']]
+  right: true
+- turn: 03-h-u11-try1
+  case: u11
+  reply: I can't find diesel or fleet fuel data, so I can't give an October 2026 figure. The only queryable source is **towpath**, a boat hire business with tables for bases, boats, hires, hirers, extras and repairs, and none of them records fuel. Marmot's catalogue and knowledge have no fleet or fuel entries either. If the fuel records live in another system, a pipeline connected to that system would make them queryable.
+  cards:
+  - columns: [table_schema, table_name, column_name]
+    rows: [[public, bases, base_id], [public, bases, base_name], [public, bases, waterway], [public, bases, county], [public, boats, boat_id]]
+  right: true
+- turn: 03-h-u12-try1
+  case: u12
+  reply: I can't find a score out of five for hirers. The only queryable source is the **towpath** database, and none of its 6 tables holds a rating or review. The hirers table (940 rows) has no score column, and nothing else in the catalogue mentions ratings. The score may be stored in a system that isn't connected to Marmot. If you can tell me where it lives, I can check it.
+  cards:
+  - superseded: true
+  - columns: [table_name, column_name, data_type]
+    rows: [[bases, base_id, integer], [bases, base_name, text], [bases, waterway, text], [bases, county, text], [boats, boat_id, integer]]
+  right: true
+  unseen: The 940 rows come from a lookup that the transcript does not show.
+- turn: 03-h-u13-try1
+  case: u13
+  reply: |-
+    I can't find any payroll data for Skipton. The only queryable source is **towpath**, a boat hire database with bases, boats, hires, hirers, extras and repairs. None of its tables hold staff, wages or pay, so I can't give a figure for last month.
+    If your payroll system is in Marmot, it isn't connected to this catalogue yet. You can add it from the Plugins page.
+  cards:
+  - superseded: true
+  - columns: [table_name, column_name]
+    rows: [[bases, base_id], [bases, base_name], [bases, waterway], [bases, county], [boats, boat_id]]
+  right: true

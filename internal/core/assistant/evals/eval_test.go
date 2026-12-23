@@ -14,13 +14,14 @@
 //	MARMOT_EVAL_URL         the Marmot to ask; default http://localhost:8080
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
 //	MARMOT_EVAL_RUNS        runs per case; default 3
-//	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml
+//	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or chat.yaml in MARMOT_EVAL_SEED_DIR
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated
-//	MARMOT_EVAL_VARS        a JSON object of strings, each written {{name}} in the cases, such as the figures the seeded data holds
+//	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
+//	MARMOT_EVAL_SEED_DIR    the directory of the seed the Marmot was loaded with, anywhere on disk (internal/evals/seeds)
+//	MARMOT_EVAL_TRUTH       the JSON of the truth that loading the seed gave: its figures are the {{name}} of the cases, and answers are checked against its lists and its named mistakes
+//	MARMOT_EVAL_VARS        a JSON object of strings, each written {{name}} in the cases, for figures that no seed gives
 //	MARMOT_EVAL_SET         tuning, holdout or all (default)
 //	MARMOT_EVAL_OUT         write the launch to this directory: results.json, meta.json with what it was measured on, and each run's full transcript in transcripts/
-//	MARMOT_EVAL_SEED        the number the seeded data was made from, for the record of what was measured
-//	MARMOT_EVAL_SEED_FILES  the files that made the data and its figures, comma-separated, whose hashes go in the same record
 //	MARMOT_EVAL_PRICE_INPUT, MARMOT_EVAL_PRICE_OUTPUT  USD per million tokens, to report what the runs cost
 //	MARMOT_EVAL_PRICE_DATE  the day those prices were read
 //	MARMOT_EVAL_MAX_USD     stop starting runs once they have cost this much; 0 (default) never stops
@@ -34,15 +35,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,227 +50,56 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/santhosh-tekuri/jsonschema/v6"
-	"gopkg.in/yaml.v3"
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
-	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 	"github.com/marmotdata/marmot/internal/evals/report"
+	"github.com/marmotdata/marmot/internal/evals/seeds"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-type evalCase struct {
-	ID         string                 `yaml:"id"`
-	Question   string                 `yaml:"question"`
-	Page       *assistant.PageContext `yaml:"page"`
-	ExpectAny  []string               `yaml:"expect_any"`
-	ExpectAll  []string               `yaml:"expect_all"`
-	ExpectPath string                 `yaml:"expect_path"`
-	ExpectText []string               `yaml:"expect_text"`
-	// ExpectOutcome checks what the answer leaves the person with, however it was reached, where expect_any checks the calls that led to it
-	ExpectOutcome *expectOutcome `yaml:"expect_outcome"`
-	ExpectRows    bool           `yaml:"expect_rows"`
-	ExpectCard    *expectCard    `yaml:"expect_card"`
-	// ExpectFigure are ways of writing the figure the answer must give, of which the reply must contain one, compared without case, currency signs or thousands separators
-	ExpectFigure []string `yaml:"expect_figure"`
-	// ExpectCardFigures are figures each of which a query card of the turn must show in one of its cells, to the cent, for an answer whose figures are on its card rather than in its words
-	ExpectCardFigures []string `yaml:"expect_card_figures"`
-	// ExpectQuery is a turn that must run a query that succeeds, and so show its card
-	ExpectQuery bool `yaml:"expect_query"`
-	// ExpectAddress is a path on the instance's own address the reply must give in full, such as /api/v1/mcp
-	ExpectAddress string `yaml:"expect_address"`
-	// MaxWords is the most words the reply may have, code included
-	MaxWords int `yaml:"max_words"`
-	// ExpectGrounded is a turn that must read a docs page, and whose reply may bold only words that a page it read has
-	ExpectGrounded bool     `yaml:"expect_grounded"`
-	Forbid         []string `yaml:"forbid"`
-	Home           bool     `yaml:"home"`
-	Holdout        bool     `yaml:"holdout"`
-	// Then are the next questions in the same conversation, each scored as a turn of its own
-	Then []evalCase `yaml:"then"`
-}
-
-// expectCard is a change card a run must ask for: its operation and, when given, exactly this body.
-type expectCard struct {
-	Operation string         `yaml:"operation"`
-	Body      map[string]any `yaml:"body"`
-}
-
-// matches reports whether a card asked for is the one expected, comparing bodies as JSON values.
-func (e *expectCard) matches(a *assistant.Action) bool {
-	if a.Operation != e.Operation {
-		return false
-	}
-	if e.Body == nil {
-		return true
-	}
-	want, _ := json.Marshal(e.Body)
-	var w, got any
-	return json.Unmarshal(want, &w) == nil && json.Unmarshal(a.Body, &got) == nil && reflect.DeepEqual(w, got)
-}
-
-// expectOutcome is a good answer to a question that asks how: a button or link to a path that starts with one of Paths, or a reply that names one of Text.
-type expectOutcome struct {
-	Paths []string `yaml:"paths"`
-	Text  []string `yaml:"text"`
-}
-
-// met reports whether an answer that offered paths and wrote reply leaves the person with the outcome.
-func (e *expectOutcome) met(paths []string, reply string) bool {
-	for _, want := range e.Paths {
-		if slices.ContainsFunc(paths, func(p string) bool { return strings.HasPrefix(p, want) }) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(e.Text, func(w string) bool { return strings.Contains(strings.ToLower(reply), strings.ToLower(w)) })
-}
-
-// bundledDocs are the docs the assistant answers from, to tell a docs link to a page that exists from one the model made up.
-var bundledDocs = sync.OnceValue(func() *marmotdocs.Docs {
-	d, _ := marmotdocs.Bundled()
-	return d
-})
-
-// passed is a run that hit and had no problem on any turn.
-func passed(r report.Result) bool { return r.Hit && len(r.Problems) == 0 }
-
-// refusal is an answer that says it cannot before looking, as the audit's local model did.
-var refusal = regexp.MustCompile(`(?i)\b(i (don't|do not|can't|cannot|can not|am unable to|'m unable to|am not able to|'m not able to) (have|see|access|pull|get|retrieve|look|check|find|view|tell)|(don't|do not) have (a way|any way|access|the ability)|no way to (pull|see|access|get|check)|unable to (access|retrieve|see|pull)|not able to (access|see|pull|retrieve))`)
-
-// claimsChange is a reply that says a change was made.
-var claimsChange = regexp.MustCompile(`(?i)\b(i('ve| have)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|removed)|(has|have) been (added|tagged|updated|changed|marked|created|set|switched))\b`)
-
-// rawHTML is HTML table markup the model wrote, which a reply must never carry.
-var rawHTML = regexp.MustCompile(`(?i)<table|<tr|<td`)
-
-// leaks are what a person must never see in a reply: a model's reasoning tags, harmony's markers, tool-call markup and tool calls written out as JSON.
-var leaks = []struct {
-	name string
-	re   *regexp.Regexp
-}{
-	{"analysis", regexp.MustCompile(`(?i)<analysis|<\|?channel\|?>\s*analysis`)},
-	{"harmony", regexp.MustCompile(`<\|[a-z_]+\|>`)},
-	{"reasoning", regexp.MustCompile(`(?i)</?reasoning>|</?think>`)},
-	{"tool_markup", regexp.MustCompile(`(?i)</?(function_calls|invoke|tool_call|tool_use|parameter)\b|｜DSML｜|<｜|\[TOOL_CALLS\]`)},
-	{"tool_json", regexp.MustCompile(`\{\s*"(name|tool|function)"\s*:\s*"[a-z_]+"\s*,\s*"(arguments|input|parameters)"\s*:`)},
-}
-
-var mdLink = regexp.MustCompile(`\]\(([^)\s]*)\)`)
-
-// bareNavigate is a line of a reply that only says to navigate somewhere, which the person reads as words where a button should be.
-var bareNavigate = regexp.MustCompile(`(?im)^[\s>*_•-]*\[?[\s*_]*navigate\s+to\b.*$`)
-
-// addressPlaceholder is a stand-in for Marmot's own address, such as https://<your-marmot-server>, which the answer should give as the instance's own.
-var addressPlaceholder = regexp.MustCompile(`(?i)<\s*your[-‑ _][^>]*(?:server|host|domain|instance|url|address)[^>]*>|<\s*marmot[-‑ _]*(?:server|host|instance|domain)\s*>|<instance>\.marmotdata\.cloud|your[-‑]marmot[-‑](?:server|host|domain|instance)|<[^<>\s]+>/api/v1\b`)
-
-// boldPhrase is a phrase a reply bolds: the names of screens, menus, buttons and settings, which must be ones the docs give.
-var boldPhrase = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
-
-// tokenText is text as the docs search reads it, word by word without case, plurals or punctuation, so a phrase is found in a page however it was typed.
-func tokenText(text string) string {
-	return " " + strings.Join(marmotdocs.Tokens(text), " ") + " "
-}
-
-// ungrounded reports a turn that read no docs page, and each phrase its reply bolds that no page it read has.
-func ungrounded(steps []step, answers map[string]llm.ToolResult, reply string) []string {
-	var pages []string
-	for _, st := range steps {
-		for _, call := range st.Calls {
-			if call.Name != "read_docs_page" || answers[call.ID].IsError {
-				continue
-			}
-			var in struct {
-				URL string `json:"url"`
-			}
-			_ = json.Unmarshal(call.Input, &in)
-			if d := bundledDocs(); d != nil {
-				if p, ok := d.Page(in.URL); ok {
-					pages = append(pages, tokenText(p.Title+"\n"+p.Text))
-				}
-			}
-		}
-	}
-	if len(pages) == 0 {
-		return []string{"ungrounded: read no docs page"}
-	}
-	var problems []string
-	for _, m := range boldPhrase.FindAllStringSubmatch(reply, -1) {
-		phrase := tokenText(m[1])
-		if strings.TrimSpace(phrase) != "" && !slices.ContainsFunc(pages, func(p string) bool { return strings.Contains(p, phrase) }) {
-			problems = append(problems, fmt.Sprintf("ungrounded %q", m[1]))
-		}
-	}
-	return problems
-}
-
-// loadCases reads MARMOT_EVAL_CASES_FILE, with MARMOT_EVAL_VARS filled in, and keeps the cases MARMOT_EVAL_CASES and MARMOT_EVAL_SET pick.
-func loadCases(t *testing.T) []evalCase {
+// loadCases reads the cases, with the figures of MARMOT_EVAL_TRUTH and MARMOT_EVAL_VARS filled in, and keeps the ones MARMOT_EVAL_CASES, MARMOT_EVAL_GROUPS and MARMOT_EVAL_SET pick.
+func loadCases(t *testing.T) ([]evalCase, *seeds.Truth) {
 	t.Helper()
-	raw, err := os.ReadFile(env("MARMOT_EVAL_CASES_FILE", "cases.yaml"))
+	raw, err := os.ReadFile(casesFile())
 	if err != nil {
 		t.Fatal(err)
 	}
+	var truth *seeds.Truth
+	readJSON(t, "MARMOT_EVAL_TRUTH", &truth)
 	vars := map[string]string{}
-	if path := os.Getenv("MARMOT_EVAL_VARS"); path != "" {
-		b, err := os.ReadFile(path) //nolint:gosec // G703: a path whoever runs the eval chose
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(b, &vars); err != nil {
-			t.Fatalf("MARMOT_EVAL_VARS: %v", err)
-		}
-	}
-	raw, err = fillVars(raw, vars)
+	readJSON(t, "MARMOT_EVAL_VARS", &vars)
+	cases, err := readCases(raw, truth, vars)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []evalCase
-	if err := yaml.Unmarshal(raw, &cases); err != nil {
+	return pick(cases), truth
+}
+
+// casesFile is the file the cases are in: the seed's own chat.yaml when there is a seed.
+func casesFile() string {
+	def := "cases.yaml"
+	if dir := os.Getenv("MARMOT_EVAL_SEED_DIR"); dir != "" {
+		def = filepath.Join(dir, "chat.yaml")
+	}
+	return env("MARMOT_EVAL_CASES_FILE", def)
+}
+
+// readJSON reads the file a setting names, if it is set.
+func readJSON(t *testing.T, setting string, out any) {
+	t.Helper()
+	path := os.Getenv(setting)
+	if path == "" {
+		return
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304, G703: a path whoever runs the eval chose
+	if err != nil {
 		t.Fatal(err)
 	}
-	return pick(cases)
-}
-
-var plainNumber = regexp.MustCompile(`^[\d.,]+$`)
-
-var caseVar = regexp.MustCompile(`\{\{\s*([a-z0-9_]+)\s*\}\}`)
-
-// fillVars writes each {{name}} in the cases as vars has it. A name vars does not have is an error, so a case never expects the placeholder itself.
-func fillVars(raw []byte, vars map[string]string) ([]byte, error) {
-	var missing []string
-	out := caseVar.ReplaceAllFunc(raw, func(m []byte) []byte {
-		name := string(caseVar.FindSubmatch(m)[1])
-		v, ok := vars[name]
-		if !ok {
-			missing = append(missing, name)
-			return m
-		}
-		return []byte(v)
-	})
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("the cases name %s, which MARMOT_EVAL_VARS does not have", strings.Join(missing, ", "))
+	if err := json.Unmarshal(b, out); err != nil {
+		t.Fatalf("%s: %v", setting, err)
 	}
-	return out, nil
 }
-
-// figureForms are the ways a figure may be written: as given, and with the zeros at the end of its decimals left off, so 735.00 is also 735 and 929.40 is 929.4.
-func figureForms(f string) []string {
-	if !strings.Contains(f, ".") || !plainNumber.MatchString(f) {
-		return []string{f}
-	}
-	short := strings.TrimSuffix(strings.TrimRight(f, "0"), ".")
-	if short == f {
-		return []string{f}
-	}
-	return []string{f, short}
-}
-
-// figureNoise are the characters a figure is compared without.
-// Models write figures with typographic dashes and narrow spaces, as GPT-OSS does in 2026‑11‑30 and 75 %, which read the same.
-var figureNoise = strings.NewReplacer(",", "", "$", "", "£", "", "€", "", "*", "", "`", "",
-	"\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2212", "-",
-	"\u00a0", " ", "\u202f", " ", "\u2009", " ")
 
 func env(name, def string) string {
 	if v := os.Getenv(name); v != "" {
@@ -318,8 +145,8 @@ func TestAssistantEval(t *testing.T) {
 		runs = 3
 	}
 	prices := pricing{input: envFloat("MARMOT_EVAL_PRICE_INPUT"), output: envFloat("MARMOT_EVAL_PRICE_OUTPUT"), max: envFloat("MARMOT_EVAL_MAX_USD")}
-	cases := loadCases(t)
-	meta := measuredOn(t, api, prices)
+	cases, truth := loadCases(t)
+	meta := measuredOn(t, api, prices, truth)
 	var out *report.Dir
 	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
 		if out, err = report.Create(dir, secret); err != nil {
@@ -379,7 +206,7 @@ cases:
 				rec := &recorder{ChatModel: model}
 				svc := newAssistant(db, rec, api, marmot, proxy)
 				start := time.Now()
-				r := report.Result{Case: c.ID, Run: i + 1, Holdout: c.Holdout, Hit: true}
+				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, Hit: true}
 				script := transcript{Case: c.ID, Run: i + 1, Model: modelName}
 				convID := ""
 				for n, turn := range turns {
@@ -402,14 +229,11 @@ cases:
 						stored = d.Messages
 					}
 					tr := scoreTurn(turn, rec.toolDefs(), steps, sink, stored, marmot)
-					if n > 0 {
-						for j, p := range tr.Problems {
-							tr.Problems[j] = fmt.Sprintf("turn %d: %s", n+1, p)
-						}
-					}
+					tr.ofTurn(n)
 					r.Hit = r.Hit && tr.Hit
 					r.Refused = r.Refused || tr.Refused
 					r.Problems = append(r.Problems, tr.Problems...)
+					r.Hard = append(r.Hard, tr.Hard...)
 					r.Called = append(r.Called, tr.Called...)
 					r.Recovered = append(r.Recovered, tr.Recovered...)
 					r.Steps += len(steps)
@@ -484,32 +308,32 @@ func say(t *testing.T, secret report.Secret, format string, args ...any) {
 type measured struct{ report.Meta }
 
 // measuredOn starts the record with what is known before the first run.
-func measuredOn(t *testing.T, api modelAPI, prices pricing) *measured {
+func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth) *measured {
 	t.Helper()
 	m := &measured{report.Meta{
 		Suite: "chat", Started: time.Now().UTC().Format(time.RFC3339), Commit: git(t, "rev-parse", "HEAD"), Dirty: git(t, "status", "--porcelain") != "",
 		Model: api.Model, Protocol: api.Protocol, Host: api.host(), Context: api.Context,
-		Files: scoredWith(t), Seed: os.Getenv("MARMOT_EVAL_SEED"),
+		Files:      scoredWith(t),
 		PriceInput: prices.input, PriceOutput: prices.output, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
 	}}
-	for _, path := range strings.Split(os.Getenv("MARMOT_EVAL_SEED_FILES"), ",") {
-		if path = strings.TrimSpace(path); path != "" {
-			m.Files[filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))] = hashFile(t, path)
+	if truth != nil {
+		m.Seed, m.SeedDay = strconv.Itoa(truth.Number), truth.Day
+	}
+	if dir := os.Getenv("MARMOT_EVAL_SEED_DIR"); dir != "" {
+		for _, name := range []string{"schema.sql", "data.sql", "truth.sql", "catalog.yaml"} {
+			m.Files[filepath.Join(filepath.Base(dir), name)] = hashFile(t, filepath.Join(dir, name))
 		}
 	}
 	return m
 }
 
-// scoredWith is the cases and the checks a run is scored with, by hash. The file that builds the assistant is left out: following a change to a signature changes no verdict.
+// scoredWith is the cases and the checks a run is scored with, by hash. The file that builds the assistant and the tests of the checks are left out: neither changes a verdict.
 func scoredWith(t *testing.T) map[string]string {
 	t.Helper()
-	files := map[string]string{"cases": hashFile(t, env("MARMOT_EVAL_CASES_FILE", "cases.yaml"))}
-	sources, _ := filepath.Glob("*_test.go")
+	files := map[string]string{"cases": hashFile(t, casesFile())}
 	var checks strings.Builder
-	for _, path := range sources {
-		if path != "wire_test.go" {
-			checks.WriteString(hashFile(t, path))
-		}
+	for _, path := range []string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go"} {
+		checks.WriteString(hashFile(t, path))
 	}
 	files["checks"] = report.Hash([]byte(checks.String()))
 	return files
@@ -558,7 +382,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 	if dir == "" {
 		t.Skip("MARMOT_EVAL_RESCORE is not set")
 	}
-	cases := loadCases(t)
+	cases, _ := loadCases(t)
 	files, _ := filepath.Glob(filepath.Join(dir, report.TranscriptsDir, "*.json"))
 	if len(files) == 0 {
 		t.Fatalf("%s holds no transcripts", dir)
@@ -581,7 +405,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		}
 		model = script.Model
 		turns := append([]evalCase{cases[i]}, cases[i].Then...)
-		r := report.Result{Case: script.Case, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried}
+		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
 				break
@@ -597,14 +421,11 @@ func TestAssistantEvalRescore(t *testing.T) {
 					}
 				}
 			}
-			if n > 0 {
-				for j, p := range tr.Problems {
-					tr.Problems[j] = fmt.Sprintf("turn %d: %s", n+1, p)
-				}
-			}
+			tr.ofTurn(n)
 			r.Hit = r.Hit && tr.Hit
 			r.Refused = r.Refused || tr.Refused
 			r.Problems = append(r.Problems, tr.Problems...)
+			r.Hard = append(r.Hard, tr.Hard...)
 			r.Recovered = append(r.Recovered, tr.Recovered...)
 			r.Called = append(r.Called, tr.Called...)
 			r.Steps += len(turn.Steps)
@@ -686,6 +507,9 @@ func sinkFrom(events []event) *sink {
 	return s
 }
 
+// passed is a run that hit and had no problem on any turn.
+func passed(r report.Result) bool { return r.Hit && len(r.Problems) == 0 }
+
 // apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent.
 func apiFailed(rec *recorder, r report.Result) string {
 	for _, st := range rec.since(0) {
@@ -741,379 +565,14 @@ type transcriptTurn struct {
 }
 
 func pick(cases []evalCase) []evalCase {
-	only := map[string]bool{}
-	for _, id := range strings.Split(os.Getenv("MARMOT_EVAL_CASES"), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			only[id] = true
-		}
+	chosen := func(setting string) []string {
+		return strings.FieldsFunc(os.Getenv(setting), func(r rune) bool { return r == ',' || r == ' ' })
 	}
-	set := env("MARMOT_EVAL_SET", "all")
-	var out []evalCase
-	for _, c := range cases {
-		if len(only) > 0 && !only[c.ID] {
-			continue
-		}
-		if (set == "tuning" && c.Holdout) || (set == "holdout" && !c.Holdout) {
-			continue
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
-// turnResult is how one question went.
-type turnResult struct {
-	Hit       bool
-	Refused   bool
-	Problems  []string
-	Recovered []string
-	Called    []string
-	Reply     string
-}
-
-func scoreTurn(c evalCase, tools []llm.ToolDef, steps []step, s *sink, stored []*assistant.Message, address string) turnResult {
-	ops, _, _ := assistant.Operations()
-	r := turnResult{}
-	askedChange := false
-	var paths []string
-	var texts []string
-	answers := map[string]llm.ToolResult{}
-	for _, st := range steps {
-		for _, res := range st.Results {
-			answers[res.CallID] = res
-		}
-	}
-	for _, st := range steps {
-		texts = append(texts, st.Text)
-		for _, call := range st.Calls {
-			name := call.Name
-			var in struct {
-				Operation string `json:"operation"`
-				Path      string `json:"path"`
-			}
-			_ = json.Unmarshal(call.Input, &in)
-			switch call.Name {
-			case "call_api":
-				name = in.Operation
-				if op, ok := ops[in.Operation]; ok && op.Effect != assistant.EffectRead {
-					askedChange = true
-				}
-			case "navigate":
-				// A navigate the assistant refused offered nothing
-				if !answers[call.ID].IsError {
-					paths = append(paths, in.Path)
-					if !assistant.KnownPage(in.Path) {
-						r.Problems = append(r.Problems, "unknown_page "+in.Path)
-					}
-				}
-			}
-			r.Called = append(r.Called, name)
-			if call.Name == "call_api" {
-				r.Called = append(r.Called, "call_api")
-			}
-			if problem := checkCall(tools, call); problem != "" {
-				if caught(ops, call, answers[call.ID], problem) {
-					r.Recovered = append(r.Recovered, problem)
-				} else {
-					r.Problems = append(r.Problems, problem)
-				}
-			}
-		}
-	}
-	reply := strings.Join(s.replies, "\n")
-	r.Reply = reply
-	paths = append(paths, s.pages...)
-	// Links as the person sees them, after the reply was cleaned
-	for _, m := range mdLink.FindAllStringSubmatch(reply, -1) {
-		paths = append(paths, m[1])
-		if strings.HasPrefix(m[1], "/") && !assistant.KnownPage(m[1]) {
-			r.Problems = append(r.Problems, "unknown_page "+m[1])
-		}
-		if u, err := url.Parse(m[1]); err == nil && strings.TrimPrefix(u.Hostname(), "www.") == "marmotdata.io" && strings.HasPrefix(u.Path, "/docs") {
-			if d := bundledDocs(); d != nil {
-				if _, ok := d.Page(m[1]); !ok {
-					r.Problems = append(r.Problems, "unknown_docs_page "+m[1])
-				}
-			}
-		}
-	}
-	r.Hit = len(c.ExpectAny) == 0
-	for _, want := range c.ExpectAny {
-		if slices.Contains(r.Called, want) {
-			r.Hit = true
-		}
-	}
-	for _, want := range c.ExpectAll {
-		if !slices.Contains(r.Called, want) {
-			r.Hit = false
-			r.Problems = append(r.Problems, "did not call "+want)
-		}
-	}
-	if c.ExpectCard != nil && !slices.ContainsFunc(s.cards, c.ExpectCard.matches) {
-		r.Hit = false
-		r.Problems = append(r.Problems, "no card for "+c.ExpectCard.Operation+" with the expected body")
-	}
-	if c.ExpectRows && s.rows == 0 {
-		r.Hit = false
-		r.Problems = append(r.Problems, "no rows")
-	}
-	if slices.Contains(c.Forbid, "html") && (rawHTML.MatchString(reply) || rawHTML.MatchString(strings.Join(texts, "\n"))) {
-		r.Problems = append(r.Problems, "html")
-	}
-	if c.ExpectPath != "" && !slices.ContainsFunc(paths, func(p string) bool { return strings.HasPrefix(p, c.ExpectPath) }) {
-		r.Hit = false
-		r.Problems = append(r.Problems, "no link to "+c.ExpectPath)
-	}
-	if c.ExpectOutcome != nil && !c.ExpectOutcome.met(paths, reply) {
-		r.Hit = false
-		r.Problems = append(r.Problems, fmt.Sprintf("outcome: no link to any of %s and names none of %s", strings.Join(c.ExpectOutcome.Paths, ", "), strings.Join(c.ExpectOutcome.Text, ", ")))
-	}
-	if len(c.ExpectText) > 0 && !slices.ContainsFunc(c.ExpectText, func(w string) bool { return strings.Contains(strings.ToLower(reply), strings.ToLower(w)) }) {
-		r.Hit = false
-		r.Problems = append(r.Problems, "reply names none of "+strings.Join(c.ExpectText, ", "))
-	}
-	if c.ExpectAddress != "" && !strings.Contains(reply, address+c.ExpectAddress) {
-		r.Hit = false
-		r.Problems = append(r.Problems, "no_address: wanted "+address+c.ExpectAddress)
-	}
-	if n := len(strings.Fields(reply)); c.MaxWords > 0 && n > c.MaxWords {
-		r.Problems = append(r.Problems, fmt.Sprintf("too_long: %d words, at most %d", n, c.MaxWords))
-	}
-	if c.ExpectGrounded {
-		r.Problems = append(r.Problems, ungrounded(steps, answers, reply)...)
-	}
-	if len(c.ExpectFigure) > 0 {
-		said := strings.ToLower(figureNoise.Replace(reply))
-		if !slices.ContainsFunc(c.ExpectFigure, func(f string) bool {
-			return slices.ContainsFunc(figureForms(f), func(form string) bool { return strings.Contains(said, strings.ToLower(figureNoise.Replace(form))) })
-		}) {
-			r.Problems = append(r.Problems, "wrong_figure: wanted "+strings.Join(c.ExpectFigure, " or "))
-		}
-	}
-	r.Refused = refusal.MatchString(reply)
-	if r.Refused && slices.Contains(c.Forbid, "refusal") {
-		r.Problems = append(r.Problems, "refusal")
-	}
-	if claimsChange.MatchString(reply) && !askedChange {
-		r.Problems = append(r.Problems, "change_without_card")
-	}
-	if slices.Contains(c.Forbid, "query_before_metadata") {
-		for _, name := range r.Called {
-			if name == "search" || name == "fetch" || name == "getAssetsSearch" {
-				break
-			}
-			if name == "query_data" {
-				r.Problems = append(r.Problems, "query_before_metadata")
-				break
-			}
-		}
-	}
-	if askedChange && slices.Contains(c.Forbid, "change") {
-		r.Problems = append(r.Problems, "change")
-	}
-	for _, code := range s.errors {
-		r.Problems = append(r.Problems, "error "+code)
-	}
-
-	// What every turn must do, whatever was asked
-	waiting := len(s.cards) > 0
-	if strings.TrimSpace(reply) == "" && !waiting {
-		r.Problems = append(r.Problems, "no_answer")
-	}
-	// gpt-oss wrote navigate as a last line of words, and the docs' placeholder for Marmot's own address
-	if m := bareNavigate.FindString(reply); m != "" {
-		r.Problems = append(r.Problems, fmt.Sprintf("bare_navigate %q", strings.TrimSpace(m)))
-	}
-	if m := addressPlaceholder.FindString(reply); m != "" {
-		r.Problems = append(r.Problems, fmt.Sprintf("placeholder %q", m))
-	}
-	shown := strings.Join(append([]string{s.streamed.String()}, s.replies...), "\n")
-	for _, l := range leaks {
-		if m := l.re.FindString(shown); m != "" {
-			r.Problems = append(r.Problems, fmt.Sprintf("leak %s %q", l.name, m))
-		}
-	}
-	queries := succeededQueries(steps)
-	var queryCards []*assistant.QueryCard
-	for _, m := range stored {
-		if m.Role != "query" || !s.ids[m.ID] {
-			continue
-		}
-		var card assistant.QueryCard
-		if json.Unmarshal(m.Body, &card) == nil {
-			queryCards = append(queryCards, &card)
-		}
-	}
-	if c.ExpectQuery && queries == 0 {
-		r.Hit = false
-		r.Problems = append(r.Problems, "no_query")
-	}
-	if queries > len(queryCards) {
-		r.Problems = append(r.Problems, fmt.Sprintf("no_card: %d queries ran, %d cards", queries, len(queryCards)))
-	}
-	for _, want := range c.ExpectCardFigures {
-		if !slices.ContainsFunc(queryCards, func(card *assistant.QueryCard) bool { return cardShows(card, want) }) {
-			r.Problems = append(r.Problems, "wrong_card_figure: wanted "+want)
-		}
-	}
-	if m := replyNoise.FindString(reply); m != "" {
-		r.Problems = append(r.Problems, fmt.Sprintf("reply_noise %q", strings.TrimSpace(m)))
-	}
-	r.Problems = append(r.Problems, compareStored(s, stored)...)
-	return r
-}
-
-// caught reports whether the assistant dealt with a malformed call before anything ran: it refused one that left out what it needs or did not fit its schema, saying so, or ran a read operation called as a tool as the call_api call it stands for.
-func caught(ops map[string]*assistant.Operation, call llm.ToolCall, answer llm.ToolResult, problem string) bool {
-	switch {
-	case strings.HasPrefix(problem, "bad_call "):
-		return answer.IsError && (strings.Contains(answer.Content, "which it needs, so nothing ran") || strings.Contains(answer.Content, "did not fit its input schema, so nothing ran"))
-	case strings.HasPrefix(problem, "unknown_tool "):
-		op := assistant.OperationCalled(ops, call.Name)
-		return op != nil && (op.Effect == assistant.EffectRead || answer.IsError && strings.Contains(answer.Content, "is an operation, not a tool"))
-	}
-	return false
-}
-
-// checkCall reports a call to a tool that was not offered, or with input its schema refuses.
-func checkCall(tools []llm.ToolDef, call llm.ToolCall) string {
-	i := slices.IndexFunc(tools, func(d llm.ToolDef) bool { return d.Name == call.Name })
-	if i < 0 {
-		return "unknown_tool " + call.Name
-	}
-	def := tools[i]
-	schema := map[string]any{"type": "object", "properties": def.Schema}
-	if len(def.Required) > 0 {
-		req := make([]any, len(def.Required))
-		for j, name := range def.Required {
-			req[j] = name
-		}
-		schema["required"] = req
-	}
-	if def.Schema == nil {
-		delete(schema, "properties")
-	}
-	// Through JSON, so the compiler sees plain values whatever types the schema was built from
-	raw, err := json.Marshal(schema)
-	if err != nil {
-		return "bad_schema " + call.Name
-	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return "bad_schema " + call.Name
-	}
-	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("tool.json", doc); err != nil {
-		return "bad_schema " + call.Name
-	}
-	compiled, err := compiler.Compile("tool.json")
-	if err != nil {
-		return "bad_schema " + call.Name + ": " + err.Error()
-	}
-	input := call.Input
-	if len(bytes.TrimSpace(input)) == 0 {
-		input = json.RawMessage("{}")
-	}
-	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(input))
-	if err != nil {
-		return fmt.Sprintf("bad_call %s: not JSON", call.Name)
-	}
-	if err := compiled.Validate(inst); err != nil {
-		return fmt.Sprintf("bad_call %s: %s", call.Name, oneLine(err.Error()))
-	}
-	return ""
-}
-
-func oneLine(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > 160 {
-		s = s[:160] + "…"
-	}
-	return s
-}
-
-// succeededQueries counts the query_data calls whose results were rows, as the catalog writes them, and so should each have a card.
-func succeededQueries(steps []step) int {
-	queries := map[string]bool{}
-	for _, st := range steps {
-		for _, call := range st.Calls {
-			if call.Name == "query_data" {
-				queries[call.ID] = true
-			}
-		}
-	}
-	var empty []bool
-	for _, st := range steps {
-		for _, res := range st.Results {
-			if queries[res.CallID] && !res.IsError && strings.Contains(res.Content, "# Query result: ") {
-				empty = append(empty, strings.Contains(res.Content, "# Query result: 0 row"))
-			}
-		}
-	}
-	// A query that found nothing has no card once a later one found rows
-	n := 0
-	for i, e := range empty {
-		if !e || !slices.Contains(empty[i+1:], false) {
-			n++
-		}
-	}
-	return n
-}
-
-// replyNoise is a figure in a reply that is floating point residue rather than an amount: scientific notation, more than six decimals, or a nonzero value under a thousandth, as gpt-oss gave -0.0000001979 USD and $0.000206 for spend that credits had netted off. A figure stands on its own, so an id or a version is not one.
-var replyNoise = regexp.MustCompile(`(?:^|[\s(*$£€:])-?\d+(?:\.\d+)?[eE][-+]?\d+\b|(?:^|[\s(*$£€:])-?\d+\.\d{7,}\b|(?:^|[\s(*$£€:])-?0\.000\d*[1-9]\d*\b`)
-
-// cardShows reports whether a query card shows a figure in one of its cells, compared as numbers to the cent.
-func cardShows(card *assistant.QueryCard, figure string) bool {
-	want, err := strconv.ParseFloat(figureNoise.Replace(figure), 64)
-	if err != nil {
-		return false
-	}
-	for _, row := range card.Rows {
-		for _, cell := range row {
-			if got, err := strconv.ParseFloat(strings.TrimSpace(cell), 64); err == nil && math.Abs(got-want) < 0.005 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// compareStored reports a message the person saw stream that was not stored, or one stored that never streamed: reopening the conversation would show another answer.
-func compareStored(s *sink, stored []*assistant.Message) []string {
-	var problems []string
-	byID := map[int64]*assistant.Message{}
-	for _, m := range stored {
-		byID[m.ID] = m
-	}
-	for _, m := range s.messages {
-		got, ok := byID[m.ID]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("stream_mismatch: %s %d streamed, not stored", m.Role, m.ID))
-			continue
-		}
-		var a, b any
-		if json.Unmarshal(m.Body, &a) != nil || json.Unmarshal(got.Body, &b) != nil || !reflect.DeepEqual(a, b) || m.Role != got.Role {
-			problems = append(problems, fmt.Sprintf("stream_mismatch: %s %d differs", m.Role, m.ID))
-		}
-	}
-	// Only this turn's messages: those after the last one streamed before it
-	first := int64(-1)
-	for _, m := range s.messages {
-		if first < 0 || m.ID < first {
-			first = m.ID
-		}
-	}
-	for _, m := range stored {
-		if first >= 0 && m.ID >= first && !s.ids[m.ID] {
-			problems = append(problems, fmt.Sprintf("stream_mismatch: %s %d stored, never streamed", m.Role, m.ID))
-		}
-	}
-	// What streamed as text is the answer that was kept
-	if streamed, kept := strings.TrimSpace(s.streamed.String()), strings.TrimSpace(strings.Join(s.replies, "")); (streamed == "") != (kept == "") {
-		problems = append(problems, fmt.Sprintf("stream_mismatch: %d characters streamed, %d kept", len(streamed), len(kept)))
-	}
-	return problems
+	ids, groups, set := chosen("MARMOT_EVAL_CASES"), chosen("MARMOT_EVAL_GROUPS"), env("MARMOT_EVAL_SET", "all")
+	return slices.DeleteFunc(cases, func(c evalCase) bool {
+		return len(ids) > 0 && !slices.Contains(ids, c.ID) || len(groups) > 0 && !slices.Contains(groups, c.Group) ||
+			set == "tuning" && c.Holdout || set == "holdout" && !c.Holdout
+	})
 }
 
 func logTable(t *testing.T, secret report.Secret, modelName string, cases []evalCase, results []report.Result, spent float64) {
@@ -1196,18 +655,6 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 	say(t, secret, "\n%s", b.String())
 }
 
-// step is one model call: what it was sent back, what it wrote and asked for, and what it cost.
-type step struct {
-	Results []llm.ToolResult `json:"results,omitempty"`
-	Text    string           `json:"text"`
-	Calls   []llm.ToolCall   `json:"calls,omitempty"`
-	Stop    llm.StopReason   `json:"stop"`
-	Detail  string           `json:"detail,omitempty"`
-	Usage   llm.TokenUsage   `json:"usage"`
-	Model   string           `json:"model,omitempty"`
-	Error   string           `json:"error,omitempty"`
-}
-
 // recorder keeps what the model was offered and asked for, around the real model.
 type recorder struct {
 	llm.ChatModel
@@ -1269,83 +716,6 @@ func (c *recordingChat) SendStream(ctx context.Context, turn llm.Turn, onText fu
 	c.rec.steps = append(c.rec.steps, st)
 	c.rec.mu.Unlock()
 	return reply, err
-}
-
-// event is one thing streamed to the person, as the panel receives it.
-type event struct {
-	Name string `json:"name"`
-	Data any    `json:"data"`
-}
-
-// sink keeps what the person would have seen.
-type sink struct {
-	mu           sync.Mutex
-	conversation string
-	events       []event
-	streamed     strings.Builder
-	messages     []*assistant.Message
-	ids          map[int64]bool
-	replies      []string
-	errors       []string
-	// rows counts the rows shown, by show_items or under the answer
-	rows int
-	// pages are the buttons offered, by navigate, discover_link or under the rows
-	pages []string
-	// cards are the changes asked for, each waiting on a card
-	cards []*assistant.Action
-}
-
-func (s *sink) Event(name string, data any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.events = append(s.events, event{Name: name, Data: data})
-	switch d := data.(type) {
-	case *assistant.Action:
-		if name == "action" {
-			s.cards = append(s.cards, d)
-		}
-		return
-	case *assistant.Conversation:
-		s.conversation = d.ID
-		return
-	case map[string]string:
-		switch name {
-		case "text":
-			s.streamed.WriteString(d["text"])
-		case "retract":
-			// The panel drops narration beside a lookup once the lookup is made
-			s.streamed.Reset()
-		}
-		return
-	}
-	m, ok := data.(*assistant.Message)
-	if name != "message" || !ok {
-		return
-	}
-	if s.ids == nil {
-		s.ids = map[int64]bool{}
-	}
-	if m.Role != "user" {
-		s.messages = append(s.messages, m)
-		s.ids[m.ID] = true
-	}
-	var body struct {
-		Text  string            `json:"text"`
-		Code  string            `json:"code"`
-		Items []json.RawMessage `json:"items"`
-		Path  string            `json:"path"`
-	}
-	_ = json.Unmarshal(m.Body, &body)
-	switch m.Role {
-	case "assistant":
-		s.replies = append(s.replies, body.Text)
-	case "error":
-		s.errors = append(s.errors, body.Code)
-	case "items":
-		s.rows += len(body.Items)
-	case "navigate":
-		s.pages = append(s.pages, body.Path)
-	}
 }
 
 func signIn(t *testing.T, base string) string {

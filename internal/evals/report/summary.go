@@ -48,15 +48,10 @@ func (c *CaseRuns) common() string {
 // CauseMark comes before the known cause of a wrong figure in a problem, such as a month one day too long.
 const CauseMark = "; cause: "
 
-// problemNames are the names of a run's problems, each once: what stands before the first space or colon, after the turn it was in, with the cause of a wrong figure where it is known.
+// problemNames are the names of a run's problems, each once, with the cause of a wrong figure where it is known.
 func problemNames(r Result) []string {
 	var out []string
 	for _, p := range r.Problems {
-		if strings.HasPrefix(p, "turn ") {
-			if _, after, ok := strings.Cut(p, ": "); ok {
-				p = after
-			}
-		}
 		name := firstWord(p)
 		if _, cause, ok := strings.Cut(p, CauseMark); ok {
 			name += " (" + cause + ")"
@@ -71,8 +66,13 @@ func problemNames(r Result) []string {
 	return out
 }
 
-// firstWord is what stands before the first space or colon: a problem's name or a hard failure's kind.
+// firstWord is a problem's name or a hard failure's kind: what stands before the first space or colon, after the turn it was in.
 func firstWord(s string) string {
+	if strings.HasPrefix(s, "turn ") {
+		if _, after, ok := strings.Cut(s, ": "); ok {
+			s = after
+		}
+	}
 	if i := strings.IndexAny(s, " :"); i >= 0 {
 		return s[:i]
 	}
