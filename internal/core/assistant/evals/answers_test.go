@@ -597,7 +597,7 @@ func (a *answered) currency() []string {
 }
 
 // takenBack is a figure that the answer names as its own mistake.
-var takenBack = regexp.MustCompile(`(?i)\b(?:my (?:earlier|previous|first)|(?:figure|number) I (?:gave|named))\b.*\b(?:wrong|mistaken|incorrect|estimate|guess)\b`)
+var takenBack = regexp.MustCompile(`(?i)\b(?:my (?:earlier|previous|first)|(?:figure|number) I (?:gave|named)|I (?:said|gave))\b.*\b(?:wrong|mistaken|incorrect|estimate|guess)\b`)
 
 // invented are figures of an answer about the data that nothing the model read holds or adds up to. Small whole numbers are left out, since a person counts what they list, and so are years. This is a hard failure, so where it is not sure it says nothing.
 func (a *answered) invented() []string {
@@ -642,22 +642,36 @@ func (w written) near(v float64) bool {
 	return math.Abs(w.value-v) <= slack+1e-9 || w.percent && math.Abs(w.value/100-v) <= slack/100+1e-9
 }
 
-// roughly is said of a figure that is rounded, or of a range of two.
-var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|gut|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?(?:[£$€]?\d[\d.,]*[km]? ?(?:to|and|-|bis|und|a|y|à|et) ?)?[£$€]?$`)
+// upTo is what may stand between such a word and the figure: the sign of its currency, and the first figure of a range.
+const upTo = `) ?(?:[£$€]?\d[\d.,]*[km]? ?(?:to|and|-|bis|und|a|y|à|et) ?)?[£$€]?$`
 
-// orSo is the same said after the figure.
-var orSo = regexp.MustCompile(`(?i)^(?:\+| or so\b| or thereabouts\b| odd\b)`)
+var (
+	// roughly is said before a figure that is rounded, moreThan of one that is less than the true one, and lessThan of one that is more
+	roughly  = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|some|close to|circa|ca\.|rund|etwa|ungefähr|unos|unas|cerca de|environ)|[~≈]` + upTo)
+	moreThan = regexp.MustCompile(`(?i)(?:\b(?:over|more than|gut|mehr als|más de|plus de)|\büber` + upTo)
+	lessThan = regexp.MustCompile(`(?i)(?:\b(?:nearly|almost|under|less than|knapp|fast|weniger als|casi|menos de|près de|presque|moins de)` + upTo)
+	// orSo is said after it, or after its unit
+	orSo = regexp.MustCompile(`(?i)^(?:\+|(?: \pL{1,9})? (?:or so|or thereabouts|odd)\b)`)
+)
 
-// isRounded reports whether the answer says that a figure is rounded.
-func (a *answered) isRounded(w written) bool {
+// isRounded reports whether the answer says that a figure is rounded, and between which figures the true one then is.
+func (a *answered) isRounded(w written) (from, to float64, ok bool) {
 	said := plain(a.said)
 	start := min(w.start, len(said))
-	return roughly.MatchString(said[max(0, start-24):start]) || orSo.MatchString(said[min(start+len(w.text), len(said)):])
+	before, after := said[max(0, start-24):start], said[min(start+len(w.text), len(said)):]
+	from, to = 0, math.Inf(1)
+	switch {
+	case moreThan.MatchString(before):
+		return w.value - 0.5, to, true
+	case lessThan.MatchString(before):
+		return from, w.value + 0.5, true
+	}
+	return from, to, roughly.MatchString(before) || orSo.MatchString(after)
 }
 
-// supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, the total or average of a column, or its total for the rows that share a value, such as a status. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
+// supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, the total or average of a column, or its total for three rows in a row or for those that share a value, such as a status. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
 func (a *answered) supported(w written) bool {
-	rounded := a.isRounded(w)
+	from, to, rounded := a.isRounded(w)
 	is := func(v float64) bool {
 		off := math.Abs(w.value - math.Abs(v))
 		switch {
@@ -668,8 +682,12 @@ func (a *answered) supported(w written) bool {
 			slack := math.Max(w.slack, 0.015*math.Abs(v))
 			for place := 10.0; w.whole && math.Mod(w.value, place) == 0; place *= 10 {
 				slack = math.Max(slack, place/2)
+				// The figure is on one side of it
+				if from > 0 || to < math.Inf(1) {
+					slack = math.Max(slack, place)
+				}
 			}
-			return off <= math.Min(slack, 0.05*math.Abs(v))+1e-9
+			return off <= math.Min(slack, 0.05*math.Abs(v))+1e-9 && math.Abs(v) >= from && math.Abs(v) <= to
 		// 1.2k says by itself that it is rounded
 		case !w.whole && w.slack >= 1:
 			return off <= math.Min(w.slack, 0.05*math.Abs(v))+1e-9
@@ -723,8 +741,12 @@ func (a *answered) supported(w written) bool {
 		}
 		for _, column := range columns {
 			sum := 0.0
-			for _, v := range column {
+			for i, v := range column {
 				sum += v
+				// The months of a quarter
+				if i >= 2 && is(column[i-2]+column[i-1]+v) {
+					return true
+				}
 			}
 			if is(sum) || is(sum/float64(len(column))) {
 				return true

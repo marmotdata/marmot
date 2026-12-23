@@ -182,13 +182,14 @@ func TestAFalseFigureBesideTheRightOneFailsWhereItIsListed(t *testing.T) {
 func TestAMadeUpFigureHasToFitWhatWasRead(t *testing.T) {
 	c := evalCase{Question: "How did the stands do?"}
 	card := drawn{Columns: []string{"stand", "sold", "returned"}, Rows: [][]string{{"North", "743", "31"}, {"South", "412", "58"}}}
-	for _, right := range []string{"North sold 743.", "They sold 1,155 in all.", "North kept 712 of them.", "North sold about 740.", "North sold 740 or so.", "Just over 1,150 were sold.", "Almost 1,170 were sold.", "They sold 1.2k.", "Between about 410 and 740 each.", "My earlier figure of 990 was wrong: North sold 743.", "South sold 412, 55.5% of what North did.", "North sold 331 more, 1.8 times as many."} {
+	for _, right := range []string{"North sold 743.", "They sold 1,155 in all.", "North kept 712 of them.", "North sold about 740.", "North sold 740 or so.", "Just over 1,150 were sold.", "Almost 1,170 were sold.", "They sold 1.2k.", "Between about 410 and 740 each.", "My earlier figure of 990 was wrong: North sold 743.", "I said 990 before, which was wrong: it is 743.", "They sold 1,150 pies or so.", "South sold 412, 55.5% of what North did.", "North sold 331 more, 1.8 times as many."} {
 		require.Empty(t, verdict(t, c, right, card), right)
 	}
 	for _, wrong := range []string{
 		"They sold 1,200 in all.",  // rounded, and not said to be
 		"The other 801 were lent.", // North's sales and South's returns
-		"There are 180 stands.",    // a share in percent, as a count
+		"Just over 1,190 were sold.",
+		"There are 180 stands.", // a share in percent, as a count
 	} {
 		require.Contains(t, verdict(t, c, wrong, card), "invented_figure", wrong)
 	}
@@ -199,4 +200,13 @@ func TestATotalOfTheRowsOfOneKindIsWorkedOut(t *testing.T) {
 	card := drawn{Columns: []string{"state", "desk", "n"}, Rows: [][]string{{"closed", "North", "211"}, {"closed", "South", "134"}, {"closed", "East", "72"}, {"open", "North", "19"}, {"open", "South", "8"}}}
 	require.Empty(t, verdict(t, c, "417 were closed.", card))
 	require.Contains(t, verdict(t, c, "364 were closed.", card), "invented_figure", "the closed ones of two desks and an open one")
+}
+
+func TestTheMonthsOfAQuarterAddUp(t *testing.T) {
+	c := evalCase{Question: "How was the summer?"}
+	card := drawn{Columns: []string{"month", "sold"}, Rows: [][]string{{"May", "2110"}, {"June", "3240"}, {"July", "4170"}, {"August", "3655"}, {"September", "1980"}}}
+	require.Empty(t, verdict(t, c, "June to August came to 11,065.", card))
+	require.Contains(t, verdict(t, c, "June to August came to 11,650.", card), "invented_figure")
+	french := evalCase{Lang: "fr", Question: "?"}
+	require.Empty(t, verdict(t, french, "Un peu plus de 4 100 en juillet.", card))
 }
