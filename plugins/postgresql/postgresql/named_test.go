@@ -47,6 +47,7 @@ func TestPlanNamesEveryTableOfAStatement(t *testing.T) {
 		CREATE FUNCTION @.peek(int) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT max(v) FROM @.shut';
 		CREATE VIEW @.peeking AS SELECT @.peek(id) AS v FROM @.open;
 		CREATE FUNCTION @.lower(int) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT max(v) FROM @.shut';
+		CREATE FUNCTION public.whisper(shop.open) RETURNS text LANGUAGE plpgsql STABLE AS 'BEGIN RETURN (SELECT max(v) FROM shop.shut); END';
 		CREATE FUNCTION public.initcap(int) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT ''x''';
 		CREATE TABLE @.visits (id int, at timestamptz) PARTITION BY RANGE (at);
 		CREATE TABLE @.visits_a PARTITION OF @.visits FOR VALUES FROM ('2020-01-01') TO ('2025-01-01') PARTITION BY LIST (id);
@@ -89,6 +90,8 @@ func TestPlanNamesEveryTableOfAStatement(t *testing.T) {
 		`SELECT v FROM @.open UNION ALL SELECT @.lower(1) WHERE false`:                                                    append([]string{"!"}, both...),
 		`SELECT v FROM @.open UNION ALL SELECT @ . "lower" (1) WHERE false`:                                               append([]string{"!"}, both...),
 		`SELECT v FROM @.open UNION ALL SELECT initcap(1) WHERE false`:                                                    {"!", "open"},
+		`SELECT v FROM @.open UNION ALL SELECT o.whisper FROM @.open o WHERE false`:                                       {"!", "open"},
+		`SELECT v FROM @.open UNION ALL SELECT o . "whisper" FROM @.open o WHERE false`:                                   {"!", "open"},
 		`SELECT lower(v), pg_catalog.upper(v) FROM @.open`:                                                                {"open"},
 		`SELECT v FROM @.peeking WHERE false`:                                                                             append([]string{"!"}, both...),
 		`SELECT v FROM @.open UNION ALL SELECT query_to_xml('SELECT 1', true, false, '')::text WHERE false`:               {"!", "open"},

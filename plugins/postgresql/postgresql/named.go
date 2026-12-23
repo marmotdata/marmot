@@ -71,22 +71,27 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		return nil, fmt.Errorf("reading what the statement names: %w", err)
 	}
 
-	var unknown, safe []string
+	var unknown, safe, every []string
 	for _, text := range texts {
+		for _, name := range anyName.FindAllString(text, -1) {
+			every = append(every, plainName(name))
+		}
 		u, s, ok := calledNames(text)
 		if !ok {
 			out.opaque = append(out.opaque, "<unreadable name>")
 		}
 		unknown, safe = append(unknown, u...), append(safe, s...)
 	}
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one.
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row can be written like a column of it.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
 		FROM pg_catalog.pg_proc p
 		JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
-				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')`, unknown, safe)
+				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+			OR p.proname = ANY ($3::text[]) AND n.nspname <> 'pg_catalog' AND p.pronargs - p.pronargdefaults <= 1
+				AND EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'p'))`, unknown, safe, every)
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
@@ -125,12 +130,7 @@ func calledNames(statement string) (unknown, safe []string, ok bool) {
 	}
 	for _, name := range found {
 		parts := anyName.FindAllString(name, -1)
-		last := parts[len(parts)-1]
-		if quoted, is := strings.CutPrefix(last, `"`); is {
-			last = strings.ReplaceAll(strings.TrimSuffix(quoted, `"`), `""`, `"`)
-		} else {
-			last = strings.ToLower(last)
-		}
+		last := plainName(parts[len(parts)-1])
 		if split && isSafeFunction(strings.Join(parts, ".")) || !split && safeFunctions[last] {
 			safe = append(safe, last)
 		} else {
@@ -138,4 +138,12 @@ func calledNames(statement string) (unknown, safe []string, ok bool) {
 		}
 	}
 	return unknown, safe, true
+}
+
+// plainName is a name as the catalog has it.
+func plainName(name string) string {
+	if quoted, is := strings.CutPrefix(name, `"`); is {
+		return strings.ReplaceAll(strings.TrimSuffix(quoted, `"`), `""`, `"`)
+	}
+	return strings.ToLower(name)
 }
