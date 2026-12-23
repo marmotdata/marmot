@@ -7,9 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,6 +26,8 @@ const (
 	queryableKey = "queryable"
 	// serveInstanceIdleTTL is how long an unused local plugin process is kept between queries.
 	serveInstanceIdleTTL = 5 * time.Minute
+	// serveDrain is how long queries and tools already running may take to finish once the process is asked to stop. Kubernetes kills what is still there after thirty.
+	serveDrain = 20 * time.Second
 )
 
 var (
@@ -284,8 +284,8 @@ func servedSources(pipeline string, queryable map[string]plugin.RawPluginConfig)
 
 // serveQueries keeps this process connected to Marmot, answering queries for sources from local plugin processes, until it is interrupted.
 func serveQueries(ctx context.Context, marmotURL *url.URL, sources []pluginserve.LocalSource, settings *serveSettings) error {
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	ctx, cutOff, release := pluginserve.StopSignals(ctx)
+	defer release()
 	if settings.auditLog != nil {
 		defer func() { _ = settings.auditLog.Close() }()
 	}
@@ -314,6 +314,9 @@ func serveQueries(ctx context.Context, marmotURL *url.URL, sources []pluginserve
 		AllowTools:     serveAllowTools,
 		PluginTools:    runner,
 		Watcher:        watcher,
+
+		Drain:  serveDrain,
+		CutOff: cutOff,
 	})
 }
 

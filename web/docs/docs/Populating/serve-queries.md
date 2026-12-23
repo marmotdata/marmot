@@ -87,7 +87,7 @@ marmot plugin -c warehouse.yaml --serve \
   --audit-log /var/log/marmot/serve-audit.jsonl
 ```
 
-Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`.
+Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`: it takes nothing new and gives what is running 20 seconds to finish. A second `SIGTERM` stops it at once.
 
 </TabPanel>
 <TabPanel>
