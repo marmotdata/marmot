@@ -31,6 +31,7 @@
 	const purposeWords = new Map<string, (name: string) => string>([
 		['password', () => m.step_up_for_password()],
 		['chat_token', () => m.step_up_for_chat_token()],
+		['chat_link', () => m.step_up_for_chat_link()],
 		['approve', (name) => (name ? m.assistant_confirm_approve({ name }) : '')]
 	]);
 

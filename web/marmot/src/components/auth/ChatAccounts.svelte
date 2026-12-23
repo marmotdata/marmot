@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import '@marmotdata/elements/copy-value.js';
 	import '@marmotdata/elements/drawer.js';
@@ -16,13 +19,16 @@
 		type ChatLinkCode,
 		type ChatStatus
 	} from '#lib/chat/api.ts';
-	import { newLink } from '#lib/chat/links.ts';
+	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
+	import { confirmPageUrl, signedInRecently } from '#lib/auth/stepUpApi.ts';
+	import { newLink, platformToLink } from '#lib/chat/links.ts';
 	import { platformName } from '#lib/chat/platforms.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// The person's own chat accounts. One is linked by sending the bot a code from it, which proves the account is theirs, and the page sees it arrive by itself.
 
 	const POLL_MS = 3_000;
+	const PURPOSE = { kind: 'chat_link' };
 
 	let status = $state<ChatStatus | null>(null);
 	let links = $state<ChatLink[] | null>(null);
@@ -45,14 +51,33 @@
 		}
 	}
 
-	onMount(() => {
-		void load();
+	// Set while the person is asked to confirm it's them, so that coming back without having done so does not ask again
+	const ASKED_KEY = 'marmot:chat-link-asked';
+
+	// The bot's button leads here with ?link=slack, which does what pressing that platform's button does
+	onMount(async () => {
+		await load();
+		const asked = page.url.searchParams.get('link');
+		const provider = platformToLink(asked, status?.platforms ?? [], links ?? []);
+		const before = sessionStorage.getItem(ASKED_KEY);
+		sessionStorage.removeItem(ASKED_KEY);
+		if (!provider) return;
+		// Nothing was clicked here, so the browser would block a window: the confirm page opens in this tab and comes back
+		if (!signedInRecently() && !before) {
+			sessionStorage.setItem(ASKED_KEY, provider);
+			window.location.assign(confirmPageUrl(PURPOSE, `/account/chat?link=${provider}`));
+			return;
+		}
+		if (signedInRecently()) await ask(provider);
+		// A reload then makes no new code
+		void goto(resolve('/account/chat'), { replace: true, reset: false });
 	});
 
 	async function ask(provider: string) {
 		if (asking) return;
 		asking = provider;
 		try {
+			if (!(await ensureRecentSignIn(PURPOSE))) return;
 			code = await createLinkCode(provider);
 			expired = false;
 		} catch (err) {

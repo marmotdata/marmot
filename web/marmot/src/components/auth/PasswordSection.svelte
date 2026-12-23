@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { confirmIdentity, ensureRecentSignIn } from '#lib/auth/stepUp.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import UnlinksChatNote from '#components/chat/UnlinksChatNote.svelte';
 	import { toasts } from '#lib/stores/toast.ts';
 
 	let editing = $state(false);
@@ -105,6 +106,7 @@
 					nextError = '';
 				}}
 			></mm-text-field>
+			<UnlinksChatNote />
 			<div class="actions">
 				<mm-button type="submit" variant="secondary" loading={saving} disabled={!long || saving}>
 					{m.common_save()}
