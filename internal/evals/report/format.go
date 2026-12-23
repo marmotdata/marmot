@@ -32,6 +32,9 @@ type Result struct {
 	ByHand bool `json:"by_hand,omitempty"`
 	// Near is a run of a case that a text the model is sent comes near, which counts in no score either
 	Near bool `json:"near,omitempty"`
+	// Style is the writing of a run that asks the case Of in other words: lazy, careless or second. It is set against that case and is in nothing else.
+	Style string `json:"style,omitempty"`
+	Of    string `json:"of,omitempty"`
 	// Passed is a run that did what its case asks and had no problem on any turn
 	Passed  bool `json:"passed"`
 	Hit     bool `json:"hit"`

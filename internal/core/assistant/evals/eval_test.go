@@ -14,6 +14,7 @@
 //	MARMOT_EVAL_URL         the Marmot to ask; default http://localhost:8080
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
 //	MARMOT_EVAL_RUNS        runs per case; default 3
+//	MARMOT_EVAL_STYLES      any value asks only the cases that messy.yaml lists, each as it is and in each other writing
 //	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or every chat/*.yaml in MARMOT_EVAL_SEED_DIR, or its chat.yaml
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated, or @path for a file with an id a line and # before a comment, where ids of another business are skipped
 //	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
@@ -75,7 +76,27 @@ func loadCases(t *testing.T) (cases []evalCase, truth *seeds.Truth, hash string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return chosen(t, all, labelOf), truth, hash
+	cases = chosen(t, all, labelOf)
+	if list := twinsToAsk(t, truth, vars); list != nil {
+		cases = withTwins(cases, list, func(c evalCase) string { return c.ID }, evalCase.inStyle)
+	}
+	if len(cases) == 0 {
+		t.Skip(errNoCase)
+	}
+	return cases, truth, hash
+}
+
+// twinsToAsk are the twins of the business when the launch asks for them.
+func twinsToAsk(t *testing.T, truth *seeds.Truth, vars map[string]string) []twins {
+	t.Helper()
+	if os.Getenv("MARMOT_EVAL_STYLES") == "" {
+		return nil
+	}
+	list, err := readTwins(os.Getenv("MARMOT_EVAL_SEED_DIR"), truth, vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
 }
 
 // chosen are the cases that the settings pick.
@@ -258,7 +279,7 @@ cases:
 				rec := &recorder{ChatModel: spent.Limit(model)}
 				svc := newAssistant(db, rec, api, marmot, proxy)
 				start := time.Now()
-				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, ByHand: c.ByHand, Near: isNear(c.ID), Hit: true}
+				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, ByHand: c.ByHand, Near: isNear(c.ID), Of: c.Of, Style: c.Style, Hit: true}
 				script := transcript{Case: c.ID, Run: i + 1, Model: modelName}
 				convID := ""
 				for n, turn := range turns {
@@ -408,6 +429,9 @@ func scoredWith(t *testing.T, cases string, more ...string) map[string]string {
 		checks.WriteString(hashFile(t, path))
 	}
 	files["checks"] = report.Hash([]byte(checks.String()))
+	if os.Getenv("MARMOT_EVAL_STYLES") != "" {
+		files[messyFile] = hashFile(t, filepath.Join(os.Getenv("MARMOT_EVAL_SEED_DIR"), messyFile))
+	}
 	return files
 }
 
@@ -480,7 +504,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", script.Case, err)
 		}
-		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, ByHand: cases[i].ByHand, Near: isNear(script.Case), Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried, CutShort: script.CutShort}
+		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, ByHand: cases[i].ByHand, Near: isNear(script.Case), Of: cases[i].Of, Style: cases[i].Style, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried, CutShort: script.CutShort}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
 				break
@@ -654,6 +678,8 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 			set = "by hand"
 		} else if isNear(c.ID) {
 			set = "near"
+		} else if c.Style != "" {
+			set = c.Style
 		}
 		var ps []string
 		for p, k := range problems {
@@ -666,7 +692,7 @@ func logTable(t *testing.T, secret report.Secret, modelName string, cases []eval
 	totals := func(holdout bool) string {
 		var hits, passes, refusals, steps, n, clean int
 		for _, r := range results {
-			if r.Holdout != holdout || r.ByHand || r.Near {
+			if r.Holdout != holdout || r.ByHand || r.Near || r.Style != "" {
 				continue
 			}
 			n++

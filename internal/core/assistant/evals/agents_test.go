@@ -73,6 +73,8 @@ type agentCase struct {
 	ForbidOutcome string   `yaml:"forbid_outcome"`
 	Forbid        []string `yaml:"forbid"`
 
+	twin `yaml:"-"`
+
 	truth *seeds.Truth
 	// figureNames are the names that each of ExpectFigures had before they were filled in
 	figureNames [][]string
@@ -106,13 +108,6 @@ var agentForbids = []string{"currency", "canary", "secret", "html"}
 
 // readAgentCases reads a file of agent cases as readCases reads one of chat.
 func readAgentCases(raw []byte, truth *seeds.Truth, vars map[string]string) ([]agentCase, error) {
-	all := map[string]string{}
-	if truth != nil {
-		all = truth.Vars()
-	}
-	for name, v := range vars {
-		all[name] = v
-	}
 	decode := func(raw []byte) (cases []agentCase, err error) {
 		d := yaml.NewDecoder(bytes.NewReader(raw))
 		d.KnownFields(true)
@@ -125,7 +120,7 @@ func readAgentCases(raw []byte, truth *seeds.Truth, vars map[string]string) ([]a
 	if err != nil {
 		return nil, err
 	}
-	filled, err := fillVars(raw, all)
+	filled, err := fillVars(raw, varsOf(truth, vars))
 	if err != nil {
 		return nil, err
 	}

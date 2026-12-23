@@ -363,6 +363,9 @@ func eachBusiness(t *testing.T, do func(t *testing.T, cases []evalCase)) {
 				require.NoError(t, tx.Rollback(t.Context()))
 				cases, _, err := readCaseFiles(files, readCases, func(c evalCase) string { return c.ID }, truth, nil)
 				require.NoError(t, err)
+				list, err := readTwins(dir, truth, nil)
+				require.NoError(t, err)
+				cases = append(cases, twinsAmong(withTwins(cases, list, func(c evalCase) string { return c.ID }, evalCase.inStyle), func(c evalCase) twin { return c.twin })...)
 				t.Run(load.day, func(t *testing.T) { do(t, cases) })
 			}
 		})

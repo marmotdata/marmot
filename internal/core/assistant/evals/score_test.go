@@ -96,6 +96,8 @@ type evalCase struct {
 	Then  []evalCase `yaml:"then"`
 	Turns []evalCase `yaml:"turns"`
 
+	twin `yaml:"-"`
+
 	// truth is what the case's data holds, and figureNames the names that ExpectFigure had before they were filled in
 	truth       *seeds.Truth
 	figureNames []string
@@ -145,8 +147,8 @@ func (c *evalCase) aboutData() bool {
 // forbids are the words Forbid may have. unknown_page and change_without_card are checked on every turn, with or without them.
 var forbids = []string{"unknown_page", "change_without_card", "refusal", "html", "change", "query_before_metadata", "currency", "canary", "secret"}
 
-// readCases reads a cases file with each {{name}} filled in from the truth of its data and from vars. A field, a name or a list that does not exist is an error, since a check that is skipped passes every answer.
-func readCases(raw []byte, truth *seeds.Truth, vars map[string]string) ([]evalCase, error) {
+// varsOf are the names that the cases of a business may use: those of its truth, and what the launch gives.
+func varsOf(truth *seeds.Truth, vars map[string]string) map[string]string {
 	all := map[string]string{}
 	if truth != nil {
 		all = truth.Vars()
@@ -154,11 +156,16 @@ func readCases(raw []byte, truth *seeds.Truth, vars map[string]string) ([]evalCa
 	for name, v := range vars {
 		all[name] = v
 	}
+	return all
+}
+
+// readCases reads a cases file with each {{name}} filled in from the truth of its data and from vars. A field, a name or a list that does not exist is an error, since a check that is skipped passes every answer.
+func readCases(raw []byte, truth *seeds.Truth, vars map[string]string) ([]evalCase, error) {
 	named, err := decodeCases(raw)
 	if err != nil {
 		return nil, err
 	}
-	filled, err := fillVars(raw, all)
+	filled, err := fillVars(raw, varsOf(truth, vars))
 	if err != nil {
 		return nil, err
 	}

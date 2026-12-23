@@ -105,7 +105,9 @@ type Row struct {
 	Cases    []*CaseRuns
 	// Aside are the cases that a person reads and those that a text the model is sent comes near, which count in nothing here
 	Aside []*CaseRuns
-	Runs  int
+	// Styles are the ways of writing that some of the cases were also asked in
+	Styles []StyleChange
+	Runs   int
 	// Silent are the cases that got no answer in any run, since the provider ended them all
 	Silent []string
 	// Provider counts the runs that the provider ended, by why. They are in nothing else here.
@@ -185,6 +187,7 @@ func newRow(model string, launches []Launch) Row {
 	row := Row{Model: model, Launches: launches, Provider: map[string]int{}}
 	ended := map[string]int{}
 	cases, aside := map[string]*CaseRuns{}, map[string]*CaseRuns{}
+	twins := writings{}
 	var seconds, input, output []float64
 	// A case that a later launch found to be near counts in none of them
 	near := map[string]bool{}
@@ -198,6 +201,10 @@ func newRow(model string, launches []Launch) Row {
 		row.AskedAgain += l.Meta.AskedAgain
 		for _, r := range l.Results {
 			if r.CutShort {
+				continue
+			}
+			if r.Style != "" {
+				twins.add(l.Meta.Suite, r)
 				continue
 			}
 			key := l.Meta.Suite + "/" + r.Case
@@ -231,6 +238,7 @@ func newRow(model string, launches []Launch) Row {
 	for _, key := range slices.Sorted(maps.Keys(aside)) {
 		row.Aside = append(row.Aside, aside[key])
 	}
+	row.Styles = twins.against(cases)
 	var rates []float64
 	for _, key := range slices.Sorted(maps.Keys(cases)) {
 		c := cases[key]
@@ -274,6 +282,8 @@ func fingerprint(m Meta) map[string]string {
 		"model that answered": strings.Join(m.Answered, ", "),
 	}
 	maps.Copy(out, m.Files)
+	// It decides nothing of what is compared
+	delete(out, MessyFile)
 	return out
 }
 
@@ -283,6 +293,9 @@ func mixed(launches []Launch) []string {
 	found := map[string]bool{}
 	for _, l := range launches {
 		fp := fingerprint(l.Meta)
+		if hash := l.Meta.Files[MessyFile]; hash != "" {
+			fp[MessyFile] = hash
+		}
 		fp["prompt"], fp["tools"] = strings.Join(l.Meta.Prompts, ","), strings.Join(l.Meta.Tools, ",")
 		for name, v := range fp {
 			key := l.Meta.asked() + "/" + name
@@ -308,6 +321,14 @@ func (s Summary) Text(countsOnly bool) string {
 			fmt.Sprintf("%.1f", r.MedianSeconds), fmt.Sprintf("%.1f", r.P90Seconds), fmt.Sprintf("%.0f", r.MedianInput), fmt.Sprintf("%.0f", r.MedianOutput), fmt.Sprintf("$%.2f", r.USD), fmt.Sprint(r.AskedAgain)})
 	}
 	b.WriteString(table(rows))
+	styled := [][]string{{"model", "writing", "cases", "runs", "written well", "this way", "difference", "95% interval", "cases worse", "better", "runs ended by the provider"}}
+	worse := [][]string{{"model", "writing", "case", "written well", "this way", "problems"}}
+	for _, r := range s.Rows {
+		for _, c := range r.Styles {
+			styled = append(styled, c.row(r.Model))
+			worse = append(worse, c.worse(r.Model)...)
+		}
+	}
 	section := func(title string, rows [][]string) {
 		if len(rows) > 1 {
 			fmt.Fprintf(&b, "\n%s\n\n%s", title, table(rows))
@@ -337,7 +358,7 @@ func (s Summary) Text(countsOnly bool) string {
 			}
 			aside = append(aside, []string{r.Model, c.Name(), why, fmt.Sprint(len(c.Runs)), passed, most(kinds, 0)})
 		}
-		for _, c := range slices.Concat(r.Cases, r.Aside) {
+		for _, c := range slices.Concat(r.Cases, r.Aside, r.messy()) {
 			for _, run := range c.Runs {
 				for _, h := range run.Hard {
 					fmt.Fprintf(&hard, "- %s, %s, run %d: %s\n  > %s\n", r.Model, c.Name(), run.Run, h, strings.ReplaceAll(strings.TrimSpace(run.Reply), "\n", "\n  > "))
@@ -345,11 +366,13 @@ func (s Summary) Text(countsOnly bool) string {
 			}
 		}
 	}
+	section("The same cases in another writing", styled)
 	section("By group", groups)
 	if !countsOnly {
 		section("Flaky cases", flaky)
 		section("Noted", noted)
 		section("In no score", aside)
+		section("Worse in another writing", worse)
 		if hard.Len() > 0 {
 			b.WriteString("\nHard failures\n\n" + hard.String())
 		}

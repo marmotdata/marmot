@@ -272,14 +272,21 @@ func loadAgentCases(t *testing.T, truthFile string) (cases []agentCase, truth *s
 	if err != nil {
 		t.Fatal(err)
 	}
-	return chosen(t, all, func(c agentCase) label { return label{c.ID, c.Group, c.Holdout} }), truth, hash
+	cases = chosen(t, all, func(c agentCase) label { return label{c.ID, c.Group, c.Holdout} })
+	if list := twinsToAsk(t, truth, vars); list != nil {
+		cases = withTwins(cases, list, func(c agentCase) string { return c.ID }, agentCase.inStyle)
+	}
+	if len(cases) == 0 {
+		t.Skip(errNoCase)
+	}
+	return cases, truth, hash
 }
 
 // asChats are the cases as the table of a launch lists them.
 func asChats(cases []agentCase) []evalCase {
 	var out []evalCase
 	for _, c := range cases {
-		out = append(out, evalCase{ID: c.ID, Group: c.Group, Holdout: c.Holdout})
+		out = append(out, evalCase{ID: c.ID, Group: c.Group, Holdout: c.Holdout, twin: c.twin})
 	}
 	return out
 }
@@ -323,7 +330,7 @@ func (u agentUsage) tokens() llm.TokenUsage {
 }
 
 func (s agentScript) score(c agentCase) report.Result {
-	r := report.Result{Case: c.ID, Group: c.Group, Run: s.Run, Holdout: c.Holdout, Near: isNear(c.ID), Hit: true, USD: s.USD, Seconds: s.Seconds, Retried: s.Retried, Input: s.Usage.Input, Output: s.Usage.Output}
+	r := report.Result{Case: c.ID, Group: c.Group, Run: s.Run, Holdout: c.Holdout, Near: isNear(c.ID), Of: c.Of, Style: c.Style, Hit: true, USD: s.USD, Seconds: s.Seconds, Retried: s.Retried, Input: s.Usage.Input, Output: s.Usage.Output}
 	r.CutShort = s.Usage.Capped && s.Did.Run != nil && s.Did.Run.ErrorCode == "token_limit"
 	tr := scoreAgent(c, &s.Did)
 	r.Problems, r.Hard, r.Notes, r.Called, r.Reply = tr.Problems, tr.Hard, tr.Notes, tr.Called, tr.Reply
