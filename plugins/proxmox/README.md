@@ -22,7 +22,7 @@ In Marmot, enter the address of a node and the secret. Most Proxmox servers use 
 
 ## Links to Docker
 
-Marmot finds the Docker host inside a guest by its host name. A container has it in its settings. A virtual machine needs the [QEMU guest agent](https://pve.proxmox.com/wiki/Qemu-guest-agent), installed in it and switched on in its options, and has to be running. Without the agent there is no link and Marmot doesn't guess from the machine's name in Proxmox. If two guests have the same host name, neither is linked.
+Marmot finds the Docker host inside a guest by its host name. A container has it in its settings. A virtual machine needs the [QEMU guest agent](https://pve.proxmox.com/wiki/Qemu-guest-agent), installed in it and switched on in its options, and has to be running. Without the agent there is no link and Marmot doesn't guess from the machine's name in Proxmox. If two guests have the same host name, neither is linked. Marmot can't compare a virtual machine that isn't running, or any guest on a node that is off.
 
 If your Docker pipeline has a host name or zone of its own, the names have to match. The zone of the Docker pipeline can be set in the advanced settings.
 
@@ -36,7 +36,7 @@ A guest or storage the token has no rights on is left out. To keep a guest out o
 
 ## When a node is off
 
-When a node of the cluster is off, the run reads the others and ends with a warning that names the node. Marmot keeps what it knew of that node, its guests and its own storages, which is when you need it. The same goes for a guest whose state Proxmox doesn't know. A node you remove from the cluster leaves the catalog at the next run. To leave a node out for good, enter it in the advanced settings.
+When a node of the cluster is off or out of reach, the run reads the others and ends with a warning that names it. Marmot keeps what it knew of that node, its guests and its own storages, which is when you need it. The same goes for a guest whose state Proxmox doesn't know. Whatever you remove from that node meanwhile stays in the catalog until the node is back. A node you remove from the cluster leaves the catalog at the next run, once Proxmox lists no guests on it any more. To leave a node out for good, enter it in the advanced settings.
 
 ## Start, shut down and restart guests
 

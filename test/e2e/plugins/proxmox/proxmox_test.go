@@ -193,10 +193,27 @@ func TestProxmox(t *testing.T) {
 
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 	t.Run("NodeOff", func(t *testing.T) {
-		defer f.lay(map[string]json.RawMessage{"/cluster/status": json.RawMessage(`[{"type":"cluster","name":"home"},{"type":"node","name":"pve1","online":1},{"type":"node","name":"pve2","online":0}]`)})()
+		// The container 102 has moved to the node since the last run, which only Proxmox's own list tells.
+		var list []map[string]any
+		if err := json.Unmarshal(f.data["/cluster/resources"], &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range list {
+			if r["id"] == "lxc/102" {
+				r["node"], r["status"] = "pve2", "unknown"
+			}
+		}
+		moved, err := json.Marshal(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.lay(map[string]json.RawMessage{
+			"/cluster/resources": moved,
+			"/cluster/status":    json.RawMessage(`[{"type":"cluster","name":"home"},{"type":"node","name":"pve1","online":1},{"type":"node","name":"pve2","online":0}]`),
+		})()
 		run := c.RunPipeline(t, p.ID, 2*time.Minute)
 		harness.RequireSucceeded(t, run)
-		if run.AssetsDeleted != 0 || len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], "The node pve2 is off.") {
+		if run.AssetsDeleted != 0 || len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], "The node pve2 is off or out of reach.") {
 			t.Errorf("a run while a node is off deleted %d assets and warned %q", run.AssetsDeleted, run.Warnings)
 		}
 		harness.AssertCatalog(t, c, want)

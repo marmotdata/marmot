@@ -154,15 +154,38 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	})
 	d.addStorages(resources, places, nodes)
 	d.addGuests(guests, noJob)
-	for _, node := range d.off {
-		d.notRead(d.nodeMRN(node), fmt.Sprintf("The node %s is off.", node))
-	}
+	d.addOff(resources)
 	return &d.result, nil
 }
 
 // notRead names an asset that is there but could not be read, so that Marmot keeps it and what is in it.
 func (d *discovery) notRead(mrn, reason string) {
 	d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: reason})
+}
+
+// addOff names the nodes that are off with all that Proxmox lists on them. The node alone is not enough: a guest that moved there since the last run is still known to be in the node it left.
+func (d *discovery) addOff(resources []resource) {
+	named := map[string]bool{}
+	for _, node := range d.off {
+		reason := fmt.Sprintf("The node %s is off or out of reach.", node)
+		d.notRead(d.nodeMRN(node), reason)
+		for _, r := range resources {
+			var mrn string
+			switch {
+			case r.Node != node:
+				continue
+			case r.isGuest():
+				mrn = d.guestMRN(r.Type, r.id())
+			case r.Type == "storage":
+				mrn = d.storageMRN(r.Node, r.Storage, bool(r.Shared))
+			}
+			// A shared storage is listed on each node.
+			if mrn != "" && !d.sent[mrn] && !named[mrn] {
+				named[mrn] = true
+				d.notRead(mrn, reason)
+			}
+		}
+	}
 }
 
 // nodes returns the nodes to read, and keeps those that are off for later. Nothing of them is sent, because sending them with less would wipe what the catalog knows just when someone needs it.
@@ -374,11 +397,9 @@ func (d *discovery) addStorages(resources []resource, places []storageConfig, no
 		if r.Type != "storage" {
 			continue
 		}
-		if slices.Contains(nodes, r.Node) {
-			list = append(list, r)
-		}
-		// Proxmox lists the storages of a node that is off too, and a shared one still belongs to it.
+		// Proxmox lists the storages of a node that is off too. A shared one still belongs to it, and all of them take part in giving out names, which would change otherwise.
 		if slices.Contains(nodes, r.Node) || slices.Contains(d.off, r.Node) {
+			list = append(list, r)
 			users[r.Storage] = append(users[r.Storage], r.Node)
 		}
 	}
@@ -387,6 +408,9 @@ func (d *discovery) addStorages(resources []resource, places []storageConfig, no
 	})
 	for _, r := range list {
 		mrn := d.storageMRN(r.Node, r.Storage, bool(r.Shared))
+		if slices.Contains(d.off, r.Node) {
+			continue
+		}
 		name := r.Storage
 		f := StorageFields{Kind: r.Kind, Shared: bool(r.Shared), Nodes: []string{r.Node}, Content: splitList(r.Content)}
 		if r.Shared {

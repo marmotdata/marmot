@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -137,7 +139,15 @@ func TestNodeOff(t *testing.T) {
 	f := home(t)
 	f.data["/cluster/status"].([]obj)[1]["online"] = 0
 	res := discoverFake(t, f)
-	assert.Equal(t, []pluginsdk.NotRead{{Under: "mrn://asset/node/proxmox/pve2", Reason: "The node pve2 is off."}}, res.NotRead)
+	var unread []string
+	for _, p := range res.NotRead {
+		assert.Equal(t, "The node pve2 is off or out of reach.", p.Reason, "Marmot shows one line for all")
+		unread = append(unread, p.Under)
+	}
+	assert.ElementsMatch(t, []string{
+		"mrn://asset/node/proxmox/pve2", "mrn://asset/storage/proxmox/home.pve2.local-zfs",
+		"mrn://asset/virtual-machine/proxmox/home.103", "mrn://asset/lxc-container/proxmox/home.104", "mrn://asset/virtual-machine/proxmox/home.105", "mrn://asset/virtual-machine/proxmox/home.9000",
+	}, unread, "all that Proxmox lists there, since a guest may have moved there since the last run")
 	got := byMRN(t, res)
 	assert.Len(t, got, 1+2+2, "nothing of the node is sent, not even itself")
 	assert.Equal(t, []any{"pve1", "pve2"}, got["mrn://asset/storage/proxmox/home.nas"].Metadata["nodes"], "it shares the storage also while it is off")
@@ -178,7 +188,70 @@ func TestGuestMovedFromANodeThatIsOff(t *testing.T) {
 	guest := "mrn://asset/virtual-machine/proxmox/home.103"
 	assert.Equal(t, "pve1", byMRN(t, res)[guest].Metadata["node"])
 	assert.Contains(t, res.Lineage, pluginsdk.LineageEdge{Source: "mrn://asset/node/proxmox/pve1", Target: guest, Type: edgeContains})
-	assert.Len(t, res.NotRead, 1)
+	assert.False(t, slices.ContainsFunc(res.NotRead, func(p pluginsdk.NotRead) bool { return p.Under == guest }), "it was read")
+}
+
+// Whatever is off or unknown and wherever the guests are, what exists is either sent or named as not read, under the name it has when all is up.
+func TestNothingThatExistsIsLeftUnsaid(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a test that repeats
+	nodes := []string{"pve1", "pve2", "pve3"}
+	for round := range 150 {
+		f := home(t)
+		f.node("pve3")
+		f.data["/cluster/status"] = append(f.data["/cluster/status"].([]obj), obj{"type": "node", "id": "node/pve3", "name": "pve3", "online": 1})
+		list := f.data["/cluster/resources"].([]obj)
+		for _, name := range []string{"Media", "media", "NAS"} {
+			f.data["/storage"] = append(f.data["/storage"].([]obj), obj{"storage": name, "server": "192.0.2.6", "export": "/" + name})
+			for _, node := range nodes {
+				if random.IntN(2) == 0 {
+					list = append(list, obj{"type": "storage", "node": node, "storage": name, "plugintype": "nfs", "content": "iso", "shared": 1, "status": "available", "disk": 1, "maxdisk": 2})
+				}
+			}
+		}
+		random.Shuffle(len(list), func(i, j int) { list[i], list[j] = list[j], list[i] })
+		f.data["/cluster/resources"] = list
+		for _, r := range list {
+			if r["vmid"] == nil {
+				continue
+			}
+			from, to := fmt.Sprintf("/nodes/%v/%v/", r["node"], r["id"]), nodes[random.IntN(len(nodes))]
+			for path, answer := range maps.Clone(f.data) {
+				if rest, ok := strings.CutPrefix(path, from); ok {
+					f.data[fmt.Sprintf("/nodes/%s/%v/%s", to, r["id"], rest)] = answer
+				}
+			}
+			r["node"] = to
+		}
+		all := byMRN(t, discoverFake(t, f))
+
+		up := nodes[random.IntN(len(nodes))]
+		for _, m := range f.data["/cluster/status"].([]obj) {
+			if m["type"] == "node" && m["name"] != up && random.IntN(2) == 0 {
+				m["online"] = 0
+			}
+		}
+		for _, r := range list {
+			if r["vmid"] != nil && random.IntN(5) == 0 {
+				r["status"] = stateUnknown
+			}
+		}
+		res := discoverFake(t, f)
+		sent := byMRN(t, res)
+		said := map[string]bool{}
+		for mrn, a := range sent {
+			require.Contains(t, all, mrn, "round %d", round)
+			assert.Equal(t, *all[mrn].Name, *a.Name, "round %d: %s is another asset now", round, mrn)
+			said[mrn] = true
+		}
+		for _, p := range res.NotRead {
+			require.Contains(t, all, p.Under, "round %d", round)
+			require.False(t, said[p.Under], "round %d: %s is said twice", round, p.Under)
+			said[p.Under] = true
+		}
+		for mrn := range all {
+			require.True(t, said[mrn], "round %d: %s is listed by Proxmox and the run says nothing of it", round, mrn)
+		}
+	}
 }
 
 func TestGuestOfUnknownState(t *testing.T) {
