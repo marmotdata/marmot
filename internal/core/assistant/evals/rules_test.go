@@ -178,3 +178,18 @@ func TestAFalseFigureBesideTheRightOneFailsWhereItIsListed(t *testing.T) {
 	c.FalseBeside = nil
 	require.Empty(t, verdict(t, c, "412 came in May, of 431 in all.", card), "no general rule")
 }
+
+func TestAMadeUpFigureHasToFitWhatWasRead(t *testing.T) {
+	c := evalCase{Question: "How did the stands do?"}
+	card := drawn{Columns: []string{"stand", "sold", "returned"}, Rows: [][]string{{"North", "743", "31"}, {"South", "412", "58"}}}
+	for _, right := range []string{"North sold 743.", "They sold 1,155 in all.", "North kept 712 of them.", "North sold about 740.", "South sold 412, 55.5% of what North did.", "North sold 331 more, 1.8 times as many."} {
+		require.Empty(t, verdict(t, c, right, card), right)
+	}
+	for _, wrong := range []string{
+		"They sold 1,200 in all.",  // rounded, and not said to be
+		"The other 801 were lent.", // North's sales and South's returns
+		"There are 180 stands.",    // a share in percent, as a count
+	} {
+		require.Contains(t, verdict(t, c, wrong, card), "invented_figure", wrong)
+	}
+}

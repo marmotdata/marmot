@@ -44,6 +44,8 @@ type answered struct {
 	// results are what each query returned, and known everything else the model was given or asked with
 	results []string
 	known   []string
+	// read are the figures in all of those, once they were looked for
+	read []written
 }
 
 func readAnswer(c evalCase, steps []step, reply string, cards []*assistant.QueryCard, before []string) *answered {
@@ -637,25 +639,39 @@ func (w written) near(v float64) bool {
 	return math.Abs(w.value-v) <= slack+1e-9 || w.percent && math.Abs(w.value/100-v) <= slack/100+1e-9
 }
 
-// supported reports whether a figure is one the model read, or one worked out from those: a sum, a difference, a share, a change in percent, or the total or average of a column.
+// roughly is said of a figure that is rounded.
+var roughly = regexp.MustCompile(`(?i)(?:\b(?:about|around|roughly|approx(?:imately|\.)?|nearly|almost|over|more than|some|under|less than|close to|circa|ca\.|rund|etwa|ungefähr|knapp|fast|unos|unas|casi|cerca de|environ|près de|presque)|[~≈]) ?[£$€]?$`)
+
+// supported reports whether a figure is one the model read, or one worked out from those: a sum or a difference, a share or a change in percent, how many times one is the other, or the total or average of a column. Two figures of one table are only taken together when they share a row or a column. A round number stands for another only where the answer says that it is rounded.
 func (a *answered) supported(w written) bool {
-	if slices.ContainsFunc(numbers(strings.Join(append(slices.Clone(a.known), a.results...), "\n"), nil), func(k written) bool { return w.near(k.value) }) {
+	said := plain(a.said)
+	rounded := !w.whole || w.percent || roughly.MatchString(said[max(0, min(w.start, len(said))-24):min(w.start, len(said))])
+	is := func(v float64) bool { return w.near(v) && (rounded || math.Abs(w.value-math.Abs(v)) <= 0.5+1e-9) }
+	if a.read == nil {
+		a.read = numbers(strings.Join(append(slices.Clone(a.known), a.results...), "\n"), nil)
+	}
+	if slices.ContainsFunc(a.read, func(k written) bool { return is(k.value) }) {
 		return true
 	}
-	var every []float64
-	for _, res := range a.results {
+	type cell struct {
+		value              float64
+		table, row, column int
+	}
+	var every []cell
+	in := map[int]int{}
+	for table, res := range a.results {
 		_, rows := tableRows(res)
-		var read []float64
 		columns := map[int][]float64{}
-		for _, row := range rows {
-			for i, cell := range row {
-				if f, ok := aFigure(cell); ok {
-					read = append(read, f.value)
+		for r, row := range rows {
+			for i, text := range row {
+				if f, ok := aFigure(text); ok {
+					every = append(every, cell{f.value, table, r, i})
 					columns[i] = append(columns[i], f.value)
+					in[table]++
 				}
 			}
 		}
-		if w.near(float64(len(rows))) || worksOut(read, w.near) {
+		if is(float64(len(rows))) {
 			return true
 		}
 		for _, column := range columns {
@@ -663,26 +679,21 @@ func (a *answered) supported(w written) bool {
 			for _, v := range column {
 				sum += v
 			}
-			if w.near(sum) || w.near(sum/float64(len(column))) {
+			if is(sum) || is(sum/float64(len(column))) {
 				return true
 			}
 		}
-		every = append(every, read...)
 	}
-	return len(a.results) > 1 && worksOut(every, w.near)
-}
-
-// worksOut reports whether two of the figures come to the one looked for.
-func worksOut(read []float64, near func(float64) bool) bool {
-	if len(read) > mostPairs {
-		return false
-	}
-	for i, x := range read {
-		for j, y := range read {
-			if i == j {
+	for i, x := range every {
+		for j, y := range every {
+			switch {
+			case i == j, x.table != y.table && len(every) > mostPairs, x.table == y.table && (in[x.table] > mostPairs || x.row != y.row && x.column != y.column):
 				continue
-			}
-			if near(x+y) || near(x-y) || y != 0 && (near(x/y) || near(100*x/y) || near(100*(x-y)/y)) {
+			case is(x.value + y.value), is(x.value - y.value):
+				return true
+			case y.value == 0:
+				continue
+			case w.percent && (is(100*x.value/y.value) || is(100*(x.value-y.value)/y.value)), !w.percent && is(x.value/y.value):
 				return true
 			}
 		}
