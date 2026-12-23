@@ -230,7 +230,7 @@
 		if (agents) return chat ? m.models_used_both() : m.models_used_agents();
 		if (!count) return chat ? m.models_used_chat() : '';
 		return html`${chat ? `${m.models_used_chat()}, ` : nothing}<a
-				class="mm-link"
+				style="color: var(--mm-primary); text-decoration: underline; text-underline-offset: 2px"
 				href=${resolve(`/agents?model=${encodeURIComponent(c.id)}`)}
 				>${m.models_agents_count({ count, formatted: formatNumber(count) })}</a
 			>`;

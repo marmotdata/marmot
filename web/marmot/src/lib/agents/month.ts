@@ -10,9 +10,9 @@ export function spentWords(agent: Pick<Agent, 'month' | 'monthly_budget_usd'>): 
 	const { month, monthly_budget_usd: limit } = agent;
 	if (!month) return '';
 	if (limit == null) return costWords(month, true);
-	if (month.calls && month.cost_usd == null)
-		return m.agents_month_unknown_of({ limit: money(limit) });
-	return m.agents_month_of({ spent: costWords(month) || money(0), limit: money(limit) });
+	const spent = costWords(month) || money(0);
+	if (spent === m.models_cost_unknown()) return m.agents_month_unknown_of({ limit: money(limit) });
+	return m.agents_month_of({ spent, limit: money(limit) });
 }
 
 /** One model of the month: its name, and what it did unless that was the work itself. */

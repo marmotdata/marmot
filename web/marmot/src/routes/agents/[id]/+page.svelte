@@ -72,7 +72,7 @@
 		if (!agent) return [];
 		return [
 			agent.last_run ? formatStamp(runAt(agent.last_run)) : m.agents_never_run(),
-			nextLine(agent)
+			agent.month?.over_until ? '' : nextLine(agent)
 		].filter(Boolean);
 	});
 	let needs = $derived(byUrgency(waiting.map((p) => proposalItem(p, 'agent'))));

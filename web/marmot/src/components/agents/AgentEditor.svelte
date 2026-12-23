@@ -3,6 +3,7 @@
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { focusFirstError } from '#lib/mm/firstError.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ApiError, isLimitExceeded, toasts } from '#lib/stores/toast.ts';
 	import { useUnsavedChangesGuard } from '#lib/utils/unsavedChanges.svelte.ts';
@@ -76,6 +77,7 @@
 	let drafting = $state(false);
 	let draftError = $state('');
 	let errors = $state<DraftErrors>({});
+	let form = $state<HTMLFormElement>();
 	let saving = $state(false);
 	let error = $state('');
 	/** What the server refused that no field here shows. */
@@ -161,6 +163,7 @@
 		const at = openForErrors(errors, draft.actions);
 		openSteps = [...new Set([...openSteps, ...at.steps])];
 		more ||= at.more;
+		focusFirstError(form);
 	}
 
 	async function save(e: Event) {
@@ -208,7 +211,7 @@
 	}
 </script>
 
-<form class="editor" novalidate onsubmit={save}>
+<form bind:this={form} class="editor" novalidate onsubmit={save}>
 	<header class="overview">
 		<AgentHeadline bind:draft error={errors.name} />
 	</header>

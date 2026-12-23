@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { focusFirstError } from '#lib/mm/firstError.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ApiError, isLimitExceeded, toasts } from '#lib/stores/toast.ts';
 	import { timeZone } from '#lib/utils/timeZone.ts';
@@ -92,6 +93,7 @@
 	let openSteps = $state<StepPart[]>([]);
 	let more = $state(false);
 	let errors = $state<DraftErrors>({});
+	let form = $state<HTMLFormElement>();
 	let saving = $state(false);
 	let error = $state('');
 	/** What the server refused that no field here shows. */
@@ -292,6 +294,7 @@
 		const at = openForErrors(errors, draft.actions);
 		openSteps = [...new Set([...openSteps, ...at.steps])];
 		more ||= at.more;
+		focusFirstError(form);
 	}
 
 	async function reloadEventSources() {
@@ -340,7 +343,13 @@
 	}
 </script>
 
-<form class="flow" class:wide={phase === 'describe'} novalidate onsubmit={onSubmit}>
+<form
+	bind:this={form}
+	class="flow"
+	class:wide={phase === 'describe'}
+	novalidate
+	onsubmit={onSubmit}
+>
 	{#if opening}
 		<mm-skeleton loading count={6}></mm-skeleton>
 	{:else if phase === 'describe'}

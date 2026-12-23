@@ -163,6 +163,8 @@ export const DEFAULT_QUEUE_LIMIT = '10';
 /** How long the same problem waits before it starts the agent again, as the form offers it. */
 export const COOLDOWN_CHOICES = ['300', '900', '1800', '3600', '21600', '86400'];
 
+/** Dollars and cents, as the server keeps them. */
+const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 
 function blankLimits(): Record<LimitKey, string> {
@@ -537,8 +539,11 @@ export function validateDraft(
 		errors.serviceAccountId = m.agents_error_service_account_required();
 	}
 
-	if (draft.monthlyLimit.trim() && !(Number(draft.monthlyLimit) >= 0.01))
+	const limit = draft.monthlyLimit.trim();
+	if (limit && !(AMOUNT.test(limit) && Number(limit) > 0))
 		errors.monthlyLimit = m.agents_limit_error();
+	if (draft.fallbackModelId && draft.fallbackModelId === draft.modelConnectionId)
+		errors.fallbackModel = m.agents_fallback_model_same();
 
 	for (const key of LIMIT_KEYS) {
 		const text = draft.limits[key].trim();

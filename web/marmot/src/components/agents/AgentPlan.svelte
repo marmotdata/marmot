@@ -149,18 +149,18 @@
 					error={errors.planningModel}
 				/>
 			{/if}
-			<mm-number-field
+			<mm-text-field
 				bind:this={limitField}
 				label={m.agents_limit_label()}
 				help={m.agents_limit_help()}
-				unit={m.agents_limit_unit()}
-				min={0}
-				no-steppers
+				inputmode="decimal"
 				value={draft.monthlyLimit}
 				error={errors.monthlyLimit ?? ''}
 				style="inline-size: min(28rem, 100%)"
 				onmm-input={(e: CustomEvent<{ value: string }>) => (draft.monthlyLimit = e.detail.value)}
-			></mm-number-field>
+			>
+				<span slot="suffix">{m.agents_limit_unit()}</span>
+			</mm-text-field>
 		</div>
 	</mm-disclosure>
 	{#if posts && draft.reportsTo}

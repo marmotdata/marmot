@@ -486,12 +486,15 @@ test('the monthly limit and the other models are saved as chosen, and left out w
 });
 
 test('a monthly limit that is no amount is refused, and More settings opens on it', () => {
-	for (const monthlyLimit of ['0', '-5', 'ten', '0.001']) {
+	for (const monthlyLimit of ['0', '-5', 'ten', '0.001', '10-', '5e', '1e999', '1,50', '1.239']) {
 		const { monthlyLimit: error } = validateDraft({ ...emptyDraft(), monthlyLimit }, null);
 		assert.ok(error, monthlyLimit);
 	}
 	for (const monthlyLimit of ['', '0.01', '250'])
 		assert.ok(!validateDraft({ ...emptyDraft(), monthlyLimit }, null).monthlyLimit, monthlyLimit);
+	const same = { ...emptyDraft(), modelConnectionId: 'a', fallbackModelId: 'a' };
+	assert.ok(validateDraft(same, null).fallbackModel);
+	assert.ok(!validateDraft({ ...same, fallbackModelId: 'b' }, null).fallbackModel);
 	const { errors, rest } = draftErrorsFrom([
 		{ field: 'monthly_budget_usd', message: 'a' },
 		{ field: 'planning_model_connection_id', message: 'b' },
@@ -518,6 +521,7 @@ test('the month says what was spent against the limit, and never 0 for a cost no
 	assert.equal(spent({ cost_usd: 1.2 }, 5), '$1.20 of $5.00');
 	assert.equal(spent({ calls: 0 }, 5), '$0.00 of $5.00');
 	assert.match(spent({ unpriced_tokens: 15 }, 5), /^Cost unknown.*\$5\.00/);
+	assert.match(spent({ cost_usd: 0.001, unpriced_tokens: 15 }, 5), /^Cost unknown, limit/);
 	assert.match(spent({ unpriced_tokens: 15 }), /unknown/i);
 	assert.doesNotMatch(spent({ unpriced_tokens: 15 }), /\$0/);
 	assert.match(spent({ cost_usd: 1, unpriced_tokens: 5 }, 5), /at least/i);
