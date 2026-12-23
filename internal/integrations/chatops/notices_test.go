@@ -30,7 +30,10 @@ func (c changes) Get(ctx context.Context, by auth.Principal, id string) (*action
 		return nil, actions.ErrNotFound
 	}
 	p := &actions.Proposal{ID: id, Action: "restart_service", Target: "payments <!channel>", Source: "k8s", ApprovalReason: "it writes", ApprovalsRequired: 2, ExpiresAt: time.Now().Add(time.Hour)}
-	err := c.w.db.QueryRow(ctx, `SELECT status, COALESCE(task_id::text, ''), decided_by FROM task_action_proposals WHERE id = $1`, id).Scan(&p.Status, &p.TaskID, &p.DecidedBy)
+	err := c.w.db.QueryRow(ctx, `
+		SELECT status, COALESCE(task_id::text, ''), decided_by, COALESCE(undo_of::text, ''), undo_asked_by,
+			COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id::text = undo_asked_by), '')
+		FROM task_action_proposals WHERE id = $1`, id).Scan(&p.Status, &p.TaskID, &p.DecidedBy, &p.UndoOf, &p.UndoAskedByID, &p.UndoAskedBy)
 	if err != nil {
 		return nil, actions.ErrNotFound
 	}
@@ -369,6 +372,16 @@ func TestAMessageAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	assert.Len(t, tl.fake.Calls(), 3)
 	assert.Equal(t, 1, tl.count(`chat_posts WHERE kind = 'proposal' AND ref = $1 AND state = 'done'`, id))
 
+	// Undone a while after its message was closed
+	tl.exec(`UPDATE task_action_proposals SET status = 'undone', updated_at = NOW() WHERE id = $1`, id)
+	for range 3 {
+		tl.notice()
+	}
+	last = tl.fake.Screen()[0]
+	assert.Equal(t, "A change by Late orders was undone", last.Card.Title)
+	assert.Equal(t, "It was approved by ada. It has since been undone.", last.Card.Body)
+	assert.Len(t, tl.fake.Calls(), 4, "it is said once")
+
 	// One decided before anyone could be told is told of nowhere, and one whose message is gone is left
 	gone := tl.asked(tl.task)
 	tl.exec(`UPDATE task_action_proposals SET status = 'rejected' WHERE id = $1`, gone)
@@ -387,6 +400,26 @@ func TestAMessageAboutAChangeSaysWhatBecameOfIt(t *testing.T) {
 	tl.exec(`INSERT INTO chat_posts (connection_id, channel_id, message_id, kind, ref, state) VALUES ($1, 'D1', '99', 'proposal', $2, 'streaming')`, tl.conn.ID, id+" "+tl.alice.ID+" v1")
 	tl.notice()
 	assert.Len(t, tl.fake.Calls(), len(calls)+1)
+}
+
+func TestAnUndoIsToldAsWhoAskedForIt(t *testing.T) {
+	tl := newTelling(t)
+	tl.allRead()
+	tl.channel(tl.team, "C1", tl.alice, DestinationInput{Events: []string{EventProposal}})
+	first := tl.asked(tl.task)
+	tl.exec(`UPDATE task_action_proposals SET status = 'succeeded' WHERE id = $1`, first)
+	undo := tl.asked(tl.task)
+	tl.exec(`UPDATE task_action_proposals SET undo_of = $2, undo_asked_by = $3 WHERE id = $1`, undo, first, tl.bob.ID)
+	for _, c := range []struct{ status, title string }{
+		{"pending", "bob asks to undo a change by Late orders"},
+		{"executing", "bob is undoing a change by Late orders"},
+		{"succeeded", "bob undid a change by Late orders"},
+	} {
+		tl.exec(`UPDATE task_action_proposals SET status = $2 WHERE id = $1`, undo, c.status)
+		tl.notice()
+		require.Len(t, tl.cards(), 1)
+		assert.Equal(t, c.title, tl.cards()[0].Title)
+	}
 }
 
 func TestAChangeATeamMayNotSeeIsOnlyAnnounced(t *testing.T) {

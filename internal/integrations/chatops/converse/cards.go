@@ -408,6 +408,12 @@ func stands(a *assistant.Action) string {
 	if a.OutcomeUnknown {
 		return unknownOutcome
 	}
+	if a.UndoneAt != nil {
+		return "It was done, and undone since."
+	}
+	if a.UndoUnknown {
+		return "It was done, and may have been undone since. Look at it in Marmot before you ask for it again."
+	}
 	switch a.Status {
 	case assistant.ActionWaiting:
 		return "It waits for someone else to approve it."

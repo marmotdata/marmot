@@ -9,6 +9,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/integrations/chat/chattest"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
 
 // A process that is killed after a press leaves both messages of the change saying that it runs, with no buttons.
@@ -52,6 +53,26 @@ func TestTheMessagesOfAKilledChangeSayHowItEnded(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The person who approved it undoes it in Marmot, after its messages said that it was done.
+func TestTheMessagesOfAChangeSayThatItWasUndoneSince(t *testing.T) {
+	w := asking(t, describes("Every order."), says("Done that."))
+	k := inThread(t, w, "bob: orders needs a description")
+	k.tag("alice", "Describe orders")
+	alone := k.change("DALICE")
+	require.Empty(t, k.press("alice", alone.buttons["Approve"], alone))
+	require.Contains(t, k.change("C1").text, "Done.")
+	w.exec(`UPDATE assistant_actions SET undone_at = NOW()`)
+	edits := len(k.fake.Requests("/chat.update"))
+	for range 3 {
+		require.NoError(t, chatops.ReopenUndone(w.ctx, w.db, w.svc.now()))
+		w.svc.catchUp(w.ctx)
+	}
+	for _, channel := range []string{"C1", "DALICE"} {
+		assert.Contains(t, k.change(channel).text, "It was done, and undone since.", channel)
+	}
+	assert.Len(t, k.fake.Requests("/chat.update"), edits+2, "it is said once in each")
 }
 
 func TestAMessageThatCouldNotBeReachedIsEditedLater(t *testing.T) {

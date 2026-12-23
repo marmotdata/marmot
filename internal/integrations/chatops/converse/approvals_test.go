@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -602,6 +603,21 @@ func TestAPluginsChangeThatNobodyHeardTheEndOfIsNotCalledAFailure(t *testing.T) 
 		assert.Contains(t, body, "It may or may not have run.")
 		assert.NotContains(t, body, "did not work")
 	})
+}
+
+func TestAPluginsChangeSaysThatItWasUndoneSince(t *testing.T) {
+	a := withTools(t)
+	a.proposes("bob", "scale", a.ofTeam("carol"))
+	assert.Empty(t, a.presses("carol", "Approve"))
+	require.Contains(t, a.theirCard("carol").Card.Body, "Approved by carol. Done.")
+	a.exec(`UPDATE task_action_proposals SET status = 'undone', updated_at = NOW()`)
+	edits := len(a.platform.Calls())
+	for range 3 {
+		require.NoError(t, chatops.ReopenUndone(a.ctx, a.db, a.svc.now()))
+		a.svc.refresh(a.ctx, "")
+	}
+	assert.Contains(t, a.theirCard("carol").Card.Body, "Approved by carol. It was done, and undone since.")
+	assert.Len(t, a.platform.Calls(), edits+1, "it is said once")
 }
 
 func TestApprovingIsSwitchedOffAfterTheyWereAsked(t *testing.T) {

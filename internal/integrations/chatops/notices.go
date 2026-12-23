@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -121,6 +122,9 @@ func (n *noticer) pass(ctx context.Context) error {
 		if _, sent := n.unkept[d.key()]; !sent && n.ready(d.key()) {
 			n.tell(ctx, d)
 		}
+	}
+	if err := ReopenUndone(ctx, n.svc.store.db, n.svc.now()); err != nil {
+		return err
 	}
 	return n.follow(ctx)
 }
@@ -374,6 +378,27 @@ func (s *store) openPosts(ctx context.Context) ([]*openPost, error) {
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// ReopenUndone has every message that says a change was made edited once more when the change is undone, wherever that was done: in a channel, a conversation or a direct message.
+func ReopenUndone(ctx context.Context, db *pgxpool.Pool, now time.Time) error {
+	if _, err := db.Exec(ctx, `
+		WITH undone AS (
+			SELECT c.connection_id, c.channel_id, c.message_id, 'undone:' || p.id || ':' || c.message_id AS event
+			FROM task_action_proposals p JOIN chat_posts c ON c.kind = 'proposal' AND split_part(c.ref, ' ', 1) = p.id::text
+			WHERE p.status = 'undone' AND p.updated_at > $1 AND c.state = 'done'
+			UNION ALL
+			SELECT c.connection_id, c.channel_id, c.message_id, 'undone:' || a.id || ':' || c.message_id
+			FROM assistant_actions a JOIN chat_posts c ON c.kind = 'answer' AND c.ref = a.id::text
+			WHERE a.undone_at > $1 AND c.state = 'done'
+		), told AS (
+			INSERT INTO chat_seen (connection_id, event_id, seen_at) SELECT connection_id, event, $2 FROM undone ON CONFLICT DO NOTHING RETURNING connection_id, event_id
+		)
+		UPDATE chat_posts c SET state = 'streaming' FROM undone u JOIN told t ON t.connection_id = u.connection_id AND t.event_id = u.event
+		WHERE c.connection_id = u.connection_id AND c.channel_id = u.channel_id AND c.message_id = u.message_id`, now.Add(-keepSeen), now); err != nil {
+		return fmt.Errorf("finding the messages of changes that were undone: %w", err)
+	}
+	return nil
 }
 
 func (s *store) closePost(ctx context.Context, connectionID string, at chat.Ref) error {

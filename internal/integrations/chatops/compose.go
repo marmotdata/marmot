@@ -325,6 +325,16 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 	if name != "" {
 		who = chat.Truncate(chat.PlainText(name), maxName)
 	}
+	asks, makes, made, subject := who+" asks for a change", who+" is making its change", who+" made its change", "A change by "+who
+	if p != nil && p.UndoOf != "" {
+		// An undo is the doing of whoever pressed it, and the agent's only in what it undoes
+		person := chat.Truncate(chat.PlainText(p.AskedBy().Name), maxName)
+		if person == "" {
+			person = "Someone"
+		}
+		whose := "a change by " + strings.Replace(who, "An agent", "an agent", 1)
+		asks, makes, made, subject = person+" asks to undo "+whose, person+" is undoing "+whose, person+" undid "+whose, "The undo of "+whose
+	}
 	by := func(did string, names ...string) string {
 		names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
 		if len(names) == 0 {
@@ -343,29 +353,29 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 	c := &chat.Card{Kind: postProposal, Tone: chat.ToneInfo}
 	switch status {
 	case actions.StatusPending, actions.StatusApproving:
-		c.Title, c.Tone, c.LinkLabel = who+" asks for a change", chat.ToneWarning, "Review in Marmot"
+		c.Title, c.Tone, c.LinkLabel = asks, chat.ToneWarning, "Review in Marmot"
 		c.Body = "It waits for approval in Marmot."
 		if claimed != "" {
 			c.Body += "\n" + chat.Escape(claimed) + " is looking at it."
 		}
 	case actions.StatusExecuting:
-		c.Title, c.Body = who+" is making its change", approved
+		c.Title, c.Body = makes, approved
 	case actions.StatusSucceeded:
-		c.Title, c.Body = who+" made its change", approved
+		c.Title, c.Body = made, approved
 	case actions.StatusUndone:
-		c.Title, c.Body = "A change by "+who+" was undone", approved+" It has since been undone."
+		c.Title, c.Body = subject+" was undone", approved+" It has since been undone."
 	case actions.StatusRejected:
-		c.Title, c.Body = "A change by "+who+" was declined", declined
+		c.Title, c.Body = subject+" was declined", declined
 	case actions.StatusExpired:
-		c.Title, c.Body = "A change by "+who+" expired", "Nobody decided about it in time, so nothing was changed."
+		c.Title, c.Body = subject+" expired", "Nobody decided about it in time, so nothing was changed."
 	case "":
-		c.Title, c.Body = "A change by "+who+" is gone", "It is no longer in Marmot."
+		c.Title, c.Body = subject+" is gone", "It is no longer in Marmot."
 	default:
 		if p != nil && p.OutcomeUnknown {
-			c.Title, c.Tone, c.Body = "A change by "+who+" may or may not have run", chat.ToneWarning, "Look at it in Marmot before anyone asks for it again."
+			c.Title, c.Tone, c.Body = subject+" may or may not have run", chat.ToneWarning, "Look at it in Marmot before anyone asks for it again."
 			break
 		}
-		c.Title, c.Tone, c.Body = "A change by "+who+" did not run as planned", chat.ToneDanger, "Open it in Marmot to see why."
+		c.Title, c.Tone, c.Body = subject+" did not run as planned", chat.ToneDanger, "Open it in Marmot to see why."
 	}
 	if p == nil {
 		return c
