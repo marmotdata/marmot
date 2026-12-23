@@ -570,14 +570,14 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		// The decision stands and what came of it is kept for the model, which hears of it with the next message there is a model to answer
 		saveCtx := context.WithoutCancel(ctx)
 		s.releaseQuietly(saveCtx, a.ConversationID, state)
-		code, detail := "model_failed", ""
+		code, detail := errModelFailed, ""
 		switch {
 		case errors.Is(err, ErrNoModel):
-			code = ReasonNoModel
+			code = errNoModel
 		case errors.Is(err, ErrNoDefault):
-			code = ReasonNoDefault
+			code = errNoDefault
 		case errors.Is(err, ErrContextTooSmall):
-			code, detail = "context_too_small", err.Error()
+			code, detail = errContextTooSmall, err.Error()
 		}
 		s.errorMessage(saveCtx, a.ConversationID, code, sink, detail)
 		sink.Event("done", map[string]string{"status": "failed"})
@@ -896,7 +896,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 	for step := 0; ; step++ {
 		if step >= s.cfg.MaxSteps || used >= s.cfg.MaxTurnTokens {
 			status = "failed"
-			s.errorMessage(saveCtx, convID, "too_long", sink)
+			s.errorMessage(saveCtx, convID, errTooLong, sink)
 			break
 		}
 		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls
@@ -957,12 +957,12 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 						log.Warn().Err(serr).Str("conversation", convID).Msg("Could not keep a stopped answer")
 					}
 				}
-				s.errorMessage(saveCtx, convID, codeStopped, sink)
+				s.errorMessage(saveCtx, convID, errStopped, sink)
 			case errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil:
 				s.busyMessage(saveCtx, convID, err, sink)
 			case llm.UnreadableCall(err) && ctx.Err() == nil:
 				// It answers other requests, so its connection is not at fault
-				s.errorMessage(saveCtx, convID, "model_failed", sink, unreadableTwice)
+				s.errorMessage(saveCtx, convID, errModelFailed, sink, unreadableTwice)
 			default:
 				s.modelFailed(ctx, saveCtx, c, convID, sess, err, sink)
 			}
@@ -986,7 +986,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			if len(unrun) > 0 || strings.TrimSpace(reply.Text) == "" {
 				status, pending = "failed", heldFrom(unrun)
-				s.errorMessage(saveCtx, convID, "cut_off", sink)
+				s.errorMessage(saveCtx, convID, errCutOff, sink)
 				break
 			}
 			// What it wrote of its answer is shown, with why it stops
@@ -1021,7 +1021,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			}
 			if written && nudged {
 				status = "failed"
-				s.errorMessage(saveCtx, convID, "model_failed", sink, wroteACall)
+				s.errorMessage(saveCtx, convID, errModelFailed, sink, wroteACall)
 				break
 			}
 			leaked = leaked || written
@@ -1037,7 +1037,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 		if len(reply.Calls) == 0 && reply.Stop == llm.StopEnd && (bareInput(reply.Text) || leaked && called && text == "" && !offersPage(reply.Text)) {
 			if nudged {
 				status = "failed"
-				s.errorMessage(saveCtx, convID, "model_failed", sink, wroteACall)
+				s.errorMessage(saveCtx, convID, errModelFailed, sink, wroteACall)
 				break
 			}
 			nudged = true
@@ -1144,11 +1144,11 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				rows.navigated = append(rows.navigated, path)
 				s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
 			} else if text == "" {
-				s.errorMessage(saveCtx, convID, "model_failed", sink)
+				s.errorMessage(saveCtx, convID, errModelFailed, sink)
 			}
 		}
 		if reply.Stop == llm.StopRefusal {
-			s.errorMessage(saveCtx, convID, "refused", sink)
+			s.errorMessage(saveCtx, convID, errRefused, sink)
 			break
 		}
 		if reply.Stop != llm.StopToolUse || len(reply.Calls) == 0 {
@@ -1165,7 +1165,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 				continue
 			}
 			if reply.Stop == llm.StopMaxTokens {
-				s.errorMessage(saveCtx, convID, "cut_off", sink)
+				s.errorMessage(saveCtx, convID, errCutOff, sink)
 			}
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
@@ -1176,7 +1176,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 					}
 					answer = append(answer, narration)
 				} else {
-					s.errorMessage(saveCtx, convID, "model_failed", sink)
+					s.errorMessage(saveCtx, convID, errModelFailed, sink)
 				}
 			}
 			answered = reply.Stop == llm.StopEnd && (text != "" || !leaked)
@@ -1233,9 +1233,9 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			status = "cancelled"
 			pending = heldFrom(results)
 			if errors.Is(ctx.Err(), context.Canceled) {
-				s.errorMessage(saveCtx, convID, codeStopped, sink)
+				s.errorMessage(saveCtx, convID, errStopped, sink)
 			} else {
-				s.errorMessage(saveCtx, convID, "model_failed", sink)
+				s.errorMessage(saveCtx, convID, errModelFailed, sink)
 			}
 			break
 		}
@@ -1536,8 +1536,8 @@ func (s *Service) releaseQuietly(ctx context.Context, convID string, state *clai
 }
 
 // errorMessage shows and keeps why a turn went wrong: a code the panel has words for and, where the words depend on the instance, those words.
-func (s *Service) errorMessage(ctx context.Context, convID, code string, sink Sink, text ...string) {
-	body := map[string]string{"code": code}
+func (s *Service) errorMessage(ctx context.Context, convID string, code errorCode, sink Sink, text ...string) {
+	body := map[string]string{"code": code.name}
 	if len(text) > 0 && text[0] != "" {
 		body["text"] = text[0]
 	}
@@ -1552,7 +1552,7 @@ const modelsPage = "/settings/models"
 // modelFailed says why the model did not answer, in the words of its connection's test. Someone who manages models is offered the page to put it right; anyone else is told whom to ask, and nothing of the connection.
 func (s *Service) modelFailed(ctx, saveCtx context.Context, c Caller, convID string, sess *session, err error, sink Sink) {
 	manages := c.Principal != nil && c.Principal.HasPermission("models", "manage")
-	s.errorMessage(saveCtx, convID, "model_failed", sink, modelconn.Explain(sess.res.Connection, err, manages))
+	s.errorMessage(saveCtx, convID, errModelFailed, sink, modelconn.Explain(sess.res.Connection, err, manages))
 	if manages {
 		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
 	}
@@ -1560,7 +1560,7 @@ func (s *Service) modelFailed(ctx, saveCtx context.Context, c Caller, convID str
 
 // busyMessage says the model is too busy to answer, with how long it asked to wait in whole seconds when it said.
 func (s *Service) busyMessage(ctx context.Context, convID string, err error, sink Sink) {
-	body := map[string]any{"code": "model_busy"}
+	body := map[string]any{"code": errModelBusy.name}
 	if wait, ok := llm.RetryAfter(err); ok {
 		body["retry_after"] = int64(math.Ceil(wait.Seconds()))
 	}

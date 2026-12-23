@@ -110,9 +110,6 @@ func transcriptLine(m *Message, actions map[string]*Action) string {
 	return ""
 }
 
-// codeStopped is the message kept where the person stopped an answer, or left while it was being written.
-const codeStopped = "stopped"
-
 // unansweredNote comes before what unanswered returns.
 const unansweredNote = "(Your answer just before this was cut short, so it may be missing above. This is what was said:)\n"
 
@@ -136,7 +133,7 @@ func (s *Service) unanswered(ctx context.Context, convID string, before int64) (
 				Code string `json:"code"`
 			}
 			_ = json.Unmarshal(m.Body, &body) //nolint:errcheck // a body that cannot be read is no failed answer
-			cut = cut || slices.Contains([]string{codeStopped, "model_failed", "model_busy"}, body.Code)
+			cut = cut || slices.Contains([]errorCode{errStopped, errModelFailed, errModelBusy}, errorCode{body.Code})
 			continue
 		}
 		if m.Role == "action" && byID == nil {

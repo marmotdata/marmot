@@ -32,8 +32,8 @@ func TestMessagesMatchTheirSchemas(t *testing.T) {
 	}
 	conv := conversationID(t, e)
 	h.svc.notice(t.Context(), conv, movedNotice("Claude", true), e)
-	h.svc.errorMessage(t.Context(), conv, codeStopped, e)
-	h.svc.errorMessage(t.Context(), conv, "model_failed", e, "Marmot could not reach the model.")
+	h.svc.errorMessage(t.Context(), conv, errStopped, e)
+	h.svc.errorMessage(t.Context(), conv, errModelFailed, e, "Marmot could not reach the model.")
 	h.svc.busyMessage(t.Context(), conv, &llm.RateLimitError{StatusCode: 429, RetryAfter: time.Minute}, e)
 
 	for _, role := range []string{"step", "navigate", "notice", "error"} {
@@ -90,6 +90,7 @@ func TestSchemasNameWhatTheServerWrites(t *testing.T) {
 	}
 	for name, tc := range map[string]struct{ got, want []string }{
 		"a row's states":    {read("items", "definitions", "item", "properties", "state"), slices.Sorted(maps.Keys(pillStates))},
+		"an error's codes":  {read("error", "properties", "code"), slices.Sorted(slices.Values(allErrorCodes))},
 		"a change's status": {read("change", "properties", "status"), slices.Sorted(slices.Values([]string{ActionPending, ActionRunning, ActionDone, ActionFailed, ActionRejected, ActionExpired, ActionDismissed, ActionWaiting, ActionStale}))},
 	} {
 		if !slices.Equal(tc.got, tc.want) {
