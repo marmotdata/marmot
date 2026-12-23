@@ -6870,8 +6870,10 @@ definitions:
       reports_to:
         allOf:
         - $ref: '#/definitions/TaskReportsTo'
-        description: ReportsTo picks the person, team or chat channel told when a
-          run finishes. Left out, it is the task's owner.
+        description: 'ReportsTo picks the person, team or chat channel told when a
+          run finishes. Everyone in a channel sees the result, whatever else they
+          may read in Marmot, unless the run read data marked sensitive: then the
+          channel gets a link. Left out, it is the task''s owner.'
       run_as_service_account_id:
         description: RunAsServiceAccountID makes the task run as a service account
           instead of the caller.
@@ -7708,9 +7710,11 @@ definitions:
       reports_to:
         allOf:
         - $ref: '#/definitions/TaskReportsTo'
-        description: ReportsTo is the person, team or chat channel told when a run
-          finishes. Absent means its owner, whoever that is after the next save, and
-          so does one whose account, team or channel was removed.
+        description: 'ReportsTo is the person, team or chat channel told when a run
+          finishes. Everyone in a channel sees the result, whatever else they may
+          read in Marmot, unless the run read data marked sensitive: then the channel
+          gets a link. Absent means its owner, whoever that is after the next save,
+          and so does one whose account, team or channel was removed.'
       run_as:
         $ref: '#/definitions/TaskRunAs'
       sources:

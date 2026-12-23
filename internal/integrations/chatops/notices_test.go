@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
@@ -40,6 +41,13 @@ func (c changes) Get(ctx context.Context, by auth.Principal, id string) (*action
 	return p, nil
 }
 
+// robots are service accounts nobody here made.
+type robots struct{}
+
+func (robots) Get(_ context.Context, id string) (*serviceaccount.ServiceAccount, error) {
+	return &serviceaccount.ServiceAccount{ID: id, Active: true}, nil
+}
+
 // telling is a world with agents, whose service posts what they do when notice is called.
 type telling struct {
 	*world
@@ -50,7 +58,7 @@ type telling struct {
 
 func newTelling(t *testing.T) *telling {
 	w := newWorld(t)
-	w.agents = tasks.NewService(tasks.Config{}, tasks.Deps{DB: w.db, Access: tasks.NewFlatAccess(w.users, nil, nil)})
+	w.agents = tasks.NewService(tasks.Config{}, tasks.Deps{DB: w.db, Access: tasks.NewFlatAccess(w.users, robots{}, func(*serviceaccount.ServiceAccount) bool { return false })})
 	w.changes, w.audience = changes{w}, auth.NewFlatAudience(w.db)
 	w.svc = w.service(w.conns, nil)
 	tl := &telling{world: w, conn: w.connect("one-a"), n: newNoticer(w.svc)}
@@ -61,6 +69,16 @@ func newTelling(t *testing.T) *telling {
 // allRead lets everyone read what agents found.
 func (tl *telling) allRead() {
 	tl.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = 'user' AND p.name = 'read_tasks' ON CONFLICT DO NOTHING`)
+}
+
+// guests is a team of one person who may do nothing.
+func (tl *telling) guests() string {
+	tl.t.Helper()
+	tl.exec(`INSERT INTO roles (name, description) VALUES ('guest', '')`)
+	var id string
+	require.NoError(tl.t, tl.db.QueryRow(tl.ctx, `INSERT INTO teams (name) VALUES ('Guests') RETURNING id::text`).Scan(&id))
+	tl.exec(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual')`, id, tl.person("gus", "guest").ID)
+	return id
 }
 
 func (tl *telling) agent(name string, owner *user.User) string {
@@ -128,18 +146,65 @@ func (tl *telling) cards() []*chat.Card {
 	return out
 }
 
-func TestAChannelReadsAResultOnlyWhenItsWholeTeamMay(t *testing.T) {
+// Alice shares what her agent finds with the channel she chose, so her team reads it though it may not read what other agents found.
+func TestAnAgentsOwnerSharesItsResultsWithItsChannel(t *testing.T) {
+	const sensitive = "It read data marked sensitive, so the result is only in Marmot."
 	tl := newTelling(t)
 	tl.reportsTo(tl.task, tl.channel(tl.team, "C1", tl.alice, DestinationInput{}))
+	last := func(marks ...string) *chat.Card {
+		t.Helper()
+		before := len(tl.cards())
+		run := tl.ran(tl.task, "succeeded", "completed")
+		tl.exec(`DELETE FROM task_run_steps WHERE run_id = $1`, run)
+		for i, m := range marks {
+			tl.exec(`INSERT INTO task_run_steps (run_id, seq, kind, input) VALUES ($1, $2, 'note', $3::jsonb)`, run, i+1, m)
+		}
+		tl.notice()
+		require.Len(t, tl.cards(), before+1)
+		c := tl.cards()[before]
+		assert.Equal(t, "Late orders has a new result", c.Title)
+		assert.Equal(t, "https://marmot.example/agents/"+tl.task+"/runs/"+run, c.URL)
+		return c
+	}
+	clean := `{"read_sensitive":false}`
+	assert.Equal(t, secretResult, last(clean).Body)
+	assert.Equal(t, sensitive, last(`{"read_sensitive":true}`).Body)
+	assert.Equal(t, sensitive, last(`{"read_sensitive":true,"by_last_result":true}`).Body, "through the result before it")
+	assert.Equal(t, sensitive, last().Body, "a run that does not say what it read")
 
-	// Alice reads what her own agent found, and Bob, who is in the team, may not
-	run := tl.ran(tl.task, "succeeded", "completed")
+	// Another team in the same channel reads it as well, and a setting that shows results does not lift what holds for the owner's
+	tl.channel(tl.guests(), "C1", tl.admin, DestinationInput{Events: []string{EventResult}, IncludeResults: true})
+	assert.Equal(t, secretResult, last(clean).Body)
+	tl.svc.audience = nil
+	assert.Equal(t, secretResult, last(clean).Body)
+	tl.allRead()
+	assert.Equal(t, sensitive, last(`{"read_sensitive":true}`).Body)
+	tl.exec(`DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE name = 'read_tasks') AND role_id IN (SELECT id FROM roles WHERE name = 'user')`)
+
+	// Alice may no longer have it run as this account, so she may not read what it finds either
+	link := "Open the run in Marmot to read it."
+	var robot string
+	require.NoError(t, tl.db.QueryRow(tl.ctx, `INSERT INTO service_accounts (name) VALUES ('robot') RETURNING id::text`).Scan(&robot))
+	tl.exec(`UPDATE tasks SET run_as_type = 'service_account', run_as_id = $2 WHERE id = $1`, tl.task, robot)
+	assert.Equal(t, link, last(clean).Body)
+	tl.exec(`UPDATE tasks SET run_as_type = 'user', run_as_id = $2 WHERE id = $1`, tl.task, tl.alice.ID)
+	assert.Equal(t, secretResult, last(clean).Body)
+
+	tl.exec(`UPDATE users SET active = FALSE WHERE id = $1`, tl.alice.ID)
+	assert.Equal(t, link, last(clean).Body)
+	tl.exec(`UPDATE users SET active = TRUE WHERE id = $1`, tl.alice.ID)
+	tl.exec(`UPDATE tasks SET owner_user_id = NULL WHERE id = $1`, tl.task)
+	assert.Equal(t, link, last(clean).Body)
+}
+
+// A channel's own setting shares nobody's results but those everyone there may read.
+func TestAChannelsSettingShowsAResultOnlyWhenItsWholeTeamMayReadIt(t *testing.T) {
+	tl := newTelling(t)
+	tl.channel(tl.team, "C1", tl.admin, DestinationInput{Events: []string{EventResult}, IncludeResults: true})
+	tl.ran(tl.task, "succeeded", "completed")
 	tl.notice()
 	require.Len(t, tl.cards(), 1)
-	c := tl.cards()[0]
-	assert.Equal(t, "Late orders has a new result", c.Title)
-	assert.NotContains(t, c.Body, "Blue")
-	assert.Equal(t, "https://marmot.example/agents/"+tl.task+"/runs/"+run, c.URL)
+	assert.Equal(t, "Open the run in Marmot to read it.", tl.cards()[0].Body)
 
 	tl.allRead()
 	tl.ran(tl.task, "succeeded", "completed")
@@ -148,12 +213,7 @@ func TestAChannelReadsAResultOnlyWhenItsWholeTeamMay(t *testing.T) {
 	assert.Equal(t, secretResult, tl.cards()[1].Body)
 
 	// Another team in the same channel reads it too, so it must be allowed as well
-	tl.exec(`INSERT INTO roles (name, description) VALUES ('guest', '')`)
-	tl.exec(`INSERT INTO teams (name) VALUES ('Guests')`)
-	var guests string
-	require.NoError(t, tl.db.QueryRow(tl.ctx, `SELECT id::text FROM teams WHERE name = 'Guests'`).Scan(&guests))
-	gus := tl.person("gus", "guest")
-	tl.exec(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual')`, guests, gus.ID)
+	guests := tl.guests()
 	tl.channel(guests, "C1", tl.admin, DestinationInput{Events: []string{EventProposal}})
 	tl.ran(tl.task, "succeeded", "completed")
 	tl.notice()

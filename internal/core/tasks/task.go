@@ -298,7 +298,7 @@ type Task struct {
 	RunAs          RunAs   `json:"run_as"`
 	// Owner is the person or service account that last saved the task, who may change it and read its results. A person also hears about it. Absent when their account was removed.
 	Owner *TaskOwner `json:"owner,omitempty"`
-	// ReportsTo is the person, team or chat channel told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.
+	// ReportsTo is the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event the task uses that is switched off for its pipeline, worked out each time the task is read. A task saved while there are any is paused, and can be resumed once there are none.
 	NeedsSwitchingOn []SwitchOn `json:"needs_switching_on,omitempty"`
@@ -347,7 +347,7 @@ type Input struct {
 	RunAsServiceAccountID string `json:"run_as_service_account_id"`
 	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
-	// ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.
+	// ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	Sources   []string   `json:"sources"`
 	Limits    Limits     `json:"limits"`
@@ -360,7 +360,7 @@ type Input struct {
 // ReportsToChannel is a chat channel a team chose, beside ApproverUser and ApproverTeam, which are the other types of ReportsTo. Its id is that of the team's setting and not the platform's.
 const ReportsToChannel = "channel"
 
-// ReportsTo is the one person, team or chat channel a task's results are sent to. Being told that a run finished does not let anyone open the run in full.
+// ReportsTo is the one person, team or chat channel a task's results are sent to. Being told that a run finished does not let anyone open the run in full, but everyone in a channel sees the result there.
 type ReportsTo struct {
 	Type string `json:"type" enums:"user,team,channel"`
 	// ID is the person's or team's, or that of the channel a team set up for chat.

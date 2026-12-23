@@ -53,7 +53,7 @@ class TaskInput(BaseModel):
     prompt: StrictStr | None = None
     reports_to: TaskReportsTo | None = Field(
         default=None,
-        description="ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.",
+        description="ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.",
     )
     run_as_service_account_id: StrictStr | None = Field(
         default=None,

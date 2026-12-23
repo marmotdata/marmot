@@ -98,7 +98,7 @@ class TaskWithOptions(BaseModel):
     reach: TaskReach | None = Field(default=None, description="Reach summarises Actions for lists.")
     reports_to: TaskReportsTo | None = Field(
         default=None,
-        description="ReportsTo is the person, team or chat channel told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.",
+        description="ReportsTo is the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.",
     )
     run_as: TaskRunAs | None = None
     sources: list[StrictStr] | None = None

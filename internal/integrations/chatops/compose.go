@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +36,7 @@ const (
 type Agents interface {
 	Get(ctx context.Context, id string) (*tasks.Task, error)
 	GetRun(ctx context.Context, id string, viewer auth.Principal) (*tasks.Run, error)
+	ReadSensitive(ctx context.Context, runID string) (bool, error)
 }
 
 // Changes reads the changes agents ask for. It is actions.Service: whoever may not see a change gets an error.
@@ -128,7 +130,7 @@ func (s *Service) compose(ctx context.Context, d *notice, l chat.Limits) (*chat.
 	return nil, nil
 }
 
-// composeRun tells how a run ended. What it found is in it only when everyone in every team that uses the channel may read it, and so may whoever sent it there: the agent's owner, or whoever set the channel up to show results. Anything less leaves the words out and keeps the link.
+// composeRun tells how a run ended. In a channel the agent reports to, its owner shares what it found with everyone there, so it is shown while the owner may read it, unless the run read data marked sensitive. In a channel that only asked to hear of agents, everyone in every team that uses it must be allowed to read it, and so must whoever set it up to show results. Anything less leaves the words out and keeps the link.
 func (s *Service) composeRun(ctx context.Context, d *notice, l chat.Limits) (*chat.Outgoing, error) {
 	t, err := s.agents.Get(ctx, d.taskID)
 	if err != nil {
@@ -138,67 +140,92 @@ func (s *Service) composeRun(ctx context.Context, d *notice, l chat.Limits) (*ch
 	if err != nil {
 		return nil, fmt.Errorf("reading a run: %w", err)
 	}
-	result := func(p auth.Principal) (*agent.Result, error) {
-		seen, err := s.agents.GetRun(ctx, d.ref, p)
-		if err != nil {
-			return nil, fmt.Errorf("reading a run: %w", err)
-		}
-		return seen.Result, nil
-	}
-
-	heard, sent := false, false
-	for id, reports := range d.by {
-		var sender auth.Principal
-		if reports {
-			heard = true
-			if t.Owner != nil && t.Owner.Type == tasks.RunAsUser {
-				if sender, err = s.person(ctx, t.Owner.ID); err != nil {
-					return nil, err
-				}
-			}
-		} else {
-			p, setting, err := s.setBy(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			if !seesAgents(p) {
-				continue
-			}
-			heard = true
-			if setting.IncludeResults {
-				sender = p
-			}
-		}
-		if sender == nil {
-			continue
-		}
-		found, err := result(sender)
-		if err != nil {
-			return nil, err
-		}
-		sent = sent || found != nil
-	}
-	if !heard {
-		return nil, nil
-	}
-
 	readers, err := s.readers(ctx, d.connectionID, d.channelID)
 	if err != nil {
 		return nil, err
 	}
-	r.Result = nil
-	if sent {
-		for _, p := range readers {
-			if r.Result, err = result(p); err != nil {
-				return nil, err
-			}
-			if r.Result == nil {
-				break
-			}
+	seen := all(readers, seesAgents)
+	card := cardAbout{named: seen, why: seen}
+	if slices.Contains(slices.Collect(maps.Values(d.by)), true) {
+		card.named = true
+		r.Result, card.sensitive, err = s.ownersResult(ctx, t, d.ref)
+	} else {
+		var heard bool
+		if r.Result, heard, err = s.settingsResult(ctx, d, readers); err == nil && !heard {
+			return nil, nil
 		}
 	}
-	return s.fit(ctx, d, l, runCard(t, r, all(readers, seesAgents), bodyRoom(l)), tasks.RunPath(t.ID, r.ID), nil), nil
+	if err != nil {
+		return nil, err
+	}
+	return s.fit(ctx, d, l, runCard(t, r, card, bodyRoom(l)), tasks.RunPath(t.ID, r.ID), nil), nil
 }
+
+// resultFor is what a run found as p may read it now, or nil.
+func (s *Service) resultFor(ctx context.Context, runID string, p auth.Principal) (*agent.Result, error) {
+	if p == nil {
+		return nil, nil
+	}
+	r, err := s.agents.GetRun(ctx, runID, p)
+	if err != nil {
+		return nil, fmt.Errorf("reading a run: %w", err)
+	}
+	return r.Result, nil
+}
+
+// ownersResult is what a run found when its agent's owner may share it, or nil, and whether only the data it read keeps it back.
+func (s *Service) ownersResult(ctx context.Context, t *tasks.Task, runID string) (*agent.Result, bool, error) {
+	if t.Owner == nil || t.Owner.Type != tasks.RunAsUser {
+		return nil, false, nil
+	}
+	owner, err := s.person(ctx, t.Owner.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	found, err := s.resultFor(ctx, runID, owner)
+	if err != nil || found == nil {
+		return nil, false, err
+	}
+	sensitive, err := s.agents.ReadSensitive(ctx, runID)
+	if err != nil || sensitive {
+		return nil, sensitive, err
+	}
+	return found, false, nil
+}
+
+// settingsResult is what a run found when a channel's own setting asks for results and everyone concerned may read it, or nil. heard is whether anyone who set the channel up may still hear of agents at all.
+func (s *Service) settingsResult(ctx context.Context, d *notice, readers []auth.Principal) (found *agent.Result, heard bool, err error) {
+	sent := false
+	for id := range d.by {
+		p, setting, err := s.setBy(ctx, id)
+		if err != nil {
+			return nil, false, err
+		}
+		if !seesAgents(p) {
+			continue
+		}
+		heard = true
+		if setting.IncludeResults {
+			r, err := s.resultFor(ctx, d.ref, p)
+			if err != nil {
+				return nil, false, err
+			}
+			sent = sent || r != nil
+		}
+	}
+	if !sent {
+		return nil, heard, nil
+	}
+	for _, p := range readers {
+		if found, err = s.resultFor(ctx, d.ref, p); err != nil || found == nil {
+			return nil, heard, err
+		}
+	}
+	return found, heard, nil
+}
+
+// cardAbout is what a channel may know of a run beside its result: which agent it was, why it failed, and that sensitive data keeps the result back.
+type cardAbout struct{ named, why, sensitive bool }
 
 // bodyRoom is how many characters a card's body may have.
 func bodyRoom(l chat.Limits) int {
@@ -212,10 +239,10 @@ func bodyRoom(l chat.Limits) int {
 	return max(room, 1)
 }
 
-// runCard says how a run ended. named is whether the channel may know which agent it was and why it failed.
-func runCard(t *tasks.Task, r *tasks.Run, named bool, room int) *chat.Card {
+// runCard says how a run ended.
+func runCard(t *tasks.Task, r *tasks.Run, about cardAbout, room int) *chat.Card {
 	name := "An agent"
-	if named {
+	if about.named {
 		name = chat.Truncate(chat.PlainText(t.Name), maxName)
 	}
 	c := &chat.Card{Kind: postReport, Tone: chat.ToneWarning}
@@ -236,9 +263,11 @@ func runCard(t *tasks.Task, r *tasks.Run, named bool, room int) *chat.Card {
 	switch {
 	case r.Result != nil:
 		c.Body = agent.ChatText(r.Result, room)
+	case about.sensitive:
+		c.Body = "It read data marked sensitive, so the result is only in Marmot."
 	case r.Status == tasks.StatusSucceeded:
 		c.Body = "Open the run in Marmot to read it."
-	case named && r.Error != "":
+	case about.why && r.Error != "":
 		c.Body = chat.Escape(chat.Truncate(r.Error, room))
 	default:
 		c.Body = "Open the run in Marmot to see why."

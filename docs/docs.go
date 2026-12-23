@@ -32671,7 +32671,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "reports_to": {
-                    "description": "ReportsTo picks the person, team or chat channel told when a run finishes. Left out, it is the task's owner.",
+                    "description": "ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskReportsTo"
@@ -33834,7 +33834,7 @@ const docTemplate = `{
                     ]
                 },
                 "reports_to": {
-                    "description": "ReportsTo is the person, team or chat channel told when a run finishes. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.",
+                    "description": "ReportsTo is the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Absent means its owner, whoever that is after the next save, and so does one whose account, team or channel was removed.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/TaskReportsTo"
