@@ -8,6 +8,6 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	pgtest.Beside(8)
+	pgtest.Beside(5)
 	os.Exit(pgtest.Main(m))
 }
