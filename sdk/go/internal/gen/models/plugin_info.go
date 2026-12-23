@@ -59,9 +59,7 @@ type PluginInfo struct {
 	// IdentityScope says how the systems this plugin reads are told apart,
 	// which decides the zone used when the config sets none. See the
 	// IdentityScope constants; empty is IdentityScopeNetwork.
-	IdentityScope struct {
-		PluginsdkIdentityScope
-	} `json:"identity_scope,omitempty"`
+	IdentityScope string `json:"identity_scope,omitempty"`
 
 	// marmot version
 	MarmotVersion string `json:"marmot_version,omitempty"`
@@ -128,10 +126,6 @@ func (m *PluginInfo) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateConfigSpec(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.validateIdentityScope(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -220,14 +214,6 @@ func (m *PluginInfo) validateConfigSpec(formats strfmt.Registry) error {
 			}
 		}
 
-	}
-
-	return nil
-}
-
-func (m *PluginInfo) validateIdentityScope(formats strfmt.Registry) error {
-	if typeutils.IsZero(m.IdentityScope) { // not required
-		return nil
 	}
 
 	return nil
@@ -436,10 +422,6 @@ func (m *PluginInfo) ContextValidate(ctx context.Context, formats strfmt.Registr
 		res = append(res, err)
 	}
 
-	if err := m.contextValidateIdentityScope(ctx, formats); err != nil {
-		res = append(res, err)
-	}
-
 	if err := m.contextValidatePermissions(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -516,11 +498,6 @@ func (m *PluginInfo) contextValidateConfigSpec(ctx context.Context, formats strf
 		}
 
 	}
-
-	return nil
-}
-
-func (m *PluginInfo) contextValidateIdentityScope(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

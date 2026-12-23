@@ -29890,11 +29890,7 @@ const docTemplate = `{
                 },
                 "identity_scope": {
                     "description": "IdentityScope says how the systems this plugin reads are told apart,\nwhich decides the zone used when the config sets none. See the\nIdentityScope constants; empty is IdentityScopeNetwork.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/pluginsdk.IdentityScope"
-                        }
-                    ]
+                    "type": "string"
                 },
                 "marmot_version": {
                     "type": "string"
@@ -36780,19 +36776,6 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "pluginsdk.IdentityScope": {
-            "type": "string",
-            "enum": [
-                "network",
-                "account",
-                "file"
-            ],
-            "x-enum-varnames": [
-                "IdentityScopeNetwork",
-                "IdentityScopeAccount",
-                "IdentityScopeFile"
-            ]
         },
         "pluginsdk.NetworkRule": {
             "type": "object",

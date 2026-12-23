@@ -4747,12 +4747,11 @@ definitions:
       id:
         type: string
       identity_scope:
-        allOf:
-        - $ref: '#/definitions/pluginsdk.IdentityScope'
         description: |-
           IdentityScope says how the systems this plugin reads are told apart,
           which decides the zone used when the config sets none. See the
           IdentityScope constants; empty is IdentityScopeNetwork.
+        type: string
       marmot_version:
         type: string
       name:
@@ -9700,16 +9699,6 @@ definitions:
       type:
         type: string
     type: object
-  pluginsdk.IdentityScope:
-    enum:
-    - network
-    - account
-    - file
-    type: string
-    x-enum-varnames:
-    - IdentityScopeNetwork
-    - IdentityScopeAccount
-    - IdentityScopeFile
   pluginsdk.NetworkRule:
     properties:
       any_public_host:

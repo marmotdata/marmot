@@ -22,7 +22,6 @@ from typing_extensions import Self
 
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
-from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
 from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
 from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod
 from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec
@@ -61,7 +60,7 @@ class PluginInfo(BaseModel):
     )
     icon: StrictStr | None = None
     id: StrictStr | None = None
-    identity_scope: PluginsdkIdentityScope | None = Field(
+    identity_scope: StrictStr | None = Field(
         default=None,
         description="IdentityScope says how the systems this plugin reads are told apart, which decides the zone used when the config sets none. See the IdentityScope constants; empty is IdentityScopeNetwork.",
     )

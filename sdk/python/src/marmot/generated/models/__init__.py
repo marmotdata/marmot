@@ -334,7 +334,6 @@ __all__ = [
     "PluginsdkFileAccess",
     "PluginsdkFileRule",
     "PluginsdkHostSignIn",
-    "PluginsdkIdentityScope",
     "PluginsdkNetworkRule",
     "PluginsdkParamType",
     "PluginsdkPermissionGrowth",
@@ -927,7 +926,6 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess
     from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule
     from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
-    from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
     from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
     from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
     from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
@@ -1509,7 +1507,6 @@ else:
         "PluginsdkFileAccess": ".pluginsdk_file_access",
         "PluginsdkFileRule": ".pluginsdk_file_rule",
         "PluginsdkHostSignIn": ".pluginsdk_host_sign_in",
-        "PluginsdkIdentityScope": ".pluginsdk_identity_scope",
         "PluginsdkNetworkRule": ".pluginsdk_network_rule",
         "PluginsdkParamType": ".pluginsdk_param_type",
         "PluginsdkPermissionGrowth": ".pluginsdk_permission_growth",

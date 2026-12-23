@@ -121,7 +121,7 @@ class TestPluginInfo(unittest.TestCase):
                     ],
                 icon = '',
                 id = '',
-                identity_scope = 'network',
+                identity_scope = '',
                 marmot_version = '',
                 name = '',
                 origin = 'core',

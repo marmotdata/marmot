@@ -124,7 +124,7 @@ class TestListPluginsResponse(unittest.TestCase):
                             ],
                         icon = '',
                         id = '',
-                        identity_scope = null,
+                        identity_scope = '',
                         marmot_version = '',
                         name = '',
                         origin = 'core',
