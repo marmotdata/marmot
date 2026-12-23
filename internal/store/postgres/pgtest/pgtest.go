@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -153,6 +154,9 @@ func EmptyDB(t *testing.T) *pgxpool.Pool {
 	return newDB(t, "")
 }
 
+// poolSize is what a pool may open where there are few processors. By default it is one for each, and then a few tests beside each other use up the 100 connections a server takes.
+const poolSize = 4
+
 func newDB(t *testing.T, from string) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("MARMOT_TEST_POSTGRES_DSN")
@@ -188,6 +192,9 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 		t.Fatalf("parsing MARMOT_TEST_POSTGRES_DSN: %v", err)
 	}
 	cfg.ConnConfig.Database = name
+	if !strings.Contains(dsn, "pool_max_conns") {
+		cfg.MaxConns = poolSize
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatalf("connecting to %s: %v", name, err)
