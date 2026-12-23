@@ -13,7 +13,7 @@ import (
 
 const (
 	invoicesID  = "0b8f6f0e-3f0b-4c55-9f0e-1f6f3a0f7c11"
-	invoicesMRN = "mrn://table/postgres/invoices"
+	invoicesMRN = "mrn://asset/table/postgres/invoices"
 )
 
 // notes has ada ask for a page on the invoices table, which the model addresses by entity.
@@ -55,5 +55,5 @@ func TestAPageAddedByAnAssetsIDIsOnTheAsset(t *testing.T) {
 	s, card := askedNote(t, invoicesID)
 	s.presses("ada", card, "Approve")
 	s.sees("DADA", "Added the page Retention to invoices")
-	require.Equal(t, 1, s.count(`SELECT COUNT(*) FROM doc_pages WHERE entity_id = '`+invoicesMRN+`'`), "the page is kept where the table's page does not show it")
+	require.Equal(t, 1, s.count(`SELECT COUNT(*) FROM doc_pages WHERE entity_id = (SELECT mrn FROM assets WHERE id = '`+invoicesID+`')`), "the page is kept where the table's page does not show it")
 }
