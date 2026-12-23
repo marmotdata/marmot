@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func (w *world) onSlack() (*chattest.API, *chattest.Conn) {
 		}
 		return chattest.Reply{Body: body}
 	}
-	n := 0
+	var n atomic.Int64
 	fake.Handle("/chat.postMessage", func(r chattest.Request) chattest.Reply {
 		var in struct {
 			Channel string `json:"channel"`
@@ -58,8 +59,7 @@ func (w *world) onSlack() (*chattest.API, *chattest.Conn) {
 		if strings.HasPrefix(in.Channel, "U") {
 			in.Channel = "D" + in.Channel[1:]
 		}
-		n++
-		return ok(map[string]any{"channel": in.Channel, "ts": fmt.Sprintf("1700000001.%06d", n)})
+		return ok(map[string]any{"channel": in.Channel, "ts": fmt.Sprintf("1700000001.%06d", n.Add(1))})
 	})
 	for _, m := range []string{"/chat.update", "/chat.delete", "/respond"} {
 		fake.Handle(m, func(chattest.Request) chattest.Reply { return ok(nil) })
