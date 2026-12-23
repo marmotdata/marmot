@@ -500,6 +500,10 @@ func (s *store) deleteTask(ctx context.Context, id, actor string, now time.Time)
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
+	// Its runs before the log that CloseOpen locks, as everything that takes both does
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM task_runs WHERE task_id = $1 ORDER BY id FOR NO KEY UPDATE`, id); err != nil {
+		return fmt.Errorf("locking the task's runs: %w", err)
+	}
 	if err := actions.CloseOpen(ctx, tx, id, "The agent was deleted.", actor, now); err != nil {
 		return err
 	}

@@ -313,6 +313,8 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 			if err := openFollowUp(ctx, tx, p, now); err != nil {
 				return err
 			}
+		} else if err := closeFollowUp(ctx, tx, p, now); err != nil {
+			return err
 		}
 		if undone {
 			if err := Append(ctx, tx, now, Entry{ProposalID: p.UndoOf, TaskID: p.TaskID, Kind: EventUndone, Actor: byMarmot, Detail: map[string]any{"undone_by": p.ID}}); err != nil {
@@ -346,6 +348,18 @@ func openFollowUp(ctx context.Context, tx pgx.Tx, p *Proposal, now time.Time) er
 		return nil
 	}
 	return Append(ctx, tx, now, p.entry(EventFollowUpOpened, byMarmot, nil))
+}
+
+// closeFollowUp takes back what Sweep left to do after a change that turns out not to have run.
+func closeFollowUp(ctx context.Context, tx pgx.Tx, p *Proposal, now time.Time) error {
+	var open bool
+	if err := tx.QueryRow(ctx, `SELECT follow_up = 'open' FROM task_action_proposals WHERE id = $1`, p.ID).Scan(&open); err != nil {
+		return fmt.Errorf("reading a change's follow-up: %w", err)
+	}
+	if !open {
+		return nil
+	}
+	return followedUp(ctx, tx, p, byMarmot, now)
 }
 
 // Run sweeps every minute until ctx ends. Every replica may run it.
