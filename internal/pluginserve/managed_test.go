@@ -150,7 +150,7 @@ func TestAnMRNIsKeptWholeOrDropped(t *testing.T) {
 	for _, secret := range []string{"!@#/$%^&*()", "P@$$W0R!"} {
 		assert.Empty(t, redaction(secret).mrn(mrn.Asset("Queue", "RabbitMQ", "x"+secret+"x").String()), secret)
 	}
-	for _, secret := range []string{"RabbitMQ!", "Rabbit!", "v1#"} {
+	for _, secret := range []string{"RabbitMQ!", "Rabbit!", "v1#", "RabbitMQ@", "@RabbitMQ", `"rabbitmq"`} {
 		assert.NotEmpty(t, redaction(secret).mrn("mrn://asset/queue/rabbitmq/orders.v1"), "%s is not in it", secret)
 	}
 
@@ -176,6 +176,21 @@ func TestACredentialInAnMRNIsFoundInAnyField(t *testing.T) {
 	res = undo(other)
 	assert.NotNil(t, res.Undo)
 	assert.Equal(t, other, res.Target)
+
+	// Only the MRN is taken out of a text, and not what is around it.
+	team := mrn.Team("Zx81/Kq93vTr").String()
+	for in, want := range map[string]string{
+		`{"a":"` + other + `","password":"Zx81/Kq93vTr","replicas":5}`: `{"a":"` + other + `","password":"[redacted]","replicas":5}`,
+		other + "," + held + "," + other:                               other + ",[redacted]," + other,
+		"moved " + held + ", then":                                     "moved [redacted], then",
+		`{"team":"` + team + `","url":"https://a/b"}`:                  `{"team":"[redacted]","url":"https://a/b"}`,
+	} {
+		assert.Equal(t, want, src.clean(in))
+	}
+	symbols := LocalSource{PluginID: "probed", Config: map[string]any{"password": "!@#/$%^&*()"}}
+	assert.Equal(t, "in [redacted]", symbols.clean("in "+mrn.User("!@#/$%^&*()").String()))
+	comma := LocalSource{PluginID: "probed", Config: map[string]any{"password": `Zx8,1/K"q93,vTr`}}
+	assert.Equal(t, "in [redacted], then", comma.clean("in "+mrn.Asset("Queue", "RabbitMQ", `Zx8,1/K"q93,vTr`).String()+", then"))
 
 	// Typed, it is no more told from another guess than anywhere else.
 	plan, err := src.redaction(map[string]any{"asset": held}, nil).plan(&pluginsdk.ToolPlan{Target: held, Summary: held})

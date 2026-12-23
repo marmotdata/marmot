@@ -38,6 +38,7 @@ import (
 // Known limits: a credential in base64 is not found.
 // One that is encoded as JSON twice is not found when that changes how it is written.
 // One in a URL with its percent codes in lower case is not found when it has any.
+// One in an MRN that is itself escaped, as in a query string, is not found when the MRN changes how it is written.
 // Someone who types a guess that the plugin puts in the password of a URL may see from what is taken out whether it was right.
 
 // credential is one credential in a source's settings.
@@ -271,7 +272,7 @@ var (
 	besideKey  = regexp.MustCompile(`(?i)` + credentialKey + `(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?|\b(?:password|passwd|pwd|passphrase)\s+(?:is\s+|was\s+)?(?:\\*["'])?`)
 	inURL      = regexp.MustCompile(`://[^\s/:@"']*:`)
 	keyItself  = regexp.MustCompile(`(?i)` + credentialKey + `$`)
-	mrnInText  = regexp.MustCompile(`(?i)mrn://\S+`)
+	mrnStart   = regexp.MustCompile(`(?i)mrn://`)
 	endOfValue = " \t\r\n,;&\"'`\\}])>"
 )
 
@@ -327,13 +328,45 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 			spans = append(spans, span{m[1], m[1] + n})
 		}
 	}
-	for _, m := range mrnInText.FindAllStringIndex(s, -1) {
-		if held, _ := r.heldByMRN(s[m[0]:m[1]]); held {
-			spans = append(spans, span{m[0], m[1]})
+	out := takeOut(s, spans)
+	mrns := r.mrnsHolding(out)
+	return takeOut(out, mrns), len(spans) > 0 || len(mrns) > 0
+}
+
+// mrnsHolding finds the MRNs in a text that hold a credential as an MRN writes it. The credentials that stand there as they are must be out of it already, or one after an MRN would count as part of it.
+func (r *redaction) mrnsHolding(s string) (spans []span) {
+	starts := mrnStart.FindAllStringIndex(s, -1)
+	for i, m := range starts {
+		end := len(s)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		text := s[m[0]:end]
+		if n := strings.IndexFunc(text, unicode.IsSpace); n >= 0 {
+			text = text[:n]
+		}
+		// What ends an MRN in a text may also be in its name, so it is taken to end at the first such place by which it holds a credential whole.
+		for at, tries := 0, 0; at <= len(text); tries++ {
+			n := strings.IndexAny(text[at:], endOfValue)
+			if n < 0 || tries == maxMRNEnds {
+				n = len(text) - at
+			}
+			if held, _ := r.heldByMRN(text[:at+n]); held {
+				spans = append(spans, span{m[0], m[0] + at + n})
+				break
+			}
+			at += n + 1
 		}
 	}
+	return spans
+}
+
+// maxMRNEnds bounds how many places an MRN in a text is tried to end at before all of the rest is.
+const maxMRNEnds = 32
+
+func takeOut(s string, spans []span) string {
 	if len(spans) == 0 {
-		return s, false
+		return s
 	}
 	slices.SortFunc(spans, func(a, b span) int { return a.from - b.from })
 	var b strings.Builder
@@ -348,7 +381,7 @@ func (r *redaction) redact(s string, sure bool) (string, bool) {
 		at = to
 	}
 	b.WriteString(s[at:])
-	return b.String(), true
+	return b.String()
 }
 
 // startsWithOne returns how much of s, which stands where a credential does, is a credential or was typed, up to the end of a word. The two are treated alike, so that which it is cannot be seen: with sure neither counts, only a credential that nobody typed.
@@ -579,8 +612,12 @@ func writtenIn(s string) (string, func(string) string) {
 	return write(s), write
 }
 
+// writtenIn reports whether c is in the MRN or typed text in. One that an MRN turns into an everyday word, as Kafka@ into kafka, cannot be told from the word.
 func (c credential) writtenIn(in string, write func(string) string) bool {
-	return slices.ContainsFunc(c.forms, func(f string) bool { return holdsWritten(in, write(f)) })
+	return slices.ContainsFunc(c.forms, func(f string) bool {
+		w := write(f)
+		return (c.ordinary || !plugin.IsOrdinaryWord(w)) && holdsWritten(in, w)
+	})
 }
 
 // inMRN is s in the case of an MRN, with one mark for all that separates its parts or takes the place of what would.
