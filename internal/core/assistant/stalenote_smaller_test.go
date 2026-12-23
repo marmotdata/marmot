@@ -57,3 +57,30 @@ func TestAZeroThatIsTheAnswerIsNotTakenForAnEndedTable(t *testing.T) {
 		})
 	}
 }
+
+// A sum of none, a count of a join and a table whose newest date was read and is before the period are where the note is wanted; two counts taken from each other, or the newest date of another table, are not.
+func TestATableThatEndedIsRemarkedOnHoweverItIsCounted(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	const asked = "How many jars did we sell in November?"
+	const november = "sold_on >= '2026-11-01' AND sold_on < '2026-12-01'"
+	count := ranQuery{"SELECT count(*) AS n FROM jars WHERE " + november, one("n", "0")}
+	for name, c := range map[string]struct {
+		queries []ranQuery
+		want    bool
+	}{
+		"a sum ClickHouse gives as 0":            {[]ranQuery{{"SELECT sum(batch_id) AS n FROM jars WHERE " + november, one("n", "0")}}, true},
+		"a rounded sum of none":                  {[]ranQuery{{"SELECT round(coalesce(sum(batch_id), 0), 2) AS n FROM jars WHERE " + november, one("n", "0")}}, true},
+		"a cast count":                           {[]ranQuery{{"SELECT cast(count(*) AS integer) AS n FROM jars WHERE " + november, one("n", "0")}}, true},
+		"a count of a join":                      {[]ranQuery{{"SELECT count(*) AS n FROM jars j JOIN apiaries a ON a.apiary_id = j.batch_id WHERE j.sold_on >= '2026-11-01' AND j.sold_on < '2026-12-01'", one("n", "0")}}, true},
+		"the newest date read is before it":      {[]ranQuery{{"SELECT max(sold_on) AS newest FROM jars", one("newest", "2026-06-30")}, count}, true},
+		"the newest of another table was read":   {[]ranQuery{{"SELECT max(sold_on) AS newest FROM hives", one("newest", "2026-12-22")}, count}, true},
+		"two counts taken from each other are 0": {[]ranQuery{{"SELECT count(*) FILTER (WHERE sold_on < '2026-11-16') - count(*) FILTER (WHERE sold_on >= '2026-11-16') AS more FROM jars WHERE " + november, one("more", "0")}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			note, _ := readTurnAt(now, honeyTables(), asked, c.queries...)
+			if got := strings.Contains(note, "Nothing was found for"); got != c.want {
+				t.Errorf("remarked = %v, want %v: %s", got, c.want, note)
+			}
+		})
+	}
+}
