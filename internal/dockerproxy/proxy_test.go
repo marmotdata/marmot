@@ -109,6 +109,27 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	assert.Equal(t, 1, got.State.Health.Log[0].ExitCode)
 }
 
+func TestErrorsLoseTheCommand(t *testing.T) {
+	const dockers = `failed to create task: exec: \"/bin/nope --password=x\": stat /bin/nope --password=x: no such file or directory, say \\\"` + canary + `\\\"`
+	_, url, _ := start(t, LevelLifecycle, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"message":"`+dockers+`"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"Path":"/bin/nope --password=x","Args":["\"`+canary+`\""],"State":{"Error":"`+dockers+`"},"HostConfig":{"PortBindings":{"80/tcp":[{"HostIp":"","HostPort":"8080"}]}}}`)
+	})
+	status, body := call(t, "POST", url+"/containers/web/start")
+	assert.Equal(t, 400, status)
+	assert.NotContains(t, body, "password")
+	_, body = call(t, "GET", url+"/containers/web/json")
+	assert.NotContains(t, body, "password")
+	assert.NotContains(t, body, canary)
+	assert.NotContains(t, body, `"Args"`)
+	assert.Contains(t, body, "no such file or directory")
+	assert.Contains(t, body, `"HostPort":"8080"`)
+}
+
 func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {
 	answers := map[string]string{
 		"/info":            `{"Name":"nas","HttpProxy":"http://u:` + canary + `@p","Labels":["a=` + canary + `"],"RegistryConfig":{"Mirrors":["` + canary + `"]}}`,

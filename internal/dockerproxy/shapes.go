@@ -3,6 +3,7 @@ package dockerproxy
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -80,7 +81,10 @@ type containerDetail struct {
 	Created      string
 	Image        string
 	RestartCount int64
-	State        struct {
+	// Path and Args are read only to find them in the error, and clean empties them.
+	Path  string   `json:",omitempty"`
+	Args  []string `json:",omitempty"`
+	State struct {
 		Status     string
 		Running    bool
 		Paused     bool
@@ -107,15 +111,19 @@ type containerDetail struct {
 			Name              string
 			MaximumRetryCount int
 		}
+		// A stopped container names its published ports only here.
+		PortBindings map[string][]portBinding
 	}
 	Mounts          []mount
 	NetworkSettings struct {
 		Networks map[string]endpoint
-		Ports    map[string][]struct {
-			HostIP   string `json:"HostIp"`
-			HostPort string
-		}
+		Ports    map[string][]portBinding
 	}
+}
+
+type portBinding struct {
+	HostIP   string `json:"HostIp"`
+	HostPort string
 }
 
 // health leaves out what the check printed: Docker cuts that text at 4 KiB, and a value cut in half can no longer be found and removed.
@@ -129,19 +137,24 @@ type health struct {
 	}
 }
 
-// clean keeps the names of the environment variables only, and takes their values out of the error, in case Docker repeats one there.
+// clean keeps the names of the environment variables only, and takes their values and the command out of the error, where Docker repeats the command.
 func (c *containerDetail) clean() {
-	var values []string
+	hidden := append([]string{c.Path}, c.Args...)
+	c.Path, c.Args = "", nil
 	for i, entry := range c.Config.Env {
 		name, value, _ := strings.Cut(entry, "=")
 		c.Config.Env[i] = name
-		if len(value) >= shortestHidden {
-			values = append(values, value)
-		}
+		hidden = append(hidden, value)
 	}
-	slices.SortFunc(values, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
-	for _, value := range values {
-		c.State.Error = strings.ReplaceAll(c.State.Error, value, "[removed]")
+	// Docker quotes some of what it repeats, which changes how quotes and line breaks in it look.
+	for _, value := range hidden {
+		hidden = append(hidden, strings.Trim(strconv.Quote(value), `"`))
+	}
+	slices.SortFunc(hidden, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	for _, value := range hidden {
+		if len(value) >= shortestHidden {
+			c.State.Error = strings.ReplaceAll(c.State.Error, value, "[removed]")
+		}
 	}
 }
 

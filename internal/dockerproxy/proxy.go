@@ -164,9 +164,12 @@ type message struct {
 	Message string `json:"message"`
 }
 
-// failure passes on Docker's own error, such as "No such container".
+// failure passes on Docker's own error, such as "No such container". When a change fails for another reason the error may repeat the container's command, so the caller is sent to the inspect answer, which has it without the command.
 func failure(w http.ResponseWriter, res *http.Response) error {
 	var m message
+	if res.Request.Method == http.MethodPost && res.StatusCode != http.StatusNotFound && res.StatusCode != http.StatusConflict {
+		return writeJSON(w, res.StatusCode, message{"Docker could not do this: the container's State.Error says why"})
+	}
 	if json.NewDecoder(io.LimitReader(res.Body, maxError)).Decode(&m) != nil {
 		m.Message = http.StatusText(res.StatusCode)
 	}
