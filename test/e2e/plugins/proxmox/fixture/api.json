@@ -431,5 +431,19 @@
       "upid": "MARMOT_CANARY_e2e"
     }
   ],
-  "/nodes/pve2/tasks": []
+  "/nodes/pve2/tasks": [],
+  "/nodes/pve1/qemu/101/status/current": {
+    "status": "running",
+    "uptime": 3600,
+    "ha": {
+      "managed": 0
+    }
+  },
+  "/nodes/pve1/lxc/102/status/current": {
+    "status": "running",
+    "uptime": 3600,
+    "ha": {
+      "managed": 0
+    }
+  }
 }

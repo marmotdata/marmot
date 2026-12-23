@@ -38,6 +38,24 @@ A guest or storage the token has no rights on is left out. To keep a guest out o
 
 A run fails and names the node while a node of the cluster is down, or while Proxmox doesn't know whether a guest runs. The catalog then keeps what it knew about the guests there, which is when you need it. If a node is off most of the time, add it to the nodes to leave out in the advanced settings. That takes its guests and its own storages out of the catalog.
 
+## Start, shut down and restart guests
+
+Marmot can start, shut down and restart virtual machines and containers, and each change waits for approval. This takes a second token that may do only that, on the guests you choose:
+
+```bash
+pveum role add MarmotTools --privs VM.PowerMgmt
+pveum user token add root@pam marmot-tools --privsep 1
+pveum acl modify /vms/101 --token 'root@pam!marmot-tools' --role MarmotTools
+```
+
+Repeat the last line for each guest. In Marmot, enter the token as `root@pam!marmot-tools=<secret>` under **Tools** in the pipeline's settings, and switch the changes on in its **Tools** tab.
+
+Marmot never stops a guest by force. One that doesn't shut down within 70 seconds is left running. It never changes a guest with the tag `marmot-protect`, one that Proxmox's high availability looks after, or the one Marmot runs in. If it can't tell which one that is, it asks you to enter the number. Marmot doesn't know which guest holds its database, your router or your DNS, so give the token no rights on those or tag them.
+
+## Hear when something goes wrong
+
+Switch on **Virtual machine or container in trouble** to start an agent when a guest has been down for 5 minutes and nobody asked Proxmox to stop it, or when a backup fails. Proxmox can't tell a crash from a shutdown inside the guest, so you hear of that too. You don't hear of a guest that went down with its node or while Marmot couldn't reach Proxmox.
+
 ## Naming
 
 A guest is named after the cluster and its number, so it stays the same asset when it is renamed or moves to another node. If Proxmox gives the number of a removed machine to a new one of the same kind, that also stays the same asset. A node that is alone gives its own name in place of the cluster's. When you later make a cluster of it, set **Name in the catalog** to the old name to keep the guests' assets.
