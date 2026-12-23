@@ -4854,7 +4854,7 @@ It is an estimate, and your provider's bill is what counts. See [how Marmot esti
 An alert source is an address that an alerting system or your own script sends to, with a secret that proves who sent it. One source can start any number of agents. Only administrators can add one.
 
 1. Open **Settings → Alert sources** and select **Add alert source**.
-2. Enter a name, such as `production`, and choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else.
+2. Choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else. Then enter a name, such as `production`.
 3. Copy the address and the secret. Marmot shows the secret only once.
 4. Set up the sender:
 
@@ -6980,10 +6980,11 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |
 | `triggers.enabled` | Grant watching workloads and events in `namespaces` | `true` |
 | `triggers.clusterWide` | Grant watching every namespace and nodes. Reads every pod's status, never a Secret or log | `false` |
+| `discovery.enabled` | Grant what the pipeline's own runs read in `namespaces`. Needed when the pipeline signs in as this service account | `false` |
 | `maxReplicas` | Most replicas the admission policy admits. At or above the plugin's `tools.max_replicas` | `20` |
 | `selector` | Labels every changed object must carry. Match the plugin's `tools.selector` | `{}` |
 | `admissionPolicy.enabled` | Install the admission policy | `true` |
-| `serviceAccount.name` | The runner's service account | The release name |
+| `serviceAccount.name` | The runner's service account | `<release name>-marmot-kubernetes-tools` |
 
 The chart grants no access to Secrets, no create or delete, no `exec` and nothing on RBAC. Its admission policy refuses, from the runner, any change beyond the fields a tool touches, and refuses every change if it can't be evaluated. It doesn't grant rolling back, because admission can't tell a rollback from any other change to a pod template.
 
@@ -11566,10 +11567,12 @@ The chart creates the runner's service account, a Role in each namespace you lis
 ```bash
 helm install marmot-tools marmotdata/marmot-kubernetes-tools \
   --namespace marmot --create-namespace \
+  --set serviceAccount.name=marmot-tools \
+  --set discovery.enabled=true \
   --set 'namespaces={payments,checkout}'
 ```
 
-Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
+Scale, restart, the reads and namespaced triggers are on by default. Cordoning nodes, and triggers that watch nodes or every namespace, are off until you turn them on with `tools.cordon` and `triggers.clusterWide`. `discovery.enabled` lets the pipeline catalog the same namespaces with this account. Every value is in the [runner reference](../Configure/serving-reference.md#kubernetes-tools-chart).
 
 The pipeline catalogs the cluster and sets the plugin's own limits on tools. Keep `tools.namespaces` the same as the chart's `namespaces`:
 
@@ -11721,7 +11724,8 @@ Every part of the Marmot server gets this access, including every plugin it runs
 | An approved change fails with `forbidden` | The chart doesn't grant it, or the namespace isn't in the chart's `namespaces`. Upgrade the chart with the same namespaces as the pipeline. |
 | An approved change fails with `denied request` from the admission policy | The change touches more than the tool may, or the object lacks a label in `selector`. |
 | A change is refused because the object is managed by Flux or Argo CD | Make the change in Git. |
-| A change is marked stale | The object changed since the plan. Select **Plan again** on the change, then approve the new plan. |
+| `getting configured namespace "<name>"` … `forbidden` when the pipeline runs | Upgrade the chart with `discovery.enabled=true`. |
+| A change is marked stale | The object's settings changed since the plan. Select **Plan again** on the change, then approve the new plan. |
 
 ### Next steps
 
@@ -12050,7 +12054,7 @@ marmot plugin -c warehouse.yaml --serve \
   --audit-log /var/log/marmot/serve-audit.jsonl
 ```
 
-Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`.
+Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`: it takes nothing new and gives what is running 20 seconds to finish. A second `SIGTERM` stops it at once.
 
 Set `serve: true` on a `Run`. The operator runs it as a single-replica Deployment that ingests when it starts, then serves:
 
@@ -13278,6 +13282,8 @@ You can change the first three of these on each agent:
 | More events arrive while a run waits or is under way | Collects them and starts one run for all of them |
 | More than 50 events arrive within a minute | Holds the rest until you run the agent on them or discard them |
 
+A Kubernetes workload that stays unhealthy is reported once. It's reported again when it recovers and fails once more, or when Marmot restarts. An agent you turn on while a workload is already failing doesn't hear about it, so run that agent yourself.
+
 When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
 
 #### Changes after an alert or a webhook
@@ -14331,7 +14337,7 @@ An agent can do only what you can, and a change to another system waits for a pe
 
 ### Draft it, save it and run it
 
-Open **Agents**, start a new agent and describe the job:
+Open **Agents**, select **New agent** if you already have some, describe the job and select **Draft agent**:
 
 ```text
 Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
@@ -14347,7 +14353,7 @@ Change what isn't right. In Ask Marmot, select **Edit first** to change the draf
 
 Select **Save agent**. It now belongs to you, runs with your access and waits for its time.
 
-Open the agent and select **Run now**, so you see an answer today and not tomorrow at 9:00.
+On the agent's page, select **Run now**, so you see an answer today and not tomorrow at 9:00.
 
 The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
 
@@ -14365,9 +14371,9 @@ The agent's page shows its latest result and when it runs next. You can also ask
 | --- | --- |
 | **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
 | **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
-| `the agent could not be drafted` | Try again or set the agent up yourself. A larger model for chat drafts more reliably. |
-| `too many drafts in a short time` | Wait a minute. |
-| `the text looks like it holds a credential` | Remove the password or key. Agents use the credentials of their pipelines. |
+| **Marmot could not draft this agent** | Fill in the page that opens yourself, or go back and try again. A larger model for chat drafts more reliably. |
+| **Too many drafts in a short time** | Wait a minute, or select **Set up manually**. |
+| **This looks like it contains a password or secret** | Remove it. Agents use the credentials of their pipelines. |
 | **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
 | **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
 | The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |
