@@ -1266,6 +1266,10 @@ func (r *run) formatRows(q *ranQuery, data *QueryData) (string, int) {
 	case data.Truncated:
 		fmt.Fprintf(&b, "The query matched more than the %d rows a query may return. Aggregate or narrow it if you need the rest.\n", r.cfg.Limits.MaxRows)
 	}
+	if len(data.Notes) > 0 {
+		// Cleaned as cells are, since a source's names reach it
+		b.WriteString("what the catalog says of the tables read:\n- " + strings.Join(strings.Split(clean(strings.Join(data.Notes, "\n")), "\n"), "\n- ") + "\n")
+	}
 	return b.String(), shown
 }
 

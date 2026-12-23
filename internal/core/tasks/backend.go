@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
+
+	"github.com/marmotdata/plugin-sdk/mrn"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -137,6 +140,12 @@ func summarize(a *asset.Asset, owners map[string][]string) agent.AssetSummary {
 	return out
 }
 
+// Bounds on the columns an agent is shown of one asset: as many as an asset's card in MCP has, with what is said of each cut as it is there.
+const (
+	maxAssetColumns = 80
+	maxColumnWords  = 300
+)
+
 func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail, error) {
 	id, ctx, err := g.identity(ctx)
 	if err != nil {
@@ -168,13 +177,14 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if detail.HeldBack, err = g.heldBack(ctx, a); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(a.Schema))
-	for name := range a.Schema {
-		names = append(names, name)
+	detail.Key = tablefacts.Of(a.Providers, a.Schema, a.Metadata).KeyLine()
+	pointsTo, _ := asset.ColumnReferences(a.Metadata)
+	columns := asset.Columns(a.Schema)
+	if n := len(columns) - maxAssetColumns; n > 0 {
+		columns, detail.MoreColumns = columns[:maxAssetColumns], n
 	}
-	sort.Strings(names)
-	for _, name := range names {
-		detail.Columns = append(detail.Columns, agent.AssetColumn{Name: name, Type: a.Schema[name]})
+	for _, c := range columns {
+		detail.Columns = append(detail.Columns, agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: truncate(c.Comment, maxColumnWords)})
 	}
 	if len(a.Metadata) > 0 {
 		detail.Metadata = map[string]string{}
@@ -273,11 +283,40 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 	}
 	read := queryReadOf(source, statement, res)
 	g.recordRead(read)
-	out := &agent.QueryData{From: *read.From, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
+	out := &agent.QueryData{From: *read.From, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated, Notes: g.tableNotes(ctx, id, statement, res)}
 	for _, c := range res.Columns {
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}
 	return out, nil
+}
+
+// tableNotes is what the catalogue knows of the tables a query read that bears on its statement, for those the principal may see.
+func (g *governed) tableNotes(ctx context.Context, id Identity, statement string, res *dataquery.QueryResult) []string {
+	var out []string
+	for _, c := range res.Context[:min(len(res.Context), tablefacts.MaxTables)] {
+		if ok := id.SeesEveryAsset("view"); !ok {
+			if ok, err := id.SeesAsset(ctx, "view", c.MRN); err != nil || !ok {
+				continue
+			}
+		}
+		a, err := g.svc.catalog.GetByMRN(ctx, c.MRN)
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
+			continue
+		}
+		for _, l := range tablefacts.Of(a.Providers, a.Schema, a.Metadata).Lines(statement, tablefacts.Room) {
+			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))
+		}
+	}
+	return out
+}
+
+// tableName is a table with its database and schema, since a query may read two of one name.
+func tableName(c dataquery.AssetContext) string {
+	if m, err := mrn.ParseMRN(c.MRN); err == nil && m.Name != "" {
+		return m.Name
+	}
+	return c.Name
 }
 
 // consumer is the asset that lineage shows reading what the run queries: the task's own, whoever it runs as.

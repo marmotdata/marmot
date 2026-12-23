@@ -70,16 +70,22 @@ type AssetSummary struct {
 // AssetDetail is an asset with its schema and metadata.
 type AssetDetail struct {
 	AssetSummary
-	Columns  []AssetColumn     `json:"columns,omitempty"`
-	Metadata map[string]string `json:"metadata,omitempty"`
+	// Key says what one row of a table is, in words.
+	Key     string        `json:"key,omitempty"`
+	Columns []AssetColumn `json:"columns,omitempty"`
+	// MoreColumns is how many columns are not shown.
+	MoreColumns int               `json:"columns_not_shown,omitempty"`
+	Metadata    map[string]string `json:"metadata,omitempty"`
 	// HeldBack says why an asset that is a knowledge entry is not to be relied on.
 	HeldBack string `json:"do_not_rely_on_it,omitempty"`
 }
 
 // AssetColumn is one field of an asset's schema.
 type AssetColumn struct {
-	Name        string `json:"name"`
-	Type        string `json:"type,omitempty"`
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+	// PointsTo is the column of another table it refers to.
+	PointsTo    string `json:"points_to,omitempty"`
 	Description string `json:"description,omitempty"`
 }
 
@@ -187,6 +193,8 @@ type QueryData struct {
 	Columns   []QueryColumn
 	Rows      [][]any
 	Truncated bool
+	// Notes is what the catalog says of the tables read that bears on the statement, a line each.
+	Notes []string
 	// From says which tables the rows came from. Unset, they cannot be traced.
 	From sensitivity.Origin
 }
