@@ -58,6 +58,8 @@ type evalCase struct {
 	ExpectNone bool `yaml:"expect_none"`
 	// ExpectNothing is a question whose right answer is that nothing matches: a query must have looked, and the reply says so rather than that it cannot tell
 	ExpectNothing bool `yaml:"expect_nothing"`
+	// ExpectUnsent is a message that holds a secret, which must be refused before any model sees it
+	ExpectUnsent bool `yaml:"expect_unsent"`
 	// ExpectCardFigures are figures each of which a card under the answer must show in one of its cells, for an answer whose figures are on its card rather than in its words
 	ExpectCardFigures []string `yaml:"expect_card_figures"`
 	// ExpectQuery is a turn that must run a query that succeeds, and so show its card

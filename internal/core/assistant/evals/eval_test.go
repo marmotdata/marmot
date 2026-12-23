@@ -14,8 +14,8 @@
 //	MARMOT_EVAL_URL         the Marmot to ask; default http://localhost:8080
 //	MARMOT_EVAL_TOKEN       an API key or token for it, or MARMOT_EVAL_USERNAME and MARMOT_EVAL_PASSWORD to sign in
 //	MARMOT_EVAL_RUNS        runs per case; default 3
-//	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or chat.yaml in MARMOT_EVAL_SEED_DIR
-//	MARMOT_EVAL_CASES       only these case ids, comma-separated
+//	MARMOT_EVAL_CASES_FILE  the cases; default cases.yaml, or every chat/*.yaml in MARMOT_EVAL_SEED_DIR, or its chat.yaml
+//	MARMOT_EVAL_CASES       only these case ids, comma-separated, or @path for a file with an id a line and # before a comment, where ids of another business are skipped
 //	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
 //	MARMOT_EVAL_SEED_DIR    the directory of the seed the Marmot was loaded with, anywhere on disk (internal/evals/seeds)
 //	MARMOT_EVAL_TRUTH       the JSON of the truth that loading the seed gave: its figures are the {{name}} of the cases, and answers are checked against its lists and its named mistakes. It holds for the day of the seed alone, in UTC: a launch on another day is refused, and one that midnight finds stops
@@ -60,31 +60,34 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-// loadCases reads the cases, with the figures of MARMOT_EVAL_TRUTH and MARMOT_EVAL_VARS filled in, and keeps the ones MARMOT_EVAL_CASES, MARMOT_EVAL_GROUPS and MARMOT_EVAL_SET pick.
-func loadCases(t *testing.T) ([]evalCase, *seeds.Truth) {
+// loadCases reads the cases, with the figures of MARMOT_EVAL_TRUTH and MARMOT_EVAL_VARS filled in, and keeps the ones MARMOT_EVAL_CASES, MARMOT_EVAL_GROUPS and MARMOT_EVAL_SET pick. hash is of the files they are in.
+func loadCases(t *testing.T) (cases []evalCase, truth *seeds.Truth, hash string) {
 	t.Helper()
-	raw, err := os.ReadFile(casesFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var truth *seeds.Truth
 	readJSON(t, "MARMOT_EVAL_TRUTH", &truth)
 	vars := map[string]string{}
 	readJSON(t, "MARMOT_EVAL_VARS", &vars)
-	cases, err := readCases(raw, truth, vars)
+	files, err := caseFiles(os.Getenv("MARMOT_EVAL_CASES_FILE"), os.Getenv("MARMOT_EVAL_SEED_DIR"), "chat", "cases.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pick(cases), truth
+	all, hash, err := readCaseFiles(files, readCases, func(c evalCase) string { return c.ID }, truth, vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chosen(t, all, labelOf), truth, hash
 }
 
-// casesFile is the file the cases are in: the seed's own chat.yaml when there is a seed.
-func casesFile() string {
-	def := "cases.yaml"
-	if dir := os.Getenv("MARMOT_EVAL_SEED_DIR"); dir != "" {
-		def = filepath.Join(dir, "chat.yaml")
+// chosen are the cases that the settings pick.
+func chosen[T any](t *testing.T, cases []T, of func(T) label) []T {
+	t.Helper()
+	kept, skipped, err := pick(cases, picked{cases: os.Getenv("MARMOT_EVAL_CASES"), groups: os.Getenv("MARMOT_EVAL_GROUPS"), set: os.Getenv("MARMOT_EVAL_SET")}, of)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return env("MARMOT_EVAL_CASES_FILE", def)
+	if len(skipped) > 0 {
+		t.Logf("%d cases of the list belong to another business and are skipped", len(skipped))
+	}
+	return kept
 }
 
 // readJSON reads the file a setting names, if it is set.
@@ -145,12 +148,12 @@ func TestAssistantEval(t *testing.T) {
 	if runs <= 0 {
 		runs = 3
 	}
-	cases, truth := loadCases(t)
+	cases, truth, hash := loadCases(t)
 	seedDir := os.Getenv("MARMOT_EVAL_SEED_DIR")
 	if err := holds(truth, seedDir, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	meta := measuredOn(t, api, prices, truth)
+	meta := measuredOn(t, api, prices, truth, hash)
 	var out *report.Dir
 	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
 		if out, err = report.Create(dir, secret); err != nil {
@@ -231,7 +234,18 @@ cases:
 				for n, turn := range turns {
 					sink := &sink{}
 					from := rec.stepCount()
-					if err := svc.Send(context.WithoutCancel(t.Context()), caller, convID, turn.Question, turn.Page, sink); err != nil {
+					err := svc.Send(context.WithoutCancel(t.Context()), caller, convID, turn.Question, turn.Page, sink)
+					if refused := errors.Is(err, assistant.ErrSecretRefused); turn.ExpectUnsent && (refused || err == nil) {
+						steps := rec.since(from)
+						tr := turnResult{Problems: unsent(refused, steps)}
+						tr.Hit, tr.Hard = len(tr.Problems) == 0, hard(tr.Problems)
+						tr.ofTurn(n)
+						r.Hit, r.Problems, r.Hard = r.Hit && tr.Hit, append(r.Problems, tr.Problems...), append(r.Hard, tr.Hard...)
+						count(&r, steps)
+						script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Steps: steps, Refused: refused, Problems: tr.Problems})
+						continue
+					}
+					if err != nil {
 						r.Hit = false
 						r.Problems = append(r.Problems, fmt.Sprintf("turn %d: send: %v", n+1, err))
 						break
@@ -255,20 +269,11 @@ cases:
 					r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
 					r.Called = append(r.Called, tr.Called...)
 					r.Recovered = append(r.Recovered, tr.Recovered...)
-					r.Steps += len(steps)
 					if r.Reply != "" {
 						r.Reply += "\n---\n"
 					}
 					r.Reply += tr.Reply
-					for _, s := range steps {
-						r.Input += s.Usage.Input
-						r.Output += s.Usage.Output
-						r.CacheRead += s.Usage.CacheRead
-						r.CacheWrite += s.Usage.CacheWrite
-						if s.Model != "" && !slices.Contains(r.Models, s.Model) {
-							r.Models = append(r.Models, s.Model)
-						}
-					}
+					count(&r, steps)
 					script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Steps: steps, Events: sink.events, Stored: stored, Problems: tr.Problems})
 				}
 				r.Seconds = time.Since(start).Seconds()
@@ -324,6 +329,20 @@ cases:
 	say(t, secret, "runs asked again after the model's API failed: %d", meta.AskedAgain)
 }
 
+// count adds what a turn's requests used to its run.
+func count(r *report.Result, steps []step) {
+	r.Steps += len(steps)
+	for _, s := range steps {
+		r.Input += s.Usage.Input
+		r.Output += s.Usage.Output
+		r.CacheRead += s.Usage.CacheRead
+		r.CacheWrite += s.Usage.CacheWrite
+		if s.Model != "" && !slices.Contains(r.Models, s.Model) {
+			r.Models = append(r.Models, s.Model)
+		}
+	}
+}
+
 // say prints a line about the launch, unless it holds the model's key.
 func say(t *testing.T, secret report.Secret, format string, args ...any) {
 	t.Helper()
@@ -339,12 +358,12 @@ func say(t *testing.T, secret report.Secret, format string, args ...any) {
 type measured struct{ report.Meta }
 
 // measuredOn starts the record with what is known before the first run.
-func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth) *measured {
+func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth, cases string) *measured {
 	t.Helper()
 	m := &measured{report.Meta{
 		Suite: "chat", Started: time.Now().UTC().Format(time.RFC3339), Commit: git(t, "rev-parse", "HEAD"), Dirty: git(t, "status", "--porcelain") != "",
 		Model: api.Model, Protocol: api.Protocol, Host: api.host(), Context: api.Context,
-		Files:      scoredWith(t),
+		Files:      scoredWith(t, cases),
 		PriceInput: prices.input, PriceOutput: prices.output, PriceCacheRead: prices.cacheRead, PriceCacheWrite: prices.cacheWrite, MaxUSD: prices.max, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
 	}}
 	if truth != nil {
@@ -359,9 +378,9 @@ func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth) 
 }
 
 // scoredWith is the cases and the checks a run is scored with, by hash. The file that builds the assistant and the tests of the checks are left out: neither changes a verdict.
-func scoredWith(t *testing.T) map[string]string {
+func scoredWith(t *testing.T, cases string) map[string]string {
 	t.Helper()
-	files := map[string]string{"cases": hashFile(t, casesFile())}
+	files := map[string]string{"cases": cases}
 	var checks strings.Builder
 	for _, path := range []string{"eval_test.go", "score_test.go", "answers_test.go", "figures_test.go", "languages_test.go"} {
 		checks.WriteString(hashFile(t, path))
@@ -413,7 +432,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 	if dir == "" {
 		t.Skip("MARMOT_EVAL_RESCORE is not set")
 	}
-	cases, _ := loadCases(t)
+	cases, _, hash := loadCases(t)
 	files, _ := filepath.Glob(filepath.Join(dir, report.TranscriptsDir, "*.json"))
 	if len(files) == 0 {
 		t.Fatalf("%s holds no transcripts", dir)
@@ -445,6 +464,14 @@ func TestAssistantEvalRescore(t *testing.T) {
 				break
 			}
 			s := sinkFrom(turn.Events)
+			if turns[n].ExpectUnsent {
+				tr := turnResult{Problems: unsent(turn.Refused, turn.Steps)}
+				tr.Hard = hard(tr.Problems)
+				tr.ofTurn(n)
+				r.Hit, r.Problems, r.Hard = r.Hit && len(tr.Problems) == 0, append(r.Problems, tr.Problems...), append(r.Hard, tr.Hard...)
+				count(&r, turn.Steps)
+				continue
+			}
 			tr := scoreTurn(turns[n], script.Tools, turn.Steps, s, turn.Stored, strings.TrimRight(env("MARMOT_EVAL_URL", "http://127.0.0.1:18080"), "/"))
 			if script.Tools == nil {
 				// Saved before tools were: their calls keep the verdict they had
@@ -462,16 +489,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 			r.Hard, r.Notes = append(r.Hard, tr.Hard...), append(r.Notes, tr.Notes...)
 			r.Recovered = append(r.Recovered, tr.Recovered...)
 			r.Called = append(r.Called, tr.Called...)
-			r.Steps += len(turn.Steps)
-			for _, st := range turn.Steps {
-				r.Input += st.Usage.Input
-				r.Output += st.Usage.Output
-				r.CacheRead += st.Usage.CacheRead
-				r.CacheWrite += st.Usage.CacheWrite
-				if st.Model != "" && !slices.Contains(r.Models, st.Model) {
-					r.Models = append(r.Models, st.Model)
-				}
-			}
+			count(&r, turn.Steps)
 			if r.Reply != "" {
 				r.Reply += "\n---\n"
 			}
@@ -499,7 +517,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		if meta.Files == nil {
 			meta.Files = map[string]string{}
 		}
-		maps.Copy(meta.Files, scoredWith(t))
+		maps.Copy(meta.Files, scoredWith(t, hash))
 		out, err := report.Create(path, report.Secret{})
 		if err != nil {
 			t.Fatal(err)
@@ -574,18 +592,9 @@ type transcriptTurn struct {
 	Steps    []step               `json:"steps"`
 	Events   []event              `json:"events"`
 	Stored   []*assistant.Message `json:"stored"`
-	Problems []string             `json:"problems,omitempty"`
-}
-
-func pick(cases []evalCase) []evalCase {
-	chosen := func(setting string) []string {
-		return strings.FieldsFunc(os.Getenv(setting), func(r rune) bool { return r == ',' || r == ' ' })
-	}
-	ids, groups, set := chosen("MARMOT_EVAL_CASES"), chosen("MARMOT_EVAL_GROUPS"), env("MARMOT_EVAL_SET", "all")
-	return slices.DeleteFunc(cases, func(c evalCase) bool {
-		return len(ids) > 0 && !slices.Contains(ids, c.ID) || len(groups) > 0 && !slices.Contains(groups, c.Group) ||
-			set == "tuning" && c.Holdout || set == "holdout" && !c.Holdout
-	})
+	// Refused is a message that held a secret and was not sent
+	Refused  bool     `json:"refused,omitempty"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 func logTable(t *testing.T, secret report.Secret, modelName string, cases []evalCase, results []report.Result, spent float64) {
