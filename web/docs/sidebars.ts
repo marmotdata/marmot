@@ -112,6 +112,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/github-app', 'GitHub App'),
             doc('Configure/models', 'Language models'),
             doc('Configure/ask-marmot', 'Set up Ask Marmot'),
+            doc('Configure/chat', 'Chat bots'),
             doc('Configure/agents', 'Run agents'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
@@ -170,6 +171,17 @@ const sidebars: SidebarsConfig = {
       label: 'Use the catalog',
       items: [
         doc('ask-marmot', 'Ask Marmot'),
+        {
+          type: 'category',
+          label: 'Slack, Discord and Telegram',
+          link: {type: 'doc', id: 'Chat/index'},
+          items: [
+            doc('Chat/slack', 'Slack'),
+            doc('Chat/discord', 'Discord'),
+            doc('Chat/telegram', 'Telegram'),
+            doc('Chat/approvals-in-chat', 'Approve changes in chat'),
+          ],
+        },
         doc('plugin-tools', 'Change your systems'),
         doc('approve-changes', 'Approving changes'),
         {
@@ -256,7 +268,11 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Contribute',
-      items: [doc('Develop/local-development', 'Local development'), doc('Develop/translations', 'Translations')],
+      items: [
+        doc('Develop/local-development', 'Local development'),
+        doc('Develop/translations', 'Translations'),
+        doc('Develop/add-a-chat-platform', 'Add a chat platform'),
+      ],
     },
     {
       type: 'category',

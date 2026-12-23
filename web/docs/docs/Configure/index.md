@@ -252,6 +252,32 @@ Limits for the [agents Marmot runs](./agents.md):
 
 A default above its ceiling is lowered to the ceiling.
 
+## Chat
+
+Define the bots people [ask Marmot through in chat](./chat.md). Each entry of `chat.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `provider` | `slack`, `discord` or `telegram`. Required | - |
+| `name` | Name the bot is listed by | The platform's name |
+| `bot_token` | The bot's token. Required, in one of its three forms | - |
+| `bot_token_path` | Path to a file that holds the bot's token | - |
+| `bot_token_env` | Name of the environment variable that holds the bot's token | - |
+| `app_token` | Slack's app-level token. Required for Slack, in one of its three forms | - |
+| `app_token_path` | Path to a file that holds the app token | - |
+| `app_token_env` | Name of the environment variable that holds the app token | - |
+
+These settings are for all bots:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `chat.enabled` | Let Marmot connect to chat services | `true` |
+| `chat.approve_from_chat` | Let people [approve changes in a direct message](../Chat/approvals-in-chat.md). When it is set, it can't be changed in Marmot | Chosen in Marmot, where it is on |
+
+To set up one bot without a file, use `MARMOT_CHAT_` followed by the setting, such as `MARMOT_CHAT_PROVIDER` or `MARMOT_CHAT_BOT_TOKEN`. The same settings can sit directly under `chat` in the file.
+
+Links in messages use `server.root_url`. When it isn't set, they use the address the administrator's browser had when connecting the bot. A bot from the configuration has no links without it.
+
 ## OpenLineage
 
 | Key                        | Description                                         | Default |

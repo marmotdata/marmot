@@ -78,6 +78,16 @@ When a number came from a query, select it to see which one. If a number can't b
 
 If the answer isn't what you wanted, edit the instructions and run it again. **Update** keeps when it runs, its tools and its limits unless your new words are about them, and lists what else would change. You also get a [notification](Notifications/index.md) each time a run ends. While one is unread, a newer result takes its place, so an agent that runs every few minutes leaves only the latest.
 
+## Report to a chat channel
+
+An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). Add the channel for a team in **Settings → Chat** first. You can choose the channels of teams you are in, and an administrator can choose any.
+
+1. Open the agent and select **Edit**.
+2. Under **Reports to**, choose the channel.
+3. Save the agent.
+
+Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
+
 ## Check that it worked
 
 In Ask Marmot, ask "What did my agents find today?". The agent's own page shows its latest result and when it runs next:
@@ -109,3 +119,4 @@ In Ask Marmot, ask "What did my agents find today?". The agent's own page shows 
 - [What starts an agent](agent-triggers.md): run it on an alert, a failed pipeline or a request from another system.
 - [What an agent may do](agent-access.md): give it tools and choose who approves its changes.
 - [Change your systems from Ask Marmot](plugin-tools.md): switch on the tools an agent can use.
+- [Marmot in Slack, Discord and Telegram](Chat/index.md): ask about a result where it was posted.

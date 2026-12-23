@@ -18,13 +18,14 @@ To turn it on, see [Set up Ask Marmot](Configure/ask-marmot.md). On the hosted p
 3. When the model asks for a change, Marmot shows it to you and waits. The model can't approve it.
 4. The model writes an answer from what it read. Marmot shows the answer with the results and links behind it.
 
-Each answer runs only for your own request, using your browser's sign-in. API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
+Each answer runs only for your own request, using your browser's sign-in or your [linked chat account](Chat/index.md#link-your-account). API keys, service accounts and connected apps can't use Ask Marmot. Agents use the [MCP server](MCP/index.md) instead.
 
 ## Where to ask
 
 - Select **Ask Marmot** in the top bar, or press Ctrl+J (⌘J on a Mac).
 - Type a question into the box on **Home**, or pick a suggested question.
 - Type a question into the search palette (Ctrl+K) and choose **Ask Marmot**.
+- Send a message in [Slack, Discord or Telegram](Chat/index.md), when an administrator has connected one.
 
 Ask Marmot starts with the page you're on, shown as **Using this page** above the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to leave it out.
 

@@ -74,6 +74,8 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
 | `models:view` | See which [language models](models.md) are connected and which are the defaults. |
 | `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
+| `chat:link` | Link your own Slack, Discord or Telegram account. |
+| `chat:manage` | Connect chat bots, choose their channels, unlink accounts and choose whether changes are approved in chat. |
 | `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |

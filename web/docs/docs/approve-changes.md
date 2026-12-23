@@ -7,7 +7,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Approving changes
 
-When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person signed in to Marmot can give it. A model, a connected app, an API key and a service account can't.
+When someone uses a [plugin's tools](plugin-tools.md) to change a system, the change waits under **Changes** until a person approves it. By default every change needs approval, and only a person can give it, signed in to Marmot or in a direct message from a linked chat account. A model, a connected app, an API key and a service account can't.
 
 ## How it works
 
@@ -34,6 +34,8 @@ The pipeline's owner and administrators can approve. When a team owns the pipeli
 You can approve a change you asked for yourself when you're one of those people. Otherwise it waits for someone else.
 
 Only the person who asked and the people who may approve can open a change. Whoever asked can cancel it while it waits, even without permission to approve.
+
+You can also approve from a [direct message in Slack, Discord or Telegram](Chat/approvals-in-chat.md), once your chat account is linked. A change that needs 2 people or a recent sign-in is approved in Marmot.
 
 ## Risk
 
