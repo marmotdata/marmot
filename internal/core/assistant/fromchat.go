@@ -127,3 +127,11 @@ func (s *store) threadReadUntil(ctx context.Context, userID, conversationID stri
 	}
 	return until, nil
 }
+
+// forgetThread marks the thread that came with a message as not read.
+func (s *store) forgetThread(ctx context.Context, messageID int64) error {
+	if _, err := s.db.Exec(ctx, `UPDATE assistant_messages SET body = body #- '{thread,until}' WHERE id = $1`, messageID); err != nil {
+		return fmt.Errorf("marking a chat thread as not read: %w", err)
+	}
+	return nil
+}

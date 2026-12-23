@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -93,6 +94,19 @@ func actionOf(m *Message, actions map[string]*Action) *Action {
 	return actions[body.ActionID]
 }
 
+var dataTag = regexp.MustCompile(`data-[0-9a-f]{32}`)
+
+// untagged is a message without the name of any data tag it repeats, so no model is told of one it was not given.
+func untagged(s string) string { return dataTag.ReplaceAllString(s, "data") }
+
+// ended is how a change stands, for a model to read.
+func (a *Action) ended() string {
+	if a.UndoneAt != nil {
+		return "done, then undone by the person"
+	}
+	return a.Status
+}
+
 // transcriptLine is one message as a transcript tells it, and empty for one that is not part of what was said.
 func transcriptLine(m *Message, actions map[string]*Action, holds sensitivity.Held) recap {
 	plain := func(line string) recap { return recap{text: line, from: derived(holds), plain: line} }
@@ -102,9 +116,9 @@ func transcriptLine(m *Message, actions map[string]*Action, holds sensitivity.He
 	_ = json.Unmarshal(m.Body, &body) //nolint:errcheck // a body that cannot be read adds nothing
 	switch m.Role {
 	case "user":
-		return plain("The person: " + truncate(body.Text, carriedEach))
+		return plain("The person: " + truncate(untagged(body.Text), carriedEach))
 	case "assistant":
-		return plain("You: " + truncate(body.Text, carriedEach))
+		return plain("You: " + truncate(untagged(body.Text), carriedEach))
 	case "action":
 		a := actionOf(m, actions)
 		if a == nil {
@@ -114,10 +128,7 @@ func transcriptLine(m *Message, actions map[string]*Action, holds sensitivity.He
 		if a.Display != nil && a.Display.Title != "" {
 			title = a.Display.Title
 		}
-		status := a.Status
-		if a.UndoneAt != nil {
-			status = "done, then undone by the person"
-		}
+		status := a.ended()
 		line := plain(fmt.Sprintf("You asked for a change: %s (%s)", oneLine(title), status))
 		if line.from = titleOrigin(a, holds); line.from.Kind == sensitivity.Untraced {
 			line.plain = fmt.Sprintf("You asked for a change %s (%s)", unnamed, status)

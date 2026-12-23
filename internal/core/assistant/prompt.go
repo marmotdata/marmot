@@ -367,12 +367,15 @@ func pagePath(raw string) string {
 // describedPages are the kinds of page that show what the catalogue says, so what one says of itself is the catalogue's.
 var describedPages = []string{"asset", "glossary term", "glossary", "data product", "data products", "catalog search", "home"}
 
+// emptyEditor is what the Query page says of itself before anything is typed (QueryWorkspace.svelte), which names a source and nothing else.
+var emptyEditor = regexp.MustCompile(`^Source: [^\n]{1,200}\nThe editor is empty\.$`)
+
 // from is where what is on the page came from. Its address and names are Marmot's own.
 func (p *PageContext) from() sensitivity.Origin {
 	switch {
 	case p.Detail == "":
 		return byMarmot
-	case slices.Contains(describedPages, p.Kind):
+	case slices.Contains(describedPages, p.Kind), p.Kind == "query editor" && emptyEditor.MatchString(p.Detail):
 		return ofCatalog
 	}
 	return sensitivity.Origin{From: sensitivity.Held{Why: "Used what is on the page the message was sent from"}}

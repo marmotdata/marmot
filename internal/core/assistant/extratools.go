@@ -387,12 +387,12 @@ func toldStatus(status string) string {
 // maxStayingNoted is how many actions that Stay one message reminds the model of.
 const maxStayingNoted = 10
 
-// stayed answers for the actions of a conversation that Stay when the person writes a new message: answers has what the model hears of each it is still owed a result for, by action, and note tells it of the others that still wait and of those that ended since it last heard, so it neither asks for one twice nor speaks of it as it was. waiting is the part of note that names those that wait.
-func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *claimed) (answers map[string]held, said []modelconn.Piece, waiting recap) {
+// stayed answers for the actions of a conversation that Stay when the person writes a new message: answers has what the model hears of each it is still owed a result for, by action, and note tells it of the others that still wait and of those that ended since it last heard, so it neither asks for one twice nor speaks of it as it was. named are the parts of note that name them.
+func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *claimed) (answers map[string]held, said []modelconn.Piece, named []recap) {
 	all, err := s.store.actions(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the changes that still wait")
-		return nil, nil, recap{}
+		return nil, nil, nil
 	}
 	all = slices.DeleteFunc(all, func(a *Action) bool { return !a.Stays })
 	states := s.states(ctx, c, all)
@@ -403,7 +403,7 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 		}
 	}
 	answers = map[string]held{}
-	var open, moved []string
+	var open, moved, movedPlain []string
 	var opened []*Action
 	movedFrom := []sensitivity.Origin{}
 	for _, a := range slices.Backward(all) {
@@ -435,6 +435,7 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 			continue
 		case toldStatus(st.Status) != status || (st.UndoneAt != nil) != undone:
 			moved = append(moved, "- "+oneLine(title)+": "+truncate(oneLine(st.Result), 500))
+			movedPlain = append(movedPlain, "- "+unnamed+": "+a.ended())
 			movedFrom = append(movedFrom, titleOrigin(a, state.holds), st.origin())
 		default:
 			continue
@@ -442,13 +443,16 @@ func (s *Service) stayed(ctx context.Context, c Caller, convID string, state *cl
 		s.told(ctx, a)
 	}
 	if len(open) > 0 {
-		waiting = recap{text: strings.Join(open, "\n"), from: titles(ctx, opened, state.holds), plain: strings.TrimSpace(strings.Repeat("- "+unnamed+"\n", len(open)))}.wrapped(state.nonce)
+		waiting := recap{text: strings.Join(open, "\n"), from: titles(ctx, opened, state.holds), plain: strings.TrimSpace(strings.Repeat("- "+unnamed+"\n", len(open)))}.wrapped(state.nonce)
+		named = append(named, waiting)
 		said = slices.Concat(note("(These changes you asked for still wait for approval. This message did not cancel them and nothing has changed yet, so do not ask for them again:)\n"), say(waiting.text, waiting.from), note("\n\n"))
 	}
 	if len(moved) > 0 {
-		said = append(said, say("(Since you last heard, these changes you asked for have moved on:)\n"+llm.WrapData(state.nonce, strings.Join(moved, "\n"))+"\n\n", together(ctx, movedFrom...))...)
+		told := recap{text: strings.Join(moved, "\n"), from: together(ctx, movedFrom...), plain: strings.Join(movedPlain, "\n")}.wrapped(state.nonce)
+		named = append(named, told)
+		said = slices.Concat(said, note("(Since you last heard, these changes you asked for have moved on:)\n"), say(told.text, told.from), note("\n\n"))
 	}
-	return answers, said, waiting
+	return answers, said, named
 }
 
 // dismissExtras rejects, where they are kept, the undecided actions of ExtraTools the person moved on from, so none is left open there. It returns what the model hears, by action, of each that was not simply rejected: one that had gone ahead by then, and one whose outcome is not known. note tells it of those it is owed no result for, since it went on while they waited. One that Stays is left as it is.

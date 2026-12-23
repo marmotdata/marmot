@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -96,6 +98,40 @@ func clean(ctx context.Context, o sensitivity.Origin) bool {
 	return withoutLookup.Classify(ctx, o).Class == sensitivity.Clean
 }
 
+// Some results are sensitive only for a part that a model can do without. Their label says which part in its reason, so that lighter can leave it out for a model that may not have it, also after the result was stored.
+const (
+	hasAddress = "Read someone's email address"
+	unplanned  = "Read what a source said of a query it could not plan"
+)
+
+func leavable(part string) sensitivity.Origin {
+	return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: part})
+}
+
+var address = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+
+// withAddresses is the origin of a text from the catalogue, whose owners and members can come with their email addresses, which are not the catalogue's.
+func withAddresses(from sensitivity.Origin, text string) sensitivity.Origin {
+	if from.Kind == sensitivity.Catalog && address.MatchString(text) {
+		return leavable(hasAddress)
+	}
+	return from
+}
+
+// without is a text without the part its label says can be left out, and false when there is none.
+func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, bool) {
+	if from.Kind != sensitivity.Derived {
+		return text, from, false
+	}
+	switch from.From.Why {
+	case hasAddress:
+		return address.ReplaceAllString(text, "(email address left out)"), ofCatalog, true
+	case unplanned:
+		return "The source could not plan this query, so it did not run. What the source said is left out, because this model may not receive it.", byMarmot, true
+	}
+	return text, from, false
+}
+
 // QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
 type QueryLog interface {
 	ListQueries(ctx context.Context, filter dataquery.QueryFilter) ([]*dataquery.Query, int, error)
@@ -132,9 +168,11 @@ func (s *Service) queryOrigin(ctx context.Context, c Caller, source, statement s
 		return byMarmot
 	case i < 0:
 		return from
-	case isErr && found[i].Status == dataquery.StatusDenied:
-		// It never ran, so why not says nothing of what the tables hold
+	case isErr && found[i].Status == dataquery.StatusDenied && found[i].Error == nil:
+		// Access was refused, which Marmot says itself
 		return ofCatalog
+	case isErr && found[i].Status == dataquery.StatusDenied:
+		return leavable(unplanned)
 	}
 	from.MRNs = found[i].ReferencedMRNs
 	return from
@@ -160,7 +198,7 @@ func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structur
 	}
 	switch tool {
 	case "search", "get_lineage", "list_queryable_sources", "search_knowledge", "get_my_attention":
-		return ofCatalog
+		return withAddresses(ofCatalog, text)
 	case "read_knowledge":
 		if strings.HasPrefix(text, "# ") {
 			return entryIn(text)
@@ -185,8 +223,10 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 	if err != nil || json.Unmarshal(raw, &out) != nil || structured == nil {
 		return untracedOrigin
 	}
-	origins := []sensitivity.Origin{ofCatalog}
+	origins := []sensitivity.Origin{}
+	addresses := false
 	for _, item := range out.Items {
+		addresses = addresses || address.MatchString(item.Text)
 		switch item.Kind {
 		case "asset", "term", "data_product", "team":
 		case "knowledge":
@@ -202,11 +242,17 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 			origins = append(origins, untracedOrigin)
 		}
 	}
-	return together(ctx, origins...)
+	switch {
+	case len(origins) == 0 && addresses:
+		return leavable(hasAddress)
+	case addresses:
+		origins = append(origins, leavable(hasAddress))
+	}
+	return together(ctx, append(origins, ofCatalog)...)
 }
 
 // catalogRoutes are the parts of the API that say what the catalogue says.
-var catalogRoutes = []string{"assets", "glossary", "products", "docs", "lineage", "mrn", "metrics", "search"}
+var catalogRoutes = []string{"assets", "glossary", "products", "lineage", "mrn", "metrics", "search"}
 
 // apiOrigin is where an operation's answer came from. path is the request's.
 func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, path string, res *apiResult) sensitivity.Origin {
@@ -221,16 +267,19 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	if res.Status >= 400 {
 		return record
 	}
+	text := string(res.Body)
 	path, _, _ = strings.Cut(path, "?")
 	parts := strings.Split(strings.TrimPrefix(path, "/api/v1/"), "/")
 	switch {
 	case strings.HasPrefix(op.Path, "/api/v1/knowledge/entries/"):
 		return entryOrigin(ctx, tr, parts[2])
 	case op.Path == "/api/v1/knowledge/entries", strings.HasPrefix(op.Path, "/api/v1/knowledge/about/"), op.Path == "/api/v1/knowledge/kinds":
-		return ofCatalog
+		return withAddresses(ofCatalog, text)
+	case strings.HasPrefix(op.Path, "/api/v1/docs/"), strings.HasPrefix(op.Path, "/api/v1/assets/documentation/"):
+		return withAddresses(docsOrigin(ctx, tr, parts, body), text)
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
 	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
-		return ofCatalog
+		return withAddresses(ofCatalog, text)
 	}
 	origins := []sensitivity.Origin{record}
 	if outsideText(body) {
@@ -247,6 +296,57 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	return together(ctx, origins...)
 }
 
+// docsOrigin is where documentation came from: a knowledge entry's write-up is the entry's own words, and any other's is the catalogue's. parts are the request's path, and a page in body says what it is about where the path does not.
+func docsOrigin(ctx context.Context, tr *transport, parts []string, body any) sensitivity.Origin {
+	var about []string
+	add := func(kind, id string) {
+		if kind == "asset" && id != "" && !slices.Contains(about, id) {
+			about = append(about, id)
+		}
+	}
+	named := false
+	switch {
+	case len(parts) > 2 && parts[0] == "assets":
+		add("asset", unescaped(strings.Join(parts[2:], "/")))
+		named = true
+	case len(parts) > 4 && parts[1] == "entity":
+		add(parts[2], unescaped(strings.Join(parts[3:len(parts)-1], "/")))
+		named = true
+	}
+	eachObject(body, func(o map[string]any) bool {
+		kind, _ := o["entity_type"].(string)
+		id, _ := o["entity_id"].(string)
+		add(kind, id)
+		named = named || kind != ""
+		return true
+	})
+	if !named {
+		return untracedOrigin
+	}
+	origins := []sensitivity.Origin{ofCatalog}
+	for _, mrn := range about {
+		res, err := tr.do(ctx, "GET", "/api/v1/assets/qualified-name/"+url.QueryEscape(mrn), nil)
+		var a struct {
+			Type string `json:"type"`
+		}
+		known := err == nil && res.Status < 400 && json.Unmarshal(res.Body, &a) == nil && a.Type != ""
+		if _, entry := knowledge.KindOfType(a.Type); entry || !known {
+			origins = append(origins, sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{mrn}})
+		}
+	}
+	if len(origins) == 1 {
+		return ofCatalog
+	}
+	return together(ctx, origins...)
+}
+
+func unescaped(s string) string {
+	if u, err := url.PathUnescape(s); err == nil {
+		return u
+	}
+	return s
+}
+
 // entryOrigin is a knowledge entry's, which its routes name by the id of its asset.
 func entryOrigin(ctx context.Context, tr *transport, assetID string) sensitivity.Origin {
 	from := sensitivity.Origin{Kind: sensitivity.Knowledge}
@@ -260,12 +360,14 @@ func entryOrigin(ctx context.Context, tr *transport, assetID string) sensitivity
 	return from
 }
 
-// fieldsOf is the name of every field in a JSON value, nested ones included. One that counts tokens is left out: max_tokens names no secret.
+// fieldsOf is the name of every field in a JSON value, nested ones included. One that counts tokens or only says yes or no to a password is left out: neither max_tokens nor must_change_password holds a secret.
 func fieldsOf(v any) []string {
 	var out []string
 	eachObject(v, func(o map[string]any) bool {
 		for name, value := range o {
-			if _, number := value.(float64); number && strings.Contains(strings.ToLower(name), "tokens") {
+			_, number := value.(float64)
+			_, flag := value.(bool)
+			if number && strings.Contains(strings.ToLower(name), "tokens") || flag && strings.Contains(strings.ToLower(name), "password") {
 				continue
 			}
 			out = append(out, name)
@@ -307,8 +409,8 @@ func hasAny(o map[string]any, names []string) bool {
 	})
 }
 
-// outsideFields hold text written outside Marmot: why something failed, and what a webhook or an alert sent.
-var outsideFields = []string{"error", "errors", "error_message", "last_error", "failure", "failure_reason", "logs", "output", "stderr", "trigger_detail"}
+// outsideFields hold text written outside Marmot: why something failed, what a webhook or an alert sent, and what a plugin says a change will do.
+var outsideFields = []string{"error", "errors", "error_message", "last_error", "failure", "failure_reason", "log", "logs", "output", "stderr", "trigger_detail", "plan"}
 
 func outsideText(v any) bool {
 	found := false
@@ -415,13 +517,22 @@ type recap struct {
 	plain string
 }
 
-// withoutTitles is a turn's text with the titles left out of its recaps, and false when none of them is what the model may not have. They come back with every message until something else is said or decided, so refusing them would leave the person unable to ask anything.
-func withoutTitles(ctx context.Context, text []modelconn.Piece, recaps []recap) ([]modelconn.Piece, bool) {
-	out, changed := slices.Clone(text), false
-	for i, p := range out {
+// lighter is a turn without what a model that may not have it can do without: the titles in its recaps, and the part of a result its label names. It is false when there is nothing to leave out. Titles come back with every message until something else is said or decided, so refusing them would leave the person unable to ask anything.
+func lighter(ctx context.Context, turn modelconn.Turn, recaps []recap) (modelconn.Turn, bool) {
+	out, changed := modelconn.Turn{Text: slices.Clone(turn.Text), Results: slices.Clone(turn.Results)}, false
+	for i, r := range out.Results {
+		if text, from, ok := without(r.Content, r.From); ok {
+			out.Results[i].Content, out.Results[i].From, changed = text, from, true
+		}
+	}
+	for i, p := range out.Text {
+		if text, from, ok := without(p.Text, p.From); ok {
+			out.Text[i], changed = modelconn.Piece{Text: text, From: from}, true
+			continue
+		}
 		j := slices.IndexFunc(recaps, func(r recap) bool { return r.text != "" && r.text == p.Text })
 		if j >= 0 && recaps[j].plain != p.Text && !clean(ctx, p.From) {
-			out[i], changed = modelconn.Piece{Text: recaps[j].plain, From: byMarmot}, true
+			out.Text[i], changed = modelconn.Piece{Text: recaps[j].plain, From: byMarmot}, true
 		}
 	}
 	return out, changed
@@ -482,10 +593,28 @@ type decisions struct {
 	caller Caller
 	convID string
 	last   modelconn.Decision
+	// open are the refusals and moves not recorded yet: a turn that goes on without what one was about never was refused or moved.
+	open []modelconn.Decision
 }
 
 func (d *decisions) Decided(ctx context.Context, got modelconn.Decision) {
 	d.last = got
+	if got.Kind == modelconn.DecisionAllowed {
+		d.record(ctx, got)
+		return
+	}
+	d.open = append(d.open, got)
+}
+
+// settle records what was refused or moved.
+func (d *decisions) settle(ctx context.Context) {
+	for _, got := range d.open {
+		d.record(ctx, got)
+	}
+	d.open = nil
+}
+
+func (d *decisions) record(ctx context.Context, got modelconn.Decision) {
 	kind := map[modelconn.DecisionKind]string{
 		modelconn.DecisionAllowed: "sensitive_allowed", modelconn.DecisionSwitched: "model_switched", modelconn.DecisionRefused: "sensitive_refused",
 	}[got.Kind]

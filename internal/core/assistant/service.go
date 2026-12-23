@@ -428,8 +428,8 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	// Whatever the model is still owed from its last reply goes first: the results it is waiting on, and for each undecided change, that the person wrote instead of deciding.
 	s.ended(ctx, id, state, "")
 	var results []modelconn.Result
-	undone := s.undoneNote(ctx, id, state)
-	staying, stayNote, waiting := s.stayed(ctx, c, id, state)
+	undone, undid := s.undoneNote(ctx, id, state)
+	staying, stayNote, named := s.stayed(ctx, c, id, state)
 	dismissed, cardNote := s.dismissExtras(ctx, c, id, state, now)
 	for _, h := range state.held {
 		if told, ok := staying[h.ActionID]; ok && h.Pending {
@@ -448,7 +448,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	if err := s.store.closePending(ctx, id, ActionDismissed, now); err != nil {
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
-	q.waiting = waiting
+	q.named = append(named, undid)
 	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
@@ -731,16 +731,25 @@ func (s *Service) refreshUndo(ctx context.Context, tr *transport, a *Action) {
 }
 
 // undoneNote tells the model which of its changes the person undid since it last answered, which its history does not show: gpt-oss went on saying a tag was there after its undo.
-func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed) []modelconn.Piece {
+func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed) (said []modelconn.Piece, named recap) {
 	undone, err := s.store.undoneSince(ctx, convID)
 	if err != nil {
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undone changes")
-		return nil
+		return nil, recap{}
 	}
 	if len(undone) == 0 {
-		return nil
+		return nil, recap{}
 	}
-	return say("(Since your last reply the person undid these changes, so they no longer hold:)\n"+llm.WrapData(state.nonce, strings.Join(undone, "\n"))+"\n\n", derived(state.holds))
+	lines, plain := make([]string, 0, len(undone)), make([]string, 0, len(undone))
+	for _, a := range undone {
+		title := a.Summary
+		if a.Display != nil && a.Display.DoneTitle != "" {
+			title = a.Display.DoneTitle
+		}
+		lines, plain = append(lines, title), append(plain, unnamed)
+	}
+	named = recap{text: strings.Join(lines, "\n"), from: titles(ctx, undone, state.holds), plain: strings.Join(plain, "\n")}.wrapped(state.nonce)
+	return slices.Concat(note("(Since your last reply the person undid these changes, so they no longer hold:)\n"), say(named.text, named.from), note("\n\n")), named
 }
 
 // admit checks the person's rate and the instance's limits.
@@ -821,8 +830,8 @@ type question struct {
 	page *PageContext
 	// messageID is the stored message it was written in.
 	messageID int64
-	// waiting is the part of its turn that names the changes that still wait.
-	waiting recap
+	// named are the parts of its turn that name changes.
+	named []recap
 }
 
 // run drives the model through one turn: replies, tool calls and their results, until it answers, asks for changes, or a limit ends it. A turn the person started with q names what may fit their message, and when its first answer comes without a tool call although the message is about Marmot, the model is asked once to look first. That answer is held back until then, so a retried answer is never shown twice.
@@ -880,7 +889,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if !errors.Is(err, modelconn.ErrSensitiveData) {
 			return err
 		}
+		decided.settle(saveCtx)
 		s.refused(ctx, saveCtx, c, convID, sess, modelconn.ExplainRefusal(err, mayManageModels(c)), sink)
+		s.forgetThread(saveCtx, q)
 		sink.Event("done", map[string]string{"status": "failed"})
 		return nil
 	}
@@ -894,6 +905,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		return giveUp(err)
 	}
 	defer chat.Close(saveCtx)
+	decided.settle(saveCtx)
 	sess.chat = chat
 	model, conn := sess.model(), sess.conn()
 	told, err := s.store.movedConnection(saveCtx, convID, conn)
@@ -1038,7 +1050,18 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			move    *modelconn.MoveError
 			refusal *modelconn.RefusedError
 		)
-		if errors.As(err, &move) {
+		if move, refusal := errors.As(err, &move), errors.As(err, &refusal); move || refusal {
+			recaps := []recap{before}
+			if q != nil {
+				recaps = append(recaps, q.named...)
+			}
+			if less, ok := lighter(ctx, turn, recaps); ok {
+				turn, decided.open = less, nil
+				continue
+			}
+			decided.settle(saveCtx)
+		}
+		if move != nil {
 			state.holds = state.holds.With(decided.held(move.Why))
 			res, rerr := s.models.Resolve(saveCtx, modelconn.PurposeChat, move.To.ID)
 			if !acted && moved == nil && rerr == nil {
@@ -1052,15 +1075,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			s.refused(ctx, saveCtx, c, convID, sess, movesOn(conn, move), sink)
 			break
 		}
-		if errors.As(err, &refusal) {
-			recaps := []recap{before}
-			if q != nil {
-				recaps = append(recaps, q.waiting)
-			}
-			if text, ok := withoutTitles(ctx, turn.Text, recaps); ok {
-				turn.Text = text
-				continue
-			}
+		if refusal != nil {
 			status = "failed"
 			text := modelconn.ExplainRefusal(err, mayManageModels(c))
 			for _, card := range rows.cards[sent:] {
@@ -1070,6 +1085,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				text = ranAnyway + text
 			}
 			s.refused(ctx, saveCtx, c, convID, sess, text, sink)
+			s.forgetThread(saveCtx, q)
 			// Nothing of the turn stays, so the conversation is as clean as it was before it
 			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(ctx, began.Results)
 			break
@@ -1753,6 +1769,16 @@ func (s *Service) refused(ctx, saveCtx context.Context, c Caller, convID string,
 	s.errorMessage(saveCtx, convID, errSensitiveData, sink, why)
 	if mayManageModels(c) {
 		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
+	}
+}
+
+// forgetThread marks the thread that came with a message as not read, since no model kept it, so the next message reads it again rather than going on from its end.
+func (s *Service) forgetThread(ctx context.Context, q *question) {
+	if q == nil || q.page == nil || q.page.Thread == nil || q.messageID == 0 {
+		return
+	}
+	if err := s.store.forgetThread(ctx, q.messageID); err != nil {
+		log.Warn().Err(err).Int64("message", q.messageID).Msg("Could not mark a thread as not read")
 	}
 }
 

@@ -93,6 +93,10 @@ func TestAQuerysOriginIsWhatTheLogSaysItRead(t *testing.T) {
 	assert.Equal(t, ofCatalog, ask(true))
 	assert.Equal(t, sensitivity.Rows, ask(false).Kind)
 
+	said := "invalid input syntax for type integer: canary"
+	log.list[1].Error = &said
+	assert.Equal(t, sensitivity.Sensitive, classOf(t, ask(true)), "what a source says while planning can quote a value")
+
 	log.list = log.list[:1]
 	assert.Empty(t, ask(false).MRNs)
 	assert.Equal(t, sensitivity.Rows, ask(false).Kind, "rows nothing recorded are not clean")
@@ -115,6 +119,11 @@ func TestAnAnswerFromTheAPIIsJudgedByItsRouteAndFields(t *testing.T) {
 		"a run that says why it failed":  {"/api/v1/runs/{id}", "/api/v1/runs/r1", `{"id":"r1","error_message":"no such user: canary"}`, 200, sensitivity.UntracedText},
 		"what is not JSON":               {"/api/v1/runs/{id}", "/api/v1/runs/r1", `canary`, 200, sensitivity.UntracedText},
 		"someone's address":              {"/api/v1/users/me", "/api/v1/users/me", `{"name":"Alice","email":"alice@example.com"}`, 200, sensitivity.Sensitive},
+		"a table with its owner's email": {"/api/v1/assets/{id}", "/api/v1/assets/a1", `{"name":"orders","owner":"ann@example.com"}`, 200, sensitivity.Sensitive},
+		"what a plugin says it will do":  {"/api/v1/runs/{id}", "/api/v1/runs/r1", `{"id":"r1","plan":{"summary":"canary"}}`, 200, sensitivity.UntracedText},
+		"a job's log":                    {"/api/v1/ingestion/runs/{id}", "/api/v1/ingestion/runs/r1", `{"id":"r1","log":"canary"}`, 200, sensitivity.UntracedText},
+		"whether to change a password":   {"/api/v1/users/me", "/api/v1/users/me", `{"name":"Alice","must_change_password":false}`, 200, sensitivity.Clean},
+		"a page about nothing we know":   {"/api/v1/docs/pages/{pageId}", "/api/v1/docs/pages/p1", `{"content":"canary"}`, 200, sensitivity.UntracedText},
 		"nothing":                        {"/api/v1/assets/{id}", "/api/v1/assets/a1", ``, 204, sensitivity.Clean},
 		"a limit on tokens is no secret": {"/api/v1/tasks/overview", "/api/v1/tasks/overview", `{"max_tokens":1000}`, 200, sensitivity.Clean},
 	} {
@@ -127,16 +136,16 @@ func TestAnAnswerFromTheAPIIsJudgedByItsRouteAndFields(t *testing.T) {
 
 func TestATitleAModelMayNotHaveIsLeftOutOfItsRecapOnly(t *testing.T) {
 	waiting := recap{text: "- Post canary", from: untracedOrigin, plain: "- " + unnamed}
-	turn := []modelconn.Piece{{Text: "still waits: ", From: byMarmot}, {Text: waiting.text, From: waiting.from}, {Text: "and now?", From: byPerson}}
-	got, ok := withoutTitles(t.Context(), turn, []recap{{}, waiting})
+	turn := modelconn.Turn{Text: []modelconn.Piece{{Text: "still waits: ", From: byMarmot}, {Text: waiting.text, From: waiting.from}, {Text: "and now?", From: byPerson}}}
+	got, ok := lighter(t.Context(), turn, []recap{{}, waiting})
 	require.True(t, ok)
-	assert.NotContains(t, joined(got), "canary")
-	assert.Contains(t, joined(got), "and now?")
-	assert.Contains(t, joined(turn), "canary", "the turn itself is not changed")
+	assert.NotContains(t, joined(got.Text), "canary")
+	assert.Contains(t, joined(got.Text), "and now?")
+	assert.Contains(t, joined(turn.Text), "canary", "the turn itself is not changed")
 
-	_, ok = withoutTitles(t.Context(), got, []recap{waiting})
+	_, ok = lighter(t.Context(), got, []recap{waiting})
 	assert.False(t, ok, "it helps once")
-	_, ok = withoutTitles(t.Context(), []modelconn.Piece{{Text: "canary"}}, []recap{waiting})
+	_, ok = lighter(t.Context(), modelconn.Turn{Text: []modelconn.Piece{{Text: "canary"}}}, []recap{waiting})
 	assert.False(t, ok, "nothing but a recap is changed")
 }
 
@@ -186,4 +195,33 @@ func (h *harness) nonce(t *testing.T, id string) string {
 	var out string
 	require.NoError(t, h.svc.store.db.QueryRow(t.Context(), `SELECT nonce FROM assistant_conversations WHERE id = $1`, id).Scan(&out))
 	return out
+}
+
+func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
+	turn := modelconn.Turn{Results: []modelconn.Result{
+		toolResult(llm.ToolCall{ID: "1"}, "orders, owned by Ann (user, ann@example.com)", false, withAddresses(ofCatalog, "ann@example.com")),
+		toolResult(llm.ToolCall{ID: "2"}, "Error: Query failed: canary", true, leavable(unplanned)),
+		toolResult(llm.ToolCall{ID: "3"}, "kept", false, ofCatalog),
+	}}
+	// The label is read back from a stored result too
+	for i, h := range heldFrom(turn.Results) {
+		raw, err := json.Marshal(h)
+		require.NoError(t, err)
+		var back held
+		require.NoError(t, json.Unmarshal(raw, &back))
+		turn.Results[i] = back.result()
+	}
+	got, ok := lighter(t.Context(), turn, nil)
+	require.True(t, ok)
+	assert.Equal(t, "orders, owned by Ann (user, (email address left out))", got.Results[0].Content)
+	assert.NotContains(t, got.Results[1].Content, "canary")
+	assert.True(t, got.Results[1].IsError)
+	assert.Equal(t, turn.Results[2], got.Results[2])
+	for _, r := range got.Results {
+		assert.Equal(t, sensitivity.Clean, classOf(t, r.From))
+	}
+	_, ok = lighter(t.Context(), got, nil)
+	assert.False(t, ok, "it helps once")
+	_, ok = lighter(t.Context(), modelconn.Turn{Results: []modelconn.Result{{ToolResult: llm.ToolResult{Content: "canary"}}}}, nil)
+	assert.False(t, ok, "what cannot be traced is not made lighter")
 }
