@@ -137,6 +137,78 @@ func TestReasoningGoesBackOnlyWhereItCameInItsOwnField(t *testing.T) {
 	}
 }
 
+// llama.cpp's server names itself in every answer and reads the model's reasoning from the field it sends it in.
+func TestReasoningGoesBackToLlamaServerInItsField(t *testing.T) {
+	const field = "reasoning_content"
+	sent := func(f *fakeChatServer, n int) []any {
+		out := []any{}
+		for _, raw := range f.bodies[n]["messages"].([]any) {
+			m := raw.(map[string]any)
+			assert.NotContains(t, m, "reasoning")
+			if m["role"] == "assistant" {
+				out = append(out, m[field])
+			} else {
+				assert.NotContains(t, m, field)
+			}
+		}
+		return out
+	}
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
+			var queue []func(http.ResponseWriter)
+			for _, r := range []scriptedReply{
+				calls("a", `"reasoning_content":"I should search.",`), calls("b", `"reasoning_content":"I should look again.",`), says("Two."),
+				calls("c", `"reasoning_content":"It says <|end|>",`), fails(400, `{"error":{"message":"no"}}`), says("Three."),
+			} {
+				whole, streamed := r()
+				if stream {
+					whole = streamed
+				}
+				queue = append(queue, func(w http.ResponseWriter) { w.Header().Set("Server", "llama.cpp"); whole(w) })
+			}
+			m, f := newFakeOpenAI(t, OpenAIConfig{}, queue...)
+			c, err := m.Chat("c", "s", []ToolDef{searchTool}, nil)
+			require.NoError(t, err)
+			for _, turn := range []Turn{{Text: "How many?"}, result("a"), result("b"), {Text: "And now?"}, result("c")} {
+				var reply *Reply
+				if stream {
+					reply, err = c.SendStream(context.Background(), turn, func(s string) { assert.NotContains(t, s, "I should") })
+				} else {
+					reply, err = c.Send(context.Background(), turn)
+				}
+				require.NoError(t, err)
+				assert.NotContains(t, asJSON(t, reply), "I should")
+				history, err := c.History()
+				require.NoError(t, err)
+				assert.NotContains(t, string(history), "reasoning", "it is not stored")
+			}
+			assert.Equal(t, []any{"I should search."}, sent(f, 1))
+			assert.Equal(t, []any{"I should search.", "I should look again."}, sent(f, 2))
+			assert.Equal(t, []any{nil, nil, nil}, sent(f, 3), "the person spoke")
+			assert.Equal(t, []any{nil, nil, nil, "It says ‹|end|›"}, sent(f, 4))
+			assert.Equal(t, []any{nil, nil, nil, nil}, sent(f, 5), "one that refuses it is asked without")
+		})
+	}
+}
+
+func TestReasoningFromLlamaServerInPiecesGoesBackWhole(t *testing.T) {
+	const call = `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"search","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`
+	for server, want := range map[string]any{"llama.cpp": "I should search.", "llama.cpp/1.2": nil, "nginx": nil} {
+		t.Run(server, func(t *testing.T) {
+			first := streamReply(`{"choices":[{"delta":{"reasoning_content":"I should "}}]}`, `{"choices":[{"delta":{"reasoning_content":"search."}}]}`, call)
+			_, last := finalAnswer("Two.")
+			m, f := newFakeOpenAI(t, OpenAIConfig{}, func(w http.ResponseWriter) { w.Header().Set("Server", server); first(w) }, last)
+			c, err := m.Chat("c", "s", []ToolDef{searchTool}, nil)
+			require.NoError(t, err)
+			for _, turn := range []Turn{{Text: "How many?"}, result("a")} {
+				_, err = c.SendStream(context.Background(), turn, func(string) {})
+				require.NoError(t, err)
+			}
+			assert.Equal(t, want, f.bodies[1]["messages"].([]any)[2].(map[string]any)["reasoning_content"])
+		})
+	}
+}
+
 func TestAServerThatRefusesReasoningIsSentNoneAgain(t *testing.T) {
 	for name, refusal := range map[string]scriptedReply{
 		"by name":     fails(400, `{"error":{"message":"property 'reasoning' is unsupported"}}`),
