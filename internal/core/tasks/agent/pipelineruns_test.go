@@ -29,7 +29,7 @@ func TestRecentPipelineRunsAnswerWhatFailedToLoad(t *testing.T) {
 	backend := &fakeBackend{runs: &PipelineRunPage{Runs: []PipelineRun{failedRun()}, More: true}}
 	rec := &recorder{}
 
-	out := Run(context.Background(), model, backend, rec, testConfig())
+	out := runOn(context.Background(), model, backend, rec, testConfig())
 	if out.Failure != nil {
 		t.Fatalf("failed: %v", out.Failure)
 	}
@@ -60,7 +60,7 @@ func TestRecentPipelineRunsRefusesAnUnknownStatusAndPassesRefusalsOn(t *testing.
 	backend := &fakeBackend{runsErr: &ToolError{Denied: true, Message: "The principal this task runs as may not see pipeline runs."}}
 	rec := &recorder{}
 
-	if out := Run(context.Background(), model, backend, rec, testConfig()); out.Failure != nil {
+	if out := runOn(context.Background(), model, backend, rec, testConfig()); out.Failure != nil {
 		t.Fatalf("failed: %v", out.Failure)
 	}
 	if !strings.Contains(resultText(model.Turns[1], 0), "status must be one of") || len(backend.runSearch) != 1 {

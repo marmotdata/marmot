@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Backend is everything the agent can reach. The caller binds one to the
@@ -32,6 +34,8 @@ type ToolError struct {
 	// QueryID is the query audit entry, when the governed query made one.
 	QueryID string
 	Message string
+	// From says where Message came from. Unset, it cannot be traced, as with what a plugin or a database said.
+	From sensitivity.Origin
 }
 
 func (e *ToolError) Error() string { return e.Message }
@@ -177,6 +181,8 @@ type QueryData struct {
 	Columns   []QueryColumn
 	Rows      [][]any
 	Truncated bool
+	// From says which tables the rows came from. Unset, they cannot be traced.
+	From sensitivity.Origin
 }
 
 // QueryColumn is one column of a query result.

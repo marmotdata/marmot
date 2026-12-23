@@ -91,7 +91,7 @@ func TestAResultAboutWeeksShowsWhichDaysItCounted(t *testing.T) {
 			replies = append(replies, calls(submitCall("s2", c.again, figure("n", "q1", 1, "orders"))))
 		}
 		rec := &recorder{}
-		out := Run(context.Background(), &llmtest.Scripted{Replies: replies}, &fakeBackend{}, rec, cfg)
+		out := runOn(context.Background(), &llmtest.Scripted{Replies: replies}, &fakeBackend{}, rec, cfg)
 		if out.Failure != nil {
 			t.Errorf("%s: %v", c.name, out.Failure)
 			continue

@@ -23,7 +23,7 @@ type Rights struct {
 
 // Rights says what actor may do to each of list, tasks as Get or List returned them.
 func (s *Service) Rights(ctx context.Context, actor Actor, list ...*Task) ([]Rights, error) {
-	models := map[string]error{}
+	models := map[[3]string]error{}
 	starts := map[RunAs]error{}
 	out := make([]Rights, 0, len(list))
 	for _, t := range list {
@@ -44,10 +44,11 @@ func (s *Service) Rights(ctx context.Context, actor Actor, list ...*Task) ([]Rig
 			}
 			starts[t.RunAs] = start
 		}
-		model, asked := models[t.ModelConnectionID]
+		names := [3]string{t.ModelConnectionID, t.PlanningModelConnectionID, t.FallbackModelConnectionID}
+		model, asked := models[names]
 		if !asked {
-			_, model = s.resolveModel(ctx, t.ModelConnectionID)
-			models[t.ModelConnectionID] = model
+			_, model = s.resolveModels(ctx, t)
+			models[names] = model
 		}
 		why := func(resume bool) error {
 			switch {

@@ -60,7 +60,7 @@ func TestARefusalNamesEveryFaultAtOnceAndTheRightShape(t *testing.T) {
 		}})),
 		calls(submitCall("c3", "Nothing to say.")),
 	}}
-	if out := Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure != nil {
+	if out := runOn(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure != nil {
 		t.Fatal(out.Failure)
 	}
 	got := resultText(model.Turns[2], 0)
@@ -78,7 +78,7 @@ func TestAResultWrittenAsTextIsRead(t *testing.T) {
 		text(`{"outcome":"completed","summary":"There are 99 orders."}`),
 		text("```json\n{\"outcome\":\"completed\",\"summary\":\"There are orders.\"}\n```"),
 	}}
-	out := Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig())
+	out := runOn(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig())
 	if out.Failure != nil || out.Result.Summary != "There are orders." {
 		t.Fatalf("%+v", out)
 	}

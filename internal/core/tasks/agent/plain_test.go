@@ -41,7 +41,7 @@ func TestOnlyMarmotWritesTheTaskAndDataTags(t *testing.T) {
 		},
 		calls(submitCall("c2", "Nothing to report.")),
 	}}
-	require.Nil(t, Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()).Failure)
+	require.Nil(t, runOn(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()).Failure)
 	told := model.Turns[1].Results[0].Content
 	assert.Contains(t, told, "There is no tool named \"‹data-")
 	assert.NotContains(t, told, "<data-")

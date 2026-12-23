@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/user"
 )
@@ -18,10 +19,15 @@ type ServiceAccounts interface {
 	Get(ctx context.Context, id string) (*serviceaccount.ServiceAccount, error)
 }
 
-// Models finds the language model a run or a draft uses. The model connection service implements it. It is asked for every run, so a changed connection or default applies to the next one.
+// Models finds the language model a run or a draft uses and is the only way to it, through its Gate. The model connection service implements it. It is asked for every run, so a changed connection or default applies to the next one.
 type Models interface {
+	modelconn.Gate
 	// Resolve returns the model connection id names, or the default for p when id is empty. It returns modelconn.ErrNotFound when id names a connection that is gone and must never answer with another one instead. With an empty id it returns modelconn.ErrNoModel when nothing is connected and modelconn.ErrNoDefault when models are and none is chosen for p.
 	Resolve(ctx context.Context, p modelconn.Purpose, id string) (*modelconn.Resolved, error)
+	// ForAgent returns every connection a run could call whose task names these three, each empty as in modelconn.Opening.
+	ForAgent(ctx context.Context, run, planning, fallback string) (modelconn.AgentModels, error)
+	// MayHave reports whether a connection may be sent a context that holds h, false when that cannot be read.
+	MayHave(ctx context.Context, id string, h sensitivity.Held) bool
 }
 
 var _ Models = (*modelconn.Service)(nil)

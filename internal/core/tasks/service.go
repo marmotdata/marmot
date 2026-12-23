@@ -26,6 +26,7 @@ import (
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
@@ -164,6 +165,7 @@ type Service struct {
 	ready    <-chan struct{}
 	replica  string
 	now      func() time.Time
+	usage    *modelusage.Ledger
 
 	pipelines  pipelinetools.Schedules
 	alertWatch *AlertWatch
@@ -235,6 +237,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB))),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
+		usage:      modelusage.New(deps.DB),
 	}
 	if s.people == nil {
 		s.people = actions.RolePeople{}
@@ -310,6 +313,27 @@ func (s *Service) resolveModel(ctx context.Context, id string) (*modelconn.Resol
 	return m, nil
 }
 
+// resolveModels checks that every model t names is there, and returns the one it would run on now.
+func (s *Service) resolveModels(ctx context.Context, t *Task) (*modelconn.Resolved, error) {
+	m, err := s.resolveModel(ctx, t.ModelConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	for _, other := range []struct {
+		id   string
+		gone error
+	}{{t.PlanningModelConnectionID, errPlanningRemoved}, {t.FallbackModelConnectionID, errFallbackRemoved}} {
+		if other.id == "" {
+			continue
+		}
+		// One that is there and cannot be used now stops nothing: a run says why it did without it
+		if _, err := s.resolveModel(ctx, other.id); errors.Is(err, ErrModelRemoved) {
+			return nil, other.gone
+		}
+	}
+	return m, nil
+}
+
 // withModels fills in the name of the connection each task would run on now.
 func (s *Service) withModels(ctx context.Context, list []*Task) {
 	names := map[string]string{}
@@ -325,13 +349,33 @@ func (s *Service) withModels(ctx context.Context, list []*Task) {
 	}
 }
 
-// checkModel refuses to save a task on a model connection that does not exist. One that exists and cannot be used now is kept: its runs say why.
-func (s *Service) checkModel(ctx context.Context, id string) error {
-	if id == "" {
+// checkModels refuses to save a task on a model connection that does not exist, or with a budget its models have no prices for. One that exists and cannot be used now is kept: its runs say why.
+func (s *Service) checkModels(ctx context.Context, t *Task) error {
+	for _, m := range []struct{ field, id string }{
+		{"model_connection_id", t.ModelConnectionID}, {"planning_model_connection_id", t.PlanningModelConnectionID}, {"fallback_model_connection_id", t.FallbackModelConnectionID},
+	} {
+		if m.id == "" {
+			continue
+		}
+		if _, err := s.resolveModel(ctx, m.id); errors.Is(err, ErrModelRemoved) || errors.Is(err, ErrNoModel) {
+			return invalid(m.field, "no such model connection")
+		}
+	}
+	if t.MonthlyBudgetUSD == nil || s.models == nil {
 		return nil
 	}
-	if _, err := s.resolveModel(ctx, id); errors.Is(err, ErrModelRemoved) || errors.Is(err, ErrNoModel) {
-		return invalid("model_connection_id", "no such model connection")
+	models, err := s.models.ForAgent(ctx, t.ModelConnectionID, t.PlanningModelConnectionID, t.FallbackModelConnectionID)
+	if err != nil {
+		// Whatever it is, no call is made against a budget on a model with no price
+		log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Could not check that the models of an agent with a budget have prices")
+		return nil
+	}
+	if unpriced := models.Unpriced(); len(unpriced) > 0 {
+		names := make([]string, 0, len(unpriced))
+		for _, c := range unpriced {
+			names = append(names, c.Name)
+		}
+		return invalid("monthly_budget_usd", fmt.Sprintf("a budget needs a price for every model the agent may use, and there is none for %s: set 0 for a model that costs nothing", strings.Join(names, ", ")))
 	}
 	return nil
 }
@@ -658,7 +702,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if err := s.checkActions(ctx, t, in); err != nil {
 		return nil, err
 	}
-	if err := s.checkModel(ctx, t.ModelConnectionID); err != nil {
+	if err := s.checkModels(ctx, t); err != nil {
 		return nil, err
 	}
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {
@@ -768,7 +812,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 		// Leaving enabled out of an edit keeps the task as it is: an edit does not resume a paused task.
 		t.Enabled = existing.Enabled
 	}
-	if err := s.checkModel(ctx, t.ModelConnectionID); err != nil {
+	if err := s.checkModels(ctx, t); err != nil {
 		return nil, err
 	}
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {
@@ -902,7 +946,7 @@ func (s *Service) mayRun(ctx context.Context, actor Actor, t *Task, resume bool)
 	if err := s.mayStart(ctx, actor, t); err != nil {
 		return err
 	}
-	if _, err := s.resolveModel(ctx, t.ModelConnectionID); modelStops(err, resume) {
+	if _, err := s.resolveModels(ctx, t); modelStops(err, resume) {
 		return err
 	}
 	if err := s.checkSwitches(ctx, t); err != nil {
@@ -964,6 +1008,9 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 		return nil, err
 	}
 	if err := s.checkPlan(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.checkBudget(ctx, t); err != nil {
 		return nil, err
 	}
 	on, err := s.lastEvent(ctx, t)

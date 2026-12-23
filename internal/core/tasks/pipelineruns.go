@@ -12,7 +12,7 @@ import (
 // maxRunsScanned bounds how many of the newest runs are read to find those in the agent's window: the runs API's own page limit.
 const maxRunsScanned = 200
 
-var errNoPipelineRuns = &agent.ToolError{Message: "Pipeline runs cannot be read on this instance. Work from the catalog and the data."}
+var errNoPipelineRuns = &agent.ToolError{From: agent.FromCatalog, Message: "Pipeline runs cannot be read on this instance. Work from the catalog and the data."}
 
 // RecentPipelineRuns lists the ingestion runs that started in the window, newest first. Who may see them is decided as the runs API decides it: a principal that may view ingestion sees every run, and anything less sees none, told as a refusal so the agent does not read an empty list as "nothing failed". Errors lose their connection detail unless the principal also manages ingestion, as in the runs API.
 func (g *governed) RecentPipelineRuns(ctx context.Context, in agent.PipelineRunSearch) (*agent.PipelineRunPage, error) {
@@ -24,7 +24,7 @@ func (g *governed) RecentPipelineRuns(ctx context.Context, in agent.PipelineRunS
 		return nil, err
 	}
 	if !id.Can("ingestion", "view") {
-		return nil, &agent.ToolError{Denied: true, Message: "The principal this task runs as may not see pipeline runs."}
+		return nil, &agent.ToolError{Denied: true, From: agent.FromCatalog, Message: "The principal this task runs as may not see pipeline runs."}
 	}
 	var pipelines, statuses []string
 	if in.Pipeline != "" {

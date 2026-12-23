@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -54,7 +55,7 @@ const taskColumns = `t.id, t.name, t.description, t.prompt, t.enabled, t.disable
 	t.max_steps, t.max_queries, t.max_rows, t.max_tokens, t.timeout_seconds,
 	t.next_run_at, t.created_by, t.updated_by, t.created_at, t.updated_at,
 	t.actions_paused, t.actions_paused_reason, t.actions_paused_by, t.actions_paused_at, t.on_event,
-	t.model_connection_id, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
+	t.model_connection_id, t.planning_model_connection_id, t.fallback_model_connection_id, t.monthly_budget_usd::double precision, COALESCE(t.asset_id, ''), ` + ownerColumns + `,
 	CASE WHEN t.reports_to_user_id IS NOT NULL THEN 'user' WHEN t.reports_to_team_id IS NOT NULL THEN 'team' WHEN t.reports_to_chat_destination_id IS NOT NULL THEN 'channel' ELSE '' END,
 	COALESCE(t.reports_to_user_id, t.reports_to_team_id, t.reports_to_chat_destination_id)::text,
 	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id = t.reports_to_user_id),
@@ -80,7 +81,7 @@ func scanTask(row pgx.Row) (*Task, error) {
 		&t.Limits.MaxSteps, &t.Limits.MaxQueries, &t.Limits.MaxRows, &t.Limits.MaxTokens, &t.Limits.TimeoutSeconds,
 		&t.NextRunAt, &t.CreatedBy, &t.UpdatedBy, &t.CreatedAt, &t.UpdatedAt,
 		&t.ActionsPaused, &t.ActionsPausedReason, &t.ActionsPausedBy, &t.ActionsPausedAt, &on,
-		&t.ModelConnectionID, &t.AssetID, &owner.Type, &ownID, &owner.Name,
+		&t.ModelConnectionID, &t.PlanningModelConnectionID, &t.FallbackModelConnectionID, &t.MonthlyBudgetUSD, &t.AssetID, &owner.Type, &ownID, &owner.Name,
 		&to.Type, &toID, &to.Name, &to.Provider, &t.HeldEvents,
 	)
 	if err != nil {
@@ -168,6 +169,7 @@ func taskArgs(t *Task) ([]any, error) {
 		t.Limits.MaxSteps, t.Limits.MaxQueries, t.Limits.MaxRows, t.Limits.MaxTokens, t.Limits.TimeoutSeconds,
 		t.NextRunAt, on, t.ModelConnectionID, nullUUID(ownerUser), nullUUID(ownerAccount),
 		nullUUID(toUser), nullUUID(toTeam), nullUUID(toChannel), t.DisabledReason, pausedFor,
+		t.PlanningModelConnectionID, t.FallbackModelConnectionID, t.MonthlyBudgetUSD,
 	}, nil
 }
 
@@ -209,9 +211,10 @@ func (s *store) createTask(ctx context.Context, t *Task, actor Actor, draftID st
 			run_as_type, run_as_id, run_as_name, sources,
 			max_steps, max_queries, max_rows, max_tokens, timeout_seconds,
 			next_run_at, on_event, model_connection_id, owner_user_id, owner_service_account_id,
-			reports_to_user_id, reports_to_team_id, reports_to_chat_destination_id, disabled_reason, paused_for, created_by, updated_by, draft_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $30,
-			(SELECT id FROM task_drafts WHERE id = $31 AND user_id = $32))
+			reports_to_user_id, reports_to_team_id, reports_to_chat_destination_id, disabled_reason, paused_for,
+			planning_model_connection_id, fallback_model_connection_id, monthly_budget_usd, created_by, updated_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $33,
+			(SELECT id FROM task_drafts WHERE id = $34 AND user_id = $35))
 		RETURNING `+taskColumns, args...)
 	created, err := scanTask(row)
 	if nameTaken(err) {
@@ -253,8 +256,9 @@ func (s *store) updateTask(ctx context.Context, t *Task, actor string, now time.
 			run_as_type = $11, run_as_id = $12, run_as_name = $13, sources = $14,
 			max_steps = $15, max_queries = $16, max_rows = $17, max_tokens = $18, timeout_seconds = $19,
 			next_run_at = $20, on_event = $21, model_connection_id = $22, owner_user_id = $23, owner_service_account_id = $24,
-			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29, updated_by = $30, updated_at = NOW()
-		WHERE t.id = $31
+			reports_to_user_id = $25, reports_to_team_id = $26, reports_to_chat_destination_id = $27, disabled_reason = $28, paused_for = $29,
+			planning_model_connection_id = $30, fallback_model_connection_id = $31, monthly_budget_usd = $32, updated_by = $33, updated_at = NOW()
+		WHERE t.id = $34
 		RETURNING `+taskColumns, args...)
 	updated, err := scanTask(row)
 	if nameTaken(err) {
@@ -638,7 +642,7 @@ func runColumns(withResult bool) string {
 	return `r.id, r.task_id, t.name, r.status, r.triggered_by, r.trigger_detail, r.requested_by,
 	r.scheduled_for, r.run_as_type, r.run_as_id, r.run_as_name, r.model, r.error_code, r.error, r.outcome, ` + result + `,
 	r.steps_used, r.queries_used, r.input_tokens, r.output_tokens, r.estimated_cost_usd, r.cancel_requested,
-	r.created_at, r.started_at, r.finished_at, COALESCE(r.connection_id, ''), r.connection_name`
+	r.created_at, r.started_at, r.finished_at, COALESCE(r.connection_id, ''), r.connection_name, r.held_class, r.held_why`
 }
 
 func scanRun(row pgx.Row) (*Run, error) {
@@ -651,7 +655,7 @@ func scanRun(row pgx.Row) (*Run, error) {
 		&r.ID, &r.TaskID, &r.TaskName, &r.Status, &r.Trigger, &detail, &r.RequestedBy,
 		&r.ScheduledFor, &r.RunAs.Type, &r.RunAs.ID, &r.RunAs.Name, &r.Model, &r.ErrorCode, &r.Error, &r.Outcome, &result,
 		&r.Usage.Steps, &r.Usage.Queries, &r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.EstimatedCostUSD, &r.cancelRequested,
-		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.ModelConnectionID, &r.ModelConnectionName,
+		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.ModelConnectionID, &r.ModelConnectionName, &r.Held.Class, &r.Held.Why,
 	)
 	if err != nil {
 		return nil, err
@@ -974,17 +978,11 @@ func (s *store) heartbeat(ctx context.Context, runID, replica string) (stop erro
 // maxModelRunes is how much of a model's name a run keeps.
 const maxModelRunes = 100
 
-// setRunConnection records the connection a run uses and the model it asks for.
-func (s *store) setRunConnection(ctx context.Context, runID, model, connectionID, connectionName string) error {
-	_, err := s.db.Exec(ctx, `
+// setRunConnection records the connection a run uses and the model it asks for or was answered by.
+func (s *store) setRunConnection(ctx context.Context, runID string, c modelconn.Connection) error {
+	if _, err := s.db.Exec(ctx, `
 		UPDATE task_runs SET model = $2, connection_id = $3, connection_name = $4
-		WHERE id = $1`, runID, truncate(model, maxModelRunes), connectionID, connectionName)
-	return err
-}
-
-// setRunModel records the model that answered a run, when it is not the one asked for.
-func (s *store) setRunModel(ctx context.Context, runID, model string) error {
-	if _, err := s.db.Exec(ctx, `UPDATE task_runs SET model = $2 WHERE id = $1`, runID, truncate(model, maxModelRunes)); err != nil {
+		WHERE id = $1`, runID, truncate(c.Model, maxModelRunes), c.ID, c.Name); err != nil {
 		return fmt.Errorf("recording the run's model: %w", err)
 	}
 	return nil
@@ -1057,8 +1055,8 @@ type finish struct {
 	msg    string
 	result *agent.Result
 	usage  *agent.Usage
-	// connection is the model connection the run used, as it was when the run started; nil when it had none by then or the run's replica went away.
-	connection *modelconn.Connection
+	// held is what the run's context held, zero when nobody can tell.
+	held sensitivity.Held
 	// costUSD is what the run is estimated to have cost, nil when there is no telling.
 	costUSD *float64
 	// staleBefore, when set, only finishes the run if its heartbeat is older: the run is being failed because its replica went away.
@@ -1083,9 +1081,9 @@ func (s *store) finishRun(ctx context.Context, runID string, f finish) (bool, er
 	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 
 	tag, err := tx.Exec(ctx, `
-		UPDATE task_runs SET status = $2, error_code = $3, error = $4, result = $5, outcome = $7, estimated_cost_usd = $8, finished_at = NOW()
+		UPDATE task_runs SET status = $2, error_code = $3, error = $4, result = $5, outcome = $7, estimated_cost_usd = $8, held_class = $9, held_why = $10, finished_at = NOW()
 		WHERE id = $1 AND status = 'running' AND ($6::timestamptz IS NULL OR heartbeat_at < $6)`,
-		runID, f.status, f.code, f.msg, resultJSON, f.staleBefore, outcome, f.costUSD)
+		runID, f.status, f.code, f.msg, resultJSON, f.staleBefore, outcome, f.costUSD, string(f.held.Class), f.held.Why)
 	if err != nil {
 		return false, fmt.Errorf("finishing run: %w", err)
 	}
@@ -1184,13 +1182,13 @@ func dropRuns(cond string) string {
 		SELECT COUNT(*) FROM gone`
 }
 
-// stoppedByLimitBefore reports whether the run of r's task that finished before it was stopped by a limit on all agents too, since a time.
+// stoppedByLimitBefore reports whether the run of r's task that finished before it was stopped by a limit on all agents or by its budget too, since a time.
 func (s *store) stoppedByLimitBefore(ctx context.Context, r *Run, since time.Time) (bool, error) {
 	var stopped bool
 	err := s.db.QueryRow(ctx, `
-		SELECT error_code = $4 AND finished_at >= $3 FROM task_runs
+		SELECT error_code = ANY($4) AND finished_at >= $3 FROM task_runs
 		WHERE task_id = $1 AND id <> $2 AND finished_at IS NOT NULL
-		ORDER BY finished_at DESC, created_at DESC LIMIT 1`, r.TaskID, r.ID, since, CodeLimitExceeded).Scan(&stopped)
+		ORDER BY finished_at DESC, created_at DESC LIMIT 1`, r.TaskID, r.ID, since, []string{CodeLimitExceeded, agent.CodeBudgetReached}).Scan(&stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

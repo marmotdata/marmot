@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -96,6 +97,9 @@ var (
 	ErrPaused = errors.New("this agent is paused: resume it first, then run it")
 	// ErrModelRemoved is returned when someone asks to run or resume a task whose own model connection is gone.
 	ErrModelRemoved = errors.New("the model this agent uses was removed: choose another for it first")
+	// errPlanningRemoved and errFallbackRemoved are the same for the other models a task may name.
+	errPlanningRemoved = fmt.Errorf("%w (it was the one that decides on its changes)", ErrModelRemoved)
+	errFallbackRemoved = fmt.Errorf("%w (it was the one that takes over when the first fails)", ErrModelRemoved)
 )
 
 // Task list states.
@@ -306,6 +310,12 @@ type Task struct {
 	PausedFor []PausedFor `json:"paused_for,omitempty"`
 	// ModelConnectionID is the model connection the task's owner chose. Empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
+	// PlanningModelConnectionID is the connection that decides on the changes a run asks for. Empty follows the instance's default, and without one the run's own model decides.
+	PlanningModelConnectionID string `json:"-"`
+	// FallbackModelConnectionID is the connection that takes over when the run's model fails. Empty is none, and there is no default.
+	FallbackModelConnectionID string `json:"-"`
+	// MonthlyBudgetUSD is the most its runs may spend on models in a calendar month, in UTC. Nil is no budget.
+	MonthlyBudgetUSD *float64 `json:"-"`
 	// Model is the name of the connection a run would use now, to show people. It is looked up on read and never saved, and is empty when there is none.
 	Model string `json:"model,omitempty"`
 	// AssetID is the Agent asset that stands for the task in the catalog (see Mirror). Empty until it has been made.
@@ -347,6 +357,10 @@ type Input struct {
 	RunAsServiceAccountID string `json:"run_as_service_account_id"`
 	// ModelConnectionID picks the model connection the task runs on; empty follows the instance's default for tasks.
 	ModelConnectionID string `json:"model_connection_id,omitempty"`
+	// PlanningModelConnectionID, FallbackModelConnectionID and MonthlyBudgetUSD are as in Task.
+	PlanningModelConnectionID string   `json:"-"`
+	FallbackModelConnectionID string   `json:"-"`
+	MonthlyBudgetUSD          *float64 `json:"-"`
 	// ReportsTo picks the person, team or chat channel told when a run finishes. Everyone in a channel sees the result, whatever else they may read in Marmot, unless the run read data marked sensitive: then the channel gets a link. Left out, it is the task's owner.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	Sources   []string   `json:"sources"`
@@ -425,6 +439,9 @@ type Run struct {
 	// Result and Steps carry data the task read, so they are only returned to callers who may read task results.
 	Result *agent.Result `json:"result,omitempty"`
 	Steps  []Step        `json:"steps,omitempty"`
+
+	// Held is what the run's context held when it ended, which is as much as its result may hold. The zero value is a run nobody recorded that of, and counts as unknown.
+	Held sensitivity.Held `json:"-"`
 
 	cancelRequested bool
 } // @name TaskRun

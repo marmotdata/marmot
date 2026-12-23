@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -20,8 +21,10 @@ import (
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	"github.com/marmotdata/marmot/internal/core/tasks/taskstest"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
@@ -41,8 +44,15 @@ type scripted struct {
 func (m *scripted) Name() string                                 { return "scripted" }
 func (m *scripted) Start(string, []llm.ToolDef) llm.Conversation { return m }
 func (m *scripted) Chat(string, string, []llm.ToolDef, json.RawMessage) (llm.Chat, error) {
-	return nil, errors.New("tasks never chat")
+	return m, nil
 }
+func (m *scripted) SendStream(ctx context.Context, turn llm.Turn, _ func(string)) (*llm.Reply, error) {
+	return m.Send(ctx, turn)
+}
+func (m *scripted) History() (json.RawMessage, error) {
+	return nil, errors.New("tasks never store a history")
+}
+func (m *scripted) TrimResults(func(llm.PastResult) (string, bool)) {}
 func (m *scripted) Send(ctx context.Context, turn llm.Turn) (*llm.Reply, error) {
 	m.mu.Lock()
 	m.turns = append(m.turns, turn)
@@ -185,7 +195,7 @@ func identityWith(p auth.Principal, perms ...string) Identity {
 	return flatIdentity{principal: permitted{p, perms}}
 }
 
-// fakeModels finds one connection named "scripted", the default for everything, or err. byID are others a task may be given.
+// fakeModels finds one connection named "scripted", the default for everything, or err. byID are others a task may be given. A run and a draft go through the real gate, under rule, which lets everything through unless a test sets it.
 type fakeModels struct {
 	model llm.ChatModel
 	// contextTokens is the window of the default connection.
@@ -194,22 +204,62 @@ type fakeModels struct {
 	err           error
 	mu            sync.Mutex
 	purposes      []modelconn.Purpose
+	// db holds the ledger the gate writes to. With none a call is not counted.
+	db         *pgxpool.Pool
+	rule       modelconn.SensitiveData
+	classifier sensitivity.Classifier
+	// planning is the default planning connection.
+	planning string
 }
 
 func (f *fakeModels) Resolve(_ context.Context, p modelconn.Purpose, id string) (*modelconn.Resolved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.purposes = append(f.purposes, p)
-	if id != "" {
-		if m, ok := f.byID[id]; ok {
-			return m, nil
-		}
+	if m, ok := f.byID[id]; ok {
+		return m, nil
+	}
+	if id != "" && id != defaultConnection {
 		return nil, fmt.Errorf("connection %s: %w", id, modelconn.ErrNotFound)
 	}
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &modelconn.Resolved{Model: f.model, Connection: modelconn.Connection{ID: "conn-default", Name: "Default model", ContextTokens: f.contextTokens}}, nil
+	return f.standard(), nil
+}
+
+const defaultConnection = "conn-default"
+
+func (f *fakeModels) standard() *modelconn.Resolved {
+	return &modelconn.Resolved{Model: f.model, Connection: modelconn.Connection{ID: defaultConnection, Name: "Default model", Model: f.model.Name(), ContextTokens: f.contextTokens}}
+}
+
+// real is the service these connections would make, as they are now.
+func (f *fakeModels) real() *modelconn.Service {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	all := maps.Clone(f.byID)
+	if all == nil {
+		all = map[string]*modelconn.Resolved{}
+	}
+	if _, ok := all[defaultConnection]; !ok && f.err == nil {
+		all[defaultConnection] = f.standard()
+	}
+	return taskstest.Connected(f.db, taskstest.Settings{
+		Rule: f.rule, Classifier: f.classifier, Defaults: modelconn.Defaults{ChatModelID: defaultConnection, TasksModelID: defaultConnection, PlanningModelID: f.planning},
+	}, slices.Collect(maps.Values(all))...)
+}
+
+func (f *fakeModels) Open(ctx context.Context, o modelconn.Opening) (modelconn.Session, error) {
+	return f.real().Open(ctx, o)
+}
+
+func (f *fakeModels) ForAgent(ctx context.Context, run, planning, fallback string) (modelconn.AgentModels, error) {
+	return f.real().ForAgent(ctx, run, planning, fallback)
+}
+
+func (f *fakeModels) MayHave(ctx context.Context, id string, h sensitivity.Held) bool {
+	return f.real().MayHave(ctx, id, h)
 }
 
 // fakeReporter keeps what it was told.
@@ -281,7 +331,7 @@ func newHarness(t *testing.T) *harness {
 		users:   users,
 		alice:   Actor{Principal: auth.NewUserPrincipal(alice)},
 	}
-	h.models = &fakeModels{model: h.model, contextTokens: 200000}
+	h.models = &fakeModels{model: h.model, contextTokens: 200000, db: pool}
 	insertUser(t, pool, alice)
 	h.svc = NewService(Config{
 		Defaults:          Limits{MaxSteps: 10, MaxQueries: 5, MaxRows: 100, MaxTokens: 100000, TimeoutSeconds: 60},

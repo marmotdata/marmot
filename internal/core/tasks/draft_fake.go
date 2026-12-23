@@ -27,9 +27,9 @@ func (fakeDraftModel) Start(_ string, tools []llm.ToolDef) llm.Conversation {
 	return &fakeDraftConversation{drafting: slices.ContainsFunc(tools, func(t llm.ToolDef) bool { return t.Name == draftToolName })}
 }
 
-// Chat implements llm.ChatModel. The stand-in only drafts.
-func (fakeDraftModel) Chat(string, string, []llm.ToolDef, json.RawMessage) (llm.Chat, error) {
-	return nil, ErrFakeModel
+// Chat implements llm.ChatModel, which is how the gate starts a draft too.
+func (m fakeDraftModel) Chat(_, _ string, tools []llm.ToolDef, _ json.RawMessage) (llm.Chat, error) {
+	return m.Start("", tools).(*fakeDraftConversation), nil
 }
 
 // fakeDraftConversation keeps what the first turn said, so a request to fix the draft is answered from the same catalogue and description.
@@ -70,6 +70,15 @@ func (c *fakeDraftConversation) Send(_ context.Context, turn llm.Turn) (*llm.Rep
 		Stop:  llm.StopToolUse,
 	}, nil
 }
+
+// SendStream implements llm.Chat. A draft is not shown as it is written.
+func (c *fakeDraftConversation) SendStream(ctx context.Context, turn llm.Turn, _ func(string)) (*llm.Reply, error) {
+	return c.Send(ctx, turn)
+}
+
+// History and TrimResults implement llm.Chat, for conversations that go on, which a draft does not.
+func (*fakeDraftConversation) History() (json.RawMessage, error)               { return nil, ErrFakeModel }
+func (*fakeDraftConversation) TrimResults(func(llm.PastResult) (string, bool)) {}
 
 func between(s, start, end string) (string, bool) {
 	_, rest, ok := strings.Cut(s, start)

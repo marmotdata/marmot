@@ -57,7 +57,7 @@ func TestARunMayNameWhatItsQueryReturned(t *testing.T) {
 		calls(call("c1", toolRunQuery, map[string]any{"source": "warehouse", "statement": "SELECT store FROM stores"})),
 		calls(submitCall("c2", "Store 12 has not reported.")),
 	}}
-	out := Run(context.Background(), model, b, &recorder{}, testConfig())
+	out := runOn(context.Background(), model, b, &recorder{}, testConfig())
 	if out.Failure != nil || out.Result == nil || !strings.Contains(out.Result.Summary, "Store 12") {
 		t.Fatalf("result %+v, failure %v", out.Result, out.Failure)
 	}
@@ -118,7 +118,7 @@ func TestAResultDoesNotClaimAChangeThatWaits(t *testing.T) {
 	waiting := []Change{{ID: "p1", Action: "rollout_restart", Source: "k8s", Target: "deployment/api", State: ChangeWaiting}}
 	run := func(changes []Change, replies ...any) (Outcome, *recorder) {
 		rec := &recorder{}
-		return Run(context.Background(), &llmtest.Scripted{Replies: replies}, &actingBackend{changes: changes}, rec, actingConfig()), rec
+		return runOn(context.Background(), &llmtest.Scripted{Replies: replies}, &actingBackend{changes: changes}, rec, actingConfig()), rec
 	}
 	refusals := func(rec *recorder) int {
 		n := 0

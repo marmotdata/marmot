@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -43,6 +44,9 @@ func nextCron(expr string, from time.Time) (time.Time, error) {
 	return sched.Next(from.UTC()), nil
 }
 
+// maxBudgetUSD is the most a monthly budget can be.
+const maxBudgetUSD = 1_000_000
+
 // definition validates in and returns the task it describes, with defaults filled in. The result has no owner and no schedule position; the service sets those.
 func (s *Service) definition(in Input) (*Task, error) {
 	t := &Task{
@@ -51,7 +55,9 @@ func (s *Service) definition(in Input) (*Task, error) {
 		Prompt:      strings.TrimSpace(in.Prompt),
 		Enabled:     in.Enabled == nil || *in.Enabled,
 
-		ModelConnectionID: strings.TrimSpace(in.ModelConnectionID),
+		ModelConnectionID:         strings.TrimSpace(in.ModelConnectionID),
+		PlanningModelConnectionID: strings.TrimSpace(in.PlanningModelConnectionID),
+		FallbackModelConnectionID: strings.TrimSpace(in.FallbackModelConnectionID),
 	}
 	if err := checkText("name", t.Name, 1, maxNameRunes, false); err != nil {
 		return nil, err
@@ -65,8 +71,19 @@ func (s *Service) definition(in Input) (*Task, error) {
 	if err := checkNoSecrets(t.Name, t.Description, t.Prompt); err != nil {
 		return nil, err
 	}
-	if err := checkText("model_connection_id", t.ModelConnectionID, 0, maxNameRunes, false); err != nil {
-		return nil, err
+	for field, id := range map[string]string{"model_connection_id": t.ModelConnectionID, "planning_model_connection_id": t.PlanningModelConnectionID, "fallback_model_connection_id": t.FallbackModelConnectionID} {
+		if err := checkText(field, id, 0, maxNameRunes, false); err != nil {
+			return nil, err
+		}
+	}
+	if b := in.MonthlyBudgetUSD; b != nil {
+		// The column keeps cents, so what would be rounded to nothing is refused like nothing
+		cents := math.Round(*b * 100)
+		if !(cents >= 1 && cents <= maxBudgetUSD*100) {
+			return nil, invalid("monthly_budget_usd", fmt.Sprintf("must be between $0.01 and $%d: leave it out for no budget", maxBudgetUSD))
+		}
+		cents /= 100
+		t.MonthlyBudgetUSD = &cents
 	}
 
 	trigger, err := validateTrigger(in.Trigger)

@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -33,14 +34,14 @@ func (d *Draft) Input() Input {
 	return in
 }
 
-// completeDraft fills in what depends on the instance now: what is switched off, and whether the model the task would run on can hold it.
+// completeDraft fills in what depends on the instance now: what is switched off, which models the task would run on, and whether they can hold it and may be sent what it reads.
 func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 	t := &Task{Name: d.Name, Prompt: d.Prompt, Trigger: d.Trigger, Actions: d.Input().Actions}
 	if err := s.withSwitches(ctx, []*Task{t}); err != nil {
 		return err
 	}
 	d.NeedsSwitchingOn = append([]SwitchOn{}, t.NeedsSwitchingOn...)
-	d.ModelWarning, d.RunsOn = "", nil
+	d.ModelWarning, d.RunsOn, d.PlansOn = "", nil, nil
 	model, err := s.resolveModel(ctx, d.ModelConnectionID)
 	if err != nil {
 		// Having no model to run on is not about this draft: Capabilities says so
@@ -50,8 +51,35 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now(), Actions: s.actionTools(ctx, t, "")}
 	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
 		d.ModelWarning = capitalize(err.Error()) + "."
+		return nil
+	}
+	models, err := s.models.ForAgent(ctx, d.ModelConnectionID, "", "")
+	if err != nil {
+		return nil //nolint:nilerr // as above
+	}
+	if p := models.Planning; p != nil && len(d.Writes) > 0 {
+		d.PlansOn = &DraftModel{ID: p.ID, Name: p.Name, Default: true}
+		if err := modelconn.CheckContext(*p, agent.Needs(cfg)); err != nil {
+			d.ModelWarning = capitalize(err.Error()) + ". " + models.Run.Name + " would decide on its changes instead."
+		}
+	}
+	// So nobody meets the rule for sensitive data in a failed run
+	if what := readsUntraced(d); what != "" && models.ContinueOn == nil && !s.models.MayHave(ctx, models.Run.ID, sensitivity.Held{Class: sensitivity.UntracedText}) {
+		d.ModelWarning = fmt.Sprintf("Its runs would stop, because %s may not be sent %s, which Marmot cannot trace to its catalog. Choose a model that may receive sensitive data, or ask an administrator to change where it may go.", models.Run.Name, what)
 	}
 	return nil
+}
+
+// readsUntraced is what a run of the draft would be told that cannot be traced to the catalog, "" when there is nothing that would always be.
+func readsUntraced(d *Draft) string {
+	on := d.Trigger.On
+	switch {
+	case d.Trigger.Type == TriggerEvent && on != nil && on.SourceKind == SourceAlert:
+		return "what starts it says"
+	case len(d.Reads) > 0:
+		return "what its tools return"
+	}
+	return ""
 }
 
 // GetDraft returns a draft the actor asked for and has not taken.

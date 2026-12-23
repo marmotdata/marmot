@@ -66,7 +66,7 @@ func TestACellWithACredentialIsCitedAsTheModelSawIt(t *testing.T) {
 		})),
 	}}
 	rec := &recorder{}
-	out := Run(context.Background(), model, backend, rec, testConfig())
+	out := runOn(context.Background(), model, backend, rec, testConfig())
 	if out.Failure != nil {
 		t.Fatal(out.Failure)
 	}
@@ -111,7 +111,7 @@ func TestACredentialInTheModelsOwnWordsIsRedacted(t *testing.T) {
 		})),
 	}}
 	rec := &recorder{}
-	out := Run(context.Background(), model, &fakeBackend{}, rec, testConfig())
+	out := runOn(context.Background(), model, &fakeBackend{}, rec, testConfig())
 	if out.Failure != nil {
 		t.Fatal(out.Failure)
 	}
@@ -133,7 +133,7 @@ func TestANumberInsideACredentialIsNotTheAnswersToRepeat(t *testing.T) {
 	} {
 		model := &llmtest.Scripted{Replies: []any{calls(observe), calls(submitCall("c2", summary)), calls(submitCall("c3", "Done."))}}
 		rec := &recorder{}
-		out := Run(context.Background(), model, backend, rec, actingConfig())
+		out := runOn(context.Background(), model, backend, rec, actingConfig())
 		if out.Failure != nil {
 			t.Fatal(out.Failure)
 		}
@@ -170,7 +170,7 @@ func TestACredentialInAnErrorIsRedacted(t *testing.T) {
 		&llm.Reply{Stop: llm.StopRefusal, Detail: message, Usage: llm.TokenUsage{Input: 9, Output: 9}},
 	}}
 	rec := &recorder{}
-	out := Run(context.Background(), model, backend, rec, testConfig())
+	out := runOn(context.Background(), model, backend, rec, testConfig())
 	if out.Failure == nil || !strings.Contains(out.Failure.Message, "failed") {
 		t.Fatalf("failure = %+v", out.Failure)
 	}
@@ -185,7 +185,7 @@ func TestACredentialInTheTaskItselfIsNotSent(t *testing.T) {
 	cfg.Goal = "Use password=" + loosePassword + " and report 42 orders."
 	model := &llmtest.Scripted{Replies: []any{calls(submitCall("c1", "The code is 6093.")), calls(submitCall("c2", "There are 42."))}}
 	rec := &recorder{}
-	out := Run(context.Background(), model, &fakeBackend{}, rec, cfg)
+	out := runOn(context.Background(), model, &fakeBackend{}, rec, cfg)
 	if out.Failure != nil || rec.find(toolSubmitResult, StepRejected) == nil {
 		t.Errorf("failure %v; a number in a redacted part of the task was accepted", out.Failure)
 	}
@@ -210,7 +210,7 @@ func TestTokenLimitHoldsWithoutReportedUsage(t *testing.T) {
 	cfg := testConfig()
 	cfg.Limits.MaxTokens = 50000
 	rec := &recorder{}
-	out := Run(context.Background(), &llmtest.Scripted{Replies: replies}, &fakeBackend{}, rec, cfg)
+	out := runOn(context.Background(), &llmtest.Scripted{Replies: replies}, &fakeBackend{}, rec, cfg)
 	if out.Failure == nil || out.Failure.Code != CodeTokenLimit {
 		t.Fatalf("failure = %v, want %s", out.Failure, CodeTokenLimit)
 	}
@@ -232,7 +232,7 @@ func TestTokenLimitHoldsWithoutReportedUsage(t *testing.T) {
 func TestShortCutOffRepliesDoNotBlameTheContextWindowWithoutReportedUsage(t *testing.T) {
 	cut := &llm.Reply{Stop: llm.StopMaxTokens}
 	model := &llmtest.Scripted{Replies: []any{cut, cut, cut, calls(submitCall("c1", "Done."))}}
-	if out := Run(context.Background(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure != nil {
+	if out := runOn(context.Background(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure != nil {
 		t.Errorf("failure = %v, want the run to go on", out.Failure)
 	}
 }
@@ -240,6 +240,6 @@ func TestShortCutOffRepliesDoNotBlameTheContextWindowWithoutReportedUsage(t *tes
 func TestAFailedModelCallKeepsItsErrorOutOfTheRun(t *testing.T) {
 	rec := &recorder{}
 	model := &llmtest.Scripted{Replies: []any{errors.New("401 for key " + awsKey)}}
-	out := Run(context.Background(), model, &fakeBackend{}, rec, testConfig())
+	out := runOn(context.Background(), model, &fakeBackend{}, rec, testConfig())
 	keepsNoCredential(t, everything(t, out, rec, model))
 }

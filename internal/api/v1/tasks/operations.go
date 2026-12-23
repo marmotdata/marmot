@@ -11,7 +11,9 @@ import (
 	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
 )
 
@@ -642,6 +644,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	var in core.DraftInput
 	if !common.DecodeStrict(w, r, maxBody, &in, false) {
 		return
+	}
+	// The assistant writes from all its conversation holds, which is not told here, so its words cannot be traced
+	if !origin.IsAssistant(r.Context()) {
+		in.From = sensitivity.Origin{Kind: sensitivity.Person}
 	}
 	d, err := h.service.Draft(r.Context(), actor(r), in)
 	answerDraft(w, r, d, err)

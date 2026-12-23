@@ -51,7 +51,7 @@ func (g *governed) identity(ctx context.Context) (Identity, context.Context, err
 		}
 		if why != nil {
 			g.stop(why)
-			return nil, ctx, &agent.ToolError{Denied: true, Message: "This run was stopped, so nothing was done."}
+			return nil, ctx, &agent.ToolError{Denied: true, From: agent.FromCatalog, Message: "This run was stopped, so nothing was done."}
 		}
 	}
 	id, err := g.svc.actsAs(ctx, g.owner, g.runAs)
@@ -63,7 +63,7 @@ func (g *governed) identity(ctx context.Context) (Identity, context.Context, err
 				g.stop(&errAccessLost{msg})
 				g.svc.pauseBroken(context.WithoutCancel(ctx), &Task{ID: g.taskID, RunAs: g.runAs, Owner: g.owner}, msg)
 			}
-			return nil, ctx, &agent.ToolError{Denied: true, Message: "The principal this task runs as can no longer act."}
+			return nil, ctx, &agent.ToolError{Denied: true, From: agent.FromCatalog, Message: "The principal this task runs as can no longer act."}
 		}
 		return nil, ctx, err
 	}
@@ -78,6 +78,7 @@ func (g *governed) inScope(source string) bool {
 func (g *governed) outOfScope(source string) error {
 	return &agent.ToolError{
 		Denied:  true,
+		From:    agent.FromCatalog,
 		Message: fmt.Sprintf("Source %q is not one this task may use. Its sources are: %s.", source, strings.Join(g.sources, ", ")),
 	}
 }
@@ -135,7 +136,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if err != nil {
 		return nil, err
 	}
-	notFound := &agent.ToolError{Message: fmt.Sprintf("No asset %q.", mrn)}
+	notFound := &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No asset %q.", mrn)}
 	if !id.SeesEveryAsset("view") {
 		ok, err := id.SeesAsset(ctx, "view", mrn)
 		if err != nil {
@@ -208,7 +209,7 @@ func (g *governed) ListTables(ctx context.Context, source, search string) ([]age
 	tables, err := g.svc.queries.ListSourceTables(ctx, id.Principal(), source, search, 50)
 	if err != nil {
 		if errors.Is(err, dataquery.ErrSourceNotFound) {
-			return nil, &agent.ToolError{Message: fmt.Sprintf("No source %q that this task can query.", source)}
+			return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No source %q that this task can query.", source)}
 		}
 		return nil, fmt.Errorf("listing tables: %w", err)
 	}
@@ -239,20 +240,30 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		Consumer:  g.consumer(),
 	}, ClientTask)
 	if err != nil {
-		var denied *dataquery.DeniedError
+		var (
+			denied *dataquery.DeniedError
+			failed *dataquery.FailedError
+		)
 		switch {
 		case errors.As(err, &denied):
-			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, Message: denied.Refusal.Reason}
+			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, From: agent.FromCatalog, Message: denied.Refusal.Reason}
+		case errors.As(err, &failed):
+			// A database may quote the value it stumbled over, so its words are as sensitive as the rows
+			read := queryReadOf(source, statement, &dataquery.QueryResult{ReferencedMRNs: failed.ReferencedMRNs})
+			g.recordRead(read)
+			return nil, &agent.ToolError{Message: err.Error(), From: *read.Query}
 		case errors.Is(err, dataquery.ErrQueryFailed), errors.Is(err, dataquery.ErrInvalidInput),
 			errors.Is(err, dataquery.ErrQueryUnsupported), errors.Is(err, dataquery.ErrPluginsLoading):
-			return nil, &agent.ToolError{Message: err.Error()}
+			// It was not run, so this repeats the statement and names in the database, and no data
+			return nil, &agent.ToolError{From: agent.FromCatalog, Message: err.Error()}
 		case errors.Is(err, dataquery.ErrSourceNotFound):
-			return nil, &agent.ToolError{Message: fmt.Sprintf("No source %q that this task can query.", source)}
+			return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No source %q that this task can query.", source)}
 		}
 		return nil, err
 	}
-	g.recordRead(queryReadOf(source, statement, res))
-	out := &agent.QueryData{QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
+	read := queryReadOf(source, statement, res)
+	g.recordRead(read)
+	out := &agent.QueryData{From: *read.Query, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
 	for _, c := range res.Columns {
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}

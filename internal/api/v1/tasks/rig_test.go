@@ -33,6 +33,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	core "github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/tasks/taskstest"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -85,7 +86,7 @@ func newRig(t *testing.T) *rig {
 	})
 	limits := core.Limits{MaxSteps: 10, MaxQueries: 5, MaxRows: 100, MaxTokens: 100000, TimeoutSeconds: 60}
 	r.agents = core.NewService(core.Config{Defaults: limits, Ceilings: limits, MaxConcurrentRuns: 1, Actions: core.ActionsConfig{WebhookBaseURL: "https://marmot.example.com"}}, core.Deps{
-		DB: db, Models: r.model, Queries: warehouse{}, Catalog: warehouse{}, ServiceAccounts: r.accounts, Secrets: box, Pipelines: schedules,
+		DB: db, Models: taskstest.Through{Finder: worker{r.model}}, Queries: warehouse{}, Catalog: warehouse{}, ServiceAccounts: r.accounts, Secrets: box, Pipelines: schedules,
 		Access:  core.NewFlatAccess(r.users, r.accounts, func(sa *serviceaccount.ServiceAccount) bool { return sa.IsSystem }),
 		Actions: r.changes, Triggers: r.hub,
 	})
@@ -291,7 +292,7 @@ func (m *model) Resolve(_ context.Context, _ modelconn.Purpose, id string) (*mod
 	if m.err != nil {
 		return nil, m.err
 	}
-	return &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "m", Name: "Scripted", ContextTokens: 200000}}, nil
+	return &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "m", Name: "Scripted", Model: "scripted", ContextTokens: 200000}}, nil
 }
 
 func (m *model) set(err, fails error, calls ...llm.ToolCall) {
@@ -301,6 +302,24 @@ func (m *model) set(err, fails error, calls ...llm.ToolCall) {
 }
 
 func (m *model) Start(string, []llm.ToolDef) llm.Conversation { return m }
+
+// worker is a model as runs and drafts use it: they say what m.calls holds, while a chat with m follows its script.
+type worker struct{ *model }
+
+func (w worker) Resolve(ctx context.Context, p modelconn.Purpose, id string) (*modelconn.Resolved, error) {
+	res, err := w.model.Resolve(ctx, p, id)
+	if err != nil {
+		return nil, err
+	}
+	res.Model = w
+	return res, nil
+}
+
+func (w worker) Chat(string, string, []llm.ToolDef, json.RawMessage) (llm.Chat, error) { return w, nil }
+
+func (w worker) SendStream(ctx context.Context, turn llm.Turn, _ func(string)) (*llm.Reply, error) {
+	return w.Send(ctx, turn)
+}
 
 func (m *model) Send(context.Context, llm.Turn) (*llm.Reply, error) {
 	m.mu.Lock()

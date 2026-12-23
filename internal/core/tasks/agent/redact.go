@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
 // Credentials. llm.WrapData takes them out of what the model is shown, and the functions here take them out of what the run keeps, where text first enters it: a query's cells, a tool's output, an error and the model's own words. So the model, a citation and the run's record hold the same text, and a number inside a redacted value is not one the answer may repeat.
@@ -75,8 +76,8 @@ func cleanTemplate(s string) string {
 }
 
 // turnTokens is about how many tokens a turn adds to the conversation.
-func turnTokens(t llm.Turn) int64 {
-	n := llm.EstimateTokens(t.Text, nil)
+func turnTokens(t modelconn.Turn) int64 {
+	n := llm.EstimateTokens(pieces(t.Text).String(), nil)
 	for _, res := range t.Results {
 		n += llm.EstimateTokens(res.Content, nil)
 	}

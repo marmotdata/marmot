@@ -15,7 +15,7 @@ import (
 // priced has the default model cost in and out US dollars per million tokens.
 func (h *harness) priced(in, out float64) {
 	h.models.byID = map[string]*modelconn.Resolved{"conn-default": {Model: h.model, Connection: modelconn.Connection{
-		ID: "conn-default", Name: "Default model", ContextTokens: 200000, InputPricePerMTok: &in, OutputPricePerMTok: &out,
+		ID: "conn-default", Name: "Default model", Model: "scripted", ContextTokens: 200000, InputPricePerMTok: &in, OutputPricePerMTok: &out,
 	}}}
 }
 
@@ -68,20 +68,20 @@ func TestTheCostOfARunThatDidNotEndWell(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A price changed during the run is the one it ends with
+	// A call costs what it did when it was made, so a price changed during the run changes nothing of it
 	h.model.replies = []func(llm.Turn) *llm.Reply{looks, looks, looks}
 	h.model.before = func(int) { h.priced(2, 2) }
 	run := h.queued(t, task)
 	if run.ErrorCode != agent.CodeStepLimit {
 		t.Fatalf("%s %s", run.ErrorCode, run.Error)
 	}
-	costs(t, run, 110*2e-6)
+	costs(t, run, 110*1e-6)
 
-	// A model removed during the run has the prices the run started with
+	// Nor does a model removed during it
 	h.model.before = func(int) { h.models.byID = nil }
 	costs(t, h.queued(t, task), 110*2e-6)
 
-	// A run whose server went away is priced from what it had reported
+	// A run whose server went away cost what its calls did, whatever the prices are now
 	h.priced(4, 4)
 	if _, err := h.svc.store.db.Exec(ctx, `
 		UPDATE task_runs SET status = 'running', finished_at = NULL, estimated_cost_usd = NULL, heartbeat_at = NOW() - interval '1 hour' WHERE id = $1`, run.ID); err != nil {
@@ -94,7 +94,7 @@ func TestTheCostOfARunThatDidNotEndWell(t *testing.T) {
 	if err != nil || stale.ErrorCode != CodeInterrupted {
 		t.Fatal(stale, err)
 	}
-	costs(t, stale, 110*4e-6)
+	costs(t, stale, 110*1e-6)
 
 	// A run that never reached the model cost nothing that could be told
 	h.model.err, h.model.before = llm.ErrRateLimited, nil

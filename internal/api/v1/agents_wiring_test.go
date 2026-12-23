@@ -19,6 +19,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/tasks/taskstest"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
@@ -62,7 +63,7 @@ func TestTwoServersShareTheirAgents(t *testing.T) {
 	model := &countingModels{}
 	server := func() *Server {
 		setup, runner := wired(t, db, true)
-		s := &Server{actions: setup, agents: newAgents(cfg, tasks.Deps{DB: db, Models: model, Queries: noSources{}, Catalog: asset.NewService(asset.NewPostgresRepository(db, nil)), Access: newAgentAccess(users, accounts), ServiceAccounts: accounts}, setup, runner, nil)}
+		s := &Server{actions: setup, agents: newAgents(cfg, tasks.Deps{DB: db, Models: taskstest.Through{Finder: model}, Queries: noSources{}, Catalog: asset.NewService(asset.NewPostgresRepository(db, nil)), Access: newAgentAccess(users, accounts), ServiceAccounts: accounts}, setup, runner, nil)}
 		s.StartAgents()
 		t.Cleanup(s.agents.Stop)
 		return s

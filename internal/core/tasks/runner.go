@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	limitspkg "github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -124,6 +126,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		return
 	}
 
+	if err := s.checkBudget(bg, t); err != nil {
+		var le *limitspkg.ErrLimitExceeded
+		if errors.As(err, &le) {
+			end(finish{status: StatusFailed, code: CodeLimitExceeded, msg: le.Message})
+			return
+		}
+		logger.Error().Err(err).Msg("Checking an agent's budget failed")
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "Marmot could not check what this agent has spent of its budget."})
+		return
+	}
+
 	id, err := s.actsAs(bg, t.Owner, t.RunAs)
 	if err != nil {
 		if errors.Is(err, ErrRunAsUnavailable) {
@@ -155,9 +168,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		end(finish{status: StatusFailed, code: CodeInternal, msg: "The model this agent uses could not be set up. Test it in the model settings."})
 		return
 	}
-	asked := model.Model.Name()
-	r.ModelConnectionID = model.Connection.ID
-	if err := s.store.setRunConnection(bg, r.ID, asked, model.Connection.ID, model.Connection.Name); err != nil {
+	conn := model.Connection
+	if err := s.store.setRunConnection(bg, r.ID, conn); err != nil {
 		logger.Warn().Err(err).Msg("Recording a run's model failed")
 	}
 
@@ -222,6 +234,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		Starts:         starts,
 		ByHand:         r.Trigger == TriggerManual,
 		TriggerContext: triggerContext(told, withheld),
+		TriggerFrom:    triggerFrom(told),
 		Alerts:         contexts,
 		Actions:        tools,
 		Now:            s.now(),
@@ -233,36 +246,46 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		if cfg.Last, sensitive, err = s.lastTold(bg, t); err != nil {
 			logger.Warn().Err(err).Msg("Reading an agent's last result failed; the run goes on without it")
 		}
-		if cfg.Last != nil && modelconn.CheckContext(model.Connection, agent.Needs(cfg)) != nil {
-			// A small model has room for the task before it has room for what was said
+		if cfg.Last != nil && (modelconn.CheckContext(conn, agent.Needs(cfg)) != nil || !s.models.MayHave(bg, conn.ID, cfg.Last.Held)) {
+			// A small model has room for the task before it has room for what was said, and what its model may not have would end every run
 			cfg.Last = nil
 		}
 		if cfg.Last != nil && sensitive {
 			g.recordRead(runRead{Last: true})
 		}
 	}
-	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
+	if err := modelconn.CheckContext(conn, agent.Needs(cfg)); err != nil {
 		cancel(nil)
 		<-hbDone
 		end(finish{status: StatusFailed, code: CodeContextTooSmall, msg: capitalize(err.Error()) + "."})
 		return
 	}
 	rec := &recorder{store: s.store, runID: r.ID}
-	outcome := agent.Run(runCtx, model.Model, g, rec, cfg)
+	outcome := agent.Run(runCtx, s.models, modelconn.Opening{
+		Subject: modelconn.Subject{UserID: personOwning(t), TaskID: t.ID, RunID: r.ID},
+		// The one that was checked above, so a default changed in between applies to the next run
+		Run: conn.ID, Planning: t.PlanningModelConnectionID, Fallback: t.FallbackModelConnectionID, BudgetUSD: t.MonthlyBudgetUSD,
+	}, g, rec, cfg)
 	if cfg.Quiet {
 		rec.Record(bg, g.markRead(bg, cfg.Last))
 	}
 	cause := context.Cause(runCtx)
 	cancel(nil)
 	<-hbDone
-	// The run was recorded with the model asked for; its server may answer with another, which the replies name
-	if outcome.Model != "" && outcome.Model != asked {
-		if err := s.store.setRunModel(bg, r.ID, outcome.Model); err != nil {
+	// The run was recorded with the model asked for; its server may answer with another, which the replies name, and another connection may have finished it
+	used := outcome.Connection
+	if used.ID == "" {
+		used = conn
+	}
+	if model := cmp.Or(outcome.Model, used.Model); used.ID != conn.ID || model != conn.Model {
+		answered := used
+		answered.Model = model
+		if err := s.store.setRunConnection(bg, r.ID, answered); err != nil {
 			logger.Warn().Err(err).Msg("Recording the model a run used failed")
 		}
 	}
 
-	f := finish{usage: &outcome.Usage, connection: &model.Connection}
+	f := finish{usage: &outcome.Usage, held: outcome.Held}
 	var lost *errAccessLost
 	if outcome.Failure == nil && cause == nil {
 		// Paused after its last tool call, it is a stopped run all the same
@@ -301,10 +324,14 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		f.status, f.code, f.msg = StatusFailed, CodeLimitExceeded, "This run stopped before it finished. "+monthUsedUp(s.now())
 	default:
 		f.status, f.code, f.msg = StatusFailed, outcome.Failure.Code, capitalize(outcome.Failure.Message)+"."
-		if outcome.Failure.Err != nil {
+		if why := slotRemoved(t, outcome.Failure.Err); why != "" {
+			// As with its own model: never another one instead
+			s.pauseBroken(bg, t, why)
+			f.code, f.msg = CodeModelUnavailable, why
+		} else if outcome.Failure.Err != nil {
 			// The person reads only what is theirs to know, so what the server said goes to whoever runs Marmot
-			logger.Warn().Str("connection", model.Connection.Name).Str("error", llm.RedactSecrets(outcome.Failure.Err.Error())).Msg("A run failed because its model did not answer")
-			f.msg = modelconn.Explain(model.Connection, outcome.Failure.Err, false)
+			logger.Warn().Str("connection", used.Name).Str("error", llm.RedactSecrets(outcome.Failure.Err.Error())).Msg("A run failed because its model did not answer")
+			f.msg = modelconn.Explain(used, outcome.Failure.Err, false)
 		}
 	}
 	// It asked for a change and only the words about it are missing, so what it asked for is its result
@@ -313,6 +340,9 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			switch f.code {
 			case agent.CodeNoResult, agent.CodeUntraceable, agent.CodeStepLimit:
 				f.result = agent.Unwritten(asked)
+				if outcome.FellBack != "" {
+					f.result.Lead(outcome.FellBack)
+				}
 				f.status, f.code, f.msg = StatusSucceeded, "", ""
 			default:
 				f.msg += " " + asked
@@ -335,7 +365,7 @@ func (s *Service) lastTold(ctx context.Context, t *Task) (last *agent.LastResult
 	if err != nil || m == nil || m.ByLast {
 		return nil, false, err
 	}
-	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult)}, m.Sensitive, nil
+	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult), Held: r.Held}, m.Sensitive, nil
 }
 
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.
@@ -450,32 +480,9 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// estimateCost is what a run that is ending cost by its model's prices now, or as they were when it started if its connection is gone. It is kept with the run, so a price changed later leaves it alone. Nil when the run used no tokens or its model has no prices.
-func (s *Service) estimateCost(ctx context.Context, r *Run, f finish) *float64 {
-	used := r.Usage
-	if f.usage != nil {
-		used = *f.usage
-	}
-	if r.ModelConnectionID == "" || used.InputTokens+used.OutputTokens == 0 {
-		return nil
-	}
-	conn := f.connection
-	if m, err := s.resolveModel(ctx, r.ModelConnectionID); err == nil {
-		conn = &m.Connection
-	}
-	if conn == nil {
-		return nil
-	}
-	cost, ok := conn.Cost(llm.TokenUsage{Input: used.InputTokens, Output: used.OutputTokens, CacheWrite: used.CacheWriteTokens})
-	if !ok {
-		return nil
-	}
-	return &cost
-}
-
 // finish ends a run.
 func (s *Service) finish(ctx context.Context, r *Run, f finish) {
-	f.costUSD = s.estimateCost(ctx, r, f)
+	f.costUSD = s.costOf(ctx, r.ID)
 	done, err := s.store.finishRun(ctx, r.ID, f)
 	if err != nil {
 		log.Error().Err(err).Str("run_id", r.ID).Msg("Finishing a task run failed")
@@ -497,8 +504,8 @@ func (s *Service) reportRun(ctx context.Context, runID string) {
 		log.Warn().Err(err).Str("run_id", runID).Msg("Reading a finished run to report it failed")
 		return
 	}
-	if ended.ErrorCode == CodeLimitExceeded {
-		// An agent that runs often would tell of every run until the month ends
+	if ended.ErrorCode == CodeLimitExceeded || ended.ErrorCode == agent.CodeBudgetReached {
+		// An agent that runs often would tell of every run until the month ends or its budget is raised
 		told, err := s.store.stoppedByLimitBefore(ctx, ended, monthStart(s.now()))
 		if err != nil {
 			log.Warn().Err(err).Str("run_id", runID).Msg("Reading the run before one a limit stopped failed; it is reported")
@@ -626,6 +633,17 @@ func triggerContext(d *triggerDetail, withheld bool) string {
 		b.WriteString("What others wrote in these events, such as an error message, was left out. It can be looked up with a tool, but once this run has read why a pipeline failed, every change it asks for waits for approval.\n")
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// triggerFrom says where triggerContext's text comes from: facts Marmot keeps, unless it says why a pipeline failed, which is written outside Marmot.
+func triggerFrom(d *triggerDetail) sensitivity.Origin {
+	if d == nil || len(d.Events) == 0 {
+		return agent.FromCatalog
+	}
+	if slices.ContainsFunc(d.Events, func(e CatalogEvent) bool { return e.Detail != "" && isPipelineEvent(e.Type) }) {
+		return agent.Untraced(agent.ReadFailure)
+	}
+	return agent.Recorded(d.Events)
 }
 
 // alertsOf returns the cluster problems and alerts that started a run.

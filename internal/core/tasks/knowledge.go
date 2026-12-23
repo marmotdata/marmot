@@ -16,7 +16,7 @@ import (
 // writeupBudget bounds the write-up one read hands the model, about 3,000 tokens: enough for a definition or a rule, without a long runbook eating the run's token limit.
 const writeupBudget = 12000
 
-var errNoKnowledge = &agent.ToolError{Message: "This instance has no knowledge entries to read. Work from the catalog and the data."}
+var errNoKnowledge = &agent.ToolError{From: agent.FromCatalog, Message: "This instance has no knowledge entries to read. Work from the catalog and the data."}
 
 // SearchKnowledge lists the knowledge entries matching words, or applying to one asset, that the run-as principal may see. Entries are catalog assets, so each one passes the same decision to view it that a catalog search makes.
 func (g *governed) SearchKnowledge(ctx context.Context, in agent.KnowledgeSearch) (*agent.KnowledgePage, error) {
@@ -112,7 +112,7 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 	}
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	if !isEntry {
-		return nil, &agent.ToolError{Message: fmt.Sprintf("%q is a %s, not a knowledge entry. Read it with get_asset.", mrn, a.Type)}
+		return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("%q is a %s, not a knowledge entry. Read it with get_asset.", mrn, a.Type)}
 	}
 	e, err := g.svc.know.Get(ctx, a.ID)
 	if err != nil {
@@ -140,7 +140,7 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 
 // visibleAsset reads an asset by MRN, answering "not found" for one the principal may not see, as get_asset does.
 func (g *governed) visibleAsset(ctx context.Context, id Identity, mrn string) (*asset.Asset, error) {
-	notFound := &agent.ToolError{Message: fmt.Sprintf("No asset %q.", mrn)}
+	notFound := &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No asset %q.", mrn)}
 	ok, err := g.mayView(ctx, id, mrn)
 	if err != nil {
 		return nil, err

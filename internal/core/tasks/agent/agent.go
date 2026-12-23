@@ -6,7 +6,7 @@
 // The harness holds no access of its own. Everything it can reach goes
 // through a Backend, which the caller binds to the principal the task runs
 // as. Nothing here talks to the catalog, a database or the network
-// directly; the model is reached through package llm.
+// directly; the model is reached through a gate of package modelconn.
 package agent
 
 import (
@@ -24,6 +24,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
 	"github.com/rs/zerolog/log"
 )
@@ -41,6 +43,10 @@ const (
 	// CodeModelBusy is a model too busy to answer, which asked for a
 	// longer wait than a run waits for.
 	CodeModelBusy = "model_busy"
+	// CodeSensitiveData is a run that needed something its model may not have, with no other model to go on with.
+	CodeSensitiveData = "sensitive_data"
+	// CodeBudgetReached is a run whose next call the agent's monthly budget does not cover, or whose model has no price to hold to it.
+	CodeBudgetReached = "budget_reached"
 )
 
 const (
@@ -82,6 +88,8 @@ type Config struct {
 	// TriggerContext describes what started the run, when something in
 	// the catalog did. It is shown to the model as data.
 	TriggerContext string
+	// TriggerFrom says where TriggerContext came from. Unset, it cannot be traced.
+	TriggerFrom sensitivity.Origin
 	// Alerts are the cluster problems and alerts that started the run, when
 	// any did: several when events were coalesced into one run.
 	Alerts []*AlertContext
@@ -101,6 +109,8 @@ type LastResult struct {
 	RunID string
 	At    time.Time
 	Text  string
+	// Held is what that run held when it wrote it.
+	Held sensitivity.Held
 }
 
 // Usage is what a run consumed.
@@ -134,14 +144,26 @@ type Outcome struct {
 	// Model is the model that last answered, as the API reported it, which
 	// a gateway may have chosen; empty when no reply named one.
 	Model string
+	// Connection is the one that last answered or was last asked, empty when the run never had one.
+	Connection modelconn.Connection
+	// Held is what the run's context held when it ended.
+	Held sensitivity.Held
+	// FellBack says that a fallback finished the run and why, and is empty when none did. A result already starts with it.
+	FellBack string
 }
 
 type run struct {
-	cfg     Config
-	backend Backend
-	rec     Recorder
-	nonce   string
-	usage   Usage
+	// session is the run's context on a model, behind the gate.
+	session modelconn.Session
+	// from says where what the call under way returned came from. It is untraced until the tool says otherwise.
+	from sensitivity.Origin
+	// fellBack says that a fallback took over and why.
+	fellBack string
+	cfg      Config
+	backend  Backend
+	rec      Recorder
+	nonce    string
+	usage    Usage
 	// sent is about how many tokens the next model call resends: the prompt, the tools and the conversation so far. It is counted for servers that do not report what a call used.
 	sent int64
 	// unreported is set once a reply came without its usage.
@@ -184,10 +206,12 @@ func Needs(cfg Config) int {
 	return llm.EstimateTokens(systemPrompt(cfg.Actions)+openingMessage(cfg, "", ""), runTools(cfg)) + workingTokens
 }
 
-// Run drives model through cfg's task until it submits a result the
-// harness accepts or a limit ends the run. ctx bounds the run in time:
-// its deadline is the task's timeout and cancelling it cancels the run.
-func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cfg Config) Outcome {
+// Run drives a model through cfg's task until it submits a result the
+// harness accepts or a limit ends the run. Everything the model is sent goes
+// through gate. open names the connections, the budget and who the run is for;
+// what the model is told and the log are the harness's. ctx bounds the run in
+// time: its deadline is the task's timeout and cancelling it cancels the run.
+func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backend Backend, rec Recorder, cfg Config) Outcome {
 	// A task saved before credentials were refused may hold one. The model never sees it, so its digits are not the author's to repeat either.
 	cfg.TaskName, cfg.Goal = llm.RedactSecrets(cfg.TaskName), llm.RedactSecrets(cfg.Goal)
 	nonce, err := llm.NewNonce()
@@ -218,13 +242,33 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 	}
 	system, tools := systemPrompt(r.cfg.Actions), runTools(r.cfg)
 	r.sent = int64(llm.EstimateTokens(system, tools))
-	res, failure := r.loop(ctx, model.Start(system, tools))
+	open.Use, open.Tools, open.Log = modelconn.UseAgent, tools, r
+	// The names of the tools it may use are a plugin's
+	open.System = []modelconn.Piece{{Text: system, From: FromCatalog}}
+	var (
+		res     *Result
+		failure *Failure
+		out     Outcome
+	)
+	if r.session, err = gate.Open(ctx, open); err != nil {
+		if failure = r.contextFailure(ctx); failure == nil {
+			failure = r.notAnswered(err)
+		}
+	} else {
+		res, failure = r.loop(ctx)
+		out.Connection, out.Held = r.session.Connection(), r.session.Holds()
+		r.session.Close(context.WithoutCancel(ctx))
+	}
+	if res != nil && r.fellBack != "" {
+		res.Lead(r.fellBack)
+	}
 	if failure != nil {
 		// The message is stored with the run and told to people, and may quote the model's server
 		failure.Message = clean(failure.Message)
 		r.note(ctx, StepError, failure.Message)
 	}
-	return Outcome{Result: res, Failure: failure, Usage: r.usage, Model: r.model}
+	out.Result, out.Failure, out.Usage, out.Model, out.FellBack = res, failure, r.usage, r.model, r.fellBack
+	return out
 }
 
 // How much of the data map the opening message carries: enough to show a
@@ -284,8 +328,8 @@ func (r *run) dataMap(ctx context.Context) string {
 	return llm.Scrub(strings.TrimSpace(b.String()))
 }
 
-func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failure) {
-	turn := llm.Turn{Text: openingMessage(r.cfg, r.nonce, r.dataMap(ctx))}
+func (r *run) loop(ctx context.Context) (*Result, *Failure) {
+	turn := modelconn.Turn{Text: opening(r.cfg, r.nonce, r.dataMap(ctx))}
 	nudges := 0
 	// cutOffEarly counts replies in a row cut off almost at once
 	cutOffEarly := 0
@@ -302,8 +346,9 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			return nil, &Failure{Code: CodeTokenLimit, Message: fmt.Sprintf("the run used its %d tokens without submitting a result", r.cfg.Limits.MaxTokens)}
 		}
 
+		sent := r.sent
 		r.sent += turnTokens(turn)
-		reply, err := conv.Send(ctx, turn)
+		reply, err := r.session.Send(ctx, turn, nil)
 		if err != nil {
 			if spent := (llm.TokenUsage{}).Plus(llm.Broken(err)...); spent != (llm.TokenUsage{}) {
 				r.count(ctx, spent)
@@ -313,21 +358,14 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			}
 			if !garbled && llm.UnreadableCall(err) {
 				garbled = true
-				turn.Text = llm.CallAgain + turn.Text
+				turn.Text = slices.Concat(own(llm.CallAgain).Text, turn.Text)
 				continue
 			}
-			if errors.Is(err, llm.ErrRateLimited) {
-				log.Warn().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model was busy")
-				return nil, &Failure{Code: CodeModelBusy, Message: busyMessage(err)}
-			}
-			log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Msg("task model call failed")
-			return nil, &Failure{Code: CodeModelError, Message: "the model could not be reached or returned an error", Err: err}
+			return nil, r.notAnswered(err)
 		}
 		garbled = false
 		r.usage.Steps++
-		if reply.Model != "" {
-			r.model = reply.Model
-		}
+		r.model = r.answeredBy(reply)
 		if e := log.Debug(); e.Enabled() {
 			names := make([]string, 0, len(reply.Calls))
 			for _, c := range reply.Calls {
@@ -365,9 +403,9 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 			}
 			// A reply cut off mid tool call cannot be run. Answer every
 			// call so the conversation stays well formed, and ask again.
-			turn = llm.Turn{Text: "Your last reply was cut off before it was complete. Nothing in it was run. Send it again, shorter."}
+			turn = own("Your last reply was cut off before it was complete. Nothing in it was run. Send it again, shorter.")
 			for _, c := range reply.Calls {
-				turn.Results = append(turn.Results, llm.ToolResult{CallID: c.ID, Content: "Not run: the reply was cut off.", IsError: true})
+				turn.Results = append(turn.Results, modelconn.Result{ToolResult: llm.ToolResult{CallID: c.ID, Content: "Not run: the reply was cut off.", IsError: true}, From: fromMarmot})
 			}
 			continue
 		}
@@ -379,18 +417,34 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 				if res != nil || failure != nil {
 					return res, failure
 				}
-				turn = llm.Turn{Text: content}
+				turn = modelconn.Turn{Text: []modelconn.Piece{{Text: content, From: r.said()}}}
 				continue
 			}
 			if nudges >= maxNudges {
 				return nil, &Failure{Code: CodeNoResult, Message: "the model stopped without submitting a result"}
 			}
 			nudges++
-			turn = llm.Turn{Text: "You have not submitted a result. Nobody sees your messages: call submit_result with your answer, or with an explanation of why the task could not be completed."}
+			turn = own("You have not submitted a result. Nobody sees your messages: call submit_result with your answer, or with an explanation of why the task could not be completed.")
 			continue
 		}
 
-		turn = llm.Turn{}
+		if len(r.cfg.Actions.writes()) > 0 && slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return c.Name == toolProposeAction }) {
+			again, err := r.session.Planning(ctx)
+			if err != nil {
+				if f := r.contextFailure(ctx); f != nil {
+					return nil, f
+				}
+				return nil, r.notAnswered(err)
+			}
+			if again {
+				// Nothing in that reply is run: the planning model answers the same turn, so it takes no step of its own
+				r.usage.Steps--
+				r.sent = sent
+				continue
+			}
+		}
+
+		turn = modelconn.Turn{}
 		for _, call := range reply.Calls {
 			if call.Name == toolSubmitResult {
 				res, content, failure := r.submit(ctx, call)
@@ -400,11 +454,11 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 				if res != nil {
 					return res, nil
 				}
-				turn.Results = append(turn.Results, llm.ToolResult{CallID: call.ID, Content: content, IsError: true})
+				turn.Results = append(turn.Results, modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: content, IsError: true}, From: r.said()})
 				continue
 			}
 			content, isErr := r.call(ctx, call)
-			turn.Results = append(turn.Results, llm.ToolResult{CallID: call.ID, Content: content, IsError: isErr})
+			turn.Results = append(turn.Results, modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: content, IsError: isErr}, From: r.from})
 			if f := r.contextFailure(ctx); f != nil {
 				// Out of time mid-reply: the rest of the calls are not run.
 				return nil, f
@@ -412,7 +466,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 		}
 		r.reportUsage(ctx)
 		if left := r.cfg.Limits.MaxSteps - r.usage.Steps; left > 0 && left <= 2 {
-			turn.Text = fmt.Sprintf("You have %d step(s) left. Call submit_result now with what you have.", left)
+			turn.Text = own(fmt.Sprintf("You have %d step(s) left. Call submit_result now with what you have.", left)).Text
 		}
 	}
 }
@@ -547,9 +601,10 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 }
 
 // call runs one tool call that is not submit_result and returns what the
-// model is told.
+// model is told. Where that came from is left in r.from.
 func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isErr bool) {
 	started := time.Now()
+	r.from = sensitivity.Origin{}
 	step := Step{Kind: StepTool, Tool: call.Name, Input: recordInput(call.Input), Status: StepOK}
 	defer func() {
 		step.Duration = time.Since(started)
@@ -582,6 +637,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	case errors.As(err, &rejected):
 		step.Status = StepRejected
 		step.Summary = clean(rejected.msg)
+		r.from = r.said()
 		// It can quote what the model wrote, which is not data and may not pass for its tag
 		return llm.PlainTags(step.Summary, llm.DataTag(r.nonce)), true
 	case errors.As(err, &toolErr):
@@ -590,6 +646,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 			step.Status = StepDenied
 		}
 		step.QueryID = toolErr.QueryID
+		r.from = toolErr.From
 		message := clean(toolErr.Message)
 		step.Summary = truncateRunes(message, 500)
 		// The message can quote the database or the catalog, so it is
@@ -599,6 +656,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 		log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Str("tool", call.Name).Msg("task tool failed")
 		step.Status = StepError
 		step.Summary = "The tool failed"
+		r.from = fromMarmot
 		return "The tool failed. This is a problem in Marmot, not in your call. Try once more or continue without it.", true
 	}
 }
@@ -698,6 +756,7 @@ func (r *run) searchCatalog(ctx context.Context, raw json.RawMessage, step *Step
 		return "", err
 	}
 	step.Summary = fmt.Sprintf("Searched the catalog for %q: %d of %d match(es) returned", truncateRunes(clean(in.Query), 80), len(page.Assets), page.Total)
+	r.from = FromCatalog
 	if len(page.Assets) == 0 {
 		// Search matches names, descriptions and tags, not the data, so a question's words often find nothing
 		return "Nothing in the catalog matches. Search matches names, descriptions and tags, not the data itself. Try fewer or other words, or call list_sources and list_tables to see every table you can query.", nil
@@ -727,6 +786,7 @@ func (r *run) getAsset(ctx context.Context, raw json.RawMessage, step *Step) (st
 	if err != nil {
 		return "", err
 	}
+	r.from = FromCatalog
 	step.Summary = fmt.Sprintf("Read asset %s (%s)", a.Name, a.Type)
 	return r.wrapJSON(a), nil
 }
@@ -764,7 +824,7 @@ func (r *run) tableMRN(ctx context.Context, name string) (string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", &ToolError{Message: fmt.Sprintf("No table %q. Pass a table's MRN, or its name as the data map or list_tables shows it.", name)}
+		return "", &ToolError{From: FromCatalog, Message: fmt.Sprintf("No table %q. Pass a table's MRN, or its name as the data map or list_tables shows it.", name)}
 	case 1:
 		return found[0].mrn, nil
 	}
@@ -772,7 +832,7 @@ func (r *run) tableMRN(ctx context.Context, name string) (string, error) {
 	for _, f := range found {
 		labels = append(labels, f.label)
 	}
-	return "", &ToolError{Message: fmt.Sprintf("Several tables are called %q: %s. Pass source.table or the table's MRN.", name, strings.Join(labels, ", "))}
+	return "", &ToolError{From: FromCatalog, Message: fmt.Sprintf("Several tables are called %q: %s. Pass source.table or the table's MRN.", name, strings.Join(labels, ", "))}
 }
 
 func (r *run) searchKnowledge(ctx context.Context, raw json.RawMessage, step *Step) (string, error) {
@@ -794,6 +854,8 @@ func (r *run) searchKnowledge(ctx context.Context, raw json.RawMessage, step *St
 	if err != nil {
 		return "", err
 	}
+	// The list holds titles and summaries; only an entry's own text is judged by what the entry is marked with
+	r.from = FromCatalog
 	if in.About != "" {
 		step.Summary = fmt.Sprintf("Looked up knowledge about %s: %d entr(ies)", truncateRunes(in.About, 120), len(page.Entries))
 	} else {
@@ -819,6 +881,7 @@ func (r *run) readKnowledge(ctx context.Context, raw json.RawMessage, step *Step
 	if err != nil {
 		return "", err
 	}
+	r.from = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{e.MRN}}
 	step.Summary = fmt.Sprintf("Read knowledge entry %s (%s)", e.Title, e.Kind)
 	// A runbook's "wait 15 minutes" is traced the way a query cell is: the answer lists the entries it used, so a number written exactly as an entry read here gives it may stand in the summary without being a figure. Only read_knowledge counts, not search results, so the model has seen the number in its context.
 	if text, err := json.Marshal(e); err == nil {
@@ -839,6 +902,9 @@ const (
 	defaultPipelineRuns   = 20
 	maxPipelineErrorRunes = 300
 )
+
+// ReadFailure is why a run holds text nobody can trace once it was told why a pipeline failed.
+const ReadFailure = "Read why a pipeline failed, which is written outside Marmot"
 
 var pipelineRunStatuses = []string{"running", "completed", "failed", "cancelled"}
 
@@ -874,16 +940,21 @@ func (r *run) pipelineRuns(ctx context.Context, raw json.RawMessage, step *Step)
 	if err != nil {
 		return "", err
 	}
+	r.from = Recorded(page.Runs)
 	byStatus := map[string]int{}
 	for i := range page.Runs {
 		page.Runs[i].Error = truncateRunes(clean(sanitizeText(page.Runs[i].Error)), maxPipelineErrorRunes)
 		byStatus[page.Runs[i].Status]++
+		if page.Runs[i].Error != "" {
+			r.from = Untraced(ReadFailure)
+		}
 	}
 	step.Summary = fmt.Sprintf("Read pipeline runs from the last %s: %s", counted(in.Hours, "hour"), counted(len(page.Runs), "run"))
 	if page.More {
 		step.Summary += ", more not shown"
 	}
 	if len(page.Runs) == 0 {
+		r.from = fromMarmot
 		none := fmt.Sprintf("No pipeline runs matched in the last %d hour(s).", in.Hours)
 		r.allowed.addTrusted(none)
 		return none, nil
@@ -912,6 +983,7 @@ func (r *run) listSources(ctx context.Context, step *Step) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	r.from = FromCatalog
 	step.Summary = fmt.Sprintf("Listed queryable sources: %d", len(sources))
 	acting := r.cfg.Actions.pipelines()
 	if len(sources) == 0 && len(acting) == 0 {
@@ -954,6 +1026,7 @@ func (r *run) listTables(ctx context.Context, raw json.RawMessage, step *Step) (
 	if err != nil {
 		return "", err
 	}
+	r.from = FromCatalog
 	step.Summary = fmt.Sprintf("Listed tables of %s: %d", truncateRunes(in.Source, 80), len(tables))
 	return r.wrapJSON(map[string]any{"tables": tables}), nil
 }
@@ -992,6 +1065,7 @@ func (r *run) runQuery(ctx context.Context, raw json.RawMessage, step *Step) (st
 		return "", err
 	}
 
+	r.from = data.From
 	q := &ranQuery{
 		handle:    "q" + strconv.Itoa(len(r.queries)+1),
 		id:        data.QueryID,

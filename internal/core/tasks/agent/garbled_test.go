@@ -14,12 +14,12 @@ import (
 func TestACallTheServerCouldNotReadIsAskedForAgain(t *testing.T) {
 	garbled := errors.New("status 500: error parsing tool call: invalid character 'W' looking for beginning of value")
 	model := &llmtest.Scripted{Replies: []any{garbled, calls(submitCall("c1", "Nothing to report."))}}
-	out := Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig())
+	out := runOn(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig())
 	if out.Failure != nil || !strings.HasPrefix(model.Turns[1].Text, llm.CallAgain) {
 		t.Errorf("failure = %+v, second turn = %q", out.Failure, model.Turns[1].Text)
 	}
 	model = &llmtest.Scripted{Replies: []any{garbled, garbled, calls(submitCall("c1", "Nothing to report."))}}
-	if out = Run(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure == nil || out.Failure.Code != CodeModelError {
+	if out = runOn(t.Context(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure == nil || out.Failure.Code != CodeModelError {
 		t.Errorf("failure = %+v, want a model error", out.Failure)
 	}
 }
@@ -31,7 +31,7 @@ func TestACallWithUnreadableInputRunsNothing(t *testing.T) {
 			calls(llm.ToolCall{ID: "c1", Name: tool, Input: json.RawMessage(`"{\"hours\": oops"`)}),
 			calls(submitCall("c2", "Nothing to report.")),
 		}}
-		if out := Run(t.Context(), model, &actingBackend{}, &recorder{}, actingConfig()); out.Failure != nil {
+		if out := runOn(t.Context(), model, &actingBackend{}, &recorder{}, actingConfig()); out.Failure != nil {
 			t.Fatal(out.Failure)
 		}
 		if r := model.Turns[1].Results[0]; !r.IsError || !strings.Contains(r.Content, "not valid JSON for this tool") {

@@ -71,11 +71,11 @@ func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*a
 // unread is what a run is told when something a call rests on could not be read: a failure, which says nothing about what it may do.
 func unread(what string, err error) error {
 	log.Warn().Err(err).Msg("Reading what a run may use failed")
-	return &agent.ToolError{Message: "Marmot could not read " + what + ", so nothing was done."}
+	return &agent.ToolError{From: agent.FromCatalog, Message: "Marmot could not read " + what + ", so nothing was done."}
 }
 
 func denied(format string, args ...any) error {
-	return &agent.ToolError{Denied: true, Message: fmt.Sprintf(format, args...)}
+	return &agent.ToolError{Denied: true, From: agent.FromCatalog, Message: fmt.Sprintf(format, args...)}
 }
 
 // actionContext is what observe and propose check first, afresh on every call: the task as saved now and that it is on, its binding, the switches, the principal it runs as and that principal's sight of the source.
@@ -139,7 +139,7 @@ func (g *governed) Observe(ctx context.Context, call agent.ObserveCall) (*agent.
 	}
 	params, err := checkCallParams(sa.spec, b, call.Params)
 	if err != nil {
-		return nil, &agent.ToolError{Message: fmt.Sprintf("The read was not run: %v.", err)}
+		return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("The read was not run: %v.", err)}
 	}
 	out, err := svc.actions.Propose(ctx, actions.Request{
 		By: id.Principal(), Origin: g.origin(), Pipeline: b.Source, Tool: b.Action, Params: params, TaskID: t.ID, RunID: g.runID, TaskName: t.Name,
@@ -166,7 +166,12 @@ func (g *governed) Observe(ctx context.Context, call agent.ObserveCall) (*agent.
 func (g *governed) actionError(ctx context.Context, kind string, b ActionBinding, err error) error {
 	var refusal *actions.Refusal
 	if errors.As(err, &refusal) {
-		return &agent.ToolError{Denied: refusal.Denied, Message: refusal.Message}
+		// That something is not allowed is said by Marmot or by the runner's policy. Why something else failed is said by the plugin, whose errors may quote what it worked on.
+		from := agent.FromCatalog
+		if !refusal.Denied {
+			from = agent.WhyFailed(cmp.Or(b.Title, b.Action), b.Source)
+		}
+		return &agent.ToolError{Denied: refusal.Denied, Message: refusal.Message, From: from}
 	}
 	for _, known := range []error{actions.ErrUnavailable, actions.ErrPaused, actions.ErrToolOff, actions.ErrNotAllowed} {
 		if errors.Is(err, known) {
@@ -336,7 +341,7 @@ func (g *governed) Changes(ctx context.Context) ([]agent.Change, error) {
 		p, err := g.svc.actions.Get(ctx, id.Principal(), pid)
 		var refusal *actions.Refusal
 		if errors.As(err, &refusal) {
-			return nil, &agent.ToolError{Denied: refusal.Denied, Message: refusal.Message}
+			return nil, &agent.ToolError{Denied: refusal.Denied, From: agent.FromCatalog, Message: refusal.Message}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("reading a change the run asked for: %w", err)

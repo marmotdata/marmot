@@ -24,6 +24,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -100,6 +102,10 @@ type DraftInput struct {
 	TimeZone string `json:"time_zone,omitempty"`
 	// Current is the task as it stands when the person changes its words and asks again: the draft starts from it and changes only what the words now say differently. It grants nothing, as what comes back is checked as any draft is.
 	Current *DraftCurrent `json:"current,omitempty"`
+	// From says who wrote the description, the guidance and Current: the person themselves, or a model in another context, with what that held. Unset, they cannot be traced and count as sensitive, so whoever calls Draft has to say, and no client can.
+	From sensitivity.Origin `json:"-"`
+	// ConversationID is the chat that asked for the draft, for the record of what the model used.
+	ConversationID string `json:"-"`
 } // @name TaskDraftInput
 
 // DraftCurrent is a task's present name, trigger and tools, for a draft to start from.
@@ -206,6 +212,8 @@ type Draft struct {
 	ModelWarning      string `json:"model_warning,omitempty"`
 	// RunsOn is that connection as it is now, and absent when there is none to run on. Model is the one that wrote the draft.
 	RunsOn *DraftModel `json:"runs_on,omitempty"`
+	// PlansOn is the connection that would decide on its changes, absent when it asks for none or RunsOn decides.
+	PlansOn *DraftModel `json:"-"`
 	// ReportsTo is the team or channel the person said the results are for. Absent is the person themselves.
 	ReportsTo *ReportsTo `json:"reports_to,omitempty"`
 	// NeedsSwitchingOn is every tool and event it uses that is switched off, worked out when the draft is read. Saving the task switches none of them on.
@@ -387,12 +395,16 @@ func (e *modelFailure) Unwrap() error { return ErrDraftModel }
 
 // draftModelError is the error for a draft whose model call failed. What the server said and its address are only for those who may manage models.
 func draftModelError(actor Actor, c modelconn.Connection, err error) error {
+	manages := actor.Principal != nil && actor.Principal.HasPermission("models", "manage")
+	if why := modelconn.ExplainRefusal(err, manages); why != "" {
+		return &modelFailure{why}
+	}
 	if errors.Is(err, llm.ErrRateLimited) {
 		log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model was busy")
 		return fmt.Errorf("%w: %w", ErrDraftBusy, err)
 	}
 	log.Warn().Str("error", llm.RedactSecrets(err.Error())).Msg("Drafting a task: the model call failed")
-	return &modelFailure{modelconn.Explain(c, err, actor.Principal != nil && actor.Principal.HasPermission("models", "manage"))}
+	return &modelFailure{modelconn.Explain(c, err, manages)}
 }
 
 // draftModel is the model a draft is asked of, and ErrDraftUnavailable or ErrDraftNoDefault when there is none.
@@ -459,34 +471,44 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 		return nil, err
 	}
 	s.draftTables(ctx, id, cat, in.Description+"\n"+in.Guidance)
-	user, err := draftUserTurn(cat, in)
+	said, err := draftUserPieces(cat, in)
 	if err != nil {
 		return nil, err
 	}
+	user := joined(said)
 	if err := modelconn.CheckContext(model.Connection, llm.EstimateTokens(draftSystemPrompt+user, []llm.ToolDef{draftToolDef()})); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDraftModelTooSmall, err)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, draftTimeout)
 	defer cancel()
-	conv := model.Model.Start(draftSystemPrompt, []llm.ToolDef{draftToolDef()})
+	draftID := uuid.NewString()
+	fromMarmot := sensitivity.Origin{Kind: sensitivity.Marmot}
+	conv, err := s.models.Open(callCtx, modelconn.Opening{
+		Use: modelconn.UseDraft, Subject: modelconn.Subject{UserID: actor.userID(), ConversationID: in.ConversationID, DraftID: draftID},
+		Run: model.Connection.ID, System: []modelconn.Piece{{Text: draftSystemPrompt, From: fromMarmot}}, Tools: []llm.ToolDef{draftToolDef()},
+	})
+	if err != nil {
+		return nil, draftModelError(actor, model.Connection, err)
+	}
+	defer conv.Close(context.WithoutCancel(ctx))
 	var usage llm.TokenUsage
-	send := func(turn llm.Turn) (*llm.Reply, error) {
-		r, err := conv.Send(callCtx, turn)
+	send := func(turn modelconn.Turn) (*llm.Reply, error) {
+		r, err := conv.Send(callCtx, turn, nil)
 		if r != nil {
 			usage = usage.Plus(r.Usage).Plus(r.Broken...)
 		}
 		return r, err
 	}
-	reply, err := send(llm.Turn{Text: user})
+	reply, err := send(modelconn.Turn{Text: said})
 	if err != nil {
-		return nil, draftModelError(actor, model.Connection, err)
+		return nil, draftModelError(actor, conv.Connection(), err)
 	}
 	call, ok := draftToolCall(reply)
 	if !ok {
 		// Some models answer in prose the first time; ask once more for the tool call before giving up
-		reply, err = send(llm.Turn{Text: draftNudge})
+		reply, err = send(modelconn.Turn{Text: []modelconn.Piece{{Text: draftNudge, From: fromMarmot}}})
 		if err != nil {
-			return nil, draftModelError(actor, model.Connection, err)
+			return nil, draftModelError(actor, conv.Connection(), err)
 		}
 		call, ok = draftToolCall(reply)
 	}
@@ -510,7 +532,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	logReview(0, cur)
 	for rounds < maxDraftRepairs && cur.fixable() > 0 {
 		rounds++
-		reply, err = send(repairTurn(reply, call.ID, cur))
+		reply, err = send(repeated(repairTurn(reply, call.ID, cur), conv.Holds()))
 		if err != nil {
 			log.Debug().Str("error", llm.RedactSecrets(err.Error())).Int("round", rounds).Msg("Drafting a task: the repair call failed, keeping the best draft")
 			break
@@ -532,7 +554,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	cat.tellZone(best.d, s.now())
 	cat.tellWeeks(best.d)
 	d := best.finish()
-	d.ID, d.Model = uuid.NewString(), model.Model.Name()
+	d.ID, d.Model = draftID, conv.Connection().Model
 
 	sum := sha256.Sum256([]byte(draftSystemPrompt + "\x00" + user))
 	tools := make([]string, 0, len(d.Reads)+len(d.Writes))
@@ -1364,14 +1386,18 @@ func plainFences(s string) string {
 }
 
 func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
+	said, err := draftUserPieces(cat, in)
+	return joined(said), err
+}
+
+// draftUserPieces is draftUserTurn with where each part comes from: the catalogue from Marmot's own, and the rest from whoever asked.
+func draftUserPieces(cat *draftCatalogue, in DraftInput) ([]modelconn.Piece, error) {
 	raw, err := json.Marshal(cat)
 	if err != nil {
-		return "", fmt.Errorf("encoding the catalogue: %w", err)
+		return nil, fmt.Errorf("encoding the catalogue: %w", err)
 	}
 	var b strings.Builder
-	b.WriteString("<catalogue>\n")
-	b.Write(raw)
-	b.WriteString("\n</catalogue>\n\n<description>\n")
+	b.WriteString("\n<description>\n")
 	b.WriteString(plainFences(in.Description))
 	b.WriteString("\n</description>\n")
 	if in.Guidance != "" {
@@ -1382,17 +1408,46 @@ func draftUserTurn(cat *draftCatalogue, in DraftInput) (string, error) {
 	if in.Current != nil {
 		cur, err := json.Marshal(cat.currentView(in.Current))
 		if err != nil {
-			return "", fmt.Errorf("encoding the current task: %w", err)
+			return nil, fmt.Errorf("encoding the current task: %w", err)
 		}
 		b.WriteString("\n<current_task>\n")
 		b.Write(cur)
 		b.WriteString("\n</current_task>\n")
 	}
-	if utf8.RuneCountInString(b.String()) > 200000 {
-		return "", errors.New("the catalogue is too large to draft from")
+	out := []modelconn.Piece{
+		{Text: "<catalogue>\n" + string(raw) + "\n</catalogue>\n", From: agent.FromCatalog},
+		{Text: b.String(), From: in.From},
+	}
+	if utf8.RuneCountInString(joined(out)) > 200000 {
+		return nil, errors.New("the catalogue is too large to draft from")
 	}
 	// Names in the catalogue come from the instance and its runners' manifests, so hidden characters are dropped as they are from every other text that reaches a model.
-	return llm.Scrub(b.String()), nil
+	for i := range out {
+		out[i].Text = llm.Scrub(out[i].Text)
+	}
+	return out, nil
+}
+
+// joined is the text of pieces as a model reads it.
+func joined(pieces []modelconn.Piece) string {
+	var b strings.Builder
+	for _, p := range pieces {
+		b.WriteString(p.Text)
+	}
+	return b.String()
+}
+
+// repeated is a turn whose words quote what was said in a context that holds held.
+func repeated(turn llm.Turn, held sensitivity.Held) modelconn.Turn {
+	from := sensitivity.Origin{Kind: sensitivity.Derived, From: held}
+	out := modelconn.Turn{}
+	if turn.Text != "" {
+		out.Text = []modelconn.Piece{{Text: turn.Text, From: from}}
+	}
+	for _, r := range turn.Results {
+		out.Results = append(out.Results, modelconn.Result{ToolResult: r, From: from})
+	}
+	return out
 }
 
 const draftSystemPrompt = `You help a person set up a Marmot task: a goal an agent completes in the background, on a schedule, when something happens or when asked.

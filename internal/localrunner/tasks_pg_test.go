@@ -24,6 +24,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/tasks"
+	"github.com/marmotdata/marmot/internal/core/tasks/taskstest"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -38,6 +39,14 @@ type script struct {
 }
 
 func (s *script) Start(string, []llm.ToolDef) llm.Conversation { return s }
+
+func (s *script) Chat(string, string, []llm.ToolDef, json.RawMessage) (llm.Chat, error) {
+	return s, nil
+}
+
+func (s *script) SendStream(ctx context.Context, turn llm.Turn, _ func(string)) (*llm.Reply, error) {
+	return s.Send(ctx, turn)
+}
 
 func (s *script) Send(_ context.Context, turn llm.Turn) (*llm.Reply, error) {
 	s.mu.Lock()
@@ -55,7 +64,7 @@ func (s *script) Send(_ context.Context, turn llm.Turn) (*llm.Reply, error) {
 }
 
 func (s *script) Resolve(context.Context, modelconn.Purpose, string) (*modelconn.Resolved, error) {
-	return &modelconn.Resolved{Model: s, Connection: modelconn.Connection{ID: "m", Name: "Scripted", ContextTokens: 200000}}, nil
+	return &modelconn.Resolved{Model: s, Connection: modelconn.Connection{ID: "m", Name: "Scripted", Model: "scripted", ContextTokens: 200000}}, nil
 }
 
 // warehouse is one source with one row, for a run to have evidence to cite.
@@ -107,7 +116,7 @@ func TestAnAgentAsksForAChangeAPersonApprovesItAndItRunsOnce(t *testing.T) {
 	model := &script{Scripted: &llmtest.Scripted{}}
 	limits := tasks.Limits{MaxSteps: 10, MaxQueries: 5, MaxRows: 100, MaxTokens: 100000, TimeoutSeconds: 60}
 	agents := tasks.NewService(tasks.Config{Defaults: limits, Ceilings: limits, MaxConcurrentRuns: 1}, tasks.Deps{
-		DB: r.db, Models: model, Queries: warehouse{}, Catalog: warehouse{}, Access: tasks.NewFlatAccess(users, nil, nil),
+		DB: r.db, Models: taskstest.Through{Finder: model}, Queries: warehouse{}, Catalog: warehouse{}, Access: tasks.NewFlatAccess(users, nil, nil),
 		Actions: broker, Triggers: reports{runner.ToolHub(nil)}, Pipelines: r.schedules,
 	})
 	require.NoError(t, broker.SetGuard(actions.OriginTaskRun, agents.Guard()))

@@ -62,7 +62,7 @@ func TestACurrencyNothingNamesIsSaidToBeAGuess(t *testing.T) {
 			calls(query("c1", c.statement)),
 			calls(submitCall("c2", c.summary, figure("n", "q1", 1, c.column))),
 		}}
-		out := Run(context.Background(), model, billed(c.column, c.more...), &recorder{}, cfg)
+		out := runOn(context.Background(), model, billed(c.column, c.more...), &recorder{}, cfg)
 		if out.Failure != nil {
 			t.Errorf("%s: %v", c.name, out.Failure)
 			continue
@@ -82,7 +82,7 @@ func TestMoneyOfAGuessedCurrencyHasTwoDecimals(t *testing.T) {
 		return &QueryData{QueryID: "00000000-0000-0000-0000-000000000001", Columns: []QueryColumn{{Name: "billed", Type: "numeric"}}, Rows: [][]any{{1577.2}}}, nil
 	}}
 	model := &llmtest.Scripted{Replies: []any{calls(query("c1", "SELECT billed FROM pickups")), calls(submitCall("c2", "Billed ${{n}}", figure("n", "q1", 1, "billed")))}}
-	out := Run(context.Background(), model, backend, &recorder{}, testConfig())
+	out := runOn(context.Background(), model, backend, &recorder{}, testConfig())
 	if out.Failure != nil || out.Result.Summary != "Billed $1577.20\n\n"+guessedCurrency {
 		t.Errorf("%+v %v", out.Result, out.Failure)
 	}
