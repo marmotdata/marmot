@@ -330,7 +330,7 @@ func run(t *testing.T, f *fake, more ...obj) (found, error) {
 		out.edges = append(out.edges, fmt.Sprintf("%s %s %s", short(e.Source), e.Type, short(e.Target)))
 	}
 	for _, p := range res.NotRead {
-		out.notRead = append(out.notRead, strings.TrimSpace(short(p.Under)+" "+p.Type+": "+p.Reason))
+		out.notRead = append(out.notRead, strings.TrimSpace(short(p.Under)+" "+p.Type)+": "+p.Reason)
 	}
 	for _, s := range res.Statistics {
 		out.stats[short(s.AssetMRN)+" "+s.MetricName] = s.Value

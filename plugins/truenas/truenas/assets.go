@@ -83,15 +83,20 @@ func (d *discovery) addAll() {
 	d.addMachines(system, typeContainer, d.lxc)
 }
 
-// unread names what the run could not read, so that Marmot keeps what it knew of it. A pool goes by its MRN, which covers the datasets below it.
+// unread names what the run could not read, so that Marmot keeps what it knew of it. Where datasets are missing their pools are named too, without a type, because that also keeps the links a pool has to what is on it.
 func (d *discovery) unread() []pluginsdk.NotRead {
 	var out []pluginsdk.NotRead
 	for _, p := range d.notRead {
-		part := pluginsdk.NotRead{Type: p.assetType, Reason: p.reason}
 		if p.under != "" {
-			part.Under = d.data[p.under]
+			out = append(out, pluginsdk.NotRead{Under: d.data[p.under], Reason: p.reason})
+			continue
 		}
-		out = append(out, part)
+		out = append(out, pluginsdk.NotRead{Type: p.assetType, Reason: p.reason})
+		if p.assetType == typeDataset {
+			for _, pool := range d.pools {
+				out = append(out, pluginsdk.NotRead{Under: d.data[pool.Name], Reason: p.reason})
+			}
+		}
 	}
 	return out
 }
@@ -162,7 +167,7 @@ func (d *discovery) addPools(system string) {
 		d.data[p.Name], d.data["/mnt/"+p.Name] = mrn, mrn
 		d.add(typePool, p.Name, mrn, PoolFields{Status: p.Status, Healthy: p.Healthy, Layout: p.layout(), LastScan: p.lastScan(), Path: p.Path})
 		// The data of an offline pool is out of reach like that of a locked dataset.
-		d.locked[mrn], d.hidden[mrn] = p.offline(), p.offline() || d.mustHaveRead(typeDataset) != nil
+		d.locked[mrn], d.hidden[mrn] = p.outOfSight(), p.outOfSight() || d.mustHaveRead(typeDataset) != nil
 		d.link(system, mrn, edgeContains)
 		if p.Size != nil && p.Allocated != nil {
 			d.count(mrn, "total_bytes", *p.Size)

@@ -43,6 +43,8 @@ type pool struct {
 		Percent float64  `json:"percentage"`
 	} `json:"scan"`
 	Topology map[string][]vdev `json:"topology"`
+	// unlisted is set when TrueNAS leaves out even the dataset at the top of the pool, so it left out all of them.
+	unlisted bool
 }
 
 // vdev is a group of disks or one disk. TrueNAS documents only that it is an object, so every field may be missing.
@@ -63,7 +65,13 @@ func (p *pool) offline() bool {
 	return p.Topology == nil || p.Status == "OFFLINE" || p.Status == "UNAVAIL"
 }
 
+// outOfSight reports a pool whose datasets TrueNAS doesn't list, whatever state it gives the pool.
+func (p *pool) outOfSight() bool { return p.offline() || p.unlisted }
+
 func (p *pool) unreadable() string {
+	if !p.offline() {
+		return fmt.Sprintf("Marmot can't read the datasets of the pool %s, because TrueNAS doesn't list them. The pool's state is %s.", p.Name, p.Status)
+	}
 	return fmt.Sprintf("Marmot can't read the datasets of the pool %s, because the pool is offline.", p.Name)
 }
 
@@ -393,6 +401,13 @@ func (n *nas) readDatasets(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		for i := range n.pools {
+			p := &n.pools[i]
+			p.unlisted = !slices.ContainsFunc(all, func(d *dataset) bool { return d.ID == p.Name })
+			if p.unlisted && !p.offline() {
+				n.leaveOut(p.Name, typeDataset, p.unreadable())
+			}
+		}
 		for _, d := range all {
 			if !isInternal(d.ID) {
 				d.cover(snapshots, replications)
@@ -557,8 +572,8 @@ func (n *nas) appsLeftBehind(ctx context.Context) error {
 		return nil //nolint:nilerr // what can't be read is named, not a failure
 	}
 	for i := range n.pools {
-		if n.pools[i].offline() {
-			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't tell whether there are apps, because no pool is chosen for them in TrueNAS and the pool %s is offline.", n.pools[i].Name))
+		if p := &n.pools[i]; p.outOfSight() || p.Status != "ONLINE" && p.Status != "DEGRADED" {
+			n.leaveOut("", typeApp, fmt.Sprintf("Marmot can't tell whether there are apps, because no pool is chosen for them in TrueNAS and the state of the pool %s is %s.", p.Name, p.Status))
 			return nil
 		}
 		left, err := n.exists(ctx, n.pools[i].Name+"/ix-apps")

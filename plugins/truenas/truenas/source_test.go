@@ -95,7 +95,12 @@ func TestPartsNotRead(t *testing.T) {
 			f.refuse[method] = "EACCES"
 			got, err := run(t, f)
 			require.NoError(t, err)
-			assert.Equal(t, []string{types[says] + ": Marmot can't read " + says + ", because its API key may not. Give the user marmot the role Readonly Admin."}, got.notRead)
+			reason := ": Marmot can't read " + says + ", because its API key may not. Give the user marmot the role Readonly Admin."
+			want := []string{types[says] + reason}
+			if types[says] == typeDataset {
+				want = append(want, "pool/truenas/nas.fast"+reason, "pool/truenas/nas.tank"+reason)
+			}
+			assert.Equal(t, want, got.notRead)
 			for mrn, a := range got.assets {
 				assert.NotEqual(t, types[says], a.Type, "%s counts as read when it is sent", mrn)
 			}
@@ -126,7 +131,7 @@ func TestPartsNotRead(t *testing.T) {
 		f.items["sharing.smb.query"] = append(f.items["sharing.smb.query"], obj{"name": "Backup", "path": "/mnt/fast/backup", "enabled": true}, obj{"name": "Fast", "path": "/mnt/fast", "enabled": true})
 		got, err := run(t, f)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"pool/truenas/nas.fast Dataset: Marmot can't read the datasets of the pool fast, because the pool is offline."}, got.notRead)
+		assert.Equal(t, []string{"pool/truenas/nas.fast: Marmot can't read the datasets of the pool fast, because the pool is offline."}, got.notRead)
 		assert.Contains(t, got.assets, "pool/truenas/nas.fast")
 		assert.Contains(t, got.assets, "dataset/truenas/nas.tank.media")
 		assert.Equal(t, false, got.assets["share/truenas/nas.smb.backup"].Metadata["reachable"])
@@ -344,7 +349,7 @@ func TestAppsPoolTakenAway(t *testing.T) {
 
 	f.edit("pool.query", "fast", obj{"status": "OFFLINE", "topology": nil})
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
-	require.ErrorContains(t, err, "the pool fast is offline")
+	require.ErrorContains(t, err, "the state of the pool fast is OFFLINE")
 	f.refuse["pool.query"] = "EACCES"
 	_, err = execute(t, f, toolApp, obj{"name": "jellyfin"})
 	require.ErrorContains(t, err, "Marmot can't read the pools")
@@ -379,4 +384,80 @@ func TestLockedShareAndPausedScrub(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, false, root.assets["share/truenas/nas.smb.media"].Metadata["reachable"])
 	assert.Equal(t, "scrub paused since 2026-12-21", got.assets["pool/truenas/nas.tank"].Metadata["last_scan"])
+}
+
+// losses are the assets and links of a full run that a later one neither sends nor names, which Marmot removes. It keeps a link when one of its ends is kept or named without a type.
+func losses(full, part found, notRead []pluginsdk.NotRead) []string {
+	short := func(mrn string) string { return strings.TrimPrefix(mrn, "mrn://asset/") }
+	kept, named := map[string]bool{}, map[string]bool{}
+	var keep func(mrn string)
+	keep = func(mrn string) {
+		if kept[mrn] {
+			return
+		}
+		kept[mrn] = true
+		for _, e := range full.edges {
+			if below, ok := strings.CutPrefix(e, mrn+" "+edgeContains+" "); ok {
+				keep(below)
+			}
+		}
+	}
+	for _, p := range notRead {
+		if p.Type == "" {
+			named[short(p.Under)] = true
+			keep(short(p.Under))
+			continue
+		}
+		for mrn, a := range full.assets {
+			if a.Type == p.Type {
+				keep(mrn)
+			}
+		}
+	}
+	var out []string
+	for mrn := range full.assets {
+		if _, sent := part.assets[mrn]; !sent && !kept[mrn] {
+			out = append(out, mrn)
+		}
+	}
+	keeps := func(end string) bool {
+		_, sent := part.assets[end]
+		return named[end] || kept[end] && !sent
+	}
+	for _, e := range full.edges {
+		ends := strings.Split(e, " ")
+		if !slices.Contains(part.edges, e) && !keeps(ends[0]) && !keeps(ends[len(ends)-1]) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestNothingIsLostUnnamed(t *testing.T) {
+	broken := map[string]func(*fake){}
+	for _, method := range []string{"pool.query", "pool.dataset.query", "pool.snapshottask.query", "replication.query", "disk.query", "service.query", "sharing.smb.query", "sharing.nfs.query", "docker.status", "docker.config", "app.query", "vm.query", "container.query"} {
+		broken[method] = func(f *fake) { f.refuse[method] = "EACCES" }
+	}
+	for _, state := range []string{"OFFLINE", "UNAVAIL", "FAULTED", "SUSPENDED", "REMOVED", "ONLINE"} {
+		broken["pool "+state] = func(f *fake) {
+			f.edit("pool.query", "fast", obj{"status": state, "healthy": false})
+			f.items["pool.dataset.query"] = slices.DeleteFunc(f.items["pool.dataset.query"], func(d obj) bool { return d["pool"] == "fast" })
+			f.edit("disk.query", "nvme0n1", obj{"pool": nil})
+		}
+	}
+	for name, breaks := range broken {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.items["sharing.smb.query"] = append(f.items["sharing.smb.query"], obj{"name": "Plain", "path": "/mnt/fast/plain", "enabled": true}, obj{"name": "Backup", "path": "/mnt/fast/backup", "enabled": true})
+			full, err := run(t, f)
+			require.NoError(t, err)
+			breaks(f)
+			part, err := run(t, f)
+			require.NoError(t, err)
+			res, err := (&Source{}).Discover(t.Context(), f.config())
+			require.NoError(t, err)
+			require.NotEmpty(t, res.NotRead)
+			assert.Empty(t, losses(full, part, res.NotRead))
+		})
+	}
 }

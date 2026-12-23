@@ -397,7 +397,7 @@ func (n *nas) datasetUsage(ctx context.Context, name string) (shortened, string,
 	i := slices.IndexFunc(n.datasets, func(d *dataset) bool { return d.ID == name || d.Mountpoint == name && name != "" })
 	if i < 0 {
 		for j := range n.pools {
-			if p := &n.pools[j]; p.offline() && within(strings.TrimPrefix(name, "/mnt/"), p.Name) {
+			if p := &n.pools[j]; p.outOfSight() && within(strings.TrimPrefix(name, "/mnt/"), p.Name) {
 				return nil, "", status.Error(codes.FailedPrecondition, p.unreadable())
 			}
 		}
