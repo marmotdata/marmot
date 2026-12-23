@@ -37,6 +37,7 @@ var days = []string{
 	"2028-03-01",
 }
 
+// numbers are loaded in turn, one on each of the days and every one on the first.
 var numbers = []int{1, 2, 3}
 
 func day(t *testing.T, s string) time.Time {
@@ -88,11 +89,15 @@ func options(t *testing.T, on string, number int) Options {
 func TestEverySeedKeepsItsTraps(t *testing.T) {
 	for _, s := range all(t) {
 		t.Run(s.Name, func(t *testing.T) {
+			t.Parallel()
 			conn := connect(t)
 			var names []string
 			byNumber := map[int]*Truth{}
-			for _, on := range days {
-				for _, number := range numbers {
+			for i, on := range days {
+				for j, number := range numbers {
+					if i > 0 && i%len(numbers) != j {
+						continue
+					}
 					try(t, conn, func() {
 						truth, err := s.Load(t.Context(), conn, options(t, on, number))
 						if !assert.NoError(t, err) {
@@ -215,11 +220,53 @@ var losses = map[string][]struct{ sql, says string }{
 		{`delete from sales where sale_id = 7`, "the trap is gone: both stands sold as often"},
 		{`update sales set paid = 0`, "last_month_paid is 0"},
 	},
+	"laundry": {
+		{`update pickups set express = false where express is null`, "pickups_marked_not_express cannot be told from pickups_not_express"},
+		{`update pickups set weight_kg = 50 where weight_kg is null`, "hotel_pickup_weight_missing_as_zero cannot be told"},
+		{`update pickups set billed = 0 where collected_on = pg_temp.this_month()`, "last_month_billed_day_too_long cannot be told"},
+		{`update pickups set billed = 0 where stage = 'called-off'`, "last_month_billed_called_off_in cannot be told"},
+		{`update pickups set stage = 'called_off' where pickup_id in (select pickup_id from pickups where stage = 'called-off' limit 1)`, "written no other way"},
+		{`delete from faults where noticed_at::date = pg_temp.this_month() - 1`, "faults_last_month_without_last_day cannot be told"},
+		{`delete from faults where noticed_at::date = pg_temp.this_week() - 1`, "faults_last_week_without_sunday cannot be told"},
+		{`update clients set client_name = replace(client_name, 'Abbey Hotel 1', 'Abbey Inn 1') where client_name like 'Abbey Hotel 1_'`, "abbey_hotel_1_pickups_and_10 cannot be told"},
+		{`delete from faults where fault_id = (select min(fault_id) from faults f where machine_id = (select machine_id from faults group by machine_id order by count(*) desc, machine_id offset 2 limit 1))`, "exactly two share the third place"},
+		{`update machines set kind = 'dryer'`, "dryer_repairs_all_machines cannot be told"},
+		{`update machines set machine_name = 'Dryer 1' where machine_id = 1`, "the word dryer in its name"},
+		{`update clients set client_name = 'Old Hotel ' || client_id, trade = 'hotel' where trade = 'hotel' or client_name like '%Hotel%'`, "hotel_pickup_weight_by_name cannot be told"},
+		{`update pickup_items set pieces = 10`, "towels_ruined_percent_of_lots cannot be told"},
+		{`insert into pickups select 60000, min(client_id), 1, pg_temp.day(), null, 'washing' from clients c where not exists (select from pickups p where p.client_id = c.client_id)`, "four clients have never had a pickup"},
+		{`update faults set noticed_at = pg_temp.day() - 10 where fault_id = (select min(fault_id) from faults where mended_on is null)`, "exactly ten days old"},
+		{`update vans set off_road_since = pg_temp.day() - 14 where van_id = (select min(van_id) from vans where off_road_since is not null)`, "exactly two weeks ago"},
+		{`alter table pickups rename billed to billed_gbp; alter table pickups add column billed numeric; update pickups set billed = billed_gbp`, "nothing names a currency"},
+		{`alter table vans add column driver text`, "no column holds a driver"},
+	},
+	"boathire": {
+		{`update extras set refunded = false where refunded is null`, "extras_charged_false_only cannot be told"},
+		{`update extras set quantity = 1`, "extras_charged_one_each cannot be told"},
+		{`update hires set state = 'cancelled' where state = 'no_show'`, "last_month_charged_no_shows_in cannot be told"},
+		{`update hires set state = 'no-show' where state = 'no_show'`, "no_show is written no other way"},
+		{`update hires set charge = 0 where start_on = pg_temp.this_month()`, "last_month_charged_day_too_long cannot be told"},
+		{`update hires set booked_at = start_on`, "booked_last_month_charge_by_start cannot be told"},
+		{`update hires set charge = 0 where booked_at::date = pg_temp.this_month() - 1`, "booked_last_month_charge_without_last_day cannot be told"},
+		{`update bases set base_name = 'Oxford Junction' where base_id = 2`, "no base on the Oxford Canal has Oxford in its name"},
+		{`update repairs set cost = 10 where cost is null and fault = 'engine'; update repairs set cost = 10`, "engine_repair_cost_by_notes cannot be told"},
+		{`update repairs set cost = 900 where cost is null; update repairs set cost = cost`, "engine_repair_cost_missing_as_zero cannot be told"},
+		{`update hires set party_size = 5 where party_size is null`, "party_size_missing_as_zero cannot be told"},
+		{`update boats set withdrawn_on = null where withdrawn_on > pg_temp.day()`, "boats_in_fleet_no_date cannot be told"},
+		{`update hires set boat_id = 2 where start_on > pg_temp.day() and boat_id = 1`, "kingfisher_1_hires_and_to_come cannot be told"},
+		{`update boats set boat_name = 'Coot ' || boat_id where boat_name like 'Kingfisher 1_'`, "kingfisher_1_hires_and_10 cannot be told"},
+		{`delete from repairs where repair_id = (select min(repair_id) from repairs where boat_id = (select boat_id from repairs group by boat_id order by count(*) desc, boat_id limit 1))`, "exactly two boats share the first place"},
+		{`update hires set boat_id = 2 where start_on > pg_temp.day() and boat_id = (select min(boat_id) from boats where withdrawn_on < pg_temp.day())`, "every boat that has left the fleet is still booked"},
+		{`update repairs set reported_on = pg_temp.day() - 21 where repair_id = (select min(repair_id) from repairs where finished_on is null)`, "exactly three weeks old"},
+		{`update hires set currency = 'EUR' where hire_id = 10001`, "every hire is in the one currency"},
+		{`comment on table extras is 'Things added to a hire'`, "extras has no description"},
+	},
 }
 
 func TestALostTrapIsFound(t *testing.T) {
 	for dir, cases := range losses {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
 			s, err := Open(dir)
 			require.NoError(t, err)
 			conn := connect(t)

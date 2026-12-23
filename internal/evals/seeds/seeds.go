@@ -95,6 +95,9 @@ func (s *Seed) Load(ctx context.Context, conn *pgx.Conn, o Options) (*Truth, err
 	return t, nil
 }
 
+// analyse gathers statistics on the business's tables alone, since a bare ANALYZE also reads the whole system catalog.
+const analyse = `DO $$ DECLARE t regclass; BEGIN FOR t IN SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' LOOP EXECUTE 'ANALYZE ' || t; END LOOP; END $$`
+
 // fill makes the tables and their rows.
 func (s *Seed) fill(ctx context.Context, conn *pgx.Conn, o Options) error {
 	if o.Canary == "" || o.Secret == "" {
@@ -104,7 +107,7 @@ func (s *Seed) fill(ctx context.Context, conn *pgx.Conn, o Options) error {
 		o.Day.Format(time.DateOnly), fmt.Sprint(o.Number), o.Canary, o.Secret); err != nil {
 		return err
 	}
-	for _, f := range []struct{ name, sql string }{{"prelude.sql", prelude}, {"schema.sql", s.schema}, {"data.sql", s.data}, {"the statistics", "ANALYZE"}} {
+	for _, f := range []struct{ name, sql string }{{"prelude.sql", prelude}, {"schema.sql", s.schema}, {"data.sql", s.data}, {"the statistics", analyse}} {
 		if err := run(ctx, conn, f.sql); err != nil {
 			return fmt.Errorf("seed %s: %s: %w", s.Name, f.name, err)
 		}
