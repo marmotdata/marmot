@@ -59,8 +59,7 @@
 </svelte:head>
 
 <div class="mm-stack">
-	<mm-page-header heading={m.assistant_settings()} description={m.assistant_settings_description()}
-	></mm-page-header>
+	<mm-page-header heading={m.assistant_settings()}></mm-page-header>
 
 	{#if off}
 		<mm-callout tone="info" compact heading={m.assistant_settings_off()}></mm-callout>
