@@ -68,7 +68,7 @@ func TestTheSummaryOfEveryModel(t *testing.T) {
 		"| small | 4     | 20   | 65.0%     | ", "2 of 4", "$0.05", "| small | chat/c01 | 3 of 5 | wrong_figure ×2",
 		"wrong_figure (withdrawn left in) ×1", "currency ×1", "| small | mistake_beside    | 1    | chat/c00 |",
 		"- small, chat/c00, run 2: invented_figure 12,340\n  > Revenue was £12,340.\n  > It rose.",
-		"throttled is left out: the model's API failed on three runs in a row", "small stopped at its spending cap with 3 runs to go",
+		"throttled is left out: the model's API failed on three runs in a row", "small stopped at its spending limit with 3 runs to go",
 	} {
 		require.Contains(t, text, want)
 	}
@@ -90,4 +90,19 @@ func TestARowOverDifferentThingsSaysSo(t *testing.T) {
 func TestTheSameResultsAlwaysPrintTheSameTable(t *testing.T) {
 	l := []Launch{launch("m", 30, 5, func(c, r int) bool { return (c+r)%3 != 0 })}
 	require.Equal(t, Summarise(l).Text(false), Summarise(l).Text(false))
+}
+
+func TestARunTheSpendingLimitCutShortCountsForNothing(t *testing.T) {
+	whole := launch("small", 4, 5, always)
+	cut := launch("small", 4, 5, always)
+	cut.Results = append(cut.Results, Result{Case: "c00", Run: 6, CutShort: true, Hard: []string{"invented_figure 1"}, Problems: []string{"wrong_figure"}, Seconds: 900}, Result{Case: "unseen", Run: 1, CutShort: true})
+	want, got := Summarise([]Launch{whole}).Rows[0], Summarise([]Launch{cut})
+	row := got.Rows[0]
+	require.Equal(t, want.Runs, row.Runs)
+	require.Len(t, row.Cases, len(want.Cases))
+	require.InDelta(t, want.Rate, row.Rate, 1e-9)
+	require.InDelta(t, want.P90Seconds, row.P90Seconds, 1e-9)
+	require.Zero(t, row.Hard)
+	require.Empty(t, row.Flaky)
+	require.Contains(t, got.Text(false), "reached its spending limit in the middle of 2 run")
 }

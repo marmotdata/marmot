@@ -53,6 +53,8 @@ type Result struct {
 	Recovered []string `json:"recovered,omitempty"`
 	// Retried is a run asked again because the model's API failed, rather than the assistant
 	Retried bool `json:"retried,omitempty"`
+	// CutShort is a run the spending limit stopped on its way: it is kept for reading, and no table or comparison counts it
+	CutShort bool `json:"cut_short,omitempty"`
 }
 
 // Meta is what a launch was measured on: two launches can only be told apart by a change when everything else here is the same.
@@ -84,11 +86,16 @@ type Meta struct {
 	PriceInput  float64 `json:"price_input,omitempty"`
 	PriceOutput float64 `json:"price_output,omitempty"`
 	PriceDate   string  `json:"price_date,omitempty"`
+	// PriceCacheRead and PriceCacheWrite are what tokens read from and written to the model's cache were counted at
+	PriceCacheRead  float64 `json:"price_cache_read,omitempty"`
+	PriceCacheWrite float64 `json:"price_cache_write,omitempty"`
+	// MaxUSD is the spending limit, where 0 is none
+	MaxUSD float64 `json:"max_usd,omitempty"`
 	// USD is what every run cost, those asked again included
 	USD float64 `json:"usd"`
 	// AskedAgain counts the runs asked again after the model's API failed
 	AskedAgain int `json:"asked_again"`
-	// NotRun counts the runs the spending cap stopped
+	// NotRun counts the runs that never started because the spending limit was reached
 	NotRun int `json:"not_run,omitempty"`
 	// Invalid says why the launch counts for nothing, such as a provider that kept turning it away; its results are kept for reading and left out of every table
 	Invalid string `json:"invalid,omitempty"`

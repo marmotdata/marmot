@@ -772,6 +772,11 @@ func checkData(c evalCase, steps []step, s *sink, stored []*assistant.Message, c
 	return problems, notes
 }
 
+// cutShort reports whether the spending limit held back one of a run's requests, so that the run says nothing about the model.
+func cutShort(steps []step) bool {
+	return slices.ContainsFunc(steps, func(st step) bool { return st.Unsent })
+}
+
 // apiFailed says why a run's model calls failed, when any did: an error from the API, or a turn that could not be sent. A tool call that the model wrote so badly that its server could not read it is the model's own failure, so that run counts as it went.
 func apiFailed(steps []step, problems []string) string {
 	for _, st := range steps {
@@ -936,6 +941,8 @@ type step struct {
 	Error   string           `json:"error,omitempty"`
 	// Garbled is an error that the model caused: a tool call its server could not read
 	Garbled bool `json:"garbled,omitempty"`
+	// Unsent is a request the spending limit held back
+	Unsent bool `json:"unsent,omitempty"`
 }
 
 // event is one thing streamed to the person, as the panel receives it.

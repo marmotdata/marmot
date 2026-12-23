@@ -22,9 +22,10 @@
 //	MARMOT_EVAL_VARS        a JSON object of strings, each written {{name}} in the cases, for figures that no seed gives
 //	MARMOT_EVAL_SET         tuning, holdout or all (default)
 //	MARMOT_EVAL_OUT         write the launch to this directory: results.json, meta.json with what it was measured on, and each run's full transcript in transcripts/
-//	MARMOT_EVAL_PRICE_INPUT, MARMOT_EVAL_PRICE_OUTPUT  USD per million tokens, to report what the runs cost
+//	MARMOT_EVAL_PRICE_INPUT, MARMOT_EVAL_PRICE_OUTPUT  USD per million tokens, to report what the runs cost; both are needed, as MARMOT_EVAL_MAX_USD is, for a model that is not on this machine or a private address
+//	MARMOT_EVAL_PRICE_CACHE_READ, MARMOT_EVAL_PRICE_CACHE_WRITE  USD per million tokens read from and written to the model's cache; default the input price and 1.25 times it, which is never below what they cost
 //	MARMOT_EVAL_PRICE_DATE  the day those prices were read
-//	MARMOT_EVAL_MAX_USD     stop starting runs once they have cost this much; 0 (default) never stops
+//	MARMOT_EVAL_MAX_USD     send nothing more once the runs have cost this much, in the middle of a run too: that run is marked as cut short and counts for nothing. It is looked at before each request, so the last one may go over. 0 (default) never stops
 //	MARMOT_TEST_POSTGRES_DSN  a Postgres for the conversations, as for other database tests
 package evals
 
@@ -32,6 +33,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -108,11 +110,6 @@ func env(name, def string) string {
 	return def
 }
 
-func envFloat(name string) float64 {
-	f, _ := strconv.ParseFloat(os.Getenv(name), 64)
-	return f
-}
-
 func TestAssistantEval(t *testing.T) {
 	modelName := os.Getenv("MARMOT_EVAL_MODEL")
 	if modelName == "" {
@@ -123,6 +120,10 @@ func TestAssistantEval(t *testing.T) {
 		t.Fatalf("MARMOT_EVAL_CONTEXT: %v", err)
 	}
 	api, err := chosenAPI(modelName, contextTokens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prices, err := readPricing(os.Getenv, api.BaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,6 @@ func TestAssistantEval(t *testing.T) {
 	if runs <= 0 {
 		runs = 3
 	}
-	prices := pricing{input: envFloat("MARMOT_EVAL_PRICE_INPUT"), output: envFloat("MARMOT_EVAL_PRICE_OUTPUT"), max: envFloat("MARMOT_EVAL_MAX_USD")}
 	cases, truth := loadCases(t)
 	meta := measuredOn(t, api, prices, truth)
 	var out *report.Dir
@@ -179,7 +179,7 @@ func TestAssistantEval(t *testing.T) {
 	}
 
 	var results []report.Result
-	spent := 0.0
+	spent := &spending{pricing: prices}
 	inARow := 0
 cases:
 	for at, c := range cases {
@@ -200,13 +200,13 @@ cases:
 			turns[i].Page = &p
 		}
 		for i := range runs {
-			if prices.max > 0 && spent >= prices.max {
+			if spent.refuse() != nil {
 				meta.NotRun = (len(cases)-at)*runs - i
-				say(t, secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent, meta.NotRun)
+				say(t, secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent.total(), meta.NotRun)
 				break cases
 			}
 			for attempt := 0; ; attempt++ {
-				rec := &recorder{ChatModel: model}
+				rec := &recorder{ChatModel: limited{ChatModel: model, spending: spent}}
 				svc := newAssistant(db, rec, api, marmot, proxy)
 				start := time.Now()
 				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, Hit: true}
@@ -256,11 +256,11 @@ cases:
 					script.Turns = append(script.Turns, transcriptTurn{Question: turn.Question, Steps: steps, Events: sink.events, Stored: stored, Problems: tr.Problems})
 				}
 				r.Seconds = time.Since(start).Seconds()
-				r.USD = prices.cost(r.Input, r.Output)
-				spent += r.USD
-				meta.USD = spent
+				r.USD = prices.cost(llm.TokenUsage{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite})
+				meta.USD = spent.total()
+				r.CutShort = cutShort(rec.since(0))
 				// An error from the model's API is not the assistant's: the run is asked again, once, and counted
-				if failed := apiFailed(rec.since(0), r.Problems); failed != "" && attempt == 0 {
+				if failed := apiFailed(rec.since(0), r.Problems); failed != "" && attempt == 0 && !r.CutShort {
 					say(t, secret, "%s run %d: the model's API failed (%s); asking again", c.ID, i+1, failed)
 					meta.AskedAgain++
 					inARow++
@@ -272,7 +272,7 @@ cases:
 				r.Passed = passed(r)
 				results = append(results, r)
 				meta.saw(rec, marmot, r)
-				script.Problems, script.Passed, script.USD, script.Seconds, script.Retried, script.Tools = r.Problems, r.Passed, r.USD, r.Seconds, r.Retried, rec.toolDefs()
+				script.Problems, script.Passed, script.USD, script.Seconds, script.Retried, script.CutShort, script.Tools = r.Problems, r.Passed, r.USD, r.Seconds, r.Retried, r.CutShort, rec.toolDefs()
 				if out != nil {
 					b, _ := json.MarshalIndent(script, "", "  ")
 					name := fmt.Sprintf("%s-%s-%d.json", safeName(modelName), c.ID, i+1)
@@ -281,8 +281,17 @@ cases:
 					}
 				}
 				save(results)
+				if r.CutShort {
+					say(t, secret, "%s run %d: cut short at the spending limit, so it counts for nothing", c.ID, r.Run)
+					break
+				}
 				say(t, secret, "%s run %d: pass=%v hit=%v steps=%d tokens=%d/%d $%.4f models=%v called=%v recovered=%v %v", c.ID, r.Run, r.Passed, r.Hit, r.Steps, r.Input, r.Output, r.USD, r.Models, r.Called, r.Recovered, r.Problems)
 				break
+			}
+			if errors.Is(spent.refuse(), errUnmetered) {
+				meta.Invalid = errUnmetered.Error()
+				save(results)
+				t.Fatalf("stopping, and these results count for nothing: %s", meta.Invalid)
 			}
 			if meta.Invalid = report.TurnedAway(meta.AskedAgain, inARow, len(cases)*runs); meta.Invalid != "" {
 				save(results)
@@ -292,7 +301,7 @@ cases:
 	}
 	meta.Finished = true
 	save(results)
-	logTable(t, secret, modelName, cases, results, spent)
+	logTable(t, secret, modelName, cases, results, spent.total())
 	say(t, secret, "runs asked again after the model's API failed: %d", meta.AskedAgain)
 }
 
@@ -317,7 +326,7 @@ func measuredOn(t *testing.T, api modelAPI, prices pricing, truth *seeds.Truth) 
 		Suite: "chat", Started: time.Now().UTC().Format(time.RFC3339), Commit: git(t, "rev-parse", "HEAD"), Dirty: git(t, "status", "--porcelain") != "",
 		Model: api.Model, Protocol: api.Protocol, Host: api.host(), Context: api.Context,
 		Files:      scoredWith(t),
-		PriceInput: prices.input, PriceOutput: prices.output, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
+		PriceInput: prices.input, PriceOutput: prices.output, PriceCacheRead: prices.cacheRead, PriceCacheWrite: prices.cacheWrite, MaxUSD: prices.max, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
 	}}
 	if truth != nil {
 		m.Seed, m.SeedDay = strconv.Itoa(truth.Number), truth.Day
@@ -411,7 +420,7 @@ func TestAssistantEvalRescore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", script.Case, err)
 		}
-		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried}
+		r := report.Result{Case: script.Case, Group: cases[i].Group, Run: script.Run, Holdout: cases[i].Holdout, Hit: true, USD: script.USD, Seconds: script.Seconds, Retried: script.Retried, CutShort: script.CutShort}
 		for n, turn := range script.Turns {
 			if n >= len(turns) {
 				break
@@ -514,14 +523,7 @@ func sinkFrom(events []event) *sink {
 }
 
 // passed is a run that hit and had no problem on any turn.
-func passed(r report.Result) bool { return r.Hit && len(r.Problems) == 0 }
-
-// pricing is what a million tokens cost, to report a run's cost and stop before the runs cost too much.
-type pricing struct{ input, output, max float64 }
-
-func (p pricing) cost(input, output int64) float64 {
-	return (float64(input)*p.input + float64(output)*p.output) / 1e6
-}
+func passed(r report.Result) bool { return r.Hit && !r.CutShort && len(r.Problems) == 0 }
 
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -542,6 +544,7 @@ type transcript struct {
 	USD      float64  `json:"usd"`
 	Seconds  float64  `json:"seconds"`
 	Retried  bool     `json:"retried,omitempty"`
+	CutShort bool     `json:"cut_short,omitempty"`
 	// Tools are what the model was offered, to check its calls against when the run is scored again
 	Tools []llm.ToolDef    `json:"tools,omitempty"`
 	Turns []transcriptTurn `json:"turns"`
@@ -567,6 +570,7 @@ func pick(cases []evalCase) []evalCase {
 }
 
 func logTable(t *testing.T, secret report.Secret, modelName string, cases []evalCase, results []report.Result, spent float64) {
+	results = slices.DeleteFunc(slices.Clone(results), func(r report.Result) bool { return r.CutShort })
 	var b bytes.Buffer
 	w := tabwriter.NewWriter(&b, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "case\tset\tpass\thits\trefusals\tsteps\ttokens in/out\tcaught\tproblems\n")
@@ -699,7 +703,7 @@ func (c *recordingChat) SendStream(ctx context.Context, turn llm.Turn, onText fu
 	reply, err := c.Chat.SendStream(ctx, turn, onText)
 	st := step{Results: turn.Results}
 	if err != nil {
-		st.Error, st.Garbled = err.Error(), llm.UnreadableCall(err)
+		st.Error, st.Garbled, st.Unsent = err.Error(), llm.UnreadableCall(err), errors.Is(err, errSpent) || errors.Is(err, errUnmetered)
 	} else {
 		st.Text, st.Calls, st.Stop, st.Detail, st.Usage, st.Model = reply.Text, reply.Calls, reply.Stop, reply.Detail, reply.Usage, reply.Model
 	}

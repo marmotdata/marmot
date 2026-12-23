@@ -134,8 +134,17 @@ func Summarise(launches []Launch) Summary {
 		if !l.Meta.Finished {
 			s.Notes = append(s.Notes, l.Path+" was cut short: it has only the runs it got to.")
 		}
+		cut := 0
+		for _, r := range l.Results {
+			if r.CutShort {
+				cut++
+			}
+		}
+		if cut > 0 {
+			s.Notes = append(s.Notes, fmt.Sprintf("%s reached its spending limit in the middle of %d run, which is not counted.", l.Path, cut))
+		}
 		if l.Meta.NotRun > 0 {
-			s.Notes = append(s.Notes, fmt.Sprintf("%s stopped at its spending cap with %d runs to go.", l.Path, l.Meta.NotRun))
+			s.Notes = append(s.Notes, fmt.Sprintf("%s stopped at its spending limit with %d runs to go.", l.Path, l.Meta.NotRun))
 		}
 	}
 	for _, model := range slices.Sorted(maps.Keys(byModel)) {
@@ -156,6 +165,9 @@ func newRow(model string, launches []Launch) Row {
 		row.USD += l.Meta.USD
 		row.AskedAgain += l.Meta.AskedAgain
 		for _, r := range l.Results {
+			if r.CutShort {
+				continue
+			}
 			key := l.Meta.Suite + "/" + r.Case
 			c := cases[key]
 			if c == nil {
