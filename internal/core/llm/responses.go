@@ -420,6 +420,12 @@ func (c *responsesConversation) streamOnce(ctx context.Context, turn Turn, onTex
 		case "response.completed", "response.incomplete":
 			out := event.Response
 			if len(done) > 0 {
+				// A message that was cut off may be told of only here. A call that was is not one to run
+				for i, item := range out.Output {
+					if _, told := done[i]; !told && item.Type != itemCall {
+						done[i] = item
+					}
+				}
 				out.Output = nil
 				for _, i := range slices.Sorted(maps.Keys(done)) {
 					out.Output = append(out.Output, done[i])
@@ -454,6 +460,8 @@ func (c *responsesConversation) keep(items []responsesItem, out responsesReply) 
 	var (
 		texts   []string
 		refused bool
+		// unsealed is set when reasoning came without what is sent back of it
+		unsealed bool
 	)
 	// last is the end of what is kept: reasoning that nothing follows is refused when it comes back
 	kept, last := items, len(items)
@@ -461,6 +469,7 @@ func (c *responsesConversation) keep(items []responsesItem, out responsesReply) 
 		switch item.Type {
 		case itemReasoning:
 			if item.EncryptedContent == "" {
+				unsealed = true
 				continue
 			}
 			if len(item.Summary) == 0 {
@@ -487,6 +496,9 @@ func (c *responsesConversation) keep(items []responsesItem, out responsesReply) 
 		}
 	}
 	kept = kept[:last]
+	if unsealed {
+		kept = append(items, withoutReasoning(kept[len(items):])...)
+	}
 	if last == len(items) {
 		kept = append(kept, saidItem("assistant", noReply))
 	}

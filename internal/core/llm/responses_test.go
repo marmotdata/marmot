@@ -322,3 +322,30 @@ func TestOnlyOpenAIsOwnAddressSpeaksResponses(t *testing.T) {
 		assert.Equal(t, own, is, base)
 	}
 }
+
+func TestResponsesKeepsTheTextOfAMessageCutOff(t *testing.T) {
+	cut := `{"type":"message","id":"msg_9","status":"incomplete","role":"assistant","content":[{"type":"output_text","text":"Half an ans","annotations":[]}]}`
+	cutCall := `{"type":"function_call","id":"fc_9","status":"incomplete","call_id":"call_9","name":"search","arguments":"{\"q"}`
+	m, _ := fakeResponses(t, OpenAIConfig{}, streamReply(
+		event("response.output_item.done", `,"output_index":0,"item":`+thinking),
+		event("response.output_text.delta", `,"output_index":1,"delta":"Half an ans"`),
+		event("response.incomplete", `,"response":`+response("incomplete", `,"incomplete_details":{"reason":"max_output_tokens"}`, thinking, cut, cutCall))))
+	reply, err := m.Start("s", nil).(Chat).SendStream(context.Background(), Turn{Text: "x"}, func(string) {})
+	require.NoError(t, err)
+	assert.Equal(t, StopMaxTokens, reply.Stop)
+	assert.Equal(t, "Half an ans", reply.Text)
+	assert.Empty(t, reply.Calls, "a call that was cut off is not run")
+}
+
+func TestResponsesACallWhoseReasoningIsMissingLosesItsID(t *testing.T) {
+	m, f := fakeResponses(t, OpenAIConfig{}, jsonReply(response("completed", "", `{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":null}`, calling)), jsonReply(response("completed", "", finalWord)))
+	c := m.Start("s", []ToolDef{searchTool})
+	_, err := c.Send(context.Background(), Turn{Text: "x"})
+	require.NoError(t, err)
+	_, err = c.Send(context.Background(), Turn{Results: []ToolResult{{CallID: "call_1", Content: "two"}}})
+	require.NoError(t, err)
+	sent := inputOf(t, f.bodies[1])
+	require.Len(t, sent, 4)
+	assert.Equal(t, "call_1", sent[2]["call_id"])
+	assert.NotContains(t, sent[2], "id")
+}
