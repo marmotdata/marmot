@@ -28,6 +28,8 @@ const internalBase = "http://marmot.internal"
 type transport struct {
 	api   http.Handler
 	token string
+	// own is the token that says what the person may do themselves. It is token, but for a turn held to a channel's team.
+	own string
 	// access answers whether the person may make a call, without making it; see SetAccess.
 	access http.Handler
 }
@@ -37,7 +39,7 @@ func (t *transport) denied(ctx context.Context, p *preparedCall) bool {
 	if t.access == nil {
 		return false
 	}
-	res, err := (&transport{api: t.access, token: t.token}).do(ctx, p.method, p.target, p.body)
+	res, err := (&transport{api: t.access, token: t.own}).do(ctx, p.method, p.target, p.body)
 	return err == nil && res.Status == http.StatusForbidden
 }
 

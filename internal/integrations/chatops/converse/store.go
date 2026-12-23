@@ -330,6 +330,41 @@ func (s *store) changePosts(ctx context.Context, t *thread, refersTo string) ([]
 	})
 }
 
+// home is the channel a thread is in, and whether others read it.
+func (s *store) home(ctx context.Context, threadID string) (channelID string, shared bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT channel_id, audience_team_id IS NOT NULL FROM chat_threads WHERE id::text = $1`, threadID).Scan(&channelID, &shared)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, fmt.Errorf("reading where a chat thread is: %w", err)
+	}
+	return channelID, shared, nil
+}
+
+// behind is a change that was decided or ran out while its messages still have buttons.
+type behind struct {
+	connectionID, channelID, userID string
+	shared                          bool
+	// ref is what the buttons were recorded with.
+	ref string
+}
+
+// behind are the changes of conversations, plugins' aside, that ended without a press, such as in Marmot. One whose thread is held is left to that turn.
+func (s *store) behind(ctx context.Context, now time.Time) ([]behind, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT DISTINCT t.connection_id, t.channel_id, t.user_id::text, t.audience_team_id IS NOT NULL, b.ref
+		FROM chat_buttons b JOIN chat_threads t ON t.id::text = split_part(b.ref, ' ', 1) JOIN assistant_actions a ON a.id::text = split_part(b.ref, ' ', 3)
+		WHERE b.used_at IS NULL AND b.kind IN ('change_approve', 'change_stop') AND (a.status NOT IN ('pending', 'waiting', 'running') OR a.status = 'pending' AND a.expires_at <= $1)
+			AND (t.locked_until IS NULL OR t.locked_until < $1) AND EXISTS (SELECT 1 FROM chat_posts p WHERE p.thread_id = t.id AND p.kind = 'answer' AND p.ref = a.id::text)
+		LIMIT 100`, now)
+	if err != nil {
+		return nil, fmt.Errorf("reading the changes that ended elsewhere: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (behind, error) {
+		var b behind
+		err := r.Scan(&b.connectionID, &b.channelID, &b.userID, &b.shared, &b.ref)
+		return b, err
+	})
+}
+
 // left are the changes of a conversation a message in the thread still has buttons for.
 func (s *store) left(ctx context.Context, t *thread, now time.Time) ([]string, error) {
 	rows, err := s.db.Query(ctx, `

@@ -41,6 +41,8 @@ type Decision struct {
 	Typed string
 	// ShownInFull is set from chat when the message showed all of what the change would write: its Body, since Display shortens long values and leaves lines out.
 	ShownInFull bool
+	// By is who approves a change of a channel's conversation in a direct message: the person the caller is, held to nothing. The change is made as them, and all else of the turn as the caller, who hears only whether it worked.
+	By *Caller
 }
 
 // ActionState is how an action from ExtraTools stands.

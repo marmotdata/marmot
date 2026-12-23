@@ -44,14 +44,17 @@ type world struct {
 	platform *chattest.Platform
 	model    *llmtest.Scripted
 	api      *api
-	chat     *assistant.Service
-	bots     *chatops.Service
-	conns    *chatops.Connections
-	svc      *Service
-	conn     string
-	team     string
-	people   map[string]*user.User
-	events   int
+	mux      *http.ServeMux
+	// refuses is the account the fake Slack does not deliver to.
+	refuses string
+	chat    *assistant.Service
+	bots    *chatops.Service
+	conns   *chatops.Connections
+	svc     *Service
+	conn    string
+	team    string
+	people  map[string]*user.User
+	events  int
 }
 
 // api stands for Marmot's API: it answers reads from get, records every request with who made it, and lets nothing without a chat token through.
@@ -62,6 +65,8 @@ type api struct {
 	mu   sync.Mutex
 	get  map[string]string
 	seen []request
+	// wrote is the answer to a write.
+	wrote string
 }
 
 type request struct {
@@ -82,6 +87,9 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && !ok {
 			w.WriteHeader(http.StatusNotFound)
 			answer = `{"error":"not found"}`
+		}
+		if r.Method != http.MethodGet && !ok {
+			answer = a.wrote
 		}
 		if answer == "" {
 			answer = `{}`
@@ -130,6 +138,7 @@ func newWorld(t *testing.T, replies ...any) *world {
 	}))
 	w.api = &api{auth: authService, users: w.users, get: map[string]string{}}
 	mux := http.NewServeMux()
+	w.mux = mux
 	mux.Handle("/", w.api)
 	mux.Handle("PUT /api/v1/assets/{id}", w.api)
 	w.chat = assistant.New(w.db, models, assistant.Config{BaseURL: root})
@@ -139,7 +148,7 @@ func newWorld(t *testing.T, replies ...any) *world {
 		return set.ApproveFromChat, err
 	})
 	w.svc = New(Deps{
-		DB: w.db, Bots: w.bots, Assistant: w.chat, Tokens: authService, Audience: audience,
+		DB: w.db, Bots: w.bots, Assistant: w.chat, Tokens: authService, Audience: audience, Users: w.users,
 		Authenticate: func(ctx context.Context, token string) (auth.Principal, auth.Credential, int) {
 			return common.AuthenticateChatToken(ctx, w.users, authService, &config.Config{}, token)
 		},

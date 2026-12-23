@@ -120,6 +120,8 @@ type Caller struct {
 	// Principal and Credential are what their request authenticated as, for ExtraTools with permissions and sign-in checks of their own.
 	Principal  auth.Principal
 	Credential auth.Credential
+	// OwnToken is set for a turn held to a channel's team, whose Token is too: it is the person's own, and only tells whether they may make a change, which they alone then approve. Nothing is read with it.
+	OwnToken string
 	// Via is where the turn came from and who else reads its answer.
 	Via Via
 }
@@ -227,7 +229,11 @@ func (s *Service) SetAccess(h http.Handler) {
 func (s *Service) transport(c Caller) *transport {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return &transport{api: s.api, access: s.access, token: c.Token}
+	own := c.OwnToken
+	if own == "" {
+		own = c.Token
+	}
+	return &transport{api: s.api, access: s.access, token: c.Token, own: own}
 }
 
 // Status is what the person's panel needs to know before they write.
@@ -515,7 +521,14 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 	case approve && a.Ref != "":
 	case approve:
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_approved", map[string]any{"operation": a.Operation, "digest": a.digest})
-		content, isErr = s.execute(ctx, c, a, state.nonce)
+		by := c
+		if d.By != nil {
+			by = *d.By
+		}
+		content, isErr = s.execute(ctx, by, a, state.nonce)
+		if d.By != nil {
+			content = madeApart(a)
+		}
 	default:
 		s.audit(ctx, c.UserID, a.ConversationID, a.ID, "action_rejected", map[string]any{"operation": a.Operation})
 		if content == "" {

@@ -38,6 +38,8 @@ type turn struct {
 	caller assistant.Caller
 	// quiet is set for a turn that decides on a change: its card says what became of it, and a message is posted only when there is more to say.
 	quiet bool
+	// bare is set where it is not known who reads the channel now, so that its messages keep nothing but how a change ended.
+	bare bool
 
 	mu  sync.Mutex
 	out *stream.Stream
@@ -278,6 +280,12 @@ func (t *turn) redraw(ctx context.Context, a *assistant.Action, problem string) 
 	}
 	out, rec := t.changeMessage(ctx, t.caller, a, problem)
 	for _, p := range posts {
+		out, rec := out, rec
+		if t.isApart(p) {
+			out, rec = t.apartMessage(ctx, a, problem), apartRecord(a)
+		} else if t.bare {
+			out, _ = changeView{title: "This change", url: t.conversationURL(t.thread.conversationID), note: stands(a.Status)}.message(t.platform.Limits(), t.linkBase)
+		}
 		err := chatops.Clean(t.creds, chat.Retry(ctx, replyWait, func(ctx context.Context) error { return t.platform.Edit(ctx, t.creds, p.ref(), out) }))
 		if err != nil && !errors.Is(err, chat.ErrGone) {
 			log.Warn().Err(err).Msg("The message of a change in chat could not be edited")
@@ -294,6 +302,10 @@ func (t *turn) decide(ctx context.Context, c assistant.Caller, actionID string, 
 	a, err := t.action(ctx, actionID)
 	if err != nil {
 		return err
+	}
+	if d.Approve && a.Ref == "" && d.Version != shownAs(a) {
+		t.redraw(ctx, a, "This is not what the message showed. Look at it again.")
+		return nil
 	}
 	if d.Approve && a.Status == assistant.ActionPending {
 		running := *a

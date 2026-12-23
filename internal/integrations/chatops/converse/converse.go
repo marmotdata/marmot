@@ -324,6 +324,9 @@ func (s *Service) TookOver(ctx context.Context) {
 	if s.deps.Actions != nil {
 		s.every(ctx, s.changesEvery, func(ctx context.Context) { s.refresh(ctx, "") })
 	}
+	if s.deps.Users != nil {
+		s.every(ctx, s.changesEvery, s.catchUp)
+	}
 }
 
 // every runs f now and then again and again until ctx ends or the service closes.
@@ -424,7 +427,7 @@ func (h *hints) due(key string, every time.Duration, now time.Time) bool {
 	return true
 }
 
-// caller is who a turn acts for. It is built from the token alone, so what the person may do is worked out as for any request, and nothing but this function makes one.
+// caller is who a turn acts for. It is built from the token alone, so what the person may do is worked out as for any request, and no turn has one that was made elsewhere.
 func (s *Service) caller(ctx context.Context, u *user.User, at place, who audience) (assistant.Caller, error) {
 	token, err := s.deps.Tokens.GenerateChatToken(ctx, u, who.teamID, auth.ChatTokenTTL)
 	if err != nil {
@@ -434,8 +437,14 @@ func (s *Service) caller(ctx context.Context, u *user.User, at place, who audien
 	if status != http.StatusOK || p == nil {
 		return assistant.Caller{}, errNotNow
 	}
+	own := ""
+	if who.teamID != "" {
+		if own, err = s.deps.Tokens.GenerateChatToken(ctx, u, "", auth.ChatTokenTTL); err != nil {
+			return assistant.Caller{}, err
+		}
+	}
 	return assistant.Caller{
-		UserID: u.ID, Username: u.Username, Name: u.Name, Token: token, Principal: p, Credential: cred,
+		UserID: u.ID, Username: u.Username, Name: u.Name, Token: token, OwnToken: own, Principal: p, Credential: cred,
 		Via: assistant.Via{Surface: at.actor.Provider, AudienceTeamID: who.teamID, Direct: at.direct && who.teamID == ""},
 	}, nil
 }

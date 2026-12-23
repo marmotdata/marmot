@@ -72,14 +72,14 @@ func TestInAChannelAChangeIsOnlyCancelled(t *testing.T) {
 	w := asking(t, describes("Every order."), says("Left as it is."))
 	w.answersIn("C1", "alice", "bob")
 	w.say(w.mention("alice", "C1", "T1", "Describe orders"))
-	id, _ := w.button("Approve")
-	assert.Empty(t, id)
-	assert.Contains(t, w.card("change").Body, "open it in Marmot")
+	_, on := w.button("Approve")
+	assert.Equal(t, "dm-alice", on.ChannelID, "it is only offered to her alone")
+	assert.Contains(t, w.card("change").Body, sentToYou)
 	assert.Equal(t, notYours, w.pressed("bob", "Cancel").Reply)
 	assert.Empty(t, w.pressed("alice", "Cancel").Reply)
 	assert.Contains(t, w.card("change").Body, "Nothing changed")
 	for _, c := range w.platform.Calls() {
-		if c.Op == "send" {
+		if c.Op == "send" && c.To.ChannelID != "dm-alice" {
 			assert.Equal(t, chat.Target{ChannelID: "C1", ThreadID: "T1"}, c.To)
 		}
 	}

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"sync"
 	"testing"
@@ -233,6 +234,73 @@ func TestAConversationSaysWhereItBegan(t *testing.T) {
 		}
 		if want := began[c.ID]; c.Surface != want || one.Surface != want {
 			t.Errorf("listed as from %q and read as from %q, want %q", c.Surface, one.Surface, want)
+		}
+	}
+}
+
+// inChannel is c as a chat platform makes them for a channel whose team may do nothing.
+func inChannel(c Caller, team string) Caller {
+	own := inDM(c)
+	own.Via = Via{Surface: "slack", AudienceTeamID: team}
+	own.Principal = auth.Narrow(own.Principal, nil)
+	return own
+}
+
+// A change asked for in a channel is approved by its person in a direct message, and made as them.
+func TestAChannelsChangeIsApprovedInADirectMessage(t *testing.T) {
+	var heard string
+	h := newHarness(t, PlanLimits{}, describing("Every order."), func(turn llm.Turn) *llm.Reply {
+		heard = turn.Results[0].Content
+		return answer("Done.")
+	})
+	h.svc.SetChatApprovals(func(context.Context) (bool, error) { return true, nil })
+	h.api.get = map[string]string{"/api/v1/assets/a1": `{"id":"a1","name":"orders","user_description":"Orders."}`}
+	team := uuid.NewString()
+	e := &events{}
+	if err := h.svc.Send(t.Context(), inChannel(h.alice, team), "", "Change orders", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	a := pendingAction(t, e)
+	by := func(c Caller) Decision { return Decision{Approve: true, ShownInFull: true, By: &c} }
+	narrowedToo := inDM(h.alice)
+	narrowedToo.Principal = auth.Narrow(narrowedToo.Principal, nil)
+	toldToOpenMarmot(t, "by someone else", h.svc.DecideOn(t.Context(), inChannel(h.alice, team), a.ID, by(inDM(h.bob)), &events{}))
+	toldToOpenMarmot(t, "by a caller held to a channel", h.svc.DecideOn(t.Context(), inChannel(h.alice, team), a.ID, by(narrowedToo), &events{}))
+	toldToOpenMarmot(t, "with the turn held to nothing", h.svc.DecideOn(t.Context(), inDM(h.alice), a.ID, by(inDM(h.alice)), &events{}))
+	partly := by(inDM(h.alice))
+	partly.ShownInFull = false
+	toldToOpenMarmot(t, "not shown in full", h.svc.DecideOn(t.Context(), inChannel(h.alice, team), a.ID, partly, &events{}))
+	if w := h.api.writes(); len(w) != 0 {
+		t.Fatalf("it was made: %+v", w)
+	}
+	if err := h.svc.DecideOn(t.Context(), inChannel(h.alice, team), a.ID, by(inDM(h.alice)), &events{}); err != nil {
+		t.Fatal(err)
+	}
+	if w := h.api.writes(); len(w) != 1 {
+		t.Errorf("writes = %+v", w)
+	}
+	if want := madeApart(&Action{Status: ActionDone}); heard != want {
+		t.Errorf("the model heard %q, not %q", heard, want)
+	}
+}
+
+// Whether a change may be asked for in a channel is up to the person who approves it, not to everyone who reads there.
+func TestAChangeInAChannelTakesThePersonsOwnAccess(t *testing.T) {
+	for own, asked := range map[string]bool{"own": true, "": false} {
+		h := newHarness(t, PlanLimits{}, describing("Every order."), answer("You may not."))
+		h.svc.SetAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer own" {
+				w.WriteHeader(http.StatusForbidden)
+			}
+		}))
+		c := inChannel(h.alice, uuid.NewString())
+		c.OwnToken = own
+		e := &events{}
+		if err := h.svc.Send(t.Context(), c, "", "Change orders", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.last("action") != nil; got != asked {
+			t.Errorf("with the token %q it was asked for: %t", own, got)
 		}
 	}
 }

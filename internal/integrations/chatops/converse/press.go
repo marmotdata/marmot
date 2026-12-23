@@ -60,7 +60,7 @@ func (s *Service) Press(ctx context.Context, connectionID string, p chat.Press) 
 	}
 	switch b.kind {
 	case pressApprove, pressStop:
-		return s.pressChange(ctx, at, u, b)
+		return s.pressChange(ctx, at, u, b, p.On)
 	case pressProposal, pressTurnDown:
 		return s.pressOwn(ctx, at, u, b, p.On)
 	case pressClaim:
@@ -77,7 +77,7 @@ func (s *Service) Press(ctx context.Context, connectionID string, p chat.Press) 
 }
 
 // pressChange decides on a change of a conversation, where that conversation is held.
-func (s *Service) pressChange(ctx context.Context, at place, u *user.User, b *button) chat.PressResult {
+func (s *Service) pressChange(ctx context.Context, at place, u *user.User, b *button, on chat.Ref) chat.PressResult {
 	failed := func(err error) chat.PressResult {
 		log.Error().Err(err).Str("connection_id", at.connectionID).Msg("Acting on a chat button failed")
 		return chat.PressResult{Reply: tryLater}
@@ -92,7 +92,23 @@ func (s *Service) pressChange(ctx context.Context, at place, u *user.User, b *bu
 		return chat.PressResult{Reply: "Changes are only approved in a direct message."}
 	}
 	who := audience{}
-	var err error
+	// apart is where they were sent a change of a channel's conversation to decide, which goes on in the channel
+	var apart *place
+	channel, shared, err := s.store.home(ctx, parts[0])
+	if err != nil {
+		return failed(err)
+	}
+	if at.direct && shared {
+		shown, err := s.store.post(ctx, at.connectionID, on.ChannelID, on.MessageID)
+		if err != nil {
+			return failed(err)
+		}
+		if shown == nil || shown.refersTo != parts[2] {
+			return chat.PressResult{Reply: pressedLate}
+		}
+		from := at
+		apart, at.direct, at.target.ChannelID = &from, false, channel
+	}
 	if !at.direct {
 		if who, err = s.audience(ctx, at.connectionID, at.target.ChannelID); errors.Is(err, errNoAnswers) {
 			return chat.PressResult{Reply: pressedLate}
@@ -127,7 +143,15 @@ func (s *Service) pressChange(ctx context.Context, at place, u *user.User, b *bu
 	if !s.start(func(ctx context.Context) {
 		turn.run(ctx, func(ctx context.Context, c assistant.Caller, sink assistant.Sink) error {
 			// Only a message that showed all of a change has the button that approves it
-			return turn.decide(ctx, c, parts[2], assistant.Decision{Approve: approve, Version: b.version, ShownInFull: approve}, sink)
+			d := assistant.Decision{Approve: approve, Version: b.version, ShownInFull: approve}
+			if approve && apart != nil {
+				own, err := s.caller(ctx, u, *apart, audience{})
+				if err != nil {
+					return err
+				}
+				d.By = &own
+			}
+			return turn.decide(ctx, c, parts[2], d, sink)
 		})
 	}) {
 		letGo()

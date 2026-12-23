@@ -388,19 +388,23 @@ func (t *turn) changeMessage(ctx context.Context, c assistant.Caller, a *assista
 	v := changeView{url: conversation, note: stands(a.Status), stopLabel: "Cancel"}
 	rec := post{kind: kindAnswer, refersTo: a.ID, state: stateDone}
 	version := ""
-	mint := func(kind string) *button {
-		return newButton(t.at.connectionID, kind, t.thread.id+" "+t.thread.conversationID+" "+a.ID+" "+t.at.target.ThreadID, version, t.user.ID, a.ExpiresAt)
-	}
+	mint := func(kind string) *button { return t.button(kind, a, version) }
 	switch id := proposalOf(a); {
 	case a.Ref == "":
 		v.title, v.brief, v.full = apiChange(a)
 		if a.Status != assistant.ActionPending {
 			break
 		}
+		version = shownAs(a)
 		v.stop = mint(pressStop)
-		may, why := t.mayApproveHere(ctx, a)
-		if v.note = why; may {
+		may, why := t.mayApproveInChat(ctx, a)
+		switch {
+		case !may:
+			v.note = why
+		case t.at.direct:
 			v.approve, v.note = mint(pressApprove), "Nothing has changed yet. Approve it to go ahead."
+		default:
+			v.note = t.sendApart(ctx, a)
 		}
 	case id != "" && t.s.deps.Actions != nil:
 		p, err := t.s.deps.Actions.Get(ctx, c.Principal, id)
@@ -442,11 +446,13 @@ func (s *Service) withButtons(ctx context.Context, l chat.Limits, linkBase strin
 	return out
 }
 
-// mayApproveHere reports whether the button may be offered on a change through Marmot's own API. The assistant decides again when it is pressed.
-func (t *turn) mayApproveHere(ctx context.Context, a *assistant.Action) (may bool, why string) {
-	if !t.at.direct {
-		return false, "To approve it, open it in Marmot."
-	}
+// button is a button of a message about a change. Those of every message about it mean the same thing, so that one press spends them all.
+func (t *turn) button(kind string, a *assistant.Action, version string) *button {
+	return newButton(t.at.connectionID, kind, t.thread.id+" "+t.thread.conversationID+" "+a.ID+" "+t.at.target.ThreadID, version, t.user.ID, a.ExpiresAt)
+}
+
+// mayApproveInChat reports whether a change through Marmot's own API may be approved in a direct message. The assistant decides again when it is.
+func (t *turn) mayApproveInChat(ctx context.Context, a *assistant.Action) (may bool, why string) {
 	if a.Destructive {
 		return false, "To approve it, open it in Marmot: it needs a recent sign-in."
 	}

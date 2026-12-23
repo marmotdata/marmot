@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chat/chattest"
@@ -51,6 +52,9 @@ func (w *world) onSlack() (*chattest.API, *chattest.Conn) {
 			Channel string `json:"channel"`
 		}
 		r.JSON(w.t, &in)
+		if w.refuses != "" && in.Channel == w.refuses {
+			return chattest.Reply{Body: map[string]any{"ok": false, "error": "cannot_dm_bot"}}
+		}
 		if strings.HasPrefix(in.Channel, "U") {
 			in.Channel = "D" + in.Channel[1:]
 		}
@@ -65,7 +69,7 @@ func (w *world) onSlack() (*chattest.API, *chattest.Conn) {
 	})
 	dialer := chattest.NewDialer()
 	client := &slack.Client{API: fake.URL + "/api", HTTP: chat.HTTPClient(5 * time.Second), Dial: dialer.Dial, ResponseOrigins: []string{fake.URL}}
-	bots := chatops.NewService(chatops.Config{RootURL: root}, chatops.Deps{DB: w.db, Conns: slackBot{}, Platforms: []chat.Platform{client}, Users: w.users, Teams: team.NewService(team.NewPostgresRepository(w.db))})
+	bots := chatops.NewService(chatops.Config{RootURL: root}, chatops.Deps{DB: w.db, Conns: slackBot{}, Platforms: []chat.Platform{client}, Users: w.users, Teams: team.NewService(team.NewPostgresRepository(w.db)), Settings: settings.NewPostgresStore(w.db)})
 	w.bots = bots
 	w.svc.deps.Bots = bots
 	bots.SetConversation(w.svc)

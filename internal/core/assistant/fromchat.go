@@ -34,7 +34,14 @@ func decideInMarmot(why string) error {
 // mayDecideFromChat is asked of every decision c makes in chat. An approval takes a direct message that showed the whole change. Any decision carries the turn on, so one by someone who is not held to an audience is refused for a conversation held in a channel: what the turn reads stays in the conversation, which the channel's next answer is written from.
 func (s *Service) mayDecideFromChat(ctx context.Context, c Caller, a *Action, d Decision) error {
 	if d.Approve {
-		if err := mayApproveFromChat(c, d); err != nil {
+		by := c
+		if d.By != nil {
+			by = *d.By
+			if by.UserID != c.UserID || !auth.IsNarrowed(c.Principal) || a.Ref != "" {
+				return decideInMarmot("Marmot could not tell who is asking")
+			}
+		}
+		if err := mayApproveFromChat(by, d); err != nil {
 			return err
 		}
 	}
@@ -88,6 +95,14 @@ func (s *Service) mayMakeFromChat(ctx context.Context, a *Action) error {
 		return decideInMarmot("approving from chat is switched off")
 	}
 	return nil
+}
+
+// madeApart is what the model of a channel's conversation hears of a change made with more than the channel may read: how it ended, and nothing of what came back.
+func madeApart(a *Action) string {
+	if a.Status == ActionDone {
+		return "The person approved this change in a direct message, and it was made. To link to it or go on with it, look it up."
+	}
+	return "The person approved this change in a direct message, but it could not be made. They can see why in Marmot."
 }
 
 // inChannel reports whether a conversation is held in a channel others read.
