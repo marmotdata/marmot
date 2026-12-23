@@ -44,14 +44,3 @@ func TestStoredAs(t *testing.T) {
 	_, ok := storedAs(strings.Repeat("é", 40))
 	assert.False(t, ok, "how many of these fit depends on the server's encoding")
 }
-
-func TestAfterBracket(t *testing.T) {
-	for code, want := range map[string]string{
-		"SELECT (v).peek":          ").peek",
-		"SELECT a[1] . x.\"Peek\"": "] . x.\"Peek\"",
-		"SELECT $1.peek":           "$1.peek",
-		"SELECT o.peek":            "",
-	} {
-		assert.Equal(t, want, afterBracket.FindString(code), code)
-	}
-}

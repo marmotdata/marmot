@@ -3,7 +3,9 @@ package postgresql
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -90,7 +92,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	if err := tx.QueryRow(ctx, `SELECT pg_catalog.current_setting('standard_conforming_strings') = 'on'`).Scan(&conforming); err != nil {
 		return nil, fmt.Errorf("reading how strings are written: %w", err)
 	}
-	var unknown, safe, every, dotted, bracketed, codes []string
+	var unknown, safe, every, dotted, codes []string
 	add := func(texts []string) {
 		for _, text := range texts {
 			code, ok := withoutStrings(text, conforming)
@@ -99,22 +101,16 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 				out.opaque = append(out.opaque, "<unreadable text>")
 			}
 			codes = append(codes, code)
-			for _, m := range afterDot.FindAllStringSubmatch(code, -1) {
-				if stored, ok := storedAs(m[1]); ok {
-					dotted = append(dotted, stored...)
-				}
-			}
-			for _, chain := range afterBracket.FindAllString(code, -1) {
-				for _, name := range anyName.FindAllString(chain, -1) {
-					if stored, ok := storedAs(name); ok {
-						bracketed = append(bracketed, stored...)
-					}
-				}
-			}
 			every, unknown, safe = append(every, e...), append(unknown, u...), append(safe, s...)
 		}
 	}
 	add(texts)
+	// Only what a person writes can call a function as if it were a column. PostgreSQL stores a view, a policy or a check with the call written out.
+	for _, m := range afterDot.FindAllStringSubmatch(codes[0], -1) {
+		if stored, ok := storedAs(m[1]); ok {
+			dotted = append(dotted, stored...)
+		}
+	}
 
 	// A domain runs its checks on every value of it, and those are read like the statement. One that uses something else someone made is not followed further.
 	rows, err = tx.Query(ctx, `WITH RECURSIVE `+usedTypes+`
@@ -139,7 +135,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	add(checks)
 
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and one that takes a whole row, or what a row turns into, can be written like a column of it. After a bracket or a parameter that goes for a value of any type.
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and any that takes one argument can be written like a column.
 	rows, err = tx.Query(ctx, `
 		SELECT DISTINCT p.proname::text
 		FROM pg_catalog.pg_proc p
@@ -147,10 +143,9 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
 				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-			OR (p.proname = ANY ($3::text[]) OR p.proname = ANY ($4::text[])) AND n.nspname <> 'pg_catalog' AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1
-				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))
-				AND (p.proname = ANY ($4::text[]) OR p.provariadic <> 0 OR EXISTS (SELECT FROM pg_catalog.pg_type a WHERE a.oid = p.proargtypes[0] AND a.typtype IN ('c', 'd', 'p'))
-					OR EXISTS (SELECT FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_type a ON a.oid = c.castsource WHERE c.casttarget = p.proargtypes[0] AND c.castcontext = 'i' AND a.typtype IN ('c', 'd')))`, unknown, safe, dotted, bracketed)
+			OR p.proname = ANY ($3::text[]) AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1 AND p.proargtypes[0] <> 'internal'::regtype
+				AND NOT (n.nspname = 'pg_catalog' AND (p.provolatile = 'i' OR p.proname = ANY ($4::text[])))
+				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))`, unknown, safe, dotted, slices.Collect(maps.Keys(safeFunctions)))
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
@@ -160,7 +155,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	out.opaque = append(out.opaque, functions...)
 
-	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run, unless it is an operator that has to be written and is not. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
+	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run. Any other operator counts when its sign is written, whatever its types. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
 	rows, err = tx.Query(ctx, `
 		WITH RECURSIVE `+usedTypes+`, made AS (
 			SELECT p.oid, p.proname::text AS name FROM pg_catalog.pg_proc p
@@ -168,16 +163,18 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 				SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
 				WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e' AND (p.provolatile = 'i' OR e.extname = 'pg_trgm'))
 		), hidden AS (
-			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other FROM pg_catalog.pg_operator
-			WHERE strpos($3, oprname) > 0 OR oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
-			UNION ALL SELECT castfunc, castsource, casttarget FROM pg_catalog.pg_cast
-			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr WHERE a.amopmethod IN (403, 405)
-			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily
+			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other, false AS written FROM pg_catalog.pg_operator
+			WHERE oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
+			UNION ALL SELECT oprcode::oid, oprleft, oprright, true FROM pg_catalog.pg_operator
+			WHERE strpos($3, oprname) > 0 AND oprname NOT IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
+			UNION ALL SELECT castfunc, castsource, casttarget, false FROM pg_catalog.pg_cast
+			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype, false FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr WHERE a.amopmethod IN (403, 405)
+			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype, false FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily
 				WHERE f.opfmethod IN (403, 405) OR NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = amproc AND d.deptype = 'e')
-			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid FROM pg_catalog.pg_range
+			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid, false FROM pg_catalog.pg_range
 		)
 		SELECT DISTINCT made.name FROM made JOIN hidden USING (oid)
-		WHERE greatest(one, other) < 16384 OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (one, other))`, every, locked, strings.Join(codes, " "))
+		WHERE greatest(one, other) < 16384 OR written OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (one, other))`, every, locked, strings.Join(codes, " "))
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions run without a call: %w", err)
 	}
@@ -189,16 +186,18 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	return out, nil
 }
 
-// usedTypes lists the types a statement can meet: those it names, those of its tables' columns, those its functions return and all that these are made of.
+// usedTypes lists the types a statement can meet: those it names, those of its tables' columns, those its functions return, those a value can turn into unasked and all that these are made of.
 const usedTypes = `used AS (
 			(SELECT oid FROM pg_catalog.pg_type WHERE typname = ANY ($1::text[])
 			UNION SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid = ANY ($2::oid[])
-			UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE proname = ANY ($1::text[]))
+			UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE proname = ANY ($1::text[])
+			UNION SELECT casttarget FROM pg_catalog.pg_cast WHERE castcontext = 'i' AND castsource < 16384)
 			UNION
 			SELECT x.oid FROM used JOIN pg_catalog.pg_type t ON t.oid = used.oid
 			CROSS JOIN LATERAL (
 				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
 				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
+				UNION ALL SELECT c.casttarget FROM pg_catalog.pg_cast c WHERE c.castsource = t.oid AND c.castcontext = 'i'
 			) x WHERE x.oid <> 0
 		)`
 
@@ -214,11 +213,9 @@ var (
 	writtenCall = regexp.MustCompile(`(` + writtenName + `(?:\s*\.\s*` + writtenName + `)*)\s*\(`)
 	anyName     = regexp.MustCompile(writtenName)
 	afterDot    = regexp.MustCompile(`\.\s*(` + writtenName + `)`)
-	// afterBracket is the names that follow a value in brackets, an element of an array or a parameter.
-	afterBracket = regexp.MustCompile(`(?:[)\]]|\$[0-9]+)(?:\s*\.\s*` + writtenName + `)+`)
-	startsName   = regexp.MustCompile(`^` + bareName)
-	startsQuote  = regexp.MustCompile(`^` + quotedName)
-	startsText   = regexp.MustCompile(`^'(?:[^']|'')*'`)
+	startsName  = regexp.MustCompile(`^` + bareName)
+	startsQuote = regexp.MustCompile(`^` + quotedName)
+	startsText  = regexp.MustCompile(`^'(?:[^']|'')*'`)
 	// startsEscaped is a string in which a backslash escapes.
 	startsEscaped = regexp.MustCompile(`^'(?:[^'\\]|''|\\[\s\S])*'`)
 	startsDollar  = regexp.MustCompile(`^\$(?:[A-Za-z_\x{80}-\x{10FFFF}][A-Za-z0-9_\x{80}-\x{10FFFF}]*)?\$`)
