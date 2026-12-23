@@ -3,13 +3,20 @@ import { formatAhead } from './format.ts';
 import { dayAt, expiresLine } from './rows.ts';
 import { approverNames } from './tools.ts';
 import type { AgentProposal, WaitingProposal } from './api.ts';
-import { changeHref } from './links.ts';
-import { askerName, isStarting, phaseOf, visible } from '#lib/changes/view.ts';
+import type { Change } from '#lib/changes/api.ts';
+import {
+	askerName,
+	changeTitle,
+	isStarting,
+	phaseOf,
+	riskWords,
+	visible
+} from '#lib/changes/view.ts';
 
 /** A change waiting for approval, by the person looking or by someone else. */
 export interface NeedsItem {
-	key: string;
-	href: string;
+	/** The change's own. */
+	id: string;
 	what: string;
 	sub: string;
 	end: string;
@@ -25,6 +32,10 @@ function expiry(p: { expires_at: string; approval_expires_at?: string }): number
 	const t = new Date(p.approval_expires_at || p.expires_at).getTime();
 	return Number.isNaN(t) ? LATER - 1 : t;
 }
+
+/** The risk of a change where it is high, before all else a row says. */
+const danger = (risk: number, rest: string): string =>
+	[risk >= 3 ? riskWords(risk) : '', rest].filter(Boolean).join(' · ');
 
 /** A change waiting for approval, as a "Needs you" row on the Agents page. */
 function waitingSub(
@@ -44,10 +55,9 @@ function waitingSub(
 /** A change waiting for the viewer, from the Agents overview. */
 export function waitingItem(p: WaitingProposal): NeedsItem {
 	return {
-		key: `p-${p.id}`,
-		href: changeHref(p.id),
+		id: p.id,
 		what: visible(p.summary),
-		sub: waitingSub(p),
+		sub: danger(p.risk, waitingSub(p)),
 		end: m.agents_expires_when({ when: formatAhead(p.expires_at) }),
 		urgency: expiry(p),
 		yours: p.can_approve
@@ -67,13 +77,25 @@ export function proposalItem(p: AgentProposal, from: 'agent' | 'run'): NeedsItem
 	else if (p.approvers?.length)
 		parts.push(m.agents_waiting_on_names({ names: approverNames(p.approvers) }));
 	return {
-		key: `p-${p.id}`,
-		href: changeHref(p.id),
+		id: p.id,
 		what: visible(p.summary),
-		sub: parts.join('. '),
+		sub: danger(p.risk, parts.join('. ')),
 		end: expiresLine(p),
 		urgency: expiry(p),
 		yours: phaseOf(p) === 'yours'
+	};
+}
+
+/** A change waiting for the viewer, on the page of all changes. */
+export function changeItem(c: Change): NeedsItem {
+	const name = !c.undo_of && c.task_name ? visible(c.task_name) : askerName(c);
+	return {
+		id: c.id,
+		what: changeTitle(c),
+		sub: danger(c.risk, m.changes_row_about({ name, pipeline: visible(c.source) })),
+		end: expiresLine(c),
+		urgency: expiry(c),
+		yours: true
 	};
 }
 

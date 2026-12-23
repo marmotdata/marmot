@@ -12,23 +12,29 @@
 	import {
 		ChangeError,
 		getChangeSettings,
+		setChangesPaused,
 		listChanges,
 		listPipelineTools,
 		type Change,
 		type ChangeSettings
 	} from '#lib/changes/api.ts';
+	import { byUrgency, changeItem } from '#lib/agents/waiting.ts';
 	import {
+		actorName,
 		askerName,
 		changeTitle,
 		phaseOf,
 		pillOf,
 		riskWords,
-		until,
 		visible
 	} from '#lib/changes/view.ts';
 	import { waitingChanges } from '#lib/changes/waiting.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
+	import { toasts } from '#lib/stores/toast.ts';
+	import { formatStamp } from '#components/runs/pipeline.ts';
+	import StandingRules from '#components/changes/StandingRules.svelte';
+	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// Every change someone or something asked for through a plugin's tool: the ones waiting for whoever is looking first, then all of them with the filters the API has
@@ -66,6 +72,7 @@
 	let forbidden = $state(false);
 	let pipelines = $state<{ id: string; name: string }[]>([]);
 	let settings = $state<ChangeSettings | null>(null);
+	let stopping = $state(false);
 
 	let filtered = $derived(!!(status || pipeline || search));
 	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
@@ -78,9 +85,6 @@
 	const href = (c: Change) => resolve('/actions/[id]', { id: c.id });
 	// Undoing an agent's change is a person's own request
 	const asker = (c: Change) => (!c.undo_of && c.task_name ? visible(c.task_name) : askerName(c));
-	const about = (c: Change) =>
-		`${m.changes_row_about({ name: asker(c), pipeline: visible(c.source) })} · ${riskWords(c.risk)}`;
-
 	const pill = (c: Change) => {
 		const p = pillOf(phaseOf(c), c);
 		return html`<mm-status-pill style="flex:none" status=${p.status} icon=${p.icon ?? nothing}
@@ -99,7 +103,7 @@
 		{
 			key: 'summary',
 			header: m.changes_col_change(),
-			width: 340,
+			width: 300,
 			minWidth: 200,
 			type: 'custom',
 			href,
@@ -108,12 +112,12 @@
 		{
 			key: 'status',
 			header: m.common_status(),
-			width: 170,
+			width: 160,
 			minWidth: 170,
 			type: 'custom',
 			render: pill
 		},
-		{ key: 'source', header: m.changes_pipeline(), width: 150, value: (c) => visible(c.source) },
+		{ key: 'source', header: m.changes_pipeline(), width: 130, value: (c) => visible(c.source) },
 		{
 			key: 'run_as',
 			header: m.changes_asked_by(),
@@ -123,7 +127,7 @@
 		{
 			key: 'risk',
 			header: m.changes_risk(),
-			width: 190,
+			width: 170,
 			minWidth: 160,
 			type: 'custom',
 			render: (c) => wrapped(riskWords(c.risk))
@@ -131,7 +135,7 @@
 		{
 			key: 'proposed_at',
 			header: m.changes_col_asked(),
-			width: 130,
+			width: 170,
 			value: (c) => formatRelativeTime(c.proposed_at)
 		}
 	];
@@ -217,6 +221,20 @@
 		void load();
 	}
 
+	/** Stops every change through a plugin, or lets them run again. One press each way, so neither asks whether it was meant. */
+	async function stop(paused: boolean) {
+		if (stopping) return;
+		stopping = true;
+		try {
+			settings = await setChangesPaused(paused, '');
+			void load(true);
+		} catch (e) {
+			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
+		} finally {
+			stopping = false;
+		}
+	}
+
 	let searchTimer: ReturnType<typeof setTimeout>;
 	function onSearch(value: string) {
 		search = value;
@@ -248,44 +266,50 @@
 </script>
 
 <div class="mm-stack">
-	<mm-page-header heading={m.changes_title()} description={m.changes_description()}
-	></mm-page-header>
+	<mm-page-header heading={m.changes_title()}>
+		{#if settings?.available && !settings.paused}
+			<mm-button
+				slot="actions"
+				variant="secondary"
+				icon="pause"
+				loading={stopping}
+				onclick={() => stop(true)}
+			>
+				{m.changes_pause()}
+			</mm-button>
+		{/if}
+	</mm-page-header>
 
 	{#if forbidden}
 		<NoAccess thing={m.changes_thing()} />
 	{:else}
 		{#if settings?.paused}
 			<mm-callout tone="warning" heading={m.changes_paused_heading()}>
-				{visible(settings.reason)}
+				{#if settings.reason}{visible(settings.reason)} ·{/if}
+				{m.changes_paused_by({
+					name: visible(actorName(settings.updated_by)),
+					when: formatStamp(settings.updated_at)
+				})}
 				<mm-button
 					slot="actions"
 					size="sm"
-					variant="secondary"
-					href={resolve('/settings/plugins?tab=tools')}
+					variant="primary"
+					icon="play-arrow"
+					loading={stopping}
+					onclick={() => stop(false)}
 				>
-					{m.changes_open_tool_settings()}
+					{m.changes_resume()}
 				</mm-button>
 			</mm-callout>
 		{/if}
 
-		{#if mine.length}
-			<mm-panel heading={m.changes_state_yours()} count={waitingTotal} padding="none">
-				<mm-list aria-label={m.changes_state_yours()}>
-					{#each mine as c (c.id)}
-						<mm-list-item href={href(c)} secondary={about(c)}>
-							{changeTitle(c)}
-							<mm-text slot="end" variant="dense" tone="secondary">
-								{m.changes_expires_when({ when: until(c.expires_at) })}
-							</mm-text>
-						</mm-list-item>
-					{/each}
-				</mm-list>
-				{#if waitingTotal > mine.length}
-					<mm-text variant="dense" tone="secondary" block class="more">
-						{m.changes_waiting_more({ count: waitingTotal - mine.length })}
-					</mm-text>
-				{/if}
-			</mm-panel>
+		{#if !filtered}
+			<WaitingChanges
+				items={byUrgency(waiting.map(changeItem))}
+				total={waitingTotal}
+				ondecided={() => load(true)}
+			/>
+			<StandingRules />
 		{/if}
 
 		{#if !loading && !error && total === 0 && !filtered}
@@ -371,9 +395,3 @@
 		{/if}
 	{/if}
 </div>
-
-<style>
-	.more {
-		padding: var(--space-3) var(--space-4);
-	}
-</style>

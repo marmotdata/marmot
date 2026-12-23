@@ -96,11 +96,6 @@ export function warningsHeading(phase: Phase): string {
 	return phase === 'yours' ? m.changes_warnings() : m.changes_warnings_after();
 }
 
-/** The line above a change that was undone. Unlike a change to Marmot itself, someone other than the reader may have undone it. */
-export function undoneKicker(change: Pick<Change, 'risk'>): string {
-	return change.risk >= 3 ? m.changes_kicker_undone_removal() : m.changes_kicker_undone();
-}
-
 /** The values a change's card shows: what it did once it ran, back to what they were when it was undone, and otherwise what it would do. */
 export function shownValues(
 	change: Pick<Change, 'plan' | 'result'>,
@@ -112,6 +107,53 @@ export function shownValues(
 	// A plugin's diff reads one way only, so it stays where there are no values to turn round
 	if (did.before === undefined && did.after === undefined) return change.plan;
 	return { ...did, before: did.after, after: did.before, diff: undefined };
+}
+
+// Whether text names value, and not only as the start or the end of another name
+function names(text: string, value: string): boolean {
+	const literal = value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return (
+		!!literal &&
+		new RegExp(
+			`(?<![\\p{L}\\p{N}_./:@#-])${literal}(?![\\p{L}\\p{N}_/:@#-]|\\.[\\p{L}\\p{N}])`,
+			'u'
+		).test(text)
+	);
+}
+
+/** What of a change its title says already: every value before and after, and what it is made to, with or without the kind plugins write before a name. */
+export function titleSays(
+	change: Pick<Change, 'target' | 'target_kind'>,
+	title: string,
+	plan?: Change['plan'] | Change['result']
+): { values: boolean; target: boolean } {
+	const fields = fieldChanges(plan?.before, plan?.after);
+	const diff = !!plan && 'diff' in plan && !!plan.diff;
+	const said = (v?: string) => v !== undefined && names(title, visible(v));
+	const [kind, ...rest] = change.target.split('/');
+	const short = change.target_kind.split('/').pop()?.toLowerCase() === kind.toLowerCase();
+	return {
+		values: !diff && !!fields?.length && fields.every((f) => said(f.before) && said(f.after)),
+		target: said(change.target) || (short && said(rest.join('/')))
+	};
+}
+
+/** Whether a change can be put back, or needs no putting back. */
+export const canUndo = (change: Pick<Change, 'reversibility'>): boolean =>
+	change.reversibility === 'reversible' || change.reversibility === 'self_healing';
+
+/** The line above a change: who asks for it while it waits, and who asked for it after. */
+export function whoAsks(change: Change, waits: boolean, me: string | null | undefined): string {
+	const mine = askedBy(change, me);
+	const name = askerName(change);
+	if (change.task_name && !change.undo_of) {
+		const agent = visible(change.task_name);
+		if (mine)
+			return waits ? m.changes_who_my_agent({ agent }) : m.changes_who_my_agent_did({ agent });
+		return waits ? m.changes_who_agent({ name, agent }) : m.changes_who_agent_did({ name, agent });
+	}
+	if (mine) return m.changes_who_me();
+	return waits ? m.changes_who({ name }) : m.changes_who_did({ name });
 }
 
 export interface Pill {

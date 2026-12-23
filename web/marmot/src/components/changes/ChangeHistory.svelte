@@ -30,11 +30,22 @@
 		replanned: m.changes_event_replanned,
 		undo_proposed: m.changes_event_undo_proposed,
 		undone: m.changes_event_undone,
-		ran_without_approval: m.changes_event_ran_without_approval
+		ran_without_approval: m.changes_event_ran_without_approval,
+		path_refused: m.changes_event_refused,
+		rule_set: m.changes_event_rule_set,
+		rule_revoked: m.changes_event_rule_revoked,
+		rule_applied: m.changes_event_rule_applied
 	};
 	// The heading says it already, and the element falls back to its own word for an empty one
 	const NO_WORD = ' ';
-	const BAD = new Set(['failed', 'refused', 'proposal_refused', 'approval_refused', 'stale']);
+	const BAD = new Set([
+		'failed',
+		'refused',
+		'proposal_refused',
+		'approval_refused',
+		'path_refused',
+		'stale'
+	]);
 
 	const text = (e: ChangeEvent, key: string): string => {
 		const value = e.detail?.[key];

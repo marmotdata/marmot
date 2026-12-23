@@ -409,6 +409,8 @@ export interface Shown {
 	version: string;
 	/** The target's name as they typed it, where the change asks for that. */
 	typed?: string;
+	/** Approve changes like it in advance too, where the card offered that. */
+	dont_ask_again?: boolean;
 }
 
 /** Approves or declines a change and streams the rest of the turn. */

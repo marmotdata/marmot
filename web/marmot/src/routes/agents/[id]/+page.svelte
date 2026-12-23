@@ -31,7 +31,7 @@
 	import AgentLogos from '#components/agents/AgentLogos.svelte';
 	import { isStarting } from '#lib/changes/view.ts';
 	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
-	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
+	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import AgentSetup from '#components/agents/AgentSetup.svelte';
 	import AskMarmot from '#components/agents/AskMarmot.svelte';
@@ -491,7 +491,7 @@
 			</mm-callout>
 		{/if}
 
-		<AgentNeedsYou items={needs} />
+		<WaitingChanges items={needs} />
 
 		<LatestResult {agent} />
 

@@ -11,7 +11,8 @@ import {
 	pillOf,
 	riskLine,
 	shownValues,
-	undoneKicker,
+	titleSays,
+	whoAsks,
 	until,
 	visible,
 	warningsHeading,
@@ -168,8 +169,6 @@ test('only someone who can approve a change now is told to check its warnings fi
 });
 
 test('a change that was undone says so and shows its values going back', () => {
-	assert.equal(undoneKicker(change({ risk: 1 })), 'Made a change that was undone');
-	assert.equal(undoneKicker(change({ risk: 3 })), 'Removed something that was put back');
 	const of = { target: 'counter', target_kind: 'Counter', summary: 'Set counter to 3' };
 	const plan = { ...of, before: { count: 1 }, after: { count: 3 }, diff: '+3' };
 	const result = { ...of, before: { count: 2 }, after: { count: 3 } };
@@ -183,4 +182,41 @@ test('a change that was undone says so and shows its values going back', () => {
 	assert.deepEqual(values({ plan }, 'undone'), [{ count: 3 }, { count: 1 }]);
 	const onlyDiff = { ...of, diff: '+3' };
 	assert.equal(shownValues(change({ plan: onlyDiff }), 'undone'), onlyDiff);
+});
+
+test('a card leaves out what its title says, and nothing the title only comes close to', () => {
+	const c = { target: 'deployment/shop/checkout', target_kind: 'kubernetes/deployment' };
+	const plan = {
+		...change({}).plan,
+		before: { replicas: 3 },
+		after: { replicas: 5 }
+	} as Change['plan'];
+	const says = (title: string, p = plan, of = c) => titleSays(of, title, p);
+	assert.deepEqual(says('Scale shop/checkout from 3 to 5'), { values: true, target: true });
+	assert.deepEqual(says('Scale shop/checkout-eu from 3 to 50'), { values: false, target: false });
+	assert.deepEqual(says('Scale eu/shop/checkout to 5.5'), { values: false, target: false });
+	assert.equal(says('Scale shop/checkout.').target, true, 'the end of a sentence');
+	assert.equal(says('Scale shop/checkout.eu').target, false);
+	assert.equal(says('Scale shop/checkout from 3 to 5', { ...plan!, diff: '-a' }).values, false);
+	assert.equal(
+		says('Label shop/checkout from 3 to 5', plan, { ...c, target_kind: 'kubernetes/pod' }).target,
+		false,
+		'its first part is no kind, so it has to be named'
+	);
+});
+
+test('the line above a change says who asks', () => {
+	const by = (of: Partial<Change>, me = 'u2', waits = true) =>
+		whoAsks(change({ run_as: { type: 'user', id: 'u1', name: 'Alice' }, ...of }), waits, me);
+	assert.equal(by({}), 'Alice asks');
+	assert.equal(by({}, 'u1'), 'You asked for this');
+	assert.equal(
+		by({ task_name: 'Night watch' }),
+		"Alice's agent Night watch wants to make a change"
+	);
+	assert.equal(
+		by({ task_name: 'Night watch' }, 'u1', false),
+		'Asked for by your agent Night watch'
+	);
+	assert.equal(by({ task_name: 'Night watch', undo_of: 'c0', undo_asked_by: 'Bob' }), 'Bob asks');
 });

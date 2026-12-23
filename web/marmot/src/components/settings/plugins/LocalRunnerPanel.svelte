@@ -3,29 +3,17 @@
 	import { resolve } from '$app/paths';
 	import type { StatusTone } from '@marmotdata/elements/classes/status-pill.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import {
-		ChangeError,
-		getChangeSettings,
-		getLocalRunner,
-		setChangesPaused,
-		type ChangeSettings,
-		type LocalRunnerState
-	} from '#lib/changes/api.ts';
-	import { actorName, visible } from '#lib/changes/view.ts';
-	import { toasts } from '#lib/stores/toast.ts';
+	import { ChangeError, getLocalRunner, type LocalRunnerState } from '#lib/changes/api.ts';
+	import { visible } from '#lib/changes/view.ts';
 	import { formatStamp } from '#components/runs/pipeline.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
-	// Whether plugins may change anything at all, what the runner on this server is doing and what someone has to put right
+	// What the runner on this server is doing and what someone has to put right
 	const REFRESH_MS = 10_000;
 
 	let runner = $state<LocalRunnerState | null>(null);
-	let settings = $state<ChangeSettings | null>(null);
 	let forbidden = $state(false);
 	let error = $state('');
-	let pauseOpen = $state(false);
-	let reason = $state('');
-	let saving = $state(false);
 
 	const STATUS: Record<
 		LocalRunnerState['status'],
@@ -83,27 +71,13 @@
 
 	async function load() {
 		try {
-			[runner, settings] = await Promise.all([getLocalRunner(), getChangeSettings()]);
+			runner = await getLocalRunner();
 			error = '';
 			forbidden = false;
 		} catch (e) {
 			if (runner) return;
 			forbidden = e instanceof ChangeError && e.status === 403;
 			error = e instanceof Error ? e.message : m.changes_error_failed();
-		}
-	}
-
-	async function setPaused(paused: boolean) {
-		if (saving) return;
-		saving = true;
-		try {
-			settings = await setChangesPaused(paused, paused ? reason.trim() : '');
-			pauseOpen = false;
-			toasts.success(paused ? m.changes_paused_done() : m.changes_resumed_done());
-		} catch (e) {
-			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
-		} finally {
-			saving = false;
 		}
 	}
 
@@ -124,55 +98,10 @@
 			{m.common_retry()}
 		</mm-button>
 	</mm-callout>
-{:else if !runner || !settings || !words}
+{:else if !runner || !words}
 	<mm-skeleton loading count={3}></mm-skeleton>
 {:else}
 	<div class="mm-stack" style="--mm-gap: var(--space-8)">
-		<mm-section level={2} heading={m.changes_pause_section()} description={m.changes_pause_about()}>
-			{#if settings.paused}
-				<mm-callout tone="warning" heading={m.changes_paused_heading()}>
-					<div class="lines">
-						{#if settings.reason}<span>{visible(settings.reason)}</span>{/if}
-						<span>
-							{m.changes_paused_by({
-								name: visible(actorName(settings.updated_by)),
-								when: formatStamp(settings.updated_at)
-							})}
-						</span>
-					</div>
-					<mm-button
-						slot="actions"
-						size="sm"
-						variant="primary"
-						icon="play-arrow"
-						loading={saving}
-						onclick={() => setPaused(false)}
-					>
-						{m.changes_resume()}
-					</mm-button>
-				</mm-callout>
-			{:else}
-				<div class="mm-cluster">
-					{#if settings.available}
-						<mm-status-pill status="success">{m.changes_not_paused()}</mm-status-pill>
-					{:else}
-						<mm-status-pill status="neutral">{m.changes_none_can_run()}</mm-status-pill>
-					{/if}
-					<mm-button
-						size="sm"
-						variant="secondary"
-						icon="pause"
-						onclick={() => {
-							reason = '';
-							pauseOpen = true;
-						}}
-					>
-						{m.changes_pause()}
-					</mm-button>
-				</div>
-			{/if}
-		</mm-section>
-
 		<mm-section
 			level={2}
 			heading={m.changes_runner_heading()}
@@ -239,29 +168,6 @@
 			</mm-section>
 		{/if}
 	</div>
-
-	<mm-dialog
-		size="sm"
-		open={pauseOpen}
-		heading={m.changes_pause_heading()}
-		description={m.changes_pause_body()}
-		onmm-close={() => (pauseOpen = false)}
-	>
-		<mm-textarea
-			label={m.changes_pause_reason()}
-			help={m.changes_pause_reason_help()}
-			value={reason}
-			maxlength={500}
-			rows={3}
-			onmm-input={(e: CustomEvent<{ value: string }>) => (reason = e.detail.value)}
-		></mm-textarea>
-		<mm-button slot="footer" variant="secondary" onclick={() => (pauseOpen = false)}>
-			{m.common_cancel()}
-		</mm-button>
-		<mm-button slot="footer" variant="danger" loading={saving} onclick={() => setPaused(true)}>
-			{m.changes_pause()}
-		</mm-button>
-	</mm-dialog>
 {/if}
 
 <style>

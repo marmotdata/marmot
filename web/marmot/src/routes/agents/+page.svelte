@@ -43,7 +43,7 @@
 	import AgentCreateFlow from '#components/agents/AgentCreateFlow.svelte';
 	import AgentList from '#components/agents/AgentList.svelte';
 	import { byUrgency, waitingItem } from '#lib/agents/waiting.ts';
-	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
+	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
 	import NoModel from '#components/agents/NoModel.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 
@@ -254,7 +254,7 @@
 	{:else if loading && !list}
 		<mm-skeleton loading count={6}></mm-skeleton>
 	{:else}
-		<AgentNeedsYou items={needs} total={overview?.waiting_total} />
+		<WaitingChanges items={needs} total={overview?.waiting_total} />
 
 		{#if create && !create.allowed && create.reason}
 			<mm-text variant="dense" tone="secondary" block>{create.reason}</mm-text>

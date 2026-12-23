@@ -22,7 +22,7 @@
 	import RunSteps from '#components/agents/RunSteps.svelte';
 	import RunStart from '#components/agents/RunStart.svelte';
 	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
-	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
+	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
 	import ChangesMade from '#components/agents/ChangesMade.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
@@ -257,7 +257,7 @@
 			<mm-text variant="dense" tone="secondary" block>{runOnPast(run)}</mm-text>
 		{/if}
 
-		<AgentNeedsYou items={needs} />
+		<WaitingChanges items={needs} />
 
 		{#if !canRead}
 			<NoAccess compact thing={m.agents_no_read_thing()} reason={run.can?.read_result.reason} />

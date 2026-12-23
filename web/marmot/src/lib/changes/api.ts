@@ -79,7 +79,7 @@ export interface Change {
 	result?: Result;
 	status: ChangeStatus;
 	approvals_required: number;
-	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier';
+	approval_rule: 'none' | 'approvers' | 'two_people' | 'sole_admin' | 'earlier' | 'standing';
 	approval_reason?: string;
 	approvers: { type: 'user' | 'team'; id: string; name?: string }[];
 	approvals: { user_id: string; username: string; name: string; approved_at: string }[];
@@ -109,9 +109,45 @@ export interface Change {
 	undone_by?: string;
 	undo_waiting?: string;
 	confirm_name?: string;
-	can: { approve: Option; reject: Option; replan: Option; undo: Option };
+	can: {
+		approve: Option;
+		reject: Option;
+		replan: Option;
+		undo: Option;
+		/** Missing on a change a conversation kept from before there was one. */
+		dont_ask_again?: Option;
+		/** What the person would agree to with it. */
+		dont_ask_again_says?: string;
+	};
+	/** What to know before deciding. Missing in a list. */
+	card?: Card;
+	/** How it reaches its target: direct, or change_source for a change to the repository that defines something else. */
+	path?: string;
+	path_evidence?: { says: string; about: string; ref?: string }[];
 	plan_receipt?: unknown;
 	execute_receipt?: unknown;
+}
+
+/** The words are the server's, the same in chat and here. */
+export interface Card {
+	how: string;
+	/** Missing when Marmot cannot tell which asset the change is about, or the person may not view assets. */
+	dependents?: { count: number; assets: { mrn: string; name: string }[]; unsure?: number };
+	owners: string[];
+	undo: string;
+}
+
+/** What somebody said about changes that are still to come: an approval given in advance, or something that is never done. */
+export interface StandingRule {
+	id: string;
+	mode: 'allow' | 'deny';
+	says: string;
+	set_by: { id: string; name?: string };
+	pipeline: string;
+	/** Empty in a deny for every tool, and target in one for everything. */
+	tool: string;
+	target: string;
+	expires_at?: string;
 }
 
 export interface ChangeList {
@@ -252,7 +288,7 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
 		if (e instanceof TypeError) throw new ChangeError(m.changes_error_lost(), 0, 'lost');
 		throw e;
 	}
-	if (res.ok) return (await res.json()) as T;
+	if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
 	const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
 	// A proxy that gave up waiting answers without Marmot's own code
 	const gaveUp = !body?.code && (res.status === 502 || res.status === 504);
@@ -290,8 +326,11 @@ export const getChangeEvents = (id: string) =>
 	send<{ events: ChangeEvent[] }>(`${at(id)}/events`).then((r) => r.events ?? []);
 
 /** Approves the plan that has this version. The last approval runs the change and the answer waits for it, up to two minutes, so read its status: an answer does not mean the change worked. */
-export const approveChange = (id: string, version: string, typed?: string) =>
-	send<Change>(`${at(id)}/approve`, post({ version, typed: typed || undefined }));
+export const approveChange = (id: string, version: string, typed = '', dontAskAgain = false) =>
+	send<Change>(
+		`${at(id)}/approve`,
+		post({ version, typed: typed || undefined, dont_ask_again: dontAskAgain || undefined })
+	);
 
 export const declineChange = (id: string, reason: string) =>
 	send<Change>(`${at(id)}/reject`, post(reason ? { reason } : undefined));
@@ -300,6 +339,13 @@ export const replanChange = (id: string) => send<Change>(`${at(id)}/replan`, pos
 
 /** Asks for the change that undoes this one, which waits for approval like any other. */
 export const undoChange = (id: string) => send<Change>(`${at(id)}/undo`, post());
+
+export const listStandingRules = () =>
+	send<{ rules: StandingRule[] }>('/action-rules').then((r) => r.rules ?? []);
+
+/** Ends a rule at once, so that a person is asked again. */
+export const withdrawRule = (id: string) =>
+	send<void>(`/action-rules/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 export const getChangeSettings = () => send<ChangeSettings>('/actions/settings');
 

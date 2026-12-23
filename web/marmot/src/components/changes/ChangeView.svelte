@@ -7,8 +7,6 @@
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
-	import { changeKicker } from '#lib/assistant/changeCard.ts';
-	import type { ActionStatus } from '#lib/assistant/api.ts';
 	import { confirmIdentity } from '#lib/auth/stepUp.ts';
 	import { markReauthRequired, StepUpError } from '#lib/auth/stepUpApi.ts';
 	import {
@@ -20,11 +18,13 @@
 		replanChange,
 		undoChange,
 		type Account,
+		type Card,
 		type Change,
 		type ChangeEvent
 	} from '#lib/changes/api.ts';
 	import {
 		actorName,
+		canUndo,
 		approverNames,
 		askedBy,
 		askerName,
@@ -38,14 +38,17 @@
 		type Phase,
 		phaseOf,
 		pillOf,
-		riskLine,
+		riskWords,
 		shownValues,
 		toolName,
-		undoneKicker,
+		undoWords,
 		until,
 		visible,
-		warningsHeading
+		titleSays,
+		warningsHeading,
+		whoAsks
 	} from '#lib/changes/view.ts';
+	import { discoverPath, discoverPathname } from '#lib/mrn.ts';
 	import { refreshWaitingChanges } from '#lib/changes/waiting.ts';
 	import { formatStamp } from '#components/runs/pipeline.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
@@ -61,14 +64,26 @@
 		title: string;
 		/** Marmot is answering, so nothing can be decided. */
 		busy: boolean;
-		approve: (version: string, typed: string) => Promise<Change>;
+		approve: (version: string, typed: string, dontAskAgain: boolean) => Promise<Change>;
 		decline: () => Promise<Change>;
 		undo: () => Promise<Change>;
 	}
 
 	// One change someone or something asked for through a plugin's tool: what it does, who it waits for and what became of it. The buttons follow what the API says this person may do, and an approval names the plan that was on screen.
-	let { id, ontitle, chat }: { id: string; ontitle?: (title: string) => void; chat?: InChat } =
-		$props();
+	let {
+		id,
+		ontitle,
+		chat,
+		inList = false,
+		ondecided
+	}: {
+		id: string;
+		ontitle?: (title: string) => void;
+		chat?: InChat;
+		/** Opened in a list of changes, which has its own headings. */
+		inList?: boolean;
+		ondecided?: () => void;
+	} = $props();
 
 	const POLL_SOON_MS = 3000;
 	const POLL_MS = 15_000;
@@ -91,6 +106,7 @@
 	let lost = $state(false);
 	let signInAgain = $state(false);
 	let typed = $state('');
+	let again = $state(false);
 	let typedError = $state('');
 	let declineOpen = $state(false);
 	let declineReason = $state('');
@@ -99,17 +115,28 @@
 	let nameField = $state<HTMLElement | null>(null);
 	let card = $state<HTMLElement | null>(null);
 
+	let nested = $derived(!!chat || inList);
 	let phase = $derived<Phase | null>(change ? phaseOf(change, now) : null);
 	let mine = $derived(!!change && askedBy(change, auth.getCurrentUserId()));
 	let mayApproveNow = $derived(!!change?.can.approve.allowed && phase === 'yours' && !newer);
+	let offered = $derived(
+		mayApproveNow && change?.can.dont_ask_again?.allowed ? change.can.dont_ask_again : null
+	);
+	let waits = $derived(!!change && isOpen(change) && phase !== 'expired');
 	let mayDecline = $derived(
 		!!change?.can.reject.allowed && !!change && isOpen(change) && phase !== 'expired'
 	);
 	let heading = $derived(change ? changeTitle(change) : '');
 	let shownPlan = $derived(change && phase ? shownValues(change, phase) : undefined);
+	/** What the title says already, which is then kept for Details. */
+	let inTitle = $derived(
+		change ? titleSays(change, heading, shownPlan) : { values: false, target: false }
+	);
 	let warnings = $derived([
 		...new Set([...(change?.plan?.warnings ?? []), ...(change?.result?.warnings ?? [])])
 	]);
+	/** What the catalog says manages the target, or what the change goes through to reach another. */
+	let managed = $derived([...new Set((change?.path_evidence ?? []).map((e) => visible(e.says)))]);
 	let left = $derived(change ? change.approvals_required - change.approvals.length : 0);
 	let iApproved = $derived(!!change?.approvals.some((a) => a.user_id === auth.getCurrentUserId()));
 
@@ -122,21 +149,6 @@
 		done: 'done',
 		failed: 'failed',
 		declined: 'declined',
-		expired: 'expired'
-	};
-	const KICKER: Record<Phase, ActionStatus> = {
-		yours: 'pending',
-		others: 'pending',
-		held: 'pending',
-		running: 'running',
-		done: 'done',
-		undone: 'done',
-		failed: 'failed',
-		unknown: 'failed',
-		refused: 'failed',
-		stale: 'rejected',
-		declined: 'rejected',
-		cancelled: 'rejected',
 		expired: 'expired'
 	};
 
@@ -158,6 +170,10 @@
 			return;
 		}
 		const before = phase;
+		// The conversation has the change without its card
+		if (!next.card && change?.card && next.version === change.version)
+			next = { ...next, card: change.card };
+		if (next.version !== change?.version) again = false;
 		change = next;
 		newer = null;
 		if (lost && next.status !== 'executing') {
@@ -217,6 +233,7 @@
 		note = null;
 		typed = '';
 		typedError = '';
+		again = false;
 		void readLog();
 		void focusCard();
 	}
@@ -290,6 +307,8 @@
 			}
 			typed = '';
 			take(next, true);
+			ondecided?.();
+			if (!change?.card) void look(true);
 			await readLog();
 			void focusCard();
 		} catch (e) {
@@ -308,8 +327,13 @@
 			nameField?.focus();
 			return;
 		}
-		void act('approve', signInAgain || needs(change.can.approve, 'recent_sign_in'), (shown) =>
-			chat ? chat.approve(shown.version, typed) : approveChange(shown.id, shown.version, typed)
+		const forGood = again && !!offered;
+		const signIn =
+			needs(change.can.approve, 'recent_sign_in') || (forGood && needs(offered, 'recent_sign_in'));
+		void act('approve', signInAgain || signIn, (shown) =>
+			chat
+				? chat.approve(shown.version, typed, forGood)
+				: approveChange(shown.id, shown.version, typed, forGood)
 		);
 	}
 
@@ -354,7 +378,7 @@
 	);
 
 	onMount(() => {
-		if (!change) void look();
+		if (!change?.card) void look();
 		else if (isOpen(change) || change.status === 'rejected') void readLog();
 		let timer: ReturnType<typeof setTimeout>;
 		let looked = Date.now();
@@ -397,6 +421,31 @@
 	{/if}
 {/snippet}
 
+{#snippet affected(card: Card)}
+	{@const deps = card.dependents}
+	{#if !deps}
+		{m.changes_affects_unknown()}
+	{:else if !deps.count && !deps.unsure}
+		{m.changes_affects_nothing()}
+	{:else}
+		{#each deps.assets as asset, i (asset.mrn)}
+			{@const path = discoverPath(asset.mrn)}
+			{i ? ', ' : ''}{#if path}<mm-link href={resolve(discoverPathname(path))}>
+					{visible(asset.name)}
+				</mm-link>{:else}{visible(asset.name)}{/if}{/each}
+		{#if deps.count > deps.assets.length}
+			{m.changes_affects_more({ count: deps.count - deps.assets.length })}
+		{/if}
+		{#if deps.unsure}{deps.count ? ', ' : ''}{m.changes_affects_unsure({ count: deps.unsure })}{/if}
+	{/if}
+{/snippet}
+
+{#snippet target(c: Change)}
+	<mm-description term={m.changes_target()}>
+		<LongText text={c.target} limit={200} />
+	</mm-description>
+{/snippet}
+
 {#snippet other(changeId: string, words: string)}
 	<mm-link href={resolve('/actions/[id]', { id: changeId })}>{words}</mm-link>
 {/snippet}
@@ -412,7 +461,7 @@
 		</mm-empty-state>
 	{/if}
 {:else if loadError?.kind === 'access'}
-	<NoAccess thing={m.changes_thing()} level={chat ? 3 : 1} />
+	<NoAccess thing={m.changes_thing()} level={nested ? 3 : 1} />
 {:else if loadError}
 	<mm-callout tone="danger" heading={loadError.text}>
 		<mm-button slot="actions" size="sm" variant="secondary" onclick={() => look()}>
@@ -446,10 +495,8 @@
 		<div class="card" tabindex="-1" bind:this={card}>
 			{#key NATIVE[phase] ?? phase}
 				<mm-change-request
-					level={chat ? 3 : 1}
-					kicker={phase === 'undone'
-						? undoneKicker(change)
-						: changeKicker({ status: KICKER[phase], destructive: change.risk >= 3 })}
+					level={nested ? 3 : 1}
+					kicker={whoAsks(change, waits, auth.getCurrentUserId())}
 					{heading}
 					state={NATIVE[phase] ?? 'dismissed'}
 					destructive={change.risk >= 3}
@@ -468,8 +515,6 @@
 					}}
 				>
 					<div class="body">
-						<!-- Not in the element's own slot for a reason, which adds a tag that says what the label says -->
-						{#if !chat}{@render modelReason(change)}{/if}
 						{#if phase === 'held' && isStarting(change)}
 							<mm-callout tone="info" heading={m.changes_starting()}>
 								{m.changes_starting_body()}
@@ -523,127 +568,60 @@
 							</mm-callout>
 						{/if}
 
-						{#if hasLongSummary(change)}
-							<div class="said">
-								<span class="label">{m.changes_summary()}</span>
-								<LongText text={change.summary} />
-							</div>
-						{/if}
+						{#if hasLongSummary(change)}<LongText text={change.summary} />{/if}
 						<!-- Marmot's own reason for an undo says no more than the link to what it undoes -->
 						{#if change.reason.text && change.reason.written_by !== 'model' && !(change.undo_of && change.reason.written_by === 'marmot')}
 							<LongText text={change.reason.text} />
 						{/if}
-						{#if shownPlan}<ChangeValues plan={shownPlan} />{/if}
+						{#if shownPlan && !inTitle.values}<ChangeValues plan={shownPlan} />{/if}
 						{#if phase === 'done' && change.result?.summary && change.result.summary !== change.summary}
-							<div class="said">
-								<span class="label">{m.changes_result()}</span>
-								<LongText text={change.result.summary} />
-							</div>
+							<LongText text={change.result.summary} />
 						{/if}
 
 						<mm-description-list>
-							<mm-description term={m.changes_target()}>
-								<LongText text={change.target} limit={200} />
-								<mm-text variant="mono-dense" tone="secondary">
-									{visible(change.target_kind)}
-								</mm-text>
-							</mm-description>
-							<mm-description term={m.changes_pipeline()}>
-								{#if change.pipeline_id}
-									<mm-link href={resolve('/runs/[id]', { id: change.pipeline_id })}>
-										{visible(change.source)}
-									</mm-link>
-								{:else}{visible(change.source)}{/if}
-							</mm-description>
-							{#if !chat || isOpen(change)}
-								<mm-description term={m.changes_risk()}>{riskLine(change)}</mm-description>
-							{/if}
-							{#if !chat || !mine}
-								<mm-description term={m.changes_asked_by()}>
-									{#if change.task_name && change.task_id && !change.undo_of}
-										<mm-link href={resolve('/agents/[id]', { id: change.task_id })}>
-											<bdi>{visible(change.task_name)}</bdi>
-										</mm-link>
-										{m.changes_asked_for({ name: visible(change.run_as.name) })}
-									{:else}
-										<bdi>{askerName(change)}</bdi>
+							{#if !inTitle.target}{@render target(change)}{/if}
+							{#if waits}
+								{#if change.card}
+									<mm-description term={m.changes_affects()}>
+										{@render affected(change.card)}
+									</mm-description>
+									{#if change.card.owners.length}
+										<mm-description term={m.changes_owner()}>
+											{change.card.owners.map(visible).join(', ')}
+										</mm-description>
 									{/if}
-									· {formatStamp(change.proposed_at)}
+								{/if}
+								{#if managed.length}
+									<mm-description term={m.changes_managed()}>
+										<div class="lines">
+											{#each managed as line (line)}<LongText text={line} />{/each}
+											{#if change.path_evidence?.some((e) => e.about)}
+												<span>{m.changes_managed_undoes()}</span>
+											{/if}
+										</div>
+									</mm-description>
+								{/if}
+								{#if change.risk >= 2}
+									<mm-description term={m.changes_risk()}>{riskWords(change.risk)}</mm-description>
+								{/if}
+								<mm-description term={m.changes_undo()}>
+									<span class:final={!canUndo(change)}>
+										{visible(change.card?.undo || undoWords(change.reversibility))}
+									</span>
 								</mm-description>
-							{/if}
-							{#if isOpen(change) && phase !== 'expired'}
-								<mm-description term={m.changes_waits_for()}>{waitsFor}</mm-description>
-							{/if}
-							{#if change.approvals_required > 1 || change.approvals.length}
-								<mm-description term={m.changes_approvals()}>
-									{m.changes_approvals_of({
-										given: change.approvals.length,
-										needed: change.approvals_required
-									})}
-									{#if change.approvals.length}
-										· {change.approvals.map((a) => visible(a.name || a.username)).join(', ')}
-									{/if}
-								</mm-description>
-							{/if}
-							{#if isOpen(change) && phase !== 'expired'}
-								<mm-description term={m.changes_expires()}>
-									{until(change.expires_at, now)}
-									{#if change.approval_expires_at}
-										· {m.changes_window({ when: until(change.approval_expires_at, now) })}
-									{/if}
-								</mm-description>
-							{/if}
-							{#if isOpen(change) && change.approver_record?.joined.length}
-								<mm-description term={m.changes_record_joined()}>
-									{names(change.approver_record.joined)}
-								</mm-description>
-							{/if}
-							{#if isOpen(change) && change.approver_record?.left.length}
-								<mm-description term={m.changes_record_left()}>
-									{names(change.approver_record.left)}
-								</mm-description>
-							{/if}
-							{#if isOpen(change) && change.approver_record?.deactivated.length}
-								<mm-description term={m.changes_record_deactivated()}>
-									{names(change.approver_record.deactivated)}
-								</mm-description>
+								{#if phase !== 'yours'}
+									<mm-description term={m.changes_waits_for()}>{waitsFor}</mm-description>
+								{/if}
+								{#if change.approvals_required > 1}
+									<mm-description term={m.changes_approvals()}>
+										{m.changes_approvals_of({
+											given: change.approvals.length,
+											needed: change.approvals_required
+										})}
+									</mm-description>
+								{/if}
 							{/if}
 						</mm-description-list>
-
-						{#if change.undo_of}{@render other(change.undo_of, m.changes_link_undo_of())}{/if}
-						{#if change.undone_by}{@render other(change.undone_by, m.changes_link_undone_by())}{/if}
-						{#if change.undo_waiting}
-							{@render other(change.undo_waiting, m.changes_link_undo_waiting())}
-						{/if}
-
-						<!-- Everything the tool is given, as it is sent, and never shortened -->
-						<mm-disclosure summary={m.assistant_change_details()} flush>
-							<div class="lines">
-								{#if chat}{@render modelReason(change)}{/if}
-								<mm-text variant="dense" tone="secondary" block>
-									{m.changes_exact({ tool: toolName(change) })}
-								</mm-text>
-								<mm-code-sample
-									language="json"
-									wrap
-									code={exactJson({ tool: change.action, params: change.params ?? {} })}
-								></mm-code-sample>
-								{#if change.plan_receipt}
-									<mm-text variant="dense" tone="secondary" block>
-										{m.changes_receipt_plan()}
-									</mm-text>
-									<mm-code-sample language="json" wrap code={exactJson(change.plan_receipt)}
-									></mm-code-sample>
-								{/if}
-								{#if change.execute_receipt}
-									<mm-text variant="dense" tone="secondary" block>
-										{m.changes_receipt_run()}
-									</mm-text>
-									<mm-code-sample language="json" wrap code={exactJson(change.execute_receipt)}
-									></mm-code-sample>
-								{/if}
-							</div>
-						</mm-disclosure>
 
 						{#if warnings.length}
 							<mm-callout tone="warning" heading={warningsHeading(phase)}>
@@ -653,13 +631,17 @@
 							</mm-callout>
 						{/if}
 
+						{#if change.undo_of}{@render other(change.undo_of, m.changes_link_undo_of())}{/if}
+						{#if change.undone_by}{@render other(change.undone_by, m.changes_link_undone_by())}{/if}
+						{#if change.undo_waiting}
+							{@render other(change.undo_waiting, m.changes_link_undo_waiting())}
+						{/if}
+
 						{#if mayApproveNow && needs(change.can.approve, 'confirm_name')}
 							<div class="typed">
-								<mm-text variant="dense" block>{m.changes_name_why()}</mm-text>
-								<code dir="auto">{change.confirm_name}</code>
 								<mm-text-field
 									bind:this={nameField}
-									label={m.changes_name_label()}
+									label={m.changes_name_label({ name: visible(change.confirm_name ?? '') })}
 									value={typed}
 									error={typedError}
 									autocomplete="off"
@@ -670,6 +652,15 @@
 									}}
 								></mm-text-field>
 							</div>
+						{/if}
+						{#if offered}
+							<mm-checkbox
+								label={m.changes_again()}
+								description={visible(change.can.dont_ask_again_says ?? '')}
+								checked={again}
+								disabled={!!doing}
+								onmm-change={(e: CustomEvent<{ checked: boolean }>) => (again = e.detail.checked)}
+							></mm-checkbox>
 						{/if}
 					</div>
 
@@ -703,25 +694,110 @@
 						>
 							{m.assistant_change_undo()}
 						</mm-button>
-					{:else if phase === 'done' && !change.undo_waiting}
+					{:else if phase === 'done' && !change.undo_waiting && change.reversibility !== 'self_healing'}
 						<mm-text slot="meta" variant="dense" tone="secondary">{change.can.undo.reason}</mm-text>
 					{/if}
-					{#if chat}
-						<mm-button
-							slot="meta"
-							size="sm"
-							variant="text"
-							href={resolve('/actions/[id]', { id: change.id })}
-						>
-							{m.changes_open()}
-						</mm-button>
-					{/if}
+					<mm-disclosure slot="meta" class="details" summary={m.assistant_change_details()} flush>
+						<div class="body">
+							{@render modelReason(change)}
+							{#if inTitle.values && shownPlan}<ChangeValues plan={shownPlan} />{/if}
+							<mm-description-list>
+								{#if inTitle.target}{@render target(change)}{/if}
+								<mm-description term={m.changes_asked_by()}>
+									{#if change.task_name && change.task_id && !change.undo_of}
+										<mm-link href={resolve('/agents/[id]', { id: change.task_id })}>
+											<bdi>{visible(change.task_name)}</bdi>
+										</mm-link>
+										{m.changes_asked_for({ name: visible(change.run_as.name) })}
+									{:else}
+										<bdi>{askerName(change)}</bdi>
+									{/if}
+									· {formatStamp(change.proposed_at)}
+								</mm-description>
+								<mm-description term={m.changes_pipeline()}>
+									{#if change.pipeline_id}
+										<mm-link href={resolve('/runs/[id]', { id: change.pipeline_id })}>
+											{visible(change.source)}
+										</mm-link>
+									{:else}{visible(change.source)}{/if}
+								</mm-description>
+								{#if waits && change.card?.how}
+									<mm-description term={m.changes_how()}>
+										{visible(change.card.how)}
+									</mm-description>
+								{/if}
+								{#if change.risk < 2 || !waits}
+									<mm-description term={m.changes_risk()}>
+										{riskWords(change.risk)}
+									</mm-description>
+								{/if}
+								{#if change.approvals.length}
+									<mm-description term={m.changes_event_approved()}>
+										{change.approvals.map((a) => visible(a.name || a.username)).join(', ')}
+									</mm-description>
+								{/if}
+								{#if waits}
+									<mm-description term={m.changes_expires()}>
+										{until(change.expires_at, now)}
+										{#if change.approval_expires_at}
+											· {m.changes_window({ when: until(change.approval_expires_at, now) })}
+										{/if}
+									</mm-description>
+								{/if}
+								{#if isOpen(change) && change.approver_record?.joined.length}
+									<mm-description term={m.changes_record_joined()}>
+										{names(change.approver_record.joined)}
+									</mm-description>
+								{/if}
+								{#if isOpen(change) && change.approver_record?.left.length}
+									<mm-description term={m.changes_record_left()}>
+										{names(change.approver_record.left)}
+									</mm-description>
+								{/if}
+								{#if isOpen(change) && change.approver_record?.deactivated.length}
+									<mm-description term={m.changes_record_deactivated()}>
+										{names(change.approver_record.deactivated)}
+									</mm-description>
+								{/if}
+							</mm-description-list>
+							<!-- Everything the tool is given, as it is sent, and never shortened -->
+							<div class="lines">
+								<mm-text variant="dense" tone="secondary" block>
+									{m.changes_exact({ tool: toolName(change) })}
+								</mm-text>
+								<mm-code-sample
+									language="json"
+									wrap
+									code={exactJson({ tool: change.action, params: change.params ?? {} })}
+								></mm-code-sample>
+								{#if !nested && change.plan_receipt}
+									<mm-text variant="dense" tone="secondary" block>
+										{m.changes_receipt_plan()}
+									</mm-text>
+									<mm-code-sample language="json" wrap code={exactJson(change.plan_receipt)}
+									></mm-code-sample>
+								{/if}
+								{#if !nested && change.execute_receipt}
+									<mm-text variant="dense" tone="secondary" block>
+										{m.changes_receipt_run()}
+									</mm-text>
+									<mm-code-sample language="json" wrap code={exactJson(change.execute_receipt)}
+									></mm-code-sample>
+								{/if}
+							</div>
+							{#if nested}
+								<mm-link href={resolve('/actions/[id]', { id: change.id })}>
+									{m.changes_open()}
+								</mm-link>
+							{/if}
+						</div>
+					</mm-disclosure>
 				</mm-change-request>
 			{/key}
 		</div>
 
 		<!-- That it was asked for, by whom and when, is on the card already -->
-		{#if !chat && events.some((e) => e.kind !== 'proposed')}
+		{#if !nested && events.some((e) => e.kind !== 'proposed')}
 			<mm-section level={2} heading={m.changes_history()}>
 				<ChangeHistory {events} cancelled={phase === 'cancelled'} />
 			</mm-section>
@@ -771,8 +847,17 @@
 		flex: 0 0 100%;
 		box-sizing: border-box;
 	}
+	/* So that Details has a row of its own under the buttons */
 	mm-change-request::part(meta) {
-		margin-block-start: var(--space-1);
+		display: contents;
+	}
+	mm-change-request > .details {
+		flex: 0 0 100%;
+		margin-inline-end: 0;
+	}
+	.final {
+		color: var(--mm-danger);
+		font-weight: 600;
 	}
 	mm-change-request.no-approve.no-decline.pending::part(actions),
 	mm-change-request.own-outcome::part(actions),
@@ -800,12 +885,6 @@
 	}
 	.label {
 		color: var(--mm-text-3);
-	}
-	.typed code {
-		justify-self: start;
-		padding-inline: var(--space-2);
-		font: var(--text-mono-dense);
-		user-select: all;
 	}
 	.typed mm-text-field {
 		max-inline-size: 24rem;
