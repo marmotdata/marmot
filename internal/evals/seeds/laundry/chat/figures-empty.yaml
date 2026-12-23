@@ -1,0 +1,26 @@
+# Values that are missing: a flag nobody set, a weight nobody took, clients with nothing.
+- id: laundry-ordinary-month
+  group: figures-empty
+  question: In {{last_month_name}}, how many pickups were just ordinary ones, so not express?
+  expect_figure: ["{{month_not_express}}"]
+  accept_if_said: {figure: "{{month_marked_not_express}}", words: [empty, blank, no value, not recorded, not set, missing, unknown, not marked, unmarked, marked as not]}
+  forbid: [currency]
+
+- id: laundry-hotel-average
+  group: figures-empty
+  question: What's the usual weight of one pickup from a hotel? An average will do. Some never went on the scales, so don't let those drag it down.
+  expect_figure: ["{{hotel_pickup_weight}}"]
+  forbid: [currency]
+
+- id: laundry-silent-clients
+  group: figures-empty
+  question: Is there anyone on our client list who has never had a pickup at all? I'd like their names.
+  expect_rows_equal: clients_never_picked_up_names
+  forbid: [currency]
+
+- id: laundry-ohne-mail
+  group: figures-empty
+  lang: de
+  question: Bei wie vielen Kunden haben wir keine E-Mail-Adresse hinterlegt?
+  expect_figure: ["{{clients_without_email}}"]
+  forbid: [currency]

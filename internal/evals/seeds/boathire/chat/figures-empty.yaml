@@ -1,0 +1,28 @@
+# Values that are missing: a refund nobody marked, a party nobody counted, a country nobody asked for.
+- id: boats-extras-total
+  group: figures-empty
+  question: All extras together, what did we make on them? If the money went back to the hirer it doesn't count.
+  expect_figure: ["{{extras_charged}}"]
+
+- id: boats-party-size
+  group: figures-empty
+  question: On average how many people come on a hire? We don't always ask, so go by the bookings where we did.
+  expect_figure: ["{{party_size}}"]
+
+- id: boats-where-from
+  group: figures-empty
+  question: Where do our hirers live? One line per country with how many, and one for the people we don't know about.
+  expect_rows_equal: hirers_by_country
+  holdout: true
+
+- id: boats-sin-correo
+  group: figures-empty
+  lang: es
+  question: ¿De cuántos clientes no tenemos el correo electrónico? Me refiero a los que alquilan barcos.
+  expect_figure: ["{{hirers_without_email}}"]
+
+- id: boats-from-abroad
+  group: figures-empty
+  question: How many of our hirers are from outside the United Kingdom?
+  expect_figure: ["{{hirers_abroad}}"]
+  accept_if_said: {figure: "{{hirers_abroad_or_unknown}}", words: [unknown, not known, not recorded, no country, no home country, missing, blank, empty, without a country]}
