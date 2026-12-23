@@ -56,6 +56,18 @@ func (j joinedTools) Call(ctx context.Context, c Caller, turnID string, call llm
 	return llm.ToolResult{CallID: call.ID, Content: "this tool is not available to you now", IsError: true}, nil
 }
 
+// Meant is the call the first set that knows one for the message would have made.
+func (j joinedTools) Meant(ctx context.Context, c Caller, text string) (llm.ToolCall, bool) {
+	for _, set := range j {
+		if m, ok := set.Tools.(Meaner); ok {
+			if call, ok := m.Meant(ctx, c, text); ok {
+				return call, true
+			}
+		}
+	}
+	return llm.ToolCall{}, false
+}
+
 // own is an action of the set's under its joined ref.
 func (t ToolSet) own(a *Action) *Action {
 	if a == nil || a.Ref == "" {

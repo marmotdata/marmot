@@ -392,6 +392,11 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 		log.Warn().Err(err).Str("conversation", id).Msg("Could not dismiss the assistant's undecided changes")
 	}
 	turn := llm.Turn{Results: results, Text: undone + stayNote + cardNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
+	defer cancel()
+	if s.meant(ctx, c, id, state, turn, q, sess, sink) {
+		return nil
+	}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
 }
 

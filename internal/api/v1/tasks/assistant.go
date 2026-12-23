@@ -92,6 +92,15 @@ func (t *assistantTools) Defs(_ context.Context, c assistant.Caller) []llm.ToolD
 	}}
 }
 
+// Meant drafts an agent from a message that asks for one, in the person's own words. Nothing is saved before they save the card, so a message taken wrongly costs them one more.
+func (t *assistantTools) Meant(_ context.Context, c assistant.Caller, text string) (llm.ToolCall, bool) {
+	if t.mayDraft(c) != nil || !core.StandingRequest(text) {
+		return llm.ToolCall{}, false
+	}
+	input, err := json.Marshal(map[string]string{"description": text})
+	return llm.ToolCall{Name: draftAgentTool, Input: input}, err == nil
+}
+
 func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string, call llm.ToolCall) (llm.ToolResult, *assistant.Action) {
 	failed := func(why string) (llm.ToolResult, *assistant.Action) {
 		return llm.ToolResult{CallID: call.ID, IsError: true, Content: "No agent was drafted and none was saved. " + why}, nil
@@ -122,12 +131,28 @@ func (t *assistantTools) Call(ctx context.Context, c assistant.Caller, _ string,
 	}
 	asks := draftQuestions(d)
 	return llm.ToolResult{CallID: call.ID, Content: asks}, &assistant.Action{
-		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d), ExpiresAt: asked.Add(draftLasts),
+		Ref: draftRef + d.ID, Open: asks != "", Body: body, Summary: "Save an agent", Reason: d.Summary, Display: draftDisplay(d), ExpiresAt: asked.Add(draftLasts), Say: draftWords(d),
 	}
 }
 
 // maxAsked is how many of a draft's questions the model asks in the chat.
 const maxAsked = 2
+
+// draftWords are what the person reads beside a card no model wrote about.
+func draftWords(d *core.Draft) string {
+	var b strings.Builder
+	b.WriteString("Here is a draft of an agent that does this. Nothing is saved and nothing runs until you save it. If you wanted an answer now instead, say so.")
+	if n := min(len(d.Questions), maxAsked); n > 0 {
+		b.WriteString("\n\nIt can be saved as it is, or tell me first:")
+		for _, q := range d.Questions[:n] {
+			b.WriteString("\n- " + q.Question)
+			if len(q.Options) > 0 {
+				b.WriteString(" Such as: " + strings.Join(q.Options, "; "))
+			}
+		}
+	}
+	return b.String()
+}
 
 // draftQuestions is what the model hears beside the card of a draft that leaves something for the person to say, empty when it leaves nothing.
 func draftQuestions(d *core.Draft) string {

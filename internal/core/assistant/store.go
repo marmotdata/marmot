@@ -57,6 +57,8 @@ type Action struct {
 	Ref string `json:"ref,omitempty"`
 	// Open is set by a tool for a change that waits like any other while the model goes on with the result beside it, such as to ask the person something. Their next message closes it.
 	Open bool `json:"-"`
+	// Say is what the person reads beside the card when no model writes about it, see Meaner.
+	Say string `json:"-"`
 	// Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.
 	Stays bool `json:"stays,omitempty"`
 	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.

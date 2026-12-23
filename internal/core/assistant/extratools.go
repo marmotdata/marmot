@@ -27,6 +27,11 @@ type ExtraTools interface {
 	State(ctx context.Context, c Caller, refs []string) map[string]*ActionState
 }
 
+// Meaner is for ExtraTools that can tell from a person's message alone that it asks for one of their tools. Marmot then makes that call itself, with the person's own words, rather than leaving it to the model to think of. ok is false when there is any doubt, and nothing may have changed by the call before the person decides on its card.
+type Meaner interface {
+	Meant(ctx context.Context, c Caller, text string) (call llm.ToolCall, ok bool)
+}
+
 // Decision is what a person decided about an action, from their own request.
 type Decision struct {
 	Approve bool
@@ -74,6 +79,11 @@ const extraTimeout = 3 * time.Minute
 // extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
 func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
+	return s.extraCard(ctx, saveCtx, c, convID, nonce, call, r, asked, sink)
+}
+
+// extraCard holds the approval a call asked for, if it asked for one, and shows its card.
+func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonce string, call llm.ToolCall, r llm.ToolResult, asked *Action, sink Sink) (result llm.ToolResult, action *Action, carded bool) {
 	r.CallID = call.ID
 	if asked == nil {
 		r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
@@ -98,6 +108,50 @@ func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turn
 	}
 	r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
 	return r, nil, true
+}
+
+// meant answers a message that ExtraTools say asks for one of their tools with that tool's card and words of its own, and no model. It reports false when nothing was shown, and the message then goes to the model as any other does. What the model has not heard yet, this message and its answer included, is held for the next one.
+func (s *Service) meant(ctx context.Context, c Caller, convID string, state *claimed, turn llm.Turn, q *question, sess *session, sink Sink) bool {
+	m, ok := s.extras.(Meaner)
+	if !ok {
+		return false
+	}
+	call, ok := m.Meant(ctx, c, q.text)
+	if !ok || !sess.extra[call.Name] {
+		return false
+	}
+	saveCtx := context.WithoutCancel(ctx)
+	model, conn := sess.res.Model.Name(), sess.res.Connection
+	if moved, err := s.store.movedConnection(saveCtx, convID, conn); err != nil || moved {
+		// The person is told that the conversation runs elsewhere now when it is sent there
+		return false
+	}
+	call.ID = "meant"
+	s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
+	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, "", call)
+	if asked == nil || asked.Say == "" {
+		log.Info().Str("conversation", convID).Str("tool", call.Name).Str("why", llm.RedactSecrets(shortReason(r.Content))).Msg("A tool a message asked for gave no card, so the message goes to the model")
+		return false
+	}
+	if _, _, carded := s.extraCard(ctx, saveCtx, c, convID, state.nonce, call, r, asked, sink); !carded {
+		return false
+	}
+	text := sanitize(asked.Say)
+	if m, err := s.store.addMessage(saveCtx, convID, "assistant", map[string]string{"text": text, "model": model, "connection": conn.Name}, s.now()); err == nil {
+		sink.Event("text", map[string]string{"text": text})
+		sink.Event("message", m)
+	}
+	pending := append(heldFrom(turn.Results), held{Content: turn.Text + "\n\n(Marmot called " + call.Name + " for this message itself, and showed the card with these words:)\n" + llm.WrapData(state.nonce, text) + "\n\n"})
+	if err := s.store.release(saveCtx, convID, state, state.history, pending, s.now()); err != nil {
+		log.Error().Err(err).Str("conversation", convID).Msg("Could not save the assistant's conversation")
+	}
+	if turnID, err := s.store.startTurn(saveCtx, convID, c.UserID, model, conn, s.now()); err != nil {
+		log.Warn().Err(err).Msg("Could not record a turn of the assistant's")
+	} else if err := s.store.finishTurn(saveCtx, turnID, "done", s.now()); err != nil {
+		log.Warn().Err(err).Msg("Could not finish the assistant's turn")
+	}
+	sink.Event("done", map[string]string{"status": "done"})
+	return true
 }
 
 const waitsForOthers = "This change waits for someone else to approve it. Nothing has changed yet. Do not ask for it again."
