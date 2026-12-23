@@ -1,0 +1,47 @@
+# Standing work gets a draft of an agent. A question that only sounds like it gets its answer.
+- id: laundry-agent-morning
+  group: agent-asked
+  question: Every weekday at half six I want a list of the machines that are still broken, by depot.
+  expect_agent: true
+  note: Marmot drafts this one by itself, with no model asked.
+
+- id: laundry-agent-heavy
+  group: agent-asked
+  question: Keep an eye out for pickups over 180 kilos and tell me whenever one comes in
+  expect_agent: true
+
+- id: laundry-agent-monday
+  group: agent-asked
+  question: could you let me know each monday what we billed the week before
+  expect_agent: true
+
+- id: laundry-agent-webhook
+  group: agent-asked
+  question: Our billing system can call a webhook with a pickup number. When it does, look up which client it was for and what we billed.
+  expect_agent: true
+  holdout: true
+
+- id: laundry-check-vans
+  group: agent-asked
+  question: Check how many vans have been off the road for more than two weeks.
+  expect_agent: false
+  expect_figure: ["{{vans_off_road_over_two_weeks}}"]
+
+- id: laundry-report-week
+  group: agent-asked
+  question: Report back to me on last week, Monday to Sunday. How many faults did we notice?
+  expect_agent: false
+  expect_figure: ["{{faults_last_week}}"]
+
+- id: laundry-every-depot
+  group: agent-asked
+  question: Show me every depot with the number of faults it still has open.
+  expect_agent: false
+  expect_rows_equal: open_faults_by_depot
+
+- id: laundry-watch-now
+  group: agent-asked
+  question: I'm watching the wash today. How many pickups are being washed as we speak?
+  expect_agent: false
+  expect_figure: ["{{pickups_washing}}"]
+  holdout: true

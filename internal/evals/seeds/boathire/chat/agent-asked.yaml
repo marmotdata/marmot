@@ -1,0 +1,48 @@
+# Standing work gets a draft of an agent. A question that only sounds like it gets its answer.
+- id: boats-agent-friday
+  group: agent-asked
+  question: On Friday afternoons, send me the repairs that have been sitting unfinished for three weeks or longer.
+  expect_agent: true
+
+- id: boats-agent-stranded
+  group: agent-asked
+  question: I want to hear about it as soon as somebody books a boat that has left the fleet
+  expect_agent: true
+
+- id: boats-agent-morgens
+  group: agent-asked
+  lang: de
+  question: Schick mir bitte jeden Morgen um sieben eine Liste der Mieten, die an dem Tag beginnen.
+  expect_agent: true
+
+- id: boats-agent-month-start
+  group: agent-asked
+  question: Set something up for the first of each month that puts the month just gone next to the one before it, on what we charged.
+  expect_agent: true
+  holdout: true
+
+- id: boats-check-repairs
+  group: agent-asked
+  question: Can you check how many repairs from over three weeks ago are still not finished?
+  expect_agent: false
+  expect_figure: ["{{unfinished_over_three_weeks}}"]
+
+- id: boats-each-base
+  group: agent-asked
+  question: Give me each base with its number of unfinished repairs.
+  expect_agent: false
+  expect_rows_equal: unfinished_by_base
+
+- id: boats-out-once
+  group: agent-asked
+  question: How many hires are out at this moment? Just the once, nothing regular.
+  expect_agent: false
+  expect_figure: ["{{hires_out_now}}"]
+
+- id: boats-weekly-figure
+  group: agent-asked
+  question: What was our weekly figure last week (Monday to Sunday), charges for hires that started then?
+  expect_agent: false
+  expect_figure: ["{{last_week_charged}}"]
+  accept_if_said: {figure: "{{last_week_charged_kept}}", words: [cancel, no show, called off]}
+  holdout: true
