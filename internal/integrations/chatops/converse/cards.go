@@ -316,7 +316,7 @@ func wholeChange(a *assistant.Action) (title, brief, full string) {
 	var short, whole []string
 	for _, c := range a.Display.Changes {
 		short = append(short, labelled(c.Field, cut(c.After, maxBrief)))
-		value := exactly(c.After)
+		value := visibly(c.After)
 		sep := " "
 		if strings.HasPrefix(value, "```") {
 			sep = "\n"
@@ -324,6 +324,38 @@ func wholeChange(a *assistant.Action) (title, brief, full string) {
 		whole = append(whole, "**"+chat.Escape(c.Field)+":**"+sep+value)
 	}
 	return title, join(short...), join(whole...)
+}
+
+// unseen reports whether chat would hide a character, drop it or turn the text around it, less the joiners words and emoji need. It is as the website has it in lib/changes/view.ts.
+func unseen(r rune) bool {
+	switch {
+	case r == '\n' || r == '\t' || r == '\u200c' || r == '\u200d':
+		return false
+	case r == '\u034f' || r == '\u115f' || r == '\u1160' || r == '\u17b4' || r == '\u17b5' || r == '\u2028' || r == '\u2029' || r == '\u2800' || r == '\u3164' || r == '\uffa0' || r >= 0xE0000 && r <= 0xE0FFF:
+		return true
+	}
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+}
+
+// visibly writes text a person reads before they approve it as it is, with the characters nobody would see written out, such as [U+200B].
+func visibly(v string) string {
+	var b strings.Builder
+	for _, r := range strings.ReplaceAll(v, "\r\n", "\n") {
+		if unseen(r) {
+			fmt.Fprintf(&b, "[U+%04X]", r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	v = b.String()
+	if !strings.ContainsAny(v, "`\n") && utf8.RuneCountInString(v) <= maxInline {
+		return chat.CodeSpan(v)
+	}
+	out := chat.CodeBlock(v)
+	if strings.Contains(v, "```") {
+		out += "\nThree backticks are shown here as \\'\\'\\'."
+	}
+	return out
 }
 
 // toolChange is a change through a plugin's tool, all of its plan included.
