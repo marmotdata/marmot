@@ -39,12 +39,18 @@ func TestAChatTokenCreatesNoCredentialAndNoSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(ctx context.Context) *http.Request {
-		r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/users/apikeys", nil)
+	request := func(ctx context.Context, method string) *http.Request {
+		r := httptest.NewRequestWithContext(ctx, method, "/api/v1/users/apikeys", nil)
 		r.Header.Set("Authorization", "Bearer "+token)
 		return r
 	}
 	inside := origin.WithAssistant(t.Context())
+	w := httptest.NewRecorder()
+	common.WithAuth(users, svc, &config.Config{})(func(http.ResponseWriter, *http.Request) { t.Error("it creates an API key") })(w, request(inside, http.MethodPost))
+	if w.Code != http.StatusForbidden {
+		t.Errorf("creating an API key = %d", w.Code)
+	}
+	// What a route asks for itself refuses it too, tried on a read since nothing else gets this far.
 	checked, reached := false, false
 	common.WithAuth(users, svc, &config.Config{})(func(w http.ResponseWriter, r *http.Request) {
 		checked = true
@@ -55,7 +61,7 @@ func TestAChatTokenCreatesNoCredentialAndNoSession(t *testing.T) {
 			t.Error("it may confirm it is them")
 		}
 		RefuseAppTokens(svc)(func(http.ResponseWriter, *http.Request) { reached = true })(w, r)
-	})(httptest.NewRecorder(), request(inside))
+	})(httptest.NewRecorder(), request(inside, http.MethodGet))
 	if !checked || reached {
 		t.Errorf("checked %v, reached the handler %v", checked, reached)
 	}
@@ -64,7 +70,7 @@ func TestAChatTokenCreatesNoCredentialAndNoSession(t *testing.T) {
 	h.authService, h.userService = svc, users
 	for want, ctx := range map[int]context.Context{http.StatusForbidden: inside, http.StatusUnauthorized: t.Context()} {
 		w := httptest.NewRecorder()
-		h.handleAuthorizeComplete(w, request(ctx))
+		h.handleAuthorizeComplete(w, request(ctx, http.MethodPost))
 		if w.Code != want {
 			t.Errorf("allowing an app = %d, want %d", w.Code, want)
 		}
