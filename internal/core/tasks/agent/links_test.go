@@ -33,7 +33,7 @@ func TestALinkInAWebhooksBodyTakesNothingElseWithIt(t *testing.T) {
 		{"JSON in a string", `{"Message":"{\"a\":\"weight < 5, https://x.example/a\",\"b\":\"weight > 3\"}"}`, `{"Message":"{\"a\":\"weight < 5, ` + gone + `\",\"b\":\"weight > 3\"}"}`},
 		{"JSON in lines", "{\"a\":\"https://x.example\",\"b\":1}\n{\"b\":2}", "{\"a\":\"" + gone + "\",\"b\":1}\n{\"b\":2}"},
 	} {
-		require.Contains(t, webhookContext("n", &AlertContext{Webhook: true, Payload: c.body}, maxPayloadRunes), "\n"+c.want+"\n", c.name)
+		require.Contains(t, webhookContext("n", &AlertContext{Webhook: true, Payload: c.body}, maxPayloadRunes).String(), "\n"+c.want+"\n", c.name)
 	}
 }
 

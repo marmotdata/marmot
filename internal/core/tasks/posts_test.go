@@ -99,6 +99,9 @@ func TestWhatAWebhookSaidIsPostedOnlyWhenThePersonChoseIt(t *testing.T) {
 			if told != map[bool]int{true: 1}[tc.want != ""] {
 				t.Errorf("the owner was told %d times: %q", told, p.report.titles)
 			}
+			if said := strings.Contains(strings.Join(p.report.messages, "|"), "save it again"); said != (tc.want != "") {
+				t.Errorf("how to have it posted is said: %v, in %q", said, p.report.messages)
+			}
 		})
 	}
 }
@@ -278,6 +281,10 @@ func TestAChoiceToPostCoversOnlyTheEventsItWasMadeFor(t *testing.T) {
 			p.clock = p.clock.Add(time.Hour)
 			if _, got := p.kept(t, p.runOne(t)); got != tc.want {
 				t.Errorf("kept %q, want %q", got, tc.want)
+			}
+			said := strings.Join(p.report.messages, "|")
+			if strings.Contains(said, "came from outside Marmot") != (tc.want != "") || strings.Contains(said, "save it again") {
+				t.Errorf("the owner, who chose it already, is told %q", said)
 			}
 		})
 	}
