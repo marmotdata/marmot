@@ -115,7 +115,7 @@ If your Compose file already sets `MARMOT_SERVER_ENCRYPTION_KEY`, keep it and le
 
 ## Optional: let Marmot read from Docker
 
-Leave this out unless Marmot should see the containers on this machine. Whoever controls the Docker socket controls the whole machine, so never mount it into Marmot's own container. `marmot docker-proxy` runs from the same image in a second container, the only one that mounts the socket, and passes on a short, fixed list of calls. Through it Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names and mount paths pass as they are, including any secret in them.
+Leave this out unless Marmot should see the containers on this machine. Whoever controls the Docker socket controls the whole machine, so never mount it into Marmot's own container. `marmot docker-proxy` runs from the same image in a second container, the only one that mounts the socket, and passes on a short, fixed list of calls. Through it Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs, labels, names, ports and mount paths pass as they are, including any secret in them.
 
 Add the group that owns the socket to `.env`, or set it to `0` with Docker Desktop:
 
