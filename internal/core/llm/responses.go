@@ -302,7 +302,7 @@ func (c *responsesConversation) next(turn Turn) ([]responsesItem, error) {
 	if turn.Text != "" {
 		items = append(items, saidItem("user", turn.Text))
 	}
-	return items, nil
+	return responsesAnswered(items), nil
 }
 
 func (c *responsesConversation) request(items []responsesItem, stream bool) responsesRequest {

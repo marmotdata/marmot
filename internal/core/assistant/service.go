@@ -1059,7 +1059,12 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	overhead := llm.EstimateTokens(sess.system, tools) + modelconn.ReplyTokens(conn)
 	for step := 0; ; step++ {
 		if step >= s.cfg.MaxSteps || used >= s.cfg.MaxTurnTokens {
-			status = "failed"
+			// The history ends with the calls these results answer, so they go with the next message
+			status, pending = "failed", heldFrom(turn.Results)
+			if carried && !replied {
+				// Nothing was answered, so the history the last model kept stays for the next message to carry over
+				chat, state.nonce, pending = nil, kept.nonce, heldFrom(began.Results)
+			}
 			s.errorMessage(saveCtx, convID, errTooLong, sink)
 			break
 		}

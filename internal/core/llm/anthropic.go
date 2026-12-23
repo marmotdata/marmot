@@ -329,7 +329,7 @@ func (c *anthropicConversation) append(turn Turn) ([]anthropic.MessageParam, err
 	}
 	messages := make([]anthropic.MessageParam, 0, len(c.messages)+2)
 	messages = append(messages, c.messages...)
-	return append(messages, anthropic.NewUserMessage(blocks...)), nil
+	return anthropicAnswered(append(messages, anthropic.NewUserMessage(blocks...))), nil
 }
 
 func (c *anthropicConversation) params(messages []anthropic.MessageParam) anthropic.MessageNewParams {

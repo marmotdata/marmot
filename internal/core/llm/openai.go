@@ -406,7 +406,7 @@ func (c *openAIConversation) append(turn Turn) ([]openAIMessage, error) {
 		text := turn.Text
 		messages = append(messages, openAIMessage{Role: "user", Content: &text})
 	}
-	return messages, nil
+	return openAIAnswered(messages), nil
 }
 
 func (c *openAIConversation) request(messages []openAIMessage, stream bool) openAIRequest {
