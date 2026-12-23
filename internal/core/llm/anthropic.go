@@ -432,7 +432,8 @@ func withoutNulls(input json.RawMessage) json.RawMessage {
 func (m *anthropicModel) apiError(err error) error {
 	var apiErr *anthropic.Error
 	if errors.As(err, &apiErr) {
-		wrapped := newStatusError("messages api", apiErr.StatusCode, apiErr.RequestID, errorDetail(strings.NewReader(apiErr.RawJSON()), m.apiKey), err)
+		detail := errorDetail(strings.NewReader(apiErr.RawJSON()), m.apiKey)
+		wrapped := newStatusError("messages api", apiErr.StatusCode, apiErr.RequestID, detail, err)
 		if busyStatus(apiErr.StatusCode) {
 			busy := &RateLimitError{StatusCode: apiErr.StatusCode, Err: wrapped}
 			if apiErr.Response != nil {
@@ -440,6 +441,7 @@ func (m *anthropicModel) apiError(err error) error {
 			}
 			return busy
 		}
+		wrapped.overflow = contextOverflow([]byte(apiErr.RawJSON()), detail)
 		return wrapped
 	}
 	// The client says so only in words when an answer that is no error is not JSON either

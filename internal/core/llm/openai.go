@@ -25,6 +25,9 @@ const openAIHistoryProtocol = "openai-chat"
 // maxErrorDetail bounds how much of a model server's error message is kept, which is shown to the person who set the model up and logged.
 const maxErrorDetail = 300
 
+// maxErrorBody bounds how much of an error answer is read.
+const maxErrorBody = 16 << 10
+
 // maxStreamLine bounds one line of a streamed reply.
 const maxStreamLine = 4 << 20
 
@@ -546,13 +549,16 @@ func (m *openAIModel) once(ctx context.Context, payload []byte) (*http.Response,
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer cancel()
-		defer resp.Body.Close() //nolint:errcheck // only the error message is read
-		wrapped := newStatusError("chat completions api", resp.StatusCode, "", errorDetail(resp.Body, m.cfg.APIKey), nil)
+		defer resp.Body.Close()                                       //nolint:errcheck // only the error message is read
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody)) //nolint:errcheck // a short read still says something
+		detail := errorDetail(bytes.NewReader(raw), m.cfg.APIKey)
+		wrapped := newStatusError("chat completions api", resp.StatusCode, "", detail, nil)
 		if busyStatus(resp.StatusCode) {
 			busy := &RateLimitError{StatusCode: resp.StatusCode, Err: wrapped}
 			busy.RetryAfter, _ = suggestedWait(resp.Header, time.Now())
 			return nil, &statusError{code: resp.StatusCode, err: busy}
 		}
+		wrapped.overflow = contextOverflow(raw, detail)
 		return nil, &statusError{code: resp.StatusCode, err: wrapped}
 	}
 	resp.Body = cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
@@ -572,7 +578,7 @@ func (c cancelOnClose) Close() error {
 
 // errorDetail is the message in an error reply, as the OpenAI API and most compatible servers write it ({"error": {"message": ...}} or {"error": "..."}), cut to maxErrorDetail with invisible characters and key, the API key, dropped.
 func errorDetail(body io.Reader, key string) string {
-	raw, _ := io.ReadAll(io.LimitReader(body, 16<<10)) //nolint:errcheck // a short read still says something
+	raw, _ := io.ReadAll(io.LimitReader(body, maxErrorBody)) //nolint:errcheck // a short read still says something
 	var parsed struct {
 		Error json.RawMessage `json:"error"`
 	}

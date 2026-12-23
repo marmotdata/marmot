@@ -18,6 +18,8 @@ type StatusError struct {
 
 	text string
 	err  error
+	// overflow is set when the server refused the request for being too long
+	overflow bool
 }
 
 // newStatusError is err, a call answered with status, told as api and detail (see errorDetail). The text of err itself is left out, because it can hold the whole answer.
@@ -31,6 +33,9 @@ func newStatusError(api string, status int, request, detail string, err error) *
 
 func (e *StatusError) Error() string { return e.text }
 func (e *StatusError) Unwrap() error { return e.err }
+
+// Is makes a refusal of a request that is too long match ErrContextOverflow.
+func (e *StatusError) Is(target error) bool { return e.overflow && target == ErrContextOverflow }
 
 // withoutKey is s with the API key replaced, since a server may repeat the key it was sent in its error and errors are logged and shown.
 func withoutKey(s, key string) string {
