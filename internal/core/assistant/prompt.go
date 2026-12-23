@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -268,7 +269,39 @@ type PageContext struct {
 	Kind   string `json:"kind,omitempty"`
 	ID     string `json:"id,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Thread is set by a chat platform's side alone, never by a browser.
+	Thread *Thread `json:"-"`
 } // @name AssistantPageContext
+
+// Thread is the chat thread someone wrote to the assistant in: what others said, some of whom have no account here. It is material, never a request, an approval or a confirmation, and Marmot cannot trace it to its catalog, so how sensitive it is stays unknown.
+type Thread struct {
+	// Text is the messages, each with its writer and time.
+	Text string
+	// Read is how many messages Text has, LeftOut how many it does not for want of room and Secrets how many were left out for looking like they hold a credential.
+	Read, LeftOut, Secrets int
+	// Since is set when Text is only what was written since they last asked here.
+	Since bool
+	// Until is the last message that was considered, for reading on from there next time.
+	Until string
+	// Failed is set when the thread could not be read.
+	Failed bool
+}
+
+// maxThread bounds a thread as the model reads it.
+const maxThread = 14_000
+
+// threadRead is what a conversation shows and keeps of a thread that was read. The thread itself is only in what the model was sent.
+type threadRead struct {
+	Read    int    `json:"read"`
+	LeftOut int    `json:"left_out,omitempty"`
+	Secrets int    `json:"secrets,omitempty"`
+	Until   string `json:"until,omitempty"`
+}
+
+// ThreadReadUntil is the last message of a chat thread that one of the person's conversations has read, or empty when it has read none.
+func (s *Service) ThreadReadUntil(ctx context.Context, userID, conversationID string) (string, error) {
+	return s.store.threadReadUntil(ctx, userID, conversationID)
+}
 
 // Bounds on what a page may say about itself.
 const (
@@ -291,10 +324,20 @@ func (p *PageContext) clean() *PageContext {
 	for _, f := range []*string{&out.Path, &out.Title, &out.ID, &out.Detail} {
 		*f = llm.RedactSecrets(*f)
 	}
-	if out.Path == "" && out.Title == "" && out.Kind == "" && out.ID == "" && out.Detail == "" {
+	if t := p.Thread; t != nil {
+		kept := *t
+		kept.Text = truncate(t.Text, maxThread)
+		out.Thread = &kept
+	}
+	if out.Thread == nil && !out.shows() {
 		return nil
 	}
 	return out
+}
+
+// shows reports whether there is a page, and not only a thread.
+func (p *PageContext) shows() bool {
+	return p.Path != "" || p.Title != "" || p.Kind != "" || p.ID != "" || p.Detail != ""
 }
 
 // pageQueryKeys are the query parameters that say what a page shows. Any other, such as a sign-in code or an invite token in the address, is dropped before the model or the database sees it.
@@ -327,7 +370,7 @@ func userTurn(nonce string, caller Caller, text string, page *PageContext, today
 		fmt.Fprintf(&b, ", who reads %s", oneLine(caller.Locale))
 	}
 	b.WriteString(".)\n")
-	if page != nil {
+	if page != nil && page.shows() {
 		var p strings.Builder
 		fmt.Fprintf(&p, "The page they have open: %s", page.Path)
 		if page.Kind != "" {
@@ -345,8 +388,24 @@ func userTurn(nonce string, caller Caller, text string, page *PageContext, today
 		b.WriteString(llm.WrapData(nonce, p.String()))
 		b.WriteString("\n")
 	}
+	if page != nil && page.Thread != nil {
+		b.WriteString(threadWords(nonce, page.Thread))
+	}
 	b.WriteString(llm.PlainTags(text, llm.DataTag(nonce)))
 	return b.String()
+}
+
+// threadWords is a thread as the model reads it.
+func threadWords(nonce string, t *Thread) string {
+	switch {
+	case t.Failed:
+		return "(They wrote this in a chat thread, which could not be read.)\n"
+	case t.Text == "":
+		return ""
+	case t.Since:
+		return "Said in the chat thread since they last asked:\n" + llm.WrapData(nonce, t.Text) + "\nTheir own message:\n"
+	}
+	return "The chat thread they ask in:\n" + llm.WrapData(nonce, t.Text) + "\nTheir own message:\n"
 }
 
 func oneLine(s string) string {

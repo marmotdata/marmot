@@ -55,6 +55,8 @@ type Assistant interface {
 	// DecideOn approves or turns down a change of a conversation, and View says how a conversation's changes stand.
 	DecideOn(ctx context.Context, c assistant.Caller, actionID string, d assistant.Decision, sink assistant.Sink) error
 	View(ctx context.Context, c assistant.Caller, id string) (*assistant.ConversationDetail, error)
+	// ThreadReadUntil is the last message of its chat thread that a conversation has read.
+	ThreadReadUntil(ctx context.Context, userID, conversationID string) (string, error)
 }
 
 // Actions is what it needs of actions.Service, which decides who may do what about a change through a plugin's tool.
@@ -96,6 +98,7 @@ type Service struct {
 	accounts *ratelimit.Limiter
 	channels *ratelimit.Limiter
 	hints    *hints
+	names    *names
 	turns    chan struct{}
 
 	// base ends when the service closes, and every turn with it.
@@ -125,7 +128,7 @@ func New(deps Deps) *Service {
 	s := &Service{
 		deps: deps, store: &store{db: deps.DB}, now: time.Now,
 		accounts: ratelimit.New(accountPerMinute, accountPerMinute), channels: ratelimit.New(channelPerMinute, channelPerMinute),
-		hints: &hints{said: map[string]time.Time{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, pressWait: 5 * time.Second, showing: map[string]string{},
+		hints: &hints{said: map[string]time.Time{}}, names: &names{known: map[string]knownName{}}, turns: make(chan struct{}, maxTurns), orphansEvery: time.Minute, changesEvery: 10 * time.Second, pressWait: 5 * time.Second, showing: map[string]string{},
 	}
 	s.base, s.cancel = context.WithCancel(context.Background())
 	return s
@@ -214,12 +217,26 @@ func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbo
 		return err
 	}
 	page := about
-	if q := s.quoted(ctx, in); q != nil {
-		page = q
+	quote := s.quoted(ctx, in)
+	if quote != nil {
+		page = quote
 	}
 	turn := &turn{s: s, at: at, user: u, audience: who, thread: t, first: t.conversationID == ""}
 	if !s.start(func(ctx context.Context) {
 		turn.run(ctx, func(ctx context.Context, c assistant.Caller, sink assistant.Sink) error {
+			thread, note := turn.inThread(ctx, in)
+			if note != "" {
+				turn.fail(ctx, note)
+			}
+			if thread != nil {
+				with := assistant.PageContext{Thread: thread}
+				// A message replied to is in the thread already
+				if page != nil && (page != quote || thread.Text == "" || in.Quoted.MessageID != in.ReplyTo) {
+					with = *page
+					with.Thread = thread
+				}
+				page = &with
+			}
 			return s.deps.Assistant.Send(ctx, c, t.conversationID, in.Text, page, sink)
 		})
 	}) {

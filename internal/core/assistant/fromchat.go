@@ -2,9 +2,11 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -95,4 +97,18 @@ func (s *store) inChannel(ctx context.Context, conversationID string) (bool, err
 		return false, fmt.Errorf("reading where a conversation is held: %w", err)
 	}
 	return in, nil
+}
+
+func (s *store) threadReadUntil(ctx context.Context, userID, conversationID string) (string, error) {
+	var until string
+	err := s.db.QueryRow(ctx, `
+		SELECT m.body->'thread'->>'until' FROM assistant_messages m JOIN assistant_conversations c ON c.id = m.conversation_id
+		WHERE c.id::text = $1 AND c.user_id::text = $2 AND m.role = 'user' AND m.body->'thread'->>'until' <> '' ORDER BY m.id DESC LIMIT 1`, conversationID, userID).Scan(&until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading how far a chat thread was read: %w", err)
+	}
+	return until, nil
 }

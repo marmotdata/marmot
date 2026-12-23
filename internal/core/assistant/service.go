@@ -387,8 +387,13 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	}
 	page = page.clean()
 	body := map[string]any{"text": text}
-	if page != nil {
+	if page != nil && page.shows() {
 		body["page"] = map[string]string{"path": page.Path, "title": page.Title}
+	}
+	inThread := page != nil && page.Thread != nil && (page.Thread.Failed || page.Thread.Text != "")
+	if page != nil && page.Thread != nil && !page.Thread.Failed {
+		t := page.Thread
+		body["thread"] = threadRead{Read: t.Read, LeftOut: t.LeftOut, Secrets: t.Secrets, Until: t.Until}
 	}
 	q := &question{text: text, page: page}
 	if m, err := s.store.addMessage(ctx, id, "user", body, now); err == nil {
@@ -422,7 +427,8 @@ func (s *Service) Send(ctx context.Context, c Caller, id, text string, page *Pag
 	turn := llm.Turn{Results: results, Text: undone + stayNote + cardNote + userTurn(state.nonce, c, text, page, now.UTC().Format("Monday 2 January 2006"))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
-	if s.meant(ctx, c, id, state, turn, q, sess, sink) {
+	// A tool a message plainly asks for gets the message alone, and one in a thread may mean what the thread says
+	if !inThread && s.meant(ctx, c, id, state, turn, q, sess, sink) {
 		return nil
 	}
 	return s.run(ctx, c, id, state, turn, q, sess, sink)
