@@ -72,12 +72,12 @@ func oldSDK(t *testing.T) string {
 	mod := filepath.Join(t.TempDir(), "go.mod")
 	current, err := os.ReadFile("../../../../go.mod")
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(mod, current, 0o600))
+	require.NoError(t, os.WriteFile(mod, current, 0o600)) //nolint:gosec // a copy of our own go.mod in a temporary folder
 	out, err := exec.Command("go", "mod", "edit", "-require="+module+"@"+version, mod).CombinedOutput()
 	require.NoError(t, err, "%s", out)
 	sum, err := os.ReadFile("../../../../go.sum")
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(mod), "go.sum"), append(sum, sums...), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(mod), "go.sum"), append(sum, sums...), 0o600)) //nolint:gosec // as above
 	return mod
 }
 
@@ -88,7 +88,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, ctx: context.Background(), db: db, mux: http.NewServeMux(), state: filepath.Join(t.TempDir(), "state"), plugins: t.TempDir()}
 	t.Setenv(plugin.PluginsDirEnvVar, r.plugins)
 	path := filepath.Join(t.TempDir(), "marmot-plugin-faketools")
-	cmd := exec.Command("go", "build", "-modfile", oldSDK(t), "-o", path, ".")
+	cmd := exec.Command("go", "build", "-modfile", oldSDK(t), "-o", path, ".") //nolint:gosec // fixed arguments and temporary paths
 	cmd.Dir = "../../../plugin/testdata/faketools"
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()
