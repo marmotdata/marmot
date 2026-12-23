@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # Connect language models
 
-Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
+Ask Marmot and agents answer with a language model you connect. A model can run on your own machine with Ollama, on any server that offers the OpenAI-compatible chat completions API, at OpenAI itself, or behind the Anthropic Messages API. Marmot connects out to the model's API, and the model never needs to reach Marmot.
 
 You can connect several models and choose one default for chat and one for agents. The first model you connect answers both until you choose, and adding another doesn't change that.
 
@@ -177,7 +177,7 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
 
-OpenAI's newest models use tools only through its Responses API, which Marmot doesn't speak, so not every model on its list works with Marmot. With an OpenAI key, the form suggests one that does.
+At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe.
 
 Use these settings:
 
@@ -262,7 +262,7 @@ models:
   </TabItem>
 </Tabs>
 
-Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**. The OpenAI models that Marmot suggests use tools only while they don't reason, so leave their **Effort** at **Model default**.
+Anthropic models accept two more **Effort** levels than OpenAI-compatible ones: **Extra high** and **Maximum**.
 
 ## Choose the defaults
 

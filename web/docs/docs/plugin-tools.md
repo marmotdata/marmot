@@ -82,7 +82,7 @@ Select **Undo** on the card, or open the change under **Changes** and select it 
 An agent can use every plugin's tools, whichever version is installed, and can make the change on a schedule too:
 
 1. In Ask Marmot, write "Give me a button that pauses the orders_daily DAG in Airflow". You can also describe the job under **Agents**. See [Create an agent](create-an-agent.md).
-2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then select **Save agent**.
+2. In the draft, check that **Pause a DAG** is among the changes it may ask for, then save it.
 3. On the agent's page, select **Run now**.
 
 The change waits under **Changes**, where you approve it and undo it.
