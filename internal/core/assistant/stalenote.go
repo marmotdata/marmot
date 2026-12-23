@@ -202,35 +202,43 @@ func (r *reading) reaches(table tableRef, column string, asked time.Time) bool {
 		if at == nil || !from.MatchString(c.Statement) {
 			return false
 		}
-		n := itemAt(c.Statement, at[0])
-		return slices.ContainsFunc(c.Rows, func(row []string) bool {
+		n := itemAt(c.Statement[:at[0]])
+		inPeriod := func(row []string) bool {
 			if n >= len(row) {
 				return false
 			}
 			day, ok := chartTime(row[n])
 			return ok && !day.Before(asked)
-		})
+		}
+		// Only one row of a UNION is this table's, and which one is not known
+		if union.MatchString(c.Statement) {
+			return !slices.ContainsFunc(c.Rows, func(row []string) bool { return !inPeriod(row) })
+		}
+		return slices.ContainsFunc(c.Rows, inPeriod)
 	})
 }
 
-// itemAt is which item of its select's list stands at a place in a statement, from 0: the commas before it that are in no brackets of their own.
-func itemAt(statement string, at int) int {
-	list := statement[:at]
-	if i := strings.LastIndex(strings.ToLower(list), "select"); i >= 0 {
-		list = list[i:]
-	}
-	n, depth := 0, 0
-	for _, r := range list {
+var union = regexp.MustCompile(`(?i)\bunion\b`)
+
+// itemAt is which item of the outermost select's list comes after the start of a statement, from 0: the commas of that list, not those in brackets or quotes.
+func itemAt(start string) int {
+	tokens, _ := sqlTokens(start)
+	// Each bracket still open has the count of its own list, or -1 when it holds no select, as those of a WITH and of a function
+	counts := []int{-1}
+	for _, t := range tokens {
+		last := len(counts) - 1
 		switch {
-		case r == '(':
-			depth++
-		case r == ')':
-			depth--
-		case r == ',' && depth == 0:
-			n++
+		case t.is("("):
+			counts = append(counts, -1)
+		case t.is(")") && last > 0:
+			counts = counts[:last]
+		case t.is(",") && counts[last] >= 0:
+			counts[last]++
+		case t.is("select"):
+			counts[last] = 0
 		}
 	}
-	return n
+	return max(0, counts[max(0, slices.IndexFunc(counts, func(n int) bool { return n >= 0 }))])
 }
 
 // named reports whether a question names a table of the statement as the database does, as someone does who means that one.

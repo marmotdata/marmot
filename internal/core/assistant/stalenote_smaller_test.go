@@ -95,3 +95,24 @@ func TestALaterDateBesideTheNewestDoesNotSayTheTableReachesThePeriod(t *testing.
 		t.Errorf("not remarked on: %q", note)
 	}
 }
+
+// The newest date of a table is found where its query gives it: in its own row of a UNION and in the column a subquery stands in.
+func TestTheNewestDateIsReadWhereItsQueryGivesIt(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	count := ranQuery{"SELECT count(*) AS n FROM jars WHERE sold_on >= '2026-11-01' AND sold_on < '2026-12-01'", one("n", "0")}
+	for name, c := range map[string]struct {
+		newest ranQuery
+		want   bool
+	}{
+		"a UNION in which another table is newer": {ranQuery{"SELECT 'jars' AS t, max(sold_on) AS newest FROM jars UNION ALL SELECT 'daily_stock', max(day) FROM daily_stock", [][]string{{"t", "newest"}, {"jars", "2026-06-30"}, {"daily_stock", "2026-12-22"}}}, true},
+		"a WITH":                           {ranQuery{"WITH x AS (SELECT count(*) AS n, max(sold_on) AS newest FROM jars) SELECT * FROM x", [][]string{{"n", "newest"}, {"900", "2026-12-20"}}}, false},
+		"a comma and a bracket in a label": {ranQuery{"SELECT 'jars (all, ever' AS t, max(sold_on) AS newest FROM jars", [][]string{{"t", "newest"}, {"jars (all, ever", "2026-12-20"}}}, false},
+		"a UNION in which both are new":    {ranQuery{"SELECT 'jars' AS t, max(sold_on) AS newest FROM jars UNION ALL SELECT 'daily_stock', max(day) FROM daily_stock", [][]string{{"t", "newest"}, {"jars", "2026-12-20"}, {"daily_stock", "2026-12-22"}}}, false},
+		"a subquery in the list":           {ranQuery{"SELECT count(*) AS n, (SELECT max(sold_on) FROM jars) AS newest FROM jars", [][]string{{"n", "newest"}, {"900", "2026-12-20"}}}, false},
+	} {
+		note, _ := readTurnAt(now, honeyTables(), "How many jars did we sell in November?", c.newest, count)
+		if got := strings.Contains(note, "Nothing was found for"); got != c.want {
+			t.Errorf("%s: remarked = %v, want %v", name, got, c.want)
+		}
+	}
+}
