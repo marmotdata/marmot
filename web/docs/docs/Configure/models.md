@@ -30,6 +30,7 @@ Marmot needs the address of the service that runs the model, and a key if the se
   <TabItem value="ui" label="UI" default>
 
 1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
+   If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
 2. Enter the **Base URL**, and an **API key** if the service needs one. For Anthropic, enter only the key.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
 4. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
@@ -101,9 +102,17 @@ Marmot multiplies the tokens the model's API reports by the **Input price** and 
 
 Unless both prices are set, Marmot shows no cost.
 
+### Models Marmot finds by itself
+
+When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, in Docker, on the machine the container runs on. It asks no other address and sends no key, and nothing is connected until you select the model.
+
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot doesn't offer Ollama's cloud models, because they send what they receive to Ollama. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+
+To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
+
 ### Ollama
 
-Ollama serves models on your own machine. Use these settings:
+Ollama serves models on your own machine. While no model is connected, Marmot [looks for one there](#models-marmot-finds-by-itself). To enter it yourself, use these settings:
 
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
