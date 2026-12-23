@@ -162,6 +162,12 @@ func (b *fakeBackend) want(context.Context) (*wanted, error) {
 	return &w, nil
 }
 
+func (b *fakeBackend) held(context.Context) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.w.held, nil
+}
+
 func (b *fakeBackend) turnOn(fingerprint string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

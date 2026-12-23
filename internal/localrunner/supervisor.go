@@ -108,6 +108,8 @@ type wanted struct {
 // backend is what the supervisor needs of the rest of Marmot.
 type backend interface {
 	want(ctx context.Context) (*wanted, error)
+	// held reports whether every agent is stopped.
+	held(ctx context.Context) (bool, error)
 	// open starts what the child connects to, and close stops it. Both may be called again.
 	open(ctx context.Context) error
 	close()
@@ -560,13 +562,35 @@ func (s *supervisor) stopChild(ctx context.Context, r *running) {
 	// It takes nothing new from here on.
 	r.connected, r.message, r.changedAt = false, "finishing what it is running before it stops", time.Now()
 	s.mu.Unlock()
-	r.child.Stop(ctx)
+	stopCtx, cut := context.WithCancel(ctx)
+	go s.cutWhenHeld(stopCtx, cut)
+	r.child.Stop(stopCtx)
+	cut()
 	s.mu.Lock()
 	s.running = nil
 	lost := s.held == nil || s.held.lost
 	s.mu.Unlock()
 	if !lost {
 		s.backend.ended()
+	}
+}
+
+// cutWhenHeld calls cut once every agent is stopped, so what is running gets shutdownDrain and no longer. The loop cannot look while it waits for a child to stop. When the switch cannot be read nothing is cut off.
+func (s *supervisor) cutWhenHeld(ctx context.Context, cut context.CancelFunc) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(checkInterval):
+		}
+		readCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+		held, err := s.backend.held(readCtx)
+		cancel()
+		if err == nil && held {
+			log.Info().Msg("Every agent was stopped; the local runner ends what it is still running")
+			cut()
+			return
+		}
 	}
 }
 
