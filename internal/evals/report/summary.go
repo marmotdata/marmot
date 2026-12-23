@@ -146,7 +146,11 @@ func Summarise(launches []Launch) Summary {
 			s.Notes = append(s.Notes, fmt.Sprintf("%s reached its spending limit in the middle of %d run, which is not counted.", l.Path, cut))
 		}
 		if l.Meta.NotRun > 0 {
-			s.Notes = append(s.Notes, fmt.Sprintf("%s stopped at its spending limit with %d runs to go.", l.Path, l.Meta.NotRun))
+			why := "at its spending limit"
+			if l.Meta.DayOver {
+				why = "at midnight, when what its seed holds was no longer true,"
+			}
+			s.Notes = append(s.Notes, fmt.Sprintf("%s stopped %s with %d runs to go.", l.Path, why, l.Meta.NotRun))
 		}
 	}
 	for _, model := range slices.Sorted(maps.Keys(byModel)) {

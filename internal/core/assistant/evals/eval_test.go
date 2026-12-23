@@ -18,7 +18,7 @@
 //	MARMOT_EVAL_CASES       only these case ids, comma-separated
 //	MARMOT_EVAL_GROUPS      only the cases of these groups, comma-separated
 //	MARMOT_EVAL_SEED_DIR    the directory of the seed the Marmot was loaded with, anywhere on disk (internal/evals/seeds)
-//	MARMOT_EVAL_TRUTH       the JSON of the truth that loading the seed gave: its figures are the {{name}} of the cases, and answers are checked against its lists and its named mistakes
+//	MARMOT_EVAL_TRUTH       the JSON of the truth that loading the seed gave: its figures are the {{name}} of the cases, and answers are checked against its lists and its named mistakes. It holds for the day of the seed alone, in UTC: a launch on another day is refused, and one that midnight finds stops
 //	MARMOT_EVAL_VARS        a JSON object of strings, each written {{name}} in the cases, for figures that no seed gives
 //	MARMOT_EVAL_SET         tuning, holdout or all (default)
 //	MARMOT_EVAL_OUT         write the launch to this directory: results.json, meta.json with what it was measured on, and each run's full transcript in transcripts/
@@ -146,6 +146,10 @@ func TestAssistantEval(t *testing.T) {
 		runs = 3
 	}
 	cases, truth := loadCases(t)
+	seedDir := os.Getenv("MARMOT_EVAL_SEED_DIR")
+	if err := holds(truth, seedDir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	meta := measuredOn(t, api, prices, truth)
 	var out *report.Dir
 	if dir := os.Getenv("MARMOT_EVAL_OUT"); dir != "" {
@@ -200,6 +204,18 @@ cases:
 			turns[i].Page = &p
 		}
 		for i := range runs {
+			// What is asked across midnight has no truth to go by, so it counts as not run
+			dayOver := func() bool {
+				err := holds(truth, seedDir, time.Now())
+				if err != nil {
+					meta.DayOver, meta.NotRun = true, (len(cases)-at)*runs-i
+					say(t, secret, "stopping with %d not run: %v", meta.NotRun, err)
+				}
+				return err != nil
+			}
+			if dayOver() {
+				break cases
+			}
 			if spent.refuse() != nil {
 				meta.NotRun = (len(cases)-at)*runs - i
 				say(t, secret, "stopping: the runs have cost $%.2f, over MARMOT_EVAL_MAX_USD, with %d not run", spent.total(), meta.NotRun)
@@ -265,6 +281,9 @@ cases:
 					meta.AskedAgain++
 					inARow++
 					continue
+				}
+				if dayOver() {
+					break cases
 				}
 				if r.Retried = attempt > 0; !r.Retried {
 					inARow = 0

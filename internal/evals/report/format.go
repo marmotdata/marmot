@@ -95,8 +95,9 @@ type Meta struct {
 	USD float64 `json:"usd"`
 	// AskedAgain counts the runs asked again after the model's API failed
 	AskedAgain int `json:"asked_again"`
-	// NotRun counts the runs that never started because the spending limit was reached
-	NotRun int `json:"not_run,omitempty"`
+	// NotRun counts the runs that never started because the spending limit was reached, or with DayOver because the day its seed holds for ended
+	NotRun  int  `json:"not_run,omitempty"`
+	DayOver bool `json:"day_over,omitempty"`
 	// Invalid says why the launch counts for nothing, such as a provider that kept turning it away; its results are kept for reading and left out of every table
 	Invalid string `json:"invalid,omitempty"`
 }

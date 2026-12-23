@@ -88,6 +88,12 @@ func TestARowOverDifferentThingsSaysSo(t *testing.T) {
 	require.Equal(t, []string{"m was cut short: it has only the runs it got to.", "the launches of m do not all have the same prompt, so its row mixes results of different things."}, Summarise([]Launch{a, b}).Notes)
 }
 
+func TestALaunchThatMidnightStoppedSaysSo(t *testing.T) {
+	l := launch("m", 2, 1, always)
+	l.Meta.NotRun, l.Meta.DayOver = 4, true
+	require.Equal(t, []string{"m stopped at midnight, when what its seed holds was no longer true, with 4 runs to go."}, Summarise([]Launch{l}).Notes)
+}
+
 func TestTheSameResultsAlwaysPrintTheSameTable(t *testing.T) {
 	l := []Launch{launch("m", 30, 5, func(c, r int) bool { return (c+r)%3 != 0 })}
 	require.Equal(t, Summarise(l).Text(false), Summarise(l).Text(false))
