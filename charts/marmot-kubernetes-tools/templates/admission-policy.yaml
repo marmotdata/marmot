@@ -1,5 +1,5 @@
 {{- if .Values.admissionPolicy.enabled }}
-{{- $fullname := include "marmot-tools.fullname" . }}
+{{- $name := include "marmot-tools.policyName" . }}
 {{- /*
 RBAC says which objects the runner may patch; this policy says what a patch
 may change. It applies only to requests made as the runner's ServiceAccount,
@@ -9,7 +9,7 @@ or a token stolen from it, sends something the plugin never would.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: {{ $fullname | quote }}
+  name: {{ $name | quote }}
   labels:
     {{- include "marmot-tools.labels" . | nindent 4 }}
 spec:
@@ -40,92 +40,68 @@ spec:
       expression: variables.resource in ['deployments', 'statefulsets', 'daemonsets']
     - name: labels
       expression: object.metadata.?labels.orValue({})
-    - name: annotations
-      expression: object.metadata.?annotations.orValue({})
-    - name: oldAnnotations
-      expression: oldObject.metadata.?annotations.orValue({})
-    # The two stamps the plugin writes on everything it changes, and the
-    # count the API server itself keeps of a DaemonSet's template changes.
-    - name: stamps
-      expression: >-
-        ['marmot.io/origin', 'marmot.io/actor'] +
-        (variables.resource == 'daemonsets' ? ['deprecated.daemonset.template.generation'] : [])
-    - name: templateAnnotations
-      expression: object.spec.template.metadata.?annotations.orValue({})
-    - name: oldTemplateAnnotations
-      expression: oldObject.spec.template.metadata.?annotations.orValue({})
-    {{- if .Values.tools.setImage }}
-    # As dyn, an object is walked key by key, so a field this policy has never
-    # heard of is compared too.
-    - name: podSpec
-      expression: dyn(object.spec.template.spec)
-    - name: oldPodSpec
-      expression: dyn(oldObject.spec.template.spec)
-    - name: containers
-      expression: >-
-        variables.podSpec.containers + (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : [])
-    - name: oldContainers
-      expression: >-
-        variables.oldPodSpec.containers + (has(variables.oldPodSpec.initContainers) ? variables.oldPodSpec.initContainers : [])
-    # The pod spec is as it was except for the image of one container, which
-    # set_image writes. Container names are unique across both lists, and
-    # each list keeps its names in their order.
-    - name: podSpecUnchanged
-      expression: >-
-        variables.podSpec.all(k, k in ['containers', 'initContainers'] ||
-          (k in variables.oldPodSpec && variables.oldPodSpec[k] == variables.podSpec[k])) &&
-        variables.oldPodSpec.all(k, k in variables.podSpec) &&
-        variables.podSpec.containers.map(c, c.name) == variables.oldPodSpec.containers.map(c, c.name) &&
-        variables.containers.map(c, c.name) == variables.oldContainers.map(c, c.name) &&
-        variables.containers.all(c, variables.oldContainers.exists(o, o.name == c.name &&
-          c.all(k, k == 'image' || (k in o && o[k] == c[k])) && o.all(k, k in c))) &&
-        variables.containers.filter(c, variables.oldContainers.exists(o, o.name == c.name && o.image != c.image)).size() <= 1
-    {{- else }}
-    - name: podSpecUnchanged
-      expression: object.spec.template.spec == oldObject.spec.template.spec
-    {{- end }}
-    # Everything in the pod template except what the granted tools write,
-    # such as the restartedAt stamp of rollout_restart, is as it was.
-    - name: templateUnchanged
-      expression: >-
-        variables.podSpecUnchanged &&
-        object.spec.template.metadata.?labels.orValue({}) == oldObject.spec.template.metadata.?labels.orValue({}) &&
-        variables.templateAnnotations.all(k, k == 'kubectl.kubernetes.io/restartedAt' ||
-          (k in variables.oldTemplateAnnotations && variables.oldTemplateAnnotations[k] == variables.templateAnnotations[k])) &&
-        variables.oldTemplateAnnotations.all(k, k == 'kubectl.kubernetes.io/restartedAt' || k in variables.templateAnnotations)
+    - name: new
+      expression: dyn(object)
+    - name: old
+      expression: dyn(oldObject)
+    - name: newFields
+      expression: "'managedFields' in variables.new.metadata ? variables.new.metadata.managedFields : []"
+    - name: oldFields
+      expression: "'managedFields' in variables.old.metadata ? variables.old.metadata.managedFields : []"
   validations:
     # The API server leaves subResource out of a request that has none, so it is read optionally: a plain read errors, and an erroring rule denies every change.
     - expression: request.operation == 'UPDATE' && request.?subResource.orValue('') == ''
       message: The Marmot runner may only patch existing objects, never create, delete or scale them through a subresource.
     # Every rule below holds on its own; the operation guard keeps each one
     # from reading a missing object on a request the first rule refuses.
+    # One rule per resource compares the whole object with what it was, but
+    # for the fields its tools write, the plugin's two stamps, and what the
+    # API server keeps itself whatever is sent: the generation, and on a
+    # DaemonSet the count of its template changes.
+    {{- $titles := dict "deployments" "a Deployment" "statefulsets" "a StatefulSet" "daemonsets" "a DaemonSet" "cronjobs" "a CronJob" "nodes" "a node" }}
+    {{- $texts := list
+      (list "scale" "replicas" (list "deployments" "statefulsets"))
+      (list "rolloutRestart" "the pod template's kubectl.kubernetes.io/restartedAt annotation" (list "deployments" "statefulsets" "daemonsets"))
+      (list "setImage" "container images" (list "deployments" "statefulsets" "daemonsets"))
+      (list "cronJobs" "suspend" (list "cronjobs"))
+      (list "cordon" "unschedulable" (list "nodes")) }}
+    {{- range $resource, $spec := include "marmot-tools.writes" . | fromYaml }}
+    {{- $annotations := dict "marmot.io/origin" true "marmot.io/actor" true }}
+    {{- if eq $resource "daemonsets" }}{{ $_ := set $annotations "deprecated.daemonset.template.generation" true }}{{ end }}
+    {{- $metadata := dict "annotations" $annotations }}
+    {{- $fields := include "marmot-tools.fields" (dict "tree" (dict "metadata" $metadata "spec" $spec)) | fromYaml }}
+    {{- $whole := dict "metadata" (merge (dict "generation" true "managedFields" true) $metadata) "spec" $spec }}
+    {{- $allowed := list }}
+    {{- range $texts }}{{ if and (get $.Values.tools (index . 0)) (has $resource (index . 2)) }}{{ $allowed = append $allowed (index . 1) }}{{ end }}{{ end }}
     - expression: >-
-        request.operation != 'UPDATE' ||
-        object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({})
-      message: The Marmot runner may not change labels.
+        request.operation != 'UPDATE' || variables.resource != '{{ $resource }}' || (
+        {{- include "marmot-tools.same" (dict "a" "variables.new" "b" "variables.old" "tree" $whole "depth" 0) | nindent 10 }})
+      message: The Marmot runner may only change the marmot.io/origin and marmot.io/actor annotations of {{ get $titles $resource }}{{ with $allowed }}, and its {{ join ", " . }}{{ end }}.
+    # A write moves the fields it changes from their earlier managers to the
+    # runner. Nothing else about another manager may change. Of more than ten
+    # managers the API server merges the oldest into ancient-changes.
     - expression: >-
-        request.operation != 'UPDATE' || (
-        variables.annotations.all(k, k in variables.stamps ||
-          (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.annotations[k])) &&
-        variables.oldAnnotations.all(k, k in variables.stamps || k in variables.annotations))
-      message: The Marmot runner may only change the marmot.io/origin and marmot.io/actor annotations.
+        request.operation != 'UPDATE' || variables.resource != '{{ $resource }}' ||
+        variables.oldFields.all(o, o.manager == 'marmot' ||
+          (variables.oldFields.size() >= 10 && variables.newFields.exists(n, n.manager == 'ancient-changes')) ||
+          [variables.newFields.filter(n, n.manager == o.manager && n.operation == o.operation && n.apiVersion == o.apiVersion &&
+            ('subresource' in n ? n.subresource : '') == ('subresource' in o ? o.subresource : ''))].all(m,
+            m.size() <= 1 && [m.size() == 1 ? m[0].fieldsV1 : {}].all(a, [o.fieldsV1].all(b,
+            {{- include "marmot-tools.same" (dict "a" "a" "b" "b" "tree" $fields "depth" 0) | nindent 14 }}))))
+      message: The Marmot runner may not change what the field managers of {{ get $titles $resource }} own.
+    {{- end }}
+    {{- if .Values.tools.setImage }}
     - expression: >-
-        request.operation != 'UPDATE' || !variables.workload || variables.templateUnchanged
-      message: The Marmot runner may only change a pod template's kubectl.kubernetes.io/restartedAt annotation{{ if .Values.tools.setImage }} and the image of one container{{ end }}.
+        request.operation != 'UPDATE' || !variables.workload ||
+        [variables.new.spec.template.spec].all(a, [variables.old.spec.template.spec].all(b,
+          (a.containers + ('initContainers' in a ? a.initContainers : [])).filter(c,
+            (b.containers + ('initContainers' in b ? b.initContainers : [])).exists(o, o.name == c.name && o.image != c.image)).size() <= 1))
+      message: The Marmot runner may only change the image of one container at a time.
+    {{- end }}
     - expression: >-
         request.operation != 'UPDATE' || !(variables.resource in ['deployments', 'statefulsets']) ||
         object.spec.?replicas.orValue(1) <= {{ int .Values.maxReplicas }}
       message: The Marmot runner may not set more than {{ int .Values.maxReplicas }} replicas.
-    - expression: >-
-        request.operation != 'UPDATE' || variables.resource != 'cronjobs' || (
-        object.spec.jobTemplate == oldObject.spec.jobTemplate &&
-        object.spec.schedule == oldObject.spec.schedule &&
-        object.spec.?timeZone == oldObject.spec.?timeZone)
-      message: The Marmot runner may only suspend or resume a CronJob.
-    - expression: >-
-        request.operation != 'UPDATE' || variables.resource != 'nodes' ||
-        object.spec.?taints.orValue([]) == oldObject.spec.?taints.orValue([])
-      message: The Marmot runner may only cordon or uncordon a node.
     {{- with .Values.selector }}
     - expression: >-
         request.operation != 'UPDATE' || (
@@ -142,10 +118,10 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: {{ $fullname | quote }}
+  name: {{ $name | quote }}
   labels:
     {{- include "marmot-tools.labels" . | nindent 4 }}
 spec:
-  policyName: {{ $fullname | quote }}
+  policyName: {{ $name | quote }}
   validationActions: ["Deny"]
 {{- end }}

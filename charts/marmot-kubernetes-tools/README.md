@@ -51,18 +51,22 @@ Nothing else is granted. In particular there is no access to Secrets, no create 
 
 ## What the admission policy refuses
 
-A ValidatingAdmissionPolicy, bound to every namespace but matching only requests from the runner's ServiceAccount, so nothing else in the cluster is affected. It refuses, from the runner:
+A ValidatingAdmissionPolicy, bound to every namespace but matching only requests from the runner's ServiceAccount, so nothing else in the cluster is affected. It compares the whole object, key by key, with what it was, and admits a change only in:
 
-- creating or deleting anything, or writing through a subresource
-- changing any label
-- changing any annotation other than `marmot.io/origin` and `marmot.io/actor`, which record the run and the person behind each change
-- changing a pod template in any way other than its `kubectl.kubernetes.io/restartedAt` annotation and, with `tools.setImage` on, the image of one container
-- more than `maxReplicas` replicas
-- changing a CronJob's schedule, time zone or job template
-- changing a node's taints
-- changing an object without every label in `selector`
+| Switched on | Fields that may differ |
+| --- | --- |
+| any | the `marmot.io/origin` and `marmot.io/actor` annotations, which record the run and the person behind each change |
+| `tools.scale` | `spec.replicas` of a Deployment or StatefulSet |
+| `tools.rolloutRestart` | the pod template's `kubectl.kubernetes.io/restartedAt` annotation |
+| `tools.setImage` | the `image` of one container or init container |
+| `tools.cronJobs` | `spec.suspend` of a CronJob |
+| `tools.cordon` | `spec.unschedulable` of a node |
 
-If the policy cannot be evaluated, the change is refused.
+Everything else is refused, fields that a later Kubernetes adds included. So are creating and deleting, writing through a subresource, more than `maxReplicas` replicas and an object without every label in `selector`. Field managers keep what they own, except the fields a tool takes over.
+
+If the policy cannot be evaluated, the change is refused. The policy is cluster-scoped and named `<namespace>.<release name>-marmot-kubernetes-tools`.
+
+Helm creates the policy after the access it limits, and the API server takes a few seconds to act on it. Start the runner after the chart is installed. With `admissionPolicy.enabled=false` nothing holds the runner to these fields, and the chart prints a warning when a tool that changes objects is on.
 
 ### Changing an image
 

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": { "type": "object" },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "namespaces": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": { "type": "boolean" },
+        "rolloutRestart": { "type": "boolean" },
+        "setImage": { "type": "boolean" },
+        "cronJobs": { "type": "boolean" },
+        "cordon": { "type": "boolean" },
+        "observe": { "type": "boolean" },
+        "rolloutUndo": { "description": "No longer offered; the chart says why when it is set." }
+      }
+    },
+    "triggers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "clusterWide": { "type": "boolean" }
+      }
+    },
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "maxReplicas": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "selector": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "boolean", "integer"] }
+    },
+    "admissionPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "enabled": { "type": "boolean" } }
+    }
+  }
+}
