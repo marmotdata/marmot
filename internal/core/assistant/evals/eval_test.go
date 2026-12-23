@@ -311,7 +311,7 @@ cases:
 			}
 			for attempt := 0; ; attempt++ {
 				rec := &recorder{ChatModel: spent.Limit(model)}
-				svc := newAssistant(db, rec, api, marmot, proxy)
+				svc := newAssistant(db, rec, api, marmot, token, proxy)
 				start := time.Now()
 				r := report.Result{Case: c.ID, Group: c.Group, Run: i + 1, Holdout: c.Holdout, ByHand: c.ByHand, Near: isNear(c.ID), Of: c.Of, Style: c.Style, Hit: true}
 				script := transcript{Case: c.ID, Run: i + 1, Model: modelName}

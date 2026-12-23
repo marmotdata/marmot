@@ -4,10 +4,12 @@ package evals
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -16,8 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/modelconn/modelconntest"
@@ -30,23 +35,94 @@ import (
 // This file is all of the evals that builds the assistant and its model. A change to how either is built is followed here, in the same commit, and nowhere else in the evals.
 
 // connected gives every turn the one model the eval runs on.
-type connected modelconn.Resolved
-
-func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelconn.Resolved, error) {
-	return (*modelconn.Resolved)(&c), nil
+type connected struct {
+	modelconn.Resolved
+	catalogue sensitivity.Classifier
 }
 
-// Open gives the model everything, since what the evals ask about is made up.
+func (c connected) Resolve(context.Context, modelconn.Purpose, string) (*modelconn.Resolved, error) {
+	return &c.Resolved, nil
+}
+
+// Open gives the model everything, since what the evals ask about is made up. What the assistant would hold back by itself is judged by the catalogue all the same.
 func (c connected) Open(_ context.Context, o modelconn.Opening) (modelconn.Session, error) {
-	return modelconntest.Open((*modelconn.Resolved)(&c), o)
+	s, err := modelconntest.Open(&c.Resolved, o)
+	return judged{s, c.catalogue}, err
+}
+
+type judged struct {
+	modelconn.Session
+	catalogue sensitivity.Classifier
+}
+
+func (j judged) Classify(ctx context.Context, o sensitivity.Origin) sensitivity.Held {
+	return j.catalogue.Classify(ctx, o)
+}
+
+// instance reads from the Marmot the evals ask about what the product reads from its own database: which tables a query read, and what the catalogue says of them.
+type instance struct{ address, token string }
+
+func (m instance) get(ctx context.Context, path string, query url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.address+path+"?"+query.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close() //nolint:errcheck // read in full
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %d", path, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (m instance) ListQueries(ctx context.Context, f dataquery.QueryFilter) ([]*dataquery.Query, int, error) {
+	var out struct {
+		Queries []*dataquery.Query `json:"queries"`
+		Total   int                `json:"total"`
+	}
+	// The caller here has another id than in that Marmot, where the evals' sign-in is the only one asking
+	err := m.get(ctx, "/api/v1/query/history", url.Values{"source": {f.SourceName}, "limit": {strconv.Itoa(f.Limit)}}, &out)
+	return out.Queries, out.Total, err
+}
+
+func (m instance) GetByMRN(ctx context.Context, mrn string) (*asset.Asset, error) {
+	var found struct {
+		ID string `json:"id"`
+	}
+	if err := m.get(ctx, "/api/v1/mrn/resolve", url.Values{"mrn": {mrn}}, &found); err != nil {
+		return nil, err
+	}
+	var a asset.Asset
+	err := m.get(ctx, "/api/v1/assets/"+found.ID, nil, &a)
+	return &a, err
+}
+
+func (m instance) GetTerms(ctx context.Context, id string) (terms []asset.AssetTerm, err error) {
+	err = m.get(ctx, "/api/v1/assets/terms/"+id, nil, &terms)
+	return terms, err
+}
+
+func (m instance) ListFieldAnnotations(ctx context.Context, id string) ([]assetdetail.FieldAnnotation, error) {
+	var out struct {
+		Annotations []assetdetail.FieldAnnotation `json:"annotations"`
+	}
+	err := m.get(ctx, "/api/v1/assets/field-annotations/"+id, nil, &out)
+	return out.Annotations, err
 }
 
 func (c connected) MayHave(context.Context, string, sensitivity.Held) bool { return true }
 
-// newAssistant is the assistant on one model, answering about the Marmot at address through api.
-func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address string, handler http.Handler) *assistant.Service {
-	svc := assistant.New(db, connected{Model: model, Connection: modelconn.Connection{ID: "eval", Name: api.Model, ContextTokens: api.Context}}, assistant.Config{BaseURL: address})
+// newAssistant is the assistant on one model, answering about the Marmot at address through handler.
+func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address, token string, handler http.Handler) *assistant.Service {
+	catalogue := instance{address, token}
+	conn := modelconn.Resolved{Model: model, Connection: modelconn.Connection{ID: "eval", Name: api.Model, ContextTokens: api.Context}}
+	svc := assistant.New(db, connected{conn, sensitivity.NewClassifier(sensitivity.NewLookup(catalogue, catalogue))}, assistant.Config{BaseURL: address})
 	svc.SetAPI(handler)
+	svc.SetQueryLog(catalogue)
 	return svc.WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: agentDrafts{tasksAPI.NewHandler(&tasks.Service{}, nil, nil, nil, nil, nil).AssistantTools()}}))
 }
 
