@@ -43,7 +43,7 @@ func (tc *ToolContext) listQueryableSources(
 	args ListQueryableSourcesInput,
 ) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.canQuery(ctx) {
-		return tc.errorWithGuidance("Querying data is not available to you", "Running queries requires the assets:query permission.", nil), nil, nil
+		return notAllowed(ctx, "query data", "assets:query", ""), nil, nil
 	}
 
 	sources, total, err := tc.queryService.ListSources(ctx, dataquery.SourceFilter{Search: args.Search, Limit: sourcesPageSize, Principal: tc.principal})
@@ -76,7 +76,7 @@ func (tc *ToolContext) queryData(
 	args QueryDataInput,
 ) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.canQuery(ctx) {
-		return tc.errorWithGuidance("Querying data is not available to you", "Running queries requires the assets:query permission.", nil), nil, nil
+		return notAllowed(ctx, "query data", "assets:query", ""), nil, nil
 	}
 	if strings.TrimSpace(args.Source) == "" || strings.TrimSpace(args.Statement) == "" {
 		return tc.errorWithGuidance(

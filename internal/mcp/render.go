@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/marmotdata/plugin-sdk/mrn"
@@ -105,6 +106,15 @@ const (
 )
 
 // toolError is a failed call: a code, one line saying what went wrong and what to do, and real calls to try next.
+// notAllowed refuses what the user may not do, in words that can be passed on to them. An outside client may be set up by the person who grants access, so it hears the permission's name too; Ask Marmot's model gave that name to people who could do nothing with it.
+func notAllowed(ctx context.Context, what, permission, more string, next ...step) *mcpsdk.CallToolResult {
+	message := fmt.Sprintf("The user may not %s. Tell them so, and that an administrator can give them access.%s", what, more)
+	if !origin.IsAssistant(ctx) {
+		message += fmt.Sprintf(" The permission it takes is %s.", permission)
+	}
+	return toolError(codePermission, message, next...)
+}
+
 func toolError(code, message string, next ...step) *mcpsdk.CallToolResult {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Error (%s): %s", code, message)

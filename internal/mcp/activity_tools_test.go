@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/recent"
@@ -443,4 +444,16 @@ func TestToolsAboutTheCallerAreNotOfferedInAChannel(t *testing.T) {
 	}
 	assert.Contains(t, list(admin, "tasks:view", "tasks:read"), "list_task_runs")
 	assert.Contains(t, toolNames(t, s, admin), "get_my_attention")
+}
+
+// Ask Marmot's model passes a refusal on to the person, who can do nothing with a permission's name. An outside client still hears it.
+func TestARefusalToTheAssistantNamesNoPermission(t *testing.T) {
+	tc := activityContext(stubPrincipal{})
+	ours, _, err := tc.getCatalogMetrics(origin.WithAssistant(context.Background()), nil, MetricsInput{})
+	require.NoError(t, err)
+	assert.Contains(t, resultText(t, ours), "The user may not see how the catalog is used.")
+	assert.NotContains(t, resultText(t, ours), "metrics:view")
+	other, _, err := tc.getCatalogMetrics(context.Background(), nil, MetricsInput{})
+	require.NoError(t, err)
+	assert.Contains(t, resultText(t, other), "metrics:view")
 }

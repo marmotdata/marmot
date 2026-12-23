@@ -142,7 +142,7 @@ func (tc *ToolContext) requireDirectory(ctx context.Context) *mcpsdk.CallToolRes
 	if tc.mayBrowseMembers(ctx) {
 		return nil
 	}
-	return toolError(codePermission, fmt.Sprintf("Looking people up needs one of the %s permissions, and this identity holds none of them. Tell the user; asking by team still works.", directoryPermissionList()), step{"list teams", "explore_teams", nil})
+	return notAllowed(ctx, "look people up", directoryPermissionList(), " Asking by team still works.", step{"list teams", "explore_teams", nil})
 }
 
 // directoryPermissionList names every permission in directoryPermissions in resource:action form, joined as "a, b or c".

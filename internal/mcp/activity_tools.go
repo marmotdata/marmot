@@ -525,7 +525,7 @@ type runRow struct {
 
 func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, in RunsInput) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.may(ctx, "ingestion", "view") {
-		return toolError(codePermission, "Reading pipeline runs needs the ingestion:view permission, which this identity doesn't hold. Tell the user."), nil, nil
+		return notAllowed(ctx, "see pipeline runs", "ingestion:view", ""), nil, nil
 	}
 	if tc.activity.Runs == nil {
 		return unavailable("read pipeline runs"), nil, nil
@@ -860,7 +860,7 @@ func recentKindWords(it recent.Item) string {
 
 func (tc *ToolContext) getCatalogMetrics(ctx context.Context, _ *mcpsdk.CallToolRequest, in MetricsInput) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.may(ctx, "metrics", "view") {
-		return toolError(codePermission, "Reading catalog metrics needs the metrics:view permission, which this identity doesn't hold. Tell the user."), nil, nil
+		return notAllowed(ctx, "see how the catalog is used", "metrics:view", ""), nil, nil
 	}
 	m := tc.activity.Metrics
 	if m == nil {
