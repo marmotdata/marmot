@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -91,7 +93,7 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	_, url, logged := start(t, LevelRead, says(`{
 		"Id":"abc","Name":"/web","RestartCount":2,"Path":"sh","Args":["-c","`+canary+`"],
 		"State":{"Status":"running","Error":"bad `+canary+`","Health":{"Status":"unhealthy","Log":[{"ExitCode":1,"Output":"login with `+canary+`=x failed"},{"Output":"cut `+canary[:9]+`"}]}},
-		"Config":{"Image":"nginx","Env":["PASSWORD=`+canary+`","URL=a=`+canary+`=x","LINES=1\n`+canary+`","FLAG=1","EMPTY=","BARE"],"Cmd":["`+canary+`"],"Entrypoint":["env","A=`+canary+`"],"Healthcheck":{"Test":["`+canary+`"]},"CreateCommand":["-e","A=`+canary+`"],"Labels":{"env":"prod"}},
+		"Config":{"Image":"nginx","Env":["PASSWORD=`+canary+`","URL=a=`+canary+`=x","LINES=1\n`+canary+`","FLAG=1","NO_VALUE=","BARE","1ST=`+canary+`"],"Cmd":["`+canary+`"],"Entrypoint":["env","A=`+canary+`"],"Healthcheck":{"Test":["`+canary+`"]},"CreateCommand":["-e","A=`+canary+`"],"Labels":{"env":"prod"}},
 		"ContainerConfig":{"Env":["A=`+canary+`"]},
 		"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"},"LogConfig":{"Config":{"splunk-token":"`+canary+`"}},"Env":["A=`+canary+`"]},
 		"Later":{"Environment":{"A":"`+canary+`"}}}`))
@@ -101,12 +103,58 @@ func TestInspectLosesEveryEnvironmentValue(t *testing.T) {
 	assert.NotContains(t, logged.String(), canary)
 	var got containerDetail
 	require.NoError(t, json.Unmarshal([]byte(body), &got))
-	assert.Equal(t, []string{"PASSWORD", "URL", "LINES", "FLAG", "EMPTY", "BARE"}, got.Config.Env)
+	assert.Equal(t, []string{"PASSWORD", "URL", "LINES", "FLAG", "NO_VALUE"}, got.Config.Env)
 	assert.Equal(t, "prod", got.Config.Labels["env"])
 	assert.Equal(t, "always", got.HostConfig.RestartPolicy.Name)
 	assert.NotEmpty(t, got.State.Error)
 	assert.Equal(t, "unhealthy", got.State.Health.Status)
 	assert.Equal(t, 1, got.State.Health.Log[0].ExitCode)
+}
+
+func namesOf(entries ...string) []string {
+	var c containerDetail
+	c.Config.Env = entries
+	c.clean()
+	return c.Config.Env
+}
+
+func TestOnlyNamesOfVariablesPass(t *testing.T) {
+	for _, name := range []string{
+		"PATH", "__CF_USER", "S3_BUCKET", "OAUTH2", "http_proxy", "npm_config_cache", "LC_ALL", "MSSQL_SA_PASSWORD_",
+		"discovery.type", "xpack.security.enabled", "cluster.routing.allocation.disk.threshold_enabled",
+		"NEO4J_server_memory_heap_initial__size", "GITEA__server__ROOT_URL", "OVERWRITE_SETTING_Accounts_TwoFactorAuthentication_By_Email_Enabled",
+		"ConnectionStrings__Default", "Logging__LogLevel__Default", "accessKey",
+	} {
+		assert.Equal(t, []string{name}, namesOf(name+"=a=b"), name)
+	}
+	for _, entry := range []string{
+		"", "=", "=a", "_=a", "BARE", "QUJD=", "EMPTY=", "QUJD=\r", "QUJD== ", "bGFzdA==", "bGFzdDE=", "QUJD==", "1ST=a", "a b=c", "A-B=c", "A/B=c", "a+b=c", "A:B=c", "\tA=b", "A\n=b", "Ä=b", `"key": "a=b"`, "-----BEGIN PRIVATE KEY-----", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln=",
+	} {
+		assert.Empty(t, namesOf(entry), "%q", entry)
+	}
+	assert.NotNil(t, namesOf(), "an empty list and not null")
+}
+
+// The keys are made up from numbers, so that no real one is in the repository. PEM breaks lines at 64 characters and OpenSSH at 70.
+func TestNoLineOfAPastedKeyPasses(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // the test needs the same bytes every time
+	padded := 0
+	for n := range 10000 {
+		der := make([]byte, 1180+n%50)
+		for i := range der {
+			der[i] = byte(random.Uint32())
+		}
+		text, width := base64.StdEncoding.EncodeToString(der), 64+n%2*6
+		entries := []string{"BEFORE=1", "-----BEGIN PRIVATE KEY-----"}
+		for len(text) > width {
+			entries, text = append(entries, text[:width]), text[width:]
+		}
+		if strings.HasSuffix(text, "=") {
+			padded++
+		}
+		require.Equal(t, []string{"BEFORE", "AFTER"}, namesOf(append(entries, text, "-----END PRIVATE KEY-----", "AFTER=1")...), "%q", text)
+	}
+	assert.Greater(t, padded, 5000)
 }
 
 // The texts are Docker 29's own, with parts of a value that was split, rewritten, joined or too short to look for.

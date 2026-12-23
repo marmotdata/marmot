@@ -131,11 +131,23 @@ type health struct {
 
 // clean keeps the names of the environment variables only, and puts a fixed reason in place of Docker's error.
 func (c *containerDetail) clean() {
-	for i, entry := range c.Config.Env {
-		c.Config.Env[i], _, _ = strings.Cut(entry, "=")
+	names := []string{}
+	for _, entry := range c.Config.Env {
+		name, value, set := strings.Cut(entry, "=")
+		// The last line of a pasted key ends in "=" or "==", so it looks like a variable whose value is empty or "=". Base64 has no "_" and no ".", so a name that has one is still a name.
+		keyEnd := strings.Trim(value, "= \t\r\n") == "" && !strings.ContainsAny(name, "_.")
+		if set && !keyEnd && variable.MatchString(name) {
+			names = append(names, name)
+		}
 	}
+	c.Config.Env = names
 	c.State.Error = reason(c.State.Error)
 }
+
+// variable is what the name of a variable looks like: words joined by "_", or by "." as Elasticsearch has them, each in one case or in CamelCase. An entry can also be a line of a key or a file that somebody pasted, and its letters come in no such order.
+var variable = whole(`_*(?:[A-Z][A-Z0-9]*|[a-z][a-z0-9]*|` + camel + `)(?:[_.]+(?:[A-Z0-9]+|[a-z0-9]+|` + camel + `))*_*`)
+
+const camel = `[a-z]*(?:[A-Z][a-z]+)+[0-9]*`
 
 // reason never repeats Docker's text: that quotes the container's settings, whole, split or rewritten, so no replacing of known values makes it safe.
 func reason(text string) string {
