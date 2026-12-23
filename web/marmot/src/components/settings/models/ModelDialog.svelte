@@ -24,11 +24,14 @@
 	let {
 		models,
 		allowed,
+		asksLocation,
 		onSaved
 	}: {
 		models: ModelConnection[];
 		/** Where sensitive data may go, once known. */
 		allowed: SensitiveData['allowed'] | undefined;
+		/** Whether anything goes by where a model runs. */
+		asksLocation: boolean;
 		onSaved: (saved: ModelConnection, added: boolean) => void;
 	} = $props();
 
@@ -276,7 +279,7 @@
 			autocomplete="off"
 			onmm-input={text((v) => (apiKey = v))}
 		></mm-text-field>
-		{#if location || address}
+		{#if location || (asksLocation && address)}
 			<div class="mm-stack" style="--mm-gap: var(--space-2)">
 				<mm-segmented-control
 					label={m.models_location_label()}

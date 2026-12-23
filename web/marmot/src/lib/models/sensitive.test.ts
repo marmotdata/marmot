@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { SensitiveDataState } from './api.ts';
-import { awaitsChoice, changedRule, permits } from './sensitive.ts';
+import type { ModelConnection, SensitiveDataState } from './api.ts';
+import { awaitsChoice, changedRule, permits, stopsAt } from './sensitive.ts';
 
 const rule: SensitiveDataState = {
 	allowed: 'local_private',
@@ -47,4 +47,18 @@ test('only a rule an upgrade left open waits for a choice', () => {
 	assert.equal(awaitsChoice({ ...rule, allowed: 'any', chosen: false }), true);
 	assert.equal(awaitsChoice({ ...rule, allowed: 'any' }), false);
 	assert.equal(awaitsChoice({ ...rule, chosen: false }), false);
+});
+
+test('the model in use is named when it may not have the data and nothing takes over', () => {
+	const all = models as ModelConnection[];
+	const alone = { ...rule, continue_on: '' };
+	assert.equal(stopsAt(alone, all, 'unset')?.id, 'unset');
+	assert.equal(stopsAt(alone, all, 'p'), undefined);
+	assert.equal(stopsAt({ ...alone, allowed: 'local' }, all, 'p')?.id, 'p');
+	assert.equal(stopsAt({ ...alone, allowed: 'any' }, all, 'unset'), undefined);
+	assert.equal(stopsAt(alone, all, undefined), undefined);
+	// One that takes over has to be allowed to, and still connected
+	assert.equal(stopsAt(rule, all, 'unset'), undefined);
+	assert.equal(stopsAt({ ...rule, allowed: 'local' }, all, 'unset')?.id, 'unset');
+	assert.equal(stopsAt({ ...rule, continue_on: 'gone' }, all, 'unset')?.id, 'unset');
 });

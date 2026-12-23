@@ -26,7 +26,7 @@
 	} from '#lib/models/api.ts';
 	import { inputOf } from '#lib/models/form.ts';
 	import { locations, modelAndLocation } from '#lib/models/location.ts';
-	import { awaitsChoice, permits } from '#lib/models/sensitive.ts';
+	import { awaitsChoice, stopsAt } from '#lib/models/sensitive.ts';
 	import { costWords, lastMonths } from '#lib/models/usage.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import ModelUsage from '#components/settings/models/ModelUsage.svelte';
@@ -98,14 +98,21 @@
 
 	let conflicts = $derived(models.filter((c) => c.name_conflict));
 
+	// Saving forgets the last test, so a model that did not work is tried again rather than looking well
+	async function stillFails(before: ModelConnection | undefined) {
+		if (before?.last_test_ok === false)
+			await testModel(before.id, m.models_test_error()).catch(() => {}); // Then it shows as never tested
+	}
+
 	function saved(conn: ModelConnection, added: boolean) {
+		const before = models.find((c) => c.id === conn.id);
 		models = added
 			? [...models, conn].sort((a, b) => a.name.localeCompare(b.name))
 			: models.map((c) => (c.id === conn.id ? conn : c));
 		toasts.success(
 			added ? m.models_created({ name: conn.name }) : m.models_updated({ name: conn.name })
 		);
-		void refresh();
+		void (conn.last_test_ok == null ? stillFails(before) : Promise.resolve()).then(refresh);
 	}
 
 	async function runTest(conn: ModelConnection) {
@@ -130,6 +137,7 @@
 			);
 			models = models.map((c) => (c.id === saved.id ? saved : c));
 			toasts.success(m.models_updated({ name: conn.name }));
+			await stillFails(conn);
 			void refresh();
 		} catch (err) {
 			toasts.error(err instanceof Error ? err.message : m.models_update_error());
@@ -139,7 +147,10 @@
 	async function remove(conn: ModelConnection) {
 		const ok = await MmConfirmDialog.confirm({
 			heading: m.models_delete_heading({ name: conn.name }),
-			body: m.models_delete_body(),
+			body:
+				answersChat(conn, defaults) || runsAgents(conn, defaults) || conn.agent_count
+					? m.models_delete_body()
+					: m.models_delete_unused_body(),
 			confirmLabel: m.models_delete_button(),
 			confirmIcon: 'delete',
 			tone: 'danger'
@@ -170,6 +181,9 @@
 			toasts.error(err instanceof Error ? err.message : m.models_defaults_error());
 		}
 	}
+
+	// Lines the text of a quiet button up with what is above it
+	const OUTDENT = 'margin-inline-start:calc(-1 * var(--space-3))';
 
 	const answersChat = (c: ModelConnection, d: ModelDefaults) =>
 		c.id === (d.chat_model_id || d.chat_in_use_id);
@@ -218,8 +232,13 @@
 	}
 
 	// Where a model runs is asked for only while the rule goes by it, since one nobody has placed gets no sensitive data
-	const placeMenu = (c: ModelConnection) =>
-		html`<mm-menu-button variant="ghost" size="sm" label=${m.models_location_ask()}>
+	const placeMenu = (c: ModelConnection, alone: boolean) =>
+		html`<mm-menu-button
+			variant="ghost"
+			size="sm"
+			style=${alone ? OUTDENT : ''}
+			label=${m.models_location_ask()}
+		>
 			<mm-menu
 				label=${m.models_location_ask()}
 				@mm-select=${(e: CustomEvent<{ value: string }>) =>
@@ -237,7 +256,7 @@
 		return html`<mm-button
 			variant="ghost"
 			size="sm"
-			style="margin-inline-start:calc(-1 * var(--space-3))"
+			style=${OUTDENT}
 			@click=${() => usageDialog?.open()}
 			>${!u ? m.models_usage_open() : used?.calls ? costWords(used) : m.models_usage_none_yet()}</mm-button
 		>`;
@@ -278,7 +297,7 @@
 								>${under}</mm-text
 							>`
 						: nothing
-				}${unplaced ? placeMenu(c) : nothing}</span
+				}${unplaced ? placeMenu(c, !under) : nothing}</span
 			>${
 				phone.current ? html`<span style=${LINE}>${usedFor(c, d)} ${cost(c, u)}</span>` : nothing
 			}</span
@@ -330,10 +349,11 @@
 		if (conflicts.length) return m.models_name_conflict_detail({ name: conflicts[0].name });
 		if (!defaults.chat_in_use_id) return m.models_no_chat();
 		if (!defaults.tasks_in_use_id) return m.models_no_agents();
-		const allowed = rule?.allowed;
-		if (allowed && !models.some((c) => permits(allowed, c.location)))
-			return m.models_sensitive_no_model();
-		return '';
+		if (!rule) return '';
+		const chat = stopsAt(rule, models, defaults.chat_in_use_id);
+		if (chat) return m.models_stops_chat({ name: chat.name });
+		const agents = stopsAt(rule, models, defaults.tasks_in_use_id);
+		return agents ? m.models_stops_agents({ name: agents.name }) : '';
 	});
 </script>
 
@@ -361,6 +381,9 @@
 	{#if canManage && models.length && rule && awaitsChoice(rule)}
 		<mm-callout tone="warning" heading={m.models_sensitive_banner_heading()}>
 			{m.models_sensitive_banner_body()}
+			<mm-button slot="actions" size="sm" onclick={() => sensitive?.save({ allowed: 'local' })}>
+				{m.models_sensitive_allowed_local()}
+			</mm-button>
 			<mm-button
 				slot="actions"
 				size="sm"
@@ -391,7 +414,10 @@
 			onmm-retry={load}
 		></mm-data-table>
 		{#if rule}
-			<SensitiveData bind:this={sensitive} bind:rule {models} {canManage} />
+			<!-- The banner asks the same until someone has chosen -->
+			<div hidden={canManage && models.length > 0 && awaitsChoice(rule)}>
+				<SensitiveData bind:this={sensitive} bind:rule {models} {canManage} />
+			</div>
 		{/if}
 	{/if}
 </div>
@@ -399,5 +425,11 @@
 <ModelUsage bind:this={usageDialog} />
 <ConfiguredModelDialog bind:this={configDialog} />
 {#if canEdit}
-	<ModelDialog bind:this={dialog} {models} allowed={rule?.allowed} onSaved={saved} />
+	<ModelDialog
+		bind:this={dialog}
+		{models}
+		allowed={rule?.allowed}
+		asksLocation={!!rule && (rule.allowed !== 'any' || awaitsChoice(rule))}
+		onSaved={saved}
+	/>
 {/if}

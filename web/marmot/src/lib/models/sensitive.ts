@@ -21,5 +21,15 @@ export function changedRule(
 	return { allowed, untraced, continue_on: keeps ? continue_on : '' };
 }
 
+/** The model in use that may not receive sensitive data while nothing takes over from it, so that what it answers stops there. */
+export function stopsAt(
+	rule: SensitiveDataState,
+	models: ModelConnection[],
+	inUse: string | undefined
+): ModelConnection | undefined {
+	if (models.some((c) => c.id === rule.continue_on && permits(rule.allowed, c.location))) return;
+	return models.find((c) => c.id === inUse && !permits(rule.allowed, c.location));
+}
+
 /** An upgrade left every model allowed, and nobody has said yet whether that is right. */
 export const awaitsChoice = (rule: SensitiveDataState) => !rule.chosen && rule.allowed === 'any';

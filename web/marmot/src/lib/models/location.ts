@@ -35,10 +35,12 @@ export function locationHelp(
 	if (location && edited) return m.models_location_changed();
 	if (location === 'local') return m.models_location_caution();
 	if (location) return '';
-	if (!suggestion) return m.models_location_help();
+	if (!suggestion) return m.models_location_private_means();
 	// A reason newer than this page is shown in the server's words
 	const reason = reasons[suggestion.location_reason_code]?.() ?? suggestion.location_reason;
-	return suggestion.location_suggested === 'local'
-		? m.models_location_suggested_local({ reason })
-		: m.models_location_suggested_external({ reason });
+	const looks =
+		suggestion.location_suggested === 'local'
+			? m.models_location_suggested_local({ reason })
+			: m.models_location_suggested_external({ reason });
+	return `${looks} ${m.models_location_private_means()}`;
 }

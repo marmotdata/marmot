@@ -37,7 +37,7 @@ Ask Marmot works from the next message, with no restart. Small local models make
 
 ## Choose the model that answers
 
-The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models**, open the menu on the model's row and select **Use for chat**.
+The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models**, open the menu on the model's row and select **Use for Ask Marmot**.
 
 If you delete the model that answers while several others are connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
 

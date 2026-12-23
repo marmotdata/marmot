@@ -249,8 +249,8 @@ One default answers people in Ask Marmot, and the other runs agents that work on
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
 
-1. Open **Settings → Models**. **Used for** shows which model answers in chat and which one runs agents.
-2. Open the menu on another model's row and select **Use for chat** or **Use for agents**.
+1. Open **Settings → Models**. **Used for** shows which model answers in Ask Marmot and which one runs agents.
+2. Open the menu on another model's row and select **Use for Ask Marmot** or **Use for agents**.
 
 A default that the configuration sets can't be changed here, so the menu doesn't offer it.
 

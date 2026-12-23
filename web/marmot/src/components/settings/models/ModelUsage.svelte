@@ -47,14 +47,13 @@
 			? [
 					{
 						heading: m.models_usage_models(),
-						rows: usage.connections.map((c) => ({
-							name: !c.connection_id
-								? m.models_usage_unsaved()
-								: c.connected
-									? c.name
-									: m.models_usage_removed({ name: c.name }),
-							total: c
-						}))
+						// Tests of models that were never saved are under the kinds of work
+						rows: usage.connections
+							.filter((c) => c.connection_id)
+							.map((c) => ({
+								name: c.connected ? c.name : m.models_usage_removed({ name: c.name }),
+								total: c
+							}))
 					},
 					{
 						heading: m.models_usage_kinds(),
