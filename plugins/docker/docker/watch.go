@@ -30,13 +30,15 @@ const (
 	loopPause    = 5 * time.Minute
 	// loopFresh is how lately it must have restarted to be told: one that crashed while its project started and then held is fine.
 	loopFresh = time.Minute
+	// dockerStops is how long Docker takes at most to stop its containers before it stops itself.
+	dockerStops = 15 * time.Second
 )
 
 var (
 	conditions = []string{conditionStopped, conditionLoop, conditionUnhealthy}
 
-	// eventsEvery is how often Docker is asked who stopped a container. It remembers only its last 256 events and health checks fill those up, so this is short, while the containers themselves are read every lookEvery.
-	eventsEvery = 10 * time.Second
+	// eventsEvery is how often Docker is asked who stopped a container. It remembers only its last 256 events and each health check makes three, so this is short, while the containers themselves are read every lookEvery.
+	eventsEvery = 3 * time.Second
 	lookEvery   = 30 * time.Second
 )
 
@@ -44,7 +46,7 @@ var (
 func (s *Source) Triggers() []pluginsdk.TriggerSpec {
 	return []pluginsdk.TriggerSpec{{
 		Name: triggerTrouble, Version: 1, Title: "Container in trouble",
-		Description: "Fires once when a container has been in trouble for some minutes: it stopped by itself with an error, it keeps crashing and restarting, or its health check fails. A container that someone stopped is not reported, nor one that was already down when the watch began, nor one that only fails because another it depends on is in trouble. It can fire again once the container has recovered.",
+		Description: "Fires once when a container has been in trouble for some minutes: it stopped by itself with an error, it keeps crashing and restarting, or its health check fails. A container that someone stopped is not reported, nor one that was already down when the watch began or went down while Docker could not be reached, nor one that only fails because another it depends on is down. It can fire again once the container has recovered.",
 		Targets:     []pluginsdk.TargetKind{kindContainer},
 		Conditions:  conditions,
 		Params: []pluginsdk.ToolParam{
@@ -72,6 +74,7 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 	since := time.Now()
 	var looked time.Time
 	failing := false
+	var lostAt time.Time
 	for {
 		now := time.Now()
 		err := c.stoppedByHand(ctx, since, now, w.asked)
@@ -79,7 +82,11 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 			since = now
 			if now.Sub(looked) >= lookEvery {
 				var all []*containerInfo
-				if all, err = c.everyContainer(ctx); err == nil {
+				if all, err = c.everyService(ctx); err == nil {
+					if !lostAt.IsZero() {
+						w.forgive(all, lostAt.Add(-dockerStops))
+						lostAt = time.Time{}
+					}
 					for _, ev := range w.look(all, now) {
 						if err := emit(ev); err != nil {
 							return err
@@ -97,7 +104,9 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 		case err != nil && !failing:
 			log.Warn().Err(err).Msg("Cannot watch Docker for now")
 		}
-		failing = err != nil
+		if failing = err != nil; failing && lostAt.IsZero() {
+			lostAt = since
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -126,7 +135,7 @@ func (c *client) stoppedByHand(ctx context.Context, since, until time.Time, aske
 					Signal string `json:"signal"`
 				}
 			}
-			Time int64 `json:"time"`
+			Time int64 `json:"timeNano"`
 		}
 		if err := lines.Decode(&e); err != nil {
 			if errors.Is(err, io.EOF) {
@@ -136,9 +145,17 @@ func (c *client) stoppedByHand(ctx context.Context, since, until time.Time, aske
 		}
 		// Other signals ask a program for something else, such as to read its settings again.
 		if e.Action == "stop" || (e.Action == "kill" && slices.Contains([]string{"2", "3", "9", "15"}, e.Actor.Attributes.Signal)) {
-			asked[e.Actor.ID] = time.Unix(e.Time, 0)
+			asked[e.Actor.ID] = time.Unix(0, e.Time)
 		}
 	}
+}
+
+func (c *client) everyService(ctx context.Context) ([]*containerInfo, error) {
+	items, err := c.containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.inspectAll(ctx, services(items))
 }
 
 // history is what the watch remembers of one container between two looks.
@@ -153,6 +170,10 @@ type history struct {
 	trouble      string
 	troubleSince time.Time
 	told         string
+	started      time.Time
+	// unwell says that others cannot count on it: it is in trouble, or down for whatever reason other than being done. wellSince is when that ended.
+	unwell    bool
+	wellSince time.Time
 }
 
 type watch struct {
@@ -190,15 +211,27 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 			}
 			w.seen[c.ID] = h
 		}
-		if t := w.troubleOf(c, h, now); t != h.trouble {
+		again := h.trouble == conditionStopped && !c.State.StartedAt.Equal(h.started)
+		h.started = c.State.StartedAt
+		if t := w.troubleOf(c, h, now); t != h.trouble || again {
+			// One that ran and failed again between two looks is a new case.
+			if again {
+				h.told = ""
+			}
 			h.trouble, h.troubleSince = t, now
 			if t == conditionLoop {
 				h.troubleSince = h.loopSince
 			}
 		}
-		if h.trouble == "" {
+		// A loop is over once it has held for a while, so the same one is not told again because its count began anew.
+		if h.trouble == "" && (h.told != conditionLoop || now.Sub(h.lastRestart) > loopPause) {
 			h.told = ""
 		}
+		unwell := h.trouble != "" || (c.State.Status == "exited" && (c.State.ExitCode != 0 || w.byHand(c)))
+		if h.unwell && !unwell {
+			h.wellSince = now
+		}
+		h.unwell = unwell
 	}
 	w.begun = true
 	for id := range w.seen {
@@ -217,8 +250,10 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 		if h.trouble == conditionLoop && now.Sub(h.lastRestart) > loopFresh {
 			continue
 		}
-		// One that needs another in trouble is a consequence, and told only if it stays in trouble once the other is well.
-		if slices.ContainsFunc(needs(c, all), func(o *containerInfo) bool { return w.seen[o.ID].trouble != "" }) {
+		// One that needs another that is down is a consequence. It is told only if it is still in trouble when the other has been well for as long as anything gets.
+		if slices.ContainsFunc(needs(c, all), func(o *containerInfo) bool {
+			return w.seen[o.ID].unwell || now.Sub(w.seen[o.ID].wellSince) < w.patience
+		}) {
 			continue
 		}
 		h.told = h.trouble
@@ -226,6 +261,18 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 	}
 	return out
 }
+
+// forgive takes every end since from as no news: while Docker could not be asked, nobody can tell whether a container failed or went down with Docker.
+func (w *watch) forgive(all []*containerInfo, from time.Time) {
+	for _, c := range all {
+		if h := w.seen[c.ID]; h != nil && c.State.FinishedAt.After(from) {
+			h.oldEnd = c.State.FinishedAt
+		}
+	}
+}
+
+// byHand reports whether somebody asked Docker to stop this run of a container.
+func (w *watch) byHand(c *containerInfo) bool { return w.asked[c.ID].After(c.State.StartedAt) }
 
 func (w *watch) covers(c *containerInfo) bool {
 	return len(w.containers) == 0 || slices.Contains(w.containers, c.Name) || slices.Contains(w.containers, c.Config.Labels[labelProject])
@@ -246,7 +293,7 @@ func (w *watch) troubleOf(c *containerInfo, h *history, now time.Time) string {
 	st := c.State
 	switch {
 	case st.Status == "exited" || st.Status == "dead":
-		if (st.ExitCode != 0 || st.OOMKilled) && !st.FinishedAt.Equal(h.oldEnd) && !w.asked[c.ID].After(st.StartedAt) {
+		if (st.ExitCode != 0 || st.OOMKilled) && !st.FinishedAt.Equal(h.oldEnd) && !w.byHand(c) {
 			return conditionStopped
 		}
 	case h.inLoop >= loopRestarts && now.Sub(h.lastRestart) <= loopPause:

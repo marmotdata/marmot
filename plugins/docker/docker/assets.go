@@ -69,7 +69,7 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	containers, err := c.inspectAll(ctx, items)
+	containers, err := c.inspectAll(ctx, services(items))
 	if err != nil {
 		return nil, err
 	}
@@ -357,8 +357,13 @@ func (c *containerInfo) restartPolicy() string {
 }
 
 // networkOf returns the ID or name of the container whose network this one uses, if any.
-func (c *containerInfo) networkOf() string {
-	if other, ok := strings.CutPrefix(c.HostConfig.NetworkMode, "container:"); ok {
+func (c *containerInfo) networkOf() string { return borrowedFrom(c.HostConfig.NetworkMode) }
+
+// processesOf returns the ID or name of the container whose processes this one sees, if any.
+func (c *containerInfo) processesOf() string { return borrowedFrom(c.HostConfig.PidMode) }
+
+func borrowedFrom(mode string) string {
+	if other, ok := strings.CutPrefix(mode, "container:"); ok {
 		return other
 	}
 	return ""

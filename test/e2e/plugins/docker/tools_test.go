@@ -187,7 +187,7 @@ func testTools(t *testing.T, direct, filtered string) {
 	fx.Exec(t, "dind", nil, "docker", "run", "-d", "--rm", "--name", "fleeting", "home/db:1")
 	fx.Exec(t, "dind", nil, "docker", "run", "-d", "--name", "kept", "--label", "marmot.tools=false", "home/db:1")
 	fx.Exec(t, "dind", nil, "sh", "-c", "docker tag home/db:1 ghcr.io/marmotdata/marmot:e2e && docker network create own && docker run -d --name marmot --network own ghcr.io/marmotdata/marmot:e2e && docker run -d --name marmot-db --network own -e PGDATA=/data home/db:1")
-	for name, says := range map[string]string{"fleeting": "would delete it", "kept": "marmot.tools=false", "marmot": "Marmot itself runs in it", "marmot-db": "may be Marmot's database"} {
+	for name, says := range map[string]string{"fleeting": "would delete it", "kept": "has the label marmot.tools", "marmot": "Marmot itself runs in it", "marmot-db": "may be Marmot's database"} {
 		if p := plan("stop_container", name); !strings.Contains(p.Error, says) {
 			t.Errorf("planning to stop %s gives %q, want it to say %q", name, p.Error, says)
 		}

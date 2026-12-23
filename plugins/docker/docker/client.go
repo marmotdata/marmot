@@ -265,6 +265,7 @@ type containerInfo struct {
 	}
 	HostConfig struct {
 		NetworkMode   string
+		PidMode       string
 		Privileged    bool
 		AutoRemove    bool
 		RestartPolicy struct {
@@ -350,13 +351,10 @@ func (c *client) container(ctx context.Context, name string) (*containerInfo, er
 	return &out, nil
 }
 
-// inspectAll returns the settings of the listed containers, by name. Compose's one-off containers are runs and not services, so they are left out.
+// inspectAll returns the settings of the listed containers, by name.
 func (c *client) inspectAll(ctx context.Context, items []containerItem) ([]*containerInfo, error) {
 	var out []*containerInfo
 	for _, item := range items {
-		if strings.EqualFold(item.Labels[labelOneOff], "true") {
-			continue
-		}
 		info, err := c.container(ctx, item.ID)
 		if isNotFound(err) {
 			// It was removed since the list was read.
@@ -378,6 +376,13 @@ func (c *client) named(ctx context.Context, name string) (*containerInfo, error)
 		return nil, &apiError{status: http.StatusNotFound, call: "reading " + name}
 	}
 	return info, err
+}
+
+// oneOff knows what docker compose run started: a run and not a service.
+func oneOff(labels map[string]string) bool { return strings.EqualFold(labels[labelOneOff], "true") }
+
+func services(items []containerItem) []containerItem {
+	return slices.DeleteFunc(slices.Clone(items), func(i containerItem) bool { return oneOff(i.Labels) })
 }
 
 func (c *client) everyContainer(ctx context.Context) ([]*containerInfo, error) {

@@ -40,6 +40,7 @@ type ToolsConfig struct {
 
 func (t ToolsConfig) allows(c *containerInfo) bool {
 	return slices.ContainsFunc(t.Containers, func(e string) bool {
+		e = strings.TrimSpace(e)
 		return e == "*" || e == c.Name || (e != "" && e == c.Config.Labels[labelProject])
 	})
 }
@@ -89,8 +90,11 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 	if socket := path.Clean(ep.socket); socket == "/var/run/docker.sock" || socket == "/run/docker.sock" {
 		return nil, denied("changes do not go to the machine's Docker socket itself. Run marmot docker-proxy --level lifecycle in front of it")
 	}
-	if strings.EqualFold(target.Config.Labels[labelTools], "false") {
-		return nil, denied("%s is labelled %s=false", target.Name, labelTools)
+	for label, value := range target.Config.Labels {
+		// Any value but true protects, so a slip in writing it never leaves a container open.
+		if strings.EqualFold(label, labelTools) && !strings.EqualFold(strings.TrimSpace(value), "true") {
+			return nil, denied("%s has the label %s, which keeps tools away from it", target.Name, labelTools)
+		}
 	}
 	if !config.Tools.allows(target) {
 		return nil, denied("tools.containers does not let tools change %s. Whoever may edit the pipeline can add it there", target.Name)
@@ -109,6 +113,12 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 		return nil, refused("%s was started with --rm, so stopping it would delete it and it could not be started again", target.Name)
 	}
 
+	if req.Tool != toolStop {
+		if err := lenderRuns(target, all); err != nil {
+			return nil, err
+		}
+	}
+
 	warnings, dependants := consequences(req.Tool, target, all)
 	after := "running"
 	if req.Tool == toolStop {
@@ -125,22 +135,48 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 
 func state(s string) json.RawMessage { return json.RawMessage(fmt.Sprintf(`{"state":%q}`, s)) }
 
-// consequences says who feels the change, in words for the person who approves it.
-func consequences(tool string, target *containerInfo, all []*containerInfo) (warnings, dependants []string) {
-	for _, o := range all {
-		if !holds(needs(o, all), target) {
+// lenderRuns refuses to start a container whose borrowed network or processes are not there, because Docker would stop it and then fail to start it.
+func lenderRuns(target *containerInfo, all []*containerInfo) error {
+	for _, ref := range []string{target.networkOf(), target.processesOf()} {
+		if ref == "" {
 			continue
 		}
-		dependants = append(dependants, o.Name)
-		switch {
-		case tool == toolStart:
-		case o.networkOf() == target.ID || o.networkOf() == target.Name:
-			warnings = append(warnings, fmt.Sprintf("%s (%s) uses the network of %s and loses it. It needs a restart of its own once %s runs again", o.Name, o.State.Status, target.Name, target.Name))
-		default:
-			warnings = append(warnings, fmt.Sprintf("%s (%s) depends on %s", o.Name, o.State.Status, target.Name))
+		i := slices.IndexFunc(all, func(o *containerInfo) bool { return o.is(ref) })
+		if i < 0 {
+			return refused("%s is tied to a container that no longer exists. Create it again on the Docker host, for example with docker compose up -d", target.Name)
+		}
+		if all[i].State.Status != "running" {
+			return refused("%s needs %s, which is %s. Start that one first", target.Name, all[i].Name, all[i].State.Status)
 		}
 	}
-	slices.Sort(warnings)
+	return nil
+}
+
+// consequences says who feels the change, in words for the person who approves it: those that need the container, and those that need them.
+func consequences(tool string, target *containerInfo, all []*containerInfo) (warnings, dependants []string) {
+	found := []*containerInfo{target}
+	for i := 0; i < len(found); i++ {
+		on := found[i]
+		for _, o := range all {
+			if holds(found, o) || !holds(needs(o, all), on) {
+				continue
+			}
+			found = append(found, o)
+			dependants = append(dependants, o.Name)
+			who := fmt.Sprintf("%s (%s)", o.Name, o.State.Status)
+			switch {
+			case tool == toolStart:
+			case i > 0:
+				warnings = append(warnings, fmt.Sprintf("%s depends on %s, and so on %s", who, on.Name, target.Name))
+			case on.is(o.processesOf()):
+				warnings = append(warnings, fmt.Sprintf("%s shares the processes of %s and stops with it. It has to be started again once %s runs", who, on.Name, on.Name))
+			case on.is(o.networkOf()):
+				warnings = append(warnings, fmt.Sprintf("%s uses the network of %s and loses it. It needs a restart of its own once %s runs again", who, on.Name, on.Name))
+			default:
+				warnings = append(warnings, fmt.Sprintf("%s depends on %s", who, on.Name))
+			}
+		}
+	}
 	slices.Sort(dependants)
 	if tool == toolStop && target.restartPolicy() == "always" {
 		warnings = append(warnings, "Its restart policy is always, so it starts again when Docker or the machine restarts")
@@ -150,7 +186,7 @@ func consequences(tool string, target *containerInfo, all []*containerInfo) (war
 
 // fingerprint binds a change to what its plan saw: this very container, up or down as it was, with the same others needing it. Its start time counts unless it is in a crash loop, where it moves by itself and a stop is wanted all the more.
 func fingerprint(tool string, c *containerInfo, dependants []string) string {
-	seen := []any{tool, c.ID, c.Image, slices.Contains(verbs[toolStop].from, c.State.Status), dependants}
+	seen := []any{tool, c.ID, c.Image, c.restartPolicy(), slices.Contains(verbs[toolStop].from, c.State.Status), dependants}
 	if c.RestartCount == 0 {
 		seen = append(seen, c.State.StartedAt, c.State.Status)
 	}
@@ -172,7 +208,7 @@ func (c *client) makeChange(ctx context.Context, config *Config, ep *endpoint, r
 		return nil, errStale
 	}
 	if err := c.post(ctx, ch.target.ID, ch.call); err != nil {
-		return nil, err
+		return nil, c.whyNot(ctx, ch, err)
 	}
 	name := ch.target.Name
 	result := &pluginsdk.ToolResult{Target: ch.plan.Target, TargetKind: kindContainer, Before: ch.plan.Before, After: ch.plan.After}
@@ -190,6 +226,19 @@ func (c *client) makeChange(ctx context.Context, config *Config, ep *endpoint, r
 		result.Warnings = []string{result.Summary}
 	}
 	return result, nil
+}
+
+// whyNot adds the reason Docker noted on the container when a change failed.
+func (c *client) whyNot(ctx context.Context, ch *change, err error) error {
+	var e *apiError
+	if !errors.As(err, &e) || (e.status != http.StatusInternalServerError && e.status != http.StatusConflict && e.status != http.StatusBadRequest) {
+		return err
+	}
+	info, ierr := c.container(ctx, ch.target.ID)
+	if ierr != nil || info.State.Error == "" {
+		return err
+	}
+	return refused("Docker could not %s %s, which is %s now: %s", ch.call, ch.target.Name, info.State.Status, startError(info.State.Error))
 }
 
 // settle watches a container after a change until it is clear how it went, and returns its state, a few words and whether all is well.

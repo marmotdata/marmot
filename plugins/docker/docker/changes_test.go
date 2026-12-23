@@ -97,14 +97,19 @@ func TestWhatIsNeverChanged(t *testing.T) {
 		container("m6", "filter", "ghcr.io/marmotdata/marmot:latest", nil, func(c obj) { c["NetworkSettings"] = on("docker", "172.32.0.9") }),
 		container("m7", "neighbour", "nginx", nil, func(c obj) { c["NetworkSettings"] = on("house", "172.30.0.7") }),
 		container("m8", "labelled", "nginx", map[string]string{labelTools: "False"}, nil),
+		container("n1", "slip", "nginx", map[string]string{"Marmot.Tools": " no"}, nil),
+		container("n2", "lent-db", "postgres", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"], c["NetworkSettings"] = "container:own", obj{} }),
+		container("n3", "behind-proxy", "nginx", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"], c["NetworkSettings"] = "container:m10", obj{} }),
+		container("n4", "one-off", "mirror.example.com/marmotdata/marmot", map[string]string{labelOneOff: "True"}, nil),
 		container("m9", "gone-after", "nginx", nil, func(c obj) { c["HostConfig"].(obj)["AutoRemove"] = true }),
 		container("m10", "proxy", "tecnativa/docker-socket-proxy", nil, func(c obj) { c["NetworkSettings"] = on("docker", "127.0.0.1") }),
 	)
 	for name, says := range map[string]string{
 		"renamed": "Marmot itself runs in it", "cache": "Marmot needs it", "deep": "Marmot needs it", "db": "may be Marmot's database",
-		"filter": "Marmot itself runs in it", "proxy": "Marmot reaches Docker through it", "labelled": "labelled marmot.tools=false",
+		"filter": "Marmot itself runs in it", "proxy": "Marmot reaches Docker through it", "labelled": "has the label marmot.tools", "slip": "has the label marmot.tools",
+		"lent-db": "Marmot itself runs in it, or may", "behind-proxy": "Marmot reaches Docker through it", "one-off": "Marmot itself runs in it",
 	} {
-		_, err := planOf(t, f, toolRestart, name, mayChange("*", name))
+		_, err := planOf(t, f, toolRestart, name, mayChange("*", " "+name))
 		require.ErrorContains(t, err, says, name)
 		assert.Equal(t, codes.PermissionDenied, status.Code(err), name)
 		_, err = run(t, f, toolRestart, name, "sha256:made-up")
@@ -212,4 +217,61 @@ func TestTheRawSocketTakesNoChange(t *testing.T) {
 	}
 	_, err = c.planChange(t.Context(), config, &endpoint{socket: "/run/user/1000/docker.sock"}, request(toolRestart, obj{"name": "vpn"}))
 	assert.NoError(t, err)
+}
+
+// A process in a container that borrows a network finds the container that lends it, and cannot tell which of them it is in.
+func TestMarmotBehindABorrowedNetwork(t *testing.T) {
+	old := ownContainer
+	t.Cleanup(func() { ownContainer = old })
+	ownContainer = func() string { return "c3" }
+	f := home(t)
+	app := container("own", "app", "me/own-build", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"] = "container:c3" })
+	f.containers = append(f.containers, app)
+	for _, name := range []string{"vpn", "app"} {
+		_, err := planOf(t, f, toolRestart, name, mayChange("*"))
+		assert.ErrorContains(t, err, "is never changed by Marmot", name)
+	}
+	_, err := planOf(t, f, toolStart, "torrent", mayChange("*"))
+	assert.ErrorContains(t, err, "is never changed by Marmot", "it may be the one")
+
+	app["Config"].(obj)["Image"] = "ghcr.io/marmotdata/marmot:1"
+	_, err = planOf(t, f, toolStart, "torrent", mayChange("*"))
+	assert.NoError(t, err, "the image says which one it is")
+	_, err = planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	assert.ErrorContains(t, err, "Marmot needs it to run")
+	f.containers = append(f.containers, container("db", "db", "postgres:17", nil, func(c obj) { c["HostConfig"].(obj)["NetworkMode"], c["NetworkSettings"] = "container:own", obj{} }))
+	_, err = planOf(t, f, toolRestart, "db", mayChange("*"))
+	assert.ErrorContains(t, err, "may be Marmot's database")
+}
+
+func TestThePlanFollowsTheChain(t *testing.T) {
+	f := newFake(t)
+	service := func(id, name, needs string, change func(c obj)) obj {
+		return container(id, name, name, map[string]string{labelProject: "p", labelService: name, labelDependsOn: needs}, change)
+	}
+	f.containers = []obj{
+		service("a", "db", "", nil), service("b", "api", "db:service_started:false", nil), service("c", "web", "api:service_started:false", nil),
+		service("d", "debug", "", func(c obj) { c["HostConfig"].(obj)["PidMode"] = "container:a" }),
+	}
+	plan, err := planOf(t, f, toolStop, "db", mayChange("p"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api (running) depends on db", "debug (running) shares the processes of db and stops with it. It has to be started again once db runs", "web (running) depends on api, and so on db"}, plan.Warnings)
+
+	f.containers[0]["State"].(obj)["Status"] = "exited"
+	_, err = planOf(t, f, toolRestart, "debug", mayChange("p"))
+	assert.ErrorContains(t, err, "debug needs db, which is exited. Start that one first")
+	f.containers = f.containers[1:]
+	_, err = planOf(t, f, toolRestart, "debug", mayChange("p"))
+	assert.ErrorContains(t, err, "tied to a container that no longer exists")
+}
+
+func TestAStartDockerRefuses(t *testing.T) {
+	f := home(t)
+	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	f.fail["/containers/c3/restart"] = refusal{500, canary}
+	f.containers[2]["State"].(obj)["Error"] = "Bind for 0.0.0.0:80 failed: port is already allocated " + canary
+	_, err = run(t, f, toolRestart, "vpn", plan.Precondition)
+	assert.ErrorContains(t, err, "Docker could not restart vpn, which is running now: a port it publishes is already in use")
+	assert.NotContains(t, err.Error(), canary)
 }

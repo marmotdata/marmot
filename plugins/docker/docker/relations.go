@@ -10,18 +10,30 @@ import (
 	"strings"
 )
 
-// needs returns the containers that c cannot do without: those its compose file says it depends on, and the one whose network it uses.
+// needs returns the containers that c cannot do without: those its compose file says it depends on, and those whose network or processes it shares.
 func needs(c *containerInfo, all []*containerInfo) []*containerInfo {
 	var out []*containerInfo
 	services, project := dependsOn(c.Config.Labels), c.Config.Labels[labelProject]
 	for _, o := range all {
-		uses := c.networkOf() != "" && (c.networkOf() == o.ID || c.networkOf() == o.Name)
-		depends := project != "" && project == o.Config.Labels[labelProject] && slices.Contains(services, o.Config.Labels[labelService])
-		if o.ID != c.ID && (uses || depends) {
+		depends := project != "" && project == o.Config.Labels[labelProject] && !oneOff(o.Config.Labels) && slices.Contains(services, o.Config.Labels[labelService])
+		if o.ID != c.ID && (o.is(c.networkOf()) || o.is(c.processesOf()) || depends) {
 			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// is reports whether another container means c by ref, an ID or a name.
+func (c *containerInfo) is(ref string) bool { return ref != "" && (ref == c.ID || ref == c.Name) }
+
+// networkOwner returns the container whose network c is on, which is c itself unless it borrows one.
+func networkOwner(c *containerInfo, all []*containerInfo) *containerInfo {
+	for _, o := range all {
+		if o.is(c.networkOf()) {
+			return o
+		}
+	}
+	return c
 }
 
 func holds(list []*containerInfo, c *containerInfo) bool {
@@ -30,7 +42,7 @@ func holds(list []*containerInfo, c *containerInfo) bool {
 
 // marmot tells which containers Marmot itself lives on, so that no change can cut the branch it sits on.
 type marmot struct {
-	// self is the ID of the container this process runs in, empty outside one.
+	// self is the ID of the container this process runs in, empty outside one. In a container that borrows a network it is the one that lends it.
 	self string
 	// remote is the address the Docker endpoint was reached at, nil for a socket.
 	remote *net.TCPAddr
@@ -56,16 +68,15 @@ func containerIn(mounts string) string {
 
 // reliesOn says why Marmot relies on c, or nothing if it does not as far as Docker can tell. What it cannot see, such as a database that Marmot reaches through a port of the host, is what the label marmot.tools=false is for.
 func (m *marmot) reliesOn(c *containerInfo, all []*containerInfo) string {
-	if m.reachedThrough(c) {
-		return "Marmot reaches Docker through it"
+	owner := networkOwner(c, all)
+	if m.reachedThrough(owner) {
+		return "Marmot reaches Docker through it or its network"
 	}
-	for _, own := range all {
-		if own.ID != m.self && path.Base(path.Dir(repository(own.Config.Image)))+"/"+path.Base(repository(own.Config.Image)) != "marmotdata/marmot" {
-			continue
-		}
-		if own.ID == c.ID {
-			return "Marmot itself runs in it"
-		}
+	homes := m.homes(all)
+	if holds(homes, c) {
+		return "Marmot itself runs in it, or may"
+	}
+	for _, own := range homes {
 		found := []*containerInfo{own}
 		for i := 0; i < len(found); i++ {
 			for _, n := range needs(found[i], all) {
@@ -77,11 +88,33 @@ func (m *marmot) reliesOn(c *containerInfo, all []*containerInfo) string {
 		if holds(found, c) {
 			return "Marmot needs it to run"
 		}
-		if c.isPostgres() && slices.ContainsFunc(c.networks(), func(n string) bool { return slices.Contains(own.networks(), n) }) {
+		home := networkOwner(own, all)
+		if c.isPostgres() && (home.ID == owner.ID || slices.ContainsFunc(owner.networks(), func(n string) bool { return slices.Contains(home.networks(), n) })) {
 			return "it is a PostgreSQL on Marmot's network, so it may be Marmot's database"
 		}
 	}
 	return ""
+}
+
+// homes returns the containers Marmot runs in: those of its image, and its own. When several share the network this process is on and none has the image, any of them may be the one, so all count.
+func (m *marmot) homes(all []*containerInfo) []*containerInfo {
+	var out, family []*containerInfo
+	known := false
+	for _, c := range all {
+		repo := repository(c.Config.Image)
+		image := path.Base(repo) == "marmot" && path.Base(path.Dir(repo)) == "marmotdata"
+		if image {
+			out = append(out, c)
+		}
+		if m.self != "" && networkOwner(c, all).ID == m.self {
+			family = append(family, c)
+			known = known || image
+		}
+	}
+	if !known {
+		out = append(out, family...)
+	}
+	return out
 }
 
 func (m *marmot) reachedThrough(c *containerInfo) bool {

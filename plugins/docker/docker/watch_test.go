@@ -66,6 +66,9 @@ func TestStoppedByItself(t *testing.T) {
 	assert.Empty(t, s.pass(1, nil))
 	s.exit(a, 1)
 	assert.Equal(t, []string{"a stopped"}, s.pass(10, nil), "again after it recovered")
+	a.State.StartedAt = s.now
+	s.exit(a, 1)
+	assert.Equal(t, []string{"a stopped"}, s.pass(10, nil), "again when it ran and failed between two looks")
 }
 
 func TestCrashLoop(t *testing.T) {
@@ -81,6 +84,21 @@ func TestCrashLoop(t *testing.T) {
 	assert.Empty(t, s.pass(2, nil))
 	assert.Equal(t, []string(nil), s.pass(3, nil))
 	assert.Empty(t, s.pass(30, nil), "four restarts at the start and then peace")
+}
+
+func TestDockerWasAway(t *testing.T) {
+	loops, plain, before := running("loops", nil), running("plain", nil), running("before", nil)
+	s := newScene(nil, loops, plain, before)
+	crash := func() { loops.RestartCount++ }
+	s.exit(before, 1)
+	assert.ElementsMatch(t, []string{"before stopped", "loops crash_loop"}, s.pass(10, crash))
+
+	lost := s.now
+	s.now = s.now.Add(time.Minute)
+	s.exit(plain, 137)
+	loops.RestartCount = 0
+	s.w.forgive(s.all, lost)
+	assert.Empty(t, s.pass(20, crash), "one went down with Docker, the others are known")
 }
 
 func TestUnhealthyAndLimits(t *testing.T) {
@@ -121,8 +139,17 @@ func TestNoStorm(t *testing.T) {
 
 	s.exit(db, 1)
 	assert.Equal(t, []string{"db stopped"}, s.pass(15, crash), "the others only follow it")
-	db.State.Status = "running"
-	assert.Equal(t, []string{"app crash_loop", "worker crash_loop", "web crash_loop"}, s.pass(1, crash), "and are told when it is back and they are not")
+	db.State.Status, db.State.StartedAt = "running", s.now
+	assert.Empty(t, s.pass(2, crash), "they wait out Docker's delay")
+	assert.Empty(t, s.pass(20, nil), "and are up")
+
+	// Stopped by hand it is no trouble, but its apps still only follow it.
+	s.exit(db, 0)
+	s.w.asked[db.ID] = s.now
+	assert.Empty(t, s.pass(20, crash))
+	db.State.Status, db.State.StartedAt = "running", s.now.Add(time.Second)
+	assert.Empty(t, s.pass(4, crash))
+	assert.Equal(t, []string{"app crash_loop", "worker crash_loop", "web crash_loop"}, s.pass(3, crash), "told when it is back and they are not")
 }
 
 func TestWatchAsksWhoStoppedIt(t *testing.T) {
@@ -131,16 +158,16 @@ func TestWatchAsksWhoStoppedIt(t *testing.T) {
 	t.Cleanup(func() { eventsEvery, lookEvery = oldEvents, oldLook })
 
 	f := home(t)
-	f.events = `{"Type":"container","Action":"kill","Actor":{"ID":"c1","Attributes":{"signal":"1"}},"time":1796000000}
-{"Type":"container","Action":"kill","Actor":{"ID":"c2","Attributes":{"signal":"15"}},"time":1796000001}
-{"Type":"container","Action":"stop","Actor":{"ID":"c3","Attributes":{}},"time":1796000002}
+	f.events = `{"Type":"container","Action":"kill","Actor":{"ID":"c1","Attributes":{"signal":"1"}},"timeNano":1796000000000000000}
+{"Type":"container","Action":"kill","Actor":{"ID":"c2","Attributes":{"signal":"15"}},"timeNano":1796000001000000000}
+{"Type":"container","Action":"stop","Actor":{"ID":"c3","Attributes":{}},"timeNano":1796000002000000005}
 `
 	asked := map[string]time.Time{}
 	_, _, c, err := open(t.Context(), f.config())
 	require.NoError(t, err)
 	defer c.close()
 	require.NoError(t, c.stoppedByHand(t.Context(), time.Unix(1, 0), time.Unix(2, 0), asked))
-	assert.Equal(t, map[string]time.Time{"c2": time.Unix(1796000001, 0), "c3": time.Unix(1796000002, 0)}, asked)
+	assert.Equal(t, map[string]time.Time{"c2": time.Unix(1796000001, 0), "c3": time.Unix(1796000002, 5)}, asked)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
