@@ -13,10 +13,12 @@ import (
 // Overview is what is happening with one person's tasks right now: the runs in progress, what runs next and how much of the instance's limits is used. It is what the Tasks page shows beside the answers, so it carries only what someone acts on.
 type Overview struct {
 	// Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.
-	Waiting  []OverviewWaiting `json:"waiting"`
-	Running  []OverviewRun     `json:"running"`
-	Upcoming []OverviewNext    `json:"upcoming"`
-	Usage    PlanUsage         `json:"usage"`
+	Waiting []OverviewWaiting `json:"waiting"`
+	// WaitingTotal is how many wait for the caller's approval and could be approved now, which may be more than are listed.
+	WaitingTotal int            `json:"waiting_total"`
+	Running      []OverviewRun  `json:"running"`
+	Upcoming     []OverviewNext `json:"upcoming"`
+	Usage        PlanUsage      `json:"usage"`
 } // @name TaskOverview
 
 // OverviewWaiting is a proposal waiting for the caller's approval.
@@ -87,11 +89,11 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 	now := s.now().UTC()
 	out := &Overview{Waiting: []OverviewWaiting{}, Running: []OverviewRun{}, Upcoming: []OverviewNext{}}
 	if approver != nil && s.actions != nil {
-		waiting, err := s.waitingFor(ctx, approver)
+		waiting, total, err := s.waitingFor(ctx, approver)
 		if err != nil {
 			return nil, err
 		}
-		out.Waiting = waiting
+		out.Waiting, out.WaitingTotal = waiting, total
 	}
 	if owner != nil {
 		var err error
@@ -120,16 +122,19 @@ func (s *Service) Overview(ctx context.Context, owner *Owner, viewer auth.Princi
 }
 
 // waitingFor lists what agents asked for that approver may approve now, oldest first, and then what is on hold for as far as there is room: that must not crowd out what they can act on.
-func (s *Service) waitingFor(ctx context.Context, approver auth.Principal) ([]OverviewWaiting, error) {
-	out := []OverviewWaiting{}
-	for _, f := range []actions.Filter{{Ready: true, Limit: 100}, {Waiting: true, Limit: 100}} {
-		list, _, err := s.actions.List(ctx, approver, f)
+func (s *Service) waitingFor(ctx context.Context, approver auth.Principal) ([]OverviewWaiting, int, error) {
+	out, ready := []OverviewWaiting{}, 0
+	for _, f := range []actions.Filter{{Ready: true, Agents: true, Limit: 100}, {Waiting: true, Agents: true, Limit: 100}} {
+		list, total, err := s.actions.List(ctx, approver, f)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
+		}
+		if f.Ready {
+			ready = total
 		}
 		for i := len(list) - 1; i >= 0 && len(out) < overviewWaiting; i-- {
 			p := list[i]
-			if p.OriginKind() != actions.OriginTaskRun || slices.ContainsFunc(out, func(w OverviewWaiting) bool { return w.ID == p.ID }) {
+			if slices.ContainsFunc(out, func(w OverviewWaiting) bool { return w.ID == p.ID }) {
 				continue
 			}
 			out = append(out, OverviewWaiting{
@@ -143,7 +148,7 @@ func (s *Service) waitingFor(ctx context.Context, approver auth.Principal) ([]Ov
 			break
 		}
 	}
-	return out, nil
+	return out, ready, nil
 }
 
 // activeRuns lists the owner's runs that have not finished, with what each last did where viewer may read it.

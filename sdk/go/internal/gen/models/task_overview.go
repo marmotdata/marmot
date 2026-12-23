@@ -30,6 +30,9 @@ type TaskOverview struct {
 
 	// Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.
 	Waiting []*TaskOverviewWaiting `json:"waiting"`
+
+	// WaitingTotal is how many wait for the caller's approval and could be approved now, which may be more than are listed.
+	WaitingTotal int64 `json:"waiting_total,omitempty"`
 }
 
 // Validate validates this task overview

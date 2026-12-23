@@ -92,6 +92,8 @@ export interface Change {
 	expires_at: string;
 	approval_expires_at?: string;
 	decided_by?: string;
+	/** What they are called now. */
+	decided_by_name?: string;
 	decided_at?: string;
 	executed_at?: string;
 	finished_at?: string;

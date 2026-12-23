@@ -111,6 +111,9 @@ func TestListingChangesAsksNoMoreForMoreOfThem(t *testing.T) {
 	if len(o.Waiting) != overviewWaiting {
 		t.Fatalf("%d waiting", len(o.Waiting))
 	}
+	if o.WaitingTotal != 4 {
+		t.Errorf("%d can be approved now, those on hold not among them", o.WaitingTotal)
+	}
 	for i, w := range o.Waiting {
 		if w.CanApprove != (i < 4) {
 			t.Errorf("number %d can be approved: %v", i, w.CanApprove)

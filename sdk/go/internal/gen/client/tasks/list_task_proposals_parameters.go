@@ -80,6 +80,11 @@ type ListTaskProposalsParams struct {
 	// Skip this many
 	Offset *int64
 
+	// RunID.
+	//
+	// Only the changes this run of it asked for, and the undoing of them
+	RunID *string
+
 	// Search.
 	//
 	// Only changes with this in their summary or target
@@ -199,6 +204,17 @@ func (o *ListTaskProposalsParams) SetOffset(offset *int64) {
 	o.Offset = offset
 }
 
+// WithRunID adds the runID to the list task proposals params.
+func (o *ListTaskProposalsParams) WithRunID(runID *string) *ListTaskProposalsParams {
+	o.SetRunID(runID)
+	return o
+}
+
+// SetRunID adds the runID to the list task proposals params.
+func (o *ListTaskProposalsParams) SetRunID(runID *string) {
+	o.RunID = runID
+}
+
 // WithSearch adds the search to the list task proposals params.
 func (o *ListTaskProposalsParams) WithSearch(search *string) *ListTaskProposalsParams {
 	o.SetSearch(search)
@@ -285,6 +301,23 @@ func (o *ListTaskProposalsParams) WriteToRequest(r runtime.ClientRequest, reg st
 		if qOffset != "" {
 
 			if err := r.SetQueryParam("offset", qOffset); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.RunID != nil {
+
+		// query param run_id
+		var qrRunID string
+
+		if o.RunID != nil {
+			qrRunID = *o.RunID
+		}
+		qRunID := qrRunID
+		if qRunID != "" {
+
+			if err := r.SetQueryParam("run_id", qRunID); err != nil {
 				return err
 			}
 		}

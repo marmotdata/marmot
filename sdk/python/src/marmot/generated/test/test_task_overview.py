@@ -97,7 +97,8 @@ class TestTaskOverview(unittest.TestCase):
                         tool_title = '',
                         undo_asked_by = '',
                         undo_of = '', )
-                    ]
+                    ],
+                waiting_total = 56
             )
         else:
             return TaskOverview(

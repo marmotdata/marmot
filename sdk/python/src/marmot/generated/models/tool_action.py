@@ -72,6 +72,10 @@ class ToolAction(BaseModel):
     )
     decided_at: StrictStr | None = None
     decided_by: StrictStr | None = None
+    decided_by_name: StrictStr | None = Field(
+        default=None,
+        description="DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.",
+    )
     error: StrictStr | None = None
     error_code: StrictStr | None = None
     evidence: list[dict[str, Any]] | None = None
@@ -163,6 +167,7 @@ class ToolAction(BaseModel):
         "confirm_name",
         "decided_at",
         "decided_by",
+        "decided_by_name",
         "error",
         "error_code",
         "evidence",
@@ -307,6 +312,7 @@ class ToolAction(BaseModel):
                 "confirm_name": obj.get("confirm_name"),
                 "decided_at": obj.get("decided_at"),
                 "decided_by": obj.get("decided_by"),
+                "decided_by_name": obj.get("decided_by_name"),
                 "error": obj.get("error"),
                 "error_code": obj.get("error_code"),
                 "evidence": obj.get("evidence"),

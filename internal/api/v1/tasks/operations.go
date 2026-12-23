@@ -719,6 +719,7 @@ func (h *Handler) takeDraft(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param task_id query string true "Agent ID"
+// @Param run_id query string false "Only the changes this run of it asked for, and the undoing of them"
 // @Param status query string false "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone"
 // @Param search query string false "Only changes with this in their summary or target"
 // @Param counts query bool false "Add how many match the other filters, by status"
@@ -760,7 +761,7 @@ func (h *Handler) listChanges(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, err)
 		return
 	}
-	f.TaskID = t.ID
+	f.TaskID, f.RunID = t.ID, q.Get("run_id")
 	out := ChangeList{Proposals: []*actionsAPI.Action{}, Limit: f.Limit, Offset: f.Offset}
 	if counts {
 		out.Counts = map[string]int{}

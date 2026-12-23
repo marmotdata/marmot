@@ -564,6 +564,8 @@ export interface AgentOverview {
 	}[];
 	/** Proposals the caller may approve now, oldest first. */
 	waiting: WaitingProposal[];
+	/** How many the viewer could approve now, which may be more than are listed. */
+	waiting_total: number;
 }
 
 // Agents that act (/api/v1/task-actions and /api/v1/task-proposals).
@@ -844,7 +846,8 @@ export async function getAgentOverview(): Promise<AgentOverview> {
 	return {
 		running: body.running ?? [],
 		upcoming: body.upcoming ?? [],
-		waiting: body.waiting ?? []
+		waiting: body.waiting ?? [],
+		waiting_total: body.waiting_total ?? 0
 	};
 }
 
@@ -1068,6 +1071,8 @@ export async function discardHeldEvents(id: string): Promise<Agent> {
 export async function listProposals(
 	params: {
 		agentId?: string;
+		/** Only what this run of the agent asked for. */
+		runId?: string;
 		status?: ProposalStatus[];
 		/** Words to find in the summary or target. */
 		search?: string;
@@ -1079,6 +1084,7 @@ export async function listProposals(
 ): Promise<AgentProposalList> {
 	const query = new URLSearchParams();
 	if (params.agentId) query.set('task_id', params.agentId);
+	if (params.runId) query.set('run_id', params.runId);
 	if (params.search) query.set('search', params.search);
 	if (params.counts) query.set('counts', 'true');
 	if (params.status?.length) query.set('status', params.status.join(','));

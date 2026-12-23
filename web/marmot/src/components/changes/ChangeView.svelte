@@ -512,7 +512,7 @@
 							<mm-callout
 								tone="info"
 								heading={(phase === 'cancelled' ? m.changes_cancelled_by : m.changes_declined_by)({
-									name: visible(actorName(change.decided_by))
+									name: visible(change.decided_by_name || actorName(change.decided_by))
 								})}
 							>
 								{#if change.error}<LongText text={change.error} />{/if}

@@ -23,12 +23,15 @@
 	import RunStart from '#components/agents/RunStart.svelte';
 	import { byUrgency, proposalItem } from '#lib/agents/waiting.ts';
 	import AgentNeedsYou from '#components/agents/AgentNeedsYou.svelte';
+	import ChangesMade from '#components/agents/ChangesMade.svelte';
 	import AgentsUnavailable from '#components/agents/AgentsUnavailable.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import AskMarmot from '#components/agents/AskMarmot.svelte';
 	import { actorName } from '#lib/changes/view.ts';
 
 	const POLL_MS = 2000;
+	// Somebody else may decide a change this run asked for while the page is open
+	const WAITING_POLL_MS = 30_000;
 
 	let canView = $derived(holdsAtRoot($myAccess, 'tasks:view'));
 	let agentId = $derived(page.params.id ?? '');
@@ -41,6 +44,9 @@
 	let loadError = $state('');
 	let cancelling = $state(false);
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
+	let waitingTimer: ReturnType<typeof setTimeout> | undefined;
+	let changesSeen = $state(0);
+	let gone = false;
 
 	// The end of the stream, and whether it is on screen: new steps only scroll the page when the reader is already at the bottom
 	let end = $state<HTMLElement | null>(null);
@@ -96,10 +102,15 @@
 		try {
 			const list = await listProposals({
 				agentId: agent,
+				runId: id,
 				status: ['pending', 'approving'],
 				limit: 50
 			});
-			if (id === runId) waiting = list.proposals.filter((p) => p.run_id === id);
+			if (id !== runId || gone) return;
+			waiting = list.proposals;
+			changesSeen++;
+			clearTimeout(waitingTimer);
+			if (waiting.length) waitingTimer = setTimeout(() => loadWaiting(agent, id), WAITING_POLL_MS);
 		} catch {
 			waiting = [];
 		}
@@ -140,6 +151,7 @@
 
 	$effect(() => {
 		const id = runId;
+		clearTimeout(waitingTimer);
 		run = null;
 		steps = [];
 		waiting = [];
@@ -171,7 +183,9 @@
 	});
 
 	onDestroy(() => {
+		gone = true;
 		clearTimeout(pollTimer);
+		clearTimeout(waitingTimer);
 		observer?.disconnect();
 	});
 
@@ -190,6 +204,10 @@
 		}
 	}
 </script>
+
+{#snippet changes(r: AgentRun)}
+	<ChangesMade agentId={r.task_id} runId={r.id} version={changesSeen} expected={false} />
+{/snippet}
 
 <svelte:head>
 	<title>{m.agents_run_page_title({ name: agentName })}</title>
@@ -242,6 +260,7 @@
 
 		{#if !canRead}
 			<NoAccess compact thing={m.agents_no_read_thing()} reason={run.can?.read_result.reason} />
+			{@render changes(run)}
 		{:else}
 			<mm-panel heading={m.agents_result_heading()} icon="article" padding="default">
 				<div class="answer" aria-live="polite">
@@ -261,6 +280,8 @@
 					{/if}
 				</div>
 			</mm-panel>
+
+			{@render changes(run)}
 
 			<RunStart detail={run.trigger_detail} />
 

@@ -67,6 +67,8 @@ func (s *Service) Approve(ctx context.Context, who Person, id, version, typed st
 	}
 	if ready {
 		s.execute(ctx, id)
+	} else {
+		s.settled(ctx, id)
 	}
 	return s.viewed(ctx, who, id)
 }
@@ -328,6 +330,7 @@ func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*P
 	if err != nil {
 		return nil, err
 	}
+	s.settled(ctx, id)
 	return s.viewed(ctx, who, id)
 }
 

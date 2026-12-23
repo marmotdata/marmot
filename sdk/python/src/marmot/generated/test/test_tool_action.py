@@ -130,6 +130,7 @@ class TestToolAction(unittest.TestCase):
                 confirm_name = '',
                 decided_at = '',
                 decided_by = '',
+                decided_by_name = '',
                 error = '',
                 error_code = '',
                 evidence = [

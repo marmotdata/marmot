@@ -26,6 +26,10 @@ func (s *Service) announceWaiting(ctx context.Context, id string) {
 		log.Warn().Err(err).Str("proposal_id", id).Msg("Working out who to tell about a waiting change failed")
 		return
 	}
+	// One planned again is asked about afresh, and what was said of it before is no longer so
+	if _, err := s.db.Exec(ctx, `DELETE FROM notifications WHERE type = 'system' AND data ? 'about' AND data->>'proposal_id' = $1`, id); err != nil {
+		log.Warn().Err(err).Str("proposal_id", id).Msg("Taking back what was asked about a change before failed")
+	}
 	if len(ids) > 0 {
 		s.deps.Announcer.Waiting(ctx, p, ids)
 	}
@@ -87,8 +91,12 @@ func (a inApp) Waiting(ctx context.Context, p *Proposal, userIDs []string) {
 			told = append(told, id)
 		}
 	}
-	a.send(ctx, p, told, "Approval needed", noticeSentence(p))
-	a.send(ctx, p, blind, "Approval needed", ApprovalSentence(p))
+	a.ask(ctx, p, told, noticeSentence(p))
+	a.ask(ctx, p, blind, ApprovalSentence(p))
+}
+
+func (a inApp) ask(ctx context.Context, p *Proposal, userIDs []string, message string) {
+	a.send(ctx, p, userIDs, "Approval needed", message, strings.TrimSuffix(message, toDecide(p))+".")
 }
 
 func (a inApp) Ended(ctx context.Context, p *Proposal) {
@@ -101,12 +109,16 @@ func (a inApp) Ended(ctx context.Context, p *Proposal) {
 	if said, ok := said(p); ok && len(ids) > 0 && !slices.Contains(p.unopenable, ids[0]) {
 		message = said + ". " + p.Error
 	}
-	a.send(ctx, p, ids, "A change did not run as planned", message)
+	a.send(ctx, p, ids, "A change did not run as planned", message, "")
 }
 
-func (a inApp) send(ctx context.Context, p *Proposal, userIDs []string, title, message string) {
+func (a inApp) send(ctx context.Context, p *Proposal, userIDs []string, title, message, about string) {
 	if len(userIDs) == 0 {
 		return
+	}
+	data := map[string]any{"kind": "tool_action", "proposal_id": p.ID, "status": p.Status, "link": Path(p.ID)}
+	if about != "" {
+		data[NoticeAbout] = safetext.Truncate(about, 1000)
 	}
 	to := make([]notification.Recipient, 0, len(userIDs))
 	for _, id := range userIDs {
@@ -114,7 +126,7 @@ func (a inApp) send(ctx context.Context, p *Proposal, userIDs []string, title, m
 	}
 	if err := a.n.Create(ctx, notification.CreateNotificationInput{
 		Recipients: to, Type: notification.TypeSystem, Title: title, Message: safetext.Truncate(message, 1000),
-		Data: map[string]any{"kind": "tool_action", "proposal_id": p.ID, "status": p.Status, "link": Path(p.ID)},
+		Data: data,
 	}); err != nil {
 		log.Warn().Err(err).Str("proposal_id", p.ID).Msg("Telling people about a change failed")
 	}

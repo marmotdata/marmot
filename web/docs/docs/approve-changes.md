@@ -13,7 +13,7 @@ When someone uses a [plugin's tools](plugin-tools.md) to change a system, the ch
 
 1. Someone asks for a change in Ask Marmot or through an [MCP client](MCP/index.md).
 2. The plugin plans it: what it would change, the values before and after and any warnings.
-3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone.
+3. The change waits under **Changes**. The people who may approve it get a notification, unless whoever asked can approve it alone. Once the change is decided, that notification says what became of it.
 4. Someone approves. If the target is still as it was when planned, the change runs.
 
 An approver sees the plan, who asked and why on the change's page:

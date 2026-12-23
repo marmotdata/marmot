@@ -11,12 +11,18 @@
 	import type { AgentProposal, ProposalStatus } from '#lib/agents/api.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
-	// What an agent changed or tried to change, newest first, each opening the change's own page. Those still waiting are above, so they are left out here, and an agent that never changed anything has no such section.
+	// What an agent, or one run of it, changed or tried to change, newest first, each opening the change's own page. Those still waiting are above, so they are left out here, and an agent that never changed anything has no such section.
 	let {
 		agentId,
+		runId,
+		version = 0,
 		expected
 	}: {
 		agentId: string;
+		/** Only what this run asked for. */
+		runId?: string;
+		/** Another number has it look again, such as once a change no longer waits. */
+		version?: number;
 		/** The agent may change things, so not being allowed to see them is worth saying. */
 		expected: boolean;
 	} = $props();
@@ -40,12 +46,13 @@
 	let error = $state('');
 	let latest = 0;
 
-	async function load(id: string, at: number) {
+	async function load(id: string, at: number, run = runId) {
 		const request = ++latest;
 		error = '';
 		try {
 			const list = await listProposals({
 				agentId: id,
+				runId: run,
 				status: DECIDED,
 				limit: PAGE_SIZE,
 				offset: (at - 1) * PAGE_SIZE
@@ -62,23 +69,32 @@
 	}
 
 	$effect(() => {
-		const id = agentId;
+		const [id, run] = [agentId, runId];
 		untrack(() => {
 			changes = [];
 			total = 0;
 			denied = false;
-			load(id, 1);
+			load(id, 1, run);
 		});
+	});
+
+	let seen = untrack(() => version);
+	$effect(() => {
+		if (version === seen) return;
+		seen = version;
+		untrack(() => load(agentId, pageNumber));
 	});
 
 	// Who let it through, or why nobody did
 	function who(p: AgentProposal): string {
 		if (p.status === 'rejected' && p.decided_by)
-			return p.cancelled
-				? m.changes_cancelled_by({ name: actorName(p.decided_by) })
-				: m.agents_rejected_by({ name: actorName(p.decided_by) });
+			return (p.cancelled ? m.changes_cancelled_by : m.agents_rejected_by)({
+				name: visible(p.decided_by_name || actorName(p.decided_by))
+			});
 		if (p.approvals.length)
-			return m.agents_approved_by({ names: p.approvals.map((a) => a.username).join(', ') });
+			return m.agents_approved_by({
+				names: p.approvals.map((a) => visible(a.name || a.username)).join(', ')
+			});
 		if (p.approvals_required === 0) return m.agents_no_approval_needed();
 		return '';
 	}
@@ -87,7 +103,7 @@
 		const at = p.finished_at || p.decided_at || p.executed_at || p.proposed_at;
 		// An undo is kept with the agent whose change it undoes, and a person asked for it
 		const asked = p.undo_of ? m.agents_needs_undo({ name: askerName(p) }) : '';
-		return [dayAt(at), asked, who(p)].filter(Boolean).join(' · ');
+		return [asked, dayAt(at), who(p)].filter(Boolean).join(' · ');
 	}
 </script>
 

@@ -645,6 +645,12 @@
         "description": "Agent ID"
       },
       {
+        "name": "run_id",
+        "in": "query",
+        "type": "string",
+        "description": "Only the changes this run of it asked for, and the undoing of them"
+      },
+      {
         "name": "status",
         "in": "query",
         "type": "string",

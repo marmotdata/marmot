@@ -19,6 +19,10 @@ import (
 type Filter struct {
 	Status []string
 	TaskID string
+	// RunID keeps the changes one run of a task asked for, and the undoing of them.
+	RunID string
+	// Agents keeps what agents asked for.
+	Agents bool
 	// PipelineID keeps the changes of one pipeline, whatever it was called when they were asked for.
 	PipelineID string
 	// Search looks in the summary and the target.
@@ -106,6 +110,12 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	}
 	if f.TaskID != "" {
 		conds = append(conds, `p.task_id::text = `+arg(f.TaskID))
+	}
+	if f.RunID != "" {
+		conds = append(conds, `p.run_id::text = `+arg(f.RunID))
+	}
+	if f.Agents {
+		conds = append(conds, `p.origin LIKE 'task\_run:%'`)
 	}
 	if f.PipelineID != "" {
 		conds = append(conds, `p.pipeline_id::text = `+arg(f.PipelineID))

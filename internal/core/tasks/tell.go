@@ -44,7 +44,7 @@ func (a *ownerAnnouncer) Waiting(ctx context.Context, p *actions.Proposal, userI
 	if said, ok := actions.WaitingSentence(p); ok && a.opens(ctx, t) {
 		what = said
 	}
-	a.tell(ctx, t, p, "A change waits for approval", what+". The people who may approve it have been told.")
+	a.tell(ctx, t, p, "A change waits for approval", what+".", " The people who may approve it have been told.")
 }
 
 // Ended implements actions.Announcer.
@@ -65,7 +65,7 @@ func (a *ownerAnnouncer) Ended(ctx context.Context, p *actions.Proposal) {
 	if said, ok := actions.AskedSentence(p); ok && a.opens(ctx, t) {
 		what = said
 	}
-	a.tell(ctx, t, p, "A change did not run as planned", what+". "+p.Error)
+	a.tell(ctx, t, p, "A change did not run as planned", what+". "+p.Error, "")
 }
 
 // opens reports whether the person who owns t is there and may open the changes it asks for. When they are gone, whoever is told in their place may not be able to.
@@ -98,10 +98,15 @@ func (a *ownerAnnouncer) taskOf(ctx context.Context, p *actions.Proposal) *Task 
 	return t
 }
 
-func (a *ownerAnnouncer) tell(ctx context.Context, t *Task, p *actions.Proposal, title, message string) {
-	a.reporter.NeedsYou(context.WithoutCancel(ctx), t, title, truncate(message, 1000), map[string]any{
+// tell says message to the owner. waits is what follows it only while the change waits.
+func (a *ownerAnnouncer) tell(ctx context.Context, t *Task, p *actions.Proposal, title, message, waits string) {
+	data := map[string]any{
 		"task_id": t.ID, "task_name": t.Name, "run_id": p.RunID, "proposal_id": p.ID, "status": p.Status, "link": actions.Path(p.ID),
-	})
+	}
+	if waits != "" {
+		data[actions.NoticeAbout] = truncate(message, 1000)
+	}
+	a.reporter.NeedsYou(context.WithoutCancel(ctx), t, title, truncate(message+waits, 1000), data)
 }
 
 // personOwning is the id of the person who owns t, empty when a service account does.

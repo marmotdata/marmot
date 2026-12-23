@@ -417,13 +417,17 @@ type Proposal struct {
 	OutcomeUnknown bool   `json:"outcome_unknown"`
 	UndoOf         string `json:"undo_of,omitempty"`
 	// UndoAskedBy is the name of whoever asked for this undo, who need not be who RunAs says the change it undoes was made as. It is empty once they are deleted, and UndoAskedByID still says who it was.
-	UndoAskedBy   string     `json:"undo_asked_by,omitempty"`
-	UndoAskedByID string     `json:"undo_asked_by_id,omitempty"`
-	UndoneBy      string     `json:"undone_by,omitempty"`
-	DecidedBy     string     `json:"decided_by,omitempty"`
-	DecidedAt     *time.Time `json:"decided_at,omitempty"`
-	ExecutedAt    *time.Time `json:"executed_at,omitempty"`
-	FinishedAt    *time.Time `json:"finished_at,omitempty"`
+	UndoAskedBy   string `json:"undo_asked_by,omitempty"`
+	UndoAskedByID string `json:"undo_asked_by_id,omitempty"`
+	UndoneBy      string `json:"undone_by,omitempty"`
+	DecidedBy     string `json:"decided_by,omitempty"`
+	// DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.
+	DecidedByName string `json:"decided_by_name,omitempty"`
+	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
+	Cancelled  bool       `json:"cancelled"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
+	ExecutedAt *time.Time `json:"executed_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// UndoWaiting is the change that would undo this one, while it waits or runs.
 	UndoWaiting string `json:"undo_waiting,omitempty"`
 	// Undoable says whether there is something to undo and no undo of it already. Can says whether whoever is looking may.

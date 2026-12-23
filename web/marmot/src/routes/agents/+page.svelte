@@ -237,7 +237,7 @@
 	{:else if loading && !list}
 		<mm-skeleton loading count={6}></mm-skeleton>
 	{:else}
-		<AgentNeedsYou items={needs} />
+		<AgentNeedsYou items={needs} total={overview?.waiting_total} />
 
 		{#if create && !create.allowed && create.reason}
 			<mm-text variant="dense" tone="secondary" block>{create.reason}</mm-text>

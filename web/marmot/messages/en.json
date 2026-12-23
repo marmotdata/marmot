@@ -208,7 +208,7 @@
 	"agents_blueprint_undocumented_title": "List tables with no description",
 	"agents_cancel_requested_toast": "Cancellation requested",
 	"agents_cancel_run": "Cancel run",
-	"agents_changes_made": "Changes it made",
+	"agents_changes_made": "Changes",
 	"agents_changes_pagination_label": "Changes pages",
 	"agents_changes_thing": "the changes this agent made",
 	"agents_choose_model": "Choose a model",
@@ -449,6 +449,7 @@
 		}
 	],
 	"agents_needs_from_run": "From the run {when}",
+	"agents_needs_more": "and {count} more",
 	"agents_needs_undo": "{name} asked to undo a change",
 	"agents_needs_wants": "{agent} wants to do this",
 	"agents_needs_you_heading": "Needs you",

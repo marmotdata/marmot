@@ -18117,6 +18117,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Only the changes this run of it asked for, and the undoing of them",
+                        "name": "run_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone",
                         "name": "status",
                         "in": "query"
@@ -34160,6 +34166,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/TaskOverviewWaiting"
                     }
+                },
+                "waiting_total": {
+                    "description": "WaitingTotal is how many wait for the caller's approval and could be approved now, which may be more than are listed.",
+                    "type": "integer"
                 }
             }
         },
@@ -35641,6 +35651,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "decided_by": {
+                    "type": "string"
+                },
+                "decided_by_name": {
+                    "description": "DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.",
                     "type": "string"
                 },
                 "error": {

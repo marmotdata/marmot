@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -38,7 +38,11 @@ class TaskOverview(BaseModel):
         default=None,
         description="Waiting is the changes that wait for the caller's approval: those they may approve now, oldest first, and then those on hold. Empty for a caller who may not approve.",
     )
-    __properties: ClassVar[list[str]] = ["running", "upcoming", "usage", "waiting"]
+    waiting_total: StrictInt | None = Field(
+        default=None,
+        description="WaitingTotal is how many wait for the caller's approval and could be approved now, which may be more than are listed.",
+    )
+    __properties: ClassVar[list[str]] = ["running", "upcoming", "usage", "waiting", "waiting_total"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -123,5 +127,6 @@ class TaskOverview(BaseModel):
                 "waiting": [TaskOverviewWaiting.from_dict(_item) for _item in obj["waiting"]]
                 if obj.get("waiting") is not None
                 else None,
+                "waiting_total": obj.get("waiting_total"),
             }
         )

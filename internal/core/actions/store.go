@@ -66,7 +66,10 @@ const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALE
 	COALESCE(p.pipeline_id::text, ''), p.config_hash, p.tool_title,
 	COALESCE((SELECT u.id::text FROM task_action_proposals u WHERE u.undo_of = p.id AND u.status IN ('pending', 'approving', 'executing') LIMIT 1), ''),
 	p.undo_of IS NOT NULL AND EXISTS (SELECT 1 FROM task_action_proposals u WHERE u.undo_of = p.undo_of AND u.id <> p.id AND (u.status NOT IN ('failed', 'stale', 'rejected', 'expired', 'refused') OR u.error_code IN ('outcome_unknown', 'receipt_unverified', 'interrupted'))),
-	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id::text = p.undo_asked_by), '')`
+	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.username) FROM users u WHERE u.id::text = p.undo_asked_by), ''),
+	CASE WHEN p.decided_by LIKE 'user:%' THEN COALESCE((SELECT NULLIF(u.name, '') FROM users u WHERE u.username = replace(substr(p.decided_by, 6), '%3A', ':')), replace(substr(p.decided_by, 6), '%3A', ':')) ELSE '' END,
+	p.status = 'rejected' AND p.decided_by <> '' AND p.decided_by = CASE WHEN p.undo_asked_by = '' THEN p.actor
+		ELSE COALESCE((SELECT 'user:' || replace(u.username, ':', '%3A') FROM users u WHERE u.id::text = p.undo_asked_by), '') END`
 
 func scanProposal(row pgx.Row) (*Proposal, error) {
 	var (
@@ -84,7 +87,7 @@ func scanProposal(row pgx.Row) (*Proposal, error) {
 		&p.ProposedAt, &p.ExpiresAt, &p.ApprovalExpiresAt, &p.approvalDigest, &planReceipt, &execReceipt,
 		&result, &p.ErrorCode, &p.Error, &p.UndoOf, &p.UndoneBy,
 		&p.DecidedBy, &p.DecidedAt, &p.ExecutedAt, &p.FinishedAt, &approvers, &p.ApprovalReason, &p.ApprovalRule, &whenPlannedJSON, &p.Version, &record, &p.UndoAskedByID, &p.undoUnknown,
-		&p.PipelineID, &configHash, &p.ToolTitle, &p.UndoWaiting, &p.undoTaken, &p.UndoAskedBy)
+		&p.PipelineID, &configHash, &p.ToolTitle, &p.UndoWaiting, &p.undoTaken, &p.UndoAskedBy, &p.DecidedByName, &p.Cancelled)
 	if err != nil {
 		return nil, err
 	}

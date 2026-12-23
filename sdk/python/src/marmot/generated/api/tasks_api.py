@@ -4811,6 +4811,10 @@ class TasksApi:
     async def list_task_proposals(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -4841,6 +4845,8 @@ class TasksApi:
 
         :param task_id: Agent ID (required)
         :type task_id: str
+        :param run_id: Only the changes this run of it asked for, and the undoing of them
+        :type run_id: str
         :param status: Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone
         :type status: str
         :param search: Only changes with this in their summary or target
@@ -4875,6 +4881,7 @@ class TasksApi:
 
         _param = self._list_task_proposals_serialize(
             task_id=task_id,
+            run_id=run_id,
             status=status,
             search=search,
             counts=counts,
@@ -4906,6 +4913,10 @@ class TasksApi:
     async def list_task_proposals_with_http_info(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -4936,6 +4947,8 @@ class TasksApi:
 
         :param task_id: Agent ID (required)
         :type task_id: str
+        :param run_id: Only the changes this run of it asked for, and the undoing of them
+        :type run_id: str
         :param status: Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone
         :type status: str
         :param search: Only changes with this in their summary or target
@@ -4970,6 +4983,7 @@ class TasksApi:
 
         _param = self._list_task_proposals_serialize(
             task_id=task_id,
+            run_id=run_id,
             status=status,
             search=search,
             counts=counts,
@@ -5001,6 +5015,10 @@ class TasksApi:
     async def list_task_proposals_without_preload_content(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -5031,6 +5049,8 @@ class TasksApi:
 
         :param task_id: Agent ID (required)
         :type task_id: str
+        :param run_id: Only the changes this run of it asked for, and the undoing of them
+        :type run_id: str
         :param status: Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone
         :type status: str
         :param search: Only changes with this in their summary or target
@@ -5065,6 +5085,7 @@ class TasksApi:
 
         _param = self._list_task_proposals_serialize(
             task_id=task_id,
+            run_id=run_id,
             status=status,
             search=search,
             counts=counts,
@@ -5092,6 +5113,10 @@ class TasksApi:
     def list_task_proposals_sync(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -5124,6 +5149,7 @@ class TasksApi:
         return run_sync(
             self.list_task_proposals(
                 task_id=task_id,
+                run_id=run_id,
                 status=status,
                 search=search,
                 counts=counts,
@@ -5141,6 +5167,10 @@ class TasksApi:
     def list_task_proposals_sync_with_http_info(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -5173,6 +5203,7 @@ class TasksApi:
         return run_sync(
             self.list_task_proposals_with_http_info(
                 task_id=task_id,
+                run_id=run_id,
                 status=status,
                 search=search,
                 counts=counts,
@@ -5190,6 +5221,10 @@ class TasksApi:
     def list_task_proposals_sync_without_preload_content(
         self,
         task_id: Annotated[StrictStr, Field(description="Agent ID")],
+        run_id: Annotated[
+            StrictStr | None,
+            Field(description="Only the changes this run of it asked for, and the undoing of them"),
+        ] = None,
         status: Annotated[
             StrictStr | None,
             Field(
@@ -5222,6 +5257,7 @@ class TasksApi:
         return run_sync(
             self.list_task_proposals_without_preload_content(
                 task_id=task_id,
+                run_id=run_id,
                 status=status,
                 search=search,
                 counts=counts,
@@ -5238,6 +5274,7 @@ class TasksApi:
     def _list_task_proposals_serialize(
         self,
         task_id,
+        run_id,
         status,
         search,
         counts,
@@ -5264,6 +5301,9 @@ class TasksApi:
         # process the query parameters
         if task_id is not None:
             _query_params.append(("task_id", task_id))
+
+        if run_id is not None:
+            _query_params.append(("run_id", run_id))
 
         if status is not None:
             _query_params.append(("status", status))

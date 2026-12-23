@@ -63,6 +63,9 @@ type ToolAction struct {
 	// decided by
 	DecidedBy string `json:"decided_by,omitempty"`
 
+	// DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.
+	DecidedByName string `json:"decided_by_name,omitempty"`
+
 	// error
 	Error string `json:"error,omitempty"`
 

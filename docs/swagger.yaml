@@ -7680,6 +7680,10 @@ definitions:
         items:
           $ref: '#/definitions/TaskOverviewWaiting'
         type: array
+      waiting_total:
+        description: WaitingTotal is how many wait for the caller's approval and could
+          be approved now, which may be more than are listed.
+        type: integer
     type: object
   TaskOverviewNext:
     properties:
@@ -8775,6 +8779,10 @@ definitions:
       decided_at:
         type: string
       decided_by:
+        type: string
+      decided_by_name:
+        description: DecidedByName is what whoever declined it is called now, or their
+          username when they set no name or are gone.
         type: string
       error:
         type: string
@@ -22598,6 +22606,11 @@ paths:
         in: query
         name: task_id
         required: true
+        type: string
+      - description: Only the changes this run of it asked for, and the undoing of
+          them
+        in: query
+        name: run_id
         type: string
       - description: 'Only these statuses, separated by commas: pending, approving,
           executing, succeeded, failed, stale, rejected, expired, refused or undone'
