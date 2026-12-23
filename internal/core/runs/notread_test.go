@@ -487,13 +487,16 @@ func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
 	assert.Equal(t, []string{"The pods of y can't be read. Marmot kept the asset it already had from there."}, r.Warnings)
 }
 
-// A node that joins while it is off is a new node, not a new kind of holder.
-func TestANewNodeThatIsOffKeepsNothingElse(t *testing.T) {
+// A node that joins while it is off may hold anything but what was on a node the run read.
+func TestANewNodeThatIsOffKeepsWhatWasOnNoNodeThatWasRead(t *testing.T) {
 	e := newTrial(t)
-	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/a", "vm/1"}, [2]string{"cluster/c", "pool/p"}))
-	r := e.ok(t, things([]string{"cluster/c", "node/a", "node/c"}), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
-	assert.ElementsMatch(t, []string{at("node/b"), at("vm/1"), at("pool/p")}, r.StaleEntitiesRemoved)
-	assert.Equal(t, []string{"The node c is off."}, r.Warnings)
+	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "vm/2", "pool/p"}, [2]string{"node/a", "vm/1"}, [2]string{"node/b", "vm/2"}, [2]string{"cluster/c", "pool/p"}))
+	now := func() sent { return things([]string{"cluster/c", "node/a", "node/c"}) }
+	r := e.ok(t, now(), NotReadInput{Under: at("node/c"), Reason: "The node c is off."})
+	assert.Equal(t, []string{at("vm/1")}, r.StaleEntitiesRemoved)
+	assert.Equal(t, []string{"The node c is off. Marmot has no record of what was there, so it kept 3 assets that may belong to it."}, r.Warnings)
+	r = e.ok(t, now())
+	assert.ElementsMatch(t, []string{at("node/b"), at("vm/2"), at("pool/p")}, r.StaleEntitiesRemoved, "everything was read")
 }
 
 // Marmot never learned which namespace holds pod y1. Keeping it for the whole of x in one run does not tell that it is in x.

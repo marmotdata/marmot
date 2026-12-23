@@ -317,14 +317,18 @@ Marmot keeps what earlier runs of the pipeline sent of each part, with its links
 
 | Field | What it covers |
 | --- | --- |
-| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with: under one Marmot has no record of, it keeps only the assets nothing contains. |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with, or Marmot can't tell what is inside. |
 | `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
 | `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
+
+An asset may be in an unread part without any run having told so. While a part with `Under` is unread, Marmot therefore also keeps every other asset the run didn't send, of that `Type` if you give one. It removes only those last seen inside another asset of the same type as `Under` that this run did send. The warning counts the rest as assets that may belong to the part.
+
+These assets stay until a run reads everything. If a part can never be read, such as a namespace the token has no access to, tell people in `Reason` how to end that: give access, or leave the part out with a filter so that your plugin no longer names it.
 
 Four rules keep the catalog right:
 
 - **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
-- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets for good.
+- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets, and any that may be in it, for good.
 - **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 

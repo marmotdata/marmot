@@ -50,15 +50,13 @@ type belief struct {
 	pipeline, owner, zone string
 	w                     *lost
 	// flat is a setting that leaves nodes and pools out, so nothing says where a guest is. It is turned off once, in a run that may not read everything.
-	flat, wasFlat bool
-	// guessed are the assets that were kept because they may be in an unread part. They stay as uncertain until a run sends them.
-	guessed map[string]bool
+	flat bool
 	// changed says the source changed since this pipeline last read it.
 	changed bool
 }
 
 func newBelief(pipeline, owner, zone string, w *lost) *belief {
-	return &belief{map[string]bool{}, map[string]string{}, map[[2]string]bool{}, map[string]bool{}, pipeline, owner, zone, w, false, false, map[string]bool{}, false}
+	return &belief{map[string]bool{}, map[string]string{}, map[[2]string]bool{}, map[string]bool{}, pipeline, owner, zone, w, false, false}
 }
 
 // at is the MRN the pipeline gives an asset now.
@@ -90,7 +88,7 @@ type model struct {
 	unread  int
 	runs    int
 	masked  int
-	longer  int               // assets that stayed though earlier runs told they were elsewhere
+	longer  int               // assets that stayed in a run though they were gone from the source
 	mrns    map[string]string // the MRN each asset has in the catalog
 }
 
@@ -340,18 +338,12 @@ func (m *model) run(pipe string) {
 	for e := range p.edges {
 		before[e] = true
 	}
-	// placed says earlier runs told which node an asset is on, or that it is not on one.
-	placed, told := map[string]bool{}, false
-	for e := range p.edges {
-		told = told || strings.HasPrefix(e[0], "node/")
-	}
+	// inRead says an asset was last known on a node that this run read, so that it isn't there any more is known.
+	inRead := map[string]bool{}
 	for a := range p.speaks {
-		top, onNode := a, strings.HasPrefix(a, "node/")
-		for p.holder[top] != "" {
-			top = p.holder[top]
-			onNode = onNode || strings.HasPrefix(top, "node/")
+		for h := p.holder[a]; h != ""; h = p.holder[h] {
+			inRead[a] = inRead[a] || (strings.HasPrefix(h, "node/") && sentAssets[h] && !unread[h])
 		}
-		placed[a] = onNode || (told && !strings.HasPrefix(top, "vm/") && !strings.HasPrefix(top, "disk/") && a != w.storage)
 	}
 	for a, h := range sentHolder {
 		p.holder[a] = h
@@ -372,39 +364,25 @@ func (m *model) run(pipe string) {
 			stays[a] = inUnread(a) || (noDisks && strings.HasPrefix(a, "disk/")) || (a == w.storage && m.sharedByUnread(p, unread))
 		}
 	}
-	// Where nothing ever said where an asset is, it has to stay while it is there and could not be read. While anything could not be read any other may stay too, since keeping too long is no loss, and a run that reads everything removes them. How many do is counted.
+	// What is on a node that could not be read has to stay, whatever earlier runs told, unless it was last known on a node that was read. While anything could not be read any other may stay too, since keeping too long is no loss, and a run that reads everything removes them. How many do is counted.
 	maybe := map[string]bool{}
 	var have map[[2]string]bool
 	if len(parts) > 0 {
 		var there map[string]bool
 		there, have = m.lastRun()
-		off := func(v string) bool { return noGuests || w.off[w.vms[v]] }
+		off := func(v string) bool { return noGuests || unread[w.vms[v]] }
 		for a := range p.speaks {
 			if sentAssets[a] || stays[a] {
 				continue
 			}
-			if placed[a] && !p.guessed[a] {
-				if there[a] {
-					maybe[a], stays[a] = true, true
-					m.longer++
-				}
-				continue
-			}
 			_, isGuest := w.vms[a]
 			in, isDisk := w.disks[a]
-			if (isGuest && off(a)) || (isDisk && (noDisks || off(in))) {
-				stays[a] = true
-				maybe[a] = true
-				continue
+			if !inRead[a] && ((isGuest && off(a)) || (isDisk && (noDisks || off(in)))) {
+				maybe[a], stays[a] = true, true
+			} else if there[a] {
+				maybe[a], stays[a] = true, true
+				m.longer++
 			}
-			maybe[a], stays[a] = true, there[a]
-		}
-	}
-	for a := range p.speaks {
-		if sentAssets[a] || !stays[a] {
-			delete(p.guessed, a)
-		} else if maybe[a] {
-			p.guessed[a] = true
 		}
 	}
 	var gone []string
@@ -622,7 +600,7 @@ func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
 				m.pipes["second"] = newBelief("second", "schedule:2", "", home)
 			}
 			if seed%3 == 2 {
-				m.pipes["first"].flat, m.pipes["first"].wasFlat = true, true
+				m.pipes["first"].flat = true
 			}
 			names := keysOf(m.pipes)
 			for range steps {

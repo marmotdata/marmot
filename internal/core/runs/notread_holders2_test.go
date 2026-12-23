@@ -39,7 +39,7 @@ func TestHolders2_ANodeRenamedInTheSourceWhileItIsOff(t *testing.T) {
 	for name, tc := range map[string]struct {
 		s     sent
 		parts []NotReadInput
-	}{"listed with its previous MRN": {listed(), []NotReadInput{off}}, "guest named too": {unlisted(), []NotReadInput{off, guest}}} {
+	}{"listed with its previous MRN": {listed(), []NotReadInput{off}}, "guest named too": {unlisted(), []NotReadInput{off, guest}}, "only the new name": {unlisted(), []NotReadInput{off}}} {
 		t.Run(name, func(t *testing.T) {
 			e := newTrial(t)
 			e.ok(t, before())
