@@ -87,3 +87,25 @@ test('an agent keeps the time zone it was saved with', () => {
 		assert.deepEqual(JSON.parse(JSON.stringify(again)), trigger);
 	}
 });
+
+test('a one-time run keeps its exact time until someone changes it, so that saving does not run it again', () => {
+	const stored = {
+		...inputFromDraft({ ...emptyDraft(), prompt: 'Count', when: 'schedule' }),
+		enabled: true,
+		actions: []
+	};
+	const time_zone = 'America/Toronto';
+	// Seconds, and the second half past one of the night the clock goes back
+	for (const run_at of ['2027-01-04T14:00:30.123456Z', '2027-11-07T06:30:00Z']) {
+		const draft = draftFromAgent({
+			...stored,
+			trigger: { type: 'once', run_at, time_zone }
+		} as never);
+		assert.equal(inputFromDraft({ ...draft, prompt: 'Count again' }).trigger?.run_at, run_at);
+		assert.equal(
+			inputFromDraft({ ...draft, runAt: '2027-02-01T09:00' }).trigger?.run_at,
+			'2027-02-01T14:00:00.000Z'
+		);
+		assert.notEqual(inputFromDraft({ ...draft, zone: 'Asia/Kolkata' }).trigger?.run_at, run_at);
+	}
+});

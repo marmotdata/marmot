@@ -100,6 +100,8 @@ export interface AgentDraft {
 	zone: string;
 	/** Once: the time, YYYY-MM-DDTHH:MM. Empty only for a stored agent that ran as soon as it was saved. */
 	runAt: string;
+	/** Not on the form: the exact time a stored agent runs once, which the field shows only to the minute. */
+	storedRunAt?: string;
 	every: Every;
 	/** Week: the day, 0 is Sunday. Month: the day of the month, 1 to 28. */
 	weekDay: string;
@@ -274,6 +276,7 @@ export function draftFromAgent(agent: AgentDefinition): AgentDraft {
 		scheduleKind: trigger.type === 'once' ? 'once' : 'repeat',
 		zone,
 		runAt: toZoneInput(trigger.run_at, zone),
+		storedRunAt: trigger.run_at,
 		...everyFromCron(trigger.cron || draft.cron),
 		on: on
 			? {
@@ -601,7 +604,9 @@ export function triggerFromDraft(draft: AgentDraft): AgentTrigger {
 			const time_zone = draft.zone || undefined;
 			if (draft.scheduleKind === 'repeat')
 				return { type: 'schedule', cron: cronFor(draft), time_zone };
-			const runAt = fromZoneInput(draft.runAt, draft.zone);
+			// The server knows a run it has had by its exact time, so one nobody changed goes back as it came
+			const kept = !!draft.runAt && draft.runAt === toZoneInput(draft.storedRunAt, draft.zone);
+			const runAt = kept ? draft.storedRunAt : fromZoneInput(draft.runAt, draft.zone);
 			return runAt ? { type: 'once', run_at: runAt, time_zone } : { type: 'once' };
 		}
 		default: {
