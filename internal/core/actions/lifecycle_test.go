@@ -333,7 +333,9 @@ func TestEverySwitchStopsReadsPlansApprovalsAndExecutes(t *testing.T) {
 func TestAChangeThatNeedsNoApprovalRunsAtOnce(t *testing.T) {
 	h := newHarness(t)
 	h.hub.policy("label", func(s *pluginserve.ToolSummary) { s.Approvals = 0 })
-	p := h.propose(h.request("bob", "label"))
+	asked := h.request("bob", "label")
+	asked.Origin = Origin(OriginMCPCall, uuid.NewString())
+	p := h.propose(asked)
 	assert.Equal(t, StatusSucceeded, p.Status, p.Error)
 	assert.Zero(t, p.ApprovalsRequired)
 	assert.Equal(t, RuleNone, p.ApprovalRule)
@@ -348,12 +350,27 @@ func TestAChangeThatNeedsNoApprovalRunsAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StatusSucceeded, undo.Status)
 
-	req := h.request("bob", "label")
+	req := asked
 	req.Rule.Because = "Read customers.email"
 	p = h.propose(req)
 	assert.Equal(t, StatusPending, p.Status, "a caller's reason makes it wait")
 	assert.Equal(t, 1, p.ApprovalsRequired)
 	assert.Equal(t, "Read customers.email", p.ApprovalReason)
+	h.logVerifies()
+}
+
+func TestAChangeAskedForInChatAlwaysWaits(t *testing.T) {
+	h := newHarness(t)
+	h.hub.policy("label", func(s *pluginserve.ToolSummary) { s.Approvals = 0 })
+	p := h.propose(h.request("bob", "label"))
+	assert.Equal(t, StatusPending, p.Status)
+	assert.Equal(t, 1, p.ApprovalsRequired)
+	assert.Equal(t, RuleApprovers, p.ApprovalRule)
+	assert.Zero(t, h.executes())
+	p, err := h.approve("alice", p.ID)
+	require.NoError(t, err)
+	assert.Len(t, p.Approvals, 1)
+	assert.Equal(t, StatusSucceeded, h.reload(p.ID).Status)
 	h.logVerifies()
 }
 

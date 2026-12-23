@@ -318,7 +318,7 @@ func toolTraits(t actions.Tool) string {
 		parts = append(parts, "changes something", riskWord(t.Risk), undoWord(t.Reversibility))
 		switch t.Approvals {
 		case 0:
-			parts = append(parts, "runs without approval on this instance")
+			parts = append(parts, "runs without approval on this instance, except when asked for in a chat with Marmot, where a person must approve it")
 		case 1:
 			parts = append(parts, "a person must approve it")
 		default:

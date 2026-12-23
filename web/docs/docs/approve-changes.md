@@ -54,7 +54,7 @@ If you ask for a change that can destroy data, you count as one of the 2 people 
 
 When only one administrator could approve such a change, they can do it alone. Marmot then asks them to type the name of what it changes.
 
-Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server.
+Whoever runs Marmot can ask for more approvals, or let small changes that can be undone [run without one](Configure/plugin-tools.md#let-small-changes-run-without-approval). That is off until they choose it in a file on the server, and a change asked for in a chat with Marmot always waits for someone.
 
 ## What each state means
 

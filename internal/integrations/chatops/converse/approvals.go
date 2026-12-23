@@ -301,6 +301,8 @@ func outcome(p *actions.Proposal, direct bool) string {
 	}
 	if len(names) > 0 {
 		approved = "Approved by " + listed(names) + "."
+	} else if p.ApprovalRule == actions.RuleNone || p.ApprovalRule == actions.RuleEarlier {
+		approved = "It needed no approval."
 	}
 	why := ""
 	if direct && p.Error != "" {

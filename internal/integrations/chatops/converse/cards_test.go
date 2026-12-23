@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/slack"
@@ -241,4 +242,12 @@ func TestASummaryATitleCutsIsShownInFull(t *testing.T) {
 	out, used = shown(strings.Repeat("a long summary ", 300))
 	assert.Empty(t, used)
 	assert.Contains(t, out.Card.Body, tooLong)
+}
+
+func TestAChangeNobodyApprovedIsNotCalledApproved(t *testing.T) {
+	for _, rule := range []string{actions.RuleNone, actions.RuleEarlier} {
+		p := &actions.Proposal{Status: actions.StatusSucceeded, ApprovalRule: rule}
+		assert.Equal(t, "It needed no approval. Done.", outcome(p, true))
+		assert.Equal(t, "It needed no approval. Done.", bareOutcome(p, time.Now()))
+	}
 }

@@ -15,7 +15,7 @@ import (
 
 // Approval rules, as Proposal.ApprovalRule records them.
 const (
-	// RuleNone is a risk 1 change that can be undone, on a runner whose policy says it needs no approval.
+	// RuleNone is a risk 1 change that can be undone, on a runner whose policy says it needs no approval, asked for anywhere but in chat.
 	RuleNone = "none"
 	// RuleApprovers is any other change below destructive: as many people as it asks for, one unless something asks for more.
 	RuleApprovers = "approvers"

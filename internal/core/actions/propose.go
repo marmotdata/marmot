@@ -108,6 +108,10 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return &Outcome{Read: read}, nil
 	}
 	p.approvalsFloor = req.Rule.floor(sa)
+	if kind == OriginChatTurn {
+		// What a conversation holds may be anybody's words, so somebody looks at what comes of it whatever the policy says
+		p.approvalsFloor = max(p.approvalsFloor, 1)
+	}
 	// Asked again of the account itself, since the change is only run if that still holds.
 	if err := s.askerMayStill(ctx, p); err != nil {
 		return nil, refused("Nothing was changed: %v.", err)

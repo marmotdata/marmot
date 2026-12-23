@@ -68,7 +68,7 @@ When you rename a pipeline, the rules for its earlier names still apply. After m
 
 ### Let small changes run without approval
 
-By default every change waits for a person. To let small changes run as soon as someone asks, set:
+By default every change waits for a person. To let small changes that an agent or an [AI client](../MCP/index.md) asks for run at once, set:
 
 ```yaml
 defaults:
@@ -76,6 +76,8 @@ defaults:
 ```
 
 This applies only to tools marked **Small change** that can be undone. Every other change still needs its approvals, and Marmot refuses a file that asks for fewer. To choose single tools, set `approvals: 0` on the tool under `sources` and leave the default at `1`.
+
+A change someone asks for in a chat with Marmot, in Ask Marmot or in Slack, Discord or Telegram, always waits for at least one person.
 
 ## Audit log
 
