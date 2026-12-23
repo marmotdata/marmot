@@ -30,7 +30,8 @@
 		"needs_recent_sign_in",
 		"can_approve",
 		"can",
-		"cancelled"
+		"cancelled",
+		"path_evidence"
 	],
 	"properties": {
 		"action": {
@@ -46,7 +47,7 @@
 		},
 		"approval_rule": {
 			"type": "string",
-			"enum": ["none", "approvers", "two_people", "sole_admin", "earlier"]
+			"enum": ["none", "approvers", "two_people", "sole_admin", "earlier", "standing"]
 		},
 		"approvals": {
 			"type": "array",
@@ -86,7 +87,9 @@
 		"decided_by": {
 			"type": "string"
 		},
-		"decided_by_name": { "type": "string" },
+		"decided_by_name": {
+			"type": "string"
+		},
 		"error": {
 			"type": "string"
 		},
@@ -205,7 +208,12 @@
 		"undo_of": {
 			"type": "string"
 		},
-		"waits_for": { "type": "array", "items": { "type": "string" } },
+		"waits_for": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
 		"undo_waiting": {
 			"type": "string"
 		},
@@ -218,6 +226,27 @@
 		"version": {
 			"type": "string",
 			"minLength": 1
+		},
+		"card": {
+			"$ref": "#/definitions/card"
+		},
+		"for_target": {
+			"type": "string"
+		},
+		"target_mrn": {
+			"type": "string"
+		},
+		"path": {
+			"type": "string"
+		},
+		"path_evidence": {
+			"type": "array",
+			"items": {
+				"$ref": "#/definitions/evidence"
+			}
+		},
+		"standing_rule_id": {
+			"type": "string"
 		}
 	},
 	"definitions": {
@@ -258,7 +287,9 @@
 				"user_id": {
 					"type": "string"
 				},
-				"name": { "type": "string" },
+				"name": {
+					"type": "string"
+				},
 				"username": {
 					"type": "string"
 				}
@@ -353,7 +384,7 @@
 		"options": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["approve", "reject", "replan", "undo"],
+			"required": ["approve", "reject", "replan", "undo", "dont_ask_again"],
 			"properties": {
 				"approve": {
 					"$ref": "#/definitions/option"
@@ -366,6 +397,12 @@
 				},
 				"undo": {
 					"$ref": "#/definitions/option"
+				},
+				"dont_ask_again": {
+					"$ref": "#/definitions/option"
+				},
+				"dont_ask_again_says": {
+					"type": "string"
 				}
 			}
 		},
@@ -396,6 +433,9 @@
 					"items": {
 						"type": "string"
 					}
+				},
+				"target_cleaned": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -469,6 +509,86 @@
 				},
 				"params": {
 					"type": "object"
+				}
+			}
+		},
+		"card": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["what", "how", "owners", "risk", "undo"],
+			"properties": {
+				"what": {
+					"type": "string"
+				},
+				"how": {
+					"type": "string"
+				},
+				"dependents": {
+					"$ref": "#/definitions/dependents"
+				},
+				"owners": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"risk": {
+					"type": "string"
+				},
+				"undo": {
+					"type": "string"
+				}
+			}
+		},
+		"dependents": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["count", "assets"],
+			"properties": {
+				"count": {
+					"type": "integer"
+				},
+				"assets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/cardAsset"
+					}
+				},
+				"unsure": {
+					"type": "integer"
+				}
+			}
+		},
+		"cardAsset": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["mrn", "name"],
+			"properties": {
+				"mrn": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			}
+		},
+		"evidence": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["from", "says", "about"],
+			"properties": {
+				"from": {
+					"type": "string",
+					"enum": ["catalog"]
+				},
+				"ref": {
+					"type": "string"
+				},
+				"says": {
+					"type": "string"
+				},
+				"about": {
+					"type": "string"
 				}
 			}
 		}
