@@ -66,7 +66,7 @@ func TestTesterAFailedExportDoesNotLookLikeAWholeOne(t *testing.T) {
 		if err != nil {
 			return nil, "", err
 		}
-		defer res.Body.Close()
+		defer res.Body.Close() //nolint:errcheck // nothing to do about it in a test
 		body, err := io.ReadAll(res.Body)
 		return res, string(body), err
 	}
