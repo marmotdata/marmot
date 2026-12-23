@@ -1,0 +1,406 @@
+{
+  "/accounts/{account_id}/access/apps": {
+    "query": [
+      "aud",
+      "domain",
+      "exact",
+      "name",
+      "page",
+      "per_page",
+      "search",
+      "target_attributes"
+    ],
+    "permissions": [
+      "Access: Apps Read",
+      "Access: Apps Revoke",
+      "Access: Apps Write",
+      "Access: Apps and Policies Read",
+      "Access: Apps and Policies Revoke",
+      "Access: Apps and Policies Write",
+      "Zero Trust Read",
+      "Zero Trust Write"
+    ],
+    "fields": {
+      "result": [
+        "array"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].destinations": [
+        "array"
+      ],
+      "result[].destinations[]": [
+        "object"
+      ],
+      "result[].destinations[].overrides": [
+        "array"
+      ],
+      "result[].destinations[].overrides[]": [
+        "object"
+      ],
+      "result[].destinations[].overrides[].behavior": [
+        "string"
+      ],
+      "result[].destinations[].overrides[].path_pattern": [
+        "string"
+      ],
+      "result[].destinations[].type": [
+        "string"
+      ],
+      "result[].destinations[].uri": [
+        "string"
+      ],
+      "result[].domain": [
+        "string"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].name": [
+        "string"
+      ],
+      "result[].policies": [
+        "array"
+      ],
+      "result[].policies[]": [
+        "object"
+      ],
+      "result[].policies[].decision": [
+        "string"
+      ],
+      "result[].policies[].exclude": [
+        "array"
+      ],
+      "result[].policies[].include": [
+        "array"
+      ],
+      "result[].policies[].name": [
+        "string"
+      ],
+      "result[].policies[].precedence": [
+        "integer"
+      ],
+      "result[].policies[].require": [
+        "array"
+      ],
+      "result[].self_hosted_domains": [
+        "array"
+      ],
+      "result[].type": [
+        "string"
+      ],
+      "result_info": [
+        "object"
+      ],
+      "result_info.per_page": [
+        "number"
+      ],
+      "result_info.total_count": [
+        "number"
+      ]
+    }
+  },
+  "/accounts/{account_id}/cfd_tunnel": {
+    "query": [
+      "exclude_prefix",
+      "existed_at",
+      "include_prefix",
+      "is_deleted",
+      "name",
+      "page",
+      "per_page",
+      "status",
+      "uuid",
+      "was_active_at",
+      "was_inactive_at"
+    ],
+    "permissions": [
+      "Cloudflare One Connector: cloudflared Read",
+      "Cloudflare One Connector: cloudflared Write",
+      "Cloudflare One Connectors Read",
+      "Cloudflare One Connectors Write",
+      "Cloudflare Tunnel Read",
+      "Cloudflare Tunnel Write",
+      "Connectivity Directory Admin",
+      "Connectivity Directory Bind",
+      "Connectivity Directory Read"
+    ],
+    "fields": {
+      "result": [
+        "array",
+        "object",
+        "string"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].config_src": [
+        "string"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].name": [
+        "string"
+      ],
+      "result[].status": [
+        "string"
+      ],
+      "result_info": [
+        "object"
+      ],
+      "result_info.per_page": [
+        "number"
+      ],
+      "result_info.total_count": [
+        "number"
+      ]
+    }
+  },
+  "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations": {
+    "query": [],
+    "permissions": [
+      "Cloudflare One Connector: cloudflared Read",
+      "Cloudflare One Connector: cloudflared Write",
+      "Cloudflare One Connectors Read",
+      "Cloudflare One Connectors Write",
+      "Cloudflare Tunnel Read",
+      "Cloudflare Tunnel Write",
+      "Connectivity Directory Admin",
+      "Connectivity Directory Bind",
+      "Connectivity Directory Read"
+    ],
+    "fields": {
+      "result": [
+        "object"
+      ],
+      "result.config": [
+        "object"
+      ],
+      "result.config.ingress": [
+        "array"
+      ],
+      "result.config.ingress[]": [
+        "object"
+      ],
+      "result.config.ingress[].hostname": [
+        "string"
+      ],
+      "result.config.ingress[].originRequest": [
+        "object"
+      ],
+      "result.config.ingress[].originRequest.access": [
+        "object"
+      ],
+      "result.config.ingress[].originRequest.access.required": [
+        "boolean"
+      ],
+      "result.config.ingress[].path": [
+        "string"
+      ],
+      "result.config.ingress[].service": [
+        "string"
+      ],
+      "result.config.originRequest": [
+        "object"
+      ],
+      "result.config.originRequest.access": [
+        "object"
+      ],
+      "result.config.originRequest.access.required": [
+        "boolean"
+      ],
+      "result.source": [
+        "string"
+      ]
+    }
+  },
+  "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections": {
+    "query": [],
+    "permissions": [
+      "Cloudflare One Connector: cloudflared Read",
+      "Cloudflare One Connector: cloudflared Write",
+      "Cloudflare One Connectors Read",
+      "Cloudflare One Connectors Write",
+      "Cloudflare Tunnel Read",
+      "Cloudflare Tunnel Write",
+      "Connectivity Directory Admin",
+      "Connectivity Directory Bind",
+      "Connectivity Directory Read"
+    ],
+    "fields": {
+      "result": [
+        "array",
+        "object",
+        "string"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].conns": [
+        "array"
+      ],
+      "result[].conns[].origin_ip": [
+        "string"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].version": [
+        "string"
+      ]
+    }
+  },
+  "/zones": {
+    "query": [
+      "account.id",
+      "account.name",
+      "direction",
+      "match",
+      "name",
+      "order",
+      "page",
+      "per_page",
+      "status",
+      "type"
+    ],
+    "permissions": [
+      "Zone Zone Read"
+    ],
+    "fields": {
+      "result": [
+        "array"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].account": [
+        "object"
+      ],
+      "result[].account.id": [
+        "string"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].name": [
+        "string"
+      ],
+      "result[].paused": [
+        "boolean"
+      ],
+      "result[].permissions": [
+        "array"
+      ],
+      "result[].plan": [
+        "object"
+      ],
+      "result[].plan.name": [
+        "string"
+      ],
+      "result[].status": [
+        "string"
+      ],
+      "result[].type": [
+        "string"
+      ],
+      "result_info": [
+        "object"
+      ],
+      "result_info.per_page": [
+        "number"
+      ],
+      "result_info.total_count": [
+        "number"
+      ]
+    }
+  },
+  "/zones/{zone_id}/dns_records": {
+    "query": [
+      "comment",
+      "comment.absent",
+      "comment.contains",
+      "comment.endswith",
+      "comment.exact",
+      "comment.present",
+      "comment.startswith",
+      "content",
+      "content.contains",
+      "content.endswith",
+      "content.exact",
+      "content.startswith",
+      "cursor",
+      "direction",
+      "include_shadow_metadata",
+      "match",
+      "name",
+      "name.contains",
+      "name.endswith",
+      "name.exact",
+      "name.startswith",
+      "order",
+      "page",
+      "per_page",
+      "prev_cursor",
+      "proxied",
+      "search",
+      "shadowed_by_name",
+      "shadowing_name",
+      "tag",
+      "tag.absent",
+      "tag.contains",
+      "tag.endswith",
+      "tag.exact",
+      "tag.present",
+      "tag.startswith",
+      "tag_match",
+      "type"
+    ],
+    "permissions": [
+      "DNS Read",
+      "DNS Write"
+    ],
+    "fields": {
+      "result": [
+        "array"
+      ],
+      "result[]": [
+        "object"
+      ],
+      "result[].content": [
+        "string"
+      ],
+      "result[].id": [
+        "string"
+      ],
+      "result[].name": [
+        "string"
+      ],
+      "result[].private_routing": [
+        "boolean"
+      ],
+      "result[].proxied": [
+        "boolean"
+      ],
+      "result[].tags": [
+        "array"
+      ],
+      "result[].ttl": [
+        "number"
+      ],
+      "result[].type": [
+        "string"
+      ],
+      "result_info": [
+        "object"
+      ],
+      "result_info.per_page": [
+        "number"
+      ],
+      "result_info.total_count": [
+        "number"
+      ]
+    }
+  }
+}
