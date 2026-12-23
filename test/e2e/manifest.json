@@ -881,6 +881,15 @@
       ],
       "notes": "needs init (db upgrade, admin, init)"
     },
+    "tailscale": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "Tailscale's control plane can't be run locally, so the test serves fixture/ itself with answers written by hand from the published API description; api_url setting"
+    },
     "timescale": {
       "group": "rdbms",
       "tier": "A",

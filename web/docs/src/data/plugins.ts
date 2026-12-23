@@ -1050,6 +1050,13 @@ export const plugins: Plugin[] = [
     icon: "logos:tableau-icon",
   },
   {
+    id: "tailscale",
+    name: "Tailscale",
+    description:
+      "Discover the devices, routes and access policy of a Tailscale network, linked to the Docker hosts and Proxmox nodes they run on",
+    icon: "simple-icons:tailscale",
+  },
+  {
     id: "temporal",
     name: "Temporal",
     description:
