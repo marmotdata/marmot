@@ -80,6 +80,7 @@ import (
 	roleService "github.com/marmotdata/marmot/internal/core/role"
 	runService "github.com/marmotdata/marmot/internal/core/runs"
 	searchService "github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/subscription"
@@ -739,6 +740,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
+	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db))))
+	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore)
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 	agentDeps := tasks.Deps{
@@ -896,6 +899,9 @@ func (s *Server) Stop() {
 	}
 	if s.actions != nil {
 		s.actions.stop()
+	}
+	if s.modelConnections != nil {
+		s.modelConnections.Usage().Stop()
 	}
 	if s.localRunner != nil {
 		s.localRunner.Stop()
