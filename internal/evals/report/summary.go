@@ -264,7 +264,7 @@ func fingerprint(m Meta) map[string]string {
 	return out
 }
 
-// mixed names what is not the same over launches of the same suite, the prompt and the tools included.
+// mixed names what is not the same over launches of the same suite and business, the prompt and the tools included.
 func mixed(launches []Launch) []string {
 	seen := map[string]string{}
 	found := map[string]bool{}
@@ -272,7 +272,7 @@ func mixed(launches []Launch) []string {
 		fp := fingerprint(l.Meta)
 		fp["prompt"], fp["tools"] = strings.Join(l.Meta.Prompts, ","), strings.Join(l.Meta.Tools, ",")
 		for name, v := range fp {
-			key := l.Meta.Suite + "/" + name
+			key := l.Meta.asked() + "/" + name
 			if before, ok := seen[key]; ok && before != v {
 				found[name] = true
 			}

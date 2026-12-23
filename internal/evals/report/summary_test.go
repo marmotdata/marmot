@@ -208,3 +208,20 @@ func TestACaseThatGotNoAnswerIsSaidToHaveNone(t *testing.T) {
 	require.Contains(t, c.Text(), "ended every run on one side: chat/b")
 	require.NotContains(t, c.Text(), "on one side only")
 }
+
+func TestTwoBusinessesAreNoMixture(t *testing.T) {
+	side := func(change string) []Launch {
+		var out []Launch
+		for _, business := range []string{"laundry", "boathire"} {
+			out = append(out, Launch{Meta: Meta{Suite: "chat", Business: business, Model: "m", Finished: true, Files: map[string]string{"cases": business + change}}, Results: endedRuns(business, 2, 0, 0)})
+		}
+		return out
+	}
+	require.Empty(t, Summarise(side("")).Notes)
+	c, err := Compare(side(""), side(""), nil)
+	require.NoError(t, err)
+	require.Empty(t, c.Models[0].Differs)
+	c, err = Compare(side(""), side(" changed"), nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"cases"}, c.Models[0].Differs)
+}

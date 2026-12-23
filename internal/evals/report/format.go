@@ -65,8 +65,10 @@ type Result struct {
 // Meta is what a launch was measured on: two launches can only be told apart by a change when everything else here is the same.
 type Meta struct {
 	// Suite is the part of the evals that ran, such as chat or agents
-	Suite   string `json:"suite"`
-	Started string `json:"started"`
+	Suite string `json:"suite"`
+	// Business is the seed whose cases these are, when they are of one. Two businesses have cases and data of their own.
+	Business string `json:"business,omitempty"`
+	Started  string `json:"started"`
 	// Finished is false for a launch that was cut short, whose results are only those it got to
 	Finished bool   `json:"finished"`
 	Commit   string `json:"commit"`
@@ -141,6 +143,9 @@ func Hash(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// asked is the suite and the business of a launch: launches that share both should share everything else.
+func (m Meta) asked() string { return m.Suite + "/" + m.Business }
 
 // Dir is a launch's directory while it is written.
 type Dir struct {

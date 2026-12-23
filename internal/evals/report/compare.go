@@ -288,7 +288,7 @@ func newHard(a, b *CaseRuns) []string {
 	return out
 }
 
-// differs names what is not the same before and after besides the prompt and the tools, and what is not the same within one side. Only suites that both sides ran are looked at.
+// differs names what is not the same before and after besides the prompt and the tools, and what is not the same within one side. Only suites and businesses that both sides ran are looked at.
 func differs(a, b []Launch) []string {
 	var out []string
 	for _, what := range mixed(a) {
@@ -300,7 +300,7 @@ func differs(a, b []Launch) []string {
 	values := func(launches []Launch) map[string]map[string]string {
 		suites := map[string]map[string]string{}
 		for _, l := range launches {
-			suites[l.Meta.Suite] = fingerprint(l.Meta)
+			suites[l.Meta.asked()] = fingerprint(l.Meta)
 		}
 		return suites
 	}

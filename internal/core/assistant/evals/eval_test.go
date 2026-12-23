@@ -431,7 +431,7 @@ func measuredOn(t *testing.T, api modelAPI, prices spend.Pricing, truth *seeds.T
 		PriceInput: prices.Input, PriceOutput: prices.Output, PriceCacheRead: prices.CacheRead, PriceCacheWrite: prices.CacheWrite, MaxUSD: prices.Max, PriceDate: os.Getenv("MARMOT_EVAL_PRICE_DATE"),
 	}}
 	if truth != nil {
-		m.Seed, m.SeedDay = strconv.Itoa(truth.Number), truth.Day
+		m.Business, m.Seed, m.SeedDay = truth.Seed, strconv.Itoa(truth.Number), truth.Day
 	}
 	if dir := os.Getenv("MARMOT_EVAL_SEED_DIR"); dir != "" {
 		for _, name := range []string{"schema.sql", "data.sql", "truth.sql", "catalog.yaml"} {
