@@ -16,7 +16,7 @@ With rootless Docker the socket is in your own runtime folder, such as `/run/use
 
 Marmot stores the names of environment variables and never their values. It doesn't store or show commands, health check commands and their output, or the options of volume, network and log drivers. When a container can't start, Marmot gives the kind of problem and not Docker's own message, because that message repeats the container's settings. Of most labels it stores only the name, because people keep passwords in labels. You can choose labels to show in full in the advanced settings.
 
-Logs are read only when someone asks for them, and Marmot replaces what looks like a password, token or private key. It can't recognise a secret printed in an unusual form, or one that is part of a container name or image tag.
+Logs are read only when someone asks for them and shown as the program wrote them, including any secret in them. A secret in a container name or an image tag is stored as it is too.
 
 ## Naming
 

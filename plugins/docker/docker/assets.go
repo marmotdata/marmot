@@ -206,7 +206,7 @@ func (d *discovery) addImages(images []imageInfo, containers []*containerInfo) m
 		if !used {
 			continue
 		}
-		f := ImageFields{Host: d.host, ImageID: img.ID, Tags: tagged(img.RepoTags), Digests: tagged(img.RepoDigests), SourceRepository: redact(img.Labels[labelImageSource])}
+		f := ImageFields{Host: d.host, ImageID: img.ID, Tags: tagged(img.RepoTags), Digests: tagged(img.RepoDigests), SourceRepository: cleanAddress(img.Labels[labelImageSource])}
 		if img.Created > 0 {
 			f.CreatedAt = time.Unix(img.Created, 0).UTC().Format(time.RFC3339)
 		}

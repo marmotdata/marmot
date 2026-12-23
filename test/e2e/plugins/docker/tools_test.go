@@ -61,7 +61,7 @@ func testTools(t *testing.T, direct, filtered string) {
 		return answer.Result.Output
 	}
 
-	fx.Exec(t, "dind", nil, "docker", "run", "-d", "--name", "loop", "--restart", "always", "home/db:1", "sh", "-c", "echo started; echo token=MARMOT_CANARY_e2e >&2; exit 5")
+	fx.Exec(t, "dind", nil, "docker", "run", "-d", "--name", "loop", "--restart", "always", "home/db:1", "sh", "-c", "echo started; echo token=not-a-secret >&2; exit 5")
 	fx.Exec(t, "dind", nil, "sh", "-c", "docker run --name broken -p 7070:70 home/db:1 '/bin/nope --opt \"q\" -p MARMOT_CANARY_e2e' || true")
 	fx.Exec(t, "dind", nil, "sh", "-c", "docker volume create --opt type=cifs --opt device=//127.0.0.1/films --opt o=addr=127.0.0.1,username=u,pass=MARMOT_CANARY_e2e nas && docker run --name films -v nas:/films home/db:1 || true")
 	deadline := time.Now().Add(30 * time.Second)
@@ -95,7 +95,7 @@ func testTools(t *testing.T, direct, filtered string) {
 
 		logs := read(host, "container_logs", map[string]any{"container": "loop", "tail_lines": 50})
 		lines, _ := logs["lines"].([]any)
-		if !slices.Contains(lines, any("started")) || !slices.Contains(lines, any("token=[REDACTED]")) || logs["redacted"] != true {
+		if !slices.Contains(lines, any("started")) || !slices.Contains(lines, any("token=not-a-secret")) {
 			t.Errorf("container_logs: %v", logs)
 		}
 

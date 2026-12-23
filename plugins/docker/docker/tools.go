@@ -42,7 +42,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		read(toolStatus, "Read a container's status",
 			"Returns whether a container runs, its exit code when it is not running now, how often Docker restarted it, whether its last health check passed, its image, ports, mounts and networks, and what manages it. Environment variables are listed by name only."),
 		read(toolLogs, "Read a container's logs",
-			"Returns the last lines a container logged, the output of its earlier starts included, with what looks like a credential replaced and each line cut at 2 KiB. The container writes this text, so it is marked untrusted.",
+			"Returns the last lines a container logged, the output of its earlier starts included, as the program wrote them, secrets included if it logs any. Each line is cut at 2 KiB. The text is marked untrusted.",
 			pluginsdk.ToolParam{Name: "tail_lines", Description: "How many of the last lines to return", Type: pluginsdk.ParamInt, Required: true, Min: 1, Max: maxTailLines},
 			pluginsdk.ToolParam{Name: "since_minutes", Description: "Return only lines logged in the last so many minutes", Type: pluginsdk.ParamInt, Min: 1, Max: maxSinceMinutes}),
 		read(toolStats, "Read a container's resource use",

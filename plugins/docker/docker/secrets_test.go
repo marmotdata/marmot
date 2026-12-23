@@ -84,55 +84,18 @@ func TestEnvNames(t *testing.T) {
 	assert.Equal(t, []string{"A", "B", "C"}, envNames([]string{"C=x=y", "B=", "A", "A=2", "=odd", "", "MIIEvZZ/+x=", "bGFzdA==", "two words=x"}))
 }
 
-func TestRedact(t *testing.T) {
-	for _, s := range []string{
-		"password=" + canary, "DB_PASSWORD: " + canary, `{"api_key": "` + canary + `"}`, `password="` + canary + ` and more"`, "X-Api-Key: " + canary,
-		"Authorization: Basic " + canary, "authorization: bearer " + canary, "sent Bearer " + canary,
-		"postgres://app:" + canary + "@db:5432/x", "https://" + canary + "@github.com/a/b", "GET /?token=" + canary + "&x=1", "secret='" + canary + "'",
-		"-----BEGIN RSA PRIVATE KEY-----\n" + canary + "\n-----END RSA PRIVATE KEY-----", canary + "\n-----END PRIVATE KEY-----",
+func TestCleanAddress(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://ci:" + canary + "@git.example.com/app.git":          "https://git.example.com/app.git",
+		"https://" + canary + "@git.example.com/app?token=" + canary: "https://git.example.com/app",
+		"https://a:p@" + canary + "@git.example.com":                 "https://git.example.com",
+		"https://git.example.com/a@b":                                "https://git.example.com/a@b",
+		"git@example.com:me/app":                                     "git@example.com:me/app",
+		"/srv/media/compose.yaml":                                    "/srv/media/compose.yaml",
+		"see http://x:y@one/a and http://z@two":                      "see http://one/a and http://two",
 	} {
-		assert.NotContains(t, redact(s), canary, s)
+		assert.Equal(t, want, cleanAddress(in))
 	}
-	for _, s := range []string{"listening on http://0.0.0.0:8096", "user@example.com logged in", "2026-12-23T10:00:00Z INFO ready", "GET /health 200", "see https://example.com/a@b"} {
-		assert.Equal(t, s, redact(s))
-	}
-	assert.Equal(t, "postgres://app:[REDACTED]@db:5432/x", redact("postgres://app:pw@db:5432/x"))
-	assert.NotContains(t, redact("key AKIAIOSFODNN7EXAMPLE used"), "AKIA")
-}
-
-// Shapes an independent tester got past an earlier version.
-func TestRedactCommonLogShapes(t *testing.T) {
-	long := canary + strings.Repeat("a", 40)
-	for _, s := range []string{
-		"DB_PASS=" + canary, "SMTP_PASS: " + canary, "smtpPass=" + canary, "addr=127.0.0.1,username=u,pass=" + canary + ": operation not permitted", "JWT_KEY=" + canary, "ENCRYPTION_KEY=" + canary, "API key: " + canary,
-		"\x1b[36mpassword\x1b[0m=" + canary, "{\x1b[34;1m\"password\"\x1b[0m\x1b[39m:\x1b[0;32m\"" + canary + "\"\x1b[0m}", "\u009b36mpassword\u009b0m=" + canary, "pass\u200bword=" + canary, "pass\u00adword=" + canary, "\x1b[32mghp_" + strings.Repeat("a", 30) + canary,
-		"{'password': '" + canary + "'}", `msg="{\"password\":\"` + canary + `\"}"`, `msg="{\"password\":\"a\\\"` + canary + `\"}"`, `{"password":["a","` + canary + `"]}`, `"password" => "` + canary + `"`,
-		"mysqld --password " + canary, `run -token "a ` + canary + `"`, "<password>" + canary + "</password>", `<dbPassword type="x">` + canary + "<",
-		`password="esc\"aped ` + canary + `"`, "password: hun," + canary, "password=a;" + canary, "password=a&" + canary, `password=a"` + canary,
-		"postgres://app:p@" + canary + "@db/x", "postgres://app:p/" + canary + "@db/x",
-		"Cookie: a=b; session=" + canary, "Set-Cookie: s=" + canary, "GET /x?sig=" + canary, "GET /x?a=1&X-Amz-Signature=" + canary,
-		"https://hooks.slack.com/services/T0/B0/" + canary, "https://discord.com/api/webhooks/1/" + canary,
-		"dckr_pat_" + long, "tskey-auth-" + long, "npm_" + strings.ReplaceAll(long, "_", ""), "hf_" + strings.ReplaceAll(long, "_", ""), "xapp-" + strings.ReplaceAll(long, "_", ""), "hvs." + long, "pypi-" + long, "AIza" + long, "SG." + long + "." + long,
-		"https://api.telegram.org/bot123456789:AA" + strings.ReplaceAll(canary, "_", "") + strings.Repeat("b", 15) + "/sendMessage failed",
-		"dbpass=" + canary, "rootpw=" + canary, "WPA_PSK=" + canary, "PresharedKey = " + canary, "AccountKey=" + canary, "session_id=" + canary, `{"auth": "` + canary + `"}`, `{"name":"DB_PASSWORD","value":"` + canary + `"}`,
-		"ALTER USER a PASSWORD '" + canary + "'", "CREATE USER a IDENTIFIED BY '" + canary + "'", "requirepass " + canary, "password := " + canary, `password="a"` + canary,
-		`Authorization: Digest username="bob", response="` + canary + `"`, `Cookie: a="b"; sid=` + canary, "eyJ" + strings.Repeat("a", 40) + canary, `{"token":null,"password":"` + canary + `"}`, "password_file=" + canary, "GET /reset?code=12345" + canary, `"credentials": {"user":"a","value":"` + canary + `"}`,
-	} {
-		assert.NotRegexp(t, "MARMOT_?CANARY", redact(s), s)
-	}
-	for _, s := range []string{"compass: north", "bypass=true", "pass 3 of 7", "keyboard: us", "risk-assessment-of-the-whole-thing done", "listening on [::]:8080", "monkey: 1", "Access denied for user 'a'@'b' (using password: NO)", "prompt_tokens=812", "Unexpected token: }", "DB_PASSWORD_FILE=/run/secrets/db", "GET /?code=404&key=up", "http://vite:5173/@vite/client",
-		`{"prompt_tokens":812,"level":"error","err":"disk_full","path":"/data"}`, `{"token":null,"error":"connection_refused","host":"db"}`, "2026-12-23 10:00:00 took 12ms"} {
-		assert.Equal(t, s, redact(s))
-	}
-	assert.Equal(t, `{"password":[REDACTED],"level":"info"}`, redact(`{"password":"x","level":"info"}`))
-	assert.Equal(t, `{"token":[REDACTED],"error":"refused"}`, redact(`{"token":12345,"error":"refused"}`))
-}
-
-func TestAMentionOfAKeyHidesOnlyItself(t *testing.T) {
-	assert.Equal(t, "[REDACTED]\nnormal line with spaces", redact("expected -----BEGIN PRIVATE KEY----- here\nnormal line with spaces"))
-	body := strings.Repeat("Ab1/", 16)
-	got := redact("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n12:00 INFO " + body + "\n" + body + "\nc2hvcnQ=\n-----END RSA PRIVATE KEY-----\nafter it")
-	assert.Equal(t, strings.Repeat("[REDACTED]\n", 7)+"after it", got)
 }
 
 func TestStartError(t *testing.T) {

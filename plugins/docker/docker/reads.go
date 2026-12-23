@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// maxLogLine cuts each line after redaction, and maxLogScan is how much of one is read before that, so a secret that straddles the cut is still seen whole.
+	// maxLogLine cuts each line, and maxLogScan is how much of one is read before terminal codes are taken out.
 	maxLogLine = 2 << 10
 	maxLogScan = 8 << 10
 	// maxLogBytes bounds all lines together as they are sent, well under what the SDK lets a read return.
@@ -95,8 +95,7 @@ func when(t time.Time) *time.Time {
 type containerLogs struct {
 	Container string   `json:"container"`
 	Lines     []string `json:"lines"`
-	// Redacted says something that looked like a credential was replaced, and Truncated that a line was cut or older lines were left out for their size.
-	Redacted  bool `json:"redacted"`
+	// Truncated says that a line was cut or older lines were left out for their size.
 	Truncated bool `json:"truncated"`
 }
 
@@ -154,28 +153,20 @@ func (u *unframe) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// readLogLines makes each line plain, redacts it before it is cut, and keeps the newest ones that fit.
+// readLogLines takes terminal codes out of each line, cuts it, and keeps the newest ones that fit.
 func readLogLines(r io.Reader, tail int) (*containerLogs, error) {
 	out := &containerLogs{Lines: []string{}}
 	br := bufio.NewReaderSize(r, maxLogScan)
-	var red redactor
 	for {
 		line, cut, err := readLine(br)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
 		}
 		if err == nil || line != "" {
-			clean, changed, ended := red.line(plainText(line))
-			if ended {
-				// The key began before the first line read, so all lines so far are its body.
-				for i := range out.Lines {
-					out.Lines[i] = redactedMark
-				}
-			}
+			clean := plainText(line)
 			if cut || len(clean) > maxLogLine {
 				clean, cut = capText(clean, maxLogLine), true
 			}
-			out.Redacted = out.Redacted || changed
 			out.Truncated = out.Truncated || cut
 			if out.Lines = append(out.Lines, clean); len(out.Lines) > tail {
 				out.Lines = out.Lines[1:]
