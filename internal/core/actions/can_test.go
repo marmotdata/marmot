@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -69,8 +70,16 @@ func TestWhatSomeoneIsToldTheyMayDoIsWhatHappens(t *testing.T) {
 		"tool changed": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) {
 			h.hub.respecify("scale", func(s *pluginsdk.ToolSpec) { s.Description = "Other" })
 		}, approve: "plan_again", undo: "not_undoable"},
-		"pipeline deleted":          {who: "admin", make: waiting, then: func(h *harness, _ *Proposal) { h.exec(`DELETE FROM ingestion_schedules`) }, approve: "pipeline_deleted", replan: "pipeline_deleted", undo: "not_undoable"},
-		"runner away":               {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) { h.hub.offline = true }, approve: "runner_offline", replan: "runner_offline", undo: "not_undoable"},
+		"pipeline deleted": {who: "admin", make: waiting, then: func(h *harness, _ *Proposal) { h.exec(`DELETE FROM ingestion_schedules`) }, approve: "pipeline_deleted", replan: "pipeline_deleted", undo: "not_undoable"},
+		"runner away":      {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) { h.hub.offline = true }, approve: "runner_offline", replan: "runner_offline", undo: "not_undoable"},
+		"runner starting": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) {
+			h.hub.unserved = true
+			h.deps.Starting = func(context.Context, string) (bool, bool, error) { return true, true, nil }
+		}, approve: "starting", replan: "starting", undo: "not_undoable"},
+		"runner not running": {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) {
+			h.hub.unserved = true
+			h.deps.Starting = func(context.Context, string) (bool, bool, error) { return true, false, nil }
+		}, approve: "refused", replan: "refused", undo: "not_undoable"},
 		"tool off":                  {who: "alice", make: waiting, then: func(h *harness, _ *Proposal) { h.switches.set("scale", false) }, approve: "tool_off", replan: "tool_off", undo: "not_undoable"},
 		"expired and not swept":     {who: "alice", make: waiting, then: func(h *harness, p *Proposal) { h.clock = p.ExpiresAt.Add(time.Second) }, approve: "closed", undo: "not_undoable"},
 		"ran, to its approver":      {who: "alice", make: ran, approve: "closed", reject: "closed", replan: "not_plannable"},

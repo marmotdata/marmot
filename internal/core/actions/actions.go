@@ -192,6 +192,8 @@ const (
 	// CodeOutcomeUnknown and CodeReceiptUnverified both mean it may have run: no answer came back, or one nothing vouches for. Neither is ever sent again.
 	CodeOutcomeUnknown    = "outcome_unknown"
 	CodeReceiptUnverified = "receipt_unverified"
+	// CodeStarting is a refusal that goes away by itself once the runner has started.
+	CodeStarting = "starting"
 	// codeInterrupted is how an outcome nobody knows was recorded before CodeOutcomeUnknown.
 	codeInterrupted = "interrupted"
 )
@@ -232,10 +234,11 @@ func (planChanged) Error() string {
 }
 func (planChanged) Unwrap() error { return ErrPlanAgain }
 
-// Refusal is why a tool was not run or a change not made, in words that may be shown to the person and the model. Denied is set when asking again would be refused too.
+// Refusal is why a tool was not run or a change not made, in words that may be shown to the person and the model. Denied is set when asking again would be refused too, and Starting when the runner is about to be there and nothing else was in the way so far.
 type Refusal struct {
-	Message string
-	Denied  bool
+	Message  string
+	Denied   bool
+	Starting bool
 }
 
 func (r *Refusal) Error() string { return r.Message }

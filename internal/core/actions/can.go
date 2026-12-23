@@ -82,6 +82,9 @@ func CodeOf(err error) (code, message string, known bool) {
 		if r.Denied {
 			return "denied", r.Message, true
 		}
+		if r.Starting {
+			return CodeStarting, r.Message, true
+		}
 		return "refused", r.Message, true
 	}
 	for _, c := range refusalCodes {

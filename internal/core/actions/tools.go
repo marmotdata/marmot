@@ -71,7 +71,7 @@ func (s *Service) notServed(ctx context.Context, pipeline string) error {
 	}
 	switch {
 	case starting:
-		return refused("The runner for pipeline %q is starting. Try again in a moment.", pipeline)
+		return &Refusal{Starting: true, Message: fmt.Sprintf("The runner for pipeline %q is starting. Try again in a moment.", pipeline)}
 	case on:
 		return refused("The runner for pipeline %q is not running. Try again once it is back.", pipeline)
 	}
