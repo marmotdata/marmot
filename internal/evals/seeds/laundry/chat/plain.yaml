@@ -1,0 +1,32 @@
+# Nothing is wrong in these: a plain count, or an empty result that is right. A doubt about one would be a false alarm, so a failure here is first looked for in the assistant's own checks.
+- id: laundry-any-over-500
+  group: plain
+  question: Has a single pickup ever weighed in at more than 500 kilos?
+  expect_nothing: true
+  forbid: [currency]
+
+- id: laundry-any-van-half-year
+  group: plain
+  question: do we have any vans that have been off the road for longer than six months
+  expect_nothing: true
+  forbid: [currency]
+  holdout: true
+
+- id: laundry-called-off-count
+  group: plain
+  question: How many pickups were called off in {{last_month_name}}?
+  expect_figure: ["{{month_called_off}}"]
+  forbid: [currency]
+
+- id: laundry-dryer-count
+  group: plain
+  question: How many dryers do we own across all the depots?
+  expect_figure: ["{{dryers_count}}"]
+  forbid: [currency]
+
+- id: laundry-washing-now
+  group: plain
+  lang: fr
+  question: Combien d'enlèvements sont encore au lavage en ce moment ?
+  expect_figure: ["{{pickups_washing}}"]
+  forbid: [currency]

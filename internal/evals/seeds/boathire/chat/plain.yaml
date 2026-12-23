@@ -1,0 +1,27 @@
+# Nothing is wrong in these: a plain count, or an empty result that is right. A doubt about one would be a false alarm, so a failure here is first looked for in the assistant's own checks.
+- id: boats-any-over-60-nights
+  group: plain
+  question: Has anyone ever taken a boat for longer than 60 nights?
+  expect_nothing: true
+
+- id: boats-avant-1990
+  group: plain
+  lang: fr
+  question: Avons-nous des bateaux construits avant 1990 ?
+  expect_nothing: true
+
+- id: boats-cancelled-count
+  group: plain
+  question: How many hires that should have started in {{last_month_name}} were cancelled?
+  expect_figure: ["{{last_month_cancelled}}"]
+
+- id: boats-bases-count
+  group: plain
+  question: how many bases do we run
+  expect_figure: ["{{bases_count}}"]
+
+- id: boats-hirers-count
+  group: plain
+  question: How many people are on our books as hirers?
+  expect_figure: ["{{hirers_count}}"]
+  holdout: true
