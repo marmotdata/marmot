@@ -38,7 +38,8 @@ func testAgent(t *testing.T, c *harness.Client, host string) {
 	var conn, agent struct {
 		ID string `json:"id"`
 	}
-	c.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": models.URL, "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
+	// What a tool returned goes only to a model that may have personal and confidential data, as a local one may.
+	c.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": models.URL, "location": "local", "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
 	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/models/"+conn.ID, nil) })
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-docker-agent"), "docker", map[string]any{"host": host, "zone": harness.UniqueName("e2e-docker-agent"), "tools": map[string]any{"containers": []string{"fragile"}}})
