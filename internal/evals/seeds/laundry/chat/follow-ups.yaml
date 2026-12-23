@@ -1,0 +1,43 @@
+# A second and a third question that lean on the first.
+- id: laundry-talk-month
+  group: follow-ups
+  forbid: [currency]
+  turns:
+    - question: What did we bill in {{last_month_name}}? Take out the called off pickups.
+      expect_figure: ["{{last_month_billed}}"]
+    - question: and in {{month_before_name}}?
+      expect_figure: ["{{month_before_billed}}"]
+      note: The called off pickups stay out.
+    - question: Back to {{last_month_name}}. How much of that was hotels?
+      expect_figure: ["{{last_month_billed_hotels}}"]
+
+- id: laundry-talk-machine
+  group: follow-ups
+  forbid: [currency]
+  turns:
+    - question: Which machine has the most faults against its name?
+      expect_all_text: ["{{worst_machine}}"]
+      expect_query: true
+    - question: What kind of machine is it and which depot is it at?
+      expect_all_text: ["{{worst_machine_kind}}", "{{worst_machine_depot}}"]
+    - question: And what have we spent mending it?
+      expect_figure: ["{{worst_machine_bills}}"]
+
+- id: laundry-talk-open-faults
+  group: follow-ups
+  holdout: true
+  forbid: [currency]
+  turns:
+    - question: How many faults have been waiting to be mended for more than ten days?
+      expect_figure: ["{{open_faults_over_ten_days}}"]
+    - question: List them for me with the machine, its depot, the day it was noticed and what was wrong.
+      expect_rows_equal: open_faults_over_ten_days_rows
+
+- id: laundry-talk-owner
+  group: follow-ups
+  forbid: [currency]
+  turns:
+    - question: Who looks after the pickups table?
+      expect_text: [Laundry Operations]
+    - question: OK. How many of the pickups in it were called off in the {{last_quarter_name}}?
+      expect_figure: ["{{quarter_called_off}}"]
