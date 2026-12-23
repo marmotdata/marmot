@@ -54,13 +54,15 @@ type OpenAIConfig struct {
 }
 
 type openAIModel struct {
-	cfg       OpenAIConfig
-	endpoint  string
+	cfg      OpenAIConfig
+	endpoint string
+	// api names what is spoken there, in errors
+	api       string
 	maxOutput int64
 	client    *http.Client
 }
 
-// NewOpenAIModel returns a ChatModel backed by an OpenAI-compatible chat completions API. Nothing is read from the environment.
+// NewOpenAIModel returns a ChatModel backed by an OpenAI-compatible chat completions API, or by the Responses API at OpenAI's own address, where the newest models take tools through nothing else. Nothing is read from the environment.
 func NewOpenAIModel(cfg OpenAIConfig) (ChatModel, error) {
 	if strings.TrimSpace(cfg.Model) == "" {
 		return nil, errors.New("a model is required")
@@ -76,13 +78,18 @@ func NewOpenAIModel(cfg OpenAIConfig) (ChatModel, error) {
 	}
 	maxOutput := cfg.MaxOutputTokens
 	if maxOutput <= 0 {
-		maxOutput = DefaultMaxOutputTokens
+		maxOutput = int64(DefaultReplyTokens(base))
 	}
 	client := cfg.HTTPClient
 	if client == nil {
 		client = modelHTTPClient()
 	}
-	return &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", maxOutput: maxOutput, client: client}, nil
+	m := &openAIModel{cfg: cfg, endpoint: base + "/chat/completions", api: "chat completions api", maxOutput: maxOutput, client: client}
+	if ownOpenAI(base) {
+		m.endpoint, m.api = base+"/responses", "responses api"
+		return &responsesModel{m}, nil
+	}
+	return m, nil
 }
 
 func (m *openAIModel) Name() string { return m.cfg.Model }
@@ -120,7 +127,7 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 	}
 	for _, t := range tools {
 		params := map[string]any{"type": "object", "properties": t.Schema}
-		if params["properties"] == nil {
+		if t.Schema == nil {
 			params["properties"] = map[string]any{}
 		}
 		if len(t.Required) > 0 {
@@ -213,15 +220,13 @@ type openAIFunction struct {
 }
 
 type openAIRequest struct {
-	Model     string              `json:"model"`
-	Messages  []openAIWireMessage `json:"messages"`
-	Tools     []openAITool        `json:"tools,omitempty"`
-	MaxTokens int64               `json:"max_tokens,omitempty"`
-	// MaxCompletionTokens takes its place at OpenAI (see forOpenAI).
-	MaxCompletionTokens int64  `json:"max_completion_tokens,omitempty"`
-	ReasoningEffort     string `json:"reasoning_effort,omitempty"`
-	Stream              bool   `json:"stream,omitempty"`
-	StreamOptions       *struct {
+	Model           string              `json:"model"`
+	Messages        []openAIWireMessage `json:"messages"`
+	Tools           []openAITool        `json:"tools,omitempty"`
+	MaxTokens       int64               `json:"max_tokens,omitempty"`
+	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+	Stream          bool                `json:"stream,omitempty"`
+	StreamOptions   *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
 }
@@ -279,13 +284,13 @@ func (u *openAIUsage) tokens() TokenUsage {
 }
 
 // brokeOff is reported, an error sent in place of the rest of a reply. The answer had begun, so its status said nothing was wrong.
-func (m *openAIModel) brokeOff(status int, reported json.RawMessage, usage *openAIUsage) error {
+func (m *openAIModel) brokeOff(status int, reported json.RawMessage, usage TokenUsage) error {
 	body, _ := json.Marshal(map[string]json.RawMessage{"error": reported}) //nolint:errcheck // it was read as JSON
 	detail := errorDetail(bytes.NewReader(body), m.cfg.APIKey)
-	broken := newStatusError("chat completions api", status, "", detail, nil)
-	broken.text = "chat completions api: the reply broke off: " + detail
+	broken := newStatusError(m.api, status, "", detail, nil)
+	broken.text = m.api + ": the reply broke off: " + detail
 	broken.overflow = contextOverflow(body, detail)
-	return &brokeOff{usage: usage.tokens(), lasting: broken.overflow || lastingError(body), err: broken}
+	return &brokeOff{usage: usage, lasting: broken.overflow || lastingError(body), err: broken}
 }
 
 type openAIConversation struct {
@@ -389,9 +394,6 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 			IncludeUsage bool `json:"include_usage"`
 		}{IncludeUsage: true}
 	}
-	if ownOpenAI(c.model.cfg.BaseURL) {
-		return forOpenAI(req)
-	}
 	return req
 }
 
@@ -466,7 +468,7 @@ func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, e
 		return nil, cutShort(fmt.Errorf("chat completions api: reading the reply: %w", err), TokenUsage{})
 	}
 	if len(out.Choices) == 0 && out.failed() {
-		return nil, c.model.brokeOff(resp.StatusCode, out.Error, out.Usage)
+		return nil, c.model.brokeOff(resp.StatusCode, out.Error, out.Usage.tokens())
 	}
 	if len(out.Choices) == 0 {
 		return nil, fmt.Errorf("chat completions api: the reply has no choices: %w", ErrNotAModelAPI)
@@ -524,7 +526,7 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 			usage = chunk.Usage
 		}
 		if chunk.failed() {
-			return nil, c.model.brokeOff(resp.StatusCode, chunk.Error, usage)
+			return nil, c.model.brokeOff(resp.StatusCode, chunk.Error, usage.tokens())
 		}
 		if chunk.Model != "" {
 			model = chunk.Model
@@ -722,7 +724,7 @@ func objectInput(input json.RawMessage) json.RawMessage {
 }
 
 // post sends one request, retrying after a connection error, a 5xx, a 429 or a 529 as the Anthropic client does, and waiting no longer than the server asks or maxRetryWait allows.
-func (m *openAIModel) post(ctx context.Context, body openAIRequest) (*http.Response, error) {
+func (m *openAIModel) post(ctx context.Context, body any) (*http.Response, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("writing the request: %w", err)
@@ -787,20 +789,21 @@ func (m *openAIModel) once(ctx context.Context, payload []byte) (*http.Response,
 	resp, err := m.client.Do(req)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("chat completions api: %w", err)
+		return nil, fmt.Errorf("%s: %w", m.api, err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer cancel()
 		defer resp.Body.Close()                                       //nolint:errcheck // only the error message is read
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody)) //nolint:errcheck // a short read still says something
 		detail := errorDetail(bytes.NewReader(raw), m.cfg.APIKey)
-		wrapped := newStatusError("chat completions api", resp.StatusCode, "", detail, nil)
+		wrapped := newStatusError(m.api, resp.StatusCode, "", detail, nil)
 		if busyStatus(resp.StatusCode) {
 			busy := &RateLimitError{StatusCode: resp.StatusCode, Err: wrapped}
 			busy.RetryAfter, _ = suggestedWait(resp.Header, time.Now())
 			return nil, &statusError{code: resp.StatusCode, err: busy}
 		}
 		wrapped.overflow = contextOverflow(raw, detail)
+		wrapped.unreadableReasoning = bytes.Contains(raw, []byte(`"invalid_encrypted_content"`))
 		return nil, &statusError{code: resp.StatusCode, err: wrapped}
 	}
 	resp.Body = cancelOnClose{ReadCloser: resp.Body, cancel: cancel}

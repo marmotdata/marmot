@@ -669,7 +669,7 @@ func (s *Service) TestInput(ctx context.Context, in Input, id, by string) (*Test
 // ReplyTokens is how many tokens a model's reply may take.
 func ReplyTokens(c Connection) int {
 	if c.MaxOutputTokens == 0 {
-		return llm.DefaultMaxOutputTokens
+		return llm.DefaultReplyTokens(c.BaseURL)
 	}
 	return c.MaxOutputTokens
 }

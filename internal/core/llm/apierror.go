@@ -20,6 +20,8 @@ type StatusError struct {
 	err  error
 	// overflow is set when the server refused the request for being too long
 	overflow bool
+	// unreadableReasoning is set when OpenAI could not read the reasoning it was sent back
+	unreadableReasoning bool
 }
 
 // newStatusError is err, a call answered with status, told as api and detail (see errorDetail). The text of err itself is left out, because it can hold the whole answer.

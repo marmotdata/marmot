@@ -13,7 +13,7 @@ type Exchange struct {
 	Reply Reply
 }
 
-// SeededModel opens a conversation that already holds exchanges another model had. Both protocol clients are one.
+// SeededModel opens a conversation that already holds exchanges another model had. Every protocol client is one.
 type SeededModel interface {
 	ChatModel
 	// Seed opens a conversation that begins with past, oldest first. The next Send carries the results of the calls in the last reply, named by the ids that reply gave them.
