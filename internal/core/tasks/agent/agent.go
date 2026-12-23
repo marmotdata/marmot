@@ -140,6 +140,8 @@ type run struct {
 	allowed    *allowedNumbers
 	// toldClaim is set once the model was told that its result claims a change nobody made.
 	toldClaim bool
+	// toldWeeks is set once the model was told that its result is not of whole weeks.
+	toldWeeks bool
 	// beyond is set once the run did something besides asking for its changes and seeing what they act on, or something it tried failed.
 	beyond bool
 	// currencies are those named in what the run was given and read, and weighs is set when that speaks of weights.
@@ -188,6 +190,13 @@ func Run(ctx context.Context, model llm.Model, backend Backend, rec Recorder, cf
 		queries: map[string]*ranQuery{},
 		handles: map[string]Evidence{},
 		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
+	}
+	if r.comparesWeeks() {
+		// The days the result has to give are known here, so they pass as dates, and their numbers as nothing else
+		for _, w := range lastWeeks(cfg.Now) {
+			first, last, both := w.written()
+			r.allowed.dates = append(r.allowed.dates, both, first, last)
+		}
 	}
 	r.readCurrency(strings.Join([]string{cfg.Goal, cfg.TaskName, cfg.TriggerContext, string(mustJSON(cfg.Alerts))}, "\n"))
 	if _, ok := r.actionBackend(); !ok {
@@ -466,6 +475,18 @@ func (r *run) submit(ctx context.Context, call llm.ToolCall) (*Result, string, *
 				r.toldClaim = true
 				rej = &rejection{}
 				rej.add("the summary says a change was made, and it was not. %s Write the summary again with what is true: say what you asked for and that it waits, or that nothing was changed", untrue)
+			}
+		}
+	}
+	if rej == nil {
+		if told, stands := r.weekProblem(res); told != "" {
+			if r.toldWeeks {
+				text := escapeText(stands)
+				res.Summary, res.Template = text+"\n\n"+res.Summary, text+"\n\n"+res.Template
+			} else {
+				r.toldWeeks = true
+				rej = &rejection{}
+				rej.add("%s", told)
 			}
 		}
 	}

@@ -33,6 +33,8 @@ type draftTable struct {
 	score   int
 	// dates are the columns that hold a day or a time.
 	dates []string
+	// money are the columns that hold an amount.
+	money []string
 }
 
 var (
@@ -106,6 +108,9 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 			}
 			if dateType.MatchString(quotedText.ReplaceAllString(c.Type, "")) {
 				t.dates = append(t.dates, c.Name)
+			}
+			if holdsMoney(c.Name, c.Type) {
+				t.money = append(t.money, c.Name)
 			}
 			t.Columns = append(t.Columns, told)
 		}

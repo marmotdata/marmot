@@ -329,6 +329,8 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 	}
 
 	out = append(out, c.basisIssues(d.Prompt, said)...)
+	out = append(out, c.weekIssues(d.Prompt)...)
+	out = append(out, c.moneyIssues(d.Prompt)...)
 
 	if estimateWords.MatchString(d.Prompt) && !estimateWords.MatchString(said) && len(c.CanQuery) > 0 {
 		add("estimates", fmt.Sprintf("The instructions ask for an estimate, which the person did not: have them get the exact number with a query on %s.", strings.Join(c.CanQuery, " or ")), "")

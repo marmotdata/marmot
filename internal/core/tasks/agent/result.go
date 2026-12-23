@@ -705,6 +705,8 @@ type allowedNumbers struct {
 	ids []string
 	// names are the text cells of the run's queries that have letters and digits in them, such as "Store 12", in lower case.
 	names map[string]bool
+	// dates are the days the run is to count, however they are written.
+	dates []*regexp.Regexp
 	// spelled are the numbers the author wrote in words, as digits.
 	spelled map[string]bool
 	// noValue is set once the model was told that a figure has no value.
@@ -924,6 +926,9 @@ func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
 			lines[i] = allowed.withoutNames(lines[i])
 		}
 		text = strings.Join(lines, "\n")
+	}
+	for _, date := range allowed.dates {
+		text = date.ReplaceAllString(text, " ")
 	}
 	var bad []string
 	seen := map[string]bool{}
