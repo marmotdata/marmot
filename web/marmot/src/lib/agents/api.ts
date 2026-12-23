@@ -152,8 +152,9 @@ export interface TriggerEvent {
 	payload_cut?: boolean;
 }
 
-/** What the agent made of its instructions. Empty when it handed in nothing (timeouts, model errors, limits, cancellations) and on runs from before outcomes existed. */
-export type RunOutcome = 'completed' | 'partial' | 'not_completed' | 'declined' | '';
+/** What the agent made of its instructions. Empty when it handed in nothing (timeouts, model errors, limits, cancellations) and on runs from before outcomes existed. `nothing_found` is a run done with nothing new for the channel the agent reports to, so nobody was told. */
+export type RunOutcome =
+	'completed' | 'partial' | 'not_completed' | 'declined' | 'nothing_found' | '';
 
 export type RunStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export type RunTrigger = 'once' | 'schedule' | 'event' | 'manual' | 'alert';
@@ -317,9 +318,9 @@ export interface ActionBinding {
 	provider?: string;
 }
 
-/** Who an agent's results are sent to: one person or one team. Name is read only. */
+/** Who an agent's results are sent to: one person, one team or a channel a team chose, by the id of that choice. Name is read only. */
 export interface ReportsTo {
-	type: 'user' | 'team';
+	type: 'user' | 'team' | 'channel';
 	id: string;
 	name?: string;
 }

@@ -7,7 +7,7 @@ import { describeCron, formatRunDuration } from '#components/runs/pipeline.ts';
 import { regularCron } from '#lib/utils/cron.ts';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
 import { formatNext } from './times.ts';
-import type { LimitKey, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
+import type { LimitKey, ReportsTo, RunAs, RunStatus, AgentRun, AgentTrigger } from './api.ts';
 
 // Words for the values the Agents API returns. Anything the server adds later that this file does not know is shown as the server sent it.
 
@@ -133,7 +133,14 @@ export function errorCodeLabel(code: string | undefined): string {
 	}
 }
 
-export type OutcomeState = 'succeeded' | 'partial' | 'failed' | 'running' | 'queued' | 'cancelled';
+/** Who an agent reports to, by name. A channel gets its # where the platform writes one: names in Slack and Discord have no capitals or spaces, and a Telegram group's is any title. */
+export function reportsToName(to: Pick<ReportsTo, 'type' | 'id' | 'name'>): string {
+	const name = to.name || to.id;
+	return to.type === 'channel' && to.name && !/[\p{Lu}\s]/u.test(name) ? `#${name}` : name;
+}
+
+export type OutcomeState =
+	'succeeded' | 'partial' | 'failed' | 'running' | 'queued' | 'cancelled' | 'skipped';
 
 export interface OutcomeBadge {
 	/** The status pill state, which picks its tone and glyph. */
@@ -169,6 +176,8 @@ export function outcomeBadge(
 			return { ...none, state: 'failed', label: m.agents_outcome_not_completed() };
 		case 'declined':
 			return { ...none, state: 'failed', label: m.agents_outcome_declined() };
+		case 'nothing_found':
+			return { ...none, state: 'skipped', label: m.agents_outcome_nothing_found() };
 	}
 	if (run?.status === 'succeeded') {
 		return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };

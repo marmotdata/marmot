@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import type { ChangeRequestState } from '@marmotdata/elements/classes/change-request.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { reportsToName } from '#lib/agents/format.ts';
 	import { wholeDraft } from '#lib/agents/api.ts';
 	import { draftFromProposal } from '#lib/agents/draft.ts';
 	import { pipelineHref } from '#lib/agents/links.ts';
@@ -70,7 +71,10 @@
 	);
 	let unsaved = $derived(details.does_not_save ?? '');
 	let model = $derived(proposal?.runs_on?.name ?? '');
-	let reportsTo = $derived(proposal?.reports_to?.name ?? '');
+	let channel = $derived(
+		proposal?.reports_to?.type === 'channel' ? reportsToName(proposal.reports_to) : ''
+	);
+	let reportsTo = $derived(proposal?.reports_to?.name ? reportsToName(proposal.reports_to) : '');
 
 	// The button that was pressed went off while it was sent, or went away, and took the focus with it
 	async function keepFocus() {
@@ -277,6 +281,13 @@
 			<mm-callout slot="meta" tone="warning" compact urgent>{visible(refused)}</mm-callout>
 		{/if}
 		{#if stands === 'open'}
+			{#if channel}
+				<div slot="meta" class="audience">
+					<mm-text variant="dense">
+						{m.agents_reports_audience({ channel: visible(channel) })}
+					</mm-text>
+				</div>
+			{/if}
 			<!-- The element's own row has room for two buttons, so all three are here in the order they matter -->
 			<div slot="meta" class="choices">
 				{#if !unsaved}
@@ -313,6 +324,9 @@
 </div>
 
 <style>
+	.audience {
+		margin-block-end: var(--space-2);
+	}
 	/* The element sets what follows its buttons in a line with nothing between */
 	mm-change-request > [slot='meta'] {
 		margin-inline-end: var(--space-2);

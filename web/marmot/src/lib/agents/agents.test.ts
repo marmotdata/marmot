@@ -349,3 +349,21 @@ test('what starts an agent keeps the capitals of a name', () => {
 	])
 		assert.equal(lowerFirst(text), want);
 });
+
+test('a run with nothing to report is quiet, and neither a fault nor a result', async () => {
+	const { outcomeBadge } = await import('./format.ts');
+	assert.deepEqual(outcomeBadge({ status: 'succeeded', outcome: 'nothing_found' }), {
+		state: 'skipped',
+		label: 'Nothing to report',
+		detail: ''
+	});
+});
+
+test('a channel an agent reports to is named as people write it', async () => {
+	const { reportsToName } = await import('./format.ts');
+	assert.equal(reportsToName({ type: 'team', id: 't', name: 'Data' }), 'Data');
+	assert.equal(reportsToName({ type: 'channel', id: 'c', name: 'data-help' }), '#data-help');
+	assert.equal(reportsToName({ type: 'channel', id: 'c', name: 'Home lab' }), 'Home lab');
+	const draft = { ...emptyDraft(), reportsTo: { type: 'channel' as const, id: 'c', name: 'x' } };
+	assert.deepEqual(inputFromDraft(draft).reports_to, { type: 'channel', id: 'c' });
+});

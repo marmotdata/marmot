@@ -2,7 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { draftFromAgent, type DraftBinding } from '#lib/agents/draft.ts';
-	import { triggerSummary } from '#lib/agents/format.ts';
+	import { reportsToName, triggerSummary } from '#lib/agents/format.ts';
 	import { limitsInWords } from '#lib/agents/limits.ts';
 	import { modelLabel, type AgentModels } from '#lib/agents/models.ts';
 	import { accessWords, ownerName } from '#lib/agents/ownership.ts';
@@ -105,7 +105,7 @@
 		</mm-description>
 		{#if agent.reports_to}
 			<mm-description term={m.agents_reports_label()}>
-				{agent.reports_to.name || agent.reports_to.id}
+				{reportsToName(agent.reports_to)}
 			</mm-description>
 		{/if}
 		{#if agent.model_connection_id}
