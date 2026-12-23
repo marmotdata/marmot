@@ -42,7 +42,7 @@ test('an open change is for whoever may approve it, for others or on hold', () =
 		['not_allowed', 'others'],
 		['already_approved', 'others'],
 		['not_signed_in', 'others'],
-		['denied', 'others'],
+		['denied', 'held'],
 		['paused', 'held'],
 		['tool_off', 'held'],
 		['runner_offline', 'held'],

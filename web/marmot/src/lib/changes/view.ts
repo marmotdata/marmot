@@ -24,7 +24,7 @@ export type Phase =
 	| 'expired';
 
 // The answers to an approval that are about who is asking rather than about the change
-const FOR_OTHERS = new Set(['not_allowed', 'already_approved', 'not_signed_in', 'denied']);
+const FOR_OTHERS = new Set(['not_allowed', 'already_approved', 'not_signed_in']);
 
 export function isOpen(change: Pick<Change, 'status'>): boolean {
 	return change.status === 'pending' || change.status === 'approving';
