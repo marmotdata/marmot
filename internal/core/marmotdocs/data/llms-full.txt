@@ -5352,7 +5352,7 @@ Agents run inside the Marmot server, which connects out to the language model th
 
 ### Choose the model
 
-Agents use the **Default model for agents**, and drafts are written by the **Default model for chat**. [Choose the defaults](models.md#choose-the-defaults) covers both. An agent can also name a model of its own.
+Agents use the default model for agents, and drafts are written by the default model for chat. [Choose the defaults](models.md#choose-the-defaults) covers both. An agent can also name a model of its own.
 
 Each agent sends what it reads to its model, which can include rows from your data. If that data must stay on your network, connect only models that run there.
 
@@ -5529,17 +5529,17 @@ Turn on [Ask Marmot](../ask-marmot.md), the assistant built into Marmot, by conn
 
 Until a model is connected, Ask Marmot offers the way to add one:
 
-1. Open **Settings → Models** and select **Add model**.
-2. Fill in the form. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
-3. Select **Test connection**, then **Add model**.
+1. Select **Connect a model**.
+2. Enter the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
+3. Select **Add model**. Marmot tests the model, adds it and takes you back to your question.
 
 Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
 
 ### Choose the model that answers
 
-The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models** and set the **Default model for chat** under **Defaults**.
+The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models**, open the menu on the model's row and select **Use for Ask Marmot**.
 
-If you delete the model that answers, or set the default to **None chosen** with several connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
+If you delete the model that answers while several others are connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
 
 A new default also applies to conversations already under way, and the new model [receives what was said in them](../ask-marmot.md#which-model-answers).
 
@@ -5547,11 +5547,8 @@ A new default also applies to conversations already under way, and the new model
 
 Changing this needs `assistant:manage`, which the `admin` role holds.
 
-1. Open **Settings → Ask Marmot**.
-2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30.
-3. Select **Save**.
-
-The page with the default of 30 days:
+1. Open **Settings → Models**, then **More settings** at the bottom of the page.
+2. Under **Keep conversations for**, enter the days to keep them, from 1 to 365. The default is 30. Marmot saves it when you leave the field.
 
 The days count from the last message in each conversation. Marmot deletes old conversations about once an hour, so a shorter time soon removes existing ones. They can't be restored.
 
@@ -6764,17 +6761,16 @@ Add models in the console or with the CLI, or define them in the server's config
 
 ### Connect a model
 
-Give the model a name, its address and its context window. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
+Marmot needs the address of the service that runs the model, and a key if the service asks for one. In the console it then lists the models the service has. The sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic) have the values for each.
 
 **UI**
 
-1. Open **Settings → Models** and select **Add model**.
-2. Enter a **Name** people will recognise, such as `Local GPU`.
-3. Choose the **Protocol**: **OpenAI-compatible** or **Anthropic-compatible**.
-4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
-5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
-6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
-7. Select **Add model**. If you didn't test the connection, Marmot does so now and tells you when the model doesn't answer. The model is saved either way, because its server may only be switched off.
+1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
+2. Enter the **Base URL**, and an **API key** if the service needs one. For Anthropic, enter only the key.
+3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
+4. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
+5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
+6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
 **CLI**
 
@@ -6844,10 +6840,8 @@ Ollama serves models on your own machine. Use these settings:
 
 | Field | Value |
 | --- | --- |
-| **Protocol** | **OpenAI-compatible** |
 | **Base URL** | `http://localhost:11434/v1`, or the address of the machine running Ollama |
 | **Model** | The name `ollama list` shows, such as `gpt-oss:20b` |
-| **Context window** | The context length Ollama runs the model with, at least `32768` |
 | **API key** | Leave empty |
 
 **CLI**
@@ -6885,7 +6879,7 @@ FROM gpt-oss:20b
 PARAMETER num_ctx 32768
 ```
 
-When you test the connection, Marmot asks Ollama which context window it runs the model with. If it is smaller than the number you entered, the test passes with a warning that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
+When you test the connection, Marmot asks Ollama which context window it runs the model with. In the form, an empty **Context window** takes that size. If it is smaller than the number you entered, or than 32,768 tokens, Marmot warns that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
 
 #### An OpenAI-compatible hosted API
 
@@ -6895,10 +6889,9 @@ Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat
 
 | Field | Value |
 | --- | --- |
-| **Protocol** | **OpenAI-compatible** |
 | **Base URL** | Where the provider's API starts, usually ending in `/v1`, such as `https://api.openai.com/v1` |
 | **Model** | The model name from the provider's documentation |
-| **Context window** | The model's context window from the provider's documentation |
+| **Context window**, under **More settings** | The model's context window from the provider's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the provider |
 
 **CLI**
@@ -6933,10 +6926,9 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 
 | Field | Value |
 | --- | --- |
-| **Protocol** | **Anthropic-compatible** |
-| **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` |
+| **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
 | **Model** | The model ID from Anthropic's documentation |
-| **Context window** | The model's context window from Anthropic's documentation |
+| **Context window**, under **More settings** | The model's context window from Anthropic's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the Claude Console |
 
 **CLI**
@@ -6970,14 +6962,10 @@ One default answers people in Ask Marmot, and the other runs agents that work on
 
 **UI**
 
-Under **Defaults** in **Settings → Models**, choose:
+1. Open **Settings → Models**. **Used for** shows which model answers in Ask Marmot and which one runs agents.
+2. Open the menu on another model's row and select **Use for Ask Marmot** or **Use for agents**.
 
-- **Default model for chat**, which answers people in Ask Marmot.
-- **Default model for agents**, which runs agents that work on their own.
-
-A default that the configuration sets is shown there and can't be changed.
-
-Two connected models, one answering people and the other running agents:
+A default that the configuration sets can't be changed here, so the menu doesn't offer it.
 
 **CLI**
 
@@ -7021,6 +7009,29 @@ A model in the configuration takes its key from one of these settings. Marmot re
 Prefer the first two, so the configuration file holds no secret. After you change a key, restart Marmot.
 
 Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
+
+### Choose where sensitive data may go
+
+Rows from tables the catalog marks as personal or confidential are sensitive. Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
+
+Say where each model runs, in its form or with **Set location** on its row:
+
+| Location | Meaning |
+| --- | --- |
+| **Local** | The model runs on hardware you control. A local server can pass requests on to a hosted model, and then the model isn't local |
+| **Private** | A provider runs it under your own contract |
+| **External** | Any other provider. A model with no location counts as external |
+
+Then choose under **Personal and confidential data may go to** in **Settings → Models**: **Local and private models**, which is the default, **Local models only** or **Any model**. After an upgrade, sensitive data goes to any model until someone chooses.
+
+**More settings** below it has two more choices:
+
+- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
+- **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
+
+### See what models cost
+
+**This month** in **Settings → Models** shows what each model cost so far. Select it to see other months, and what each model, kind of work and agent used. Marmot counts by the prices a model had at the time of each call, and months are in UTC. A model without prices shows **Cost unknown**.
 
 ### Keep models to the configuration
 
@@ -7155,7 +7166,7 @@ A key written as `api_key` in the values ends up in a ConfigMap, which more peop
 
 ### Check that it worked
 
-In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. If you tested the model in the form or with `--test` and then saved it without changing anything, **Last test** already shows that test. When you run several replicas and another one saves the model, it shows **Not tested** until you test it again.
+In **Settings → Models**, open the menu on the model's row and select **Test**. A model whose last test failed is marked **Not working**. Select that to see what to check.
 
 With the CLI, run `marmot models test` with the model's name:
 
@@ -7180,11 +7191,11 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `not as a model's API does` | The base URL leads to something else, such as a web page. Check the address and the **Protocol** |
 | `The model did not answer in time` | A local server may still be loading the model. Wait for it to load, then test again |
 | Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
-| **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
+| **Ask Marmot has no model** or **Agents have no model** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
 | `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
 | `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
 | `models are managed in Marmot's configuration` | `models.managed` is on. Change the model in the configuration and restart Marmot, see [keep models to the configuration](#keep-models-to-the-configuration) |
-| **Rename or delete** beside a model | The configuration uses the same name. Rename or delete the model added in Marmot |
+| **Two models are called** the same | The configuration uses the same name. Rename or delete the model added in Marmot |
 | A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
 
 ### Next steps
