@@ -542,9 +542,9 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	cat.said = strings.ToLower(in.Description + "\n" + in.Guidance)
 	cat.keep, cat.otherZones = newDraftKeep(in), others
 	if said := in.Description + "\n" + in.Guidance; answeredZone(in) == "" {
-		if cat.unknownZone = unknownZone(said); len(zonesIn(said)) == 0 && (cat.unknownZone != "" || cat.strangeZone(said)) {
-			ask := zoneQuestion(in, in.TimeZone)
-			cat.unknownZone, cat.askZone = "", &ask
+		named := zonesIn(said)
+		if cat.unknownZone = unknownZone(said); len(named) == 0 && (cat.unknownZone != "" || cat.strangeZone(said)) || slices.Equal(named, []string{ownZone}) && elsewhere(said, in.TimeZone) {
+			cat.unknownZone, cat.askZone = "", zoneQuestion(in)
 		}
 	}
 	s.draftJobs(ctx, id, cat, in.Description+"\n"+in.Guidance)

@@ -113,11 +113,12 @@ func (s *Service) review(ctx context.Context, actor Actor, c *draftCatalogue, p 
 		}
 		d.issues = append(d.issues, draftIssue{Code: "zone_second", Note: fmt.Sprintf("An agent keeps to one clock, and this one is on %s. For %s, make a second agent.", zoneWords(d.Trigger.TimeZone), andList(others))})
 	}
-	if name := c.unknownZone; name != "" && (d.Trigger.Type == TriggerSchedule || d.Trigger.Type == TriggerOnce) && (c.keep == nil || c.keep.when) {
-		d.issues = append(d.issues, draftIssue{Code: "zone_unknown", Note: fmt.Sprintf("Marmot does not know %s time, so this agent is on %s.", name, zoneWords(d.Trigger.TimeZone))})
-	}
-	if c.askZone != nil && (d.Trigger.Type == TriggerSchedule || d.Trigger.Type == TriggerOnce) && (c.keep == nil || c.keep.when) {
-		d.Questions = questions(append([]proposedQuestion{*c.askZone}, asProposed(d.Questions)...))
+	if (d.Trigger.Type == TriggerSchedule || d.Trigger.Type == TriggerOnce) && (c.keep == nil || c.keep.when) {
+		if c.askZone != nil {
+			d.Questions = questions(append([]proposedQuestion{*c.askZone}, asProposed(d.Questions)...))
+		} else if name := c.unknownZone; name != "" {
+			d.issues = append(d.issues, draftIssue{Code: "zone_unknown", Note: fmt.Sprintf("Marmot does not know %s time, so this agent is on %s.", name, zoneWords(d.Trigger.TimeZone))})
+		}
 	}
 	if err := s.dropStrangers(ctx, actor, d); err != nil {
 		log.Debug().Err(err).Msg("Drafting a task: checking who may be named to approve failed")

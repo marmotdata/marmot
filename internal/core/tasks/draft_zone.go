@@ -21,8 +21,8 @@ var zonePlaces = map[string]string{
 	"dutch": "Europe/Amsterdam", "nederland": "Europe/Amsterdam", "deutsch": "Europe/Berlin", "netherlands": "Europe/Amsterdam", "the netherlands": "Europe/Amsterdam", "rotterdam": "Europe/Amsterdam", "spain": "Europe/Madrid", "lisboa": "Europe/Lisbon", "portugal": "Europe/Lisbon", "barcelona": "Europe/Madrid", "italy": "Europe/Rome", "milan": "Europe/Rome", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "swiss": "Europe/Zurich",
 	"sweden": "Europe/Stockholm", "norway": "Europe/Oslo", "denmark": "Europe/Copenhagen", "finland": "Europe/Helsinki", "poland": "Europe/Warsaw", "greece": "Europe/Athens", "turkey": "Europe/Istanbul", "kiev": "Europe/Kyiv",
 	"india": "Asia/Kolkata", "indian": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bangalore": "Asia/Kolkata", "bengaluru": "Asia/Kolkata", "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata", "pune": "Asia/Kolkata",
-	"china": "Asia/Shanghai", "beijing": "Asia/Shanghai", "shenzhen": "Asia/Shanghai", "japan": "Asia/Tokyo", "osaka": "Asia/Tokyo", "korea": "Asia/Seoul", "abu dhabi": "Asia/Dubai", "israel": "Asia/Jerusalem", "tel aviv": "Asia/Jerusalem", "hanoi": "Asia/Ho_Chi_Minh",
-	"canberra": "Australia/Sydney", "new zealand": "Pacific/Auckland", "wellington": "Pacific/Auckland", "cape town": "Africa/Johannesburg", "south africa": "Africa/Johannesburg", "hawaii": "Pacific/Honolulu",
+	"china": "Asia/Shanghai", "beijing": "Asia/Shanghai", "shenzhen": "Asia/Shanghai", "japan": "Asia/Tokyo", "osaka": "Asia/Tokyo", "korea": "Asia/Seoul", "abu dhabi": "Asia/Dubai", "israel": "Asia/Jerusalem", "tel aviv": "Asia/Jerusalem", "hanoi": "Asia/Ho_Chi_Minh", "hongkong": "Asia/Hong_Kong",
+	"canberra": "Australia/Sydney", "new zealand": "Pacific/Auckland", "wellington": "Pacific/Auckland", "cape town": "Africa/Johannesburg", "joburg": "Africa/Johannesburg", "south africa": "Africa/Johannesburg", "hawaii": "Pacific/Honolulu",
 }
 
 // zoneLetters are the short names of zones.
@@ -35,7 +35,7 @@ var zoneLetters = map[string]string{
 
 const (
 	// clockWord is a time of day as people write one. A number alone is one only after "at" and the like, as "10 CT scans" are no time.
-	clockWord = `(?:(?:(?:at|@) ?)?(?:\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:rs|ours))?|noon|midday|midnight)|(?:(?:at|@|\d{1,2} ?(?:to|until|-|\x{2013})) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))(?: (?:in the (?:morning|afternoon|evening)|at night))?`
+	clockWord = `(?:(?:(?:at|@) ?)?(?:\d{1,2}(?:[:.h][0-5]\d)?\s?(?:am|pm|a\.m\.|p\.m\.|o'clock|uhr)|\d{1,2}[:h][0-5]\d|(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:rs|ours))?|noon|midday|midnight)|(?:(?:at|@|past|to|\d{1,2} ?(?:to|until|-|\x{2013})) ?)(?:\d{1,2}h?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))(?: (?:in the (?:morning|afternoon|evening)|at night))?`
 	placeWord = `[\p{L}'.\-]+`
 )
 
@@ -58,6 +58,10 @@ var (
 	utcPlus = regexp.MustCompile(`(?i)\b(?:utc|gmt)\s?([+-]\d{1,2})(?::?([0-5]\d))?(?:$|[^\d:])`)
 	// zoneName is a zone by its own name, as Asia/Tokyo.
 	zoneName = regexp.MustCompile(`\b(?:Europe|America|Asia|Australia|Africa|Pacific|Atlantic|Indian)/[A-Z]\w+(?:/[A-Z]\w+)?\b`)
+	// lettersFirst matches the short name of a zone right before a time.
+	lettersFirst = regexp.MustCompile(`(?:^|[^\p{L}\d])([A-Z]{3,4}),? (?i:` + clockWord + `)`)
+	// zulu matches 0600Z.
+	zulu = regexp.MustCompile(`(?:^|[^\p{L}\d:.])\d{1,2}:?[0-5]\d ?Z\b`)
 	// unknownTime matches a time with a name for its clock.
 	unknownTime = regexp.MustCompile(clockWord + ` ((?:\p{Lu}\p{L}+ ){1,3})[Tt]ime\b`)
 	// dataTime are the words before a place that make its time one in the data, where another time says when it runs.
@@ -190,6 +194,11 @@ func zonesIn(text string) []string {
 			all = append(all, found{m[2], z})
 		}
 	}
+	for _, m := range lettersFirst.FindAllStringSubmatchIndex(text, -1) {
+		if z := zoneLetters[strings.ToLower(text[m[2]:m[3]])]; z != "" {
+			all = append(all, found{m[2], z})
+		}
+	}
 	for _, m := range bareLetters.FindAllStringSubmatchIndex(text, -1) {
 		if z := zoneLetters[strings.ToLower(text[m[2]:m[3]])]; z != "" && z != "America/Chicago" && z != "America/Denver" {
 			all = append(all, found{m[2], z})
@@ -208,6 +217,9 @@ func zonesIn(text string) []string {
 		if z := zoneOf(text[m[0]:m[1]]); z != "" {
 			all = append(all, found{m[0], z})
 		}
+	}
+	for _, m := range zulu.FindAllStringIndex(text, -1) {
+		all = append(all, found{m[0], "UTC"})
 	}
 	for _, m := range ownTime.FindAllStringIndex(text, -1) {
 		all = append(all, found{m[0], ownZone})
