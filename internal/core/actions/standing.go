@@ -98,7 +98,7 @@ func inAdvance(p *Proposal, sa *servedTool) error {
 		return no("it needs more than one approval")
 	case p.Path == "":
 		return no("it was planned before Marmot kept what manages a target, so plan it again first")
-	case p.ForTarget != "":
+	case p.ForTarget != "" && p.ForTarget != p.TargetMRN:
 		return no("it is meant for another asset than the one it changes")
 	case p.ManagedByOther() && p.TargetMRN == "":
 		return no("more than one asset fits its target, so Marmot cannot tell what manages it")

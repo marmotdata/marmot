@@ -37237,6 +37237,10 @@ const docTemplate = `{
                 },
                 "count": {
                     "type": "integer"
+                },
+                "unsure": {
+                    "description": "Unsure is how many more are linked to it in a way that does not say which depends on which.",
+                    "type": "integer"
                 }
             }
         },
@@ -37274,7 +37278,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "about": {
-                    "description": "About is the MRN of the asset it is about, and Ref that of the asset that manages it, when the catalog has one.",
+                    "description": "About is the MRN of the asset it is about, empty when several fit the target, and Ref that of the asset that manages it, when the catalog has one.",
                     "type": "string"
                 },
                 "from": {
@@ -37332,6 +37336,10 @@ const docTemplate = `{
                 },
                 "target": {
                     "type": "string"
+                },
+                "target_cleaned": {
+                    "description": "TargetCleaned is set when Target is not letter for letter what the plugin named, since that held what nobody can see or was too long.",
+                    "type": "boolean"
                 },
                 "target_kind": {
                     "type": "string"

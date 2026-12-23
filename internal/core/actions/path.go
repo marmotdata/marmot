@@ -45,13 +45,16 @@ func (p *Proposal) ManagedByOther() bool {
 		slices.ContainsFunc(p.PathEvidence, func(e Evidence) bool { return e.About == p.TargetMRN })
 }
 
-// managedReason is why a change that could run by itself waits when ManagedByOther.
-const managedReason = "Something else manages its target, or may"
+// managedReason and unclearReason are why a change that could run by itself waits when ManagedByOther.
+const (
+	managedReason = "Something else manages its target"
+	unclearReason = "More than one asset fits its target"
+)
 
 // findPath fills in p's asset, path and evidence from its plan. It can only raise what p needs.
 func (s *Service) findPath(ctx context.Context, p *Proposal) error {
 	p.Path, p.PathEvidence, p.TargetMRN = PathDirect, []Evidence{}, ""
-	if p.ApprovalReason == managedReason {
+	if p.ApprovalReason == managedReason || p.ApprovalReason == unclearReason {
 		p.ApprovalReason = ""
 	}
 	target, fits, err := targetAsset(ctx, s.db, p)
@@ -74,7 +77,11 @@ func (s *Service) findPath(ctx context.Context, p *Proposal) error {
 	}
 	if p.ManagedByOther() && p.approvalsFloor == 0 {
 		p.approvalsFloor = 1
-		p.ApprovalReason = cmp.Or(p.ApprovalReason, managedReason)
+		why := managedReason
+		if p.TargetMRN == "" {
+			why = unclearReason
+		}
+		p.ApprovalReason = cmp.Or(p.ApprovalReason, why)
 	}
 	return nil
 }
@@ -111,7 +118,7 @@ func (s *Service) throughSource(ctx context.Context, p *Proposal) error {
 		}
 	}
 	if !unsure {
-		return &pathRefusal{Refusal{Message: fmt.Sprintf("Nothing was changed: %s is defined in %s, and this is a change to %s.", cleanLine(asset.name, 255), namesOf(repositories), cleanLine(p.Target, 255))}}
+		return &pathRefusal{Refusal{Message: fmt.Sprintf("Nothing was changed: %s is defined in %s, and this is a change to %s.", cleanLine(asset.name, 255), namesOf(repositories, mine.path), cleanLine(p.Target, 255))}}
 	}
 	return nil
 }
@@ -327,10 +334,15 @@ func repoURLs(metadata map[string]any) []string {
 // repository is where something is defined. host is empty where only the name is known.
 type repository struct{ host, path string }
 
-func namesOf(rs []repository) string {
+// namesOf names repositories, with the host of one whose name alone would read as if it were other.
+func namesOf(rs []repository, other string) string {
 	names := make([]string, 0, len(rs))
 	for _, r := range rs {
-		names = append(names, strings.TrimPrefix(cleanLine(r.host+"/"+r.path, 255), "/"))
+		name := r.path
+		if strings.EqualFold(r.path, other) {
+			name = r.host + "/" + r.path
+		}
+		names = append(names, name)
 	}
 	return listed(names)
 }

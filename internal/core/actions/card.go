@@ -61,8 +61,8 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 	}
 	rows, err := s.db.Query(ctx, `
 		WITH linked AS (
-			SELECT target_mrn AS mrn, UPPER(TRIM(type)) = ANY($2) AS depends, UPPER(TRIM(type)) = ANY($3 || $4) AS known FROM lineage_edges WHERE source_mrn = $1
-			UNION ALL SELECT source_mrn, UPPER(TRIM(type)) = ANY($3), UPPER(TRIM(type)) = ANY($2 || $4) FROM lineage_edges WHERE target_mrn = $1),
+			SELECT target_mrn AS mrn, UPPER(TRIM(type)) = ANY($2::text[]) AS depends, UPPER(TRIM(type)) = ANY($3::text[] || $4::text[]) AS known FROM lineage_edges WHERE source_mrn = $1
+			UNION ALL SELECT source_mrn, UPPER(TRIM(type)) = ANY($3::text[]), UPPER(TRIM(type)) = ANY($2::text[] || $4::text[]) FROM lineage_edges WHERE target_mrn = $1),
 		each AS (SELECT a.mrn, a.name, bool_or(l.depends) AS depends, bool_or(NOT l.depends AND NOT l.known) AS unsure FROM linked l JOIN assets a ON a.mrn = l.mrn WHERE a.mrn <> $1 GROUP BY a.mrn, a.name)
 		SELECT mrn, name, COUNT(*) FILTER (WHERE depends) OVER (), COUNT(*) FILTER (WHERE unsure AND NOT depends) OVER (), depends FROM each WHERE depends OR unsure
 		ORDER BY depends DESC, name, mrn LIMIT $5`, about, targetDepends, sourceDepends, neitherDepends, maxDependents)
