@@ -70,6 +70,7 @@ func holdsNoSecret(t *testing.T, what string, v any) {
 }
 
 func TestAPluginsCredentialsLeaveTheProcessNowhere(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, registerTalker())
 	h := newHarness(t)
 	hub := h.startHub()
@@ -175,6 +176,7 @@ func (f talkingQuerier) ExecuteQuery(context.Context, string, map[string]any, pl
 }
 
 func TestAQuerysFailureHoldsNoCredentials(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, registerTalker())
 	h := newHarness(t)
 	hub := h.startHub()
@@ -382,6 +384,7 @@ func TestACredentialIsTakenOutWhereItBelongsWhateverWasTyped(t *testing.T) {
 }
 
 func TestACredentialCannotBeGuessedThroughTheHub(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a, _ := h.probed(hub, map[string]any{"password": "hunter2"})
@@ -404,6 +407,7 @@ func TestACredentialCannotBeGuessedThroughTheHub(t *testing.T) {
 }
 
 func TestAnEverydayWordAsACredentialStopsNothing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for name, config := range map[string]map[string]any{
@@ -431,6 +435,7 @@ func TestAnEverydayWordAsACredentialStopsNothing(t *testing.T) {
 
 // Marmot goes by the words of a refusal, so a credential that is one of them changes nothing.
 func TestTheRunnersOwnRefusalsAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for _, password := range []string{"again", "policy", "holds", "approval"} {
@@ -454,6 +459,7 @@ func TestTheRunnersOwnRefusalsAreLeftAlone(t *testing.T) {
 }
 
 func TestAnApprovalGivenTooEarlyIsToldApartWhateverTheCredential(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, registerProbed())
 	h := newHarness(t)
 	hub := h.startHub()

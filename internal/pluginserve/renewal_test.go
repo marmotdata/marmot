@@ -251,6 +251,7 @@ func (r *renewing) quickPlan(hub *Hub) error {
 
 // With several replicas a renewal may land on another one. Nothing asked of either is refused at any point of the change-over, and what runs on the first finishes there.
 func TestRenewalOntoAnotherReplicaLosesNothing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	one, two := h.startHub(), h.startHub()
 	var enrolments atomic.Int32
@@ -304,6 +305,7 @@ func TestRenewalOntoAnotherReplicaLosesNothing(t *testing.T) {
 
 // A call that never ends does not keep its connection for ever: Marmot closes it when its certificate runs out, and the process has nothing left of it.
 func TestAReplacedConnectionEndsWithItsCertificate(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	r := h.renewingServer(hub)
@@ -410,6 +412,7 @@ func TestStoppingLetsRunningCallsFinish(t *testing.T) {
 
 // Only a call that found no connection is sent again. One the plugin answered with the same code has run, however its connection is ending.
 func TestAnAnswerFromAnEndingConnectionIsNotSentAgain(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	r := h.renewingServer(hub)
@@ -426,6 +429,7 @@ func TestAnAnswerFromAnEndingConnectionIsNotSentAgain(t *testing.T) {
 
 // A replica whose connection has just ended may still be listed as holding one. It says it has none, and the next one is asked.
 func TestAForwardGoesOnToTheReplicaThatHasTheSource(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	holder, former, asking := h.startHub(), h.startHub(), h.startHub()
 	r := h.renewingServer(holder)
@@ -446,6 +450,7 @@ func TestAForwardGoesOnToTheReplicaThatHasTheSource(t *testing.T) {
 
 // The connection that replaces one on another replica may come here while a call is on its way there, so a refusal there leads back here.
 func TestACallComesBackToTheReplicaTheConnectionMovedTo(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	former, here := h.startHub(), h.startHub()
 	r := h.renewingServer(former)

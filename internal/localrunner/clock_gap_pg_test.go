@@ -9,8 +9,10 @@ import (
 
 // An approval that was used stays used over two restarts when the database's clock was three hours behind while it was used and is right again since.
 func TestAUsedApprovalStaysUsedWhenTheDatabasesClockWasBehind(t *testing.T) {
+	t.Parallel()
 	for name, behind := range map[string]string{"control: it was right": "0 hours", "three hours behind": "3 hours"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			s := r.pipeline("p")
 			first := r.server("one", time.Millisecond)

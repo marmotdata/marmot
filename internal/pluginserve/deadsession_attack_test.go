@@ -93,6 +93,7 @@ func (h *harness) sleepyHub() (*Hub, *stretch) {
 
 // Many ask at once while the server that holds the session hangs. Everyone has an answer within the limit.
 func TestAServerThatHangsBeforeItIsAskedDoesNotCount(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	holding, way := h.sleepyHub()
 	asking := h.startHub()
@@ -113,6 +114,7 @@ func TestAServerThatHangsBeforeItIsAskedDoesNotCount(t *testing.T) {
 
 // The connection to a server that hangs stays open, so that it was up says nothing.
 func TestAServerThatHangsAfterItWasAskedDoesNotCount(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	holding, way := h.sleepyHub()
 	asking := h.startHub()
@@ -124,6 +126,7 @@ func TestAServerThatHangsAfterItWasAskedDoesNotCount(t *testing.T) {
 
 // A runner that hangs is as gone for a server that would have to pass a call on as for the one that holds its connection.
 func TestARunnerThatHangsCountsForNoServer(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	holding, asking := h.startHub(), h.startHub()
 	way := h.wayTo(holding.Addr().String())
@@ -137,6 +140,7 @@ func TestARunnerThatHangsCountsForNoServer(t *testing.T) {
 
 // Two servers may be given one address by mistake, or for a moment while one takes over from the other. The first still runs and holds its session, so the others go on finding it, at the latest after its next heartbeat.
 func TestAServerThatStartsAtTheAddressOfALiveOneLeavesItsSessionFindable(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	first, asking := h.startHub(), h.startHub()
 	on := h.serveTools(first, true, scalePolicy)
@@ -155,6 +159,7 @@ func TestAServerThatStartsAtTheAddressOfALiveOneLeavesItsSessionFindable(t *test
 
 // While a connection is replaced by the next one the runner counts all along.
 func TestARunnerCountsAllThroughARenewal(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub, asking := h.startHub(), h.startHub()
 	r := h.renewingServer(hub)
@@ -180,11 +185,13 @@ func (w wording) ExecuteTool(ctx context.Context, in *pb.SignedQuery, opts ...gr
 
 // Nothing a runner can say has a call that it ran sent to another runner of the same source.
 func TestARunnerCannotHaveACallItRanSentToAnother(t *testing.T) {
+	t.Parallel()
 	for name, says := range map[string]*status.Status{
 		"as a server that was replaced":     status.New(codes.PermissionDenied, errOtherReplica.Error()),
 		"as a server that lost the session": status.New(codes.Unavailable, ErrNotConnected.Error()),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			h := newHarness(t)
 			one, two, asking := h.startHub(), h.startHub(), h.startHub()
 			first := h.serveTools(one, true, scalePolicy)

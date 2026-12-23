@@ -20,6 +20,7 @@ const downWithin = pollInterval + shutdownDrain + killAfter
 
 // While everything is stopped no replica starts a runner, whichever holds the lock, and on resume there is one.
 func TestNoReplicaStartsARunnerWhileEverythingIsStopped(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	one := r.server("one", 0)
@@ -44,6 +45,7 @@ func TestNoReplicaStartsARunnerWhileEverythingIsStopped(t *testing.T) {
 
 // While the switch cannot be read a runner that ends is not started again, and it is once the switch can be read.
 func TestNothingStartsWhileTheSwitchCannotBeRead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	r.unreadable.Store(true)
@@ -80,6 +82,7 @@ func (r *rig) standing(runner *Runner, call pluginserve.ToolCall) pluginserve.To
 
 // With the real plugin, the policy file Marmot writes and a real restart: a standing approval runs once, and no more once the file stops taking them.
 func TestAStandingApprovalWithTheRealRunner(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	require.NoError(t, os.WriteFile(r.state, []byte("5"), 0o600))
 	runner := r.server("one", time.Millisecond)

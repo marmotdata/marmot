@@ -41,6 +41,7 @@ func (r *rig) keys() (n int) {
 
 // Reading for longer than the database's limit is no failure.
 func TestAReadLongerThanTheDatabasesLimitStillStarts(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, let := r.reading()
 	time.Sleep(prepareTimeout + time.Second)
@@ -50,6 +51,7 @@ func TestAReadLongerThanTheDatabasesLimitStillStarts(t *testing.T) {
 
 // A server that loses the lock while it reads neither starts a runner nor replaces the credential of the one that has taken over.
 func TestALockLostDuringALongReadStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	one, let := r.reading()
 	_, err := r.db.Exec(r.ctx, `SELECT pg_terminate_backend($1)`, r.lockHolder())
@@ -69,6 +71,7 @@ func TestALockLostDuringALongReadStartsNothing(t *testing.T) {
 
 // A server told to shut down while it reads starts nothing any more and gives the lock up.
 func TestAShutdownDuringALongReadStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, let := r.reading()
 	stopped := make(chan struct{})
@@ -87,6 +90,7 @@ func TestAShutdownDuringALongReadStartsNothing(t *testing.T) {
 
 // A stop of every agent while it reads: no tool gets through, and the runner is down within the time a poll and a stop take.
 func TestAStopDuringALongReadEndsWithNoRunner(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, let := r.reading()
 	r.held.Store(true)
@@ -100,6 +104,7 @@ func TestAStopDuringALongReadEndsWithNoRunner(t *testing.T) {
 
 // A server that comes back after another one missed its file reads that file again, blames nobody, and both go on refusing what either saw used while new approvals run.
 func TestAServerComesBackAfterItsFileWasMissed(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	first, _ := r.usedOnce()
 	two := r.restarted("two")

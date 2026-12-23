@@ -231,6 +231,7 @@ func (f *refusing) PlanTool(ctx context.Context, id string, config map[string]an
 }
 
 func TestAManagedRefusalReachesMarmotWholeButForItsCredentials(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, registerTalker())
 	h := newHarness(t)
 	hub := h.startHub()

@@ -106,6 +106,7 @@ func (a *toolServer) executed() int {
 
 // Nothing of a standing approval that Marmot's own checks would stop gets by the runner's when they are gone.
 func TestARunnerChecksAForgedStandingApprovalItself(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	on := h.serveToolsWith(hub, true, standingPolicy, standingSpecs())
@@ -159,6 +160,7 @@ func TestARunnerChecksAForgedStandingApprovalItself(t *testing.T) {
 
 // Every field that is signed is changed on the way, one at a time.
 func TestAStandingApprovalChangedOnTheWayIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	on := h.serveToolsWith(hub, true, standingPolicy, standingSpecs())
@@ -196,6 +198,7 @@ func TestAStandingApprovalChangedOnTheWayIsRefused(t *testing.T) {
 
 // One standing approval sent many times at once, over the connection and through another replica, runs once.
 func TestAStandingApprovalSentManyTimesAtOnceRunsOnce(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub, other := h.startHub(), h.startHub()
 	on := h.serveToolsWith(hub, true, standingPolicy, standingSpecs())
@@ -224,6 +227,7 @@ func TestAStandingApprovalSentManyTimesAtOnceRunsOnce(t *testing.T) {
 
 // A standing approval stays used over a restart of the runner, whether its change ended, failed or was cut off after its intent.
 func TestAStandingApprovalIsNotUsedAgainAfterARestart(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for name, fail := range map[string]error{"ended": nil, "failed": errors.New("it broke")} {
@@ -261,6 +265,7 @@ func TestAStandingApprovalIsNotUsedAgainAfterARestart(t *testing.T) {
 
 // What the plugin says the second time decides, whatever it said the first.
 func TestThePluginIsAskedAgainWhichTargetAStandingApprovalWouldChange(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for name, onPlan := range map[string]func(context.Context, *pluginsdk.ToolPlan) (*pluginsdk.ToolPlan, error){
@@ -352,6 +357,7 @@ func TestThePluginIsAskedAgainWhichTargetAStandingApprovalWouldChange(t *testing
 
 // The date is looked at again after the plugin has named its target, however long that took.
 func TestAStandingApprovalThatEndsWhileThePluginIsAskedIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	on, plugin := h.shiftyServer(hub, standingPolicy)
@@ -370,6 +376,7 @@ func TestAStandingApprovalThatEndsWhileThePluginIsAskedIsRefused(t *testing.T) {
 
 // Two people asked for under a name the pipeline had before still count, and so does who may approve there.
 func TestAStandingApprovalIsHeldToTheRulesOfFormerNames(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	two := 2
@@ -397,6 +404,7 @@ func TestAStandingApprovalIsHeldToTheRulesOfFormerNames(t *testing.T) {
 
 // Marmot stops waiting at each step of a call on a standing approval. Before the intent nothing reaches the plugin's execute, after it the log says it failed, and it is never run again.
 func TestAStopAtEachStepOfAStandingCall(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for _, step := range []string{"while the target is asked for", "once the target is named", "while the plugin starts", "in the middle"} {
@@ -464,6 +472,7 @@ func TestAStopAtEachStepOfAStandingCall(t *testing.T) {
 
 // The approval of a Marmot that was taken over, with both its keys: over every policy and tool here, whatever runs on a forged standing approval also runs on a forged ordinary one that names the same single person, and never the other way about.
 func TestAForgedStandingApprovalReachesNoFurtherThanAForgedOrdinaryOne(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	specs := standingSpecs()

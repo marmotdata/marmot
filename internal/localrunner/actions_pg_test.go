@@ -156,6 +156,7 @@ func (r *rig) audited(runner *Runner, id string) []pluginserve.AuditEntry {
 }
 
 func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -239,6 +240,7 @@ func TestAChangeIsAskedForApprovedRunAndUndone(t *testing.T) {
 
 // A runner reads spent approvals only from its own disk, so one started on another machine has never heard of this one. Marmot's record of the change stops it being sent again, and the new runner refuses it if it is.
 func TestAnApprovalIsNotSpentAgainAfterTheRunnerMoves(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	one, two := r.server("one", time.Millisecond), r.server("two", time.Millisecond)
@@ -314,6 +316,7 @@ func (r *rig) switchOn(runner *Runner, scheduleID string, tools ...string) {
 }
 
 func TestAReusedNamePassesOnNeitherApprovalsNorTools(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("prod")
 	runner := r.server("one", time.Millisecond)
@@ -352,6 +355,7 @@ func TestAReusedNamePassesOnNeitherApprovalsNorTools(t *testing.T) {
 }
 
 func TestASoleAdminApprovesForARenamedPipelineUntilThereIsAnother(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("old")
 	runner := r.server("one", time.Millisecond)
@@ -378,6 +382,7 @@ func TestASoleAdminApprovesForARenamedPipelineUntilThereIsAnother(t *testing.T) 
 }
 
 func TestAnApprovalFromBeforeTheAuditFileWasHarmedIsGivenAgain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -420,6 +425,7 @@ type alwaysOn struct{}
 func (alwaysOn) ToolOn(context.Context, string, string) (bool, error) { return true, nil }
 
 func TestAToolSwitchedOffAtTheLastMomentReadsAsNothingRun(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -442,6 +448,7 @@ func TestAToolSwitchedOffAtTheLastMomentReadsAsNothingRun(t *testing.T) {
 }
 
 func TestAChangeAskedForWhileTheRunnerStartsIsToldSo(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("shop")
 	// The real wait before a runner starts, which is what someone meets after a restart
@@ -469,6 +476,7 @@ func TestAChangeAskedForWhileTheRunnerStartsIsToldSo(t *testing.T) {
 
 // The runner's own record of an undo, which it signs for Marmot too, names whoever asked for it.
 func TestTheRunnersAuditLogNamesWhoeverAskedForAnUndo(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)

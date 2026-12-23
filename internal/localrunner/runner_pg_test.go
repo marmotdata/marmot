@@ -301,6 +301,7 @@ func (r *rig) lockHolder() (pid int) {
 }
 
 func TestTheLocalRunnerServesToolsAndStopsWithThem(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("counter pipeline")
 	runner := r.server("one", time.Millisecond)
@@ -419,12 +420,14 @@ func (r *rig) idleServer(replica string) *Runner {
 }
 
 func TestTheRunnerDiesWithTheServer(t *testing.T) {
+	t.Parallel()
 	for name, env := range map[string][]string{
 		"however it can": nil,
 		// The parent-death signal is Linux's alone, so the pipe must be enough without it.
 		"by the pipe alone": {withoutParentDeath + "=1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			s := r.pipeline("p")
 			runner := r.idleServer("one")
@@ -478,6 +481,7 @@ func TestTheRunnerDiesWhenThePipeCloses(t *testing.T) {
 }
 
 func TestTwoServersNeverRunTwoRunners(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	one := r.server("one", 0)
@@ -625,6 +629,7 @@ func (l *lockedBuffer) String() string {
 }
 
 func TestTheEnrolmentEndpointIsForTheLocalRunnerOnly(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	on, off := r.pipeline("on"), r.pipeline("off")
 	runner := r.idleServer("one")
@@ -679,6 +684,7 @@ func TestTheEnrolmentEndpointIsForTheLocalRunnerOnly(t *testing.T) {
 }
 
 func TestThePolicyFileIsWrittenOnceAndFaultsAreShown(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -715,6 +721,7 @@ func TestThePolicyFileIsWrittenOnceAndFaultsAreShown(t *testing.T) {
 }
 
 func TestAPipelineThatStopsBeingServableStopsTheRunner(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -730,6 +737,7 @@ func TestAPipelineThatStopsBeingServableStopsTheRunner(t *testing.T) {
 
 // The approval is genuine and the runner is the real child, restarted with what the pipelines became after it was given.
 func TestAnApprovalHoldsOnlyForThePipelineItWasGivenFor(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	save := func(s *runs.Schedule, name, password string, more map[string]any) *runs.Schedule {
 		config := map[string]any{"state_file": r.state, "password": password}
@@ -775,7 +783,7 @@ func TestAnApprovalHoldsOnlyForThePipelineItWasGivenFor(t *testing.T) {
 
 	// The two swap names, so the approved name is now the other pipeline's.
 	call = r.planned(runner, staging)
-	staging = save(staging, "old", secretSetting, nil)
+	save(staging, "old", secretSetting, nil)
 	prod = save(prod, "staging", secretSetting, map[string]any{"note": "prod"})
 	pid = r.replaced(runner, pid)
 	refused(call)

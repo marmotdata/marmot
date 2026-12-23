@@ -45,11 +45,13 @@ func (r *rig) heldChange(runner *Runner) (s *runs.Schedule, id string, let func(
 
 // A runner is replaced when what is switched on changes and stopped when nothing is. A change it is in the middle of finishes first, and nothing new is taken meanwhile.
 func TestARunningChangeFinishesBeforeTheRunnerIsReplaced(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(r *rig, runner *Runner, s *runs.Schedule){
 		"another pipeline is switched on": func(r *rig, runner *Runner, _ *runs.Schedule) { r.turnOn(runner, r.pipeline("other")) },
 		"its own tools are switched off":  func(r *rig, runner *Runner, s *runs.Schedule) { r.switchOn(runner, s.ID) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			runner := r.server("one", time.Millisecond)
 			s, id, let, ended := r.heldChange(runner)
@@ -92,6 +94,7 @@ func TestARunningChangeFinishesBeforeTheRunnerIsReplaced(t *testing.T) {
 
 // A server that stops cannot wait as long, so it cuts the change off after a few seconds. The runner still ends its plugins and writes down that the change did not finish.
 func TestAStoppingServerCutsAChangeOffAfterAWhile(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	_, id, _, ended := r.heldChange(runner)
@@ -116,6 +119,7 @@ func TestAStoppingServerCutsAChangeOffAfterAWhile(t *testing.T) {
 
 // Everybody's stop reaches a change in the middle of running within seconds, whichever replica it was asked of, and the runner stays down through a restart of the server until they are resumed.
 func TestAStopReachesTheRunnerAndOutlivesARestart(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	s, id, _, ended := r.heldChange(runner)
@@ -151,6 +155,7 @@ func TestAStopReachesTheRunnerAndOutlivesARestart(t *testing.T) {
 
 // While nobody can tell whether the agents are stopped, nothing new is sent, and what runs is left alone.
 func TestASwitchThatCannotBeReadHoldsNewCallsOnly(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	s, _, let, ended := r.heldChange(runner)

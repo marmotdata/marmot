@@ -13,6 +13,7 @@ import (
 
 // A write called off while its plugin starts is refused before the line that says it is about to run, whichever replica it was sent from, and one called off later has that line and its end.
 func TestAWriteThatIsCalledOffBeforeItsIntentNeverRuns(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	scale := map[string]any{"namespace": "payments", "replicas": 3}

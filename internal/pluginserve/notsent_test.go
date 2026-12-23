@@ -35,6 +35,7 @@ func (a *toolServer) approvedScale(t *testing.T, hub *Hub) ToolCall {
 }
 
 func TestAToolThatNeverLeftMarmotSaysSo(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	here, there := h.flakyOwners(connected), h.flakyOwners(other)
@@ -63,6 +64,7 @@ func TestAToolThatNeverLeftMarmotSaysSo(t *testing.T) {
 }
 
 func TestAReplicaThatIsGoneWasSentNothing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	connected.cfg.ReplicaAddress = "127.0.0.1:1"
@@ -87,6 +89,7 @@ func (f hangingTools) ExecuteTool(ctx context.Context, _ string, _ map[string]an
 }
 
 func TestAConnectionLostOnTheWayIsNotCalledUnsent(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	tools := hangingTools{newFakePluginTools(), make(chan struct{})}

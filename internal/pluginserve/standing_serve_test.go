@@ -48,6 +48,7 @@ func (h *harness) sendAnyway(hub *Hub, on *toolServer, call ToolCall) error {
 }
 
 func TestAStandingApprovalRunsWhereThePolicySaysSo(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	specs := standingSpecs()
@@ -187,6 +188,7 @@ func TestAStandingApprovalRunsWhereThePolicySaysSo(t *testing.T) {
 
 // After an audit log was lost, what counts for a standing approval is when Marmot applied it, not when somebody gave it.
 func TestAStandingApprovalOutlivesALostAuditLog(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	lost := time.Now().Add(-time.Hour)

@@ -64,19 +64,20 @@ func newHarness(t *testing.T) *harness {
 	}
 }
 
-func registerServeTestPlugin(t *testing.T) {
-	t.Helper()
-	if _, err := plugin.GetRegistry().Get("servetest"); err == nil {
-		return
-	}
-	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
+var registerServeTest = sync.OnceValue(func() error {
+	return plugin.GetRegistry().Register(pluginsdk.Meta{
 		ID:            "servetest",
 		SupportsQuery: true,
 		ConfigSpec: []pluginsdk.ConfigField{
 			{Name: "host"},
 			{Name: "password", Sensitive: true},
 		},
-	}, nil))
+	}, nil)
+})
+
+func registerServeTestPlugin(t *testing.T) {
+	t.Helper()
+	require.NoError(t, registerServeTest())
 }
 
 type fakeChecker struct {
@@ -235,6 +236,7 @@ func collect(t *testing.T, stream pluginsdk.QueryStream) int {
 }
 
 func TestServeEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -262,6 +264,7 @@ func TestServeEndToEnd(t *testing.T) {
 }
 
 func TestServeEnforcesSignedRowLimit(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -273,6 +276,7 @@ func TestServeEnforcesSignedRowLimit(t *testing.T) {
 }
 
 func TestServeForwardsBetweenReplicas(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	source := newSourceName()
@@ -288,6 +292,7 @@ func TestServeForwardsBetweenReplicas(t *testing.T) {
 }
 
 func TestServeQueryWithNoConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -303,6 +308,7 @@ func TestServeQueryWithNoConnection(t *testing.T) {
 
 // A connection serving one source is never used for another, even one its own principal owns.
 func TestServeRoutesOnlyEnrolledSources(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -316,6 +322,7 @@ func TestServeRoutesOnlyEnrolledSources(t *testing.T) {
 }
 
 func TestServeStopsWhenSourceDeleted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -330,6 +337,7 @@ func TestServeStopsWhenSourceDeleted(t *testing.T) {
 }
 
 func TestSweepClosesSessionsOfPrincipalsThatMayNoLongerServe(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -346,6 +354,7 @@ func TestSweepClosesSessionsOfPrincipalsThatMayNoLongerServe(t *testing.T) {
 }
 
 func TestEnrolOwnership(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	enroller := h.enroller(hub)
@@ -369,6 +378,7 @@ func TestEnrolOwnership(t *testing.T) {
 }
 
 func TestEnrolValidatesInput(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	enroller := h.enroller(h.startHub())
 	principal := servePrincipal()
@@ -440,6 +450,7 @@ func (h *harness) enrolledCert(hub *Hub, principal auth.Principal) (*tls.Config,
 }
 
 func TestHubRefusesUnauthenticatedConnections(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -518,6 +529,7 @@ func TestHubRefusesUnauthenticatedConnections(t *testing.T) {
 }
 
 func TestServingProcessRejectsAnImpostorMarmot(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -541,6 +553,7 @@ func replicaClientWith(t *testing.T, hub *Hub, cfg *tls.Config) pb.ReplicaClient
 
 // A serving process replaces its certificate at half-life with a fresh key and enrolment, and keeps answering across the switch.
 func TestServeRenewsCertificateBeforeExpiry(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -583,6 +596,7 @@ func (h *harness) generationIDs() []string {
 
 // A graceful rotation moves a running serving process to the new keys without a restart: it learns them while the old ones are still in use, keeps answering once Marmot signs with the new key, and reconnects under the new CA when the old one is retired.
 func TestGracefulRotationKeepsServing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -628,6 +642,7 @@ func TestGracefulRotationKeepsServing(t *testing.T) {
 
 // An immediate rotation is for a compromise: Marmot drops every connection made under the old keys at once, and a running serving process refuses the new identity it has no overlap with until it is restarted.
 func TestImmediateRotationCutsOffServingProcesses(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -670,6 +685,7 @@ func (h *harness) serviceAccountKey(withLookup bool) (auth.Principal, auth.Crede
 
 // Deleting the API key a serving process enrolled with cuts it off within one sweep, not when its certificate expires.
 func TestDeletingTheAPIKeyClosesTheConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, keyID := h.serviceAccountKey(true)
@@ -688,6 +704,7 @@ func TestDeletingTheAPIKeyClosesTheConnection(t *testing.T) {
 }
 
 func TestExpiredAPIKeyClosesTheConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, keyID := h.serviceAccountKey(true)
@@ -702,6 +719,7 @@ func TestExpiredAPIKeyClosesTheConnection(t *testing.T) {
 
 // A key issued before keys had lookups could not be watched for revocation, so it cannot serve.
 func TestUntrackableAPIKeyCannotEnrol(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, _ := h.serviceAccountKey(false)
@@ -711,11 +729,13 @@ func TestUntrackableAPIKeyCannotEnrol(t *testing.T) {
 }
 
 func TestEnrolRefusesUnknownCredential(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, err := h.enroller(h.startHub()).Enrol(h.ctx, servePrincipal(), auth.Credential{}, enrolInput(t, nil, newSourceName()))
 	assert.ErrorIs(t, err, ErrForbidden)
 }
 func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	enroller := h.enroller(h.startHub())
 	if _, err := plugin.GetRegistry().Get("servetest-actions"); err != nil {
@@ -752,6 +772,7 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 
 // A process that says it is connected can be reached at once, from the first moment.
 func TestConnectedMeansMarmotHasTheSession(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	for range 20 {

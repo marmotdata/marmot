@@ -95,6 +95,7 @@ func (warehouse) GetByMRN(context.Context, string) (*asset.Asset, error) {
 }
 
 func TestAnAgentAsksForAChangeAPersonApprovesItAndItRunsOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)

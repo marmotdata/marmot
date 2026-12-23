@@ -58,6 +58,7 @@ func poolerInFront(t *testing.T, target string, mangle bool) (host string, port 
 }
 
 func TestTheLockIsNotTakenThroughAPooler(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	c := r.db.Config().ConnConfig
 	target := net.JoinHostPort(c.Host, fmt.Sprint(c.Port))

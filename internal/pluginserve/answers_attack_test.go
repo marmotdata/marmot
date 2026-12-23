@@ -20,6 +20,7 @@ import (
 
 // Only another server may ask whether a runner answers.
 func TestARunnerCannotAskWhetherAnotherAnswers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	on := h.serveTools(hub, true, scalePolicy)
@@ -91,6 +92,7 @@ func disowner(t *testing.T, hub *Hub, cfg *tls.Config, took *atomic.Int32) {
 
 // A runner that has had the whole of a call may have run it, whatever its end of the connection says about it, so the call goes to no other runner.
 func TestACallThatARunnerTookAndDisownedIsNotSentToAnother(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	one, two := h.startHub(), h.startHub()
 	honest := h.serveTools(two, true, scalePolicy)

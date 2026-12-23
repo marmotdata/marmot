@@ -81,6 +81,7 @@ func (r *rig) killAnd(runner *Runner, harm func(path string)) {
 }
 
 func TestHarmToTheAuditFileIsKeptAndSpentApprovalsStaySpent(t *testing.T) {
+	t.Parallel()
 	for name, harm := range map[string]func(t *testing.T, path string){
 		"cut short": func(t *testing.T, path string) {
 			data, err := os.ReadFile(path)
@@ -92,6 +93,7 @@ func TestHarmToTheAuditFileIsKeptAndSpentApprovalsStaySpent(t *testing.T) {
 		"written over halfway": func(t *testing.T, path string) { appendTo(t, path, `{"time":"2026-`) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			s := r.pipeline("p")
 			runner := r.server("one", time.Millisecond)
@@ -142,6 +144,7 @@ func (r *rig) rename(s *runs.Schedule, name string) {
 }
 
 func TestRenamingAPipelineKeepsTheRulesForItsOldName(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("prod")
 	runner := r.server("one", time.Millisecond)
@@ -164,6 +167,7 @@ func TestRenamingAPipelineKeepsTheRulesForItsOldName(t *testing.T) {
 }
 
 func TestASwitchedOffToolIsNotRouted(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -178,6 +182,7 @@ func TestASwitchedOffToolIsNotRouted(t *testing.T) {
 }
 
 func TestFilesOthersCouldHaveWrittenAreRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("p")
 	runner := r.server("one", time.Millisecond)
@@ -207,6 +212,7 @@ func TestFilesOthersCouldHaveWrittenAreRefused(t *testing.T) {
 }
 
 func TestALockInAnotherDatabaseIsNotTheLock(t *testing.T) {
+	t.Parallel()
 	ours, other := newRig(t), &rig{t: t, ctx: context.Background(), db: pgtest.TempDB(t)}
 	runner := ours.idleServer("one")
 	locker := runner.sup.locker.(pgLocker)
@@ -219,6 +225,7 @@ func TestALockInAnotherDatabaseIsNotTheLock(t *testing.T) {
 }
 
 func TestALockThatCannotBeLookedUpStopsTheRunner(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	main, err := pgxpool.New(r.ctx, r.dsn())
 	require.NoError(t, err)
@@ -245,6 +252,7 @@ func (r *rig) saying(name string, say map[string]any) *runs.Schedule {
 }
 
 func TestALongAnswerIsNotTakenForHarmNorHidesAny(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.saying("p", map[string]any{"plan": "{long}"})
 	runner := r.server("one", time.Millisecond)
@@ -271,6 +279,7 @@ func TestALongAnswerIsNotTakenForHarmNorHidesAny(t *testing.T) {
 }
 
 func TestRulesForEveryNameSurviveRenames(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s := r.pipeline("first")
 	runner := r.server("one", time.Millisecond)

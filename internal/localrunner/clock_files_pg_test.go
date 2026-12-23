@@ -43,6 +43,7 @@ func (r *rig) restarted(replica string) *Runner {
 
 // A file that the database does not know shows what was used, however old the file's own time says it is.
 func TestAnUnlistedFileCountsWhateverItsTimeSays(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	used, file := r.usedOnce()
 	r.sql(`DELETE FROM local_runner_audit WHERE file = $1`, filepath.Base(file))
@@ -53,6 +54,7 @@ func TestAnUnlistedFileCountsWhateverItsTimeSays(t *testing.T) {
 
 // An old file of this server's own that somebody tidied away is no harm, and what is approved from then on runs.
 func TestAnOldFileThatWasTidiedAwayIsNoFault(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	_, file := r.usedOnce()
 	r.restarted("one").Stop()
@@ -65,8 +67,10 @@ func TestAnOldFileThatWasTidiedAwayIsNoFault(t *testing.T) {
 
 // An approval used on one machine stays used on the next, which cannot read the first one's file, also when the database's clock was behind while it was used.
 func TestAUsedApprovalStaysUsedOnAnotherMachineWhenTheDatabasesClockWasBehind(t *testing.T) {
+	t.Parallel()
 	for name, behind := range map[string]string{"control: it was right": "0 hours", "three hours behind": "3 hours"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			used, _ := r.usedOnce()
 			r.sql(`UPDATE local_runner_audit SET updated_at = updated_at - $1::text::interval`, behind)

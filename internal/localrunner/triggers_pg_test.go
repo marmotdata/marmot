@@ -74,6 +74,7 @@ func (r *rig) hears(h *heard, name string) {
 }
 
 func TestOneSubscriptionFollowsTheRunnerForTheServersLife(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	h, other := &heard{times: map[string]int{}}, &heard{times: map[string]int{}}
@@ -115,6 +116,7 @@ func TestOneSubscriptionFollowsTheRunnerForTheServersLife(t *testing.T) {
 }
 
 func TestTriggersFollowTheRunnerToAnotherReplica(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	s, dir := r.watched("p")
 	one := r.server("one", 100*time.Millisecond)
@@ -137,6 +139,7 @@ func TestTriggersFollowTheRunnerToAnotherReplica(t *testing.T) {
 
 // A hub shared with runners outside Marmot carries the local runner's events too.
 func TestASharedHubDeliversEachEventOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	open := runner.opts.Open

@@ -38,6 +38,7 @@ func TestMain(m *testing.M) {
 	case len(os.Args) == 2 && os.Args[1] == holdRunner:
 		holdARunner()
 	}
+	pgtest.Beside(8)
 	code := pgtest.Main(m)
 	if pluginDir != "" {
 		_ = os.RemoveAll(pluginDir)

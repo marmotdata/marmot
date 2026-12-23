@@ -71,6 +71,7 @@ func TestNewBindingSeesChangesAndNothingElse(t *testing.T) {
 }
 
 func TestAToolRunsOnlyOnThePipelineAndSettingsItWasPlannedAgainst(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	key := bytes.Repeat([]byte{1}, 32)

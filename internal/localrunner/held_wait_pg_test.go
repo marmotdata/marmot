@@ -21,6 +21,7 @@ func (r *rig) waiting() (runner *Runner, child int, ended <-chan heldEnd) {
 
 // A switch that cannot be read cuts nothing off, and once it can be read again the stop counts.
 func TestAStopDuringAWaitCountsOnceItCanBeRead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, child, ended := r.waiting()
 	r.unreadable.Store(true)
@@ -38,6 +39,7 @@ func TestAStopDuringAWaitCountsOnceItCanBeRead(t *testing.T) {
 
 // A stop that is lifted while the runner is being cut off has a new runner start, and none stays behind.
 func TestAStopLiftedDuringAWaitStartsARunnerAgain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, child, ended := r.waiting()
 	r.held.Store(true)
@@ -51,6 +53,7 @@ func TestAStopLiftedDuringAWaitStartsARunnerAgain(t *testing.T) {
 
 // A server that shuts down during the wait, with every agent stopped at the same moment, is down as fast as either alone.
 func TestAShutdownDuringAWaitWithAStopEndsInTime(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner, child, ended := r.waiting()
 	r.held.Store(true)

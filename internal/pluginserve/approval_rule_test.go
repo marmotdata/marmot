@@ -81,6 +81,7 @@ sources:
 `
 
 func TestASoleAdminsApprovalIsAcceptedOnlyAsSignedAndAllowed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	specs := append(testToolManifest(), dropSpec())

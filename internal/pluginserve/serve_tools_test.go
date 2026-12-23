@@ -225,6 +225,7 @@ sources:
 `
 
 func TestServeToolsPlanAndExecuteEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	a := h.serveTools(connected, true, scalePolicy)
@@ -295,6 +296,7 @@ func TestServeToolsPlanAndExecuteEndToEnd(t *testing.T) {
 
 // TestServeToolsCarryALongParameter sends a parameter as long as a tool may declare, such as a page a tool writes, through a replica holding the session and a forwarding one, then approves and executes it: the whole value reaches the plugin, the approval covers it, and the audit log records its hash alone. One byte over the declared bound is refused before the plugin.
 func TestServeToolsCarryALongParameter(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	writePage := pluginsdk.ToolSpec{
@@ -369,6 +371,7 @@ func TestServeToolsCarryALongParameter(t *testing.T) {
 }
 
 func TestServeToolsRefusals(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 
@@ -502,6 +505,7 @@ func TestServeToolsRefusals(t *testing.T) {
 
 // An execute whose intent cannot be written is never run: no audit, no tool.
 func TestServeToolsFailClosedWhenTheAuditLogFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)
@@ -523,6 +527,7 @@ func TestServeToolsFailClosedWhenTheAuditLogFails(t *testing.T) {
 }
 
 func TestServeToolsRefusesToStartMisconfigured(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	start := func(t *testing.T, policy string, withAudit bool) error {
@@ -553,6 +558,7 @@ func TestServeToolsRefusesToStartMisconfigured(t *testing.T) {
 
 // Forwarded tools take the same signed forwards as queries: a replica certificate alone cannot have a replica act.
 func TestReplicaRefusesToolForwardsThatAreUnsignedOrReplayed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	a := h.serveTools(connected, true, scalePolicy)
@@ -604,6 +610,7 @@ func TestReplicaRefusesToolForwardsThatAreUnsignedOrReplayed(t *testing.T) {
 
 // A receipt that does not cover the output that arrived is reported, and the output is not passed off as verified.
 func TestServeToolReceiptMustCoverTheOutput(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)
@@ -626,6 +633,7 @@ func TestServeToolReceiptMustCoverTheOutput(t *testing.T) {
 }
 
 func TestAToolSwitchedOffIsNotSent(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)

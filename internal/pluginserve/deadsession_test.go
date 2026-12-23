@@ -38,6 +38,7 @@ func connectedTo(t *testing.T, h *harness, hub *Hub, source string) bool {
 }
 
 func TestAKilledServersSessionIsNotTakenForALiveOne(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	dead, asking := h.startHub(), h.startHub()
 	on := h.serveTools(dead, true, scalePolicy)
@@ -48,6 +49,7 @@ func TestAKilledServersSessionIsNotTakenForALiveOne(t *testing.T) {
 }
 
 func TestAServerThatComesBackDropsTheSessionsItHadAtItsAddress(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	dead, asking := h.startHub(), h.startHub()
 	on, elsewhere := h.serveTools(dead, true, scalePolicy), h.serveTools(asking, true, scalePolicy)
@@ -65,6 +67,7 @@ func TestAServerThatComesBackDropsTheSessionsItHadAtItsAddress(t *testing.T) {
 
 // A call can be on its way to a server that was replaced at the same address. The one there now says it has nothing, so the caller knows that nothing ran and asks the next.
 func TestAForwardToAReplicaThatWasReplacedIsKnownNotToHaveRun(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	dead, now, asking := h.startHub(), h.startHub(), h.startHub()
 	on := h.serveTools(dead, true, scalePolicy)
@@ -80,6 +83,7 @@ func TestAForwardToAReplicaThatWasReplacedIsKnownNotToHaveRun(t *testing.T) {
 
 // A server with no address for the others leaves a session nobody can be sent to, whether another server asks or the same one after it was started again.
 func TestASessionWithoutAnAddressCountsOnlyWhereItIsHeld(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	dead, asking := h.startHub(), h.startHub()
 	dead.cfg.ReplicaAddress, asking.cfg.ReplicaAddress = "", ""

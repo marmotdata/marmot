@@ -9,8 +9,10 @@ import (
 
 // One line from a clock that was ahead for a moment does not have every later start leave out what was written at the right time. This server's clock is right all along.
 func TestOneFutureDatedLineDoesNotHideWhatWasUsed(t *testing.T) {
+	t.Parallel()
 	for name, ahead := range map[string]time.Duration{"control: it was right": 0, "forty days ahead": 40 * 24 * time.Hour} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			s := r.pipeline("p")
 			first := r.server("one", time.Millisecond)
@@ -27,8 +29,10 @@ func TestOneFutureDatedLineDoesNotHideWhatWasUsed(t *testing.T) {
 
 // An approval used on one machine stays used on the next when the next one's clock was some minutes behind as it took over. The database's clock was right and says when the file was last written to.
 func TestAUsedApprovalStaysUsedWhenTheNextMachinesClockWasBehind(t *testing.T) {
+	t.Parallel()
 	for name, behind := range map[string]string{"control: it was right": "0 minutes", "five minutes behind": "5 minutes"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			used, _ := r.usedOnce()
 			r.restarted("two").Stop()

@@ -11,8 +11,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -74,6 +76,16 @@ func Main(m *testing.M) int {
 		}
 	}
 	return code
+}
+
+// Beside has up to n of a package's parallel tests run beside each other, however many processors there are: fewer would have tests that mostly wait do so in turn, and more would use up the server's connections. A -parallel on the command line wins. Call it before Main.
+func Beside(n int) {
+	flag.Parse()
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "test.parallel" })
+	if !given {
+		_ = flag.Set("test.parallel", strconv.Itoa(n))
+	}
 }
 
 func onServer(fn func(ctx context.Context, admin *pgx.Conn) error) error {

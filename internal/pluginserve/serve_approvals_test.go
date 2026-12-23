@@ -31,6 +31,7 @@ func (a *toolServer) planned(t *testing.T, hub *Hub, call ToolCall) ToolCall {
 }
 
 func TestServeApprovalsEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)
@@ -123,6 +124,7 @@ func TestServeApprovalsEndToEnd(t *testing.T) {
 }
 
 func TestServeApprovalsPolicyRules(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	scale := map[string]any{"namespace": "payments", "replicas": 3}
@@ -168,6 +170,7 @@ func TestServeApprovalsPolicyRules(t *testing.T) {
 
 // A restart reads spent approvals back from the audit log, so replaying an approval into a fresh process is refused before the plugin is called.
 func TestServeApprovalReplayAfterRestartIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source, principal := newSourceName(), servePrincipal()
@@ -291,6 +294,7 @@ sources:
 `
 
 func TestServeTriggersEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	received := make(chan VerifiedTriggerEvent, 16)

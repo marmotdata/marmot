@@ -32,6 +32,7 @@ func (r *rig) writtenAudit(runner *Runner, replica, name string, times ...time.T
 
 // A file that is gone cannot show what was used, so approvals from before its last line are refused, and for another server's all those from before it was missed. Only one of this server's own that was written to lately is a fault.
 func TestAMissingAuditFileRefusesWhatCameBeforeItsLastLine(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		replica string
 		ago     time.Duration
@@ -42,6 +43,7 @@ func TestAMissingAuditFileRefusesWhatCameBeforeItsLastLine(t *testing.T) {
 		"lately written":   {"one", time.Minute, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			runner := r.server("one", time.Millisecond)
 			last := time.Now().Add(-tc.ago).Truncate(time.Second)
@@ -74,6 +76,7 @@ func TestAMissingAuditFileRefusesWhatCameBeforeItsLastLine(t *testing.T) {
 
 // A file a month older than the newest is not read back, and one a little younger is. It says so itself: neither its record's date nor the file's counts, and one that does not end as recorded is read whatever it says.
 func TestOnlyAnAuditFileMuchOlderThanTheNewestIsNotReadBack(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	runner := r.server("one", time.Millisecond)
 	now := time.Now()
