@@ -113,6 +113,44 @@ The key protects a copied database or backup: without it, nobody can read the cr
 
 If your Compose file already sets `MARMOT_SERVER_ENCRYPTION_KEY`, keep it and leave `MARMOT_SERVER_ENCRYPTION_KEY_FILE` out. Marmot doesn't start with both.
 
+## Optional: let Marmot read from Docker
+
+Leave this out unless Marmot should see the containers on this machine. Whoever controls the Docker socket controls the whole machine, so never mount it into Marmot's own container. `marmot docker-proxy` runs from the same image in a second container, the only one that mounts the socket, and passes on a short, fixed list of calls. Through it Marmot can see containers, images, networks, volumes, events, logs and statistics. Nobody can create a container, run a command in one or read its files through it. The values of environment variables are removed before they reach Marmot. Logs pass as they are, including any secret a program prints.
+
+Add the group that owns the socket to `.env`, or set it to `0` with Docker Desktop:
+
+```bash
+echo "DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)" >> .env
+```
+
+Save this as `docker-compose.override.yaml` next to your Compose file:
+
+```yaml
+services:
+  marmot:
+    networks: [default, docker]
+
+  docker-proxy:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["docker-proxy", "--listen", "docker-proxy:2375"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${DOCKER_GID}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [docker]
+
+networks:
+  docker:
+    internal: true
+```
+
+Run `docker compose up -d` again. Marmot now reaches Docker at `tcp://docker-proxy:2375`, and only containers on the `docker` network can. The filter has no sign-in, so don't publish its port or add other containers to that network.
+
+To let Marmot restart, stop and start containers too, add `"--level", "lifecycle"` to the command. No level creates containers, because whoever can create a container can create one that controls the machine.
+
 ## Next steps
 
 - [Configuration reference](../Configure/index.md): every setting and its environment variable.
