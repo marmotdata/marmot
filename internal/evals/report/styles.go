@@ -13,6 +13,8 @@ const MessyFile = "messy.yaml"
 type StyleChange struct {
 	Style string
 	Pairs []StylePair
+	// Alone are cases that got no answer in one of the two writings
+	Alone []*CaseRuns
 	// Clean and Messy are the average of the cases' pass rates written well and this way, and Interval is where the difference lies
 	Clean, Messy float64
 	Interval     Interval
@@ -53,6 +55,7 @@ func (w writings) against(clean map[string]*CaseRuns) (out []StyleChange) {
 			p := StylePair{clean[key], w[style][key]}
 			s.Ended += p.Messy.Ended
 			if p.Clean == nil || len(p.Messy.Runs) == 0 {
+				s.Alone = append(s.Alone, p.Messy)
 				continue
 			}
 			s.Pairs, s.Runs = append(s.Pairs, p), s.Runs+len(p.Messy.Runs)
@@ -89,11 +92,15 @@ func (s StyleChange) worse(model string) (out [][]string) {
 	return out
 }
 
-// messy are the runs of every writing that is set against its case, each named by the case and the writing.
+// messy are the runs of every writing, each named by the case and the writing.
 func (r Row) messy() (out []*CaseRuns) {
 	for _, s := range r.Styles {
+		all := slices.Clone(s.Alone)
 		for _, p := range s.Pairs {
-			c := *p.Messy
+			all = append(all, p.Messy)
+		}
+		for _, one := range all {
+			c := *one
 			c.Case += "-" + s.Style
 			out = append(out, &c)
 		}

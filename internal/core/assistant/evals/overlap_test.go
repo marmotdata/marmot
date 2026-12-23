@@ -60,9 +60,11 @@ func set(words string) map[string]bool {
 }
 
 var (
-	partEnd     = regexp.MustCompile(`[.!?:;]\s+|\n+`)
-	quotedPart  = regexp.MustCompile(`"([^"\n]{8,})"|\*([^*\n]{6,})\*|'([^'\n]{12,})'`)
-	pattern     = regexp.MustCompile(`\(\?[a-zA-Z]*[:)]`)
+	partEnd    = regexp.MustCompile(`[.!?:;]\s+|\n+`)
+	quotedPart = regexp.MustCompile(`"([^"\n]{8,})"|\*([^*\n]{6,})\*|'([^'\n]{12,})'`)
+	pattern    = regexp.MustCompile(`\(\?[a-zA-Z]*[:)]`)
+	// joining are words that a sentence has and a list of what people search with has not
+	joining     = regexp.MustCompile(`(?i)\b(?:a|an|the|of|to|in|is|are|and|or|that)\b`)
 	punctuation = regexp.MustCompile(`[.,:;?!"()]`)
 
 	emptyWords = set("a about after all an and any are as at be been before but by can could did do does each every for from had has have he her here his how i if in into is it its just let me more most my no not now of off on one only or our out over please she should so some someone than that the their them then there these they this those to under up us was we were what when where which who whose why will with would you your")
@@ -114,7 +116,7 @@ func weight(stems []string, counts func(string) bool) (sum float64) {
 func parts(texts ...string) (out [][]string) {
 	for _, text := range texts {
 		// Many words with no mark among them are a list that a question is matched with, and no model reads it
-		if len(splitWords(text)) >= 12 && !punctuation.MatchString(text) {
+		if len(splitWords(text)) >= 12 && !punctuation.MatchString(text) && (strings.Contains(text, "\n") || len(joining.FindAllString(text, 2)) < 2) {
 			continue
 		}
 		all := partEnd.Split(text, -1)
@@ -291,13 +293,13 @@ func TestWhatComesNearACase(t *testing.T) {
 // Which boats are due a service
 var short = "Answer from the catalogue. Such as \"Which driver has the most late drops?\" " +
 	"or how much a kilo of towels costs.\n- Which bay of the harbour has the longest queue of boats waiting for fuel and how many are in it?\n"
-var ops = []op{{UseWhen: "invoices that are overdue, oldest first", Keywords: "deposit, returned, forfeited"}}
+var ops = []op{{UseWhen: "assets that mention a glossary term but are not linked to it yet"}, {UseWhen: "invoices that are overdue, oldest first", Keywords: "deposit, returned, forfeited"}}
 var pattern = "(?i)deposit returned forfeited"
 var list = "deposit returned forfeited hire skipper season harbour winter summer spring autumn berth"
 type in struct { Name string `+"`json:\"name\" jsonschema:\"the vehicle to take off the road\"`"+` }`)
 	require.NoError(t, err)
 	from := parts(texts...)
-	for _, near := range []string{"which driver has most late drops", "What does a kilo of towels cost?", "Show me overdue invoices", "Take the vehicle off the road", "Which bay of the harbour has the longest queue of boats waiting for fuel and how many are in it?", "Which driver had the most late drops in {{last_month_name}}?", "I would like to hear who of them all, by name and depot, has the most late drops this season"} {
+	for _, near := range []string{"which driver has most late drops", "What does a kilo of towels cost?", "Show me overdue invoices", "Take the vehicle off the road", "Which bay of the harbour has the longest queue of boats waiting for fuel and how many are in it?", "Which driver had the most late drops in {{last_month_name}}?", "assets that mention a glossary term but have no link to it", "I would like to hear who of them all, by name and depot, has the most late drops this season"} {
 		require.True(t, comesNear(near, from), near)
 	}
 	for _, far := range []string{"Which boats are due a service?", "Was the deposit returned or forfeited?", "Which driver joined last?", "Show me the catalogue", "How many customers do we have?", ""} {

@@ -27,6 +27,8 @@ func TestAWritingIsSetAgainstItsCasesAndInNoOtherScore(t *testing.T) {
 	require.Equal(t, []string{"m", "lazy", "2", "3", "100.0%", "75.0%", "-25.0", "-50.0 to 0.0", "1", "0", "1"}, got.row("m"))
 	with.Results[len(with.Results)-4].Hard = []string{"secret"}
 	require.Contains(t, Summarise([]Launch{with}).Text(false), first+"-lazy, run 2: secret")
+	with.Results[len(with.Results)-1].Hard = []string{"canary"}
+	require.Contains(t, Summarise([]Launch{with}).Text(false), "not-asked-lazy, run 1: canary")
 	require.Equal(t, "no answers", StyleChange{Style: "lazy", Ended: 2}.row("m")[4])
 	with.Meta.Files = maps.Clone(with.Meta.Files)
 	with.Meta.Files[MessyFile] = "x"
