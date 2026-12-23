@@ -152,6 +152,15 @@ func (h *Hub) Start() error {
 		return fmt.Errorf("listening for serving plugins on %s: %w", h.cfg.ListenAddress, err)
 	}
 	h.listener = listener
+	if h.cfg.ReplicaAddress != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+		err := h.store.deleteFormerSessions(ctx, h.replicaID, h.cfg.ReplicaAddress)
+		cancel()
+		if err != nil {
+			// They stop counting by themselves once their last heartbeat is old.
+			log.Warn().Err(err).Msg("Could not clear the serve sessions an earlier server left at this address")
+		}
+	}
 
 	// Replica connections reach this server after the listener's mutual TLS handshake; gRPC is handed that connection's verified state, and every call is checked to come from a replica.
 	h.replicaConns = newConnListener(listener.Addr())
@@ -690,10 +699,11 @@ func (h *Hub) plan(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 	return resp, err
 }
 
-// saysNotConnected reports whether another replica answered that it no longer holds a session for the source, so nothing was sent.
+// saysNotConnected reports whether another replica answered that it no longer holds a session for the source, or that it is not the one that did, so nothing was sent.
 func saysNotConnected(err error) bool {
 	st := status.Convert(err)
-	return st.Code() == codes.Unavailable && st.Message() == ErrNotConnected.Error()
+	return st.Code() == codes.Unavailable && st.Message() == ErrNotConnected.Error() ||
+		st.Code() == codes.PermissionDenied && st.Message() == errOtherReplica.Error()
 }
 
 // execute sends an execute to the source's serving process, and returns the session it went to, or nil when it was forwarded.
@@ -792,19 +802,26 @@ func (h *Hub) peerFor(ctx context.Context, source string, owner Owner, tried []s
 	if i < 0 {
 		return nil, ErrNotConnected
 	}
-	target := replicas[i]
+	conn, err := h.peerConn(replicas[i].address)
+	if err != nil {
+		return nil, err
+	}
+	return &replicaConn{id: replicas[i].id, conn: conn}, nil
+}
 
+// peerConn is the mutual TLS connection to the replica at address, shared by everything sent there.
+func (h *Hub) peerConn(address string) (*grpc.ClientConn, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if conn, ok := h.peers[target.address]; ok {
-		return &replicaConn{id: target.id, conn: conn}, nil
+	if conn, ok := h.peers[address]; ok {
+		return conn, nil
 	}
-	conn, err := grpc.NewClient(target.address, grpc.WithTransportCredentials(credentials.NewTLS(h.clientTLS())))
+	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(h.clientTLS())))
 	if err != nil {
-		return nil, fmt.Errorf("connecting to replica %s: %w", target.address, err)
+		return nil, fmt.Errorf("connecting to replica %s: %w", address, err)
 	}
-	h.peers[target.address] = conn
-	return &replicaConn{id: target.id, conn: conn}, nil
+	h.peers[address] = conn
+	return conn, nil
 }
 
 // clientTLS is how a replica dials another: TLS 1.3, the peer verified against this instance's CA under the fixed replica server name, and this replica's own certificate presented.
@@ -828,6 +845,11 @@ func (r *replicaService) accept(ctx context.Context, signed *pb.SignedForward, o
 	fq, err := r.hub.forwards.verify(signed)
 	if err == nil && fq.Operation != op {
 		err = fmt.Errorf("%w: wrong operation", ErrRejected)
+	}
+	if errors.Is(err, errOtherReplica) {
+		// The one it was meant for had this address before. Nothing ran, and saying why sends the caller on to the next.
+		log.Info().Msg("Refused a query forwarded to the server that had this address before")
+		return nil, Owner{}, status.Error(codes.PermissionDenied, errOtherReplica.Error())
 	}
 	if err != nil {
 		log.Warn().Err(err).Msg("Refused forwarded query")

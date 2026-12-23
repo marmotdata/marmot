@@ -169,13 +169,64 @@ func checkServedTools(name string, sa *ServedTools) error {
 	return nil
 }
 
-// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to any replica. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNotConnected when no enrolment of the source's owner has reported one.
+// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to a replica that answers. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNotConnected when no enrolment of the source's owner has reported one.
 func (h *Hub) ServedTools(ctx context.Context, source string) (*ServedTools, bool, error) {
 	owner, err := h.owners(ctx, source)
 	if err != nil {
 		return nil, false, err
 	}
-	return h.store.servedTools(ctx, source, owner, sessionFreshness)
+	served, connected, err := h.store.servedTools(ctx, source, owner, sessionFreshness)
+	if err != nil || !connected {
+		return served, false, err
+	}
+	if connected, err = h.answered(ctx, source, owner); err != nil {
+		return nil, false, err
+	}
+	return served, connected, nil
+}
+
+// answered reports whether a serving process for source can be sent something from here: one connected here answers, or another replica that says it holds one does. A replica that was killed leaves its sessions behind, and they look live until their last heartbeat is old.
+func (h *Hub) answered(ctx context.Context, source string, owner Owner) (bool, error) {
+	if s := h.localSession(source, owner); s != nil && s.answers(ctx, peerDialTimeout) {
+		return true, nil
+	}
+	replicas, err := h.store.remoteReplicas(ctx, source, owner.Type, owner.ID, h.replicaID, sessionFreshness)
+	if err != nil {
+		return false, err
+	}
+	// All at once, so one that is gone does not hold up the one that took over from it.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	up := make(chan bool, len(replicas))
+	for _, r := range replicas {
+		go func() {
+			conn, err := h.peerConn(r.address)
+			up <- err == nil && reachPeer(ctx, conn) == nil
+		}()
+	}
+	for range replicas {
+		if <-up {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// answers reports whether the process at the other end answers within limit. A machine that went away closes nothing, so its connection looks open until its keepalive fails.
+func (s *session) answers(ctx context.Context, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	pong := make(chan bool, 1)
+	go func() {
+		_, err := s.mux.Ping()
+		pong <- err == nil
+	}()
+	select {
+	case ok := <-pong:
+		return ok
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (s *Store) servedTools(ctx context.Context, source string, owner Owner, freshness time.Duration) (*ServedTools, bool, error) {

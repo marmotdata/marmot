@@ -249,13 +249,22 @@ func (s *Store) deleteSession(ctx context.Context, enrolmentID, replicaID string
 	return nil
 }
 
+// deleteFormerSessions deletes the sessions of whoever had address before replicaID. Only one process can listen there, so it is gone, and one that was killed deleted nothing itself.
+func (s *Store) deleteFormerSessions(ctx context.Context, replicaID, address string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM plugin_serve_sessions WHERE replica_address = $1 AND replica_id <> $2`, address, replicaID)
+	if err != nil {
+		return fmt.Errorf("deleting the sessions of an earlier server: %w", err)
+	}
+	return nil
+}
+
 // remoteReplica is another replica holding a serving connection: its id, which forwards to it are signed for, and the address it is reached on.
 type remoteReplica struct {
 	id      string
 	address string
 }
 
-// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner, the one heard from last first. A replica that ended without closing its sessions still counts as fresh for a while, behind the one that took over from it.
+// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner, the one heard from last first. One with no address cannot be reached, so it is left out. A replica that ended without closing its sessions still counts as fresh for a while, behind the one that took over from it.
 func (s *Store) remoteReplicas(ctx context.Context, source, ownerType, ownerID, selfReplicaID string, freshness time.Duration) ([]remoteReplica, error) {
 	rows, err := s.db.Query(ctx,
 		`SELECT s.replica_id::text, s.replica_address
@@ -264,7 +273,7 @@ func (s *Store) remoteReplicas(ctx context.Context, source, ownerType, ownerID, 
 		 WHERE $1 = ANY(e.sources)
 		   AND e.principal_type = $2 AND e.principal_id = $3
 		   AND e.expires_at > NOW()
-		   AND s.replica_id <> $4
+		   AND s.replica_id <> $4 AND s.replica_address <> ''
 		   AND s.heartbeat_at > NOW() - $5::interval
 		 GROUP BY s.replica_id, s.replica_address
 		 ORDER BY MAX(s.heartbeat_at) DESC`,
