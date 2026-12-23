@@ -298,18 +298,19 @@ View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`.
 marmot changes <list | show | decide | stop | resume> [flags]
 ```
 
-Look at the changes agents and people ask for through plugin tools, decide them and stop them all. `list --waiting` shows only those you may approve now.
+Look at the [changes](approve-changes.md) agents and people ask for through plugin tools, decide them and stop everything. `list --waiting` shows only those you may approve now:
 
 ```bash
 marmot changes list --waiting
-marmot changes decide 7c0f1b1e-6f0e-4b55-9a53-0d3b7a1f2c11
+marmot changes show <change-id>
+marmot changes decide <change-id>
 marmot changes stop --reason "Orders are failing"
 marmot changes resume
 ```
 
-You approve and decline in your browser, signed in as yourself. `decide` shows the change, opens its page and waits to tell you what became of it. `resume` does the same after a stop. The CLI's own token can do neither, because any program or agent on your machine could use it. Over SSH the command prints the address instead, for you to open on another machine.
+`decide` and `resume` open the page in your browser, where you approve or resume signed in as yourself, and wait for the outcome. The CLI's own token can do neither, because any program on your machine could use it. Over SSH, or with `--no-launch-browser`, they print the address for you to open elsewhere.
 
-`stop` acts at once, for every agent and every change on the instance. Agents under way are cancelled and none starts. A change that was running may or may not have happened, so look at its target. Stopping and resuming need the `tool:manage` permission, which admins hold by default. A script can stop everything with an API key.
+`stop` [stops every agent and every change](approve-changes.md#stop-everything) at once, without asking first. A script can run it with an API key that holds `tool:manage`.
 
 ### marmot query
 
@@ -468,12 +469,12 @@ Print every command, flag, exit code and setting as one JSON document, with whet
 marmot verify [--head-file <path>] [--file <export>]
 ```
 
-Check that the record of every change has not been altered. It exits with `1` when something is wrong.
+Check that the [record of every change](Configure/plugin-tools.md#audit-log) hasn't been altered. It exits with `1` when something is wrong.
 
 | Flag | What it does |
 | --- | --- |
 | `--head-file` | Compare with what the last check wrote to this file, then write what this one found |
-| `--file` | Check an export of the log instead, with no server |
+| `--file` | Check an [export of the log](Configure/plugin-tools.md#export-the-change-log) instead, with no server |
 
 ### marmot plugins
 
