@@ -13,16 +13,17 @@ import (
 // statuses are the codes of refusals answered with something other than 409.
 var statuses = map[string]int{
 	// Also the answer to someone a change is not for, who learns nothing more than about one that does not exist.
-	"not_found":       http.StatusNotFound,
-	"asset_not_found": http.StatusNotFound,
-	"not_signed_in":   http.StatusForbidden,
-	"reauth_required": http.StatusForbidden,
-	"not_allowed":     http.StatusForbidden,
-	"denied":          http.StatusForbidden,
-	"confirm_name":    http.StatusUnprocessableEntity,
-	"runner_offline":  http.StatusServiceUnavailable,
-	"unavailable":     http.StatusServiceUnavailable,
-	"busy":            http.StatusServiceUnavailable,
+	"not_found":        http.StatusNotFound,
+	"asset_not_found":  http.StatusNotFound,
+	"not_signed_in":    http.StatusForbidden,
+	"decide_in_marmot": http.StatusForbidden,
+	"reauth_required":  http.StatusForbidden,
+	"not_allowed":      http.StatusForbidden,
+	"denied":           http.StatusForbidden,
+	"confirm_name":     http.StatusUnprocessableEntity,
+	"runner_offline":   http.StatusServiceUnavailable,
+	"unavailable":      http.StatusServiceUnavailable,
+	"busy":             http.StatusServiceUnavailable,
 }
 
 // classify turns an error from the service into what a client is told. known is false for one whose text may not be shown.

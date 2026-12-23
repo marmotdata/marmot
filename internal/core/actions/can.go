@@ -63,6 +63,7 @@ var refusalCodes = []struct {
 	{ErrClosed, "closed"},
 	{ErrAlreadyApproved, "already_approved"},
 	{ErrNotSignedIn, "not_signed_in"},
+	{ErrDecideInMarmot, "decide_in_marmot"},
 	{ErrReauthRequired, "reauth_required"},
 	{ErrConfirmTarget, NeedsConfirmName},
 	{ErrNotAllowed, "not_allowed"},
@@ -281,7 +282,7 @@ func (f *facts) runs(ctx context.Context, p *Proposal) (*servedTool, error) {
 	return sa, nil
 }
 
-// mayDecide is what every decision takes but withdrawing what one asked for: a person's own sign-in and permission to approve.
+// mayDecide is what every decision takes but turning a change down: a person's own sign-in and permission to approve.
 func (s *Service) mayDecide(ctx context.Context, who Person) error {
 	if err := s.deciding(ctx, who); err != nil {
 		return err
@@ -409,15 +410,18 @@ func askedFor(p *Proposal, who Person) bool {
 // mayReject is asked with p locked. Withdrawing what one asked for takes no more than being active still, since it only ever stops something.
 func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposal) error {
 	if askedFor(p, who) {
-		if err := f.s.deciding(ctx, who); err != nil {
+		if err := f.s.stopping(ctx, who); err != nil {
 			return err
 		}
 		if err := stillActive(ctx, q, who); err != nil {
 			return err
 		}
 	} else {
-		if err := f.s.mayDecide(ctx, who); err != nil {
+		if err := f.s.stopping(ctx, who); err != nil {
 			return err
+		}
+		if !who.approves {
+			return errMayNotApprove
 		}
 		if err := f.s.known(ctx, q, p, who); err != nil {
 			return err

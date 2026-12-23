@@ -205,6 +205,8 @@ var (
 	ErrNotAllowed      = errors.New("you may not decide this change")
 	// ErrNotSignedIn means the request did not come from a person's own sign-in: an API key, an app they connected, a service account or the assistant.
 	ErrNotSignedIn = errors.New("only a person signed in to Marmot can decide this: an API key, a connected app or the assistant cannot")
+	// ErrDecideInMarmot means a person in chat asked for what is only decided in Marmot itself.
+	ErrDecideInMarmot = errors.New("open this change in Marmot to do that")
 	// ErrReauthRequired means the change needs a sign-in within auth.RecentSignInWindow.
 	ErrReauthRequired = errors.New("confirm it's you: this needs a sign-in within the last hour")
 	// ErrConfirmTarget means a sole admin must type the target's name, Proposal.ConfirmName, exactly.

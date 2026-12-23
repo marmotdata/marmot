@@ -15,6 +15,7 @@ import (
 	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/mcp"
 )
@@ -139,9 +140,17 @@ func (p *pluginTools) Undo(ctx context.Context, c assistant.Caller, ref string) 
 	return changeCard(change), nil
 }
 
-// person is who decides, once they hold what the same request to /api/v1/actions takes.
+// person is who decides, once they hold what the same request to /api/v1/actions takes. Someone asking from a chat platform has no sign-in, and the service decides what that leaves them.
 func (p *pluginTools) person(ctx context.Context, c assistant.Caller, needs ...[2]string) (actions.Person, error) {
-	who, err := p.broker.SignedIn(ctx, signInOf(c))
+	var (
+		who actions.Person
+		err error
+	)
+	if c.Credential.Type == auth.CredentialChat {
+		who, err = p.broker.ChatPerson(ctx, c.UserID, c.Via.Surface)
+	} else {
+		who, err = p.broker.SignedIn(ctx, signInOf(c))
+	}
 	if err != nil {
 		return actions.Person{}, refusal(err)
 	}

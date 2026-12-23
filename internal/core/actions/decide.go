@@ -282,10 +282,10 @@ func (f *facts) askerMayStill(ctx context.Context, p *Proposal) error {
 	return err
 }
 
-// Reject closes a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, with no permission to approve and whatever has changed since.
+// Reject closes a change without running it, however many people have approved it. Whoever may approve it can, and so can whoever asked for it, with no permission to approve and whatever has changed since. It takes a ChatPerson too, since it only ever stops something.
 func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*Proposal, error) {
 	// Asked first, so that nobody else can have a change locked.
-	if err := s.deciding(ctx, who); err != nil {
+	if err := s.stopping(ctx, who); err != nil {
 		return nil, err
 	}
 	if !who.approves {
@@ -309,7 +309,7 @@ func (s *Service) Reject(ctx context.Context, who Person, id, reason string) (*P
 			WHERE id = $1`, p.ID, cleanLine(who.subject(), 255), now, reason); err != nil {
 			return fmt.Errorf("rejecting the change: %w", err)
 		}
-		return Append(ctx, tx, now, p.entry(EventRejected, who.subject(), map[string]any{"reason": reason}))
+		return Append(ctx, tx, now, p.entry(EventRejected, who.subject(), map[string]any{"reason": reason, "via": who.via()}))
 	})
 	if err != nil {
 		return nil, err

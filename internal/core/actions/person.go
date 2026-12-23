@@ -2,13 +2,18 @@ package actions
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"regexp"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
-// Person is someone signed in to Marmot as themselves, the only one who decides an action. Its fields are private and SignedIn is all that fills them in, so holding one means the sign-in was checked here. The zero Person decides nothing.
+// Person is someone signed in to Marmot as themselves, the only one who decides an action, or someone who pressed a button in chat, who may only turn one down. Its fields are private and SignedIn and ChatPerson are all that fill them in, so holding one means who it is was checked here. The zero Person decides nothing.
 type Person struct {
 	userID          string
 	username        string
@@ -16,12 +21,22 @@ type Person struct {
 	// approves and views are whether they may approve tools and view assets, from the request they came with.
 	approves bool
 	views    bool
+	// chat is the platform a ChatPerson pressed on, and empty for a sign-in. Nobody in chat has an authenticatedAt, so none is ever recently signed in.
+	chat string
 }
 
 // ID is the person's user id.
 func (p Person) ID() string { return p.userID }
 
 func (p Person) subject() string { return userSubject(p.username) }
+
+// via is where the person decided, for the log.
+func (p Person) via() string {
+	if p.chat != "" {
+		return "chat:" + p.chat
+	}
+	return "marmot"
+}
 
 // SignIn is what a request authenticated with, from its context and Authorization header.
 type SignIn struct {
@@ -52,6 +67,32 @@ func (s *Service) SignedIn(ctx context.Context, in SignIn) (Person, error) {
 	return Person{userID: u.ID, username: u.Username, authenticatedAt: at, approves: in.Principal.HasPermission("tool", "approve"), views: in.Principal.HasPermission("assets", "view")}, nil
 }
 
+// chatPlatform is the shape of a chat platform's name.
+var chatPlatform = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,19}$`)
+
+// ChatPerson returns the person with an id as they stand now, for a button they pressed on a chat platform such as slack. The caller has checked the platform's signature on the press and which account its sender is linked to. ErrNotSignedIn is the answer for anyone who could not sign in to Marmot now: an account that is gone, deactivated, invited, has to choose a new password or is nobody's.
+//
+// It is no sign-in, so whatever asks for a recent one refuses it.
+func (s *Service) ChatPerson(ctx context.Context, userID, platform string) (Person, error) {
+	if userID == "" || !chatPlatform.MatchString(platform) || s.assistantAsks(ctx) {
+		return Person{}, ErrNotSignedIn
+	}
+	who := Person{userID: userID, chat: platform}
+	err := s.db.QueryRow(ctx, `
+		SELECT u.username FROM users u WHERE u.id::text = $1 AND u.active AND NOT u.must_change_password AND u.username <> ALL($2)
+			AND NOT EXISTS (SELECT 1 FROM user_invites ui WHERE ui.user_id = u.id)`, userID, reservedUsernames).Scan(&who.username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Person{}, ErrNotSignedIn
+	}
+	if err != nil {
+		return Person{}, fmt.Errorf("reading the person's account: %w", err)
+	}
+	if who.approves, err = s.deps.People.Holds(ctx, s.db, ApproverUser, userID, "tool", "approve"); err != nil {
+		return Person{}, err
+	}
+	return who, nil
+}
+
 // assistantAsks reports whether the assistant made the request. With no way to tell, it did.
 func (s *Service) assistantAsks(ctx context.Context) bool {
 	return s.deps.OnBehalf == nil || s.deps.OnBehalf(ctx)
@@ -59,7 +100,18 @@ func (s *Service) assistantAsks(ctx context.Context) bool {
 
 // deciding is checked again on every decision, since a Person may have been taken from a request the assistant then made calls under.
 func (s *Service) deciding(ctx context.Context, who Person) error {
-	if who.userID == "" || who.authenticatedAt.IsZero() || s.assistantAsks(ctx) {
+	if err := s.stopping(ctx, who); err != nil {
+		return err
+	}
+	if who.chat != "" {
+		return ErrDecideInMarmot
+	}
+	return nil
+}
+
+// stopping is deciding for what only ever stops a change, which someone in chat may do too.
+func (s *Service) stopping(ctx context.Context, who Person) error {
+	if who.userID == "" || (who.authenticatedAt.IsZero() && who.chat == "") || s.assistantAsks(ctx) {
 		return ErrNotSignedIn
 	}
 	return nil
