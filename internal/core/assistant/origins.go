@@ -67,7 +67,7 @@ func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Or
 		case clean(ctx, rest):
 			return part
 		case part.Source == hasAddress && rest.Kind == sensitivity.Knowledge:
-			return leavable(hasAddress, slices.Concat(part.MRNs, rest.MRNs)...)
+			return withLooks(leavable(hasAddress, slices.Concat(part.MRNs, rest.MRNs)...), slices.Concat(part.Beside, rest.Beside)...)
 		}
 		// With anything else in it the text is not fit to send once the part is left out
 		return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: cmp.Or(rest.From.Why, "Used several results together, which may hold sensitive data")})
@@ -197,7 +197,7 @@ func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, 
 	if len(from.MRNs) > 0 {
 		rest = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: from.MRNs}
 	}
-	return withoutAddresses(text), rest, true
+	return withoutAddresses(text), withLooks(rest, from.Beside...), true
 }
 
 // QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
