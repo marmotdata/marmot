@@ -19,7 +19,7 @@ Agents run inside the Marmot server, which connects out to the language model th
 
 ## Choose the model
 
-Agents use the **Default model for agents**, and drafts are written by the **Default model for chat**. [Choose the defaults](models.md#choose-the-defaults) covers both. An agent can also name a model of its own.
+Agents use the default model for agents, and drafts are written by the default model for chat. [Choose the defaults](models.md#choose-the-defaults) covers both. An agent can also name a model of its own.
 
 Each agent sends what it reads to its model, which can include rows from your data. If that data must stay on your network, connect only models that run there.
 

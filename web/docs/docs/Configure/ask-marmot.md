@@ -31,15 +31,15 @@ Until a model is connected, Ask Marmot offers the way to add one:
 
 1. Open **Settings → Models** and select **Add model**.
 2. Fill in the form. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
-3. Select **Test connection**, then **Add model**.
+3. Select **Add model**. Marmot tests the model before it adds it.
 
 Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
 
 ## Choose the model that answers
 
-The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models** and set the **Default model for chat** under **Defaults**.
+The first model you connect answers until you choose another, and adding more doesn't change that. To choose, open **Settings → Models**, open the menu on the model's row and select **Use for chat**.
 
-If you delete the model that answers, or set the default to **None chosen** with several connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
+If you delete the model that answers while several others are connected, Ask Marmot shows **Choose a model for chat** and answers nothing until you choose one.
 
 A new default also applies to conversations already under way, and the new model [receives what was said in them](../ask-marmot.md#which-model-answers).
 
