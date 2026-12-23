@@ -288,7 +288,11 @@ func lookLlama(ctx context.Context, client *http.Client, root string) *FoundMode
 	var small *FoundModel
 	asked := 0
 	for _, m := range list.Data {
-		if m.OwnedBy != llamaOwner || m.Meta.ContextTokens <= 0 || (m.Meta.Trained > 0 && m.Meta.Trained < MinContextTokens) || m.Meta.Size < leastWeights || !plainName.MatchString(m.ID) {
+		name := m.ID
+		if len(list.Data) == 1 {
+			name = llamaName(name)
+		}
+		if m.OwnedBy != llamaOwner || m.Meta.ContextTokens <= 0 || (m.Meta.Trained > 0 && m.Meta.Trained < MinContextTokens) || m.Meta.Size < leastWeights || !plainName.MatchString(name) {
 			continue
 		}
 		if asked++; asked > maxShown {
@@ -302,7 +306,7 @@ func lookLlama(ctx context.Context, client *http.Client, root string) *FoundMode
 		if ask(ctx, client, lookupTimeout, root+"/props?autoload=false&model="+url.QueryEscape(m.ID), nil, &props) != nil || !props.Can.Tools {
 			continue
 		}
-		f := FoundModel{Model: m.ID, ContextTokens: m.Meta.ContextTokens, Here: true}
+		f := FoundModel{Model: name, ContextTokens: m.Meta.ContextTokens, Here: true}
 		if !tooSmall(f) {
 			return &f
 		}
@@ -311,6 +315,18 @@ func lookLlama(ctx context.Context, client *http.Client, root string) *FoundMode
 		}
 	}
 	return small
+}
+
+// wholePath is how the name of a model starts that is the whole path of its file, on any system.
+var wholePath = regexp.MustCompile(`^(/|\\\\|[A-Za-z]:[/\\])`)
+
+// llamaName is what to call a model that llama.cpp's server names id. One started from a file, without a name, is named by the file's whole path, which tells everyone who sees the model where somebody keeps it. The server holds only that model then and answers to any name.
+func llamaName(id string) string {
+	if !wholePath.MatchString(id) {
+		return id
+	}
+	id = strings.TrimRight(id, `/\ `)
+	return id[strings.LastIndexAny(id, `/\`)+1:]
 }
 
 // ask makes one request and reads the JSON it is answered with. A body makes it a POST.

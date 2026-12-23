@@ -240,6 +240,7 @@ func TestWhichLlamaServerModelIsOffered(t *testing.T) {
 		want         []FoundModel
 	}{
 		{"the one it runs", models(entry("ggml-org/Qwen-GGUF:Q4_K_M", "llamacpp", "32768")), map[string]string{"ggml-org/Qwen-GGUF:Q4_K_M": tools}, []FoundModel{{Model: "ggml-org/Qwen-GGUF:Q4_K_M", ContextTokens: 32768}}},
+		{"one started from a file, without its folders", models(entry("/home/ada/models/q.gguf", "llamacpp", "32768")), map[string]string{"/home/ada/models/q.gguf": tools}, []FoundModel{{Model: "q.gguf", ContextTokens: 32768}}},
 		{"with a small window, which can be raised", models(entry("q.gguf", "llamacpp", "4096")), map[string]string{"q.gguf": tools}, []FoundModel{{Model: "q.gguf", ContextTokens: 4096}}},
 		{"of several, one that is loaded with room", models(`{"id":"cold","owned_by":"llamacpp","context_length":262144}`, entry("small", "llamacpp", "4096"), entry("large", "llamacpp", "65536")),
 			map[string]string{"cold": tools, "small": tools, "large": tools}, []FoundModel{{Model: "large", ContextTokens: 65536}}},

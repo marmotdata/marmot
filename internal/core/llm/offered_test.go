@@ -45,6 +45,9 @@ func TestOfferedByAnotherServer(t *testing.T) {
 	}{
 		{"only one is the one", `{"data":[{"id":"only","max_model_len":40960}]}`, []OfferedModel{{ID: "only", ContextTokens: 40960, Suggested: true}}, false},
 		{"llama.cpp's server, which lists the most a model supports", `{"data":[{"id":"a","owned_by":"llamacpp","context_length":262144}]}`, []OfferedModel{{ID: "a", Suggested: true}}, false},
+		{"llama.cpp's server, which names a model by the path of its file", `{"data":[{"id":"/home/ada/models/a.gguf","owned_by":"llamacpp","context_length":262144}]}`, []OfferedModel{{ID: "a.gguf", Suggested: true}}, false},
+		{"and keeps in a folder that sounds like no chat model", `{"data":[{"id":"C:\\Users\\Ada\\embeddings\\a.gguf","owned_by":"llamacpp"}]}`, []OfferedModel{{ID: "a.gguf", Suggested: true}}, false},
+		{"several of llama.cpp's, which are asked for by their names", `{"data":[{"id":"/a/q.gguf","owned_by":"llamacpp"},{"id":"org/q.gguf","owned_by":"llamacpp"}]}`, []OfferedModel{{ID: "/a/q.gguf"}, {ID: "org/q.gguf"}}, false},
 		{"several that nothing tells apart", `{"data":[{"id":"a","context_length":1000000},{"id":"b"},{"id":""}]}`, []OfferedModel{{ID: "a", ContextTokens: 1000000}, {ID: "b"}}, false},
 		{"none", `{"data":[]}`, []OfferedModel{}, false},
 		{"something else", `{"status":"ok"}`, nil, true},

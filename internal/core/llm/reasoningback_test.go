@@ -360,3 +360,31 @@ func TestReasoningAndTheHistory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"-", "-"}, reasoned(t, g, 0))
 }
+
+func TestAReplyFromLlamaServerDoesNotTellWhereItsFileIs(t *testing.T) {
+	const whole = `{"model":"/home/ada/models/q.gguf","choices":[{"message":{"role":"assistant","content":"Two."},"finish_reason":"stop"}]}`
+	const piece = `{"model":"/home/ada/models/q.gguf","choices":[{"delta":{"content":"Two."},"finish_reason":"stop"}]}`
+	for server, want := range map[string]string{"llama.cpp": "q.gguf", "nginx": "/home/ada/models/q.gguf"} {
+		by := func(do func(http.ResponseWriter)) func(http.ResponseWriter) {
+			return func(w http.ResponseWriter) { w.Header().Set("Server", server); do(w) }
+		}
+		m, _ := newFakeOpenAI(t, OpenAIConfig{}, by(statusReply(200, nil, whole)), by(streamReply(piece)))
+		c, err := m.Chat("c", "s", nil, nil)
+		require.NoError(t, err)
+		reply, err := c.Send(t.Context(), Turn{Text: "How many?"})
+		require.NoError(t, err)
+		assert.Equal(t, want, reply.Model)
+		reply, err = c.SendStream(t.Context(), Turn{Text: "And now?"}, func(string) {})
+		require.NoError(t, err)
+		assert.Equal(t, want, reply.Model)
+	}
+}
+
+func TestWhatAModelOfLlamaServerIsCalled(t *testing.T) {
+	for id, want := range map[string]string{
+		"/home/ada/My Models/q.gguf": "q.gguf", `C:\Users\Ada\Q.GGUF`: "Q.GGUF", "C:/Users/Ada/q": "q", `\\nas\ada\q.bin`: "q.bin", "/home/ada/q.gguf/ ": "q.gguf",
+		"org/model": "org/model", "org/model-GGUF:Q4": "org/model-GGUF:Q4", "org/model.gguf": "org/model.gguf", "q.gguf": "q.gguf", "": "",
+	} {
+		assert.Equal(t, want, llamaName(id), id)
+	}
+}

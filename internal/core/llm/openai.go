@@ -500,6 +500,14 @@ func failsOnReasoning(err error, req openAIRequest) bool {
 		slices.ContainsFunc(req.Messages, func(m openAIWireMessage) bool { return m.ReasoningContent != "" })
 }
 
+// answeredBy is the model a reply says it is from. llama.cpp's server calls it by its own name, whatever was asked for.
+func answeredBy(resp *http.Response, model string) string {
+	if resp.Header.Get("Server") == llamaServer {
+		return llamaName(model)
+	}
+	return model
+}
+
 // sendOnce asks for the reply to turn and keeps both.
 func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, error) {
 	messages, err := c.next(turn)
@@ -530,7 +538,7 @@ func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, e
 	if choice.FinishReason != nil {
 		finish = *choice.FinishReason
 	}
-	reply := c.keep(messages, out.Model, choice.Message.Content, c.thoughtIn(resp, choice.Message), choice.Message.ToolCalls, finish, out.Usage)
+	reply := c.keep(messages, answeredBy(resp, out.Model), choice.Message.Content, c.thoughtIn(resp, choice.Message), choice.Message.ToolCalls, finish, out.Usage)
 	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
 	return reply, nil
 }
@@ -618,7 +626,7 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)
 	}
-	reply := c.keep(messages, model, text.String(), thought{reasoned.String(), inContent}, calls, finish, usage)
+	reply := c.keep(messages, answeredBy(resp, model), text.String(), thought{reasoned.String(), inContent}, calls, finish, usage)
 	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
 	return reply, nil
 }
