@@ -53,6 +53,7 @@ func (s *Service) AddProvided(p ...Provided) error {
 	defer s.mu.Unlock()
 	for _, c := range p {
 		c.Connection.ReadOnly = true
+		c.Connection = c.Connection.suggest()
 		s.provided = append(s.provided, c)
 	}
 	return nil
@@ -84,15 +85,15 @@ func (s *Service) providedByID(id string) (Provided, bool) {
 }
 
 const selectColumns = `id, name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
-	input_price_per_mtok::float8, output_price_per_mtok::float8, api_key_encrypted IS NOT NULL,
+	input_price_per_mtok::float8, output_price_per_mtok::float8, cached_input_price_per_mtok::float8, location, api_key_encrypted IS NOT NULL,
 	last_test_at, last_test_ok, last_test_message, created_by, created_at, updated_at`
 
 func scan(row pgx.Row) (Connection, error) {
 	var c Connection
 	err := row.Scan(&c.ID, &c.Name, &c.Protocol, &c.BaseURL, &c.Model, &c.ContextTokens, &c.MaxOutputTokens, &c.Effort,
-		&c.InputPricePerMTok, &c.OutputPricePerMTok, &c.HasAPIKey,
+		&c.InputPricePerMTok, &c.OutputPricePerMTok, &c.CachedInputPricePerMTok, &c.Location, &c.HasAPIKey,
 		&c.LastTestAt, &c.LastTestOK, &c.LastTestMessage, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt)
-	return c, err
+	return c.suggest(), err
 }
 
 // nameProvided reports whether a provided connection has name, ignoring case.
@@ -250,11 +251,11 @@ func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Conn
 		var err error
 		c, err = scan(tx.QueryRow(ctx, `
 		INSERT INTO model_connections (name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
-			input_price_per_mtok, output_price_per_mtok, api_key_encrypted, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			input_price_per_mtok, output_price_per_mtok, api_key_encrypted, created_by, cached_input_price_per_mtok, location)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING `+selectColumns,
 			in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
-			in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy))
+			in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy, in.CachedInputPricePerMTok, in.Location))
 		if err != nil {
 			return err
 		}
@@ -301,12 +302,13 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 			name = $2, protocol = $3, base_url = $4, model = $5, context_tokens = $6, max_output_tokens = $7, effort = $8,
 			input_price_per_mtok = $9, output_price_per_mtok = $10,
 			api_key_encrypted = CASE WHEN $11 THEN $12 ELSE api_key_encrypted END,
+			cached_input_price_per_mtok = $13, location = $14,
 			last_test_at = NULL, last_test_ok = NULL, last_test_message = '',
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING `+selectColumns,
 		id, in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
-		in.InputPricePerMTok, in.OutputPricePerMTok, setKey, key))
+		in.InputPricePerMTok, in.OutputPricePerMTok, setKey, key, in.CachedInputPricePerMTok, in.Location))
 	switch {
 	case nameTaken(err):
 		return nil, ErrNameTaken
@@ -614,7 +616,8 @@ func (s *Service) TestInput(ctx context.Context, in Input, id string) (*TestResu
 			}
 		}
 	}
-	c := Connection{Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model, ContextTokens: in.ContextTokens, Effort: in.Effort, HasAPIKey: key != ""}
+	c := Connection{Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model, ContextTokens: in.ContextTokens, Effort: in.Effort, HasAPIKey: key != "",
+		InputPricePerMTok: in.InputPricePerMTok, OutputPricePerMTok: in.OutputPricePerMTok, CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location}
 	m, err := build(c, key, testOutputTokens)
 	if err != nil {
 		return &TestResult{Message: "The model could not be set up: " + short(err.Error())}, nil

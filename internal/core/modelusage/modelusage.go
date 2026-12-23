@@ -42,7 +42,7 @@ func (e *BudgetError) Error() string {
 
 func (e *BudgetError) Unwrap() error { return ErrBudgetReached }
 
-// cacheWriteRate is what an input token written to the prompt cache costs, as a multiple of the input price, as modelconn prices it.
+// cacheWriteRate is what an input token written to the prompt cache costs, as a multiple of the input price. Anthropic charges it for the 5-minute cache Marmot asks for, and OpenAI for the writes it reports (GPT-5.6 and later); Marmot never asks either for a longer-lived cache, which costs more.
 var cacheWriteRate = big.NewRat(5, 4)
 
 // Prices are a connection's prices in US dollars per million tokens. Nil means no price is set, which is not the same as 0.

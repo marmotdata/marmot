@@ -28643,6 +28643,11 @@ const docTemplate = `{
                 "base_url": {
                     "type": "string"
                 },
+                "cached_input_price_per_mtok": {
+                    "description": "CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "context_tokens": {
                     "type": "integer"
                 },
@@ -28673,6 +28678,25 @@ const docTemplate = `{
                 },
                 "last_test_ok": {
                     "type": "boolean"
+                },
+                "location": {
+                    "description": "Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelLocation"
+                        }
+                    ]
+                },
+                "location_reason": {
+                    "type": "string"
+                },
+                "location_suggested": {
+                    "description": "LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelLocation"
+                        }
+                    ]
                 },
                 "max_output_tokens": {
                     "type": "integer"
@@ -28711,6 +28735,11 @@ const docTemplate = `{
                 "base_url": {
                     "type": "string"
                 },
+                "cached_input_price_per_mtok": {
+                    "description": "CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "clear_api_key": {
                     "type": "boolean"
                 },
@@ -28723,6 +28752,14 @@ const docTemplate = `{
                 "input_price_per_mtok": {
                     "type": "number",
                     "x-nullable": true
+                },
+                "location": {
+                    "description": "Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelLocation"
+                        }
+                    ]
                 },
                 "max_output_tokens": {
                     "type": "integer"
@@ -28784,6 +28821,19 @@ const docTemplate = `{
                     "type": "boolean"
                 }
             }
+        },
+        "ModelLocation": {
+            "type": "string",
+            "enum": [
+                "local",
+                "private",
+                "external"
+            ],
+            "x-enum-varnames": [
+                "LocationLocal",
+                "LocationPrivate",
+                "LocationExternal"
+            ]
         },
         "ModelProtocol": {
             "type": "string",
@@ -34082,6 +34132,11 @@ const docTemplate = `{
                 "base_url": {
                     "type": "string"
                 },
+                "cached_input_price_per_mtok": {
+                    "description": "CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "clear_api_key": {
                     "type": "boolean"
                 },
@@ -34097,6 +34152,14 @@ const docTemplate = `{
                 "input_price_per_mtok": {
                     "type": "number",
                     "x-nullable": true
+                },
+                "location": {
+                    "description": "Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ModelLocation"
+                        }
+                    ]
                 },
                 "max_output_tokens": {
                     "type": "integer"

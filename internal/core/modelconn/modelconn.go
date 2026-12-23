@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelusage"
 )
 
 // Protocol is how Marmot talks to a model.
@@ -84,21 +85,26 @@ func invalid(field, message string) error { return &ValidationError{Field: field
 
 // Connection is a model as the API shows it: everything but its key.
 type Connection struct {
-	ID                 string        `json:"id"`
-	Name               string        `json:"name"`
-	Protocol           Protocol      `json:"protocol"`
-	BaseURL            string        `json:"base_url"`
-	Model              string        `json:"model"`
-	ContextTokens      int           `json:"context_tokens"`
-	MaxOutputTokens    int           `json:"max_output_tokens"`
-	Effort             string        `json:"effort"`
-	InputPricePerMTok  *float64      `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
-	OutputPricePerMTok *float64      `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
-	HasAPIKey          bool          `json:"has_api_key"`
-	APIKeySource       *APIKeySource `json:"api_key_source,omitempty"`
-	ReadOnly           bool          `json:"read_only"`
-	// Location is where the model runs, as declared. Only a provided connection has one until it is stored and shown, so a stored one counts as external.
-	Location Location `json:"-"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Protocol           Protocol `json:"protocol"`
+	BaseURL            string   `json:"base_url"`
+	Model              string   `json:"model"`
+	ContextTokens      int      `json:"context_tokens"`
+	MaxOutputTokens    int      `json:"max_output_tokens"`
+	Effort             string   `json:"effort"`
+	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
+	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
+	CachedInputPricePerMTok *float64      `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	HasAPIKey               bool          `json:"has_api_key"`
+	APIKeySource            *APIKeySource `json:"api_key_source,omitempty"`
+	ReadOnly                bool          `json:"read_only"`
+	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
+	Location Location `json:"location,omitempty"`
+	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
+	LocationSuggested Location `json:"location_suggested,omitempty"`
+	LocationReason    string   `json:"location_reason,omitempty"`
 	// NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.
 	NameConflict    bool       `json:"name_conflict,omitempty"`
 	LastTestAt      *time.Time `json:"last_test_at,omitempty"`
@@ -117,17 +123,18 @@ type APIKeySource struct {
 	Name string `json:"name,omitempty"`
 } // @name ModelAPIKeySource
 
-// cacheWriteRate is what an input token written to the prompt cache costs, as a multiple of the input price. Anthropic charges it for the 5-minute cache Marmot asks for, and OpenAI for the writes it reports (GPT-5.6 and later); Marmot never asks either for a longer-lived cache, which costs more.
-const cacheWriteRate = 1.25
+// Prices are the connection's prices, as the usage ledger takes them.
+func (c Connection) Prices() modelusage.Prices {
+	return modelusage.Prices{Input: c.InputPricePerMTok, Output: c.OutputPricePerMTok, CachedInput: c.CachedInputPricePerMTok}
+}
 
-// Cost is what usage cost on this connection in US dollars. It is false unless both prices are set, since half a cost would pass for all of it. Input tokens written to the prompt cache cost cacheWriteRate times the input price. Those read from it cost the plain input price, because the discount differs between models and a connection has no price for it, so the cost may be shown too high but not too low.
-func (c Connection) Cost(u llm.TokenUsage) (float64, bool) {
-	if c.InputPricePerMTok == nil || c.OutputPricePerMTok == nil {
-		return 0, false
-	}
-	// Input already counts the tokens written once, so only what they cost on top is added
-	input := float64(u.Input) + float64(u.CacheWrite)*(cacheWriteRate-1)
-	return input/1e6**c.InputPricePerMTok + float64(u.Output)/1e6**c.OutputPricePerMTok, true
+// Cost is what usage cost on this connection in US dollars. It is false unless both the input and the output price are set, since half a cost would pass for all of it.
+func (c Connection) Cost(u llm.TokenUsage) (float64, bool) { return c.Prices().Cost(u) }
+
+// suggest fills in where the connection's address says its model runs.
+func (c Connection) suggest() Connection {
+	c.LocationSuggested, c.LocationReason = SuggestLocation(c.BaseURL, c.Model)
+	return c
 }
 
 // Input creates or changes a connection. On a change, a nil APIKey keeps the stored key and ClearAPIKey removes it.
@@ -141,8 +148,12 @@ type Input struct {
 	Effort             string   `json:"effort"`
 	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
 	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
-	APIKey             *string  `json:"api_key,omitempty"`
-	ClearAPIKey        bool     `json:"clear_api_key,omitempty"`
+	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
+	CachedInputPricePerMTok *float64 `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
+	Location    Location `json:"location,omitempty"`
+	APIKey      *string  `json:"api_key,omitempty"`
+	ClearAPIKey bool     `json:"clear_api_key,omitempty"`
 } // @name ModelConnectionInput
 
 // Defaults are the models chosen when a request names none.
@@ -249,10 +260,15 @@ func normalise(in *Input) error {
 	if err := checkEffort(in.Protocol, in.Effort); err != nil {
 		return err
 	}
-	for field, p := range map[string]*float64{"input_price_per_mtok": in.InputPricePerMTok, "output_price_per_mtok": in.OutputPricePerMTok} {
+	for field, p := range map[string]*float64{"input_price_per_mtok": in.InputPricePerMTok, "output_price_per_mtok": in.OutputPricePerMTok, "cached_input_price_per_mtok": in.CachedInputPricePerMTok} {
 		if p != nil && (*p < 0 || *p > 100000) {
 			return invalid(field, "give a price per million tokens of 0 or more")
 		}
+	}
+	switch in.Location = Location(strings.TrimSpace(string(in.Location))); in.Location {
+	case "", LocationLocal, LocationPrivate, LocationExternal:
+	default:
+		return invalid("location", "choose local, private or external, or leave it empty")
 	}
 	if in.APIKey != nil {
 		k := strings.TrimSpace(*in.APIKey)
