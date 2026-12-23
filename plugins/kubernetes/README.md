@@ -65,13 +65,18 @@ The API server caps a service account token's lifetime whatever `kubectl create 
 
 ## Who manages a workload
 
-Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it has limits:
+Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, Terraform, Pulumi, kapp, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it has limits:
 
+- A name longer than 63 characters is left out. The manager is still listed.
 - `kubectl apply` from a repository, or Kustomize without its `managedByLabel` or `originAnnotations` build option, leaves no name on the object. The list is then empty.
 - An operator that sets neither an owner reference nor that label leaves the list empty too.
 - A manifest copied from a Helm release or a Flux Kustomization keeps their marks, and the copy counts as managed until you remove them.
 
 Flux, Argo CD, Helm and Kustomize leave a restart in place, so it is allowed on what they manage and the plan names them.
+
+## Workloads that share an MRN
+
+An MRN joins namespace and name with a hyphen, so two workloads of one kind such as `pay/ments-api` and `pay-ments/api` get the same MRN and share one asset.
 
 ## Tools and triggers
 

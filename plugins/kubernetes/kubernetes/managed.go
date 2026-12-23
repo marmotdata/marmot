@@ -21,6 +21,9 @@ const (
 	managerHelm      = "helm"
 	managerKustomize = "kustomize"
 	managerOperator  = "operator"
+	managerTerraform = "terraform"
+	managerPulumi    = "pulumi"
+	managerKapp      = "kapp"
 )
 
 const (
@@ -36,6 +39,9 @@ const (
 	helmReleaseName      = "meta.helm.sh/release-name"
 	helmReleaseNamespace = "meta.helm.sh/release-namespace"
 
+	// kappAppLabel holds the ID kapp selects an app's objects by, which is no name.
+	kappAppLabel = "kapp.k14s.io/app"
+
 	managedByLabel = "app.kubernetes.io/managed-by"
 	instanceLabel  = "app.kubernetes.io/instance"
 
@@ -48,13 +54,28 @@ const (
 // argoFieldManagers are the names Argo CD writes objects under. They tell its default tracking label, app.kubernetes.io/instance, from the same label set by a Helm chart.
 var argoFieldManagers = []string{"argocd-controller", "argocd-application-controller"}
 
-// fieldManagers are the names Flux and Helm write objects under, which stay on the object when someone removes the marks.
+// fieldManagers are the names Flux, Helm and others write objects under, which stay on the object when someone removes the marks.
 var fieldManagers = map[string]managedBy{
 	"kustomize-controller": {manager: managerFlux, kind: "Kustomization", key: managedFieldsKey},
 	"helm-controller":      {manager: managerFlux, kind: "HelmRelease", key: managedFieldsKey},
 	"flux-operator":        {manager: managerFlux, key: managedFieldsKey},
 	"helm":                 {manager: managerHelm, key: managedFieldsKey},
+	"HashiCorp":            {manager: managerTerraform, key: managedFieldsKey},
+	"Terraform":            {manager: managerTerraform, key: managedFieldsKey},
+	"kapp":                 {manager: managerKapp, key: managedFieldsKey},
 }
+
+// byFieldManager returns who writes under a field manager's name. Pulumi adds a suffix of its own to each resource's.
+func byFieldManager(name string) (managedBy, bool) {
+	if strings.HasPrefix(name, "pulumi-") {
+		return managedBy{manager: managerPulumi, key: managedFieldsKey}, true
+	}
+	m, ok := fieldManagers[name]
+	return m, ok
+}
+
+// fluxSettings are the settings Flux documents on what it applies. The name of any other key is as free as a value.
+var fluxSettings = []string{"checksum", "force", "name", "namespace", "prune", "reconcile", "ssa", "substitute"}
 
 // managedBy is one thing that defines a workload and would undo a change made to it directly.
 type managedBy struct {
@@ -85,8 +106,11 @@ func managersOf(kind string, obj metav1.Object) []managedBy {
 	if name, ok := annotations[helmReleaseName]; ok {
 		out = append(out, managedBy{manager: managerHelm, name: safeName(name), namespace: safeName(annotations[helmReleaseNamespace]), key: helmReleaseName})
 	}
+	if _, ok := labels[kappAppLabel]; ok {
+		out = append(out, managedBy{manager: managerKapp, key: kappAppLabel})
+	}
 	for _, f := range obj.GetManagedFields() {
-		if m, ok := fieldManagers[f.Manager]; ok && !has(m.manager) {
+		if m, ok := byFieldManager(f.Manager); ok && !has(m.manager) {
 			out = append(out, m)
 		}
 	}
@@ -123,7 +147,10 @@ func fluxManager(prefix, kind string, labels, annotations map[string]string) (ma
 	var keys []string
 	for _, m := range []map[string]string{labels, annotations} {
 		for k := range m {
-			if strings.HasPrefix(k, prefix) {
+			if setting, ok := strings.CutPrefix(k, prefix); ok {
+				if !slices.Contains(fluxSettings, setting) {
+					k = strings.TrimSuffix(prefix, "/")
+				}
 				keys = append(keys, k)
 			}
 		}
@@ -223,9 +250,9 @@ func operatorManagers(obj metav1.Object) []managedBy {
 	return out
 }
 
-var namePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$`)
+var namePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$`)
 
-// safeName drops a value that is no Kubernetes name. Annotations hold free text, and these values are read by a model.
+// safeName drops a value that is no Kubernetes name, or is longer than a label's value may be, which leaves less room for a sentence. Annotations hold free text, and these values are read by a model.
 func safeName(s string) string {
 	if !namePattern.MatchString(s) {
 		return ""
@@ -277,6 +304,10 @@ func (m managedBy) String() string {
 		return object("Helm", "release")
 	case managerKustomize:
 		return "Kustomize"
+	case managerTerraform:
+		return "Terraform"
+	case managerPulumi:
+		return "Pulumi"
 	case managerOperator:
 		return strings.TrimSpace("its owner " + strings.TrimSpace(m.kind+" "+m.name))
 	}
@@ -303,6 +334,10 @@ func (m managedBy) source() string {
 		return "in the chart's values, then run helm upgrade for the release"
 	case managerKustomize:
 		return "in the kustomization files, then apply them again"
+	case managerTerraform, managerPulumi:
+		return "in the code it is defined in, then apply that"
+	case managerKapp:
+		return "in the files kapp deploys, then run kapp deploy"
 	case managerOperator:
 		return "in the spec of that owner, which its operator applies"
 	}

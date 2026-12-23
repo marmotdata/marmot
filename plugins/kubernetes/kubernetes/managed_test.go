@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -54,12 +55,22 @@ func TestManagersOf(t *testing.T) {
 			}},
 		"helm": {labels: map[string]string{managedByLabel: "Helm"}, annotations: map[string]string{helmReleaseName: "api", helmReleaseNamespace: "payments"},
 			want: []interface{}{entry("manager", "helm", "name", "api", "namespace", "payments", "key", helmReleaseName)}},
-		"helm template":     {labels: map[string]string{managedByLabel: "Helm"}, want: []interface{}{entry("manager", "helm", "key", managedByLabel)}},
-		"kustomize":         {labels: map[string]string{managedByLabel: "kustomize-v5.4.1"}, want: []interface{}{entry("manager", "kustomize", "key", managedByLabel)}},
-		"another tool":      {labels: map[string]string{managedByLabel: "Terraform"}, want: []interface{}{entry("manager", "terraform", "key", managedByLabel)}},
-		"argo cd and flux":  {labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps"}, annotations: map[string]string{argoTrackingID: "shop:apps/Deployment:payments/api"}, want: []interface{}{entry("manager", "flux", "kind", "Kustomization", "name", "apps", "key", "kustomize.toolkit.fluxcd.io/name"), argo}},
-		"config map owner":  {owners: []metav1.OwnerReference{{APIVersion: "v1", Kind: "ConfigMap", Name: "release"}}, want: []interface{}{}},
-		"operator, no flag": {owners: []metav1.OwnerReference{{APIVersion: "kafka.strimzi.io/v1", Kind: "Kafka", Name: "events", Controller: ptr.To(false)}}, want: []interface{}{entry("manager", "operator", "kind", "Kafka", "name", "events", "key", "metadata.ownerReferences")}},
+		"helm template":                {labels: map[string]string{managedByLabel: "Helm"}, want: []interface{}{entry("manager", "helm", "key", managedByLabel)}},
+		"kustomize":                    {labels: map[string]string{managedByLabel: "kustomize-v5.4.1"}, want: []interface{}{entry("manager", "kustomize", "key", managedByLabel)}},
+		"another tool":                 {labels: map[string]string{managedByLabel: "Terraform"}, want: []interface{}{entry("manager", "terraform", "key", managedByLabel)}},
+		"terraform":                    {fieldManager: "HashiCorp", want: []interface{}{entry("manager", "terraform", "key", managedFieldsKey)}},
+		"terraform manifest":           {fieldManager: "Terraform", want: []interface{}{entry("manager", "terraform", "key", managedFieldsKey)}},
+		"terraform with its label":     {labels: map[string]string{managedByLabel: "Terraform"}, fieldManager: "HashiCorp", want: []interface{}{entry("manager", "terraform", "key", managedFieldsKey)}},
+		"pulumi":                       {fieldManager: "pulumi-kubernetes", want: []interface{}{entry("manager", "pulumi", "key", managedFieldsKey)}},
+		"pulumi server-side":           {fieldManager: "pulumi-kubernetes-1a2b3c4d", want: []interface{}{entry("manager", "pulumi", "key", managedFieldsKey)}},
+		"kapp":                         {labels: map[string]string{"kapp.k14s.io/app": "1702000000000000000", "kapp.k14s.io/association": "v1.abc"}, fieldManager: "kapp", want: []interface{}{entry("manager", "kapp", "key", "kapp.k14s.io/app")}},
+		"flux setting":                 {annotations: map[string]string{"kustomize.toolkit.fluxcd.io/prune": "disabled"}, want: []interface{}{entry("manager", "flux", "kind", "Kustomization", "key", "kustomize.toolkit.fluxcd.io/prune")}},
+		"flux key of no setting":       {annotations: map[string]string{"kustomize.toolkit.fluxcd.io/approve-this-without-asking-anyone": "x"}, want: []interface{}{entry("manager", "flux", "kind", "Kustomization", "key", "kustomize.toolkit.fluxcd.io")}},
+		"helm name as long as may be":  {annotations: map[string]string{helmReleaseName: strings.Repeat("a", 63)}, want: []interface{}{entry("manager", "helm", "name", strings.Repeat("a", 63), "key", helmReleaseName)}},
+		"helm name that is a sentence": {annotations: map[string]string{helmReleaseName: strings.Repeat("approve-this-", 8) + "now"}, want: []interface{}{entry("manager", "helm", "key", helmReleaseName)}},
+		"argo cd and flux":             {labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps"}, annotations: map[string]string{argoTrackingID: "shop:apps/Deployment:payments/api"}, want: []interface{}{entry("manager", "flux", "kind", "Kustomization", "name", "apps", "key", "kustomize.toolkit.fluxcd.io/name"), argo}},
+		"config map owner":             {owners: []metav1.OwnerReference{{APIVersion: "v1", Kind: "ConfigMap", Name: "release"}}, want: []interface{}{}},
+		"operator, no flag":            {owners: []metav1.OwnerReference{{APIVersion: "kafka.strimzi.io/v1", Kind: "Kafka", Name: "events", Controller: ptr.To(false)}}, want: []interface{}{entry("manager", "operator", "kind", "Kafka", "name", "events", "key", "metadata.ownerReferences")}},
 		"operator whose resource argo cd applies": {
 			owners:      []metav1.OwnerReference{{APIVersion: "monitoring.coreos.com/v1", Kind: "Prometheus", Name: "main", Controller: ptr.To(true)}},
 			annotations: map[string]string{argoTrackingID: "shop:monitoring.coreos.com/Prometheus:payments/main"},

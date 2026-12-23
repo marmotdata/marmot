@@ -194,6 +194,7 @@ Marmot refuses to change a workload that something else defines, because the cha
 | --- | --- |
 | Flux or Argo CD | The Git repository or other source it deploys from |
 | Helm | The chart's values, then run `helm upgrade` |
+| Terraform, Pulumi or kapp | The code or files it applies |
 | An operator | The custom resource that owns the workload |
 | Another tool named in the `app.kubernetes.io/managed-by` label | That tool |
 
