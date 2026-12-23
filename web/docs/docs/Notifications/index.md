@@ -43,6 +43,10 @@ Under **Account → Notifications**, turn each kind of notification on or off fo
   size="panel"
 />
 
+## Changes that wait for you
+
+When a [change to one of your systems](../approve-changes.md) waits for your approval, you get a notification that opens it. You also hear when a change you asked for was approved and then failed, was refused or was out of date.
+
 ## Expiring access
 
 Marmot tells you when an API key is about to expire, seven days ahead, and again once it has expired. Notices for your personal keys come to you. Notices for a service account's keys go to whoever created the account, or to everyone who manages service accounts if that person has left. A key created to last seven days or less only gets the second notice, since its short life was chosen on purpose.

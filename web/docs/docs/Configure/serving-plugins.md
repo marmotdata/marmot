@@ -100,7 +100,7 @@ Self-hosted servers can keep the signing keys in a KMS, so a copy of Marmot's da
 
 - A runner serves 1 queryable run per pipeline. Split other sources into their own pipelines and runners.
 - Results are capped at 256 MiB for queries and 256 KiB for reads.
-- Objects managed by Flux or Argo CD are refused by Kubernetes tools, because their changes belong in Git and the next reconcile would revert them.
+- Kubernetes tools refuse to change an object that something else manages, such as Flux or Argo CD, because the next sync would put it back. [Change a managed workload](../Populating/kubernetes-tools.md#change-a-managed-workload) has the exceptions.
 - Approvals signed by your own identity provider are not offered. Approvals are Marmot-signed on every plan.
 - The serve port carries mutual TLS end to end, so it can't sit behind a proxy or Ingress that terminates TLS.
 

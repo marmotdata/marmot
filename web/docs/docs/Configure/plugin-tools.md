@@ -57,9 +57,9 @@ sources:
 
 | Key | What it does | Default |
 | --- | --- | --- |
-| `approvals.max_age` | How long an approval lasts, at most `1h` | `15m` |
+| `approvals.max_age` | How long the approvals of one change count, from the first one, at most `1h` | `15m` |
 | `approvals.sole_admin` | Let one administrator approve a change of the highest risk when nobody else may | `true` in the file Marmot writes |
-| `approvals.standing` | Let someone approve one tool on one target until a date, so Marmot runs it there without asking again. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people | `true` in the file Marmot writes |
+| `approvals.standing` | Let people [approve a change in advance](../approve-changes.md#approve-in-advance) | `true` in the file Marmot writes |
 | `defaults.approvals` | People who must approve each change, `0` to `2` | `1` |
 | `deny` | Tools never to run, as `pipeline/tool`. `*` matches anything | None |
 | `sources.<pipeline>` | Rules for one pipeline. It takes the `tools`, `actors`, `origins` and `manifest` keys of the [runner reference](serving-reference.md#sources) | None |
@@ -79,7 +79,7 @@ defaults:
 
 This applies only to tools marked **Small change** that can be undone. Every other change still needs its approvals, and Marmot refuses a file that asks for fewer. To choose single tools, set `approvals: 0` on the tool under `sources` and leave the default at `1`.
 
-A change someone asks for in a chat with Marmot, in Ask Marmot or in Slack, Discord or Telegram, always waits for at least one person.
+A change someone asks for in a chat with Marmot, in Ask Marmot or in Slack, Discord or Telegram, still waits for a person, unless someone [approved it in advance](../approve-changes.md#approve-in-advance).
 
 ## Audit log
 
@@ -90,6 +90,38 @@ Marmot keeps two records of what tools did:
 
 In both, each entry carries a hash of the one before, so an edited or removed entry shows.
 
+To see who approved one change, [open it under **Changes**](../approve-changes.md#see-who-approved-what).
+
+### Export the change log
+
+There is no button for this. Call the API with a key whose account holds `tool:manage` and `assets:view`:
+
+```bash
+curl -fH "X-API-Key: ${MARMOT_API_KEY}" -o changes.jsonl \
+  https://marmot.example.com/api/v1/actions/log/export
+```
+
+The file holds every entry, oldest first, one JSON object to a line. Each entry says what happened (`kind`), who did it (`actor`) and when. The `proposed` entry of a change says what it does and to which target, and the entries that follow have the same `proposal_id`. To read only part of the log, such as the approvals of one month, use:
+
+```bash
+curl -fH "X-API-Key: ${MARMOT_API_KEY}" -o approvals.json \
+  -G https://marmot.example.com/api/v1/actions/log \
+  -d kind=approved -d limit=100 \
+  -d since=2026-12-01T00:00:00Z -d until=2027-01-01T00:00:00Z
+```
+
+It returns up to 100 entries, newest first. For the next page, add `-d before=<seq>` with the last entry's number, its `seq`. Changes that ran on an [approval given in advance](../approve-changes.md#approve-in-advance) have the kind `rule_applied`.
+
+### Check that nothing was altered
+
+To check the change log, run this from any machine, signed in with an account that holds `tool:manage`:
+
+```bash
+marmot verify --head-file marmot-head.json
+```
+
+It says that the log is intact, or names the first entry that was altered. It also notes the log's length and last hash in the file. The next check compares with them, which shows a log that was cut short or rebuilt since. Without a file from an earlier check, a rebuilt log can't be told from the original, so run this regularly and keep the file somewhere other than the database. To check a whole export instead, add `--file changes.jsonl`.
+
 To check the runner's files, run this on the server:
 
 ```bash
@@ -99,21 +131,13 @@ docker exec marmot marmot ingest verify-audit-log \
 
 When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
 
-To check the change log, run this from any machine, with an account that holds `tool:manage`:
-
-```bash
-marmot verify --head-file marmot-head.json
-```
-
-It says that the log is intact, or names the first entry that was altered. It also writes the log's length and last hash to the file, and the next check compares with them, which shows a log that was cut short or rebuilt since. Keep the file somewhere other than the database.
-
 ### When a file is missing or changed
 
 **Settings → Plugins → Tools** then shows **Record of what ran**. Marmot keeps the finding, starts a new file and asks for unused approvals to be given again. This happens when the server's disk is replaced. If yours wasn't, find out who can reach the files.
 
 ### What the logs can't prove
 
-- Someone who can write to the database can add a believable entry at the end of the change log, or rebuild all of it. Only a `head` you kept elsewhere shows a rebuild.
+- Someone who can write to the database can add a believable entry at the end of the change log, or rebuild all of it.
 - Someone who controls the server controls both logs. To keep a record apart from Marmot, copy the audit files to another system or run [your own runner](#use-a-runner-of-your-own).
 
 ## Several servers

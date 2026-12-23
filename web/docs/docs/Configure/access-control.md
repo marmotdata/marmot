@@ -80,7 +80,7 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `assistant:manage` | Change how long Ask Marmot conversations are kept. |
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
 | `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
-| `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
+| `tool:manage` | [Stop every agent and change](../approve-changes.md#stop-everything), see the runner and, with `assets:view`, export the change log. With `ingestion:manage`, switch tools on for a pipeline. |
 | `tasks:view` | See the [agents](../agent-access.md) Marmot runs, their instructions and their runs, without what they found. |
 | `tasks:manage` | Create agents, and change, run and delete your own. |
 | `tasks:read` | Read what every agent found. |
@@ -96,7 +96,7 @@ Two of these carry more than their name suggests. `roles:manage` can grant itsel
 
 ## Teams
 
-Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. Grant roles to people and use teams to say who's responsible.
+Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. The one exception is a team that owns a pipeline: its members can [approve changes](../approve-changes.md#who-can-approve) made through it. Grant roles to people and use teams to say who's responsible.
 
 <ThemedImg
   lightSrc="/img/oss-admin-teams-light.png"

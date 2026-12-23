@@ -1,6 +1,6 @@
 ---
 title: Run agents on your server
-description: Choose the model agents run on, keep spend down, connect alerting systems and stop everything.
+description: Choose the model agents run on, keep spend down, connect alerting systems and stop or turn off agents.
 ---
 
 import { TipBox } from '@site/src/components/Steps';
@@ -119,13 +119,9 @@ Anyone who has both can start the agents that listen to this source and choose t
 
 If the secret leaks, open the source's menu and select **Replace secret**. That also changes the address, and the old ones stop working at once. A server can have up to 50 alert sources.
 
-## Stop everything
+## Stop or turn off agents
 
-To stop every agent and every change at once, select **Stop everything** under **Changes** or run `marmot changes stop`. For agents this means:
-
-- those under way are cancelled within seconds;
-- none starts, and events that arrive meanwhile aren't run later;
-- an agent whose time came while everything was stopped runs once after you select **Resume**.
+To stop every agent and every change at once, [stop everything](../approve-changes.md#stop-everything) under **Changes**.
 
 To turn agents off for good, change the setting and restart Marmot. They are kept and start working again once you turn them back on:
 
