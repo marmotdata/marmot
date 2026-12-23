@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -20,8 +19,9 @@ import (
 const (
 	// daysAway is how long nobody has seen a device before it counts as away.
 	daysAway = 30
-	// maxEntries bounds each list of tailnet_health, so a large tailnet fits in one answer.
-	maxEntries = 50
+	// maxLine bounds one line of an answer, and maxNamed the changes a summary spells out.
+	maxLine  = 400
+	maxNamed = 5
 )
 
 type deviceStatus struct {
@@ -36,8 +36,9 @@ type deviceStatus struct {
 
 // reach answers whether the access policy lets one device reach another on a port.
 type reach struct {
-	From string `json:"from"`
-	Port int    `json:"port"`
+	From     string `json:"from"`
+	Port     int    `json:"port"`
+	Protocol string `json:"protocol"`
 	// Allowed is yes, no or unknown.
 	Allowed string `json:"allowed"`
 	// TestedAs are the names Tailscale was asked about for the other device.
@@ -78,13 +79,15 @@ func (c *client) deviceStatus(ctx context.Context, name, from string, port int) 
 		if out.Reach, err = c.reach(ctx, other, d, port); err != nil {
 			return nil, nil, "", err
 		}
-		switch out.Reach.Allowed {
-		case "yes":
-			summary += fmt.Sprintf(". The access policy lets %s reach it on port %d", other.short(), port)
-		case "no":
-			summary += fmt.Sprintf(". The access policy doesn't let %s reach it on port %d", other.short(), port)
+		switch {
+		case d.BlocksIncoming:
+			summary += fmt.Sprintf(". %s can't reach it, because it is set to refuse every incoming connection", other.short())
+		case out.Reach.Allowed == "yes":
+			summary += fmt.Sprintf(". The access policy lets %s reach it on TCP port %d", other.short(), port)
+		case out.Reach.Allowed == "no":
+			summary += fmt.Sprintf(". The access policy doesn't let %s reach it on TCP port %d", other.short(), port)
 		default:
-			summary += fmt.Sprintf(". Marmot can't tell whether %s may reach it on port %d", other.short(), port)
+			summary += fmt.Sprintf(". Marmot can't tell whether %s may reach it on TCP port %d", other.short(), port)
 		}
 	}
 	return d, out, summary, nil
@@ -170,69 +173,70 @@ func (d *device) problems(now time.Time, days int) []string {
 	return out
 }
 
-// reach asks Tailscale to test the policy in force for everything the other device counts as: its owner or its tags, and its own address. One that passes is enough, since each rule only ever allows.
+// reach asks Tailscale to test the policy in force for everything the other device counts as: its owner or its tags, and its own address. One that passes is enough, since each rule only ever allows. It is a no only when Tailscale said so for all of them.
 func (c *client) reach(ctx context.Context, from, to *device, port int) (*reach, error) {
-	out := &reach{From: from.short(), Port: port, Allowed: "unknown"}
-	if from.External {
-		out.Notes = append(out.Notes, from.short()+" is shared in from another tailnet, and such a device can't start connections here")
-		out.Allowed = "no"
+	out := &reach{From: from.short(), Port: port, Protocol: "tcp", Allowed: "unknown"}
+	target := addressOf(to)
+	switch {
+	case to.BlocksIncoming:
+		out.Allowed, out.Notes = "no", []string{to.short() + " is set to refuse every incoming connection, whatever the policy says"}
+		return out, nil
+	case from.External:
+		out.Allowed, out.Notes = "no", []string{from.short() + " is shared in from another tailnet, and such a device can't start connections here"}
+		return out, nil
+	case to.External:
+		out.Notes = []string{to.short() + " is shared in from another tailnet, whose own policy decides who may reach it. Ask its owner"}
+		return out, nil
+	case target == "":
+		out.Notes = []string{to.short() + " has no Tailscale address"}
 		return out, nil
 	}
-	target := addressOf(to)
-	if target == "" {
-		out.Notes = append(out.Notes, to.short()+" has no Tailscale address")
-		return out, nil
+	p, _, err := c.policy(ctx)
+	if err != nil {
+		return out.withoutRight(c, err)
 	}
 	who := sorted(from.Tags)
 	if len(who) == 0 && from.User != "" {
 		who = []string{from.User}
 	}
-	denied := 0
-	for i, source := range append(slices.Clone(who), addressOf(from)) {
-		if source == "" {
-			continue
-		}
-		body, err := json.Marshal([]map[string]any{{"src": source, "accept": []string{net.JoinHostPort(target, strconv.Itoa(port))}}})
+	if address := addressOf(from); address != "" {
+		who = append(who, address)
+	}
+	for _, source := range who {
+		body, err := json.Marshal([]map[string]any{{"src": source, "proto": "tcp", "accept": []string{net.JoinHostPort(target, strconv.Itoa(port))}}})
 		if err != nil {
 			return nil, fmt.Errorf("encoding the test: %w", err)
 		}
 		v, err := c.validate(ctx, jsonType, body)
 		if err != nil {
-			if lacks := c.missing(err, scopePolicy, scopePosture); lacks != nil {
-				out.Notes = append(out.Notes, lacking("who may reach what", lacks))
-				return out, nil
-			}
-			return nil, err
+			return out.withoutRight(c, err)
 		}
-		switch {
-		case v.passed():
+		if v.passed() {
 			out.Allowed, out.TestedAs = "yes", []string{source}
-		case v.drops():
+			break
+		}
+		if v.drops() {
 			out.TestedAs = append(out.TestedAs, source)
-			if i < len(who) {
-				denied++
-			}
-			continue
-		default:
-			continue
 		}
-		break
 	}
-	if out.Allowed != "yes" && len(who) > 0 && denied == len(who) {
+	switch {
+	case out.Allowed == "yes" || len(who) == 0 || len(out.TestedAs) < len(who):
+	case p.hasPostures():
+		out.Notes = append(out.Notes, "Some rules also ask something of the device itself, such as its operating system, and this test can't check that")
+	default:
 		out.Allowed = "no"
-		p, _, err := c.policy(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if p.hasPostures() {
-			out.Allowed = "unknown"
-			out.Notes = append(out.Notes, "Some rules also ask something of the device itself, such as its operating system, and this test can't meet those")
-		}
-	}
-	if to.BlocksIncoming {
-		out.Notes = append(out.Notes, to.short()+" is set to refuse every incoming connection, whatever the policy says")
 	}
 	return out, nil
+}
+
+// withoutRight leaves the question open when the credential may not ask it, and passes any other error on.
+func (r *reach) withoutRight(c *client, err error) (*reach, error) {
+	lacks := c.missing(err, scopePolicy, scopePosture)
+	if lacks == nil {
+		return nil, err
+	}
+	r.Notes = append(r.Notes, lacking("who may reach what", lacks))
+	return r, nil
 }
 
 // drops reports whether every error of a test is that the policy lets nothing through.
@@ -285,9 +289,18 @@ type entries struct {
 
 func (e *entries) add(x entry) {
 	e.Count++
-	if len(e.Devices) < maxEntries {
-		e.Devices = append(e.Devices, x)
+	e.Devices = append(e.Devices, x)
+}
+
+func (e *entries) short(most int) *entries {
+	if e == nil {
+		return nil
 	}
+	out := &entries{Count: e.Count, Devices: slices.Clone(e.Devices[:min(len(e.Devices), most)])}
+	for i := range out.Devices {
+		out.Devices[i].Routes, out.Devices[i].Tags = cut(out.Devices[i].Routes, most), cut(out.Devices[i].Tags, most)
+	}
+	return out
 }
 
 type tailnetHealth struct {
@@ -302,6 +315,13 @@ type tailnetHealth struct {
 	Routes   *entries `json:"routes_waiting,omitempty"`
 	Waiting  *entries `json:"devices_waiting,omitempty"`
 	Locked   *entries `json:"kept_out_by_tailnet_lock,omitempty"`
+}
+
+func (h tailnetHealth) short(most int) any {
+	for _, list := range []**entries{&h.Expired, &h.Expiring, &h.Servers, &h.Away, &h.Updates, &h.Routes, &h.Waiting, &h.Locked} {
+		*list = (*list).short(most)
+	}
+	return h
 }
 
 func (c *client) health(ctx context.Context, days int) (any, string, error) {
@@ -389,20 +409,38 @@ func (c *client) health(ctx context.Context, days int) (any, string, error) {
 
 type policyCheck struct {
 	// Result is accepted or refused.
-	Result  string   `json:"result"`
-	Reasons []string `json:"reasons,omitempty"`
-	*difference
+	Result   string   `json:"result"`
 	Warnings []string `json:"warnings,omitempty"`
+	Reasons  []string `json:"reasons,omitempty"`
+	*difference
+}
+
+func (p policyCheck) short(most int) any {
+	d := difference{}
+	if p.difference != nil {
+		d = *p.difference
+	}
+	for _, list := range []*[]string{&p.Warnings, &p.Reasons, &d.AddedRules, &d.RemovedRules, &d.AddedSSHRules, &d.RemovedSSHRules, &d.AddedTests, &d.RemovedTests, &d.Names, &d.Hidden} {
+		*list = cut(*list, most)
+		for i, line := range *list {
+			(*list)[i] = shortLine(line)
+		}
+	}
+	p.difference = &d
+	return p
+}
+
+func shortLine(line string) string {
+	if len(line) <= maxLine {
+		return line
+	}
+	return strings.ToValidUTF8(line[:maxLine], "") + " (cut)"
 }
 
 func (c *client) checkPolicy(ctx context.Context, text string) (any, string, error) {
 	next, err := parsePolicy([]byte(text))
 	if err != nil {
-		var where *syntaxError
-		if !errors.As(err, &where) {
-			return nil, "", err
-		}
-		return policyCheck{Result: "refused", Reasons: []string{where.Error()}}, "The policy can't be used: " + where.Error(), nil
+		return policyCheck{Result: "refused", Reasons: []string{err.Error()}}, "The policy can't be used: " + err.Error(), nil
 	}
 	now, _, err := c.policy(ctx)
 	var v *verdict
@@ -416,22 +454,64 @@ func (c *client) checkPolicy(ctx context.Context, text string) (any, string, err
 		return nil, "", err
 	}
 	out := policyCheck{Result: "accepted", difference: compare(now, next)}
+	out.Warnings = append(warnings(now, next, out.difference), v.remarks(next)...)
+	switch m, err := c.management(ctx); {
+	case denied(err):
+		out.Warnings = append(out.Warnings, noManagement)
+	case err != nil:
+		return nil, "", err
+	case m.Elsewhere:
+		out.Warnings = append(out.Warnings, strings.TrimSpace("The policy file is kept outside Tailscale, so make the change there. "+m.Link))
+	}
 	if !v.passed() {
 		out.Result, out.Reasons = "refused", v.reasons(next)
+		return out, "Tailscale would refuse this policy: " + strings.Join(cutLines(out.Reasons), "; "), nil
 	}
-	out.Warnings = warnings(now, next, out.difference)
-	if m, err := c.management(ctx); err == nil && m.Elsewhere {
-		out.Warnings = append(out.Warnings, strings.TrimSpace("The policy file is kept outside Tailscale, so make the change there. "+m.Link))
-	} else if err != nil && c.missing(err, scopePolicy) == nil {
-		return nil, "", err
+	return out, "Tailscale would accept this policy. " + out.summary() + ". This was only a check", nil
+}
+
+func cutLines(texts []string) []string {
+	out := cut(slices.Clone(texts), maxNamed)
+	for i, t := range out {
+		out[i] = shortLine(t)
 	}
-	switch {
-	case out.Result == "refused":
-		return out, "Tailscale would refuse this policy: " + strings.Join(out.Reasons, "; "), nil
-	case out.empty():
-		return out, "Tailscale would accept this policy, and it changes no rule", nil
+	return out
+}
+
+// summary says everything that changes, since many read nothing else.
+func (d *difference) summary() string {
+	if d.empty() {
+		return "It changes no rule"
 	}
-	return out, fmt.Sprintf("Tailscale would accept this policy. It adds %s and removes %s, and nothing was changed", rules(len(out.AddedRules)+len(out.AddedSSHRules)), rules(len(out.RemovedRules)+len(out.RemovedSSHRules))), nil
+	if slices.Equal(d.Hidden, []string{onlyComments}) {
+		return "It changes no rule, only comments or layout"
+	}
+	var parts, sentences []string
+	if slices.Contains(d.AddedRules, openToAll) {
+		parts = append(parts, "lets everyone reach everything")
+	}
+	if n := len(d.AddedRules) + len(d.AddedSSHRules); n > 0 {
+		parts = append(parts, "adds "+rules(n))
+	}
+	if n := len(d.RemovedRules) + len(d.RemovedSSHRules); n > 0 {
+		parts = append(parts, "removes "+rules(n))
+	}
+	if len(d.AddedTests)+len(d.RemovedTests) > 0 {
+		parts = append(parts, "changes the tests")
+	}
+	if last := len(parts) - 1; last > 0 {
+		parts = []string{strings.Join(parts[:last], ", ") + " and " + parts[last]}
+	}
+	if len(parts) > 0 {
+		sentences = append(sentences, "It "+parts[0])
+	}
+	if len(d.Names) > 0 {
+		sentences = append(sentences, "Names that change: "+strings.Join(cutLines(d.Names), "; "))
+	}
+	if len(d.Hidden) > 0 {
+		sentences = append(sentences, "What changes in these isn't shown: "+strings.Join(cutLines(d.Hidden), "; "))
+	}
+	return strings.Join(sentences, ". ")
 }
 
 func rules(n int) string {
@@ -441,23 +521,24 @@ func rules(n int) string {
 	return fmt.Sprintf("%d rules", n)
 }
 
-// warnings say what an accepted policy can still do wrong.
+// warnings say what an accepted policy can still do wrong, the widest first.
 func warnings(now, next *policy, d *difference) []string {
 	var out []string
-	if len(next.Tests) == 0 {
-		out = append(out, "The file has no tests, so Tailscale checked its form and not whether people keep the access they need")
-	}
-	if len(d.RemovedTests) > 0 {
-		out = append(out, "The change removes tests, which could have caught a mistake")
-	}
-	if len(next.ACLs)+len(next.Grants) == 0 && len(now.ACLs)+len(now.Grants) > 0 {
-		out = append(out, "The change removes every access rule, so no device could reach another")
-	}
-	for name, what := range map[string]string{"tagowners": "who may give devices a tag, and a tag brings the access of its rules", "autoapprovers": "whose routes work without approval", "ssh": "who may use SSH"} {
-		if now.sections[name] != next.sections[name] {
-			out = append(out, "The change touches "+what)
+	add := func(when bool, text string) {
+		if when {
+			out = append(out, text)
 		}
 	}
-	slices.Sort(out)
+	touched := func(section string) bool { return now.sections[section] != next.sections[section] }
+	add(next.open(), "The file has no section acls, and then Tailscale lets everyone reach everything. To allow nothing, keep an empty section acls")
+	add(now.has("acls") && !next.has("acls") && next.has("grants"), "The change takes out the section acls. Without it Tailscale lets everyone reach everything, and its documentation doesn't say whether grants change that. Keep an empty section acls")
+	add(next.has("acls") && len(next.ACLs)+len(next.Grants) == 0, "The file has no access rule, so no device could reach another")
+	add(touched("groups") || touched("hosts") || touched("ipsets"), "The change touches groups, hosts or IP sets, so rules that stay the same reach other people or machines")
+	add(touched("tagowners"), "The change touches who may give devices a tag, and a tag brings the access of its rules")
+	add(touched("autoapprovers"), "The change touches whose routes work without approval")
+	add(touched("nodeattrs"), "The change touches node attributes, which can switch on features such as Funnel")
+	add(touched("ssh"), "The change touches who may use SSH")
+	add(len(d.RemovedTests) > 0, "The change removes tests, which could have caught a mistake")
+	add(len(next.Tests) == 0, "The file has no tests, so Tailscale checked its form and not whether people keep the access they need")
 	return out
 }

@@ -94,18 +94,20 @@ func TestReach(t *testing.T) {
 		assert.Equal(t, jsonType, contentType)
 		var tests []struct {
 			Src    string
+			Proto  string
 			Accept []string
 		}
 		require.NoError(t, json.Unmarshal([]byte(body), &tests), "a list of tests is checked against the policy in force")
 		require.Len(t, tests, 1)
+		assert.Equal(t, "tcp", tests[0].Proto, "without a protocol, UDP alone would do")
 		asked = append(asked, tests[0].Src+" "+tests[0].Accept[0])
 		return answers[tests[0].Src]
 	}
 	params := obj{"name": "nas", "from": "phone", "port": 443}
 
 	out, summary := read(t, f, toolDevice, params)
-	assert.Equal(t, obj{"from": "phone", "port": 443.0, "allowed": "yes", "tested_as": []any{"ada@example.com"}}, out["reach"])
-	assert.Contains(t, summary, "The access policy lets phone reach it on port 443")
+	assert.Equal(t, obj{"from": "phone", "port": 443.0, "protocol": "tcp", "allowed": "yes", "tested_as": []any{"ada@example.com"}}, out["reach"])
+	assert.Contains(t, summary, "The access policy lets phone reach it on TCP port 443")
 	assert.Equal(t, []string{"ada@example.com 100.64.0.1:443"}, asked)
 
 	answers["ada@example.com"] = dropped("ada@example.com", "100.64.0.1:443")
@@ -120,7 +122,7 @@ func TestReach(t *testing.T) {
 	f.policy = `{"acls": []}`
 	out, summary = read(t, f, toolDevice, params)
 	assert.Equal(t, "no", out["reach"].(obj)["allowed"])
-	assert.Contains(t, summary, "doesn't let phone reach it on port 443")
+	assert.Contains(t, summary, "doesn't let phone reach it on TCP port 443")
 
 	answers["ada@example.com"] = obj{"message": "test(s) failed", "data": []obj{{"user": canary, "errors": []string{canary}}}}
 	out, _ = read(t, f, toolDevice, params)
@@ -174,7 +176,10 @@ func TestHealth(t *testing.T) {
 	f.devices = many
 	out, _ = read(t, f, toolHealth, nil)
 	assert.Equal(t, 3000.0, out["keys_expiring"].(obj)["count"])
-	assert.Len(t, out["keys_expiring"].(obj)["devices"], maxEntries)
+	assert.GreaterOrEqual(t, len(out["keys_expiring"].(obj)["devices"].([]any)), 4)
+	size, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(size), maxOutput)
 }
 
 func TestCheckPolicyChange(t *testing.T) {
@@ -188,7 +193,7 @@ func TestCheckPolicyChange(t *testing.T) {
 	out, summary := read(t, f, toolCheck, obj{"policy": homePolicy})
 	assert.Equal(t, homePolicy, sent, "the text is sent as it is")
 	assert.Equal(t, obj{"result": "accepted"}, out)
-	assert.Equal(t, "Tailscale would accept this policy, and it changes no rule", summary)
+	assert.Equal(t, "Tailscale would accept this policy. It changes no rule. This was only a check", summary)
 
 	next := strings.NewReplacer(
 		`"dst": ["tag:server:443", "printer:631"]`, `"dst": ["tag:server:443"]`,
@@ -210,13 +215,36 @@ func TestCheckPolicyChange(t *testing.T) {
 			"other settings of the rule: autogroup:member can reach tag:server on tcp:8096 and use example.com/cap/media", "the section postures", "a section this plugin doesn't know",
 		},
 		"warnings": []any{
-			"The change removes tests, which could have caught a mistake", "The change touches who may give devices a tag, and a tag brings the access of its rules",
+			"The change touches groups, hosts or IP sets, so rules that stay the same reach other people or machines",
+			"The change touches who may give devices a tag, and a tag brings the access of its rules", "The change removes tests, which could have caught a mistake",
 			"The file has no tests, so Tailscale checked its form and not whether people keep the access they need",
 		},
 	}, out)
-	assert.Equal(t, "Tailscale would accept this policy. It adds 1 rule and removes 1 rule, and nothing was changed", summary)
+	assert.Equal(t, "Tailscale would accept this policy. It adds 1 rule, removes 1 rule and changes the tests. "+
+		"Names that change: group:family: added eve@example.com, removed ben@example.com; host printer: added 192.0.2.8, removed 192.0.2.7; owners of tag:server: added autogroup:member, removed autogroup:admin. "+
+		"What changes in these isn't shown: other settings of the rule: autogroup:member can reach tag:server on tcp:8096 and use example.com/cap/media; the section postures; a section this plugin doesn't know. This was only a check", summary)
 	for _, c := range f.calls {
 		assert.False(t, strings.HasPrefix(c, "POST") && strings.HasSuffix(c, "/acl"), "the policy was written: %s", c)
+	}
+}
+
+func TestCheckPolicyNamesEveryChange(t *testing.T) {
+	const grants = `"grants": [{"src": ["a@example.com"], "dst": ["b@example.com"], "ip": ["*"]}]`
+	for name, tc := range map[string]struct{ now, next, says string }{
+		"an empty section acls goes":              {`{"acls": []}`, `{}`, "lets everyone reach everything"},
+		"it goes beside grants":                   {`{"acls": [], ` + grants + `}`, `{` + grants + `}`, "the section acls"},
+		"it becomes null beside grants":           {`{"acls": [], ` + grants + `}`, `{"acls": null, ` + grants + `}`, "the section acls"},
+		"tests change their order":                {`{"acls": [], "tests": [{"src": "a", "accept": ["b:1"]}, {"src": "c", "accept": ["d:1"]}]}`, `{"acls": [], "tests": [{"src": "c", "accept": ["d:1"]}, {"src": "a", "accept": ["b:1"]}]}`, "the section tests"},
+		"a rule is of a kind nobody described":    {`{"acls": []}`, `{"acls": [{"action": "accept", "src": ["*"], "dst": ["*:*"], "new": 1}]}`, "adds 1 rule"},
+		"only a number's last digit is different": {`{"acls": [], "x": 9007199254740992}`, `{"acls": [], "x": 9007199254740993}`, "a section this plugin doesn't know"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.policy = tc.now
+			_, summary := read(t, f, toolCheck, obj{"policy": tc.next})
+			assert.Contains(t, summary, tc.says)
+			assert.NotContains(t, summary, "changes no rule")
+		})
 	}
 }
 
@@ -235,7 +263,6 @@ func TestCheckPolicyRefused(t *testing.T) {
 		}},
 		"a line":     {obj{"message": "line 7, column 3: " + canary}, []any{"Tailscale can't accept the file at line 7, column 3"}},
 		"no meaning": {obj{"message": canary}, []any{"Tailscale gives a reason that Marmot doesn't know. Paste the file into the editor on the Access controls page of the admin console to see it, without saving"}},
-		"only data":  {obj{"data": []obj{{"user": "", "warnings": []string{canary}}}}, []any{"Tailscale gives a reason that Marmot doesn't know. Paste the file into the editor on the Access controls page of the admin console to see it, without saving"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.check = func(string, string) any { return tc.answer }

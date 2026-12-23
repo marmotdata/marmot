@@ -22,7 +22,7 @@ If you replace the client with one that lacks the policy scope, the policy keeps
 Marmot matches a device to a Docker host or a Proxmox VE node by the machine's host name. There is no link in these cases:
 
 - Two devices have the same host name.
-- You gave the device another host name with `tailscale set --hostname`. A name changed in the admin console does no harm.
+- You gave the device another host name with `tailscale set --hostname`.
 - Docker reports a host name with a domain, such as `nas.example.com`, because Tailscale reports only `nas`. Set the host name in the Docker pipeline to `nas`.
 - Tailscale runs in a container that has a host name of its own.
 
@@ -30,9 +30,11 @@ If those pipelines have a zone, enter it in the advanced settings here.
 
 ## Who may reach what
 
-The policy's page lists each rule in words. To answer whether your phone can reach your NAS, an agent has Tailscale test the policy for the two devices and a port. The answer is about the policy alone, so a device can be allowed and still be offline.
+The policy's page lists each rule in words. To answer whether your phone can reach your NAS, an agent has Tailscale test the policy for the two devices and a TCP port. The answer is about the policy alone, so a device can be allowed and still be offline. For a device that somebody shared with you from another tailnet, Marmot can't tell, because that tailnet's own policy decides.
 
-An agent can also have Tailscale check a new policy file before you use it. Tailscale runs the file's tests, and Marmot shows which rules it adds and removes. Marmot has no way to save the file. It can check a file of up to 64 KiB.
+An agent can also have Tailscale check a new policy file before you use it. Tailscale runs the file's tests, and Marmot shows which rules, groups and hosts it changes and warns when access may get wider. Marmot has no way to save the file. It can check a file of up to 64 KiB. Save a file from Windows with Unix line endings (LF) first, or Marmot refuses it.
+
+A policy file without the section `acls` lets everyone reach everything. To allow nothing, keep the section and leave it empty.
 
 When a rule also asks something of the device itself, such as its operating system, Marmot may answer that it can't tell.
 
@@ -40,7 +42,7 @@ When a rule also asks something of the device itself, such as its operating syst
 
 Marmot stores the sign-in name of each device's owner, and the names that stand in your access rules. It doesn't store who is in a group. An agent that checks a policy change does see which members it adds or removes.
 
-Device keys, serial numbers and public addresses are never read. Comments in the policy file and the settings of applications, nodes and postures can hold secrets, so Marmot never shows them. It only says when one changed. For the same reason it gives Tailscale's error messages in its own words.
+Device keys, serial numbers and public addresses are never read. Comments in the policy file and the settings of applications, nodes and postures can hold secrets, so Marmot never shows them. When an agent checks a change, Marmot names the section that differs. It mentions comments only when nothing else differs. For the same reason it gives Tailscale's error messages in its own words.
 
 The Tailscale API doesn't tell what a device publishes with Serve or Funnel, so Marmot can't show that.
 

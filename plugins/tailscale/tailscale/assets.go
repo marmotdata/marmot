@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -67,7 +68,9 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 
 	same := map[string]int{}
 	for _, dev := range devices {
-		same[joinName(dev.Hostname)]++
+		if !dev.External {
+			same[joinName(dev.Hostname)]++
+		}
 	}
 	for _, dev := range devices {
 		mrn := d.deviceMRN(dev.NodeID)
@@ -91,28 +94,43 @@ func (c *client) policyFields(ctx context.Context) (PolicyFields, error) {
 		}
 		return PolicyFields{}, err
 	}
-	rules, tests := p.network(), len(p.Tests)
-	count := len(rules)
+	count, tests := len(p.ACLs)+len(p.Grants), len(p.Tests)
 	f := PolicyFields{
-		Version: version, Rules: capped(lines(rules)), SSHRules: capped(lines(p.ssh())), RuleCount: &count, TestCount: &tests,
+		Version: version, Rules: capped(lines(p.network())), SSHRules: capped(lines(p.ssh())), RuleCount: &count, TestCount: &tests,
 		Hosts: capped(p.hosts()), Groups: capped(slices.Sorted(maps.Keys(p.Groups))), Tags: capped(slices.Sorted(maps.Keys(p.TagOwners))),
 	}
 	m, err := c.management(ctx)
 	if err != nil {
-		if c.missing(err, scopePolicy) == nil {
+		if !denied(err) {
 			return PolicyFields{}, err
 		}
+		f.NotRead = noManagement
 		return f, nil
 	}
 	f.Elsewhere, f.ManagedLink = &m.Elsewhere, m.Link
 	return f, nil
 }
 
+const noManagement = "Tailscale doesn't let Marmot see whether the policy file is kept elsewhere, such as in a Git repository. Check that before you change it"
+
+func denied(err error) bool {
+	var refused *apiError
+	return errors.As(err, &refused) && refused.status == http.StatusForbidden
+}
+
 func lacking(what string, scopes []string) string {
 	return fmt.Sprintf("Marmot can't read %s, because its OAuth client lacks the scope %s. Make a client that has it and enter its ID and secret in the pipeline", what, strings.Join(scopes, " and "))
 }
 
-func capped(texts []string) []string { return texts[:min(len(texts), maxListed)] }
+func capped(texts []string) []string { return cut(texts, maxListed) }
+
+// cut keeps the first entries of a list and says how many it left out.
+func cut(texts []string, most int) []string {
+	if len(texts) <= most {
+		return texts
+	}
+	return append(slices.Clone(texts[:most]), fmt.Sprintf("and %d more, %d in all", len(texts)-most, len(texts)))
+}
 
 // domainOf is the DNS name of the tailnet: what most of its own devices' names end with.
 func domainOf(devices []*device) string {

@@ -38,7 +38,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 			"Returns whether a device is online, when it was last seen, when its key expires, whether Tailscale needs an update there, and the routes, exit node and SSH it offers. With from and port it also has Tailscale test whether the access policy lets another device reach it, such as a phone and a NAS.", kindDevice,
 			pluginsdk.ToolParam{Name: "name", Description: "Name, address or ID of the device", Type: pluginsdk.ParamString, Required: true, MaxLength: 255},
 			pluginsdk.ToolParam{Name: "from", Description: "Name of the other device, to test whether it may reach this one", Type: pluginsdk.ParamString, MaxLength: 255},
-			pluginsdk.ToolParam{Name: "port", Description: "Port to test together with from, such as 443 for a web page or 22 for SSH", Type: pluginsdk.ParamInt, Min: 1, Max: 65535}),
+			pluginsdk.ToolParam{Name: "port", Description: "TCP port to test together with from, such as 443 for a web page or 22 for SSH", Type: pluginsdk.ParamInt, Min: 1, Max: 65535}),
 		read(toolHealth, "Read what needs attention in the tailnet",
 			"Returns the devices whose key expires soon or has expired, servers that are offline, devices nobody has seen for a month, those that need a Tailscale update, and routes and devices that wait for approval. Use it first when something in Tailscale seems broken.", kindTailnet,
 			pluginsdk.ToolParam{Name: "days", Description: "How many days ahead to look for keys that expire. Leave it out for 30", Type: pluginsdk.ParamInt, Min: 1, Max: 180}),
@@ -71,6 +71,26 @@ func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req p
 	return result, wireError(err)
 }
 
+// maxOutput stays below the 16 KiB of an answer that Marmot passes on.
+const maxOutput = 15 << 10
+
+// shortened is an answer that can leave out the later entries of its lists.
+type shortened interface{ short(most int) any }
+
+// encode keeps as many entries of each list as fit in one answer.
+func encode(out any) (data []byte, err error) {
+	list, ok := out.(shortened)
+	if !ok {
+		return json.Marshal(out)
+	}
+	for most := 64; most > 0; most /= 2 {
+		if data, err = json.Marshal(list.short(most)); err != nil || len(data) <= maxOutput {
+			break
+		}
+	}
+	return data, err
+}
+
 func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	result := &pluginsdk.ToolResult{}
 	var out any
@@ -98,7 +118,7 @@ func (c *client) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	if result.Output, err = json.Marshal(out); err != nil {
+	if result.Output, err = encode(out); err != nil {
 		return nil, fmt.Errorf("encoding the read: %w", err)
 	}
 	// Whoever owns a device picks its name, so no answer is trusted.
@@ -116,6 +136,8 @@ func wireError(err error) error {
 		return status.Error(codes.Unauthenticated, err.Error())
 	case !errors.As(err, &e):
 		return err
+	case e.status == http.StatusUnauthorized:
+		return status.Error(codes.Unauthenticated, err.Error())
 	case e.status == http.StatusForbidden:
 		return status.Error(codes.PermissionDenied, err.Error())
 	case e.status == http.StatusTooManyRequests, e.status >= 500:

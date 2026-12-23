@@ -50,6 +50,8 @@ type apiError struct {
 
 func (e *apiError) Error() string {
 	switch {
+	case e.status == http.StatusUnauthorized:
+		return "Tailscale stopped accepting Marmot's sign-in halfway. Check on the Trust credentials page that the OAuth client wasn't revoked, then run this again"
 	case e.status == http.StatusTooManyRequests:
 		return "Tailscale asks Marmot to call less often. Try again in a few minutes"
 	case e.status == http.StatusForbidden:
@@ -105,7 +107,10 @@ func connect(ctx context.Context, config *Config, timeout time.Duration) (*clien
 		c.close()
 		return nil, errNoData
 	}
-	c.token, c.scopes = answer.Token, strings.Fields(answer.Scope)
+	c.token = answer.Token
+	if scopes := strings.Fields(answer.Scope); len(scopes) > 0 {
+		c.scopes = scopes
+	}
 	return c, nil
 }
 
@@ -299,8 +304,7 @@ func (c *client) policy(ctx context.Context) (p *policy, version string, err err
 		return nil, "", err
 	}
 	if p, err = parsePolicy(body); err != nil {
-		// The reason can quote the file.
-		return nil, "", errors.New("Tailscale sent a policy file in a form this plugin doesn't know") //nolint:staticcheck // a sentence that starts with a name
+		return nil, "", fmt.Errorf("Tailscale sent a policy file this plugin can't read: %w", err) //nolint:staticcheck // a sentence that starts with a name
 	}
 	version = strings.Trim(strings.TrimPrefix(header.Get("Etag"), "W/"), `"`)
 	if !versionForm.MatchString(version) {
@@ -343,12 +347,27 @@ func cleanLink(text string) string {
 type verdict struct {
 	Message string `json:"message"`
 	Data    []struct {
-		User   string   `json:"user"`
-		Errors []string `json:"errors"`
+		User     string   `json:"user"`
+		Errors   []string `json:"errors"`
+		Warnings []string `json:"warnings"`
 	} `json:"data"`
 }
 
-func (v *verdict) passed() bool { return v.Message == "" && len(v.Data) == 0 }
+// onlyWarnings is the message Tailscale documents for a policy it accepts and has something to say about.
+const onlyWarnings = "warning(s) found"
+
+// passed reports whether Tailscale found nothing wrong. Any message it doesn't document for that counts as a refusal.
+func (v *verdict) passed() bool {
+	if v.Message != "" && v.Message != onlyWarnings {
+		return false
+	}
+	for _, d := range v.Data {
+		if len(d.Errors) > 0 {
+			return false
+		}
+	}
+	return true
+}
 
 // validate has Tailscale check a whole policy file, or a list of tests against the policy in force. Neither changes anything.
 func (c *client) validate(ctx context.Context, contentType string, body []byte) (*verdict, error) {

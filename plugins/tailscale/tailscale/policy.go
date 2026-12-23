@@ -1,6 +1,7 @@
 package tailscale
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ type policy struct {
 	} `json:"autoApprovers"`
 	DefaultPosture []string `json:"defaultSrcPosture"`
 
+	// text is the file as it came, kept only to notice that nothing but comments changed.
+	text string
 	// sections holds each top-level section in one fixed form, to compare those that are not shown.
 	sections map[string]string
 }
@@ -60,6 +63,15 @@ func (r *rule) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (t *policyTest) UnmarshalJSON(data []byte) error {
+	type plain policyTest
+	if err := json.Unmarshal(data, (*plain)(t)); err != nil {
+		return err
+	}
+	t.exact = fixed(data)
+	return nil
+}
+
 type policyTest struct {
 	Src    string   `json:"src"`
 	User   string   `json:"user"`
@@ -67,6 +79,8 @@ type policyTest struct {
 	Accept []string `json:"accept"`
 	Allow  []string `json:"allow"`
 	Deny   []string `json:"deny"`
+
+	exact string
 }
 
 func (t *policyTest) from() string { return firstOf(t.Src, t.User) }
@@ -86,7 +100,7 @@ func (t *policyTest) line() string {
 	return line
 }
 
-// syntaxError says where a policy file cannot be read, without quoting it.
+// syntaxError says where a file is not JSON with comments, without quoting it.
 type syntaxError struct{ where string }
 
 func (e *syntaxError) Error() string { return "it is not a valid policy file" + e.where }
@@ -107,23 +121,45 @@ func parsePolicy(text []byte) (*policy, error) {
 	if err != nil {
 		return nil, &syntaxError{placeIn(err.Error())}
 	}
-	var p policy
-	var sections map[string]json.RawMessage
-	if json.Unmarshal(data, &sections) != nil || sections == nil {
-		return nil, &syntaxError{": it must be one object in braces"}
+	p := policy{text: string(text)}
+	if p.sections, err = sectionsOf(data); err != nil {
+		return nil, err
 	}
 	if err := json.Unmarshal(data, &p); err != nil {
 		var kind *json.UnmarshalTypeError
-		if errors.As(err, &kind) && known[strings.ToLower(strings.Split(kind.Field, ".")[0])] != "" {
-			return nil, &syntaxError{": the section " + known[strings.ToLower(strings.Split(kind.Field, ".")[0])] + " has a value of the wrong kind"}
+		if errors.As(err, &kind) {
+			if section := known[strings.ToLower(strings.Split(kind.Field, ".")[0])]; section != "" {
+				return nil, &syntaxError{": the section " + section + " has a value of the wrong kind"}
+			}
 		}
 		return nil, &syntaxError{": a section has a value of the wrong kind"}
 	}
-	p.sections = map[string]string{}
-	for name, value := range sections {
-		p.sections[strings.ToLower(name)] = fixed(value)
-	}
 	return &p, nil
+}
+
+// sectionsOf returns each top-level section in one fixed form, by its name in lower case.
+func sectionsOf(data []byte) (map[string]string, error) {
+	in := json.NewDecoder(bytes.NewReader(data))
+	if start, err := in.Token(); err != nil || start != json.Delim('{') {
+		return nil, &syntaxError{": it must be one object in braces"}
+	}
+	out := map[string]string{}
+	for in.More() {
+		key, err := in.Token()
+		if err != nil {
+			return nil, &syntaxError{}
+		}
+		var value json.RawMessage
+		if err := in.Decode(&value); err != nil {
+			return nil, &syntaxError{}
+		}
+		name := strings.ToLower(fmt.Sprint(key))
+		if _, twice := out[name]; twice {
+			return nil, &syntaxError{": " + strings.TrimSpace("the section "+known[name]) + " is written twice, so it isn't clear which one counts"}
+		}
+		out[name] = fixed(value)
+	}
+	return out, nil
 }
 
 // known maps the lower-case name of each section Tailscale documents to its usual form. The name of any other is not shown.
@@ -138,7 +174,10 @@ var known = func() map[string]string {
 // fixed writes JSON without spaces and with sorted keys, so two texts that mean the same are equal.
 func fixed(data []byte) string {
 	var v any
-	if json.Unmarshal(data, &v) != nil {
+	in := json.NewDecoder(bytes.NewReader(data))
+	// A number keeps every digit, or a change in the last ones would go unseen.
+	in.UseNumber()
+	if in.Decode(&v) != nil {
 		return string(data)
 	}
 	out, err := json.Marshal(v)
@@ -198,8 +237,20 @@ func (r *rule) sshLine() string {
 // described pairs each rule in words with its exact form.
 type described struct{ line, exact string }
 
+// openToAll is the rule Tailscale applies to a file without the section acls. Its documentation doesn't say whether that also holds beside grants.
+const openToAll = "everyone can reach everything, because the policy file has no section acls"
+
+func (p *policy) has(section string) bool {
+	return p.sections[section] != "" && p.sections[section] != "null"
+}
+
+func (p *policy) open() bool { return !p.has("acls") && !p.has("grants") }
+
 func (p *policy) network() []described {
 	var out []described
+	if p.open() {
+		out = append(out, described{line: openToAll})
+	}
 	for _, r := range slices.Concat(p.ACLs, p.Grants) {
 		out = append(out, described{r.line(), r.exact})
 	}
@@ -217,7 +268,7 @@ func (p *policy) ssh() []described {
 func (p *policy) tests() []described {
 	var out []described
 	for _, t := range p.Tests {
-		out = append(out, described{line: t.line()})
+		out = append(out, described{t.line(), t.exact})
 	}
 	return out
 }
@@ -263,49 +314,74 @@ func (d *difference) empty() bool {
 
 func compare(now, next *policy) *difference {
 	d := &difference{}
-	var changed []string
-	d.AddedRules, d.RemovedRules, changed = compareLines(now.network(), next.network())
-	d.Hidden = append(d.Hidden, prefixed("other settings of the rule: ", changed)...)
-	d.AddedSSHRules, d.RemovedSSHRules, changed = compareLines(now.ssh(), next.ssh())
-	d.Hidden = append(d.Hidden, prefixed("other settings of the SSH rule: ", changed)...)
-	d.AddedTests, d.RemovedTests, _ = compareLines(now.tests(), next.tests())
+	lines := func(what string, now, next []described) (added, removed []string, any bool) {
+		added, removed, changed := compareLines(now, next)
+		d.Hidden = append(d.Hidden, prefixed("other settings of the "+what+": ", changed)...)
+		return added, removed, len(added)+len(removed)+len(changed) > 0
+	}
+	var entries, ssh, tests bool
+	d.AddedRules, d.RemovedRules, entries = lines("rule", now.network(), next.network())
+	d.AddedSSHRules, d.RemovedSSHRules, ssh = lines("SSH rule", now.ssh(), next.ssh())
+	d.AddedTests, d.RemovedTests, tests = lines("test", now.tests(), next.tests())
 
+	// An empty section acls and a missing one hold the same rules and mean the opposite.
+	rules := entries && now.has("acls") == next.has("acls") || slices.Contains(slices.Concat(d.AddedRules, d.RemovedRules), openToAll)
+	listed := map[string]bool{"acls": rules, "grants": rules, "ssh": ssh, "tests": tests}
 	for _, s := range []struct {
-		what      string
-		now, next map[string][]string
+		section, what string
+		now, next     map[string][]string
 	}{
-		{"", now.Groups, next.Groups},
-		{"host ", single(now.Hosts), single(next.Hosts)},
-		{"owners of ", now.TagOwners, next.TagOwners},
-		{"", now.IPSets, next.IPSets},
-		{"who may offer the route ", now.AutoApprovers.Routes, next.AutoApprovers.Routes},
-		{"who may offer ", map[string][]string{"an exit node": now.AutoApprovers.ExitNode}, map[string][]string{"an exit node": next.AutoApprovers.ExitNode}},
-		{"who may offer the service ", now.AutoApprovers.Services, next.AutoApprovers.Services},
+		{"groups", "", now.Groups, next.Groups},
+		{"hosts", "host ", single(now.Hosts), single(next.Hosts)},
+		{"tagowners", "owners of ", now.TagOwners, next.TagOwners},
+		{"ipsets", "", now.IPSets, next.IPSets},
+		{"autoapprovers", "who may offer the route ", now.AutoApprovers.Routes, next.AutoApprovers.Routes},
+		{"autoapprovers", "who may offer ", map[string][]string{"an exit node": now.AutoApprovers.ExitNode}, map[string][]string{"an exit node": next.AutoApprovers.ExitNode}},
+		{"autoapprovers", "who may offer the service ", now.AutoApprovers.Services, next.AutoApprovers.Services},
 	} {
-		d.Names = append(d.Names, compareNames(s.what, s.now, s.next)...)
+		if names := compareNames(s.what, s.now, s.next); len(names) > 0 {
+			d.Names = append(d.Names, names...)
+			listed[s.section] = true
+		}
 	}
 
-	unnamed := false
+	// Whatever differs and was not listed is named, so that no change goes unseen.
+	unknown := false
 	for _, name := range slices.Sorted(maps.Keys(merged(now.sections, next.sections))) {
-		if now.sections[name] == next.sections[name] {
+		if now.sections[name] == next.sections[name] || listed[name] && (name != "autoapprovers" || others(now.sections[name]) == others(next.sections[name])) {
 			continue
 		}
-		switch usual := known[name]; usual {
-		case "":
-			unnamed = true
-		case "acls", "grants", "ssh", "groups", "hosts", "tagOwners", "ipsets", "autoApprovers":
-		case "tests":
-			if len(d.AddedTests)+len(d.RemovedTests) == 0 {
-				d.Hidden = append(d.Hidden, "the section tests")
-			}
-		default:
-			d.Hidden = append(d.Hidden, "the section "+usual)
+		if known[name] == "" {
+			unknown = true
+			continue
 		}
+		d.Hidden = append(d.Hidden, "the section "+known[name])
 	}
-	if unnamed {
+	if unknown {
 		d.Hidden = append(d.Hidden, "a section this plugin doesn't know")
 	}
+	if d.empty() && now.text != next.text {
+		d.Hidden = append(d.Hidden, onlyComments)
+	}
 	return d
+}
+
+const onlyComments = "comments or layout, and nothing else"
+
+// others is what a section autoApprovers holds beside the parts that are listed.
+func others(section string) string {
+	var all map[string]json.RawMessage
+	if json.Unmarshal([]byte(section), &all) != nil {
+		return section
+	}
+	maps.DeleteFunc(all, func(key string, _ json.RawMessage) bool {
+		return slices.Contains([]string{"routes", "exitnode", "services"}, strings.ToLower(key))
+	})
+	if len(all) == 0 {
+		return ""
+	}
+	out, _ := json.Marshal(all)
+	return string(out)
 }
 
 func merged(a, b map[string]string) map[string]string {
@@ -377,7 +453,12 @@ func compareNames(what string, now, next map[string][]string) []string {
 		if lost := without(before, after); len(lost) > 0 {
 			parts = append(parts, "removed "+list(lost))
 		}
+		// An IP set is worked out in the order of its entries.
+		if !slices.Equal(without(before, without(before, after)), without(after, without(after, before))) {
+			parts = append(parts, "the order of its entries changed")
+		}
 		switch {
+		case !has && !had:
 		case !has:
 			parts = []string{"removed, was " + firstOf(list(before), "empty")}
 		case !had:
@@ -437,16 +518,43 @@ var (
 	unknownName = regexp.MustCompile(`unknown user or host: "([^"]+)"`)
 )
 
-// reasons turns Tailscale's answer into sentences of Marmot's own. It repeats only names the policy uses in its rules and tests, since the rest of the text can quote anything in the file.
-func (v *verdict) reasons(p *policy) []string {
-	var out []string
+// shower returns a function that shows a name only when the policy uses it in its rules and tests.
+func (p *policy) shower() func(name, otherwise string) string {
 	names := p.selectors()
-	show := func(name, otherwise string) string {
+	return func(name, otherwise string) string {
 		if names[name] {
 			return plain(name)
 		}
 		return otherwise
 	}
+}
+
+// remarks turns Tailscale's warnings about a policy it accepts into sentences of Marmot's own.
+func (v *verdict) remarks(p *policy) []string {
+	var out []string
+	show := p.shower()
+	for _, d := range v.Data {
+		for _, text := range d.Warnings {
+			if strings.Contains(text, "not syncing from SCIM") {
+				out = append(out, fmt.Sprintf("Tailscale ignores %s in the rules, because the group isn't synced from your identity provider", show(d.User, "a group")))
+			} else {
+				out = append(out, fmt.Sprintf("Tailscale warns about %s in words Marmot doesn't know. %s", show(d.User, "something in the file"), seeEditor))
+			}
+		}
+	}
+	if len(out) == 0 && v.Message == onlyWarnings {
+		out = append(out, "Tailscale has a warning. "+seeEditor)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+const seeEditor = "Paste the file into the editor on the Access controls page of the admin console to see it, without saving"
+
+// reasons turns Tailscale's answer into sentences of Marmot's own. It repeats only names the policy uses in its rules and tests, since the rest of the text can quote anything in the file.
+func (v *verdict) reasons(p *policy) []string {
+	var out []string
+	show := p.shower()
 	where := placeIn(v.Message)
 	if where != "" {
 		out = append(out, "Tailscale can't accept the file"+where)
@@ -469,7 +577,7 @@ func (v *verdict) reasons(p *policy) []string {
 		}
 	}
 	if len(out) == 0 {
-		out = append(out, "Tailscale gives a reason that Marmot doesn't know. Paste the file into the editor on the Access controls page of the admin console to see it, without saving")
+		out = append(out, "Tailscale gives a reason that Marmot doesn't know. "+seeEditor)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
