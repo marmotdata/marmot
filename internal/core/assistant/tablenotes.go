@@ -88,7 +88,7 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 			nt.assets[id] = a
 		}
 		note := a.note(statement)
-		if columns := a.columns(); failed && columns != "" {
+		if columns := a.columns(maxNoteColumns); failed && columns != "" {
 			// A statement that failed over a name is put right from the real ones
 			note = strings.TrimPrefix(note+"\n- The columns of "+catalogueLine(a.Name)+": "+columns, "\n")
 		}
@@ -143,7 +143,7 @@ func (t *turnRows) everyTable(ctx context.Context, tr *transport) string {
 				a = readNoteAsset(ctx, tr, table.AssetID)
 				t.tables.assets[table.AssetID] = a
 			}
-			fmt.Fprintf(&b, "- %s in source %s: %s\n", strings.TrimPrefix(catalogueLine(table.Schema)+"."+catalogueLine(table.Name), "."), catalogueLine(source.Name), truncate(a.columns(), maxNoteRunes))
+			fmt.Fprintf(&b, "- %s in source %s: %s\n", strings.TrimPrefix(catalogueLine(table.Schema)+"."+catalogueLine(table.Name), "."), catalogueLine(source.Name), a.columns(maxNoteRunes))
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
@@ -269,13 +269,14 @@ func (a *noteAsset) note(statement string) string {
 	return truncate(line, room)
 }
 
-// columns is every column of the table as "name type", and "-> table.column" when it is a foreign key, or empty when the catalogue has none.
-func (a *noteAsset) columns() string {
+// columns is every column of the table as "name type", and "-> table.column" when it is a foreign key, within limit characters and with the names before the keys, or empty when the catalogue has none.
+func (a *noteAsset) columns(limit int) string {
 	if a == nil {
 		return ""
 	}
-	keys := asset.ColumnReferences(a.Metadata)
-	var out []string
+	keys, _ := asset.ColumnReferences(a.Metadata)
+	var out, refs []string
+	room := limit
 	for _, key := range slices.Sorted(maps.Keys(a.Schema)) {
 		listed := allColumns(a.Schema[key])
 		if len(listed) == 0 {
@@ -283,13 +284,21 @@ func (a *noteAsset) columns() string {
 		}
 		for _, c := range listed {
 			column := strings.TrimSpace(catalogueLine(c.name) + " " + truncate(catalogueLine(c.typ), 40))
-			if ref := keys[c.name]; ref != "" {
-				column += " -> " + truncate(catalogueLine(ref), maxNoteColumnComment)
+			ref := ""
+			if keys[c.name] != "" {
+				ref = " -> " + truncate(catalogueLine(keys[c.name]), maxNoteColumnComment)
 			}
-			out = append(out, column)
+			out, refs = append(out, column), append(refs, ref)
+			room -= utf8.RuneCountInString(column + ", ")
 		}
 	}
-	return truncate(strings.Join(out, ", "), maxNoteColumns)
+	for i, ref := range refs {
+		if n := utf8.RuneCountInString(ref); n <= room {
+			out[i] += ref
+			room -= n
+		}
+	}
+	return truncate(strings.Join(out, ", "), limit)
 }
 
 // columnComments is a table's commented columns as "name: comment", the ones the statement names first, so what the query used is what survives the note's bound.

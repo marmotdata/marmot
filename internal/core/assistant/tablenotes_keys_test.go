@@ -23,11 +23,11 @@ func TestForeignKeysDoNotPushColumnNamesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &noteAsset{Schema: map[string]string{"columns": string(raw)}}
-	if !strings.Contains(a.columns(), "column_79") {
+	if !strings.Contains(a.columns(maxNoteColumns), "column_79") {
 		t.Fatal("the names do not fit even without keys")
 	}
 	a.Metadata = map[string]any{"foreign_keys": keys}
-	if got := a.columns(); !strings.Contains(got, "column_79") {
+	if got := a.columns(maxNoteColumns); !strings.Contains(got, "column_79") {
 		t.Errorf("the last name listed is now %q", got[strings.LastIndex(got, "column_"):])
 	}
 }

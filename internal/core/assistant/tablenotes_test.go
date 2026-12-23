@@ -193,14 +193,14 @@ func TestAFailedQueryCarriesWhatTheCatalogueSaysOfTheTablesItNamed(t *testing.T)
 // A statement that failed over a name is answered with the real ones: gpt-oss guessed at columns three times running and gave up.
 func TestAFailedStatementHearsTheRealNames(t *testing.T) {
 	a := &noteAsset{Name: "orders", Schema: map[string]string{"columns": `[{"column_name":"order_id","data_type":"integer"},{"column_name":"total_eur","data_type":"numeric"}]`}}
-	if got := a.columns(); got != "order_id integer, total_eur numeric" {
+	if got := a.columns(maxNoteColumns); got != "order_id integer, total_eur numeric" {
 		t.Errorf("columns = %q", got)
 	}
 	a.Metadata = map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"order_id"}, "referenced_table": "shop.orders", "referenced_columns": []any{"id"}}}}
-	if got := a.columns(); got != "order_id integer -> shop.orders.id, total_eur numeric" {
+	if got := a.columns(maxNoteColumns); got != "order_id integer -> shop.orders.id, total_eur numeric" {
 		t.Errorf("the columns with a foreign key: %q", got)
 	}
-	if got := (&noteAsset{Schema: map[string]string{"id": "uuid"}}).columns(); got != "id uuid" {
+	if got := (&noteAsset{Schema: map[string]string{"id": "uuid"}}).columns(maxNoteColumns); got != "id uuid" {
 		t.Errorf("columns = %q", got)
 	}
 }

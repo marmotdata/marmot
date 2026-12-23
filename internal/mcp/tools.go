@@ -628,9 +628,8 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		tc.writeAppliedKnowledge(ctx, &after, a)
 	}
 
-	keys := asset.ColumnReferences(metadata)
-	writeSchema(&after, a.Schema, keys)
-	if len(keys) > 0 && len(a.Schema) > 0 {
+	keys, all := asset.ColumnReferences(metadata)
+	if shown := writeSchema(&after, a.Schema, keys); all && shown == len(keys) {
 		delete(metadata, "foreign_keys")
 	}
 	writeMetadata(&after, metadata)
@@ -856,11 +855,11 @@ func listedColumns(raw string) []schemaField {
 	return out
 }
 
-// writeSchema lists the columns, each with what it points to when keys has it.
-func writeSchema(b *strings.Builder, schema, keys map[string]string) {
+// writeSchema lists the columns, each with what it points to when keys has it, and gives back how many of keys it wrote.
+func writeSchema(b *strings.Builder, schema, keys map[string]string) (shown int) {
 	cols := schemaFields(schema)
 	if len(cols) == 0 {
-		return
+		return 0
 	}
 	fmt.Fprintf(b, "\n\n## Schema (%d columns)", len(cols))
 	start := b.Len()
@@ -872,6 +871,7 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string) {
 		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.name), truncate(oneLine(col.typ), 80))
 		if key := keys[col.name]; key != "" {
 			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
+			shown++
 		}
 		if col.desc != "" {
 			long := maxColumnComment
@@ -881,6 +881,7 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string) {
 			fmt.Fprintf(b, ", %s", truncate(oneLine(col.desc), long))
 		}
 	}
+	return shown
 }
 
 // sourceComment reports whether a source keeps what it says of a table under this key.

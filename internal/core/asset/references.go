@@ -6,11 +6,17 @@ import (
 	"strings"
 )
 
-// ColumnReferences is what each column of a table points to by the table's foreign_keys metadata, such as "staff.id". A column of a key of several names the others, since a join on one of them alone is wrong: "bins.code (with warehouse)". The text holds no comma.
-func ColumnReferences(metadata map[string]any) map[string]string {
+// Bounds on the keys read, past what databases allow or a person would model: metadata is whatever a source or an API client wrote.
+const (
+	maxReferenceKeys    = 200
+	maxReferenceColumns = 32
+)
+
+// ColumnReferences is what each column of a table points to by the table's foreign_keys metadata, such as "staff.id". A column of a key of several names the others, since a join on one of them alone is wrong: "bins.code (with warehouse)". A key that does not say its referenced columns gives the table alone. The text holds no comma. all is whether every key could be read.
+func ColumnReferences(metadata map[string]any) (refs map[string]string, all bool) {
 	raw, err := json.Marshal(metadata["foreign_keys"])
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	// The Databricks and Unity Catalog plugins call the referenced table the parent.
 	var keys []struct {
@@ -21,19 +27,27 @@ func ColumnReferences(metadata map[string]any) map[string]string {
 		ParentColumns     []string `json:"parent_columns"`
 	}
 	if json.Unmarshal(raw, &keys) != nil {
-		return nil
+		return nil, false
 	}
-	refs := map[string]string{}
+	refs, all = map[string]string{}, true
+	if len(keys) > maxReferenceKeys {
+		keys, all = keys[:maxReferenceKeys], false
+	}
 	for _, k := range keys {
 		table, columns := k.ReferencedTable, k.ReferencedColumns
 		if table == "" {
 			table, columns = k.ParentTable, k.ParentColumns
 		}
-		if table == "" || len(columns) != len(k.Columns) {
+		unnamed := !slices.ContainsFunc(columns, func(c string) bool { return c != "" })
+		if table == "" || len(k.Columns) == 0 || len(k.Columns) > maxReferenceColumns || !unnamed && len(columns) != len(k.Columns) {
+			all = false
 			continue
 		}
 		for i, column := range k.Columns {
-			ref := table + "." + columns[i]
+			ref := table
+			if !unnamed {
+				ref += "." + columns[i]
+			}
 			if others := slices.Delete(slices.Clone(k.Columns), i, i+1); len(others) > 0 {
 				ref += " (with " + strings.Join(others, " and ") + ")"
 			}
@@ -43,5 +57,5 @@ func ColumnReferences(metadata map[string]any) map[string]string {
 			refs[column] = strings.ReplaceAll(ref, ",", " ")
 		}
 	}
-	return refs
+	return refs, all
 }

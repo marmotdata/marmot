@@ -13,7 +13,7 @@ func TestColumnReferences_StaysNearTheSizeOfItsMetadata(t *testing.T) {
 	for i := range 2000 {
 		columns = append(columns, fmt.Sprintf("col_%d", i))
 	}
-	refs := ColumnReferences(map[string]any{"foreign_keys": []any{map[string]any{"columns": columns, "referenced_table": "t", "referenced_columns": columns}}})
+	refs, _ := ColumnReferences(map[string]any{"foreign_keys": []any{map[string]any{"columns": columns, "referenced_table": "t", "referenced_columns": columns}}})
 	size := 0
 	for column, ref := range refs {
 		size += len(column) + len(ref)
@@ -23,6 +23,6 @@ func TestColumnReferences_StaysNearTheSizeOfItsMetadata(t *testing.T) {
 
 // SQLite gives no column for a key to a table that is missing or has no primary key.
 func TestColumnReferences_WithoutAKnownColumnNamesOnlyTheTable(t *testing.T) {
-	refs := ColumnReferences(map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"parent"}, "referenced_table": "nowhere", "referenced_columns": []any{""}}}})
+	refs, _ := ColumnReferences(map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"parent"}, "referenced_table": "nowhere", "referenced_columns": []any{""}}}})
 	assert.NotEqual(t, "nowhere.", refs["parent"], "reads as a column with an empty name")
 }
