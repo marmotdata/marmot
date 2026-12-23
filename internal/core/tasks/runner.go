@@ -182,8 +182,12 @@ func (s *Service) execute(parent context.Context, r *Run) {
 
 	alerts := alertsOf(r.TriggerDetail)
 	var tools *agent.ActionsConfig
-	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: outsideText(r.TriggerDetail)}
+	g := &governed{svc: s, runAs: t.RunAs, owner: t.Owner, stop: cancel, sources: t.Sources, taskName: t.Name, runID: r.ID, taskID: t.ID, webhook: fromWebhook(r.TriggerDetail), outsideText: fetchedAlert(r.TriggerDetail)}
+	told, withheld := visible, false
 	err = s.withBindings(bg, []*Task{t})
+	if err == nil {
+		told, withheld, err = g.tell(bg, t, visible)
+	}
 	if err == nil {
 		tools, err = s.offeredTools(bg, t, g.mustWait())
 	}
@@ -201,15 +205,17 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		}
 	}
 	var contexts []*agent.AlertContext
-	if visible != nil {
-		for _, a := range visible.Alerts {
-			contexts = append(contexts, a.context())
+	if told != nil {
+		for _, a := range told.Alerts {
+			c := a.context()
+			c.TextLeftOut = withheld
+			contexts = append(contexts, c)
 		}
 	}
 	cfg := agent.Config{
 		TaskName:       t.Name,
 		Goal:           t.Prompt,
-		TriggerContext: triggerContext(visible),
+		TriggerContext: triggerContext(told, withheld),
 		Alerts:         contexts,
 		Actions:        tools,
 		Now:            s.now(),
@@ -505,7 +511,7 @@ func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMe
 		ok, err := id.SeesAsset(ctx, "view", mrn)
 		return err == nil && ok
 	}
-	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Webhook: fromWebhook(raw), OutsideText: outsideText(raw), Filtered: true}
+	out := &triggerDetail{Events: []CatalogEvent{}, Dropped: d.Dropped, Webhook: fromWebhook(raw), Fetched: fetchedAlert(raw), Filtered: true}
 	for _, a := range alerts {
 		// An alert read from a connected source is what reading that source shows, so it needs the same access.
 		if a.Origin == AlertOriginWatch && !id.MayUseSource(ctx, a.Source) {
@@ -517,7 +523,7 @@ func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMe
 	for _, ev := range d.Events {
 		var visible bool
 		switch {
-		case ev.Type == EventIngestionFinished || strings.HasPrefix(ev.Type, "ingestion."):
+		case isPipelineEvent(ev.Type):
 			// As the ingestion run APIs: every run or none, and the error's connection detail only for a principal that may manage ingestion.
 			visible = id.Can("ingestion", "view")
 			if !id.Can("ingestion", "manage") {
@@ -543,7 +549,7 @@ func (s *Service) visibleEvents(ctx context.Context, id Identity, raw json.RawMe
 }
 
 // triggerContext describes the events that started a run, for the model.
-func triggerContext(d *triggerDetail) string {
+func triggerContext(d *triggerDetail, withheld bool) string {
 	if d == nil {
 		return ""
 	}
@@ -555,6 +561,9 @@ func triggerContext(d *triggerDetail) string {
 	}
 	if d.Dropped > 0 {
 		fmt.Fprintf(&b, "%d more event(s) not shown.\n", d.Dropped)
+	}
+	if withheld && len(d.Events) > 0 {
+		b.WriteString("What others wrote in these events, such as an error message, was left out. It can be looked up with a tool.\n")
 	}
 	return strings.TrimSpace(b.String())
 }
@@ -583,13 +592,13 @@ func fromWebhook(raw json.RawMessage) bool {
 	return d.Webhook || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).fromWebhook)
 }
 
-// outsideText reports whether anything that started a run carries text others wrote and did not come to a webhook. One that cannot be read counts as fromWebhook.
-func outsideText(raw json.RawMessage) bool {
+// fetchedAlert reports whether an alert Marmot read from an alerting system had a part in starting a run. A detail that cannot be read counts as fromWebhook.
+func fetchedAlert(raw json.RawMessage) bool {
 	var d triggerDetail
 	if len(raw) == 0 || json.Unmarshal(raw, &d) != nil {
 		return false
 	}
-	return d.OutsideText || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).outsideText)
+	return d.Fetched || slices.ContainsFunc(append(d.Alerts, d.Alert), (*AlertEvent).fetched)
 }
 
 // filteredDetail reports whether a trigger detail holds only events the run-as principal may see.

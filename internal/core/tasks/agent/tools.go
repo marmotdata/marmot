@@ -237,6 +237,8 @@ type AlertContext struct {
 	Webhook    bool
 	Payload    string
 	PayloadCut bool
+	// TextLeftOut is set when text others wrote came with it and the run is not shown it.
+	TextLeftOut bool
 }
 
 // AlertTarget is the object an alert is about.
@@ -699,6 +701,9 @@ func alertContext(nonce string, a *AlertContext, several bool) string {
 	b.WriteString("\n")
 	if a.Target != nil && !several {
 		b.WriteString("A change you propose must act on that target, unless the task's binding allows any target within its scope.\n")
+	}
+	if a.TextLeftOut {
+		b.WriteString("What others wrote in it, such as a message or a title, was left out. It can be looked up with a tool.\n")
 	}
 	var untrusted []string
 	if d := strings.TrimSpace(a.Detail); d != "" {

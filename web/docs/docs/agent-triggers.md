@@ -44,7 +44,18 @@ When an event starts the agent, a tool that changes something may act only on wh
 
 Whoever can raise an alert or send a request to a webhook chooses what the agent reads first. So every change such a run asks for needs approval, even one that otherwise runs without. It makes no difference whether the alert was sent to Marmot or Marmot fetched it.
 
-An event from a system you catalog can still start a run that makes changes without approval, when it only names a thing and its state. Many also carry text, such as a message, a title or a log line. Then every change waits too.
+### What the agent is told about an event
+
+An event from a system you catalog, a pipeline or the catalog can carry text others wrote, such as a log line, a title or an error message. What the agent is told of it depends on what it may do:
+
+| The agent | What it is told |
+| --- | --- |
+| May [change something without asking](agent-access.md#changes-that-run-without-asking) | What happened, to what, when, and a link if there is one. The text is left out, and the agent is told so |
+| Asks before every change, or changes nothing | Everything, including the text |
+
+So an agent that posts to #ops when a workload keeps crashing does so at once. If it needs the message, it can look it up with a tool that reads, such as one for logs. A name longer than 128 characters, or with a space in it, counts as text.
+
+The run's page shows everything the event said to those who may read its results.
 
 ### Events Marmot can't decide on
 

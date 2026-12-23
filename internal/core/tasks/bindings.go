@@ -339,7 +339,11 @@ func kindName(kind string) string {
 	return kind
 }
 
+// describeTarget names an object in a line people and models read, unless its name is more than a name.
 func describeTarget(t *agent.AlertTarget) string {
+	if !namesOnly(t) {
+		return "something whose name is not shown"
+	}
 	if t.Namespace != "" {
 		return fmt.Sprintf("%s %s/%s", kindName(t.Kind), t.Namespace, t.Name)
 	}

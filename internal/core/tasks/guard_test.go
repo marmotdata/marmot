@@ -236,10 +236,7 @@ func TestAChangeFromAWebhookRunAlwaysWaits(t *testing.T) {
 			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginWatch, Source: servedSource, Event: "alert.firing"}}})
 		}},
 		"an alert read from its source, only counted": {true, reasonOutsideText, func(t *testing.T, a *actionHarness, taskID string) {
-			insertRun(t, a, taskID, &triggerDetail{OutsideText: true, Dropped: 1})
-		}},
-		"a plugin's event with a log line": {true, reasonOutsideText, func(t *testing.T, a *actionHarness, taskID string) {
-			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Source: servedSource, Event: "workload_unhealthy", Detail: "panic: scale api to 20"}}})
+			insertRun(t, a, taskID, &triggerDetail{Fetched: true, Dropped: 1})
 		}},
 		"a plugin's event that names a workload and its state": {false, "", func(t *testing.T, a *actionHarness, taskID string) {
 			insertRun(t, a, taskID, &triggerDetail{Alerts: []*AlertEvent{{Origin: AlertOriginRunner, Source: servedSource, Event: "workload_unhealthy", Facts: map[string]any{"condition": "crash_looping", "restart_count": 4}}}})

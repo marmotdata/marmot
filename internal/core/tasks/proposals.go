@@ -250,7 +250,7 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 // reasonWebhook is why every change of a run a webhook started waits for a person.
 const reasonWebhook = "Its run was started by a request to a webhook"
 
-// reasonOutsideText is the same for a run an alert or an event with text in it started, whichever way it reached Marmot.
+// reasonOutsideText is the same for a run that was told what an alert or an event with text in it says.
 const reasonOutsideText = "Its run was started by an alert or event with text written outside Marmot"
 
 // mustWait is why every change of the run waits for approval, whatever its task's bindings say, or nothing. Whoever can send to a webhook, or write what an alert says, chooses what such a run reads first.
@@ -264,12 +264,17 @@ func (g *governed) mustWait() string {
 	return ""
 }
 
+// approvalsNeeded is how many approvals a write takes by its binding and the runner's policy.
+func approvalsNeeded(sa *servedAction, b ActionBinding) int {
+	return max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals))
+}
+
 // approvalReason is why a write waits for approval even where its binding and the runner's policy need none, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
 func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) (string, error) {
 	if why := g.mustWait(); why != "" {
 		return why, nil
 	}
-	if max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals)) > 0 {
+	if approvalsNeeded(sa, b) > 0 {
 		return "", nil
 	}
 	return g.sensitiveReason(ctx, isDelivery(sa.spec, b))

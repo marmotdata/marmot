@@ -28,7 +28,7 @@ You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that o
 
 - Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
 - For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
-- Every change waits when text from outside Marmot started the run: a request to a webhook, an alert, or an event with text in it. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
+- Every change waits when an alert or a request to a webhook started the run. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
 - One run can ask for at most 3 changes.
 
 The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day.
@@ -42,9 +42,11 @@ By default every change waits. Whoever runs Marmot can let a pipeline's [small c
 - **A small change that can be undone**, such as pausing a DAG, when it used no other tool in that run and read no data that looks sensitive, such as a column of email addresses.
 - **A message to the one channel you chose for it**, also after it used tools that read, such as one that reads logs. It still waits when the agent read data that looks sensitive.
 
-Neither runs on its own when text from outside Marmot started the run. Everything else waits for a person.
+Neither runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
 
-No one checks these changes before they happen. Text in the catalog, in knowledge, in a pipeline's error or in a row of data can lead the agent to make one it shouldn't, so give it only tools whose changes you would accept that way.
+An agent that may do this isn't shown the text in an event that starts it, such as a crash's log line. See [what the agent is told about an event](agent-triggers.md#what-the-agent-is-told-about-an-event).
+
+No one checks these changes before they happen. Text the agent looks up, in the catalog, in knowledge, in a log or in a row of data, can lead the agent to make one it shouldn't, so give it only tools whose changes you would accept that way.
 
 ## Who can see it and change it
 
