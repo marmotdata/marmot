@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	// overdue is how a change stands that nobody decided on in time.
-	overdue = "Nobody decided in time, so nothing changed. If it is still needed, ask for it again."
+	// overdue is how a change stands that nobody decided on in time, and noLonger one that somebody may not see any more, such as after they left the team that approves it.
+	overdue  = "Nobody decided in time, so nothing changed. If it is still needed, ask for it again."
+	noLonger = "You are not one of the people who may decide it any more. If you should be, ask a Marmot administrator."
 	// askedWait is how long a card waits to say who was asked.
 	askedWait = 10 * time.Second
 	// decideWait bounds one decision, the change it runs included.
@@ -358,6 +359,9 @@ func (s *Service) pressOwn(ctx context.Context, at place, u *user.User, b *butto
 				message = tryLater
 			}
 			problem = sentence(message)
+			if errors.Is(err, actions.ErrNotFound) {
+				problem = noLonger
+			}
 		}
 		p, err := s.store.post(ctx, at.connectionID, on.ChannelID, on.MessageID)
 		if err != nil {
@@ -449,7 +453,7 @@ func (s *Service) showProposal(ctx context.Context, m post, problem string) {
 		return
 	}
 	linkBase := s.deps.Bots.URL(ctx, m.connectionID, "")
-	v := changeView{title: "This change", url: page(linkBase, actions.Path(id)), note: "It no longer waits for you."}
+	v := changeView{title: "This change", url: page(linkBase, actions.Path(id)), note: "It no longer waits for you. " + noLonger}
 	rec := post{kind: kindProposal, refersTo: m.refersTo, state: stateDone}
 	bare := false
 	if !gone && !m.direct {
