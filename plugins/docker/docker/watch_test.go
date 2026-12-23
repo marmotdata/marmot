@@ -228,20 +228,19 @@ func TestWatchHearsWhoStoppedIt(t *testing.T) {
 	_, _, c, err := open(t.Context(), f.config())
 	require.NoError(t, err)
 	defer c.close()
-	stops, hearing := make(chan handStop), make(chan error)
+	stops, hears := make(chan handStop), make(chan hearing)
 	listen := func() (leave func()) {
 		ctx, cancel := context.WithCancel(t.Context())
 		left := make(chan struct{})
 		go func() {
 			defer close(left)
-			since := time.Now()
-			c.follow(ctx, &since, stops, hearing)
+			c.follow(ctx, time.Now(), stops, hears)
 		}()
 		return func() { cancel(); <-left }
 	}
 	leave := listen()
 	for range 2 {
-		require.NoError(t, <-hearing)
+		require.NoError(t, (<-hears).err)
 		assert.Equal(t, handStop{"c2", time.Unix(1796000001, 0)}, <-stops)
 		assert.Equal(t, handStop{"c3", time.Unix(1796000002, 5)}, <-stops)
 		f.mu.Lock()
@@ -277,8 +276,8 @@ func TestWatchHearsWhoStoppedIt(t *testing.T) {
 	f.events = canary
 	f.mu.Unlock()
 	defer listen()()
-	require.NoError(t, <-hearing)
-	assert.ErrorIs(t, <-hearing, errAnswer)
+	require.NoError(t, (<-hears).err)
+	assert.ErrorIs(t, (<-hears).err, errAnswer)
 	require.NoError(t, pluginsdk.ValidateTriggers((&Source{}).Triggers()))
 }
 
@@ -393,7 +392,9 @@ func TestAWatchBearsAShortGap(t *testing.T) {
 	first := w.lostAt
 	assert.False(t, w.lostFor(time.Hour, time.Now()))
 	assert.Equal(t, first, w.lostAt)
-	assert.True(t, w.lostFor(0, time.Now()))
+	earlier := first.Add(-time.Minute)
+	assert.True(t, w.lostFor(time.Minute, earlier), "a call that hangs tells of a gap that began before it")
+	assert.Equal(t, earlier, w.lostAt)
 }
 
 func TestWatchesOfDifferentPipelinesShareNothing(t *testing.T) {
@@ -418,4 +419,70 @@ func TestAWatchBeginsOnlyWithADockerThatAnswers(t *testing.T) {
 	defer close(done)
 	err := (&Source{}).Watch(t.Context(), pluginsdk.RawConfig{"host": hangs.Listener.Addr().String()}, triggerTrouble, nil, nil)
 	assert.ErrorContains(t, err, "did not answer in time")
+}
+
+// A call for events that ran out of time may have been dead since it began. One that Docker ended was alive until then.
+func TestFollowSaysSinceWhenItMayHaveMissedSomething(t *testing.T) {
+	oldRetry, oldHold := retryEvery, holdFor
+	retryEvery, holdFor = 5*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { retryEvery, holdFor = oldRetry, oldHold })
+	for name, ends := range map[string]bool{"held in silence": false, "ended by Docker": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.drop = make(chan struct{})
+			_, _, c, err := open(t.Context(), f.config())
+			require.NoError(t, err)
+			defer c.close()
+			stops, hears := make(chan handStop), make(chan hearing)
+			ctx, cancel := context.WithCancel(t.Context())
+			left := make(chan struct{})
+			go func() { defer close(left); c.follow(ctx, time.Now(), stops, hears) }()
+			defer func() { cancel(); <-left }()
+			require.NoError(t, (<-hears).err)
+			answered := time.Now()
+			f.mu.Lock()
+			f.fail["/events"] = refusal{502, canary}
+			f.mu.Unlock()
+			time.Sleep(100 * time.Millisecond)
+			if ends {
+				close(f.drop)
+			}
+			h := <-hears
+			require.Error(t, h.err)
+			if ends {
+				assert.WithinRange(t, h.sure, answered.Add(50*time.Millisecond), time.Now())
+			} else {
+				assert.WithinDuration(t, silentSince(answered), h.sure, 50*time.Millisecond)
+			}
+		})
+	}
+}
+
+// A look that hangs says nothing of when Docker fell silent, so the gap begins at the last look that worked.
+func TestALookThatHangsCountsFromTheLastGoodOne(t *testing.T) {
+	oldLook, oldWithin, oldGiveUp := lookEvery, answerWithin, giveUpAfter
+	lookEvery, answerWithin, giveUpAfter = 200*time.Millisecond, 100*time.Millisecond, -time.Hour
+	t.Cleanup(func() { lookEvery, answerWithin, giveUpAfter = oldLook, oldWithin, oldGiveUp })
+	f := newFake(t)
+	f.drop = make(chan struct{})
+	looks := 0
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			if looks++; looks > 1 {
+				time.Sleep(150 * time.Millisecond)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+		}
+		f.serve(t, w, r)
+	}))
+	defer slow.Close()
+	raw := f.config()
+	raw["host"] = slow.Listener.Addr().String()
+	s := &Source{}
+	began := time.Now()
+	require.Error(t, s.Watch(t.Context(), raw, triggerTrouble, nil, nil))
+	w := s.memory.take(memoryKey(raw, nil))
+	require.NotNil(t, w)
+	assert.WithinDuration(t, silentSince(began), w.lostAt, 100*time.Millisecond)
 }

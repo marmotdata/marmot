@@ -47,7 +47,7 @@ func (e *apiError) Error() string {
 	case http.StatusNotImplemented:
 		return fmt.Sprintf("%s: this Docker cannot do that, as when a container's log driver keeps nothing to read", e.call)
 	case http.StatusBadGateway:
-		return fmt.Sprintf("%s: the filter in front of Docker got no usable answer from it. Check that Docker runs and that the filter may use its socket", e.call)
+		return "the filter in front of Docker got no usable answer from it. Check that Docker runs and that the filter may use its socket"
 	case http.StatusServiceUnavailable:
 		if e.watchers > 0 {
 			return fmt.Sprintf("The Docker filter serves %d watchers at a time", e.watchers)
@@ -186,12 +186,16 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	defer func() { _ = body.Close() }()
 	if err := json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(out); err != nil {
 		if ctx.Err() != nil {
-			return fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+			return c.late()
 		}
 		// A JSON error can quote what it read, so it is not passed on.
 		return fmt.Errorf("GET %s: %w", path, errAnswer)
 	}
 	return nil
+}
+
+func (c *client) late() error {
+	return fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
 }
 
 // open sends one GET and returns the body of a successful answer.
@@ -215,7 +219,7 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 	req.Header.Set("User-Agent", "marmot-plugin-docker")
 	res, err := c.http.Do(req)
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+		return nil, c.late()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("Docker does not answer at %s: %w", c.name, plainCause(err)) //nolint:staticcheck // a sentence that starts with a name

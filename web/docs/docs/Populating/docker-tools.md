@@ -89,7 +89,7 @@ When a container on my Docker host is in trouble, read its status and logs and t
 | Crash loop | It restarted at least 3 times and still does |
 | Unhealthy | Its own health check fails |
 
-Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker.
+Each is reported once, after it has lasted 5 minutes, so a project that is starting up stays quiet. A container that someone stopped isn't reported, and neither is one that only fails because another it depends on is down. A container that was removed counts as down for an hour. Marmot doesn't report containers that were already down when it started to watch, or that went down while it couldn't reach Docker or shortly before or after that. A crash loop that outlasts a long restart of Docker can be reported again.
 
 ## Check that it worked
 
@@ -102,7 +102,7 @@ Open **Changes**. The change says **Done**, and its **History** shows who asked 
 | `the filter in front of Docker allows only reading` | Add `--level lifecycle` to the filter's command and run `docker compose up -d`. |
 | `tools.containers does not let tools change` a container | Add it under **Containers tools may change**. |
 | `is never changed by Marmot, because` | Marmot relies on this container. Change it on the Docker host. |
-| **Not watching** beside **Container in trouble** | The line under it says why, such as a filter that has stopped. Marmot tries again every minute and goes on from what it knew. |
+| **Not watching** beside **Container in trouble** | The line under it says why, such as a filter that has stopped. Marmot keeps trying and goes on from what it knew. |
 | `The Docker filter serves 8 watchers at a time` | Eight pipelines already watch through this filter. Switch **Container in trouble** off on one of them. |
 | `Marmot did not send this to` a model | [Say where the model runs](../Configure/models.md#choose-where-sensitive-data-may-go), or use one that may receive sensitive data. |
 | `the container has changed since this was planned` | Ask again. Someone or something changed it in the meantime. |

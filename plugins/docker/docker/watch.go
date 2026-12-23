@@ -44,11 +44,11 @@ var (
 	lookEvery = 30 * time.Second
 	// retryEvery is the least time between two tries to hear from Docker who stops a container.
 	retryEvery = 3 * time.Second
-	// holdFor is how long one call for events is held. It is less than the five minutes the filter allows, and it ends one whose other side went away without a word.
-	holdFor = 4 * time.Minute
+	// holdFor is how long one call for events is held. A connection can die without a word, so what happened since a call began is only known once the next one is answered.
+	holdFor = 30 * time.Second
 	// giveUpAfter is how long Docker may be out of reach before a watch ends and says so. Marmot shows that on the pipeline and starts it again until it works.
 	giveUpAfter = 30 * time.Second
-	// answerWithin is how long Docker has to answer when a watch begins. It is less than the 15 seconds after which Marmot takes a watch to be working.
+	// answerWithin is how long Docker has to answer a call for events, and everything that a watch asks before it has begun. It is less than the 15 seconds after which Marmot takes a watch to be working.
 	answerWithin = 10 * time.Second
 )
 
@@ -72,9 +72,9 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 	if trigger != triggerTrouble {
 		return fmt.Errorf("unknown trigger %q", trigger)
 	}
-	first, cancel := context.WithTimeout(ctx, answerWithin)
-	_, _, c, err := open(first, raw)
-	cancel()
+	starting, started := context.WithTimeout(ctx, answerWithin)
+	defer started()
+	_, _, c, err := open(starting, raw)
 	if err != nil {
 		return wireError(err)
 	}
@@ -85,10 +85,11 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 	if w == nil {
 		w = newWatch(params)
 	}
-	stops, hearing, left := make(chan handStop), make(chan error), make(chan struct{})
+	stops, hears, left := make(chan handStop), make(chan hearing), make(chan struct{})
+	heard := w.heard
 	go func() {
 		defer close(left)
-		c.follow(ctx, &w.heard, stops, hearing)
+		c.follow(ctx, heard, stops, hears)
 	}()
 	defer func() {
 		stop()
@@ -104,27 +105,43 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	begun := false
+	var looked time.Time
 	var deaf error
 	select {
-	case deaf = <-hearing:
-	case <-ctx.Done():
-		return nil
+	case h := <-hears:
+		deaf = h.err
+	case <-starting.Done():
+		if ctx.Err() != nil {
+			return nil
+		}
+		deaf = c.late()
 	}
 	for {
 		err, began := deaf, time.Now()
 		if err == nil {
+			asking := ctx
+			if !begun {
+				asking = starting
+			}
 			var all []*containerInfo
-			if all, err = c.everyService(ctx); err == nil {
-				if !w.lostAt.IsZero() {
+			if all, err = c.everyService(asking); err == nil {
+				back := !w.lostAt.IsZero()
+				if back {
 					w.forgive(all, w.lostAt.Add(-dockerStops))
 					w.lostAt = time.Time{}
 				}
-				for _, ev := range w.look(all, time.Now()) {
-					if err := emit(ev); err != nil {
-						return err
+				w.note(all, time.Now())
+				// After a gap Docker first has to say who stopped what before it, so nothing is told until the next look.
+				if !back {
+					for _, ev := range w.tell(all, time.Now()) {
+						if err := emit(ev); err != nil {
+							return err
+						}
 					}
 				}
-				begun = true
+				begun, looked = true, began
+			} else if time.Since(began) >= answerWithin {
+				began = silentSince(looked)
 			}
 		}
 		switch {
@@ -138,9 +155,9 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 			case <-ctx.Done():
 				return nil
 			case s := <-stops:
-				w.asked[s.id] = s.at
-			case deaf = <-hearing:
-				if deaf != nil && w.lostFor(giveUpAfter, time.Now()) {
+				w.asked[s.id], w.heard = s.at, s.at
+			case h := <-hears:
+				if deaf = h.err; deaf != nil && w.lostFor(giveUpAfter, h.sure) {
 					return lost(deaf)
 				}
 			case <-tick.C:
@@ -156,45 +173,57 @@ type handStop struct {
 	at time.Time
 }
 
-// follow listens for containers being stopped until ctx ends, and says on hearing whenever it can or cannot. Each call goes on from the last event, which Docker still has, so nothing is missed between two calls.
-func (c *client) follow(ctx context.Context, since *time.Time, stops chan<- handStop, hearing chan<- error) {
+// hearing says whether Docker answers the call for events. If not, sure is until when nothing can have been missed.
+type hearing struct {
+	err  error
+	sure time.Time
+}
+
+// silentSince is from when Docker counts as out of reach if it stopped answering without a word, at the earliest at t. What ends before that is taken for a part of the outage for as long as Docker takes to stop, which only a Docker that says goodbye does.
+func silentSince(t time.Time) time.Time { return t.Add(dockerStops) }
+
+// follow listens for containers being stopped until ctx ends, and says on hears whenever it can or cannot. Each call goes on from the last event, which Docker still has, so nothing is missed between two calls.
+func (c *client) follow(ctx context.Context, since time.Time, stops chan<- handStop, hears chan<- hearing) {
+	sure := time.Now()
 	for ctx.Err() == nil {
-		began := time.Now()
-		err := c.listen(ctx, since, stops, hearing)
-		if err != nil {
+		began, pause := time.Now(), retryEvery
+		if err := c.listen(ctx, &since, stops, hears); err != nil {
 			select {
-			case hearing <- err:
+			case hears <- hearing{err, sure}:
 			case <-ctx.Done():
-				return
 			}
+		} else if time.Since(began) < holdFor {
+			// The other side ended it, so it was there until now.
+			sure = time.Now()
+		} else {
+			// The filter needs a moment to free the place. It is short, because another pipeline may be waiting for it.
+			sure, pause = silentSince(began), retryEvery/60
 		}
-		if wait := retryEvery - time.Since(began); wait > 0 {
-			select {
-			case <-time.After(wait):
-			case <-ctx.Done():
-			}
+		select {
+		case <-time.After(pause):
+		case <-ctx.Done():
 		}
 	}
 }
 
 // listen holds one call for events open and moves since along with them. That the call ends is no error, only that it cannot begin or makes no sense.
-func (c *client) listen(ctx context.Context, since *time.Time, stops chan<- handStop, hearing chan<- error) error {
+func (c *client) listen(ctx context.Context, since *time.Time, stops chan<- handStop, hears chan<- hearing) error {
 	ctx, cancel := context.WithTimeout(ctx, holdFor)
 	defer cancel()
-	begin := time.AfterFunc(callTimeout, cancel)
+	begin := time.AfterFunc(answerWithin, cancel)
 	body, err := c.open(ctx, "/events", url.Values{
 		"since":   {strconv.FormatInt(since.Unix(), 10)},
 		"filters": {`{"type":["container"],"event":["kill","stop"]}`},
 	})
 	if !begin.Stop() && err != nil {
-		return fmt.Errorf("Docker at %s did not answer in time", c.name) //nolint:staticcheck // a sentence that starts with a name
+		return c.late()
 	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = body.Close() }()
 	select {
-	case hearing <- nil:
+	case hears <- hearing{}:
 	case <-ctx.Done():
 		return nil
 	}
@@ -272,15 +301,15 @@ type watch struct {
 	asked map[string]time.Time
 	// gone holds when the container of a compose service was removed while the watch looked on.
 	gone map[[2]string]time.Time
-	// heard is the time of the last event, and lostAt is since when Docker is out of reach, zero while it is not.
+	// heard is the time of the last stop, and lostAt is since when Docker is out of reach, zero while it is not.
 	heard  time.Time
 	lostAt time.Time
 }
 
-// lostFor notes that Docker is out of reach, since now unless it was already, and reports whether it has been for d.
-func (w *watch) lostFor(d time.Duration, now time.Time) bool {
-	if w.lostAt.IsZero() {
-		w.lostAt = now
+// lostFor notes that Docker is out of reach since then, unless it was already, and reports whether it has been for d.
+func (w *watch) lostFor(d time.Duration, since time.Time) bool {
+	if w.lostAt.IsZero() || since.Before(w.lostAt) {
+		w.lostAt = since
 	}
 	return time.Since(w.lostAt) >= d
 }
@@ -334,6 +363,11 @@ func newWatch(params map[string]any) *watch {
 
 // look compares the containers with the last look and returns what is worth telling.
 func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEvent {
+	w.note(all, now)
+	return w.tell(all, now)
+}
+
+func (w *watch) note(all []*containerInfo, now time.Time) {
 	alive := map[string]bool{}
 	for _, c := range all {
 		alive[c.ID] = true
@@ -359,8 +393,8 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 				h.troubleSince = h.loopSince
 			}
 		}
-		// A loop is over once it has held for a while, so the same one is not told again because its count began anew.
-		if h.trouble == "" && (h.told != conditionLoop || now.Sub(h.lastRestart) > loopPause) {
+		// A loop is over once it has held for a while and bad health once it is good, so the same one is not told again because its count or its check began anew.
+		if h.trouble == "" && (h.told != conditionLoop || now.Sub(h.lastRestart) > loopPause) && (h.told != conditionUnhealthy || c.health() == "healthy") {
 			h.told = ""
 		}
 		unwell := h.trouble != "" || (c.State.Status == "exited" && (c.State.ExitCode != 0 || w.byHand(c)))
@@ -397,7 +431,9 @@ func (w *watch) look(all []*containerInfo, now time.Time) []pluginsdk.TriggerEve
 		}
 	}
 	w.begun = true
+}
 
+func (w *watch) tell(all []*containerInfo, now time.Time) []pluginsdk.TriggerEvent {
 	var out []pluginsdk.TriggerEvent
 	for _, c := range all {
 		h := w.seen[c.ID]
@@ -443,12 +479,16 @@ func serviceOf(c *containerInfo) [2]string {
 	return [2]string{c.Config.Labels[labelProject], c.Config.Labels[labelService]}
 }
 
-// forgive takes every end since from as no news: while Docker could not be asked, nobody can tell whether a container failed or went down with Docker.
+// forgive takes every end since from as no news: while Docker could not be asked, nobody can tell whether a container failed, went down with Docker or was stopped by hand.
 func (w *watch) forgive(all []*containerInfo, from time.Time) {
 	for _, c := range all {
-		if h := w.seen[c.ID]; h != nil && c.State.FinishedAt.After(from) {
-			h.oldEnd = c.State.FinishedAt
+		if !c.State.FinishedAt.After(from) {
+			continue
 		}
+		if w.seen[c.ID] == nil {
+			w.seen[c.ID] = &history{restarts: c.RestartCount, wellSince: c.State.StartedAt}
+		}
+		w.seen[c.ID].oldEnd = c.State.FinishedAt
 	}
 }
 
