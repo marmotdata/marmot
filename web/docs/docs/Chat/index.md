@@ -75,7 +75,7 @@ A channel can hear from agents in two ways:
 
 | How | What the channel gets |
 | --- | --- |
-| An [agent reports to the channel](../create-an-agent.md#report-to-a-chat-channel) | Its result, for everyone in the channel to read. If the agent read data marked sensitive, only a title and a link |
+| An [agent reports to the channel](../create-an-agent.md#report-to-a-chat-channel) | Its result, for everyone in the channel to read. If the agent read data marked sensitive, or [text from outside Marmot](../create-an-agent.md#report-to-a-chat-channel) that nobody chose to post, only a title and a link |
 | **Post updates from the team's agents here** is on for the channel | That an agent of the team ended a run or waits for approval, with a link |
 
 Reply to a report to ask about it, such as "Why did that one fail?". In Slack, mention the bot in the report's thread.
