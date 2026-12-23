@@ -155,11 +155,11 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	}
 	out.opaque = append(out.opaque, functions...)
 
-	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run. Any other operator counts when its sign is written, whatever its types. Types below 16384 came with PostgreSQL. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
+	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run. Any other operator counts when its sign is written, whatever its types. Types below 16384 came with PostgreSQL, and it makes the constructors of a range itself, in its internal language, 12. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
 	rows, err = tx.Query(ctx, `
 		WITH RECURSIVE `+usedTypes+`, made AS (
 			SELECT p.oid, p.proname::text AS name FROM pg_catalog.pg_proc p
-			WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND NOT EXISTS (
+			WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND NOT (p.prolang = 12 AND p.prosrc ~ '^(multi)?range_constructor') AND NOT EXISTS (
 				SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
 				WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e' AND (p.provolatile = 'i' OR e.extname = 'pg_trgm'))
 		), hidden AS (
@@ -197,6 +197,7 @@ const usedTypes = `used AS (
 			CROSS JOIN LATERAL (
 				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
 				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
+				UNION ALL SELECT r.rngsubtype FROM pg_catalog.pg_range r WHERE r.rngtypid = t.oid
 				UNION ALL SELECT c.casttarget FROM pg_catalog.pg_cast c WHERE c.castsource = t.oid AND c.castcontext = 'i'
 			) x WHERE x.oid <> 0
 		)`
