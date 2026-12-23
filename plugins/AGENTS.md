@@ -15,6 +15,11 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
   a creation time; report drifting numbers such as sizes as statistics, not metadata.
 - A pipeline that stops seeing an asset withdraws it; `web/docs/docs/MRNs/index.md` says what Marmot then does.
   Name assets with the SDK's MRN helpers so that works.
+- To link to an asset another plugin owns, build its exact MRN, zone included, and send only the edge. Marmot
+  never creates the missing end: it refuses the edge, the run still succeeds, and the link appears on your
+  plugin's next run after the target exists. When the target goes, the edge goes with it. Add an `AttachOnly`
+  asset only when you have details to add to the target: it keeps the target and the link in the catalog until
+  your next run after the owner withdraws, and two plugins attaching to one asset keep it there for good.
 - Docs are `plugins/<name>/README.md`, published with each release (R-DOC-2).
 - Every plugin has an E2E test in `test/e2e/plugins/<name>` with an entry in `test/e2e/manifest.json`.
 - Releases are tagged `plugins/<name>/v<version>` by `scripts/release-plugins.sh --push`. Nothing pins them
