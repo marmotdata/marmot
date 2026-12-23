@@ -270,3 +270,11 @@ function formatDateCell(text: string, locale: string): string {
 	}
 	return text;
 }
+
+/** The most characters a single value has to read as one figure, about a line of the panel at that size */
+const FIGURE_LENGTH = 24;
+
+/** Whether a single value is short enough to show as a figure rather than as text */
+export function readsAsFigure(text: string): boolean {
+	return [...text].length <= FIGURE_LENGTH;
+}

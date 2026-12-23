@@ -11,7 +11,8 @@
 		cardCellFormat,
 		columnFormat,
 		figureLabel,
-		formatCell
+		formatCell,
+		readsAsFigure
 	} from '#lib/assistant/querycard.ts';
 	import { parseTime, unitless } from '#lib/assistant/chart.ts';
 	import QueryChart from './QueryChart.svelte';
@@ -131,7 +132,13 @@
 	<section class="card" aria-label={m.assistant_query_label()}>
 		{#if single}
 			<div class="single">
-				<p class="figure" title={figure === raw ? undefined : raw}>{figure}</p>
+				<p
+					class="figure"
+					class:text={!readsAsFigure(figure)}
+					title={figure === raw ? undefined : raw}
+				>
+					{figure}
+				</p>
 				<mm-text variant="caption" tone="secondary" block>
 					{figureLabel(unitless(card.columns[0])) ||
 						figureLabel(card.columns[0]) ||
@@ -231,6 +238,11 @@
 		font-variant-numeric: tabular-nums;
 		color: var(--mm-text);
 		overflow-wrap: anywhere;
+	}
+	/* A sentence or a long name is read, not glanced at */
+	.figure.text {
+		font: var(--text-body);
+		letter-spacing: normal;
 	}
 	.foot {
 		display: grid;

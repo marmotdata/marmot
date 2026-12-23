@@ -14,6 +14,7 @@ import {
 	columnFormat,
 	CURRENCIES,
 	formatCell,
+	readsAsFigure,
 	roundFigure
 } from '../src/lib/assistant/querycard.ts';
 
@@ -53,6 +54,17 @@ for (const [cells, want] of [
 ]) {
 	if (columnFormat(cells) !== want) {
 		console.error(`columnFormat(${JSON.stringify(cells)}) = ${columnFormat(cells)}, want ${want}`);
+		failed++;
+	}
+}
+for (const [text, want] of [
+	['£1,234,567,890.12', true],
+	['10 Mar 2026', true],
+	['Compost', true],
+	['Collected from the old glasshouse by the north gate', false]
+]) {
+	if (readsAsFigure(text) !== want) {
+		console.error(`readsAsFigure(${text}) = ${!want}, want ${want}`);
 		failed++;
 	}
 }
