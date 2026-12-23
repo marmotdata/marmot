@@ -173,7 +173,7 @@ This check recognises common formats and can miss a credential in another form. 
 
 Marmot shows a conversation only to the person who had it. Administrators have no page or API that shows other people's conversations. Conversations are stored in Marmot's database, so anyone with direct access to the database can read them.
 
-When you mention Marmot in a Slack thread, it reads that thread and nothing else in the channel. If you mention it there again, it reads only what was written since. The words of the others in the thread, including people without a Marmot account, are kept with your conversation, which nobody else can open in Marmot, and they're deleted with it. They count as something to read, never as a request or an approval.
+When you mention Marmot in a Slack thread, it reads that thread and nothing else in the channel. If you mention it there again, it reads only what was written since. The words of the others in the thread, including people without a Marmot account, are kept with your conversation, which nobody else can open in Marmot, and they're deleted with it. Deleting a message in Slack after Marmot has read it doesn't remove it from your conversation, so delete the conversation too. What others wrote counts as something to read, never as a request or an approval.
 
 A conversation keeps your messages, the answers, the results on query cards and the start of each lookup's result. By default, it's deleted 30 days after its last message, and an administrator can [change that](Configure/ask-marmot.md#choose-how-long-conversations-are-kept). **Past conversations** lists yours. You can delete one there, or all of them with **Clear all**.
 

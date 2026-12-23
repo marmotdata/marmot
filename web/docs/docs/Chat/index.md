@@ -52,7 +52,7 @@ Marmot reads the thread with the names of the people who wrote in it, and takes 
 | Slack | The thread you mention it in, at that moment. The next time, what was written since |
 | Discord and Telegram | The one message you reply to, when the chat service passes it on |
 
-Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out messages that look like they hold a password, key or token, and its own answers to other people.
+Marmot reads up to 40 messages of a thread and shortens long ones. It leaves out messages that look like they hold a password, key or token, and its own answers to other people. What it has read [stays in your conversation](../ask-marmot.md#conversations-and-privacy) when someone deletes the message later.
 
 ## Who sees what
 
