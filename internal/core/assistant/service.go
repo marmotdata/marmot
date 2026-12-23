@@ -1110,6 +1110,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			text = first.over(text, rv.cards())
 		}
 		if text != "" && !leaked {
+			rv.offered = len(rows.navigated) > 0 || worded.path != "" || slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return c.Name == toolNavigate })
 			if f, problem := rv.fault(text); f != noFault {
 				if !hold {
 					sink.Event("retract", map[string]string{})

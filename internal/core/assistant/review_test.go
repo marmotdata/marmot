@@ -218,7 +218,6 @@ func TestClaims(t *testing.T) {
 		{"When was orders last changed?", "It was updated on 3 December by Sam.", false},
 		{"Is orders tagged?", "Yes, it has been tagged pii since May.", false},
 		{"Show me the pipelines that failed", "I've added a link to the failed runs below.", false},
-		{"Make me an API key", "I haven't changed anything. API keys are made by you on the API keys page, so I've added a button that opens it.", false},
 		{"Make me an API key", "I've made no change, and nothing has been created.", false},
 		{"Delete the orders table", "Nothing was deleted. No tag has been removed either.", false},
 		{"Delete the orders table", "None of the tables were deleted, so nothing has been changed.", false},
@@ -228,6 +227,12 @@ func TestClaims(t *testing.T) {
 		{"Tag orders as pii", "There were no tags, so I've added pii.", true},
 		{"Tag orders as pii", "Nothing was lost and the tag has been added.", true},
 		{"Tag orders as pii", "I've added the tag, and I've added a button that opens it.", true},
+		{"Show revenue without refunds", "I updated my first query to leave out refunds.", false},
+		{"Update orders", "I updated my first query, and I've updated the description.", true},
+		{"Update the query", "I've updated the saved query.", true},
+		{"Tag orders as pii", "So far nothing has been changed.", false},
+		{"Tag orders as pii", "**Nothing** has been changed.\n- No tags have been added.", false},
+		{"Add sam", "They get the default role unless it has been changed.", false},
 		{"Tag orders as pii", "No tag was there and it has been added.", true},
 		{"Tag orders as pii", "No problem, the tag has been added.", true},
 		{"How do I add a tag?", "Open the asset and choose Add tag. The tag is saved at once.", false},
@@ -238,7 +243,14 @@ func TestClaims(t *testing.T) {
 		}
 	}
 	// Where the message asks for no change, but one that makes a change fits it
-	fits := &review{asked: "I need an API key", mayChange: true, told: map[fault]bool{}}
+	const button = "I haven't changed anything. API keys are made by you on the API keys page, so I've added a button that opens it."
+	if r := (&review{asked: "Make me an API key", offered: true, told: map[fault]bool{}}); r.claims(button) {
+		t.Error("a button the person has is no claim")
+	}
+	if r := (&review{asked: "Make me an API key", told: map[fault]bool{}}); !r.claims(button) {
+		t.Error("a button nobody offered is a claim")
+	}
+	fits := &review{asked: "I need an API key", mayChange: true, offered: true, told: map[fault]bool{}}
 	if fits.claims("I haven't changed anything. You make them yourself, so I've added a button that opens the page.") {
 		t.Error("a denial and a button are no claim")
 	}
