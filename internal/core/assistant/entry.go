@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,7 +88,7 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 	if in.Fields, err = knowledge.CheckFields(kind, in.Status, in.Fields); err != nil {
 		return nobody + err.Error()
 	}
-	if whole := mustJSON(in); errors.Is(llm.CheckNoSecrets(string(whole)), llm.ErrLooksLikeSecret) || errors.Is(llm.CheckNoSecrets(in.Content), llm.ErrLooksLikeSecret) {
+	if slices.ContainsFunc(entryTexts(kind, in), func(text string) bool { return llm.CheckNoSecrets(text) != nil }) {
 		return nobody + "the entry looks like it holds a password or key, which the whole company could read. Leave it out and say where it is kept instead."
 	}
 	if len(in.Links) > maxEntryLinks {
@@ -128,6 +128,18 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 	return ""
 }
 
+// entryTexts is every text an entry holds that someone wrote.
+func entryTexts(kind knowledge.Kind, in notes.CreateInput) []string {
+	texts := []string{in.Title, in.Summary, in.Content}
+	for _, f := range kind.Fields {
+		texts = append(texts, entryField(f, in.Fields[f.Key]))
+	}
+	for _, r := range in.Rules {
+		texts = append(texts, r.SelectorValue)
+	}
+	return texts
+}
+
 // newEntry is the card of a new knowledge entry, with nothing of it left out or cut.
 func (d *describer) newEntry() *Display {
 	var in notes.CreateInput
@@ -147,14 +159,20 @@ func (d *describer) newEntry() *Display {
 	}
 	line("Title", in.Title)
 	line("Kind", kind.Label)
-	state := knowledge.StatePending
+	inForce := false
 	for _, s := range kind.Statuses {
 		if s.Value != in.Status {
 			continue
 		}
-		state = s.State
-		words := map[knowledge.State]string{knowledge.StatePending: "not in force yet", knowledge.StateCurrent: "in force", knowledge.StateHistorical: "no longer in force"}
-		line("Status", s.Label+", "+words[s.State])
+		inForce = s.State == knowledge.StateCurrent && (in.EffectiveFrom == nil || *in.EffectiveFrom <= time.Now().UTC().Format(time.DateOnly))
+		words := "not in force yet"
+		switch {
+		case inForce:
+			words = "in force"
+		case s.State == knowledge.StateHistorical:
+			words = "no longer in force"
+		}
+		line("Status", s.Label+", "+words)
 	}
 	line("Summary", in.Summary)
 	for _, f := range kind.Fields {
@@ -185,7 +203,7 @@ func (d *describer) newEntry() *Display {
 			old = entryTarget{ID: *in.Supersedes}
 		}
 		then := ", which stays as it is for now"
-		if state == knowledge.StateCurrent && (in.EffectiveFrom == nil || *in.EffectiveFrom <= time.Now().UTC().Format(time.DateOnly)) {
+		if inForce {
 			then = ", which is marked superseded"
 		}
 		line("Replaces", orRaw(old.Name, old.label())+then)
