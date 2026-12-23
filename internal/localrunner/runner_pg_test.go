@@ -68,6 +68,8 @@ var buildPlugin = sync.OnceValues(func() (string, error) {
 type rig struct {
 	// held is what every server reads as all agents being stopped, and unreadable makes reading it fail.
 	held, unreadable atomic.Bool
+	// switchedBy is read in place of held when it is set.
+	switchedBy func(context.Context) (bool, error)
 
 	t         *testing.T
 	ctx       context.Context
@@ -114,7 +116,10 @@ func (r *rig) serverOpening(replica string, takeover time.Duration, open func(co
 	var runner *Runner
 	runner = New(Options{
 		Enabled: true, Replica: replica, DB: r.db, LockDSN: r.dsn(), Schedules: r.schedules, Encryptor: r.encryptor,
-		Held: func(context.Context) (bool, error) {
+		Held: func(ctx context.Context) (bool, error) {
+			if r.switchedBy != nil {
+				return r.switchedBy(ctx)
+			}
 			if r.unreadable.Load() {
 				return false, errors.New("the database is away")
 			}
