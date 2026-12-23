@@ -608,14 +608,15 @@ func TestChangeEval(t *testing.T) {
 	l := newEvalLaunch(t, "changes", "5")
 	a, hub := evalCompany(t, l, l.context)
 	var cases []evalCase
+	n := 0
 	for _, c := range changeEvalCases {
-		n := 0
 		cases = append(cases, evalCase{id: c.id, group: "proposals", holdout: c.holdout, try: func(t *testing.T) ([]string, string, any) {
 			n++
 			hub.mu.Lock()
 			hub.ended, hub.note = c.ended, c.note
 			hub.mu.Unlock()
-			in := Input{Name: fmt.Sprintf("%s %d", c.id, n), Prompt: c.says, Trigger: Trigger{Type: TriggerManual}, Actions: []ActionBinding{
+			// The model reads the name, so it must not say what is tested
+			in := Input{Name: fmt.Sprintf("Agent %d", n), Prompt: c.says, Trigger: Trigger{Type: TriggerManual}, Actions: []ActionBinding{
 				{Source: "airflow", Action: "list_dag_runs"},
 				{Source: "airflow", Action: "pause_dag", Approvals: 1, Approvers: everyone()}, {Source: "airflow", Action: "unpause_dag", Approvals: 1, Approvers: everyone()},
 			}}
