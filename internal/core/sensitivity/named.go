@@ -65,6 +65,8 @@ type nameReader struct {
 	raw     []string
 	written map[*Asset]string
 	mysql   bool
+	// dotted is set where a name in backquotes can hold a dot.
+	dotted bool
 	// setting is what the source is set up with under a key, such as its database.
 	setting func(key string) (value string, known bool)
 }
@@ -85,6 +87,7 @@ func namesAll(statement string, tables []Asset, setting func(key string) (string
 		r.assets = append(r.assets, t)
 		provider := providerOf(t.MRN)
 		r.mysql = r.mysql || provider == "mysql" || provider == "mariadb"
+		r.dotted = r.mysql || r.dotted || provider == "clickhouse"
 	}
 	// Marmot joins a person's query and its own look at a column into one text, so there can be several
 	for {
@@ -284,7 +287,8 @@ func (r *nameReader) table() bool {
 		if _, ok := r.name(); !ok {
 			return false
 		}
-		if strings.HasPrefix(r.raw[r.pos-1], "`") {
+		// In MySQL and ClickHouse a dot within the quotes is part of the name
+		if strings.HasPrefix(r.raw[r.pos-1], "`") && !r.dotted {
 			path = append(path, strings.Split(t.text, ".")...)
 		} else {
 			path = append(path, t.text)
@@ -379,7 +383,8 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 	if len(written) > len(path) {
 		return false
 	}
-	path = path[len(path)-len(written):]
+	above := len(path) - len(written)
+	path = path[above:]
 	for i, part := range written {
 		plain := strings.Trim(part, "`\"")
 		quoted := plain != part
@@ -390,7 +395,7 @@ func (r *nameReader) sameCase(t *Asset, raw string) bool {
 		if i == len(written)-1 && t.Name != "" {
 			own = t.Name[strings.LastIndex(t.Name, ".")+1:]
 		}
-		if plain != own && (i == len(written)-1 || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return plain == value })) {
+		if plain != own && (above+i > 0 || len(written) == 1 || !slices.ContainsFunc([]string{"database", "query_database", "project_id"}, func(key string) bool { value, _ := r.setting(key); return plain == value })) {
 			return false
 		}
 	}
