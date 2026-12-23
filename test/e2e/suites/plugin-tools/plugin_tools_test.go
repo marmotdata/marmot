@@ -224,7 +224,7 @@ func connectModel(t *testing.T, admin *harness.Client, url, name string) string 
 	var conn struct {
 		ID string `json:"id"`
 	}
-	admin.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": url, "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
+	admin.JSON(t, http.MethodPost, "/api/v1/models", map[string]any{"name": name, "protocol": "openai", "base_url": url, "location": "local", "model": name, "context_tokens": 200000, "api_key": "a-key"}, http.StatusCreated, &conn)
 	return conn.ID
 }
 
