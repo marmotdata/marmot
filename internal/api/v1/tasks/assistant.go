@@ -60,6 +60,8 @@ type SavedAgent struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	Enabled bool   `json:"enabled"`
+	// RunID is the first run someone asked for, which Save and run starts.
+	RunID string `json:"run_id,omitempty"`
 } // @name SavedAgent
 
 // AssistantTools is what the assistant may do about agents besides reading them: draft one. The person saves it from its card, through Decide, which the model cannot reach.
@@ -152,7 +154,7 @@ const maxAsked = 2
 // draftWords are what the person reads beside a card no model wrote about. They stay there once the draft is saved or turned down, so they say nothing that is true only until then.
 func draftWords(d *core.Draft, unsaved string) string {
 	var b strings.Builder
-	b.WriteString("Here is a draft of an agent that does this. An agent is saved only when you save it, and runs only after that. If you wanted an answer now instead, say so.")
+	b.WriteString("I drafted an agent that does this. An agent is saved only when you save it, and runs only after that. If you wanted an answer now instead, say so.")
 	if n := min(len(d.Questions), maxAsked); n > 0 {
 		if unsaved == "" {
 			b.WriteString("\n\nIt can be saved as it is. What it leaves open:")
@@ -309,7 +311,11 @@ func (t *assistantTools) card(ctx context.Context, c assistant.Caller, id string
 	if err != nil {
 		return nil, err
 	}
-	return &AgentDraftCard{Kind: draftCardKind, Agent: savedAgent(saved)}, nil
+	agent := savedAgent(saved)
+	if agent.RunID, err = t.service.FirstAskedRun(ctx, saved.ID); err != nil {
+		return nil, err
+	}
+	return &AgentDraftCard{Kind: draftCardKind, Agent: agent}, nil
 }
 
 func savedAgent(t *core.Task) *SavedAgent {

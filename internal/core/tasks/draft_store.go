@@ -126,6 +126,16 @@ func (s *Service) SavedFromDraft(ctx context.Context, draftID string) (*Task, er
 	return &t, nil
 }
 
+// FirstAskedRun is the id of the first run of a task that someone asked for rather than its trigger, empty when there is none. It says nothing about who may see it, which is the caller's to check.
+func (s *Service) FirstAskedRun(ctx context.Context, taskID string) (string, error) {
+	var id string
+	err := s.store.db.QueryRow(ctx, `SELECT id FROM task_runs WHERE task_id = $1 AND triggered_by = 'manual' ORDER BY created_at LIMIT 1`, taskID).Scan(&id)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("finding the first run of a task: %w", err)
+	}
+	return id, nil
+}
+
 // draftUUID is an id as a query takes it, or nil for what is not one: a client may send anything as draft_id, and it changes nothing about the task.
 func draftUUID(id string) *string {
 	if uuid.Validate(id) != nil {

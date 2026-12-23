@@ -26,7 +26,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import LongText from '#components/changes/LongText.svelte';
 
-	// An agent Marmot drafted in chat, short enough to read at a glance: what wakes it, what it may use and change, whose access it uses and what would keep it paused. The rest is under Details and on New agent, which Edit first opens. Nothing is saved until the person saves it. The words are the draft's and the server's, never the model's account of them.
+	// An agent Marmot drafted in chat, short enough to read at a glance: what wakes it, what it may use and change, whose access it uses and what would keep it paused. The rest is under Details and on New agent, which Edit opens. Nothing is saved until the person saves it. The words are the draft's and the server's, never the model's account of them.
 	let { action }: { action: Action } = $props();
 
 	let details = $derived((action.details ?? {}) as DraftDetails);
@@ -36,7 +36,8 @@
 	let agent = $derived(details.agent);
 
 	let doing = $state<'' | 'save' | 'run' | 'decline'>('');
-	let runId = $state('');
+	let started = $state('');
+	let runId = $derived(started || agent?.run_id || '');
 	let refused = $state('');
 	let busy = $derived(!!doing || assistant.running);
 	let detailsOpen = $state(false);
@@ -92,7 +93,7 @@
 	// The agent is saved whatever becomes of its run
 	async function start(id: string) {
 		try {
-			runId = (await runAgentNow(id))?.id ?? '';
+			started = (await runAgentNow(id))?.id ?? '';
 		} catch (err) {
 			toasts.error(err instanceof Error ? err.message : m.agents_error_run());
 		}
@@ -308,11 +309,11 @@
 					</mm-text>
 				</div>
 			{/if}
-			<!-- The element's own row has room for two buttons, so all are here in the order they matter -->
+			<!-- The element's own row has room for two buttons, so all are here in the order they matter, in words short enough for one line of the panel -->
 			<div slot="meta" class="choices">
 				{#if !unsaved}
 					<mm-button size="sm" variant="primary" disabled={busy} onclick={() => decide('save')}>
-						{doing === 'save' ? m.assistant_draft_saving() : m.agents_save_button()}
+						{doing === 'save' ? m.assistant_draft_saving() : m.common_save()}
 					</mm-button>
 					{#if runs}
 						<mm-button size="sm" disabled={busy} onclick={() => decide('run')}>
@@ -322,7 +323,7 @@
 				{/if}
 				{#if details.edit_url}
 					<mm-button size="sm" variant={unsaved ? 'primary' : 'secondary'} href={details.edit_url}>
-						{m.assistant_draft_edit()}
+						{m.common_edit()}
 					</mm-button>
 				{/if}
 				<mm-button size="sm" variant="ghost" disabled={busy} onclick={() => decide('decline')}>
@@ -410,6 +411,6 @@
 	.choices {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2);
+		gap: var(--space-2) var(--space-1);
 	}
 </style>

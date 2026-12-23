@@ -444,6 +444,10 @@
 					"type": "string",
 					"minLength": 1
 				},
+				"run_id": {
+					"type": "string",
+					"minLength": 1
+				},
 				"url": {
 					"type": "string",
 					"minLength": 1

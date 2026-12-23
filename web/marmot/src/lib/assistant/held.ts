@@ -15,7 +15,7 @@ export interface DraftDetails {
 	saves_paused?: boolean;
 	/** Why saving it as it is would be refused. */
 	does_not_save?: string;
-	agent?: { id: string; name: string; url: string; enabled: boolean };
+	agent?: { id: string; name: string; url: string; enabled: boolean; run_id?: string };
 }
 
 /** A change through a plugin's tool, kept outside the conversation: a new message leaves it waiting and someone else may decide it. */
