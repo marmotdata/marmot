@@ -18,6 +18,11 @@ const canary = "MARMOT_CANARY_7f3a91"
 
 type obj = map[string]any
 
+type refusal struct {
+	status  int
+	message string
+}
+
 // allowed are the only calls the plugin may make, with the query keys each may carry. The filter Marmot ships allows the same.
 var allowed = []struct {
 	path *regexp.Regexp
@@ -45,7 +50,7 @@ type fakeDocker struct {
 	logs       []byte
 	stats      obj
 	// fail answers a path with a status and a message.
-	fail map[string]apiError
+	fail map[string]refusal
 }
 
 func newFake(t *testing.T) *fakeDocker {
@@ -53,7 +58,7 @@ func newFake(t *testing.T) *fakeDocker {
 	f := &fakeDocker{
 		version: obj{"Version": "29.4.0", "ApiVersion": "1.54", "MinAPIVersion": "1.40", "Os": "linux", "Arch": "amd64"},
 		info:    obj{"Name": "tower", "OperatingSystem": "Debian GNU/Linux 13", "Architecture": "x86_64", "Driver": "overlay2", "SecurityOptions": []string{"name=seccomp,profile=builtin"}, "ContainersRunning": 2, "ContainersStopped": 1, "Images": 3},
-		fail:    map[string]apiError{},
+		fail:    map[string]refusal{},
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.serve(t, w, r) }))
 	t.Cleanup(f.Close)

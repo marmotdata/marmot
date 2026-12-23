@@ -157,6 +157,7 @@ func (d *discovery) addHost(c *client, info *hostInfo) {
 		}),
 	})
 	d.count(mrn, "containers_running", float64(info.ContainersRunning))
+	d.count(mrn, "containers_paused", float64(info.ContainersPaused))
 	d.count(mrn, "containers_stopped", float64(info.ContainersStopped))
 	d.count(mrn, "images", float64(info.Images))
 }
@@ -397,7 +398,7 @@ func (c *containerInfo) networks() []string {
 // ports lists the published ports. A stopped container has none open, so its configured ones are shown, which are the same unless Docker picks the port.
 func (c *containerInfo) ports() []string {
 	bindings := c.NetworkSettings.Ports
-	if c.State.Status != "running" || len(bindings) == 0 {
+	if (c.State.Status != "running" && c.State.Status != "paused") || len(bindings) == 0 {
 		bindings = c.HostConfig.PortBindings
 	}
 	var out []string

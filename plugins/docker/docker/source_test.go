@@ -215,12 +215,12 @@ func TestHostNameZoneAndRootless(t *testing.T) {
 func TestAFailedReadFailsTheRun(t *testing.T) {
 	for _, path := range []string{"/info", "/containers/json", "/containers/c2/json", "/images/json", "/networks", "/volumes"} {
 		f := home(t)
-		f.fail[path] = apiError{status: 500, message: "boom"}
+		f.fail[path] = refusal{500, "boom"}
 		_, err := (&Source{}).Discover(t.Context(), f.config())
-		assert.ErrorContains(t, err, "boom", path)
+		assert.ErrorContains(t, err, "answered 500", path)
 	}
 	f := home(t)
-	f.fail["/containers/c2/json"] = apiError{status: 404, message: "gone"}
+	f.fail["/containers/c2/json"] = refusal{404, "gone"}
 	assert.Len(t, discoverFake(t, f).Assets, 13-2, "the container and its image")
 }
 

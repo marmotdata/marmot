@@ -28,7 +28,7 @@ type ContainerFields struct {
 	State            string            `json:"state,omitempty" metadata:"state" description:"State Docker reports, such as running, restarting or exited"`
 	Health           string            `json:"health,omitempty" metadata:"health" description:"Result of the container's health check: healthy, unhealthy, starting or no health check"`
 	RestartPolicy    string            `json:"restart_policy,omitempty" metadata:"restart_policy" description:"When Docker starts the container again by itself"`
-	Ports            []string          `json:"ports,omitempty" metadata:"ports" description:"Ports published on the host, as host port, container port and protocol, with the host address when only that one is bound"`
+	Ports            []string          `json:"ports,omitempty" metadata:"ports" description:"Ports published on the host, as host port, container port and protocol, with the host address when a single one is bound"`
 	Mounts           []string          `json:"mounts,omitempty" metadata:"mounts" description:"Volumes and host folders in the container, as source and path, with ro when it can only read them"`
 	Networks         []string          `json:"networks,omitempty" metadata:"networks" description:"Networks the container is on"`
 	NetworkOf        string            `json:"network_of,omitempty" metadata:"network_of" description:"Container whose network this one uses instead of its own, such as a VPN container"`

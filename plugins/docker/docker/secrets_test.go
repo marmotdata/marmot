@@ -66,11 +66,11 @@ func TestNoSecretInTheCatalog(t *testing.T) {
 
 func TestNoSecretInErrors(t *testing.T) {
 	f := newFake(t)
-	f.fail["/networks"] = apiError{status: 500, message: "driver said password=" + canary}
+	f.fail["/networks"] = refusal{500, "driver said password=" + canary}
 	_, err := (&Source{}).Discover(t.Context(), f.config())
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), canary)
-	assert.Contains(t, err.Error(), "driver said")
+	assert.ErrorContains(t, err, "GET /networks: the endpoint answered 500")
 }
 
 func TestChosenLabelsAreStored(t *testing.T) {
@@ -81,7 +81,7 @@ func TestChosenLabelsAreStored(t *testing.T) {
 
 // A filter in front of Docker may cut the values of variables off, with or without the sign.
 func TestEnvNames(t *testing.T) {
-	assert.Equal(t, []string{"A", "B", "C"}, envNames([]string{"C=x=y", "B=", "A", "A=2", "=odd", ""}))
+	assert.Equal(t, []string{"A", "B", "C"}, envNames([]string{"C=x=y", "B=", "A", "A=2", "=odd", "", "MIIEvZZ/+x=", "bGFzdA==", "two words=x"}))
 }
 
 func TestRedact(t *testing.T) {
@@ -100,13 +100,51 @@ func TestRedact(t *testing.T) {
 	assert.NotContains(t, redact("key AKIAIOSFODNN7EXAMPLE used"), "AKIA")
 }
 
-func TestWithoutCommand(t *testing.T) {
-	got := withoutCommand(`exec: "app --key `+canary+`": not found; sh: `+canary+`: no`, []string{"app --key " + canary, "-c"})
-	assert.Equal(t, `exec: "[command]": not found; sh: [command]: no`, got)
+// Shapes an independent tester got past an earlier version.
+func TestRedactCommonLogShapes(t *testing.T) {
+	long := canary + strings.Repeat("a", 40)
+	for _, s := range []string{
+		"DB_PASS=" + canary, "SMTP_PASS: " + canary, "smtpPass=" + canary, "addr=127.0.0.1,username=u,pass=" + canary + ": operation not permitted", "JWT_KEY=" + canary, "ENCRYPTION_KEY=" + canary, "API key: " + canary,
+		"\x1b[36mpassword\x1b[0m=" + canary, "{\x1b[34;1m\"password\"\x1b[0m\x1b[39m:\x1b[0;32m\"" + canary + "\"\x1b[0m}", "\u009b36mpassword\u009b0m=" + canary, "pass\u200bword=" + canary, "pass\u00adword=" + canary, "\x1b[32mghp_" + strings.Repeat("a", 30) + canary,
+		"{'password': '" + canary + "'}", `msg="{\"password\":\"` + canary + `\"}"`, `msg="{\"password\":\"a\\\"` + canary + `\"}"`, `{"password":["a","` + canary + `"]}`, `"password" => "` + canary + `"`,
+		"mysqld --password " + canary, `run -token "a ` + canary + `"`, "<password>" + canary + "</password>", `<dbPassword type="x">` + canary + "<",
+		`password="esc\"aped ` + canary + `"`, "password: hun," + canary, "password=a;" + canary, "password=a&" + canary, `password=a"` + canary,
+		"postgres://app:p@" + canary + "@db/x", "postgres://app:p/" + canary + "@db/x",
+		"Cookie: a=b; session=" + canary, "Set-Cookie: s=" + canary, "GET /x?sig=" + canary, "GET /x?a=1&X-Amz-Signature=" + canary,
+		"https://hooks.slack.com/services/T0/B0/" + canary, "https://discord.com/api/webhooks/1/" + canary,
+		"dckr_pat_" + long, "tskey-auth-" + long, "npm_" + strings.ReplaceAll(long, "_", ""), "hf_" + strings.ReplaceAll(long, "_", ""), "xapp-" + strings.ReplaceAll(long, "_", ""), "hvs." + long, "pypi-" + long, "AIza" + long, "SG." + long + "." + long,
+	} {
+		assert.NotRegexp(t, "MARMOT_?CANARY", redact(s), s)
+	}
+	for _, s := range []string{"compass: north", "bypass=true", "pass 3 of 7", "keyboard: us", "risk-assessment-of-the-whole-thing done", "listening on [::]:8080", "monkey: 1", "2026-12-23 10:00:00 took 12ms"} {
+		assert.Equal(t, s, redact(s))
+	}
+	assert.Equal(t, `{"password":[REDACTED],"level":"info"}`, redact(`{"password":"x","level":"info"}`))
 }
 
-func TestStripControlAndCap(t *testing.T) {
-	assert.Equal(t, "[31mred\tok", stripControl("\x1b[31mred\tok\u202e\x07\xff"))
+func TestAMentionOfAKeyHidesOnlyItself(t *testing.T) {
+	assert.Equal(t, "[REDACTED]\nnormal line with spaces", redact("expected -----BEGIN PRIVATE KEY----- here\nnormal line with spaces"))
+	body := strings.Repeat("Ab1/", 16)
+	got := redact("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n12:00 INFO " + body + "\n" + body + "\nc2hvcnQ=\n-----END RSA PRIVATE KEY-----\nafter it")
+	assert.Equal(t, strings.Repeat("[REDACTED]\n", 7)+"after it", got)
+}
+
+func TestStartError(t *testing.T) {
+	for text, want := range map[string]string{
+		"": "",
+		`exec: "say \"` + canary + `\\word\" now": executable file not found in $PATH`:                             "its command could not be run",
+		"error while mounting volume: failed to mount local volume: username=u,pass=" + canary + ": not permitted": "a mount failed",
+		"Bind for 0.0.0.0:80 failed: port is already allocated":                                                    "a port it publishes is already in use",
+		"a mount failed": "a mount failed",
+		"new " + canary:  "Docker reported an error: run docker inspect on the host to read it",
+	} {
+		assert.Equal(t, want, startError(text))
+	}
+}
+
+func TestPlainTextAndCap(t *testing.T) {
+	assert.Equal(t, "red\tok", plainText("\x1b[31mred\tok\u202e\x07\xff"))
+	assert.Equal(t, "titlelink done", plainText("\x1b]0;my shell\x07title\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\\x1b(B\rdone"))
 	assert.Equal(t, "é", capText("éé", 3))
 	assert.Equal(t, 10, len(capText(strings.Repeat("a", 20), 10)))
 }

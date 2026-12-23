@@ -18,8 +18,6 @@ import (
 )
 
 const (
-	// maxNote bounds an error text or a health check's output, in bytes.
-	maxNote = 512
 	// maxLogLine cuts each line after redaction, and maxLogScan is how much of one is read before that, so a secret that straddles the cut is still seen whole.
 	maxLogLine = 2 << 10
 	maxLogScan = 8 << 10
@@ -54,7 +52,6 @@ type probeResult struct {
 	At             *time.Time `json:"at,omitempty"`
 	ExitCode       int        `json:"exit_code"`
 	FailuresInARow int        `json:"failures_in_a_row"`
-	Output         string     `json:"output,omitempty"`
 }
 
 func (c *client) containerStatus(ctx context.Context, info *containerInfo) (any, string, error) {
@@ -65,7 +62,7 @@ func (c *client) containerStatus(ctx context.Context, info *containerInfo) (any,
 	st := info.State
 	out := &containerStatus{
 		Container: info.Name, State: st.Status, OutOfMemory: st.OOMKilled,
-		Error:     cleanText(withoutCommand(st.Error, append([]string{info.Path}, info.Args...)), maxNote),
+		Error:     startError(st.Error),
 		StartedAt: when(st.StartedAt), FinishedAt: when(st.FinishedAt),
 		RestartCount: info.RestartCount, RestartPolicy: info.restartPolicy(), Health: info.health(),
 		Image: info.Config.Image, ImageID: info.Image, Ports: info.ports(), Mounts: info.mounts(), Networks: info.networks(),
@@ -81,11 +78,7 @@ func (c *client) containerStatus(ctx context.Context, info *containerInfo) (any,
 	}
 	if h := st.Health; h != nil && len(h.Log) > 0 {
 		last := h.Log[len(h.Log)-1]
-		var test []string
-		if info.Config.Healthcheck != nil && len(info.Config.Healthcheck.Test) > 1 {
-			test = info.Config.Healthcheck.Test[1:]
-		}
-		out.LastProbe = &probeResult{At: when(last.End), ExitCode: last.ExitCode, FailuresInARow: h.FailingStreak, Output: cleanText(withoutCommand(last.Output, test), maxNote)}
+		out.LastProbe = &probeResult{At: when(last.End), ExitCode: last.ExitCode, FailuresInARow: h.FailingStreak}
 	}
 	return out, fmt.Sprintf("%s is %s, restarted %d times", info.Name, st.Status, info.RestartCount), nil
 }
@@ -161,7 +154,7 @@ func (u *unframe) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// readLogLines redacts each line before anything else is done with it, cuts it, and keeps the newest ones that fit.
+// readLogLines makes each line plain, redacts it before it is cut, and keeps the newest ones that fit.
 func readLogLines(r io.Reader, tail int) (*containerLogs, error) {
 	out := &containerLogs{Lines: []string{}}
 	br := bufio.NewReaderSize(r, maxLogScan)
@@ -172,14 +165,13 @@ func readLogLines(r io.Reader, tail int) (*containerLogs, error) {
 			return nil, err
 		}
 		if err == nil || line != "" {
-			clean, changed, ended := red.line(line)
+			clean, changed, ended := red.line(plainText(line))
 			if ended {
 				// The key began before the first line read, so all lines so far are its body.
 				for i := range out.Lines {
 					out.Lines[i] = redactedMark
 				}
 			}
-			clean = stripControl(clean)
 			if cut || len(clean) > maxLogLine {
 				clean, cut = capText(clean, maxLogLine), true
 			}
@@ -259,11 +251,12 @@ type cpuSample struct {
 }
 
 type containerStats struct {
-	Container       string  `json:"container"`
-	CPUPercent      float64 `json:"cpu_percent_of_one_core"`
-	MemoryBytes     uint64  `json:"memory_bytes"`
-	MemoryLimit     uint64  `json:"memory_limit_bytes"`
-	MemoryPercent   float64 `json:"memory_percent"`
+	Container  string  `json:"container"`
+	CPUPercent float64 `json:"cpu_percent_of_one_core"`
+	// The three of memory are left out on a host that does not measure it.
+	MemoryBytes     uint64  `json:"memory_bytes,omitempty"`
+	MemoryLimit     uint64  `json:"memory_limit_bytes,omitempty"`
+	MemoryPercent   float64 `json:"memory_percent,omitempty"`
 	NetworkReceived uint64  `json:"network_received_bytes"`
 	NetworkSent     uint64  `json:"network_sent_bytes"`
 	DiskRead        uint64  `json:"disk_read_bytes"`
@@ -281,7 +274,11 @@ func (c *client) containerStats(ctx context.Context, info *containerInfo) (any, 
 	}
 	out := s.summary()
 	out.Container = info.Name
-	return out, fmt.Sprintf("%s uses %.2f%% of a core and %.1f MiB of memory", info.Name, out.CPUPercent, float64(out.MemoryBytes)/(1<<20)), nil
+	memory := "its memory use is not measured on this host"
+	if out.MemoryLimit > 0 {
+		memory = fmt.Sprintf("%.1f MiB of memory", float64(out.MemoryBytes)/(1<<20))
+	}
+	return out, fmt.Sprintf("%s uses %.2f%% of a core and %s", info.Name, out.CPUPercent, memory), nil
 }
 
 // summary works out what docker stats shows, by the formulas in the Engine API's documentation.

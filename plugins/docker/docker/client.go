@@ -24,18 +24,26 @@ const (
 	maxAnswer = 64 << 20
 )
 
-// apiError is an answer from the endpoint that is not a success.
+// apiError is an answer from the endpoint that is not a success. It keeps the status and never Docker's message, which can quote a container's settings.
 type apiError struct {
-	status  int
-	call    string
-	message string
+	status int
+	call   string
 }
 
 func (e *apiError) Error() string {
-	if e.status == http.StatusForbidden {
+	switch e.status {
+	case http.StatusForbidden:
 		return fmt.Sprintf("the endpoint does not allow %s", e.call)
+	case http.StatusNotFound:
+		return fmt.Sprintf("%s: Docker does not know it", e.call)
+	case http.StatusNotImplemented:
+		return fmt.Sprintf("%s: this Docker cannot do that, as when a container's log driver keeps nothing to read", e.call)
+	case http.StatusBadGateway:
+		return fmt.Sprintf("%s: the filter in front of Docker got no usable answer from it. Check that Docker runs and that the filter may use its socket", e.call)
+	case http.StatusServiceUnavailable:
+		return fmt.Sprintf("%s: the endpoint is busy. Try again", e.call)
 	}
-	return fmt.Sprintf("%s: %s", e.call, e.message)
+	return fmt.Sprintf("%s: the endpoint answered %d %s", e.call, e.status, http.StatusText(e.status))
 }
 
 func isNotFound(err error) bool {
@@ -84,7 +92,7 @@ func connect(ctx context.Context, ep *endpoint) (*client, error) {
 	}
 	if err := c.get(ctx, "/version", nil, &c.version); err != nil {
 		c.close()
-		return nil, err
+		return nil, notDocker(err, ep.tls != nil)
 	}
 	api, err := agreeAPI(c.version)
 	if err != nil {
@@ -93,6 +101,27 @@ func connect(ctx context.Context, ep *endpoint) (*client, error) {
 	}
 	c.api = api
 	return c, nil
+}
+
+var (
+	errNotDocker = errors.New("what answers there is not Docker. Check the port")
+	errWantsTLS  = errors.New("what answers there refuses plain text. If Docker uses TLS on this port, write https:// before the address and add the certificates in the advanced settings")
+)
+
+// notDocker says what a failed first call means, since a person sees it while setting up.
+func notDocker(err error, tls bool) error {
+	var e *apiError
+	switch {
+	case errors.Is(err, errAnswer):
+		return errNotDocker
+	case !errors.As(err, &e):
+		return err
+	case e.status == http.StatusBadRequest && !tls:
+		return errWantsTLS
+	case e.status < 400, e.status == http.StatusNotFound:
+		return errNotDocker
+	}
+	return err
 }
 
 func (c *client) close() { c.http.CloseIdleConnections() }
@@ -126,6 +155,8 @@ func minor(version string) (int, bool) {
 	return n, ok && err == nil
 }
 
+var errAnswer = errors.New("the answer is not what Docker sends")
+
 // get reads one JSON answer into out.
 func (c *client) get(ctx context.Context, path string, query url.Values, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
@@ -137,7 +168,7 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	defer func() { _ = body.Close() }()
 	if err := json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(out); err != nil {
 		// A JSON error can quote what it read, so it is not passed on.
-		return fmt.Errorf("GET %s: the answer is not what Docker sends", path)
+		return fmt.Errorf("GET %s: %w", path, errAnswer)
 	}
 	return nil
 }
@@ -169,18 +200,7 @@ func (c *client) open(ctx context.Context, path string, query url.Values) (io.Re
 		return res.Body, nil
 	}
 	defer func() { _ = res.Body.Close() }()
-	return nil, &apiError{status: res.StatusCode, call: "GET " + path, message: errorMessage(res)}
-}
-
-func errorMessage(res *http.Response) string {
-	data, _ := io.ReadAll(io.LimitReader(res.Body, 8<<10))
-	var body struct {
-		Message string `json:"message"`
-	}
-	if json.Unmarshal(data, &body) != nil || body.Message == "" {
-		return "the endpoint answered " + res.Status
-	}
-	return cleanText(body.Message, 300)
+	return nil, &apiError{status: res.StatusCode, call: "GET " + path}
 }
 
 // containerItem is one entry of the container list, with only what the plugin uses.
@@ -191,16 +211,13 @@ type containerItem struct {
 	Labels map[string]string
 }
 
-// containerInfo is what inspect says about a container, with only what the plugin uses. What can hold a secret and is not needed, such as log driver options, is not decoded at all.
+// containerInfo is what inspect says about a container, with only what the plugin uses. What can hold a secret and is not needed, such as commands, what a health check printed and log driver options, is not decoded at all.
 type containerInfo struct {
 	ID           string `json:"Id"`
 	Name         string
 	Image        string
 	RestartCount int
-	// Path, Args and the health check's command are never stored or shown: they are read only to be taken out of an error text that repeats them.
-	Path  string
-	Args  []string
-	State struct {
+	State        struct {
 		Status     string
 		OOMKilled  bool
 		ExitCode   int
@@ -213,7 +230,6 @@ type containerInfo struct {
 			Log           []struct {
 				End      time.Time
 				ExitCode int
-				Output   string
 			}
 		}
 	}
@@ -222,8 +238,7 @@ type containerInfo struct {
 		Tty    bool
 		Labels map[string]string
 		// Env is read only by envNames.
-		Env         []string
-		Healthcheck *struct{ Test []string }
+		Env []string
 	}
 	HostConfig struct {
 		NetworkMode   string
@@ -286,6 +301,7 @@ type hostInfo struct {
 	Driver            string
 	SecurityOptions   []string
 	ContainersRunning int
+	ContainersPaused  int
 	ContainersStopped int
 	Images            int
 }

@@ -67,17 +67,25 @@ func TestConnectSaysWhatIsWrong(t *testing.T) {
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>" + canary)) }))
 	defer web.Close()
 	_, err = dial(t, pluginsdk.RawConfig{"host": web.URL})
-	assert.ErrorContains(t, err, "the answer is not what Docker sends")
+	assert.ErrorContains(t, err, "not Docker")
 	assert.NotContains(t, err.Error(), canary)
+
+	for status, says := range map[int]string{400: "write https://", 404: "not Docker", 502: "Check that Docker runs", 403: "does not allow GET /version", 500: "answered 500"} {
+		f := newFake(t)
+		f.fail["/version"] = refusal{status, canary}
+		_, err = dial(t, f.config())
+		assert.ErrorContains(t, err, says)
+		assert.NotContains(t, err.Error(), canary)
+	}
 
 	// A redirect would send the plugin somewhere its config does not name.
 	away := httptest.NewServer(http.RedirectHandler("http://192.0.2.1/", http.StatusFound))
 	defer away.Close()
 	_, err = dial(t, pluginsdk.RawConfig{"host": away.URL})
-	assert.ErrorContains(t, err, "302")
+	assert.ErrorContains(t, err, "not Docker")
 
 	f := newFake(t)
-	f.fail["/info"] = apiError{status: 403, message: "no"}
+	f.fail["/info"] = refusal{403, "no"}
 	c, err := dial(t, f.config())
 	require.NoError(t, err)
 	_, err = c.info(t.Context())

@@ -93,10 +93,10 @@ func TestNoSecretInReads(t *testing.T) {
 	}, nil)
 	st, res := read[containerStatus](t, f, toolStatus, obj{"container": "leaky"})
 	assert.NotContains(t, string(res.Output)+res.Summary, canary)
-	assert.Equal(t, `exec: "[command]": no such file: [command]`, st.Error)
+	assert.Equal(t, "its command could not be run", st.Error)
 	assert.Equal(t, 127, *st.ExitCode)
 	assert.Equal(t, 4, st.LastProbe.FailuresInARow)
-	assert.Contains(t, st.LastProbe.Output, "not found")
+	assert.Equal(t, 1, st.LastProbe.ExitCode)
 	assert.Contains(t, st.EnvironmentNames, "PASSWORD")
 
 	logs, res := read[containerLogs](t, f, toolLogs, obj{"container": "leaky", "tail_lines": 50})
@@ -105,9 +105,9 @@ func TestNoSecretInReads(t *testing.T) {
 	assert.False(t, logs.Truncated)
 	assert.Equal(t, []string{"ready", "password=[REDACTED]", "db postgres://a:[REDACTED]@db/x", "[REDACTED]", "[REDACTED]", "[REDACTED]", "done"}, logs.Lines)
 
-	f.fail["/containers/s1/logs"] = apiError{status: 500, message: "configured logging driver does not support reading, token=" + canary}
+	f.fail["/containers/s1/logs"] = refusal{501, "configured logging driver does not support reading, token=" + canary}
 	_, err := (&Source{}).ExecuteTool(t.Context(), f.config(), request(toolLogs, obj{"container": "leaky", "tail_lines": 5}))
-	require.ErrorContains(t, err, "does not support reading")
+	require.ErrorContains(t, err, "log driver keeps nothing to read")
 	assert.NotContains(t, err.Error(), canary)
 }
 
@@ -128,7 +128,7 @@ func TestLogsOfATerminal(t *testing.T) {
 	f.containers = []obj{container("c1", "tty", "a", nil, func(c obj) { c["Config"].(obj)["Tty"] = true })}
 	f.logs = []byte("\x1b[32mgreen\x1b[0m\r\nlast without an end")
 	got, _ := read[containerLogs](t, f, toolLogs, obj{"container": "tty", "tail_lines": 5})
-	assert.Equal(t, []string{"[32mgreen[0m", "last without an end"}, got.Lines)
+	assert.Equal(t, []string{"green", "last without an end"}, got.Lines)
 }
 
 func TestReadLogLinesBounds(t *testing.T) {
@@ -185,6 +185,12 @@ func TestContainerStats(t *testing.T) {
 	}
 	got, _ := read[containerStats](t, f, toolStats, obj{"container": "vpn"})
 	assert.Equal(t, containerStats{Container: "vpn", CPUPercent: 40, MemoryBytes: 500, MemoryLimit: 1000, MemoryPercent: 50, NetworkReceived: 11, NetworkSent: 22, DiskRead: 5, DiskWritten: 7, Processes: 3}, got)
+
+	// Rootless Docker without systemd says 0 of 0.
+	f.stats["memory_stats"] = obj{"usage": 0, "limit": 0}
+	_, res := read[containerStats](t, f, toolStats, obj{"container": "vpn"})
+	assert.Contains(t, res.Summary, "memory use is not measured")
+	assert.NotContains(t, string(res.Output), "memory")
 
 	_, err := (&Source{}).ExecuteTool(t.Context(), f.config(), request(toolStats, obj{"container": "torrent"}))
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
