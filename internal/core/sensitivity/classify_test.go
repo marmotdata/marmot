@@ -274,3 +274,14 @@ func TestMoreReadIsNeverCleaner(t *testing.T) {
 		}
 	}
 }
+
+// A tool's output says which tool, and no reason given for it makes it anything but untraced.
+func TestUntracedTextSaysWhatItIs(t *testing.T) {
+	c := NewClassifier(testCatalog())
+	for _, class := range []Class{"", Clean, Sensitive} {
+		got := c.Classify(t.Context(), Origin{From: Held{Class: class, Why: "Used what Get logs on prod returned"}})
+		if got != (Held{Class: UntracedText, Why: "Used what Get logs on prod returned"}) {
+			t.Errorf("%q: %+v", class, got)
+		}
+	}
+}

@@ -35,7 +35,7 @@ type Origin struct {
 	Columns           []string
 	// Fields are for Record: the name of every field sent, nested ones included.
 	Fields []string
-	// From is for Derived: what that other context held.
+	// From is for Derived: what that other context held. For Untraced its Why alone is used, to say what the text is, such as "Used what Get logs on prod-k8s returned".
 	From Held
 }
 

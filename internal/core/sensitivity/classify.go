@@ -1,6 +1,7 @@
 package sensitivity
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -61,7 +62,7 @@ func (c *classifier) classify(ctx context.Context, o Origin) Held {
 		return h
 	case Untraced:
 	}
-	return Held{Class: UntracedText, Why: "Used text Marmot cannot trace to its catalog"}
+	return Held{Class: UntracedText, Why: cmp.Or(o.From.Why, "Used text Marmot cannot trace to its catalog")}
 }
 
 // rows judges what a query returned. Every table it read is looked at, because a sensitive one counts for more than one that cannot be traced. A result that is certain to be only counts and the like is clean when every table is catalogued, whatever they hold.
