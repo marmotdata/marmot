@@ -2,6 +2,7 @@ package assets
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -95,10 +96,14 @@ func (h *Handler) addAssetOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.teamService.AddAssetOwner(r.Context(), assetID, req.OwnerType, req.OwnerID)
+	a, ok := h.assetNamed(w, r, assetID)
+	if !ok {
+		return
+	}
+	err := h.teamService.AddAssetOwner(r.Context(), a.ID, req.OwnerType, req.OwnerID)
 	if err != nil {
-		if err == team.ErrTeamNotFound {
-			common.RespondError(w, http.StatusNotFound, "Team not found")
+		if errors.Is(err, team.ErrTeamNotFound) || errors.Is(err, team.ErrOwnerNotFound) {
+			common.RespondError(w, http.StatusNotFound, "That user or team does not exist")
 			return
 		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to add asset owner")
@@ -121,6 +126,7 @@ func (h *Handler) addAssetOwner(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID deleteAssetsOwners
 // @Router /api/v1/assets/owners/ [delete]
@@ -139,7 +145,15 @@ func (h *Handler) removeAssetOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.teamService.RemoveAssetOwner(r.Context(), assetID, ownerType, ownerID)
+	a, ok := h.assetNamed(w, r, assetID)
+	if !ok {
+		return
+	}
+	err := h.teamService.RemoveAssetOwner(r.Context(), a.ID, ownerType, ownerID)
+	if errors.Is(err, team.ErrOwnerNotFound) {
+		common.RespondError(w, http.StatusNotFound, "The asset does not have that owner")
+		return
+	}
 	if err != nil {
 		common.RespondError(w, http.StatusInternalServerError, "Failed to remove asset owner")
 		return

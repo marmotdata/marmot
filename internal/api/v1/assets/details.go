@@ -35,6 +35,11 @@ func (h *Handler) assetOr404(w http.ResponseWriter, r *http.Request) (*asset.Ass
 		common.RespondError(w, http.StatusBadRequest, "Asset ID required")
 		return nil, false
 	}
+	return h.assetNamed(w, r, id)
+}
+
+// assetNamed is the asset an id or MRN names, or an answer that there is none.
+func (h *Handler) assetNamed(w http.ResponseWriter, r *http.Request, id string) (*asset.Asset, bool) {
 	a, err := h.assetService.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, asset.ErrAssetNotFound) {

@@ -71,6 +71,7 @@ func (h *Handler) getDirectLineage(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success 200 {object} lineage.LineageEdge
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postLineageDirect
 // @Router /api/v1/lineage/direct [post]
@@ -100,6 +101,10 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 			Str("source", edge.Source).
 			Str("target", edge.Target).
 			Msg("Failed to create direct lineage")
+		if errors.Is(err, asset.ErrAssetNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Source or target asset not found")
+			return
+		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create lineage")
 		return
 	}

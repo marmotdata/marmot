@@ -88,6 +88,8 @@ func (e *MissingAssetsError) Error() string {
 	return "assets not in the catalog: " + strings.Join(e.MRNs, ", ")
 }
 
+func (e *MissingAssetsError) Unwrap() error { return asset.ErrAssetNotFound }
+
 type PostgresRepository struct {
 	db *pgxpool.Pool
 }

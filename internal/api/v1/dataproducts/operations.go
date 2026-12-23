@@ -484,6 +484,8 @@ func (h *Handler) addAssets(w http.ResponseWriter, r *http.Request) {
 	err := h.dataProductService.AddAssets(r.Context(), id, req.AssetIDs, principal.ID())
 	if err != nil {
 		switch {
+		case errors.Is(err, dataproduct.ErrAssetNotFound):
+			common.RespondError(w, http.StatusNotFound, "Asset not found")
 		case errors.Is(err, dataproduct.ErrNotFound):
 			common.RespondError(w, http.StatusNotFound, "Data product not found")
 		case errors.Is(err, dataproduct.ErrInvalidInput):

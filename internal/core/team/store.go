@@ -15,6 +15,7 @@ import (
 
 var (
 	ErrTeamNotFound         = errors.New("team not found")
+	ErrOwnerNotFound        = errors.New("owner not found")
 	ErrTeamNameExists       = errors.New("team name already exists")
 	ErrMemberNotFound       = errors.New("member not found")
 	ErrMemberAlreadyExists  = errors.New("member already exists")
@@ -843,6 +844,10 @@ func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerTy
 
 	tag, err := r.db.Exec(ctx, query, assetID, ownerID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return false, ErrOwnerNotFound
+		}
 		return false, fmt.Errorf("failed to add asset owner: %w", err)
 	}
 
@@ -868,7 +873,7 @@ func (r *PostgresRepository) RemoveAssetOwner(ctx context.Context, assetID, owne
 	}
 
 	if result.RowsAffected() == 0 {
-		return errors.New("owner not found")
+		return ErrOwnerNotFound
 	}
 
 	_, err = r.db.Exec(ctx, `UPDATE assets SET updated_at = NOW() WHERE id = $1`, assetID)

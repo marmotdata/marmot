@@ -36,6 +36,7 @@ func testNoAssetNoChange(t *testing.T, s *Server, db *pgxpool.Pool) {
 	}
 	exec(`UPDATE users SET must_change_password = false WHERE id = $1`, admin.ID)
 	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'parcels', $2, 'Table', '{postgres}', 'ada'), ($3, 'vans', $4, 'Table', '{postgres}', 'ada')`, id, mrn, other, target)
+	exec(`UPDATE assets SET schema = '{"columns": "[{\"column_name\": \"wheels\", \"data_type\": \"int\"}]"}' WHERE id = $1`, other)
 	exec(`INSERT INTO glossary_terms (id, name, definition, deleted_at) VALUES ($1, 'Parcel', 'A box', NULL), ($2, 'Crate', 'A bigger box', NOW())`, term, gone)
 	exec(`INSERT INTO data_products (id, name) VALUES ($1, 'Delivery')`, prod)
 	token, err := auth.NewService(auth.NewPostgresRepository(db), users).GenerateToken(ctx, admin, nil)
@@ -66,6 +67,8 @@ func testNoAssetNoChange(t *testing.T, s *Server, db *pgxpool.Pool) {
 		{"term that was deleted", "POST", "/api/v1/assets/terms/" + id, `{"term_ids":["` + gone + `"]}`, `SELECT 0`},
 		{"term taken off nothing", "DELETE", "/api/v1/assets/terms/" + path(mrn), `{"term_id":"` + term + `"}`, `SELECT 0`},
 		{"column note by MRN", "PUT", "/api/v1/assets/field-annotations/" + path(mrn), `{"path":"weight","description":"In grams"}`, `SELECT COUNT(*) FROM asset_field_annotations WHERE asset_id = '` + id + `'`},
+		{"column note where there is no such column", "PUT", "/api/v1/assets/field-annotations/" + other, `{"path":"wheel","description":"How many"}`, `SELECT 0`},
+		{"column note with no schema named", "PUT", "/api/v1/assets/field-annotations/" + other, `{"path":"wheels","description":"How many"}`, `SELECT COUNT(*) FROM asset_field_annotations WHERE asset_id = '` + other + `' AND schema_name = 'columns'`},
 		{"column note on nothing", "PUT", "/api/v1/assets/field-annotations/" + nobody, `{"path":"weight","description":"In grams"}`, `SELECT 0`},
 		{"lineage by MRN", "POST", "/api/v1/lineage/direct", `{"source":"` + mrn + `","target":"` + target + `"}`, `SELECT COUNT(*) FROM lineage_edges WHERE source_mrn = '` + mrn + `' AND target_mrn = '` + target + `'`},
 		{"lineage by id", "POST", "/api/v1/lineage/direct", `{"source":"` + other + `","target":"` + id + `"}`, `SELECT COUNT(*) FROM lineage_edges WHERE source_mrn = '` + target + `'`},
@@ -90,5 +93,8 @@ func testNoAssetNoChange(t *testing.T, s *Server, db *pgxpool.Pool) {
 		require.NoError(t, db.QueryRow(ctx, c.made).Scan(&n), c.name)
 		t.Logf("%-45s %d made=%d %.90s", c.name, w.Code, n, strings.TrimSpace(w.Body.String()))
 		assert.Equal(t, w.Code < 300, n > 0, "%s: answered %d and left %d", c.name, w.Code, n)
+		if c.made == `SELECT 0` && !strings.HasPrefix(c.name, "column note where") {
+			assert.Equal(t, http.StatusNotFound, w.Code, "%s: %s", c.name, w.Body)
+		}
 	}
 }

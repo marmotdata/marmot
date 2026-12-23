@@ -1811,6 +1811,7 @@ class LineageApi:
         _response_types_map: dict[str, str | None] = {
             "200": "LineageEdge",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1871,6 +1872,7 @@ class LineageApi:
         _response_types_map: dict[str, str | None] = {
             "200": "LineageEdge",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1931,6 +1933,7 @@ class LineageApi:
         _response_types_map: dict[str, str | None] = {
             "200": "LineageEdge",
             "400": "ErrorResponse",
+            "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

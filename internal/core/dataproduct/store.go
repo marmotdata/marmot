@@ -21,7 +21,9 @@ var (
 	ErrNotFound     = errors.New("data product not found")
 	ErrConflict     = errors.New("data product with this name already exists")
 	ErrInvalidInput = errors.New("invalid input")
-	ErrRuleNotFound = errors.New("rule not found")
+	// ErrAssetNotFound is an asset that was to go into a data product and does not exist.
+	ErrAssetNotFound = errors.New("asset not found")
+	ErrRuleNotFound  = errors.New("rule not found")
 )
 
 type RuleType string // @name DataProductRuleType
@@ -697,6 +699,10 @@ func (r *PostgresRepository) AddAssets(ctx context.Context, dataProductID string
 		_, err := tx.Exec(ctx, q, dataProductID, assetID, SourceManual)
 		if err != nil {
 			r.recorder.RecordDBQuery(ctx, "dataproduct_add_assets", time.Since(start), false)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return fmt.Errorf("%w: %s", ErrAssetNotFound, assetID)
+			}
 			return fmt.Errorf("adding asset %s: %w", assetID, err)
 		}
 	}

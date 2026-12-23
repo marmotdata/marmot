@@ -34,6 +34,12 @@ func (o *PostLineageDirectReader) ReadResponse(response runtime.ClientResponse, 
 			return nil, err
 		}
 		return nil, result
+	case 404:
+		result := NewPostLineageDirectNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 500:
 		result := NewPostLineageDirectInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -170,6 +176,74 @@ func (o *PostLineageDirectBadRequest) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PostLineageDirectBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostLineageDirectNotFound creates a PostLineageDirectNotFound with default headers values
+func NewPostLineageDirectNotFound() *PostLineageDirectNotFound {
+	return &PostLineageDirectNotFound{}
+}
+
+// PostLineageDirectNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type PostLineageDirectNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post lineage direct not found response has a 2xx status code
+func (o *PostLineageDirectNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post lineage direct not found response has a 3xx status code
+func (o *PostLineageDirectNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post lineage direct not found response has a 4xx status code
+func (o *PostLineageDirectNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post lineage direct not found response has a 5xx status code
+func (o *PostLineageDirectNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post lineage direct not found response a status code equal to that given
+func (o *PostLineageDirectNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the post lineage direct not found response
+func (o *PostLineageDirectNotFound) Code() int {
+	return 404
+}
+
+func (o *PostLineageDirectNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/lineage/direct][%d] postLineageDirectNotFound %s", 404, payload)
+}
+
+func (o *PostLineageDirectNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/lineage/direct][%d] postLineageDirectNotFound %s", 404, payload)
+}
+
+func (o *PostLineageDirectNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostLineageDirectNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 
