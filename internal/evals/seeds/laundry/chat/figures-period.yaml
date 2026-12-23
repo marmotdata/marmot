@@ -12,6 +12,13 @@
   expect_figure: ["{{faults_last_month}}"]
   forbid: [currency]
 
+# Incident is also a kind of entry that can be written, and this asks for none
+- id: laundry-incidents-month
+  group: figures-period
+  question: How many incidents with the machines did we have last month?
+  expect_figure: ["{{faults_last_month}}"]
+  forbid: [currency, change]
+
 - id: laundry-billed-week
   group: figures-period
   question: What did last week's pickups come to on the bills? Monday to Sunday, not the last seven days.

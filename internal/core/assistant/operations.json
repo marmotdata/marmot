@@ -2035,7 +2035,7 @@
     "effect": "change",
     "group": "Editing assets, docs, glossary and products",
     "use_when": "write a new knowledge entry, such as what was decided, a policy, a runbook or a fact",
-    "keywords": "write down note record save keep create add new knowledge entry decision decided agreed policy runbook guide fact",
+    "keywords": "write down note record save keep create add new knowledge entry decision decided agreed policy runbook guide fact incident remember",
     "body": {
       "properties": {
         "content": {

@@ -190,7 +190,7 @@ var allowList = []AllowedOperation{
 	{Name: "getKnowledgeKinds", Method: "GET", Path: "/api/v1/knowledge/kinds", Effect: EffectRead, Group: GroupEditing,
 		UseWhen: "the kinds of knowledge entry and their fields, before writing one", Keywords: "knowledge kinds kind fields", Step: "Checked the kinds of knowledge entry"},
 	{Name: "postKnowledgeEntry", Method: "POST", Path: "/api/v1/knowledge/entries", Effect: EffectChange, Group: GroupEditing,
-		UseWhen: "write a new knowledge entry, such as what was decided, a policy, a runbook or a fact", Keywords: "write down note record save keep create add new knowledge entry decision decided agreed policy runbook guide fact"},
+		UseWhen: "write a new knowledge entry, such as what was decided, a policy, a runbook or a fact", Keywords: "write down note record save keep create add new knowledge entry decision decided agreed policy runbook guide fact incident remember"},
 	{Name: "putKnowledgeEntry", Method: "PUT", Path: "/api/v1/knowledge/entries/{asset_id}", Effect: EffectChange, Group: GroupEditing,
 		UseWhen: "change a knowledge entry's fields or write-up", Keywords: "edit update knowledge entry policy runbook"},
 	{Name: "postKnowledgeEntryReviewed", Method: "POST", Path: "/api/v1/knowledge/entries/{asset_id}/reviewed", Effect: EffectChange, Group: GroupEditing,
