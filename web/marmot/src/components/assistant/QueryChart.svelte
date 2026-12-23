@@ -18,7 +18,8 @@
 		parseTime,
 		pluralNoun,
 		stackedLayout,
-		textWidth
+		textWidth,
+		timeSpan
 	} from '#lib/assistant/chart.ts';
 	import { dateLocale } from '#lib/utils/dateLocale.ts';
 
@@ -64,14 +65,11 @@
 
 	const yLabel = $derived(columnLabel(chart.y));
 	const xLabel = $derived(columnLabel(chart.x).toLocaleLowerCase(locale));
-	const span = $derived(
-		hasTime
-			? m.assistant_chart_span({
-					from: when(chart.rows[0][0]),
-					to: when(chart.rows[chart.rows.length - 1][0])
-				})
-			: ''
-	);
+	const span = $derived.by(() => {
+		if (!hasTime) return '';
+		const [from, to] = timeSpan(chart.rows);
+		return m.assistant_chart_span({ from: when(from), to: when(to) });
+	});
 	const seriesLabel = $derived(columnLabel(chart.series ?? '').toLocaleLowerCase(locale));
 	// Small multiples are split by their series and run over the span; a heatmap has two axes
 	const title = $derived(

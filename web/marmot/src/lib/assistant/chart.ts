@@ -44,6 +44,12 @@ export function parseTime(iso: string): Date {
 	return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00Z`) : new Date(iso);
 }
 
+/** The first and the last time of a chart's rows, which come one series after another where there is more than one */
+export function timeSpan(rows: string[][]): [string, string] {
+	const xs = rows.map((r) => r[0]).sort((a, b) => parseTime(a).getTime() - parseTime(b).getTime());
+	return [xs[0], xs[xs.length - 1]];
+}
+
 /** Whether every time is midnight, so the axis shows days rather than times */
 export function datesOnly(xs: string[]): boolean {
 	return xs.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));

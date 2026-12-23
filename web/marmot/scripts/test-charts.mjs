@@ -22,6 +22,7 @@ import {
 	pluralNoun,
 	stackedLayout,
 	textWidth,
+	timeSpan,
 	wrapName
 } from '../src/lib/assistant/chart.ts';
 
@@ -395,6 +396,15 @@ check(
 	'a name too long for two lines is cut on the second'
 );
 check(wrapName('S3', 100).join('|') === 'S3', 'a short name stays on one line');
+check(
+	timeSpan([
+		['2026-03-03', 'a', '1'],
+		['2026-03-07', 'a', '1'],
+		['2026-03-01', 'b', '1'],
+		['2026-03-05', 'b', '1']
+	]).join() === '2026-03-01,2026-03-07',
+	'the span of a chart is not that of all its series'
+);
 check(additive('usage_usd') && !additive('avg_latency_ms') && !additive('x', 'percent'), 'totals');
 
 if (failed) process.exit(1);
