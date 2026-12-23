@@ -508,6 +508,13 @@ func (c *selfCheck) nudge(leaked bool) string {
 // assistantTools are the names of every tool the assistant offers, as a regexp alternation.
 const assistantTools = `search|fetch|get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|navigate|show_items|discover_link|search_docs|read_docs_page|draft_agent`
 
+// ownItem is one of Marmot's tools or operations in a list, with what the model says of it in brackets, when that has no figure in it. ownName is a tool whose name cannot be somebody's own word, as search can: it is in code marks or is made of several words.
+const (
+	ownRemark = `(?:[ \t]*\([^\n0-9]*?\))?`
+	ownItem   = "`?(?:" + assistantTools + "|(?:get|post|put|patch|delete)[A-Z][A-Za-z]+)\\b`?" + ownRemark
+	ownName   = "(?:`(?:" + assistantTools + ")`|(?:get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent)\\b)" + ownRemark
+)
+
 var (
 	// toolCallText matches a bare call to one of the tools followed by JSON at the start of a reply, written as text instead of made.
 	toolCallText = regexp.MustCompile(`^\s*<?(?:` + assistantTools + `)\b[^\n]*\{`)
@@ -525,6 +532,8 @@ var (
 	reasoningEnd   = regexp.MustCompile(`(?is)^.*</(?:think|thinking|reasoning|analysis)\s*>`)
 	// reasoningOpen is reasoning that never closed: nothing after it is the answer.
 	reasoningOpen = regexp.MustCompile(`(?i)<(?:think|thinking|reasoning|analysis)\b`)
+	// ownList is a list of Marmot's own tools or operations in a reply: the heading Marmot gives its hints, which several models copied out with a list under it, and a line that says which tools were used. It must begin with a name no company's own tools or operations have and hold nothing but the list.
+	ownList = regexp.MustCompile(`(?m)(?:[ \t]{0,4}[*_]{0,3}\bOperations that may fit:|(?:^|\n{1,3})[ \t>*_-]{0,8}(?:Tools?|Query) used[ \t*_]*:)[\s*_•-]*(?:` + ownName + `|` + ownItem + ` \(tool\)[^\n0-9]*)(?:(?:,| and|, and)[ \t]*` + ownItem + `)*[ \t.*_]*$(?:\n[ \t]*[-*•][ \t]+` + ownItem + `[ \t.]*$)*`)
 )
 
 // leakedToolCall reports whether text is or holds a tool call or chat markup written out instead of made.
@@ -569,7 +578,7 @@ func leakedNavigate(text string) (path, label string, ok bool) {
 	return path, label, true
 }
 
-// withoutLeaks is text cut where leaked tool or chat markup starts, which is never meant for the person: the prose before it is the answer.
+// withoutLeaks is text cut where leaked tool or chat markup starts, which is never meant for the person: the prose before it is the answer. A list of Marmot's own tools goes too, and what follows it stays.
 func withoutLeaks(text string) string {
 	text = reasoningBlock.ReplaceAllString(text, "")
 	text = strings.TrimLeft(reasoningEnd.ReplaceAllString(text, ""), " \t\r\n")
@@ -583,7 +592,11 @@ func withoutLeaks(text string) string {
 		}
 	}
 	if cut >= 0 {
-		return strings.TrimRight(text[:cut], " \t\r\n")
+		text = strings.TrimRight(text[:cut], " \t\r\n")
+	}
+	// Someone who asks which tools were used gets the list
+	if left := strings.TrimSpace(ownList.ReplaceAllString(text, "")); left != "" && ownList.MatchString(text) {
+		return left
 	}
 	return text
 }
