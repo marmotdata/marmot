@@ -228,7 +228,7 @@ func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backe
 		nonce:   nonce,
 		queries: map[string]*ranQuery{},
 		handles: map[string]Evidence{},
-		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.UTC().Format("2006-01-02 15:04:05")),
+		allowed: newAllowedNumbers(cfg.Goal, cfg.TaskName, cfg.Now.Format("2006-01-02 15:04:05")),
 	}
 	if r.comparesWeeks() {
 		// The days the result has to give are known here, so they pass as dates, and their numbers as nothing else

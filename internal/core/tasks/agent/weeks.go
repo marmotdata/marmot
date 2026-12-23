@@ -29,9 +29,8 @@ func (w week) String() string {
 	return w.first.Format("Monday 2 January") + " to " + w.last().Format("Monday 2 January 2006")
 }
 
-// lastWeeks are the two whole weeks before the one now is in, the later first.
+// lastWeeks are the two whole weeks before the one now is in on its own clock, the later first.
 func lastWeeks(now time.Time) [2]week {
-	now = now.UTC()
 	monday := time.Date(now.Year(), now.Month(), now.Day()-(int(now.Weekday())+6)%7, 0, 0, 0, 0, time.UTC)
 	return [2]week{{monday.AddDate(0, 0, -7)}, {monday.AddDate(0, 0, -14)}}
 }

@@ -84,3 +84,25 @@ func TestAnAgentRunsOnTheClockItWasSavedWith(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2027, 3, 14, 9, 0, 0, 0, time.UTC), *task.NextRunAt)
 }
+
+func TestARunIsToldTheTimeOnTheClockOfItsAgent(t *testing.T) {
+	a := newActionHarness(t)
+	// Early on the 24th in Kolkata, still the 23rd in UTC and Toronto
+	a.clock = time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC)
+	for zone, want := range map[string]string{
+		"":                "Current time: 2026-12-23T20:00:00Z (UTC).",
+		"UTC":             "Current time: 2026-12-23T20:00:00Z (UTC).",
+		"Asia/Kolkata":    "Current time: 2026-12-24T01:30:00+05:30 (Asia/Kolkata).",
+		"America/Toronto": "Current time: 2026-12-23T15:00:00-05:00 (America/Toronto).",
+		"Etc/GMT-8":       "Current time: 2026-12-24T04:00:00+08:00 (UTC+8).",
+	} {
+		a.model.turns, a.model.replies = nil, nil
+		task, err := a.svc.Create(t.Context(), a.alice, Input{Name: "On " + zone, Prompt: "List the parcels that are late today.", Trigger: Trigger{Type: TriggerSchedule, Cron: "0 9 * * *", TimeZone: zone}})
+		require.NoError(t, err, zone)
+		_, err = a.svc.RunNow(t.Context(), a.alice, task.ID)
+		require.NoError(t, err, zone)
+		a.runOne(t)
+		require.NotEmpty(t, a.model.turns, zone)
+		assert.Contains(t, a.model.turns[0].Text, want, zone)
+	}
+}

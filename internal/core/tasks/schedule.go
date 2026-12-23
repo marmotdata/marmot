@@ -52,6 +52,20 @@ func zoneWords(zone string) string {
 	return place + " time"
 }
 
+// clock is the time zone a run is told its time in, UTC when the trigger has none.
+func (t Trigger) clock() *time.Location {
+	name, loc, err := readZone(t.TimeZone)
+	if err != nil {
+		return time.UTC
+	}
+	if strings.HasPrefix(name, "Etc/") {
+		// The names of these have the sign the other way round
+		_, offset := time.Time{}.In(loc).Zone()
+		return time.FixedZone(zoneWords(name), offset)
+	}
+	return loc
+}
+
 // next is the first time after from that a schedule runs, in UTC, and zero when it never does. Its times are read on the clock of its time zone. A time that the clocks skip runs as long after the change as it was meant to, and one that comes twice runs the first time only. A schedule for every hour of the day keeps to the hours that pass.
 func (t Trigger) next(from time.Time) (time.Time, error) {
 	sched, err := parseCron(t.Cron)

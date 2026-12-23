@@ -240,7 +240,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		},
 		Alerts:  contexts,
 		Actions: tools,
-		Now:     s.now(),
+		Now:     s.now().In(t.Trigger.clock()),
 		Limits:  limits,
 	}
 	var lastRead *readMark

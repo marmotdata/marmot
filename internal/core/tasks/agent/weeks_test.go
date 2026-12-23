@@ -27,6 +27,21 @@ func TestTheTwoWholeWeeksBeforeARun(t *testing.T) {
 	}
 }
 
+func TestTheWeeksOfARunAreThoseOfItsOwnClock(t *testing.T) {
+	// Monday 00:30 in Berlin, when it is still Sunday in UTC
+	at := time.Date(2026, 12, 20, 23, 30, 0, 0, time.UTC)
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lastWeeks(at.In(berlin))[0].String(); got != "Monday 14 December to Sunday 20 December 2026" {
+		t.Error(got)
+	}
+	if got := lastWeeks(at)[0].String(); got != "Monday 7 December to Sunday 13 December 2026" {
+		t.Error(got)
+	}
+}
+
 func TestAWeekIsShownHoweverItIsWritten(t *testing.T) {
 	w := week{time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}
 	over := week{time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)}

@@ -52,7 +52,7 @@ func (s *Service) completeDraft(ctx context.Context, d *Draft) error {
 		return nil //nolint:nilerr // see above
 	}
 	d.RunsOn = &DraftModel{ID: model.Connection.ID, Name: model.Connection.Name, Default: d.ModelConnectionID == ""}
-	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now(), Actions: s.actionTools(ctx, t, "")}
+	cfg := agent.Config{TaskName: t.Name, Goal: t.Prompt, Now: s.now().In(t.Trigger.clock()), Actions: s.actionTools(ctx, t, "")}
 	if err := modelconn.CheckContext(model.Connection, agent.Needs(cfg)); err != nil {
 		d.ModelWarning = capitalize(err.Error()) + "."
 		return nil
