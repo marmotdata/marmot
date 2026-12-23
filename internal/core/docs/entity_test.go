@@ -87,12 +87,12 @@ func TestAPageIsNotPutWhereNobodySeesIt(t *testing.T) {
 	}
 	top, other := page(ordersMRN, "Top", nil), page(refundsMRN, "Other", nil)
 	child := page(ordersMRN, "Child", &top.ID)
-	missing := nobodyID
-	for _, parent := range []*string{&other.ID, &missing} {
+	missing, noID := nobodyID, "the runbook"
+	for _, parent := range []*string{&other.ID, &missing, &noID} {
 		_, err := s.CreatePage(t.Context(), EntityTypeAsset, ordersMRN, CreatePageInput{Title: "Lost", ParentID: parent}, nil)
 		require.ErrorIs(t, err, ErrInvalidInput)
 	}
-	for _, parent := range []*string{&other.ID, &missing, &top.ID, &child.ID} {
+	for _, parent := range []*string{&other.ID, &missing, &noID, &top.ID, &child.ID} {
 		_, err := s.MovePage(t.Context(), top.ID, MovePageInput{ParentID: parent})
 		require.ErrorIs(t, err, ErrInvalidInput)
 	}

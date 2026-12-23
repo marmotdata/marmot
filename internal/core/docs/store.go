@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -290,6 +291,9 @@ func (r *PostgresRepository) MovePage(ctx context.Context, pageID string, input 
 	defer tx.Rollback(ctx)
 
 	if input.ParentID != nil {
+		if uuid.Validate(*input.ParentID) != nil {
+			return nil, errParent
+		}
 		// A page under itself, under one of its own or under another entity's is on no page at all
 		var fits bool
 		if err := tx.QueryRow(ctx, `

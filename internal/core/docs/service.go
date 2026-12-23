@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/imageproc"
 	"github.com/rs/zerolog/log"
 )
@@ -51,6 +52,9 @@ func (s *Service) CreatePage(ctx context.Context, entityType EntityType, entityI
 		return nil, err
 	}
 	if input.ParentID != nil {
+		if uuid.Validate(*input.ParentID) != nil {
+			return nil, errParent
+		}
 		parentType, parentID, err := s.repo.GetPageEntityInfo(ctx, *input.ParentID)
 		if errors.Is(err, ErrPageNotFound) || err == nil && (parentType != entityType || parentID != entityID) {
 			return nil, errParent
