@@ -21,7 +21,11 @@ import (
 type socket struct {
 	conn net.Conn
 	mu   sync.Mutex
+	gone chan struct{}
 }
+
+// errGone is for a connection that ended before what was sent on it was acknowledged.
+var errGone = errors.New("Marmot closed its connection to Slack")
 
 const (
 	opText  = 1
@@ -102,7 +106,8 @@ func (s *Slack) connect(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 	sum := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(sum[:]))
-	c := &socket{conn: conn}
+	c := &socket{conn: conn, gone: make(chan struct{})}
+	defer close(c.gone)
 	if c.write(opText, []byte(`{"type":"hello","num_connections":1}`)) != nil {
 		return // Marmot went away, and opens another
 	}
@@ -146,39 +151,47 @@ func (s *Slack) listen(c *socket, r *bufio.Reader) {
 	}
 }
 
-// deliver sends Marmot one envelope, waits until it is acknowledged and returns what came with that.
+// deliver sends Marmot one envelope once it is connected, waits until it is acknowledged and returns what came with that.
 func (s *Slack) deliver(kind string, payload map[string]any) json.RawMessage {
 	s.t.Helper()
-	acked := make(chan json.RawMessage, 1)
-	var c *socket
-	var id string
 	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		s.mu.Lock()
-		if c = s.socket; c != nil {
-			s.n++
-			id = fmt.Sprintf("envelope-%d", s.n)
-			s.acks[id] = acked
-		}
+		c := s.socket
 		s.mu.Unlock()
 		if c != nil {
-			break
+			got, err := s.send(c, kind, payload)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			return got
 		}
 		if time.Now().After(deadline) {
 			s.t.Fatalf("Marmot opened no connection to Slack within %s", patience)
 		}
 	}
+}
+
+// send sends an envelope on a connection and returns what came with its acknowledgement, or errGone when the connection ends first.
+func (s *Slack) send(c *socket, kind string, payload map[string]any) (json.RawMessage, error) {
+	acked := make(chan json.RawMessage, 1)
+	s.mu.Lock()
+	s.n++
+	id := fmt.Sprintf("envelope-%d", s.n)
+	s.acks[id] = acked
+	s.mu.Unlock()
 	raw, err := json.Marshal(map[string]any{"type": kind, "envelope_id": id, "accepts_response_payload": kind == "slash_commands", "payload": payload})
 	if err != nil {
-		s.t.Fatal(err)
+		return nil, err
 	}
-	if err := c.write(opText, raw); err != nil {
-		s.t.Fatalf("sending Marmot %s: %v", kind, err)
+	if c.write(opText, raw) != nil {
+		return nil, errGone
 	}
 	select {
 	case got := <-acked:
-		return got
-	case <-time.After(patience):
-		s.t.Fatalf("Marmot did not acknowledge %s within %s", kind, patience)
+		return got, nil
+	case <-c.gone:
+		return nil, errGone
+	case <-time.After(ackWithin):
+		return nil, fmt.Errorf("Marmot did not acknowledge %s within %s, and Slack gives it three seconds", kind, ackWithin)
 	}
-	return nil
 }

@@ -115,8 +115,9 @@ own name and pin them where Marmot allows it. Its own tests need no stack: `GOWO
 
 `fakes/slack` is a Slack workspace. `slack.Start(t, channels)` runs one until the test ends, and a Marmot started with its
 `Env` takes it for slack.com: it is an HTTPS proxy that answers for Slack's hosts itself and passes nothing on. A request
-to any other host, or for a method it does not have, fails the test. `Write`, `Type` and `Press` are what a person does,
-and `Shown` and `Told` are what they see. Its own tests need no stack:
+to any other host, or for a method it does not have, fails the test, and so does an acknowledgement that comes too late for
+Slack. It refuses unknown channels and block types as Slack does, and tells Marmot of its own direct messages. `Write`,
+`Type` and `Press` are what a person does, and `Shown` and `Told` are what they see. Its own tests need no stack:
 `GOWORK=off go test -tags e2e ./fakes/slack/`.
 
 ## Adding a plugin test

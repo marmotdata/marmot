@@ -95,6 +95,44 @@ func TestShowsMessagesAsTheyAreNow(t *testing.T) {
 	}
 }
 
+// What Slack would refuse is refused, and an answer to a press takes the place of the message only when it says so.
+func TestRefusesWhatSlackWould(t *testing.T) {
+	s := Start(t, map[string]string{"C1": "data-help"})
+	c := client(t, s)
+	for body, want := range map[string]string{
+		`{"channel":"C2","text":"Hello"}`:                              "channel_not_found",
+		`{"channel":"C1","text":"Hello","blocks":[{"type":"button"}]}`: "invalid_blocks",
+	} {
+		if got := call(t, c, BotToken, "chat.postMessage", body); got["ok"] != false || got["error"] != want {
+			t.Errorf("posting %s answered %v, want %s", body, got, want)
+		}
+	}
+	if n := len(s.Shown("C1")) + len(s.Shown("C2")); n != 0 {
+		t.Errorf("%d refused messages are shown", n)
+	}
+
+	ts := call(t, c, BotToken, "chat.postMessage", `{"channel":"C1","text":"May I?"}`)["ts"].(string)
+	press := func(body string) {
+		t.Helper()
+		resp, err := c.Post("https://hooks.slack.com/respond/UALICE/C1/"+ts, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s answered %d", body, resp.StatusCode)
+		}
+	}
+	press(`{"text":"Not yours","replace_original":false}`)
+	if m, told := s.Shown("C1"), s.Told("UALICE"); m[0].Text != "May I?" || len(told) != 1 || told[0] != "Not yours" {
+		t.Errorf("a private answer left %+v and told alice %q", m, told)
+	}
+	press(`{"text":"Done","replace_original":true}`)
+	if m, told := s.Shown("C1"), s.Told("UALICE"); len(m) != 1 || m[0].Text != "Done" || len(told) != 1 {
+		t.Errorf("an answer in place of the message left %+v and told alice %q", m, told)
+	}
+}
+
 // A host that is not Slack's is refused and fails the test, so a mistake in a test cannot reach anyone.
 func TestReachesNothingElse(t *testing.T) {
 	r := &recorder{TB: t, errs: make(chan string, 1)}

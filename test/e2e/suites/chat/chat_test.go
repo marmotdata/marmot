@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package chat takes Marmot's Slack app through a day's use on a Slack that is not one (fakes/slack): accounts are linked, a question is answered in a direct message and in a thread, someone approves a change of their own, and a change an agent asks for is refused to the person who may not approve it, approved by the pipeline's owner and undone. The answers are scripted (fakes/model) and the agent's change is made by the test plugin faketools, which keeps a counter in a file.
+// Package chat takes Marmot's Slack app through a day's use on a Slack that is not one (fakes/slack): accounts are linked, a question is answered in a direct message and in a thread, someone approves a change of their own, and a change an agent asks for is refused to the person who may not approve it, approved by the pipeline's owner and undone. A question in a channel is answered with no more than the channel's team may see. The answers are scripted (fakes/model) and the agent's change is made by the test plugin faketools, which keeps a counter in a file.
 //
 // It starts its own Marmot, since the way to the fake is in the process's environment and a bot is heard by one Marmot only.
 package chat
@@ -55,6 +55,7 @@ func TestSlack(t *testing.T) {
 		{"a mention in a thread", o.mention},
 		{"a change asked for in chat", o.ownChange},
 		{"a change by an agent that the owner approves and undoes", o.agentChange},
+		{"a question in the channel about what its team may not see", o.beyondTeam},
 	} {
 		// Each goes on from the one before.
 		if !t.Run(step.name, step.run) {
@@ -164,6 +165,21 @@ func (o *office) sees(t *testing.T, channel, text string) slack.Message {
 	return found
 }
 
+// said fails unless Marmot has written want messages in a channel, so that nothing is said twice. It returns them.
+func (o *office) said(t *testing.T, channel string, want int) []slack.Message {
+	t.Helper()
+	var out []slack.Message
+	for _, m := range o.slack.Shown(channel) {
+		if m.User == slack.Bot {
+			out = append(out, m)
+		}
+	}
+	if len(out) != want {
+		t.Fatalf("Marmot has written %d messages in %s, want %d: %+v", len(out), channel, want, out)
+	}
+	return out
+}
+
 func (o *office) holds(t *testing.T, want string) {
 	t.Helper()
 	got, err := os.ReadFile(o.file)
@@ -208,16 +224,23 @@ func (o *office) mention(t *testing.T) {
 	if len(sent) != 2 || !strings.Contains(sent[0].Everything(), "holds 7 boxes") || !strings.Contains(sent[0].Everything(), "I counted twice.") {
 		t.Fatalf("the model was asked %d times, or without what the thread says", len(sent))
 	}
+	o.said(t, channel, 1)
 }
 
-// refuses has someone press Approve on a message that was sent to someone else, and waits for them to be told why nothing happens. Slack passes on whatever a person's app sends, so Marmot takes nobody's word for a button being theirs.
-func (o *office) refuses(t *testing.T, user string, m slack.Message) {
+// refuses has someone press Approve where it does nothing, such as on a message that was sent to someone else, and waits for them to be told why nothing happens. Slack passes on whatever a person's app sends, so Marmot takes nobody's word for a button being theirs.
+func (o *office) refuses(t *testing.T, user string, m slack.Message, why string) {
 	t.Helper()
 	o.slack.Press(user, m, "Approve")
-	harness.Until(t, patience, user+" being told why nothing happened", func() bool {
-		return strings.Contains(strings.Join(o.slack.Told(user), "\n"), "Only the person this was shown to can press that.")
+	harness.Until(t, patience, user+" being told: "+why, func() bool {
+		return strings.Contains(strings.Join(o.slack.Told(user), "\n"), why)
 	})
 }
+
+// Why a press does nothing.
+const (
+	notTheirs = "Only the person this was shown to can press that."
+	spent     = "That button no longer does anything."
+)
 
 // approves has someone press Approve and waits for done. While the answer around a change is still being written Marmot says so and asks them to press again, so they do.
 func (o *office) approves(t *testing.T, user string, m slack.Message, done func() bool) {
@@ -253,12 +276,27 @@ func (o *office) ownChange(t *testing.T) {
 	if _, ok := asked.Button("Approve"); !ok {
 		t.Fatalf("alice is given no way to approve her own change: %s", asked.Raw)
 	}
-	o.refuses(t, olive, asked)
+	o.refuses(t, olive, asked, notTheirs)
 	if got := theme(); got == "dark" {
 		t.Fatal("the change was made on a press of someone else's")
 	}
 	o.approves(t, alice, asked, func() bool { return theme() == "dark" })
 	o.sees(t, aliceDM, "It is dark now.")
+	harness.Until(t, patience, "Approve going from the change alice approved", func() bool {
+		for _, m := range o.slack.Shown(aliceDM) {
+			if _, ok := m.Button("Approve"); ok && m.TS == asked.TS {
+				return false
+			}
+		}
+		return true
+	})
+
+	// Slack passes on a press from an app that still shows the button, and by then she may have changed her mind.
+	o.alice.JSON(t, http.MethodPut, "/api/v1/users/preferences", map[string]any{"preferences": map[string]any{"theme": "light"}}, http.StatusOK, nil)
+	o.refuses(t, alice, asked, spent)
+	if got := theme(); got != "light" {
+		t.Errorf("a spent button made the change again: the theme is %s", got)
+	}
 }
 
 func (o *office) agentChange(t *testing.T) {
@@ -274,7 +312,7 @@ func (o *office) agentChange(t *testing.T) {
 	)
 	o.alice.JSON(t, http.MethodPost, "/api/v1/tasks/"+agent.ID+"/runs", nil, http.StatusAccepted, nil)
 	asked := o.sees(t, oliveDM, "set to 7")
-	o.refuses(t, alice, asked)
+	o.refuses(t, alice, asked, notTheirs)
 	o.holds(t, "2")
 
 	o.approves(t, olive, asked, func() bool {
@@ -312,4 +350,39 @@ func (o *office) agentChange(t *testing.T) {
 	if m := o.sees(t, oliveDM, "undone"); m.TS != asked.TS {
 		t.Errorf("the message olive approved still reads as it did: %+v", o.slack.Shown(oliveDM))
 	}
+}
+
+// beyondTeam asks the same in a direct message and in the channel. Alice may read about her own agent, and the team as a whole may not, so in the channel neither the model nor anyone else hears of it.
+func (o *office) beyondTeam(t *testing.T) {
+	const agent = "Shelf keeper"
+	look := model.Use("call_api", map[string]any{"operation": "listTasks"})
+
+	before := len(o.model.Sent())
+	o.model.Script(look, model.Say("You have one agent."))
+	o.slack.Write(alice, aliceDM, "", "which agents do I have?")
+	o.sees(t, aliceDM, "You have one agent.")
+	if sent := o.model.Sent()[before:]; len(sent) != 2 || !strings.Contains(sent[1].Told(), agent) {
+		t.Fatalf("the model was asked %d times, or not told of alice's agent in her direct messages", len(sent))
+	}
+
+	before = len(o.model.Sent())
+	o.model.Script(look, model.Say("I cannot say that here."))
+	root := o.slack.Write(alice, channel, "", "<@"+slack.Bot+"> which agents do I have?")
+	o.sees(t, channel, "I cannot say that here.")
+	sent := o.model.Sent()[before:]
+	for _, r := range sent {
+		if strings.Contains(r.Everything(), agent) {
+			t.Fatalf("in the channel the model was told of an agent only alice may see: %.2000s", r.Told())
+		}
+	}
+	if len(sent) != 2 || !strings.Contains(sent[1].Told(), "not available in a channel") {
+		t.Fatalf("the model was asked %d times, or not told why it may not look: %.2000s", len(sent), sent[len(sent)-1].Told())
+	}
+
+	// By now anything said twice or in answer to itself is there to see.
+	if all := o.said(t, channel, 2); all[1].Thread != root.TS {
+		t.Errorf("the answer is in the thread %q, want %q", all[1].Thread, root.TS)
+	}
+	// Her three answers, the change she approved and, for the two questions, a list of links to what was found.
+	o.said(t, aliceDM, 6)
 }

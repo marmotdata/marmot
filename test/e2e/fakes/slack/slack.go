@@ -6,6 +6,7 @@ package slack
 import (
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,8 +35,14 @@ const (
 	socketHost = "wss-primary.slack.com"
 )
 
-// patience is how long Marmot may take to open its connection and to acknowledge what it is sent. Slack gives up after three seconds, but a busy test machine is slower.
+// patience is how long Marmot may take to open its connection.
 const patience = 30 * time.Second
+
+// ackWithin is how long Marmot may take to acknowledge what it is sent: the three seconds after which Slack gives up, and as many again for a busy test machine.
+const ackWithin = 3*time.Second + 3*time.Second
+
+// blockTypes are the blocks Slack takes in a message.
+var blockTypes = []string{"actions", "context", "context_actions", "divider", "file", "header", "image", "input", "markdown", "rich_text", "section", "table", "video"}
 
 // Slack is a workspace.
 type Slack struct {
@@ -49,6 +56,7 @@ type Slack struct {
 	private  []Private
 	socket   *socket
 	acks     map[string]chan json.RawMessage
+	echoes   sync.WaitGroup
 	n        int
 	began    int64
 }
@@ -86,7 +94,7 @@ func Start(t testing.TB, channels map[string]string) *Slack {
 	s := &Slack{t: t, channels: channels, acks: map[string]chan json.RawMessage{}, began: time.Now().Unix()}
 	mux := http.NewServeMux()
 	mux.HandleFunc(apiHost+"/api/{method}", s.api)
-	mux.HandleFunc("POST "+hookHost+"/respond/{user}", s.respond)
+	mux.HandleFunc("POST "+hookHost+"/respond/{user}/{channel}/{ts}", s.respond)
 	mux.HandleFunc(socketHost+"/", s.connect)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("Marmot asked Slack for %s %s%s, which the fake does not have", r.Method, r.Host, r.URL.Path)
@@ -103,6 +111,7 @@ func Start(t testing.TB, channels map[string]string) *Slack {
 			_ = s.socket.conn.Close()
 		}
 		s.mu.Unlock()
+		s.echoes.Wait()
 		inside.CloseClientConnections()
 		inside.Close()
 		outside.CloseClientConnections()
@@ -159,6 +168,10 @@ func (s *Slack) api(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, map[string]any{"ok": true, "channel": map[string]any{"id": q.Get("channel"), "is_ext_shared": false}})
 	case "conversations.replies":
+		if !s.has(q.Get("channel")) {
+			answer(w, map[string]any{"ok": false, "error": "channel_not_found"})
+			return
+		}
 		answer(w, map[string]any{"ok": true, "messages": s.replies(q.Get("channel"), q.Get("ts"), q.Get("oldest"), q.Get("latest"))})
 	case "users.info":
 		answer(w, map[string]any{"ok": true, "user": map[string]any{"id": q.Get("user"), "profile": map[string]any{"display_name": name(q.Get("user"))}}})
@@ -167,10 +180,19 @@ func (s *Slack) api(w http.ResponseWriter, r *http.Request) {
 		if rest, person := strings.CutPrefix(channel, "U"); person {
 			channel = "D" + rest
 		}
+		if refusal := s.refusal(channel, in); refusal != "" {
+			answer(w, map[string]any{"ok": false, "error": refusal})
+			return
+		}
 		m := Message{Channel: channel, Thread: in.Thread, TS: s.next(), User: Bot, Text: in.Text, Buttons: in.buttons(), Raw: string(raw)}
 		s.messages = append(s.messages, m)
+		s.echo(m)
 		answer(w, map[string]any{"ok": true, "channel": m.Channel, "ts": m.TS})
 	case "chat.update", "chat.delete":
+		if refusal := s.refusal(in.Channel, in); refusal != "" {
+			answer(w, map[string]any{"ok": false, "error": refusal})
+			return
+		}
 		i := slices.IndexFunc(s.messages, func(m Message) bool { return m.Channel == in.Channel && m.TS == in.TS && m.User == Bot })
 		switch {
 		case i < 0:
@@ -188,13 +210,57 @@ func (s *Slack) api(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// has reports whether there is a channel with an ID. Everyone has direct messages with the bot.
+func (s *Slack) has(channel string) bool {
+	return s.channels[channel] != "" || strings.HasPrefix(channel, "D")
+}
+
+// refusal is the error Slack answers a message with, and empty for one it takes.
+func (s *Slack) refusal(channel string, m sent) string {
+	switch {
+	case !s.has(channel):
+		return "channel_not_found"
+	case m.unknownBlock():
+		return "invalid_blocks"
+	}
+	return ""
+}
+
+// echo tells Marmot of its own message in someone's direct messages, as Slack does, so that a Marmot that answered itself would be seen to. s.mu is held.
+func (s *Slack) echo(m Message) {
+	c := s.socket
+	if c == nil || !strings.HasPrefix(m.Channel, "D") {
+		return
+	}
+	event := map[string]any{"type": "message", "channel_type": "im", "channel": m.Channel, "user": m.User, "bot_id": "B1", "team": Workspace, "ts": m.TS, "text": m.Text}
+	if m.Thread != "" {
+		event["thread_ts"] = m.Thread
+	}
+	s.echoes.Go(func() {
+		if _, err := s.send(c, "events_api", callback(event)); err != nil && !errors.Is(err, errGone) {
+			s.t.Errorf("telling Marmot of its own message: %v", err)
+		}
+	})
+}
+
+// callback is the payload that carries an event.
+func callback(event map[string]any) map[string]any {
+	return map[string]any{
+		"type": "event_callback", "team_id": Workspace, "event_id": fmt.Sprintf("Ev%v", event["ts"]), "event": event,
+		"authorizations": []map[string]any{{"team_id": Workspace, "user_id": Bot, "is_bot": true}},
+	}
+}
+
 // sent is what Marmot posts.
 type sent struct {
 	Channel string `json:"channel"`
 	Thread  string `json:"thread_ts"`
 	TS      string `json:"ts"`
 	Text    string `json:"text"`
+	// Replace is only in the answer to a press.
+	Replace bool `json:"replace_original"`
 	Blocks  []struct {
+		Type     string `json:"type"`
 		Elements []struct {
 			Type     string `json:"type"`
 			ActionID string `json:"action_id"`
@@ -203,6 +269,15 @@ type sent struct {
 			Text json.RawMessage `json:"text"`
 		} `json:"elements"`
 	} `json:"blocks"`
+}
+
+func (m sent) unknownBlock() bool {
+	for _, b := range m.Blocks {
+		if !slices.Contains(blockTypes, b.Type) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m sent) buttons() []Button {
@@ -278,14 +353,35 @@ func (s *Slack) Told(user string) []string {
 	return out
 }
 
+// respond takes the answer to a press, which either takes the place of the message with the button or is shown to whoever pressed it.
 func (s *Slack) respond(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(r.Body)
 	var in sent
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err == nil {
+		err = json.Unmarshal(raw, &in)
+	}
+	if err != nil {
 		s.t.Errorf("Marmot answered a press with something that is not JSON: %v", err)
 	}
+	if in.unknownBlock() {
+		http.Error(w, "invalid_blocks", http.StatusBadRequest)
+		return
+	}
 	s.mu.Lock()
-	s.private = append(s.private, Private{User: r.PathValue("user"), Text: in.Text})
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	if !in.Replace {
+		s.private = append(s.private, Private{User: r.PathValue("user"), Text: in.Text})
+		answer(w, map[string]any{"ok": true})
+		return
+	}
+	i := slices.IndexFunc(s.messages, func(m Message) bool {
+		return m.Channel == r.PathValue("channel") && m.TS == r.PathValue("ts") && m.User == Bot
+	})
+	if i < 0 {
+		http.Error(w, "message_not_found", http.StatusNotFound)
+		return
+	}
+	s.messages[i].Text, s.messages[i].Buttons, s.messages[i].Raw = in.Text, in.buttons(), string(raw)
 	answer(w, map[string]any{"ok": true})
 }
 
@@ -308,10 +404,7 @@ func (s *Slack) Write(user, channel, thread, text string) Message {
 	if thread != "" {
 		event["thread_ts"] = thread
 	}
-	s.deliver("events_api", map[string]any{
-		"type": "event_callback", "team_id": Workspace, "event_id": "Ev" + m.TS, "event": event,
-		"authorizations": []map[string]any{{"team_id": Workspace, "user_id": Bot, "is_bot": true}},
-	})
+	s.deliver("events_api", callback(event))
 	return m
 }
 
@@ -321,7 +414,7 @@ func (s *Slack) Type(user, command string) string {
 	name, text, _ := strings.Cut(command, " ")
 	reply := s.deliver("slash_commands", map[string]any{
 		"command": name, "text": text, "user_id": user, "user_name": strings.ToLower(user[1:]), "team_id": Workspace, "team_domain": "example",
-		"channel_id": "D" + user[1:], "trigger_id": fmt.Sprintf("tr-%d", time.Now().UnixNano()), "response_url": "https://" + hookHost + "/respond/" + user,
+		"channel_id": "D" + user[1:], "trigger_id": fmt.Sprintf("tr-%d", time.Now().UnixNano()), "response_url": "https://" + hookHost + "/respond/" + user + "/D" + user[1:] + "/none",
 	})
 	var said sent
 	if len(reply) > 0 {
@@ -342,6 +435,6 @@ func (s *Slack) Press(user string, m Message, label string) {
 	s.deliver("interactive", map[string]any{
 		"type": "block_actions", "user": map[string]any{"id": user, "username": name(user), "name": name(user), "team_id": Workspace}, "team": map[string]any{"id": Workspace, "domain": "example"},
 		"container": map[string]any{"type": "message", "message_ts": m.TS, "channel_id": m.Channel, "thread_ts": m.Thread, "is_ephemeral": false},
-		"actions":   []map[string]any{{"type": "button", "action_id": b.ID, "action_ts": fmt.Sprintf("%d.0", time.Now().UnixNano())}}, "response_url": "https://" + hookHost + "/respond/" + user,
+		"actions":   []map[string]any{{"type": "button", "action_id": b.ID, "action_ts": fmt.Sprintf("%d.0", time.Now().UnixNano())}}, "response_url": "https://" + hookHost + "/respond/" + user + "/" + m.Channel + "/" + m.TS,
 	})
 }
