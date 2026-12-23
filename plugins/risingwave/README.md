@@ -24,6 +24,10 @@ External objects take the names their own plugins give them. A Kafka topic is na
 
 When a connector names a host, the edge carries it for Marmot to resolve to the zone of the plugin that catalogues it. When RisingWave reaches a system under another address than Marmot's pipeline does, map it with `connector_zones`, keyed by `host:port`, or by provider name for systems without a host such as Snowflake.
 
+## Which database queries run in
+
+A query reads one database, while the pipeline catalogues every database the user can reach. Without **Query database**, queries run in `dev` while it holds a table, view or source. When `dev` holds none, they run in **Database** if you set that to another one, else in the only database that holds any. When several do, they run in `dev` until you set **Query database**.
+
 ## Limits
 
 RisingWave keeps every connector setting, passwords included, in plain text in its catalog. The plugin records only settings that say where data goes, strips credentials from URLs and never stores the SQL of a source or sink. A data query that reads RisingWave's own catalog needs access to the whole source.

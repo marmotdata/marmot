@@ -329,7 +329,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	if err := refuseWrite(req.Statement); err != nil {
 		return nil, err
 	}
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, true)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		var lines []string
 		rows, err := tx.Query(ctx, "EXPLAIN (FORMAT JSON) "+req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 		for rows.Next() {
 			var line string
@@ -355,7 +355,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		summary, err := parsePlan([]byte(strings.Join(lines, "\n")))
@@ -392,7 +392,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	if err := refuseWrite(req.Statement); err != nil {
 		return err
 	}
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, false)
 	if err != nil {
 		return err
 	}
@@ -404,7 +404,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 		defer rows.Close()
 
@@ -442,7 +442,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 		// Always emit the final chunk, even empty, so the schema reaches the host for zero-row results.
 		if len(chunk.Rows) > 0 || chunk.Columns != nil {

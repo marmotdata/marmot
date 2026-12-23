@@ -58,7 +58,10 @@ type Config struct {
 
 	ConnectorZones map[string]string `json:"connector_zones,omitempty" group:"Advanced" label:"Connector zones" description:"Marmot zone of the systems sources read and sinks write, as host:port or provider name to zone, for example kafka-1:9092: prod or Snowflake: snow. Without one, systems reached by host carry the host for Marmot to resolve."`
 
-	QueryDatabase string `json:"query_database" label:"Query database" description:"Database that data queries run against when this source answers queries" default:"dev"`
+	QueryDatabase string `json:"query_database" label:"Query database" description:"Database that data queries run against when this source answers queries. Leave empty to use dev when it holds tables, else the Database setting, else the only database that holds tables."`
+
+	// queryDatabaseSet is whether the config names the query database, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
 }
@@ -86,6 +89,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 // Validate checks and defaults the config.
@@ -113,7 +118,8 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if config.Database == "" {
 		config.Database = defaultDatabase
 	}
-	if config.QueryDatabase == "" {
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
 		config.QueryDatabase = defaultDatabase
 	}
 	// Go's zero value for a missing bool is false, so options documented as defaulting to true are switched on here unless the config sets them.
