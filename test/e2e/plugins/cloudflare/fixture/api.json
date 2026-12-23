@@ -1,0 +1,191 @@
+{
+  "/zones": [
+    {
+      "id": "z1",
+      "name": "example.com",
+      "status": "active",
+      "type": "full",
+      "paused": false,
+      "plan": {
+        "name": "Free Website"
+      },
+      "permissions": [
+        "#zone:read"
+      ],
+      "account": {
+        "id": "699d98642c564d2e855e9661899b7252",
+        "name": "MARMOT_CANARY"
+      },
+      "owner": {
+        "name": "MARMOT_CANARY"
+      },
+      "verification_key": "MARMOT_CANARY"
+    }
+  ],
+  "/zones/z1/dns_records": [
+    {
+      "id": "CNAMEphotos.example.com",
+      "name": "photos.example.com",
+      "type": "CNAME",
+      "content": "c1744f8b-faa1-48a4-9e5c-02ac921467fa.cfargotunnel.com",
+      "proxied": true,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "CNAMEbooks.example.com",
+      "name": "books.example.com",
+      "type": "CNAME",
+      "content": "c1744f8b-faa1-48a4-9e5c-02ac921467fa.cfargotunnel.com",
+      "proxied": true,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "CNAMEattic.example.com",
+      "name": "attic.example.com",
+      "type": "CNAME",
+      "content": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415.cfargotunnel.com",
+      "proxied": true,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "Avpn.example.com",
+      "name": "vpn.example.com",
+      "type": "A",
+      "content": "203.0.113.7",
+      "proxied": false,
+      "ttl": 300,
+      "tags": [
+        "owner:home"
+      ],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "TXTexample.com",
+      "name": "example.com",
+      "type": "TXT",
+      "content": "verification=MARMOT_CANARY",
+      "proxied": false,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    }
+  ],
+  "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel": [
+    {
+      "id": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+      "name": "home",
+      "status": "healthy",
+      "config_src": "cloudflare",
+      "token": "MARMOT_CANARY",
+      "credentials_file": {
+        "TunnelSecret": "MARMOT_CANARY"
+      }
+    },
+    {
+      "id": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415",
+      "name": "attic",
+      "status": "down",
+      "config_src": "local",
+      "token": "MARMOT_CANARY",
+      "credentials_file": {
+        "TunnelSecret": "MARMOT_CANARY"
+      }
+    }
+  ],
+  "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel/c1744f8b-faa1-48a4-9e5c-02ac921467fa/configurations": {
+    "tunnel_id": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+    "source": "cloudflare",
+    "version": 3,
+    "config": {
+      "ingress": [
+        {
+          "hostname": "photos.example.com",
+          "service": "http://admin:MARMOT_CANARY@immich:2283",
+          "originRequest": {
+            "httpHostHeader": "MARMOT_CANARY"
+          }
+        },
+        {
+          "hostname": "books.example.com",
+          "service": "http://192.0.2.10:8083"
+        },
+        {
+          "service": "http_status:404"
+        }
+      ]
+    }
+  },
+  "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel/c1744f8b-faa1-48a4-9e5c-02ac921467fa/connections": [
+    {
+      "id": "c1",
+      "version": "2026.11.0",
+      "arch": "linux_amd64",
+      "conns": [
+        {
+          "origin_ip": "203.0.113.7",
+          "client_id": "MARMOT_CANARY"
+        },
+        {
+          "origin_ip": "203.0.113.7"
+        }
+      ]
+    }
+  ],
+  "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel/f70ff985-a4ef-4643-bbbc-4a0ed4fc8415/connections": [],
+  "/accounts/699d98642c564d2e855e9661899b7252/access/apps": [
+    {
+      "id": "app-photos",
+      "name": "Photos",
+      "type": "self_hosted",
+      "aud": "MARMOT_CANARY",
+      "destinations": [
+        {
+          "type": "public",
+          "uri": "photos.example.com"
+        }
+      ],
+      "policies": [
+        {
+          "name": "Family",
+          "decision": "allow",
+          "precedence": 1,
+          "include": [
+            {
+              "email": {
+                "email": "MARMOT_CANARY@example.com"
+              }
+            }
+          ],
+          "exclude": [],
+          "require": []
+        }
+      ],
+      "scim_config": {
+        "authentication": {
+          "token": "MARMOT_CANARY"
+        }
+      }
+    },
+    {
+      "id": "app-wiki",
+      "name": "Wiki",
+      "type": "saas",
+      "saas_app": {
+        "client_id": "MARMOT_CANARY",
+        "client_secret": "MARMOT_CANARY"
+      },
+      "policies": []
+    }
+  ]
+}

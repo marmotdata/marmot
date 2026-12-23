@@ -1,0 +1,69 @@
+{
+  "/accounts/699d98642c564d2e855e9661899b7252/cfd_tunnel/c1744f8b-faa1-48a4-9e5c-02ac921467fa/configurations": {
+    "tunnel_id": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+    "source": "cloudflare",
+    "version": 3,
+    "config": {
+      "ingress": [
+        {
+          "hostname": "photos.example.com",
+          "service": "http://admin:MARMOT_CANARY@immich:2283",
+          "originRequest": {
+            "httpHostHeader": "MARMOT_CANARY"
+          }
+        },
+        {
+          "service": "http_status:404"
+        }
+      ]
+    }
+  },
+  "/zones/z1/dns_records": [
+    {
+      "id": "CNAMEphotos.example.com",
+      "name": "photos.example.com",
+      "type": "CNAME",
+      "content": "c1744f8b-faa1-48a4-9e5c-02ac921467fa.cfargotunnel.com",
+      "proxied": true,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "CNAMEattic.example.com",
+      "name": "attic.example.com",
+      "type": "CNAME",
+      "content": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415.cfargotunnel.com",
+      "proxied": true,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "Avpn.example.com",
+      "name": "vpn.example.com",
+      "type": "A",
+      "content": "203.0.113.7",
+      "proxied": false,
+      "ttl": 300,
+      "tags": [
+        "owner:home"
+      ],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    },
+    {
+      "id": "TXTexample.com",
+      "name": "example.com",
+      "type": "TXT",
+      "content": "verification=MARMOT_CANARY",
+      "proxied": false,
+      "ttl": 1,
+      "tags": [],
+      "comment": "the password is MARMOT_CANARY",
+      "meta": {}
+    }
+  ]
+}

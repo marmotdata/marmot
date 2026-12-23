@@ -1,0 +1,285 @@
+{
+  "plugin": "cloudflare",
+  "trace": [
+    "Written from fixture/api.json, the README and the plugin source before the first run. MRNs: assets.go names a zone by its name, a record by zone, name and type, a tunnel and an application by id and a route by tunnel id and name",
+    "The TXT record and the SaaS application are left out, as is the rule that answers 404, as the README says",
+    "photos is behind an Access application whose policy names an email address, books has nothing in front of it, attic leads to a tunnel configured in a file and vpn is an unproxied address, so photos alone is not open to anyone",
+    "Edges run from what is needed to what needs it: tunnel to route, route to record, application to record. The attic tunnel has no known routes, so it is linked to its record itself",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/zone/cloudflare@${ZONE}/example.com",
+      "type": "Zone",
+      "name": "example.com",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "status": "active",
+        "zone_type": "full",
+        "plan": "Free Website",
+        "paused": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"photos.example.com\".cname",
+      "type": "DNS Record",
+      "name": "photos.example.com (CNAME)",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "photos.example.com",
+        "record_type": "CNAME",
+        "content": [
+          "c1744f8b-faa1-48a4-9e5c-02ac921467fa.cfargotunnel.com"
+        ],
+        "proxied": true,
+        "who_can_reach": "only who Access lets in",
+        "why": "The Access application Photos decides who gets in"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"books.example.com\".cname",
+      "type": "DNS Record",
+      "name": "books.example.com (CNAME)",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "books.example.com",
+        "record_type": "CNAME",
+        "content": [
+          "c1744f8b-faa1-48a4-9e5c-02ac921467fa.cfargotunnel.com"
+        ],
+        "proxied": true,
+        "who_can_reach": "anyone",
+        "why": "No Access application covers this name"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"attic.example.com\".cname",
+      "type": "DNS Record",
+      "name": "attic.example.com (CNAME)",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "attic.example.com",
+        "record_type": "CNAME",
+        "content": [
+          "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415.cfargotunnel.com"
+        ],
+        "proxied": true,
+        "who_can_reach": "anyone",
+        "why": "No Access application covers this name"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"vpn.example.com\".a",
+      "type": "DNS Record",
+      "name": "vpn.example.com (A)",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "vpn.example.com",
+        "record_type": "A",
+        "content": [
+          "203.0.113.7"
+        ],
+        "proxied": false,
+        "who_can_reach": "anyone",
+        "why": "The record isn't proxied, so visitors go straight to where it points and Access can't stop them",
+        "ttl_seconds": 300,
+        "cloudflare_tags": [
+          "owner:home"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/tunnel/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+      "type": "Tunnel",
+      "name": "home",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tunnel_id": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+        "status": "healthy",
+        "configured": "in Cloudflare",
+        "connector_versions": [
+          "2026.11.0"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/tunnel/cloudflare@${ZONE}/f70ff985-a4ef-4643-bbbc-4a0ed4fc8415",
+      "type": "Tunnel",
+      "name": "attic",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tunnel_id": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415",
+        "status": "down",
+        "configured": "on the machine it runs on, so Marmot can't see where it leads"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"photos.example.com\"",
+      "type": "Tunnel Route",
+      "name": "photos.example.com",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "photos.example.com",
+        "tunnel": "home",
+        "leads_to": [
+          "http://immich:2283"
+        ],
+        "targets": [
+          "immich:2283"
+        ],
+        "who_can_reach": "only who Access lets in",
+        "why": "The Access application Photos decides who gets in"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"books.example.com\"",
+      "type": "Tunnel Route",
+      "name": "books.example.com",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "books.example.com",
+        "tunnel": "home",
+        "leads_to": [
+          "http://192.0.2.10:8083"
+        ],
+        "targets": [
+          "192.0.2.10:8083"
+        ],
+        "who_can_reach": "anyone",
+        "why": "No Access application covers this name"
+      }
+    },
+    {
+      "mrn": "mrn://asset/access-application/cloudflare@${ZONE}/app-photos",
+      "type": "Access Application",
+      "name": "Photos",
+      "providers": [
+        "Cloudflare"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "application_type": "self_hosted",
+        "covers": [
+          "photos.example.com"
+        ],
+        "policies": [
+          "Family: lets in after signing in by email address"
+        ],
+        "who_can_reach": "only who Access lets in"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/zone/cloudflare@${ZONE}/example.com",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"photos.example.com\".cname",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/zone/cloudflare@${ZONE}/example.com",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"books.example.com\".cname",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/zone/cloudflare@${ZONE}/example.com",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"attic.example.com\".cname",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/zone/cloudflare@${ZONE}/example.com",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"vpn.example.com\".a",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tunnel/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+      "target": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"photos.example.com\"",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/tunnel/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa",
+      "target": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"books.example.com\"",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"photos.example.com\"",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"photos.example.com\".cname",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/tunnel-route/cloudflare@${ZONE}/c1744f8b-faa1-48a4-9e5c-02ac921467fa.\"books.example.com\"",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"books.example.com\".cname",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/tunnel/cloudflare@${ZONE}/f70ff985-a4ef-4643-bbbc-4a0ed4fc8415",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"attic.example.com\".cname",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/access-application/cloudflare@${ZONE}/app-photos",
+      "target": "mrn://asset/dns-record/cloudflare@${ZONE}/\"example.com\".\"photos.example.com\".cname",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 10
+  }
+}

@@ -114,6 +114,15 @@
         "clickhouse/clickhouse-server@sha256:4f474ff215a7c996cc6d780ec13d371fac5ebbd72a3109c20a355256cb685699 # clickhouse/clickhouse-server:26.11.25.11"
       ]
     },
+    "cloudflare": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "there is nothing of Cloudflare's API to run locally, so the test serves fixture/api.json itself; the answers were written by hand from the published API description"
+    },
     "cloudrun": {
       "group": "gcp-azure",
       "tier": "C",
