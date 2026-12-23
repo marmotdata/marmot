@@ -48,6 +48,8 @@ func TestPlanIsNotCompleteWhenAFunctionIsRunWithoutACall(t *testing.T) {
 		CREATE CAST (int AS boxed) WITH FUNCTION box(int);
 		CREATE FUNCTION is_in_shut(int) RETURNS boolean LANGUAGE plpgsql STABLE AS 'BEGIN RETURN EXISTS (SELECT 1 FROM shut WHERE shut.id = $1); END';
 		CREATE DOMAIN shut_id AS int CHECK (is_in_shut(VALUE));
+		CREATE TYPE boxed_id AS (id shut_id);
+		INSERT INTO shut VALUES (1, 'x');
 		CREATE TABLE guarded (id int, v text);
 		ALTER TABLE guarded ENABLE ROW LEVEL SECURITY;
 		CREATE POLICY only_shut ON guarded USING (is_in_shut(id));
@@ -78,6 +80,15 @@ func TestPlanIsNotCompleteWhenAFunctionIsRunWithoutACall(t *testing.T) {
 	check("between names with a quote in them, left out", `SELECT v AS "it's" FROM open UNION ALL SELECT peek(id, 1) AS "it's" FROM open`+leftOut)
 	check("between strings with a tag that is no letters, left out", `SELECT $👀$'$👀$, v FROM open UNION ALL SELECT peek(id, 1), $👀$'$👀$ FROM open`+leftOut)
 	check("the store of long values, left out", `SELECT v FROM open UNION ALL SELECT chunk_data::text FROM `+toast+leftOut)
+
+	check("a domain in a row of its own", `SELECT v FROM open UNION ALL SELECT ('(1)'::boxed_id)::text FROM open`+leftOut)
+	check("a domain in an array", `SELECT v FROM open UNION ALL SELECT ('{1}'::shut_id[])::text FROM open`+leftOut)
+	check("the name of an array type", `SELECT v FROM open UNION ALL SELECT ('{1}'::_shut_id)::text FROM open`+leftOut)
+	t.Run("a statement that uses none of them", func(t *testing.T) {
+		got, err := (&Source{}).PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: `SELECT "it's", id::bigint FROM (SELECT v AS "it's", id FROM open WHERE id >= 1 AND v = 'peek(1)') o`})
+		require.NoError(t, err)
+		assert.False(t, got.Incomplete)
+	})
 
 	// A policy holds for a role that does not own the table
 	_, err = conn.Exec(ctx, "ALTER ROLE CURRENT_USER IN DATABASE "+database+" SET role = 'pg_read_all_stats'")
