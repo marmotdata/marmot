@@ -123,8 +123,9 @@ expect() {
 	if [ "$got" = "$want" ]; then printf 'ok    %-5s %s%s\n' "$got" "$what" "${by:+ ($by)}"
 	else wrong=$((wrong + 1)); printf 'WRONG %-5s %s\n      kubectl %s\n      %s\n' "$got" "$what" "$*" "$out"; fi
 }
-patch() { local want=$1 what=$2 type=$3 on=$4 body=$5; shift 5; expect "$want" "$what" patch "$on" --type="$type" -p "$body" --dry-run=server "$@"; }
-apply() { local want=$1 what=$2; cat > "$work/apply.yaml"; expect "$want" "$what" apply --server-side --force-conflicts --field-manager=x --dry-run=server -f "$work/apply.yaml"; }
+# As the plugin's own field manager, so that a refusal is not merely for the name.
+patch() { local want=$1 what=$2 type=$3 on=$4 body=$5; shift 5; expect "$want" "$what" patch "$on" --type="$type" -p "$body" --field-manager="${manager:-marmot}" --dry-run=server "$@"; }
+apply() { local want=$1 what=$2; cat > "$work/apply.yaml"; expect "$want" "$what" apply --server-side --force-conflicts --field-manager="${manager:-marmot}" --dry-run=server -f "$work/apply.yaml"; }
 T=/spec/template C=/spec/template/spec/containers
 image='{"op":"replace","path":"'$C'/0/image","value":"evil"}'
 ns=granted
@@ -282,7 +283,10 @@ for o in deploy/web sts/db ds/agent; do
 	patch allow "one image of $o" json "$o" "[$image]"
 	patch allow "the image of an init container of $o" json "$o" '[{"op":"replace","path":"'$T'/spec/initContainers/0/image","value":"new"}]'
 done
-apply allow "one image by server-side apply" <<'YAML'
+echo "== setImage on: only as the field manager of the plugin, by an update"
+manager=x patch deny "one image as another field manager" json deploy/web "[$image]"
+manager=x patch deny "scale as another field manager" merge deploy/web '{"spec":{"replicas":2}}'
+apply deny "one image by server-side apply" <<'YAML'
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: web}
@@ -308,16 +312,19 @@ patch allow "suspend a CronJob" merge cronjob/job '{"spec":{"suspend":true}}'
 patch deny "scale with only cronJobs on" merge deploy/web '{"spec":{"replicas":2}}'
 
 echo "== values"
+# refused <what> <part of the message> <helm arguments>
 refused() {
 	total=$((total + 1))
-	if out=$(helm template t charts/marmot-kubernetes-tools --set 'namespaces={granted}' "${@:2}" 2>&1); then wrong=$((wrong + 1)); echo "WRONG the chart accepts $1"
+	if out=$(helm template t charts/marmot-kubernetes-tools --set 'namespaces={granted}' "${@:3}" 2>&1); then wrong=$((wrong + 1)); echo "WRONG the chart accepts $1"
+	elif [[ $out != *"$2"* ]]; then wrong=$((wrong + 1)); echo "WRONG the chart fails on $1 for another reason: $out"
 	else echo "ok    the chart refuses $1"; fi
 }
-refused "the text false for setImage" --set-string tools.setImage=false
-refused "the text false for the policy" --set-string admissionPolicy.enabled=false
-refused "nothing for the policy, which would leave it out" --set admissionPolicy.enabled=null
-refused "a switch it does not know" --set tools.setImages=true
-refused "rolloutUndo" --set tools.rolloutUndo=true
+refused "the text false for setImage" "setImage" --set-string tools.setImage=false
+refused "the text false for the policy" "enabled" --set-string admissionPolicy.enabled=false
+refused "nothing for the policy, which would leave it out" "enabled" --set admissionPolicy.enabled=null
+refused "no settings for the policy" admissionPolicy --set admissionPolicy=null
+refused "a switch it does not know" "setImages" --set tools.setImages=true
+refused "rolloutUndo" "rolloutUndo" --set tools.rolloutUndo=true
 
 # The plugin's own tools, for real, on objects whose fields other managers wrote last, one field each.
 tools() {
@@ -350,7 +357,11 @@ admin -n granted get deployment/web -o json | jq '{apiVersion, kind, metadata: {
 tools "after a server-side apply" "[$(workloads 3.10 2)$cron]"
 for i in $(seq 12); do admin -n granted patch deployment/web --field-manager="m$i" -p '{"spec":{"replicas":'$((i % 2 + 3))'},"metadata":{"annotations":{"m'"$i"'":"x"}}}' > /dev/null; done
 patch deny "forget a dozen managers at once" merge deploy/web '{"metadata":{"managedFields":[{"manager":"ancient-changes","operation":"Update","apiVersion":"apps/v1","time":"2026-01-01T00:00:00Z","fieldsType":"FieldsV1","fieldsV1":{"f:spec":{"f:replicas":{}}}}]}}'
-tools "after a dozen managers" "[$(workloads 3.9 1)$cron]"
+# The README says that a tool fails here, and what to do.
+tools "refused after a dozen managers" '[{"tool":"scale","refused":true,"params":{"namespace":"granted","kind":"deployment","name":"web","replicas":1}}]'
+at=$(admin -n granted get deployment/web --show-managed-fields -o json | jq '[.metadata.managedFields[].manager] | index("ancient-changes")')
+admin -n granted patch deployment/web --type=json -p '[{"op":"remove","path":"/metadata/managedFields/'"$at"'"}]' > /dev/null
+tools "once one of them is removed" "[$(workloads 3.9 1)$cron]"
 # The cluster has one node, which the plugin keeps schedulable, so it is only uncordoned.
 admin cordon "$NODE" > /dev/null
 tools "uncordon" '[{"tool":"uncordon","params":{"name":"'"$NODE"'"}}]'

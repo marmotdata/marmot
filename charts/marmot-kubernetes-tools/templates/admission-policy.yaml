@@ -78,17 +78,22 @@ spec:
         {{- include "marmot-tools.same" (dict "a" "variables.new" "b" "variables.old" "tree" $whole "depth" 0) | nindent 10 }})
       message: The Marmot runner may only change the marmot.io/origin and marmot.io/actor annotations of {{ get $titles $resource }}{{ with $allowed }}, and its {{ join ", " . }}{{ end }}.
     # A write moves the fields it changes from their earlier managers to the
-    # runner. Nothing else about another manager may change. Of more than ten
-    # managers the API server merges the oldest into ancient-changes.
+    # one named marmot, which is the only one that may be new. No other field
+    # may change hands. Of more than ten managers the API server merges the
+    # oldest into one, which this refuses as well.
     - expression: >-
         request.operation != 'UPDATE' || variables.resource != '{{ $resource }}' ||
-        variables.oldFields.all(o, o.manager == 'marmot' ||
-          (variables.oldFields.size() >= 10 && variables.newFields.exists(n, n.manager == 'ancient-changes')) ||
+        (variables.oldFields.all(o,
           [variables.newFields.filter(n, n.manager == o.manager && n.operation == o.operation && n.apiVersion == o.apiVersion &&
             ('subresource' in n ? n.subresource : '') == ('subresource' in o ? o.subresource : ''))].all(m,
             m.size() <= 1 && [m.size() == 1 ? m[0].fieldsV1 : {}].all(a, [o.fieldsV1].all(b,
-            {{- include "marmot-tools.same" (dict "a" "a" "b" "b" "tree" $fields "depth" 0) | nindent 14 }}))))
-      message: The Marmot runner may not change what the field managers of {{ get $titles $resource }} own.
+            {{- include "marmot-tools.same" (dict "a" "a" "b" "b" "tree" $fields "depth" 0) | nindent 14 }})))) &&
+        variables.newFields.all(n,
+          variables.oldFields.exists(o, n.manager == o.manager && n.operation == o.operation && n.apiVersion == o.apiVersion &&
+            ('subresource' in n ? n.subresource : '') == ('subresource' in o ? o.subresource : '')) ||
+          (n.manager == 'marmot' && n.operation == 'Update' && !('subresource' in n) && [n.fieldsV1].all(a, [dyn({})].all(b,
+            {{- include "marmot-tools.same" (dict "a" "a" "b" "b" "tree" $fields "depth" 0) | nindent 14 }})))))
+      message: The Marmot runner may only write as the field manager marmot, and not change what the other managers of {{ get $titles $resource }} own. An object with ten managers takes no more.
     {{- end }}
     {{- if .Values.tools.setImage }}
     - expression: >-

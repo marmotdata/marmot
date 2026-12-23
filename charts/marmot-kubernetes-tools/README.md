@@ -62,7 +62,9 @@ A ValidatingAdmissionPolicy, bound to every namespace but matching only requests
 | `tools.cronJobs` | `spec.suspend` of a CronJob |
 | `tools.cordon` | `spec.unschedulable` of a node |
 
-Everything else is refused, fields that a later Kubernetes adds included. So are creating and deleting, writing through a subresource, more than `maxReplicas` replicas and an object without every label in `selector`. Field managers keep what they own, except the fields a tool takes over.
+Everything else is refused, fields that a later Kubernetes adds included. So are creating and deleting, writing through a subresource, more than `maxReplicas` replicas and an object without every label in `selector`.
+
+The runner writes as the field manager `marmot`, and only the fields in the table can become its own. What the other managers in `metadata.managedFields` own stays theirs. Kubernetes keeps ten managers that wrote by an update and merges the oldest when one more comes, which the policy refuses. A tool therefore fails on an object that has ten and not `marmot` among them, until you remove one of them from `metadata.managedFields`.
 
 If the policy cannot be evaluated, the change is refused. The policy is cluster-scoped and named `<namespace>.<release name>-marmot-kubernetes-tools`.
 
