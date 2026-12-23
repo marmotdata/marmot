@@ -479,6 +479,31 @@
             "defaults": { "type": "object" }
           }
         },
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["provider"],
+                "properties": {
+                  "provider": { "type": "string", "minLength": 1 },
+                  "name": { "type": "string" },
+                  "bot_token": { "type": "string" },
+                  "bot_token_path": { "type": "string" },
+                  "bot_token_env": { "type": "string" },
+                  "app_token": { "type": "string" },
+                  "app_token_path": { "type": "string" },
+                  "app_token_env": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
         "plugins": {
           "type": "object",
           "additionalProperties": false,

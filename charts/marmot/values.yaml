@@ -366,6 +366,18 @@ config:
   #   defaults:
   #     chat: Local GPU
 
+  # Chat: asking Marmot from Slack, Discord and Telegram. Bots set here are
+  # read-only in Marmot. Mount each token from a Secret with volumes and
+  # volumeMounts and point bot_token_path (and, for Slack, app_token_path) at
+  # the file; a bot_token here would be stored in a ConfigMap.
+  chat:
+    enabled: true
+    # connections:
+    #   - provider: slack
+    #     name: Work
+    #     bot_token_path: /etc/marmot-chat/slack-bot
+    #     app_token_path: /etc/marmot-chat/slack-app
+
   # Operator config (for Marmot server-side awareness of operator features)
   operator:
     enabled: false

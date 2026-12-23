@@ -143,3 +143,33 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "chat: Claude"
+
+  - it: should leave chat on with no bots by default
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "chat:\\n\\s+enabled: true"
+
+  - it: should pass chat bots through to config.yaml
+    set:
+      config:
+        chat:
+          enabled: false
+          connections:
+            - provider: slack
+              name: Work
+              bot_token_path: /etc/marmot-chat/slack-bot
+              app_token_path: /etc/marmot-chat/slack-app
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "chat:\\n\\s+connections:"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "bot_token_path: /etc/marmot-chat/slack-bot"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "app_token_path: /etc/marmot-chat/slack-app"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "provider: slack\\n\\s+enabled: false"
