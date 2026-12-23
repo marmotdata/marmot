@@ -350,7 +350,14 @@ Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugi
 
 ## Choose where sensitive data may go
 
-Rows from tables the catalog marks as personal or confidential are sensitive. Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
+Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
+
+Marmot recognises sensitive data by tags, glossary terms, descriptions and well-known names such as `email`, not by the values, so it misses data that nothing marks. Mark what must stay:
+
+- **A table**: add a [tag](../assets.md) such as `pii` or `confidential`.
+- **A whole source**: add a glossary term named **Confidential** to all its assets with an [asset rule](../asset-rules.md).
+
+To be certain that nothing leaves your network, connect only local models.
 
 Say where each model runs, in its form or with **Set location** on its row:
 

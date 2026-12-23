@@ -157,7 +157,7 @@ Each message sends the model:
 - in Slack, the thread you mention Marmot in, and in Discord and Telegram the message you reply to: names, times and text, but no files;
 - the results of lookups, which can include rows from your data when it runs a query and what plugin tools read, such as log lines.
 
-With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them, except for personal and confidential data. That goes only to models your administrator [lets have it](Configure/models.md#choose-where-sensitive-data-may-go), and Marmot says so when it stops for that reason.
+With a model on your own network, all of this stays there. With a hosted API, it goes to that provider under your agreement with them, except for data Marmot recognises as personal or confidential. That goes only to models your administrator [lets have it](Configure/models.md#choose-where-sensitive-data-may-go), and Marmot says so when it stops for that reason. Marmot goes by tags, glossary terms and well-known names, so it misses data that nothing marks.
 
 Your sign-in is never sent. Marmot also looks for credentials, such as private keys, access tokens and passwords in URLs:
 

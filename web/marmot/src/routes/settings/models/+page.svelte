@@ -33,6 +33,7 @@
 	import { costWords, lastMonths } from '#lib/models/usage.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import ModelUsage from '#components/settings/models/ModelUsage.svelte';
+	import SensitiveBasis from '#components/settings/models/SensitiveBasis.svelte';
 	import SensitiveData from '#components/settings/models/SensitiveData.svelte';
 	import ModelDialog from '#components/settings/models/ModelDialog.svelte';
 	import ConfiguredModelDialog from '#components/settings/models/ConfiguredModelDialog.svelte';
@@ -429,6 +430,7 @@
 	{#if canManage && models.length && rule && awaitsChoice(rule)}
 		<mm-callout tone="warning" heading={m.models_sensitive_banner_heading()}>
 			{m.models_sensitive_banner_body()}
+			<SensitiveBasis />
 			<mm-button slot="actions" size="sm" onclick={() => sensitive?.save({ allowed: 'local' })}>
 				{m.models_sensitive_allowed_local()}
 			</mm-button>

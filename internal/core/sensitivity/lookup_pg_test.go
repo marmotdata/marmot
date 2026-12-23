@@ -32,10 +32,11 @@ func TestTheCatalogueIsReadWhole(t *testing.T) {
 		('a1', 'orders', 'mrn://table/postgresql/shop.orders', 'Table', '{postgresql}', 't', 'Daily orders', NULL, '{finance}', '{"columns":"[{\"column_name\":\"id\"},{\"column_name\":\"note\"},{\"column_name\":\"ref\"}]"}', false),
 		('a2', 'prices', 'mrn://table/postgresql/shop.prices', 'Table', '{postgresql}', 't', NULL, NULL, '{}', '{}', false),
 		('a3', 'plans', 'mrn://table/postgresql/shop.plans', 'Table', '{postgresql}', 't', 'Holds confidential plans', 'Plans by region', '{}', '{}', false),
+		('a5', 'parcels', 'mrn://table/postgresql/shop.parcels', 'Table', '{postgresql}', 't', NULL, NULL, '{}', '{}', false),
 		('a4', 'later', 'mrn://table/postgresql/shop.later', 'Table', '{postgresql}', 't', NULL, NULL, '{}', '{}', true)`)
 	exec(`INSERT INTO glossary_terms (id, name, definition) VALUES
 		('11111111-1111-1111-1111-111111111111', 'Personal data', 'x'), ('22222222-2222-2222-2222-222222222222', 'Confidential', 'x')`)
-	exec(`INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ('a2', '22222222-2222-2222-2222-222222222222', 'user')`)
+	exec(`INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ('a2', '22222222-2222-2222-2222-222222222222', 'user'), ('a5', '22222222-2222-2222-2222-222222222222', 'rule:33333333-3333-3333-3333-333333333333')`)
 	marks := assetdetail.NewStore(db)
 	yes, terms := true, []string{"11111111-1111-1111-1111-111111111111"}
 	require.NoError(t, marks.SetFieldAnnotation(t.Context(), "a1", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "note", PII: &yes}, "sam"))
@@ -49,6 +50,7 @@ func TestTheCatalogueIsReadWhole(t *testing.T) {
 	assert.Equal(t, Held{Sensitive, "Read orders.note, tagged sensitive"}, query("orders", "note"), "marked as personal data by a person")
 	assert.Equal(t, Held{Sensitive, "Read orders.ref, tagged sensitive"}, query("orders", "ref"), "linked to a glossary term by a person")
 	assert.Equal(t, Held{Sensitive, "Read prices, marked Confidential"}, query("prices", "id"))
+	assert.Equal(t, Held{Sensitive, "Read parcels, marked Confidential"}, query("parcels", "id"), "a term an asset rule added, which is how a whole source is marked")
 	assert.Equal(t, Held{Sensitive, "Read plans, described as holding sensitive data"}, query("plans", "id"), "the plugin's description counts under a person's")
 	assert.Equal(t, UntracedText, query("later", "id").Class, "a table only lineage has named")
 	assert.Equal(t, UntracedText, query("nowhere", "id").Class)

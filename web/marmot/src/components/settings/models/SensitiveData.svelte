@@ -11,6 +11,7 @@
 	import { holdsAtRoot, myAccess } from '#lib/iam/myAccess.ts';
 	import { changedRule, permits } from '#lib/models/sensitive.ts';
 	import KeepConversations from './KeepConversations.svelte';
+	import SensitiveBasis from './SensitiveBasis.svelte';
 
 	// Where personal and confidential data may go: one choice for everyone, and in a fold what few people need. Each is saved as it is chosen, and someone who may not change them sees them switched off.
 
@@ -77,6 +78,7 @@
 			<mm-option {value} label={label()} description={allowedHelp[value]?.() ?? ''}></mm-option>
 		{/each}
 	</mm-select>
+	{#if rule.allowed !== 'any'}<SensitiveBasis />{/if}
 	{#if rule.allowed !== 'any' || mayKeep}
 		<mm-disclosure
 			summary={m.models_more_settings()}
