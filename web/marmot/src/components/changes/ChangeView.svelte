@@ -88,7 +88,7 @@
 	const POLL_SOON_MS = 3000;
 	const POLL_MS = 15_000;
 
-	type Doing = '' | 'approve' | 'decline' | 'replan' | 'undo';
+	type Doing = '' | 'approve' | 'decline' | 'replan' | 'undo' | 'explain';
 	interface Note {
 		tone: 'info' | 'warning' | 'danger';
 		heading?: string;
@@ -108,10 +108,12 @@
 	let typed = $state('');
 	let again = $state(false);
 	let typedError = $state('');
-	let declineOpen = $state(false);
-	let declineReason = $state('');
+	/** Set once the viewer declined it here, for saying why if they care to. */
+	let explain = $state<'' | 'offered' | 'open'>('');
+	let whyDeclined = $state('');
 	let now = $state(Date.now());
 	let said = $state('');
+	let whyField = $state<HTMLElement | null>(null);
 	let nameField = $state<HTMLElement | null>(null);
 	let card = $state<HTMLElement | null>(null);
 
@@ -136,6 +138,11 @@
 		...new Set([...(change?.plan?.warnings ?? []), ...(change?.result?.warnings ?? [])])
 	]);
 	/** What the catalog says manages the target, or what the change goes through to reach another. */
+	let managers = $derived([
+		...new Set(
+			(change?.path_evidence ?? []).flatMap((e) => (e.manager ? [visible(e.manager)] : []))
+		)
+	]);
 	let managed = $derived([...new Set((change?.path_evidence ?? []).map((e) => visible(e.says)))]);
 	let left = $derived(change ? change.approvals_required - change.approvals.length : 0);
 	let iApproved = $derived(!!change?.approvals.some((a) => a.user_id === auth.getCurrentUserId()));
@@ -338,10 +345,22 @@
 	}
 
 	function decline() {
-		declineOpen = false;
-		void act('decline', false, (shown) =>
-			chat ? chat.decline() : declineChange(shown.id, declineReason.trim())
-		);
+		const declines = !mine;
+		void act('decline', false, async (shown) => {
+			const next = await (chat ? chat.decline() : declineChange(shown.id));
+			if (declines && next.status === 'rejected' && !next.error) explain = 'offered';
+			return next;
+		});
+	}
+
+	function explainIt() {
+		const reason = whyDeclined.trim();
+		if (!reason) return;
+		void act('explain', false, async (shown) => {
+			const next = await declineChange(shown.id, reason);
+			explain = '';
+			return next;
+		});
 	}
 
 	const replan = () => act('replan', false, (shown) => replanChange(shown.id));
@@ -508,11 +527,7 @@
 					class:own-outcome={!NATIVE[phase]}
 					class:pending={NATIVE[phase] === 'pending'}
 					onmm-approve={approve}
-					onmm-decline={() => {
-						if (chat) return decline();
-						declineReason = '';
-						declineOpen = true;
-					}}
+					onmm-decline={decline}
 				>
 					<div class="body">
 						{#if phase === 'held' && isStarting(change)}
@@ -553,7 +568,7 @@
 									{#if change.error}<LongText text={change.error} />{/if}
 								</div>
 							</mm-callout>
-						{:else if phase === 'declined' || phase === 'cancelled'}
+						{:else if phase === 'cancelled' || (phase === 'declined' && !explain)}
 							<mm-callout
 								tone="info"
 								heading={(phase === 'cancelled' ? m.changes_cancelled_by : m.changes_declined_by)({
@@ -594,9 +609,14 @@
 								{#if managed.length}
 									<mm-description term={m.changes_managed()}>
 										<div class="lines">
-											{#each managed as line (line)}<LongText text={line} />{/each}
-											{#if change.path_evidence?.some((e) => e.about)}
-												<span>{m.changes_managed_undoes()}</span>
+											{#if managers.length}
+												<LongText
+													text={(managers.length > 1
+														? m.changes_managed_undo_all
+														: m.changes_managed_undoes)({ names: managers.join(', ') })}
+												/>
+											{:else}
+												{#each managed as line (line)}<LongText text={line} />{/each}
 											{/if}
 										</div>
 									</mm-description>
@@ -653,6 +673,31 @@
 								></mm-text-field>
 							</div>
 						{/if}
+						{#if explain === 'open'}
+							<form
+								class="why"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void explainIt();
+								}}
+							>
+								<mm-text-field
+									bind:this={whyField}
+									label={m.changes_decline_reason()}
+									value={whyDeclined}
+									maxlength={1000}
+									onmm-input={(e: CustomEvent<{ value: string }>) => (whyDeclined = e.detail.value)}
+								></mm-text-field>
+								<mm-button
+									type="submit"
+									variant="secondary"
+									loading={doing === 'explain'}
+									disabled={!!doing || !whyDeclined.trim()}
+								>
+									{m.common_save()}
+								</mm-button>
+							</form>
+						{/if}
 						{#if offered}
 							<mm-checkbox
 								label={m.changes_again()}
@@ -668,6 +713,20 @@
 						<mm-status-pill slot="meta" status={pill.status} icon={pill.icon}>
 							{pill.label}
 						</mm-status-pill>
+					{/if}
+					{#if explain === 'offered' && phase === 'declined'}
+						<mm-button
+							slot="meta"
+							size="sm"
+							variant="ghost"
+							onclick={async () => {
+								explain = 'open';
+								await tick();
+								whyField?.focus();
+							}}
+						>
+							{m.changes_decline_add_reason()}
+						</mm-button>
 					{/if}
 					{#if mayReplan}
 						<mm-button
@@ -721,6 +780,13 @@
 										</mm-link>
 									{:else}{visible(change.source)}{/if}
 								</mm-description>
+								{#if managers.length && waits}
+									<mm-description term={m.changes_managed()}>
+										<div class="lines">
+											{#each managed as line (line)}<LongText text={line} />{/each}
+										</div>
+									</mm-description>
+								{/if}
 								{#if waits && change.card?.how}
 									<mm-description term={m.changes_how()}>
 										{visible(change.card.how)}
@@ -803,28 +869,6 @@
 			</mm-section>
 		{/if}
 	</div>
-
-	<mm-dialog
-		size="sm"
-		open={declineOpen}
-		heading={mine ? m.changes_cancel_heading() : m.changes_decline_heading()}
-		description={m.changes_decline_body()}
-		onmm-close={() => (declineOpen = false)}
-	>
-		<mm-textarea
-			label={m.changes_decline_reason()}
-			value={declineReason}
-			maxlength={1000}
-			rows={3}
-			onmm-input={(e: CustomEvent<{ value: string }>) => (declineReason = e.detail.value)}
-		></mm-textarea>
-		<mm-button slot="footer" variant="secondary" onclick={() => (declineOpen = false)}>
-			{m.changes_keep()}
-		</mm-button>
-		<mm-button slot="footer" variant="primary" onclick={decline}>
-			{mine ? m.changes_cancel_request() : m.changes_decline()}
-		</mm-button>
-	</mm-dialog>
 {/if}
 
 <style>
@@ -888,6 +932,15 @@
 	}
 	.typed mm-text-field {
 		max-inline-size: 24rem;
+	}
+	.why {
+		display: flex;
+		align-items: end;
+		gap: var(--space-2);
+	}
+	.why mm-text-field {
+		flex: 1;
+		max-inline-size: 32rem;
 	}
 	.warnings {
 		display: grid;

@@ -130,7 +130,7 @@
 			width: 170,
 			minWidth: 160,
 			type: 'custom',
-			render: (c) => wrapped(riskWords(c.risk))
+			render: (c) => wrapped(c.risk >= 3 ? riskWords(c.risk) : '')
 		},
 		{
 			key: 'proposed_at',
@@ -163,7 +163,7 @@
 							style="flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
 							>${asker(c)} · ${formatRelativeTime(c.proposed_at)}</mm-text
 						></span
-					><mm-text variant="caption" tone="secondary">${riskWords(c.risk)}</mm-text></span
+					>${c.risk >= 3 ? html`<mm-text variant="caption" tone="secondary">${riskWords(c.risk)}</mm-text>` : ''}</span
 				>`
 		}
 	];

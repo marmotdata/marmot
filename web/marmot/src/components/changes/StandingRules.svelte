@@ -58,7 +58,11 @@
 					<mm-list-item>
 						<span class="says">{visible(r.says)}</span>
 						{#if r.set_by.name}
-							<span slot="secondary">{m.changes_rule_by({ name: visible(r.set_by.name) })}</span>
+							<span slot="secondary">
+								{(r.mode === 'deny' ? m.changes_rule_set_by : m.changes_rule_by)({
+									name: visible(r.set_by.name)
+								})}
+							</span>
 						{/if}
 						<mm-button
 							slot="end"

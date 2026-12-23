@@ -41,8 +41,11 @@ export function runAt(run: Pick<AgentRun, 'finished_at' | 'started_at' | 'create
 }
 
 /** A run's pill. */
-export function runPill(run: Pick<AgentRun, 'status' | 'outcome' | 'error_code'>): RowPill {
+export function runPill(
+	run: Pick<AgentRun, 'status' | 'outcome' | 'error_code' | 'waits_for_approval'>
+): RowPill {
 	const badge = outcomeBadge(run);
+	if (badge.state === 'waiting') return { status: 'warning', label: badge.label };
 	return { state: badge.state, label: badge.label, live: badge.state === 'running' };
 }
 

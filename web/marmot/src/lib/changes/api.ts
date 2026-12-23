@@ -123,7 +123,7 @@ export interface Change {
 	card?: Card;
 	/** How it reaches its target: direct, or change_source for a change to the repository that defines something else. */
 	path?: string;
-	path_evidence?: { says: string; about: string; ref?: string }[];
+	path_evidence?: { says: string; manager?: string; about: string; ref?: string }[];
 	plan_receipt?: unknown;
 	execute_receipt?: unknown;
 }
@@ -332,7 +332,7 @@ export const approveChange = (id: string, version: string, typed = '', dontAskAg
 		post({ version, typed: typed || undefined, dont_ask_again: dontAskAgain || undefined })
 	);
 
-export const declineChange = (id: string, reason: string) =>
+export const declineChange = (id: string, reason = '') =>
 	send<Change>(`${at(id)}/reject`, post(reason ? { reason } : undefined));
 
 export const replanChange = (id: string) => send<Change>(`${at(id)}/replan`, post());

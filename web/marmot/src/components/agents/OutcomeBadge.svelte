@@ -9,7 +9,7 @@
 		pill,
 		detail = false
 	}: {
-		run?: Pick<AgentRun, 'status' | 'outcome' | 'error_code'>;
+		run?: Pick<AgentRun, 'status' | 'outcome' | 'error_code' | 'waits_for_approval'>;
 		pill?: RowPill;
 		detail?: boolean;
 	} = $props();

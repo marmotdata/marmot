@@ -558,3 +558,11 @@ test('the list of agents can be narrowed to a model, which only agents Marmot ru
 	assert.ok(!showsObserved(query));
 	assert.ok(showsObserved(parseAgentsQuery(new URLSearchParams())));
 });
+
+test('a run whose change waits says so, and one that failed says that first', async () => {
+	const { outcomeBadge } = await import('./format.ts');
+	const run = { status: 'succeeded', outcome: 'partial', waits_for_approval: true } as const;
+	assert.equal(outcomeBadge(run).label, 'Waiting for approval');
+	assert.equal(outcomeBadge({ ...run, waits_for_approval: false }).label, 'Partly done');
+	assert.equal(outcomeBadge({ ...run, status: 'failed', outcome: '' }).label, 'Failed');
+});

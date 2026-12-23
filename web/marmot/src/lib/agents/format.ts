@@ -158,7 +158,7 @@ export function reportsToName(to: ReportsTo): string {
 }
 
 export type OutcomeState =
-	'succeeded' | 'partial' | 'failed' | 'running' | 'queued' | 'cancelled' | 'skipped';
+	'succeeded' | 'partial' | 'waiting' | 'failed' | 'running' | 'queued' | 'cancelled' | 'skipped';
 
 export interface OutcomeBadge {
 	/** The status pill state, which picks its tone and glyph. */
@@ -174,7 +174,7 @@ export interface OutcomeBadge {
  * fall back to their status.
  */
 export function outcomeBadge(
-	run: Pick<AgentRun, 'status' | 'outcome' | 'error_code'> | undefined
+	run: Pick<AgentRun, 'status' | 'outcome' | 'error_code' | 'waits_for_approval'> | undefined
 ): OutcomeBadge {
 	const none = { detail: '' };
 	switch (run?.status) {
@@ -185,6 +185,9 @@ export function outcomeBadge(
 		case 'cancelled':
 			return { ...none, state: 'cancelled', label: m.agents_outcome_cancelled() };
 	}
+	// How it went is not settled while people decide on what it asked for
+	if (run?.waits_for_approval && run.status === 'succeeded')
+		return { ...none, state: 'waiting', label: m.agents_outcome_waiting() };
 	switch (run?.outcome) {
 		case 'completed':
 			return { ...none, state: 'succeeded', label: m.agents_outcome_completed() };

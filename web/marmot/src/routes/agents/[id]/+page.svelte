@@ -493,7 +493,10 @@
 
 		<WaitingChanges items={needs} />
 
-		<LatestResult {agent} />
+		<!-- What waits stands above, and all such a run has written so far is that it waits -->
+		{#if !(agent.last_run?.waits_for_approval && agent.last_run.outcome === 'partial')}
+			<LatestResult {agent} />
+		{/if}
 
 		<mm-section level={2} heading={m.agents_what_it_does()}>
 			<AgentSetup {agent} {models} />

@@ -244,6 +244,8 @@ export interface AgentRun {
 	task_name: string;
 	status: RunStatus;
 	outcome?: RunOutcome;
+	/** Whether a change it asked for still waits for someone to approve it. */
+	waits_for_approval?: boolean;
 	trigger: RunTrigger;
 	trigger_detail?: TriggerDetail;
 	requested_by?: string;
