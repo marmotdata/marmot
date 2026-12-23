@@ -41,6 +41,8 @@ type ApproveRequest struct {
 	Version string `json:"version"`
 	// Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.
 	Typed string `json:"typed,omitempty"`
+	// Reason is why, in the person's own words. It is needed when can.approve needs reason, and kept with the approval.
+	Reason string `json:"reason,omitempty"`
 	// DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.
 	DontAskAgain bool `json:"dont_ask_again,omitempty"`
 } // @name ApproveToolActionRequest
@@ -60,6 +62,7 @@ type RejectRequest struct {
 // @Param status query string false "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone"
 // @Param pipeline query string false "Only changes to the pipeline with this ID"
 // @Param waiting query bool false "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+// @Param follow_up query bool false "Only changes somebody still has to follow up on, by making the same change where the target is defined"
 // @Param search query string false "Only changes with this in their summary or target"
 // @Param limit query int false "At most this many, up to 100" default(25)
 // @Param offset query int false "Skip this many" default(0)
@@ -90,6 +93,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.Ready = waiting
+	}
+	if v := q.Get("follow_up"); v != "" {
+		var err error
+		if f.FollowUp, err = strconv.ParseBool(v); err != nil {
+			invalid(w, "follow_up must be true or false")
+			return
+		}
 	}
 	if f.PipelineID = q.Get("pipeline"); f.PipelineID != "" && !isUUID(f.PipelineID) {
 		invalid(w, "pipeline must be a pipeline's ID")
@@ -205,7 +215,7 @@ func (h *Handler) approve(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "version is needed: send the one of the plan that was shown")
 		return
 	}
-	p, err := h.service.ApproveWith(r.Context(), personOf(r), r.PathValue("id"), req.Version, req.Typed, req.DontAskAgain)
+	p, err := h.service.ApproveWith(r.Context(), personOf(r), r.PathValue("id"), req.Version, core.ApproveOptions{Typed: req.Typed, Reason: req.Reason, DontAskAgain: req.DontAskAgain})
 	h.answer(w, r, http.StatusOK, p, err)
 }
 
@@ -276,6 +286,26 @@ func (h *Handler) replan(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) undo(w http.ResponseWriter, r *http.Request) {
 	p, err := h.service.Undo(r.Context(), personOf(r), r.PathValue("id"))
 	h.answer(w, r, http.StatusCreated, p, err)
+}
+
+// followedUp says a change was followed up on
+// @Summary Say a change was followed up on
+// @Description Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot.
+// @Tags actions
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Change ID"
+// @Success 200 {object} Action
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.CodedError
+// @Failure 404 {object} common.CodedError
+// @Failure 409 {object} common.CodedError
+// @Failure 500 {object} common.CodedError
+// @ID followUpToolAction
+// @Router /api/v1/actions/{id}/followed-up [post]
+func (h *Handler) followedUp(w http.ResponseWriter, r *http.Request) {
+	p, err := h.service.FollowedUp(r.Context(), personOf(r), r.PathValue("id"))
+	h.answer(w, r, http.StatusOK, p, err)
 }
 
 // assetTools returns the tools that suit an asset

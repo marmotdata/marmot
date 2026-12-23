@@ -38,7 +38,7 @@ func TestTesterARuleFromALookalikeTargetDoesNotCoverTheRealOne(t *testing.T) {
 	h := newStanding(t)
 	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.Target += "\u200b" }
 	p := h.propose(h.request("bob", "scale"))
-	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	assert.ErrorIs(t, err, ErrNotInAdvance)
 	h.hub.plan = nil
 	assert.Equal(t, StatusPending, h.propose(h.request("bob", "scale")).Status, "nobody ever approved a change to this target")
@@ -52,7 +52,7 @@ func TestTesterTheSentenceNamesEveryParameterThatIsFree(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)
 	said := can[p.ID].Says
-	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)
 
 	req = h.request("bob", "label")
@@ -74,7 +74,7 @@ func TestTesterATargetThatCouldBeEitherOfTwoManagedAssetsIsAskedAbout(t *testing
 	t.Run("a rule", func(t *testing.T) {
 		h := setUp(t)
 		p := h.propose(h.request("bob", "scale"))
-		_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+		_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 		require.ErrorIs(t, err, ErrNotInAdvance)
 	})
 	t.Run("a policy that asks for no approval", func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestTesterDontAskAgainWorksWhereClocksGoForward(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)
 	require.True(t, can[p.ID].DontAskAgain.Allowed)
-	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err, "Can said it could be done")
 }
 
@@ -118,7 +118,7 @@ func TestTesterWithdrawingARuleBringsTheQuestionBackAfterTwoPressesAtOnce(t *tes
 	errs := make([]error, 2)
 	for i, p := range []*Proposal{a, b} {
 		who := h.person("alice")
-		wg.Go(func() { _, errs[i] = h.ApproveWith(ctx, who, p.ID, p.Version, "", true) })
+		wg.Go(func() { _, errs[i] = h.ApproveWith(ctx, who, p.ID, p.Version, ApproveOptions{DontAskAgain: true}) })
 	}
 	require.Eventually(t, func() bool {
 		var n int

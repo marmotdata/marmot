@@ -22,6 +22,17 @@ const (
 	PathDirect = "direct"
 	// PathSource changes the repository that defines another asset, Proposal.ForTarget, where the catalog says it does.
 	PathSource = "change_source"
+	// PathBreakGlass acts on the target itself although something else manages it, with a tool made for that.
+	PathBreakGlass = "break_glass"
+)
+
+// breakGlassTool begins the name of every tool that is made to go round what manages its target. A released plugin SDK has no other way to say so.
+const breakGlassTool = "break_glass_"
+
+// FollowUpOpen and FollowUpDone are what Proposal.FollowUp says of a change that went round what manages its target.
+const (
+	FollowUpOpen = "open"
+	FollowUpDone = "done"
 )
 
 // FromCatalog is an Evidence that was read from the catalog.
@@ -74,6 +85,10 @@ func (s *Service) findPath(ctx context.Context, p *Proposal) error {
 		if err := s.throughSource(ctx, p); err != nil {
 			return err
 		}
+	}
+	// One of a lower risk is an ordinary tool, whatever it is called
+	if strings.HasPrefix(p.Action, breakGlassTool) && p.Risk >= int(pluginsdk.RiskDestructive) {
+		p.Path = PathBreakGlass
 	}
 	if p.ManagedByOther() && p.approvalsFloor == 0 {
 		p.approvalsFloor = 1
@@ -171,7 +186,7 @@ func (s *Service) targetsRepository(ctx context.Context, p *Proposal) (repositor
 	return out, nil
 }
 
-// targetAsset is the asset p's plan is about and how many fit, nil unless one does: the asset p's own pipeline catalogs with the target's type and name. Plugin SDK v0.1.4 has no field for a target's MRN, and a guess between two assets is none.
+// targetAsset is the asset p's plan is about and how many fit, nil unless one does: the asset p's own pipeline catalogs with the target's type and name. Plugin SDK v0.1.4 has no field for a target's MRN, and a guess between two assets is none. A plugin that does name an MRN may only confirm what is found here by name: two Kubernetes workloads can have one MRN, and their names keep the slash that tells them apart.
 func targetAsset(ctx context.Context, q Queryer, p *Proposal) (*catalogued, int, error) {
 	name := p.Target
 	// Most plugins write the kind before the name, as in deployment/payments/api

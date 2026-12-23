@@ -751,6 +751,7 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		{"POST", "/api/v1/actions/{id}/reject", base + id + "/reject", "", nil},
 		{"POST", "/api/v1/actions/{id}/replan", base + id + "/replan", "", []string{"tool:use", "tool:approve", "assets:view"}},
 		{"POST", "/api/v1/actions/{id}/undo", base + id + "/undo", "", []string{"tool:use", "tool:approve", "assets:view"}},
+		{"POST", "/api/v1/actions/{id}/followed-up", base + id + "/followed-up", "", []string{"tool:use"}},
 		{"GET", "/api/v1/pipeline-tools", "/api/v1/pipeline-tools", "", []string{"tool:use", "ingestion:view"}},
 		{"GET", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, "", []string{"tool:use", "ingestion:view"}},
 		{"PUT", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, `{"tools":["put_count"],"triggers":{}}`, []string{"tool:manage", "ingestion:manage"}},

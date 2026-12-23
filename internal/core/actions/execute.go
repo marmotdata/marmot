@@ -244,7 +244,14 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 			return nil
 		}
 		undone := e.status == StatusSucceeded && p.UndoOf != ""
+		drifts := e.status == StatusSucceeded && p.Path == PathBreakGlass
+		var orig *Proposal
 		if undone {
+			if orig, err = oneProposal(ctx, tx, p.UndoOf, ""); err != nil {
+				return err
+			}
+			// Undone before anyone followed up, the target is as it is defined again
+			drifts = drifts && orig.FollowUp != FollowUpOpen
 			if _, err := tx.Exec(ctx, `
 				UPDATE task_action_proposals SET status = 'undone', undone_by = $2, updated_at = $3 WHERE id = $1 AND status = 'succeeded'`, p.UndoOf, p.ID, now); err != nil {
 				return fmt.Errorf("marking a change undone: %w", err)
@@ -257,8 +264,21 @@ func (s *Service) finish(ctx context.Context, p *Proposal, e ending) error {
 		if err := Append(ctx, tx, now, p.entry(endEvents[e.status], byMarmot, detail)); err != nil {
 			return err
 		}
+		if drifts {
+			if _, err := tx.Exec(ctx, `UPDATE task_action_proposals SET follow_up = 'open' WHERE id = $1`, p.ID); err != nil {
+				return fmt.Errorf("opening a change's follow-up: %w", err)
+			}
+			if err := Append(ctx, tx, now, p.entry(EventFollowUpOpened, byMarmot, nil)); err != nil {
+				return err
+			}
+		}
 		if undone {
-			return Append(ctx, tx, now, Entry{ProposalID: p.UndoOf, TaskID: p.TaskID, Kind: EventUndone, Actor: byMarmot, Detail: map[string]any{"undone_by": p.ID}})
+			if err := Append(ctx, tx, now, Entry{ProposalID: p.UndoOf, TaskID: p.TaskID, Kind: EventUndone, Actor: byMarmot, Detail: map[string]any{"undone_by": p.ID}}); err != nil {
+				return err
+			}
+			if orig.FollowUp == FollowUpOpen {
+				return followedUp(ctx, tx, orig, byMarmot, now)
+			}
 		}
 		return nil
 	})

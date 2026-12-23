@@ -70,6 +70,7 @@ func (h *Handler) Routes() []common.Route {
 		route(http.MethodPost, "/api/v1/actions/{id}/reject", h.reject, nil, h.signedIn),
 		route(http.MethodPost, "/api/v1/actions/{id}/replan", h.replan, plan, h.signedIn),
 		route(http.MethodPost, "/api/v1/actions/{id}/undo", h.undo, plan, h.signedIn),
+		route(http.MethodPost, "/api/v1/actions/{id}/followed-up", h.followedUp, use, h.signedIn),
 	}
 }
 

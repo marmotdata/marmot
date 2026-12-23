@@ -22,6 +22,8 @@ type Options struct {
 	Reject  common.Option `json:"reject"`
 	Replan  common.Option `json:"replan"`
 	Undo    common.Option `json:"undo"`
+	// FollowUp says that the same change was made where the target is defined.
+	FollowUp common.Option `json:"follow_up"`
 	// DontAskAgain approves it and does not ask again about this tool on this target for 30 days: send dont_ask_again with the approval. Says is what the person agrees to, to show with it, and is empty when it is not allowed.
 	DontAskAgain common.Option `json:"dont_ask_again"`
 	Says         string        `json:"dont_ask_again_says,omitempty"`
@@ -48,7 +50,7 @@ func (h *Handler) Present(ctx context.Context, in core.SignIn, ps ...*core.Propo
 		// A list does not know with what someone signed in, so only this says whether they may.
 		p.CanApprove = o.Approve.Allowed
 		out = append(out, &Action{Proposal: p, Can: Options{
-			Approve: option(o.Approve), Reject: option(o.Reject), Replan: option(o.Replan), Undo: option(o.Undo),
+			Approve: option(o.Approve), Reject: option(o.Reject), Replan: option(o.Replan), Undo: option(o.Undo), FollowUp: option(o.FollowUp),
 			DontAskAgain: option(o.DontAskAgain), Says: o.Says,
 		}})
 	}

@@ -21,6 +21,7 @@ var statuses = map[string]int{
 	"not_allowed":      http.StatusForbidden,
 	"denied":           http.StatusForbidden,
 	"confirm_name":     http.StatusUnprocessableEntity,
+	"reason_required":  http.StatusUnprocessableEntity,
 	"runner_offline":   http.StatusServiceUnavailable,
 	"unavailable":      http.StatusServiceUnavailable,
 	"busy":             http.StatusServiceUnavailable,

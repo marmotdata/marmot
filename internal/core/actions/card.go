@@ -112,6 +112,8 @@ func howOf(p *Proposal) string {
 	switch {
 	case p.Path == PathSource:
 		return "Through " + targetRepository(p.Target) + ", which defines what it is for."
+	case p.Path == PathBreakGlass:
+		return "Directly, round whatever manages it, which may undo this. To keep it, the same change has to be made where its target is defined."
 	case p.Path == "":
 		return ""
 	case p.TargetMRN == "":
@@ -199,7 +201,15 @@ func (c *Card) Lines(p *Proposal) []string {
 	if len(c.Owners) > 0 {
 		add("Owner", listed(c.Owners))
 	}
+	for _, a := range p.Approvals {
+		if a.Reason != "" {
+			add("Why "+a.Name+" approved it", a.Reason)
+		}
+	}
 	add("Risk", c.Risk)
 	add("Undo", c.Undo)
+	if p.FollowUp == FollowUpOpen {
+		add("Still to do", "make the same change where its target is defined")
+	}
 	return out
 }

@@ -57,6 +57,8 @@ const (
 	EventRuleSet              = "rule_set"
 	EventRuleRevoked          = "rule_revoked"
 	EventRuleApplied          = "rule_applied"
+	EventFollowUpOpened       = "follow_up_opened"
+	EventFollowUpDone         = "follow_up_done"
 	EventPaused               = "instance_actions_paused"
 	EventResumed              = "instance_actions_resumed"
 )

@@ -152,12 +152,13 @@ definitions:
         type: string
       needs:
         description: 'Needs is what an allowed one still asks for: recent_sign_in
-          is confirming it is them, since they signed in too long ago, and confirm_name
-          is typing the target''s name.'
+          is confirming it is them, since they signed in too long ago, confirm_name
+          is typing the target''s name, and reason is saying why.'
         items:
           enum:
           - recent_sign_in
           - confirm_name
+          - reason
           type: string
         type: array
       reason:
@@ -186,6 +187,10 @@ definitions:
           when can.dont_ask_again allows it: otherwise the answer is not_in_advance
           and nothing is approved.'
         type: boolean
+      reason:
+        description: Reason is why, in the person's own words. It is needed when can.approve
+          needs reason, and kept with the approval.
+        type: string
       typed:
         description: 'Typed is what the person typed when can.approve needs confirm_name:
           the change''s confirm_name, exactly.'
@@ -8921,6 +8926,13 @@ definitions:
         type: string
       finished_at:
         type: string
+      follow_up:
+        description: FollowUp is open once a break_glass change ran, until somebody
+          says the same change was made where its target is defined, and then done.
+        enum:
+        - open
+        - done
+        type: string
       for_target:
         type: string
       id:
@@ -8941,9 +8953,10 @@ definitions:
       params:
         type: object
       path:
-        description: 'Path is how it reaches its target: direct, or change_source
-          for a change to the repository the catalog says defines the asset ForTarget
-          names. PathEvidence is what the catalog says manages either.'
+        description: 'Path is how it reaches its target: direct, change_source for
+          a change to the repository the catalog says defines the asset ForTarget
+          names, or break_glass for one made directly although something else manages
+          the target. PathEvidence is what the catalog says manages either.'
         type: string
       path_evidence:
         items:
@@ -9067,6 +9080,11 @@ definitions:
           allowed.'
       dont_ask_again_says:
         type: string
+      follow_up:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: FollowUp says that the same change was made where the target
+          is defined.
       reject:
         $ref: '#/definitions/AllowedOption'
       replan:
@@ -9721,6 +9739,10 @@ definitions:
       name:
         description: Name is what the person is called now, or their username when
           they set no name or are gone.
+        type: string
+      reason:
+        description: Reason is why they approved it, in their own words, when they
+          said so.
         type: string
       user_id:
         type: string
@@ -11206,6 +11228,11 @@ paths:
         in: query
         name: waiting
         type: boolean
+      - description: Only changes somebody still has to follow up on, by making the
+          same change where the target is defined
+        in: query
+        name: follow_up
+        type: boolean
       - description: Only changes with this in their summary or target
         in: query
         name: search
@@ -11394,6 +11421,51 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: List what happened to a change
+      tags:
+      - actions
+  /api/v1/actions/{id}/followed-up:
+    post:
+      description: Say that the same change was made where its target is defined,
+        or need not be. It is for a change whose follow_up is open, which is one that
+        ran round what manages its target. Whoever asked for the change or may approve
+        it can say so, signed in to Marmot.
+      operationId: followUpToolAction
+      parameters:
+      - description: Change ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ToolAction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/CodedError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - BearerAuth: []
+      summary: Say a change was followed up on
       tags:
       - actions
   /api/v1/actions/{id}/reject:

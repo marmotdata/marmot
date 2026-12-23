@@ -29,7 +29,7 @@ func newStanding(t *testing.T) *harness {
 func (h *harness) dontAsk(name, tool string) *StandingRule {
 	h.t.Helper()
 	p := h.propose(h.request("bob", tool))
-	p, err := h.ApproveWith(h.t.Context(), h.person(name), p.ID, p.Version, "", true)
+	p, err := h.ApproveWith(h.t.Context(), h.person(name), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(h.t, err)
 	require.Equal(h.t, StatusSucceeded, p.Status, p.Error)
 	rules, err := h.StandingRules(h.t.Context(), h.principal(name))
@@ -188,7 +188,7 @@ func TestWhatIsNeverApprovedInAdvance(t *testing.T) {
 			assert.False(t, can[p.ID].DontAskAgain.Allowed)
 			assert.Contains(t, can[p.ID].DontAskAgain.Reason, tc.why)
 			assert.Empty(t, can[p.ID].Says)
-			_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+			_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 			require.ErrorIs(t, err, ErrNotInAdvance)
 			assert.Equal(t, StatusPending, h.reload(p.ID).Status, "and nothing was approved")
 			rules, err := h.StandingRules(t.Context(), h.principal("admin"))
@@ -252,7 +252,9 @@ func TestTwoPeopleCannotBothMakeARuleFromOneChange(t *testing.T) {
 	errs := make([]error, 2)
 	for i, name := range []string{"alice", "admin"} {
 		who := h.person(name)
-		wg.Go(func() { _, errs[i] = h.ApproveWith(context.Background(), who, p.ID, p.Version, "", true) })
+		wg.Go(func() {
+			_, errs[i] = h.ApproveWith(context.Background(), who, p.ID, p.Version, ApproveOptions{DontAskAgain: true})
+		})
 	}
 	wg.Wait()
 	assert.True(t, (errs[0] == nil) != (errs[1] == nil), "%v", errs)
@@ -349,7 +351,7 @@ func TestSettingANumberToNothingIsAskedAboutEachTime(t *testing.T) {
 	assert.True(t, can[p.ID].Approve.Allowed)
 	assert.ErrorIs(t, can[p.ID].DontAskAgain.Err, ErrNotInAdvance)
 	assert.Contains(t, can[p.ID].DontAskAgain.Reason, "sets replicas to 0")
-	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.ErrorIs(t, err, ErrNotInAdvance)
 	p, err = h.approve("alice", p.ID)
 	require.NoError(t, err)
@@ -363,7 +365,7 @@ func TestSettingANumberToNothingIsAskedAboutEachTime(t *testing.T) {
 	req = h.request("bob", "rollout_restart")
 	req.Params["task"] = float64(0)
 	p = h.propose(req)
-	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)
 	req.Origin = Origin(OriginChatTurn, "00000000-0000-4000-8000-000000000001")
 	assert.Equal(t, StatusSucceeded, h.propose(req).Status)

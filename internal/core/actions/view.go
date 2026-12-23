@@ -30,9 +30,11 @@ type Filter struct {
 	// Waiting keeps only what the person looking may still approve.
 	Waiting bool
 	// Ready keeps of those only what they may approve now, which leaves out a change on hold. How many there are is then found by asking of each, since no query can say.
-	Ready  bool
-	Limit  int
-	Offset int
+	Ready bool
+	// FollowUp keeps only what somebody still has to follow up on.
+	FollowUp bool
+	Limit    int
+	Offset   int
 
 	// id keeps one change only.
 	id string
@@ -121,6 +123,9 @@ func (s *Service) where(ctx context.Context, v viewer, f Filter) (string, []any,
 	}
 	if f.PipelineID != "" {
 		conds = append(conds, `p.pipeline_id::text = `+arg(f.PipelineID))
+	}
+	if f.FollowUp {
+		conds = append(conds, `p.follow_up = 'open'`)
 	}
 	if len(f.Status) > 0 {
 		conds = append(conds, `p.status = ANY(`+arg(f.Status)+`)`)

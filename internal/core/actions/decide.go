@@ -20,11 +20,22 @@ import (
 //
 // The first approval fixes the digest and the window, so everyone approves exactly the same thing. How many must approve is worked out again on each approval, in the same transaction, from who may approve at that moment.
 func (s *Service) Approve(ctx context.Context, who Person, id, version, typed string) (*Proposal, error) {
-	return s.ApproveWith(ctx, who, id, version, typed, false)
+	return s.ApproveWith(ctx, who, id, version, ApproveOptions{Typed: typed})
 }
 
-// ApproveWith is Approve that can also say not to ask who again about this tool on this target, for 30 days. When Marmot has to ask each time it answers ErrNotInAdvance and approves nothing.
-func (s *Service) ApproveWith(ctx context.Context, who Person, id, version, typed string, dontAskAgain bool) (*Proposal, error) {
+// ApproveOptions is what an approval can say besides yes.
+type ApproveOptions struct {
+	// Typed is what a sole admin typed for Proposal.ConfirmName.
+	Typed string
+	// Reason is why, in the person's own words. A change that goes round what manages its target needs one from the first who approves it, and the others approve knowing it.
+	Reason string
+	// DontAskAgain says not to ask again about this tool on this target, for 30 days. When Marmot has to ask each time the answer is ErrNotInAdvance and nothing is approved.
+	DontAskAgain bool
+}
+
+// ApproveWith is Approve with more to say.
+func (s *Service) ApproveWith(ctx context.Context, who Person, id, version string, with ApproveOptions) (*Proposal, error) {
+	with.Reason = cleanLine(with.Reason, 1000)
 	if err := s.mayGive(ctx, s.db, who); err != nil {
 		return nil, err
 	}
@@ -53,7 +64,7 @@ func (s *Service) ApproveWith(ctx context.Context, who Person, id, version, type
 			refusal = err
 			return nil
 		}
-		ready, err = s.approve(ctx, tx, p, sa, who, version, typed, dontAskAgain, now)
+		ready, err = s.approve(ctx, tx, p, sa, who, version, with, now)
 		var r *approvalRefusal
 		if errors.As(err, &r) {
 			refusal = r.error
@@ -94,7 +105,7 @@ func (s *Service) refuseApproval(ctx context.Context, p *Proposal, who Person, w
 }
 
 // approve is Approve's transaction, with p locked. It reports whether p may now be sent.
-func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, version, typed string, dontAskAgain bool, now time.Time) (bool, error) {
+func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who Person, version string, with ApproveOptions, now time.Time) (bool, error) {
 	no := func(err error) (bool, error) { return false, &approvalRefusal{error: err} }
 	ask := func(err error) (bool, error) { return false, &approvalRefusal{error: err, silent: true} }
 	if !isOpen(p.Status) || !p.ExpiresAt.After(now) {
@@ -130,10 +141,13 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	if slices.Contains(st.needs, NeedsRecentSignInAgain) {
 		return ask(ErrReauthRequired)
 	}
-	if slices.Contains(st.needs, NeedsConfirmName) && typed != confirmName(p) {
+	if slices.Contains(st.needs, NeedsConfirmName) && with.Typed != confirmName(p) {
 		return ask(ErrConfirmTarget)
 	}
-	if dontAskAgain {
+	if slices.Contains(st.needs, NeedsReason) && with.Reason == "" {
+		return ask(ErrReasonRequired)
+	}
+	if with.DontAskAgain {
 		if err := inAdvance(p, sa); err != nil {
 			return ask(err)
 		}
@@ -168,14 +182,17 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 	}
 	p.approvalsFloor, p.ApprovalRule = floor, rule
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO task_action_approvals (proposal_id, user_id, username, digest, authenticated_at, approved_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`, p.ID, who.userID, me.Username, p.approvalDigest, who.signInOnRecord(), now); err != nil {
+		INSERT INTO task_action_approvals (proposal_id, user_id, username, digest, authenticated_at, approved_at, reason)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`, p.ID, who.userID, me.Username, p.approvalDigest, who.signInOnRecord(), now, with.Reason); err != nil {
 		return false, fmt.Errorf("recording the approval: %w", err)
 	}
 	given, need := len(p.Approvals)+1, needed(rule, floor)
 	detail := map[string]any{
 		"user_id": who.userID, "via": who.via(), "digest": hex.EncodeToString(p.approvalDigest),
 		"rule": rule, "given": given, "needed": need, "may_approve": usernames(pool),
+	}
+	if with.Reason != "" {
+		detail["reason"] = with.Reason
 	}
 	if who.chat == "" {
 		detail["authenticated_at"] = who.authenticatedAt.UTC().Format(time.RFC3339)
@@ -190,7 +207,7 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p *Proposal, sa *serve
 		detail["typed_target"] = true
 	}
 	events = append(events, p.entry(EventApproved, who.subject(), detail))
-	if dontAskAgain {
+	if with.DontAskAgain {
 		set, err := setAllow(ctx, tx, p, sa, who, now)
 		if err != nil {
 			return false, err
@@ -418,6 +435,30 @@ func (s *Service) Replan(ctx context.Context, who Person, id string) (*Proposal,
 		return nil, err
 	}
 	return s.settleFor(ctx, who, p)
+}
+
+// FollowedUp says that the same change was made where p's target is defined, or that it need not be. Whoever asked for it or may approve it can say so.
+func (s *Service) FollowedUp(ctx context.Context, who Person, id string) (*Proposal, error) {
+	if err := s.deciding(ctx, who); err != nil {
+		return nil, err
+	}
+	err := s.locked(ctx, id, func(tx pgx.Tx, p *Proposal) error {
+		if err := s.facts().mayFollowUp(ctx, tx, who, p); err != nil {
+			return err
+		}
+		return followedUp(ctx, tx, p, who.subject(), s.now().UTC())
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.viewed(ctx, who, id)
+}
+
+func followedUp(ctx context.Context, tx pgx.Tx, p *Proposal, by string, now time.Time) error {
+	if _, err := tx.Exec(ctx, `UPDATE task_action_proposals SET follow_up = 'done', updated_at = $2 WHERE id = $1`, p.ID, now); err != nil {
+		return fmt.Errorf("saving that a change was followed up on: %w", err)
+	}
+	return Append(ctx, tx, now, p.entry(EventFollowUpDone, by, nil))
 }
 
 // settleFor is settle for a person's own request.

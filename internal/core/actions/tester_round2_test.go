@@ -139,7 +139,7 @@ func TestTesterTheSentenceNamesAValueThatOnlyEqualsTheTargetsKind(t *testing.T) 
 	p := h.propose(req)
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), p.ID)
 	require.NoError(t, err)
-	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)
 	req = h.request("bob", "label")
 	req.Params["value"] = "something else entirely"
@@ -233,7 +233,7 @@ func TestTesterACleanedKindMakesNoRule(t *testing.T) {
 	h := newStanding(t)
 	h.hub.plan = func(p *pluginsdk.ToolPlan) { p.TargetKind += "\u200b" }
 	p := h.propose(h.request("bob", "scale"))
-	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	assert.ErrorIs(t, err, ErrNotInAdvance)
 }
 
@@ -273,7 +273,10 @@ func TestTesterManyAtOnceLeaveOneRuleAndNoDeadlock(t *testing.T) {
 	errs := make(chan error, 4*n)
 	for i := range n {
 		s := []*Service{h.Service, other}[i%2]
-		wg.Go(func() { _, err := s.ApproveWith(ctx, who, ps[i].ID, ps[i].Version, "", true); errs <- err })
+		wg.Go(func() {
+			_, err := s.ApproveWith(ctx, who, ps[i].ID, ps[i].Version, ApproveOptions{DontAskAgain: true})
+			errs <- err
+		})
 		wg.Go(func() { _, err := other.Propose(ctx, reqs[i]); errs <- err })
 		wg.Go(func() {
 			rules, err := s.StandingRules(ctx, h.principal("alice"))

@@ -272,6 +272,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only changes somebody still has to follow up on, by making the same change where the target is defined",
+                        "name": "follow_up",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Only changes with this in their summary or target",
                         "name": "search",
@@ -717,6 +723,71 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{id}/followed-up": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "actions"
+                ],
+                "summary": "Say a change was followed up on",
+                "operationId": "followUpToolAction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Change ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ToolAction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/CodedError"
                         }
@@ -23838,13 +23909,14 @@
                     "type": "string"
                 },
                 "needs": {
-                    "description": "Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, and confirm_name is typing the target's name.",
+                    "description": "Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, confirm_name is typing the target's name, and reason is saying why.",
                     "type": "array",
                     "items": {
                         "type": "string",
                         "enum": [
                             "recent_sign_in",
-                            "confirm_name"
+                            "confirm_name",
+                            "reason"
                         ]
                     }
                 },
@@ -23878,6 +23950,10 @@
                 "dont_ask_again": {
                     "description": "DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.",
                     "type": "boolean"
+                },
+                "reason": {
+                    "description": "Reason is why, in the person's own words. It is needed when can.approve needs reason, and kept with the approval.",
+                    "type": "string"
                 },
                 "typed": {
                     "description": "Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.",
@@ -36014,6 +36090,14 @@
                 "finished_at": {
                     "type": "string"
                 },
+                "follow_up": {
+                    "description": "FollowUp is open once a break_glass change ran, until somebody says the same change was made where its target is defined, and then done.",
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "done"
+                    ]
+                },
                 "for_target": {
                     "type": "string"
                 },
@@ -36039,7 +36123,7 @@
                     "type": "object"
                 },
                 "path": {
-                    "description": "Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.",
+                    "description": "Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.",
                     "type": "string"
                 },
                 "path_evidence": {
@@ -36202,6 +36286,14 @@
                 },
                 "dont_ask_again_says": {
                     "type": "string"
+                },
+                "follow_up": {
+                    "description": "FollowUp says that the same change was made where the target is defined.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
                 },
                 "reject": {
                     "$ref": "#/definitions/AllowedOption"
@@ -37131,6 +37223,10 @@
                 },
                 "name": {
                     "description": "Name is what the person is called now, or their username when they set no name or are gone.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is why they approved it, in their own words, when they said so.",
                     "type": "string"
                 },
                 "user_id": {

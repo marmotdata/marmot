@@ -24,8 +24,8 @@ type Option struct {
 	Allowed bool   `json:"allowed"`
 	Code    string `json:"code,omitempty"`
 	Reason  string `json:"reason,omitempty"`
-	// Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, and confirm_name is typing the target's name.
-	Needs []string `json:"needs,omitempty" enums:"recent_sign_in,confirm_name"`
+	// Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, confirm_name is typing the target's name, and reason is saying why.
+	Needs []string `json:"needs,omitempty" enums:"recent_sign_in,confirm_name,reason"`
 } // @name AllowedOption
 
 // RespondCoded sends an error with its code.

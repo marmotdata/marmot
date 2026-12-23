@@ -175,7 +175,7 @@ func TestTesterCanAndTheServiceAgree(t *testing.T) {
 						person, err := h.SignedIn(t.Context(), in)
 						require.NoError(t, err)
 						rules, approvals := h.left()
-						_, err = h.ApproveWith(t.Context(), person, p.ID, p.Version, "", true)
+						_, err = h.ApproveWith(t.Context(), person, p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 						if o.Allowed && len(o.Needs) == 0 {
 							assert.NoError(t, err, "%s after %s", who, ago)
 						} else {
@@ -199,7 +199,7 @@ func TestTesterWhoCannotMakeARule(t *testing.T) {
 	h := newStanding(t)
 	p := h.propose(h.request("bob", "scale"))
 	try := func(ctx context.Context, who Person) error {
-		_, err := h.ApproveWith(ctx, who, p.ID, p.Version, "", true)
+		_, err := h.ApproveWith(ctx, who, p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 		return err
 	}
 	require.ErrorIs(t, try(t.Context(), Person{}), ErrNotSignedIn)
@@ -216,7 +216,7 @@ func TestTesterWhoCannotMakeARule(t *testing.T) {
 	h.deps.ChatApprovals = func(context.Context) (bool, error) { return true, nil }
 	require.ErrorIs(t, try(t.Context(), chat), ErrDecideInMarmot, "nor where others read")
 	restart := h.propose(h.request("bob", "rollout_restart"))
-	_, err = h.ApproveWith(t.Context(), chat.Directly(), restart.ID, restart.Version, "", true)
+	_, err = h.ApproveWith(t.Context(), chat.Directly(), restart.ID, restart.Version, ApproveOptions{DontAskAgain: true})
 	require.ErrorIs(t, err, ErrDecideInMarmot, "nor what needs a recent sign-in")
 	can, err := h.CanAs(t.Context(), chat.Directly(), restart.ID)
 	require.NoError(t, err)
@@ -238,7 +238,7 @@ func TestTesterSomebodyNamedForOneChangeSaysNothingOfOthers(t *testing.T) {
 		return req
 	}
 	p := h.propose(named())
-	_, err := h.ApproveWith(t.Context(), h.person("carol"), p.ID, p.Version, "", true)
+	_, err := h.ApproveWith(t.Context(), h.person("carol"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)
 	assert.Equal(t, StatusPending, h.propose(h.request("bob", "scale")).Status, "one that does not name her")
 	assert.Equal(t, StatusSucceeded, h.propose(named()).Status)
@@ -309,7 +309,7 @@ func TestTesterARuleMadeForARepositoryKeepsToItsTool(t *testing.T) {
 	req.ForTarget = api
 	p := h.propose(req)
 	require.Equal(t, PathSource, p.Path)
-	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, "", true)
+	_, err := h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.ErrorIs(t, err, ErrNotInAdvance)
 
 	h.dontAsk("alice", "scale")

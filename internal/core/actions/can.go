@@ -27,6 +27,8 @@ const (
 	NeedsRecentSignInAgain = "recent_sign_in"
 	// NeedsConfirmName is typing Proposal.ConfirmName.
 	NeedsConfirmName = "confirm_name"
+	// NeedsReason is saying why, since it goes round what manages its target and nobody who approved it has said so yet.
+	NeedsReason = "reason"
 )
 
 // Option is one thing someone could do with a change.
@@ -46,6 +48,8 @@ type Options struct {
 	Reject  Option
 	Replan  Option
 	Undo    Option
+	// FollowUp is saying that what was left to do after it is done.
+	FollowUp Option
 	// DontAskAgain is approving it and not being asked again, in one press. Says is what the person would agree to.
 	DontAskAgain Option
 	Says         string
@@ -72,6 +76,8 @@ var refusalCodes = []struct {
 	{ErrDecideInMarmot, "decide_in_marmot"},
 	{ErrReauthRequired, "reauth_required"},
 	{ErrConfirmTarget, NeedsConfirmName},
+	{ErrReasonRequired, "reason_required"},
+	{ErrNoFollowUp, "no_follow_up"},
 	{ErrNotAllowed, "not_allowed"},
 	{ErrPaused, "paused"},
 	{ErrToolOff, "tool_off"},
@@ -150,7 +156,7 @@ func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []
 	for _, p := range ps {
 		if notSignedIn != nil {
 			no := optionOf(nil, notSignedIn)
-			out[p.ID] = Options{Approve: no, Reject: no, Replan: no, Undo: no, DontAskAgain: no}
+			out[p.ID] = Options{Approve: no, Reject: no, Replan: no, Undo: no, FollowUp: no, DontAskAgain: no}
 			continue
 		}
 		var o Options
@@ -172,6 +178,7 @@ func (s *Service) can(ctx context.Context, who Person, notSignedIn error, ids []
 		o.Replan = optionOf(nil, err)
 		_, _, needs, err = f.mayUndo(ctx, who, p)
 		o.Undo = optionOf(needs, err)
+		o.FollowUp = optionOf(nil, f.mayFollowUp(ctx, s.db, who, p))
 		out[p.ID] = o
 	}
 	return out, nil
@@ -580,6 +587,12 @@ func standingOf(p *Proposal, voters *electorate, sa *servedTool, who Person, now
 		}
 		st.needs = append(st.needs, NeedsConfirmName)
 	}
+	if p.Path == PathBreakGlass && (st.lapsed || !slices.ContainsFunc(p.Approvals, func(a Approval) bool {
+		m, ok := find(st.pool, a.UserID)
+		return ok && a.Reason != "" && decider(p, m, st.rule, sa.policy) == nil
+	})) {
+		st.needs = append(st.needs, NeedsReason)
+	}
 	return st, nil
 }
 
@@ -611,6 +624,19 @@ func (f *facts) mayReject(ctx context.Context, q Queryer, who Person, p *Proposa
 	}
 	if !isOpen(p.Status) {
 		return ErrClosed
+	}
+	return nil
+}
+
+func (f *facts) mayFollowUp(ctx context.Context, q Queryer, who Person, p *Proposal) error {
+	if err := f.s.deciding(ctx, who); err != nil {
+		return err
+	}
+	if err := f.known(ctx, q, p, who); err != nil {
+		return err
+	}
+	if p.FollowUp != FollowUpOpen {
+		return ErrNoFollowUp
 	}
 	return nil
 }

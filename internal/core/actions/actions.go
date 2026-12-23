@@ -220,6 +220,10 @@ var (
 	ErrReauthRequired = errors.New("confirm it's you: this needs a sign-in within the last hour")
 	// ErrConfirmTarget means a sole admin must type the target's name, Proposal.ConfirmName, exactly.
 	ErrConfirmTarget = errors.New("type the target's name exactly as shown to approve this on your own")
+	// ErrReasonRequired means whoever approves it has to say why, in their own words, since it goes round what manages its target.
+	ErrReasonRequired = errors.New("say why this cannot wait for the usual way: it goes round what manages its target")
+	// ErrNoFollowUp means nothing is left to do after the change.
+	ErrNoFollowUp = errors.New("nothing is left to follow up on for this change")
 	// ErrPlanAgain means what was planned no longer stands and the change must be planned again before anyone approves it.
 	ErrPlanAgain = errors.New("this change must be planned again before it can be approved")
 	// ErrPlanChanged means it was planned again after the person read it, so what they decided on is not what would run. It is an ErrPlanAgain: read it again, then decide.
@@ -335,6 +339,8 @@ type Approval struct {
 	Name            string    `json:"name"`
 	AuthenticatedAt time.Time `json:"authenticated_at"`
 	ApprovedAt      time.Time `json:"approved_at"`
+	// Reason is why they approved it, in their own words, when they said so.
+	Reason string `json:"reason,omitempty"`
 
 	digest []byte
 }
@@ -391,7 +397,7 @@ type Proposal struct {
 	Plan          *Plan           `json:"plan,omitempty"`
 	TriggerTarget json.RawMessage `json:"trigger_target,omitempty" swaggertype:"object"`
 	Evidence      json.RawMessage `json:"evidence,omitempty" swaggertype:"array,object"`
-	// Path is how it reaches its target: direct, or change_source for a change to the repository the catalog says defines the asset ForTarget names. PathEvidence is what the catalog says manages either.
+	// Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.
 	Path         string     `json:"path,omitempty"`
 	PathEvidence []Evidence `json:"path_evidence"`
 	// TargetMRN is the asset the target is in the catalog, empty when that cannot be told.
@@ -430,7 +436,9 @@ type Proposal struct {
 	UndoAskedBy   string `json:"undo_asked_by,omitempty"`
 	UndoAskedByID string `json:"undo_asked_by_id,omitempty"`
 	UndoneBy      string `json:"undone_by,omitempty"`
-	DecidedBy     string `json:"decided_by,omitempty"`
+	// FollowUp is open once a break_glass change ran, until somebody says the same change was made where its target is defined, and then done.
+	FollowUp  string `json:"follow_up,omitempty" enums:"open,done"`
+	DecidedBy string `json:"decided_by,omitempty"`
 	// DecidedByName is what whoever declined it is called now, or their username when they set no name or are gone.
 	DecidedByName string `json:"decided_by_name,omitempty"`
 	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
