@@ -163,12 +163,30 @@ func fit(s string) string {
 	return strings.TrimSpace(string(r[:maxLabelRunes-1])) + "…"
 }
 
-// resultInText finds a result a model wrote as text instead of handing it in: the whole message a JSON object of submit_result's own fields, perhaps in a code fence.
+var (
+	taggedObject  = regexp.MustCompile(`(?s)^(?:<[^<>]*>\s*)+(\{.*\})\s*(?:<[^<>]*>\s*)*$`)
+	taggedSummary = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
+	taggedOutcome = regexp.MustCompile(`<outcome>\s*([a-z_ ]+?)\s*</outcome>`)
+)
+
+// resultInText finds a result a model wrote as text instead of handing it in: the whole message a JSON object of submit_result's own fields, perhaps in a code fence or between tags, or those fields as tags.
 func resultInText(text string) (json.RawMessage, bool) {
 	t := strings.TrimSpace(text)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(strings.TrimPrefix(t, "```json"), "```")
 		t = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(t), "```"))
+	}
+	if strings.HasPrefix(t, "<") {
+		if m := taggedObject.FindStringSubmatch(t); m != nil {
+			t = m[1]
+		} else {
+			summary, outcome := taggedSummary.FindStringSubmatch(t), taggedOutcome.FindStringSubmatch(t)
+			if summary == nil || outcome == nil {
+				return nil, false
+			}
+			raw, err := json.Marshal(map[string]string{"summary": strings.TrimSpace(summary[1]), "outcome": outcome[1]})
+			return raw, err == nil && strings.TrimSpace(summary[1]) != ""
+		}
 	}
 	if !strings.HasPrefix(t, "{") {
 		return nil, false

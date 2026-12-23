@@ -203,3 +203,20 @@ func TestWhatADivisionLeavesIsRounded(t *testing.T) {
 		}
 	}
 }
+
+func TestAResultWrittenBetweenTagsIsRead(t *testing.T) {
+	const object = `{"outcome":"completed","summary":"{{n}} orders","figures":[]}`
+	for text, want := range map[string]string{
+		"<submit_result>\n" + object + "\n</submit_result>":                                                        object,
+		"<tool_call><submit_result>" + object + "</submit_result></tool_call>":                                     object,
+		"<submit_result>\n<summary>\nThe load failed.\n</summary>\n<outcome>completed</outcome>\n</submit_result>": `{"outcome":"completed","summary":"The load failed."}`,
+		"<submit_result><summary>The load failed.</summary></submit_result>":                                       "",
+		"<b>The load failed.</b>": "",
+		"<submit_result>" + object + "</submit_result> I will submit this once I have looked at the orders table once more.": "",
+	} {
+		got, ok := resultInText(text)
+		if ok != (want != "") || ok && string(got) != want {
+			t.Errorf("%s: %s %v", text, got, ok)
+		}
+	}
+}
