@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { html, nothing } from 'lit';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -35,6 +35,7 @@
 	let configDialog = $state<ConfiguredModelDialog>();
 	// The latest row test, shown under the table so its message and any warning can be read in full
 	let rowTest = $state<{ name: string; result: ModelTestResult } | null>(null);
+	let testShown = $state<HTMLElement>();
 	let testingID = $state('');
 
 	async function load() {
@@ -98,18 +99,35 @@
 		models = exists
 			? models.map((c) => (c.id === conn.id ? conn : c))
 			: [...models, conn].sort((a, b) => a.name.localeCompare(b.name));
-		toasts.success(
-			exists ? m.models_updated({ name: conn.name }) : m.models_created({ name: conn.name })
-		);
-		refresh();
+		const done = exists
+			? m.models_updated({ name: conn.name })
+			: m.models_created({ name: conn.name });
+		rowTest = null;
+		// The server keeps the outcome of a test of these very settings, so only what was never tried is tried now. The connection is saved either way: its server may only be off at the moment
+		if (conn.last_test_ok) toasts.success(done);
+		else if (conn.last_test_ok === false) {
+			toasts.warning(m.models_saved_not_working({ saved: done }));
+			rowTest = {
+				name: conn.name,
+				result: { ok: false, message: conn.last_test_message ?? '', latency_ms: 0 }
+			};
+		} else {
+			toasts.info(m.models_saved_testing({ saved: done }));
+			void refresh().then(() => runTest(conn, true));
+			return;
+		}
+		void refresh();
 	}
 
-	async function runTest(conn: ModelConnection) {
+	async function runTest(conn: ModelConnection, afterSave = false) {
 		testingID = conn.id;
 		rowTest = null;
 		try {
 			const result = await testModel(conn.id, m.models_test_error());
 			rowTest = { name: conn.name, result };
+			void tick().then(() => testShown?.scrollIntoView({ block: 'nearest' }));
+			if (afterSave && result.ok) toasts.success(m.models_saved_works({ name: conn.name }));
+			else if (afterSave) toasts.warning(m.models_saved_no_answer({ name: conn.name }));
 			// The server records the outcome on the connection, so reload it to show the new last result
 			({ models, managed } = await listModels(m.models_list_error()));
 		} catch (err) {
@@ -165,7 +183,7 @@
 		{
 			key: 'name',
 			header: m.common_name(),
-			minWidth: 132,
+			minWidth: 124,
 			render: (c) =>
 				c.read_only || c.name_conflict
 					? html`<span
@@ -183,14 +201,14 @@
 		{
 			key: 'protocol',
 			header: m.models_col_protocol(),
-			width: 92,
-			minWidth: 92,
+			width: 116,
+			minWidth: 116,
 			value: (c) =>
 				c.protocol === 'anthropic'
 					? m.models_protocol_anthropic_short()
 					: m.models_protocol_openai_short()
 		},
-		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 152 },
+		{ key: 'model', header: m.models_col_model(), type: 'mono', minWidth: 136 },
 		{
 			key: 'context_tokens',
 			header: m.models_col_context(),
@@ -316,7 +334,10 @@
 		></mm-data-table>
 
 		{#if rowTest}
-			<mm-section heading={m.models_test_result_heading({ name: rowTest.name })}>
+			<mm-section
+				bind:this={testShown}
+				heading={m.models_test_result_heading({ name: rowTest.name })}
+			>
 				<ModelTestOutcome result={rowTest.result} />
 			</mm-section>
 		{/if}

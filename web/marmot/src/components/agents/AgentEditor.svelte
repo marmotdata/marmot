@@ -131,7 +131,8 @@
 			refused = [];
 			error = '';
 		} catch (err) {
-			draftError = draftRefusal(err) || m.agents_update_failed();
+			draftError =
+				draftRefusal(err) || (err instanceof ApiError && err.message) || m.agents_update_failed();
 		} finally {
 			drafting = false;
 		}
@@ -157,6 +158,8 @@
 
 	async function save(e: Event) {
 		e.preventDefault();
+		// A draft on its way changes what is saved
+		if (drafting) return;
 		// Words the steps do not show yet are never saved: they are drafted first
 		if (pending) {
 			update();

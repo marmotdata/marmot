@@ -19,6 +19,7 @@
 		AWS_PLUGINS,
 		FOLDED_GROUPS,
 		groupFields,
+		CLOUD_SIGN_IN,
 		shouldHideField,
 		type ConfigField,
 		type ConfigObject,
@@ -92,6 +93,9 @@
 			(path) => path === name || path.startsWith(`${name}.`) || path.startsWith(`${name}[`)
 		);
 	}
+
+	const isSet = (value: ConfigValue | undefined): boolean =>
+		value && typeof value === 'object' ? Object.values(value).some(isSet) : !!value;
 
 	function set(obj: ConfigObject, name: string, value: ConfigValue, path: string) {
 		obj[name] = value;
@@ -305,8 +309,9 @@
 	{#each layout.groups as group (group.name)}
 		{#if FOLDED_GROUPS.has(group.name)}
 			<mm-disclosure
-				summary={group.name}
-				open={group.fields.some((f) => hasError(f.name))}
+				summary={group.name === CLOUD_SIGN_IN ? m.pipelines_group_cloud_sign_in() : group.name}
+				open={group.fields.some((f) => hasError(f.name)) ||
+					(group.name === CLOUD_SIGN_IN && group.fields.some((f) => isSet(config[f.name])))}
 				heading-level={3}
 			>
 				{@render fieldGrid(group.fields, config, '')}

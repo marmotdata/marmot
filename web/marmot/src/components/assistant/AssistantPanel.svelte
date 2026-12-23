@@ -80,9 +80,10 @@
 		unavailable: m.assistant_error_failed,
 		failed: m.assistant_error_failed
 	};
-	// How much room a model has and needs is known only to the server, so its words are shown after ours
+	// How much room a model has and needs is known only to the server, so its words are shown after ours. Why a model gave no answer is also its to say, and trying again may not help, so its words replace ours
 	const errorText = (code: string | undefined | null, retryAfter?: number, detail?: string) => {
 		if (code === 'model_busy') return busyText(retryAfter);
+		if (code === 'model_failed' && detail) return detail;
 		const words = (errorWords[code ?? ''] ?? m.assistant_error_failed)();
 		return code === 'context_too_small' && detail ? `${words} ${detail}` : words;
 	};

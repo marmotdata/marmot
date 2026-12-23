@@ -87,6 +87,8 @@
 	let drafting = $state(false);
 	let draftError = $state('');
 	let fellBack = $state(false);
+	/** The server's own words on why it could not draft, when it gave any. */
+	let fellBackWhy = $state('');
 	let openSteps = $state<StepPart[]>([]);
 	let more = $state(false);
 	let errors = $state<DraftErrors>({});
@@ -223,6 +225,7 @@
 			draftError = draftRefusal(err);
 			if (!draftError) {
 				fellBack = true;
+				fellBackWhy = err instanceof ApiError ? err.message : '';
 				await setUpYourself();
 			}
 		} finally {
@@ -251,7 +254,8 @@
 			refused = [];
 			error = '';
 		} catch (err) {
-			draftError = draftRefusal(err) || m.agents_update_failed();
+			draftError =
+				draftRefusal(err) || (err instanceof ApiError && err.message) || m.agents_update_failed();
 		} finally {
 			drafting = false;
 		}
@@ -295,8 +299,8 @@
 	}
 
 	async function save() {
-		// A second press while one save is under way would create the agent twice
-		if (saving) return;
+		// A second press while one save is under way would create the agent twice, and a draft on its way changes what is saved
+		if (saving || drafting) return;
 		// Words the steps do not show yet are never saved: they are drafted first
 		if (pending) {
 			update();
@@ -364,7 +368,9 @@
 		</header>
 
 		{#if fellBack}
-			<mm-callout tone="warning" compact heading={m.agents_draft_fell_back()}></mm-callout>
+			<mm-callout tone="warning" compact heading={m.agents_draft_fell_back()}>
+				{fellBackWhy || m.agents_draft_fell_back_body()}
+			</mm-callout>
 		{/if}
 
 		<JobFields

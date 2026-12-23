@@ -136,10 +136,19 @@ export interface JobRun {
 export const BASE_FIELDS = new Set(['tags', 'external_links', 'filter']);
 
 // Plugin groups in the order the forms show them; any other group follows in the order the plugin uses it
-export const GROUP_ORDER = ['Authentication', 'Discovery', 'Advanced', 'AI enrichment'];
+export const CLOUD_SIGN_IN = 'Cloud sign-in';
+export const GROUP_ORDER = [
+	'Authentication',
+	CLOUD_SIGN_IN,
+	'Discovery',
+	'Advanced',
+	'AI enrichment'
+];
+
+const CLOUDS = new Set(['aws', 'gcp', 'azure']);
 
 // Groups that most people leave alone, so they start folded. A tool runs once it is switched on in Marmot, or in the policy file of a runner of your own
-export const FOLDED_GROUPS = new Set(['Advanced', 'AI enrichment', 'Tools']);
+export const FOLDED_GROUPS = new Set([CLOUD_SIGN_IN, 'Advanced', 'AI enrichment', 'Tools']);
 
 // The core plugins that can use the AWS credentials of the machine Marmot runs on. Compare whole ids only: a plugin published under its author's name, such as "kelp-data/s3", is another plugin and never gets those credentials.
 export const AWS_PLUGINS = ['s3', 'sns', 'sqs', 'dynamodb', 'kinesis'];
@@ -359,11 +368,16 @@ export function unshownErrors(
 // Fields of a plugin's spec split into the ungrouped connection essentials and its named groups, in display order
 export function groupFields(spec: ConfigField[] | null | undefined) {
 	const fields = (spec ?? []).filter((f) => !BASE_FIELDS.has(f.name) && !f.hidden);
+	// Signing in through a cloud stands in for the password, and most databases are not in one, so it gets a folded group of its own
+	const hasPassword = fields.some((f) => f.name === 'password');
+	const groupOf = (f: ConfigField) =>
+		f.group || (hasPassword && f.type === 'object' && CLOUDS.has(f.name) ? CLOUD_SIGN_IN : '');
 	const groups: { name: string; fields: ConfigField[] }[] = [];
 	for (const field of fields) {
-		if (!field.group) continue;
-		let group = groups.find((g) => g.name === field.group);
-		if (!group) groups.push((group = { name: field.group, fields: [] }));
+		const name = groupOf(field);
+		if (!name) continue;
+		let group = groups.find((g) => g.name === name);
+		if (!group) groups.push((group = { name, fields: [] }));
 		group.fields.push(field);
 	}
 	const rank = (name: string) => {
@@ -371,7 +385,7 @@ export function groupFields(spec: ConfigField[] | null | undefined) {
 		return i === -1 ? GROUP_ORDER.length : i;
 	};
 	groups.sort((a, b) => rank(a.name) - rank(b.name));
-	return { essentials: fields.filter((f) => !f.group), groups };
+	return { essentials: fields.filter((f) => !groupOf(f)), groups };
 }
 
 // Starts the plugin with these settings and reports what it could see, writing nothing; a pipeline being edited sends its id so masked secrets are tested with their stored values

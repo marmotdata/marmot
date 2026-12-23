@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '@marmotdata/elements/composer.js';
+	import '@marmotdata/elements/chat-step.js';
 	import '@marmotdata/elements/multiselect.js';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -149,6 +150,9 @@
 		}}
 		onmm-submit={update}
 	></mm-composer>
+	{#if updating}
+		<mm-chat-step state="running">{m.agents_redrafting()}</mm-chat-step>
+	{/if}
 	{#if draft.tableJob}
 		<mm-multiselect
 			label={m.agents_tables_label()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import '@marmotdata/elements/number-field.js';
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -44,6 +45,8 @@
 	let saving = $state(false);
 	let testing = $state(false);
 	let result = $state<ModelTestResult | null>(null);
+	let form = $state<HTMLFormElement>();
+	let outcome = $state<HTMLElement>();
 
 	let hasStoredKey = $derived(!!editing?.has_api_key);
 	let showKeyField = $derived(!hasStoredKey || keyAction === 'replace');
@@ -125,8 +128,20 @@
 		}
 	}
 
+	/** Brings what was found into view: the form is longer than most windows, and the buttons are under it. */
+	async function reveal() {
+		await tick();
+		const at = outcome?.childElementCount
+			? outcome
+			: form?.querySelector(
+					':is(mm-text-field, mm-number-field, mm-select)[error]:not([error=""])'
+				);
+		at?.scrollIntoView({ block: 'nearest' });
+	}
+
 	async function test() {
-		if (testing || !check()) return;
+		if (testing) return;
+		if (!check()) return reveal();
 		testing = true;
 		result = null;
 		formError = '';
@@ -136,12 +151,14 @@
 			showError(err, m.models_test_error());
 		} finally {
 			testing = false;
+			void reveal();
 		}
 	}
 
 	async function save(e?: Event) {
 		e?.preventDefault();
-		if (saving || !check()) return;
+		if (saving) return;
+		if (!check()) return reveal();
 		saving = true;
 		formError = '';
 		const fallback = editing ? m.models_update_error() : m.models_create_error();
@@ -154,6 +171,7 @@
 			onSaved(saved);
 		} catch (err) {
 			showError(err, fallback);
+			void reveal();
 		} finally {
 			saving = false;
 		}
@@ -171,7 +189,7 @@
 	size="md"
 	onmm-close={() => (apiKey = '')}
 >
-	<form class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
+	<form bind:this={form} class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
 		<mm-text-field
 			label={m.common_name()}
 			help={m.models_name_help()}
@@ -305,12 +323,14 @@
 		{:else if errors.api_key}
 			<mm-callout tone="danger" compact>{errors.api_key}</mm-callout>
 		{/if}
-		{#if result}
-			<ModelTestOutcome {result} />
-		{/if}
-		{#if formError}
-			<mm-callout tone="danger" compact>{formError}</mm-callout>
-		{/if}
+		<div class="outcome" bind:this={outcome}>
+			{#if result}
+				<ModelTestOutcome {result} />
+			{/if}
+			{#if formError}
+				<mm-callout tone="danger" compact>{formError}</mm-callout>
+			{/if}
+		</div>
 	</form>
 	<mm-button slot="footer" data-close="cancel" disabled={saving}>{m.common_cancel()}</mm-button>
 	<mm-button slot="footer" icon="play-arrow" loading={testing} disabled={saving} onclick={test}>
@@ -322,6 +342,14 @@
 </mm-dialog>
 
 <style>
+	.outcome {
+		display: grid;
+		scroll-margin-block: var(--space-4);
+		gap: var(--space-3);
+	}
+	.outcome:not(:has(> *)) {
+		display: none;
+	}
 	.pair {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

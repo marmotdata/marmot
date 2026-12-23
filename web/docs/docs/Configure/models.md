@@ -35,7 +35,7 @@ Give the model a name, its address and its context window. The sections for [Oll
 4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
 5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
-7. Select **Add model**.
+7. Select **Add model**. If you didn't test the connection, Marmot does so now and tells you when the model doesn't answer. The model is saved either way, because its server may only be switched off.
 
   </TabItem>
   <TabItem value="cli" label="CLI">

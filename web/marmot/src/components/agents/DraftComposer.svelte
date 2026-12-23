@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '@marmotdata/elements/composer.js';
+	import '@marmotdata/elements/chat-step.js';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -38,10 +39,15 @@
 			</mm-button>
 		{/if}
 	</mm-composer>
+	{#if drafting}
+		<mm-chat-step state="running" role="status">{m.agents_drafting()}</mm-chat-step>
+	{/if}
 </div>
 
 <style>
 	.composer {
+		display: grid;
+		gap: var(--space-3);
 		inline-size: 100%;
 	}
 </style>
