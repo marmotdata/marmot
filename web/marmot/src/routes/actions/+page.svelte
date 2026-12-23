@@ -69,7 +69,8 @@
 
 	let filtered = $derived(!!(status || pipeline || search));
 	// A change is on the page once: what waits for the viewer stands on its own and is left out below, until they look for something, and then what they look for is all there is
-	let mine = $derived(filtered ? [] : waiting);
+	let mine = $derived(filtered ? [] : waiting.filter((c) => phaseOf(c) === 'yours'));
+	let mineTotal = $derived(waitingTotal - (waiting.length - mine.length));
 	let rest = $derived(rows.filter((r) => !mine.some((w) => w.id === r.id)));
 	let onlyMine = $derived(
 		!filtered && !loading && !error && total > 0 && total <= PAGE_SIZE && !rest.length
@@ -83,7 +84,7 @@
 
 	const pill = (c: Change) => {
 		const p = pillOf(phaseOf(c), c);
-		return html`<mm-status-pill status=${p.status} icon=${p.icon ?? nothing}
+		return html`<mm-status-pill style="flex:none" status=${p.status} icon=${p.icon ?? nothing}
 			>${p.label}</mm-status-pill
 		>`;
 	};
@@ -156,7 +157,7 @@
 						>${pill(c)}<mm-text variant="caption" tone="secondary" truncate
 							>${asker(c)} · ${formatRelativeTime(c.proposed_at)}</mm-text
 						></span
-					></span
+					><mm-text variant="caption" tone="secondary">${riskWords(c.risk)}</mm-text></span
 				>`
 		}
 	];
@@ -266,7 +267,7 @@
 		{/if}
 
 		{#if mine.length}
-			<mm-panel heading={m.changes_state_yours()} count={waitingTotal} padding="none">
+			<mm-panel heading={m.changes_state_yours()} count={mineTotal} padding="none">
 				<mm-list aria-label={m.changes_state_yours()}>
 					{#each mine as c (c.id)}
 						<mm-list-item href={href(c)} secondary={about(c)}>
@@ -277,9 +278,9 @@
 						</mm-list-item>
 					{/each}
 				</mm-list>
-				{#if waitingTotal > mine.length}
+				{#if mineTotal > mine.length}
 					<mm-text variant="dense" tone="secondary" block class="more">
-						{m.changes_waiting_more({ count: waitingTotal - mine.length })}
+						{m.changes_waiting_more({ count: mineTotal - mine.length })}
 					</mm-text>
 				{/if}
 			</mm-panel>
@@ -341,7 +342,7 @@
 						label={mine.length ? m.changes_rest() : m.changes_all()}
 						row-key="id"
 						columns={phone.current ? stacked : columns}
-						style:--mm-row={phone.current ? '64px' : '56px'}
+						style:--mm-row={phone.current ? '92px' : '56px'}
 						rows={rest}
 						{loading}
 						{error}
