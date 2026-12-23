@@ -32,7 +32,7 @@ test('what someone declared is not argued with, except that local is easily wron
 	const other = suggest('external', 'hosted_behind_local');
 	assert.doesNotMatch(locationHelp('private', other, false), /looks/i);
 	for (const s of [other, suggest('local', 'this_machine'), null])
-		assert.match(locationHelp('local', s, false), /not just the server that passes requests on/);
+		assert.match(locationHelp('local', s, false), /hardware you control\. Some local servers pass requests on\./);
 	assert.match(locationHelp('local', other, true), /address or model changed/);
 });
 
