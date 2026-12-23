@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { html, nothing } from 'lit';
@@ -136,7 +136,10 @@
 		if (first && cameFrom && !fails) {
 			await assistant.refresh();
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address this app was at
-			return goto(cameFrom);
+			await goto(cameFrom);
+			await tick();
+			// They came to ask something. An open panel is the last one on the page
+			return [...document.querySelectorAll<HTMLElement>('mm-composer')].pop()?.focus();
 		}
 		void (conn.last_test_ok == null ? stillFails(before) : Promise.resolve()).then(refresh);
 	}

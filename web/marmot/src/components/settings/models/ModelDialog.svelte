@@ -152,6 +152,8 @@
 		location = 'local';
 		vouched = true;
 		await save();
+		// The button that was pressed is gone and took the focus with it
+		if (opened) outcome?.focus();
 	}
 
 	// Said once the field is left, not to someone still typing
@@ -382,7 +384,7 @@
 >
 	<form bind:this={form} class="mm-stack" style="--mm-gap: var(--space-5)" onsubmit={save}>
 		{#each usable as f (f.base_url)}
-			<mm-button icon="bolt" onclick={() => use(f)}>
+			<mm-button class="found" icon="bolt" onclick={() => use(f)}>
 				{f.here
 					? own
 						? m.models_use_here({ model: f.model })
@@ -595,7 +597,7 @@
 				{/if}
 			</div>
 		</mm-disclosure>
-		<div class="outcome" bind:this={outcome} aria-live="polite">
+		<div class="outcome" bind:this={outcome} tabindex="-1" aria-live="polite">
 			{#if problem}
 				<mm-callout tone="danger" compact>{problem}</mm-callout>
 			{/if}
@@ -609,6 +611,13 @@
 </mm-dialog>
 
 <style>
+	/* Room for the focus ring, which the dialog's edge would cut off */
+	.found {
+		margin-block-start: var(--space-1);
+	}
+	.outcome:focus {
+		outline: none;
+	}
 	.outcome:not(:has(> *)) {
 		display: none;
 	}
