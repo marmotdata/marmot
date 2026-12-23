@@ -2,6 +2,7 @@ package tasks_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/google/uuid"
@@ -120,4 +121,35 @@ func TestOnlySomeMaySeeWhatAnAgentSpent(t *testing.T) {
 	r.exec(`UPDATE task_runs SET held_class = '', held_why = '' WHERE id = $1`, run)
 	r.ok(owner, http.StatusOK, "GET", "/api/v1/task-runs/"+run, nil, &got)
 	assert.Equal(t, "unknown", string(got.HeldClass))
+}
+
+// The form does not show an agent's other models and budget, so what became of them must not stop a person from saving the rest.
+func TestAnAgentWhoseOtherModelIsGoneCanStillBeSaved(t *testing.T) {
+	r := newRig(t)
+	_, alice := r.person("alice", "user")
+	it := r.agent(alice, func(in *core.Input) {
+		in.PlanningModelConnectionID, in.FallbackModelConnectionID, in.MonthlyBudgetUSD = "m", "m", new(5.0)
+	})
+	r.exec(`UPDATE tasks SET planning_model_connection_id = 'gone', fallback_model_connection_id = 'gone' WHERE id = $1`, it.ID)
+	path := "/api/v1/tasks/" + it.ID
+	in := core.Input{Name: it.Name, Prompt: "Other words.", Trigger: it.Trigger, PlanningModelConnectionID: "gone", FallbackModelConnectionID: "gone", MonthlyBudgetUSD: new(5.0)}
+	r.ok(alice, http.StatusOK, "PUT", path, in, it)
+	assert.Equal(t, []string{"Other words.", "gone", "gone"}, []string{it.Prompt, it.PlanningModelConnectionID, it.FallbackModelConnectionID})
+
+	in.FallbackModelConnectionID = "never there"
+	assert.Equal(t, http.StatusBadRequest, r.call(alice, "PUT", path, encode(t, in)).Code, "one it did not name before")
+	in.FallbackModelConnectionID, in.ModelConnectionID = "gone", "gone"
+	assert.Equal(t, http.StatusBadRequest, r.call(alice, "PUT", path, encode(t, in)).Code, "the form shows the model it runs on")
+	assert.Equal(t, http.StatusBadRequest, r.call(alice, "POST", "/api/v1/tasks", encode(t, core.Input{Name: "new", Prompt: "p", Trigger: it.Trigger, FallbackModelConnectionID: "gone"})).Code)
+}
+
+func TestAListIsNotAskedForWhatNoTextHolds(t *testing.T) {
+	r := newRig(t)
+	_, alice := r.person("alice", "user")
+	for _, param := range []string{"model", "search"} {
+		for _, odd := range []string{"\x00", "\xff\xfe"} {
+			w := r.call(alice, "GET", "/api/v1/tasks?"+param+"="+url.QueryEscape(odd), "")
+			assert.Equal(t, http.StatusBadRequest, w.Code, "%s=%q: %s", param, odd, w.Body)
+		}
+	}
 }

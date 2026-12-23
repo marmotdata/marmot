@@ -358,12 +358,17 @@ func (s *Service) withModels(ctx context.Context, list []*Task) {
 	}
 }
 
-// checkModels refuses to save a task on a model connection that does not exist, or with a budget its models have no prices for. One that exists and cannot be used now is kept: its runs say why.
-func (s *Service) checkModels(ctx context.Context, t *Task) error {
-	for _, m := range []struct{ field, id string }{
-		{"model_connection_id", t.ModelConnectionID}, {"planning_model_connection_id", t.PlanningModelConnectionID}, {"fallback_model_connection_id", t.FallbackModelConnectionID},
+// checkModels refuses to save a task on a model connection that does not exist, or with a budget its models have no prices for. One that exists and cannot be used now is kept: its runs say why. So are the other models and the budget that was, the task as it was saved before, names already: the web form does not show them, and what became of them must not stop a person from saving the rest.
+func (s *Service) checkModels(ctx context.Context, t, was *Task) error {
+	if was == nil {
+		was = &Task{}
+	}
+	for _, m := range []struct{ field, id, was string }{
+		{"model_connection_id", t.ModelConnectionID, ""},
+		{"planning_model_connection_id", t.PlanningModelConnectionID, was.PlanningModelConnectionID},
+		{"fallback_model_connection_id", t.FallbackModelConnectionID, was.FallbackModelConnectionID},
 	} {
-		if m.id == "" {
+		if m.id == "" || m.id == m.was {
 			continue
 		}
 		if _, err := s.resolveModel(ctx, m.id); errors.Is(err, ErrModelRemoved) || errors.Is(err, ErrNoModel) {
@@ -371,6 +376,10 @@ func (s *Service) checkModels(ctx context.Context, t *Task) error {
 		}
 	}
 	if t.MonthlyBudgetUSD == nil || s.models == nil {
+		return nil
+	}
+	if was.MonthlyBudgetUSD != nil && *was.MonthlyBudgetUSD == *t.MonthlyBudgetUSD && was.ModelConnectionID == t.ModelConnectionID &&
+		was.PlanningModelConnectionID == t.PlanningModelConnectionID && was.FallbackModelConnectionID == t.FallbackModelConnectionID {
 		return nil
 	}
 	models, err := s.models.ForAgent(ctx, t.ModelConnectionID, t.PlanningModelConnectionID, t.FallbackModelConnectionID)
@@ -746,7 +755,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if err := s.checkActions(ctx, t, in); err != nil {
 		return nil, err
 	}
-	if err := s.checkModels(ctx, t); err != nil {
+	if err := s.checkModels(ctx, t, nil); err != nil {
 		return nil, err
 	}
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {
@@ -857,7 +866,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 		// Leaving enabled out of an edit keeps the task as it is: an edit does not resume a paused task.
 		t.Enabled = existing.Enabled
 	}
-	if err := s.checkModels(ctx, t); err != nil {
+	if err := s.checkModels(ctx, t, existing); err != nil {
 		return nil, err
 	}
 	if t.RunAs, err = s.runAs(ctx, actor, in.RunAsServiceAccountID); err != nil {

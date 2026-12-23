@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -184,6 +185,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	mine, _, ok := flag(w, r, "mine")
 	if !ok {
 		return
+	}
+	for name, v := range map[string]string{"search": f.Search, "model": f.Model} {
+		if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
+			invalid(w, name+" must be text")
+			return
+		}
 	}
 	out := TaskList{Tasks: []*TaskAnswer{}, Limit: f.Limit, Offset: f.Offset}
 	if mine {
