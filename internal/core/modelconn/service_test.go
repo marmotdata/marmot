@@ -3,6 +3,7 @@ package modelconn
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -336,8 +337,8 @@ func TestCostAndContextCheck(t *testing.T) {
 
 func TestAFailedTestSaysWhichAddressToUse(t *testing.T) {
 	c := Connection{BaseURL: "http://models.example.com/v1"}
-	assert.Contains(t, explain(c, fmt.Errorf("chat completions api: dial tcp: %w", llm.ErrRefusedAddress)), "Marmot does not connect to http://models.example.com/v1, because it leads to a link-local or cloud metadata address")
-	assert.Contains(t, explain(c, fmt.Errorf("messages api: %w", &llm.RedirectError{To: "https://other.example.com"})), "redirects to https://other.example.com, which Marmot does not follow")
+	assert.Contains(t, Explain(c, fmt.Errorf("chat completions api: dial tcp: %w", llm.ErrRefusedAddress), true), "Marmot does not connect to http://models.example.com/v1, because it leads to a link-local or cloud metadata address")
+	assert.Contains(t, Explain(c, fmt.Errorf("messages api: %w", &llm.RedirectError{To: "https://other.example.com"}), true), "redirects to https://other.example.com, which Marmot does not follow")
 }
 
 // Each failure a person can cause while setting a model up says what to change, and an API key the server repeats is never shown or kept.
@@ -381,7 +382,34 @@ func TestAFailedTestSaysWhatIsWrong(t *testing.T) {
 			assert.False(t, res.OK)
 			assert.Contains(t, res.Message, tc.want)
 			assert.NotContains(t, res.Message, key)
+
+			_, err = m.Start("", nil).Send(t.Context(), llm.Turn{Text: "hi"})
+			if err == nil {
+				// The test itself tells this one from an answer
+				err = llm.ErrNotAModelAPI
+			}
+			plain := Explain(c, err, false)
+			assert.Contains(t, plain, "Ask an administrator")
+			for _, theirs := range []string{srv.URL, key, "base URL", "API key", "Server message"} {
+				assert.NotContains(t, plain, theirs)
+			}
 		})
+	}
+}
+
+// What someone who may not see the model's settings reads never names its address, whatever went wrong.
+func TestExplainKeepsTheConnectionFromOthers(t *testing.T) {
+	c := Connection{BaseURL: "http://192.0.2.7:11434/v1"}
+	for name, err := range map[string]error{
+		"refused address": fmt.Errorf("dial tcp: %w", llm.ErrRefusedAddress),
+		"redirect":        &llm.RedirectError{To: "https://other.example.com"},
+		"timeout":         context.DeadlineExceeded,
+		"unreachable":     errors.New("Post \"http://192.0.2.7:11434/v1/chat/completions\": dial tcp 192.0.2.7:11434: connect: connection refused"),
+		"busy":            &llm.RateLimitError{StatusCode: 429, Err: errors.New("429 from http://192.0.2.7:11434/v1")},
+	} {
+		plain := Explain(c, err, false)
+		assert.NotRegexp(t, `192\.0\.2\.7|example\.com|http`, plain, name)
+		assert.NotEmpty(t, plain, name)
 	}
 }
 

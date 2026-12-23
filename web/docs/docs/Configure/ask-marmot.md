@@ -89,7 +89,9 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "Choose a model for chat" | Models are connected, but none is the default. [Choose the model that answers](#choose-the-model-that-answers). |
 | "You don't have access to Ask Marmot" | Your role lacks `assistant:use`. Ask an administrator. |
 | "The connected model doesn't have room for Marmot's instructions." | Raise the context window the server runs the model with, then update **Context window** in **Settings → Models**. A lower **Maximum output tokens** also leaves more room. |
-| "Marmot couldn't finish that answer. Try again." | Select **Test** on the model in **Settings → Models**. The server's log has the model's error. |
+| A message that starts with "Marmot could not reach" or "The server" | The model did not answer. The message says why, in the words of **Test** in **Settings → Models**. See [fix connection errors](models.md#troubleshooting). |
+| "Ask an administrator to check the model in Settings." | The model did not answer. Someone who can manage models sees the full reason. |
+| "Marmot couldn't finish that answer. Try again." | The model answered, but not in a form Marmot can use. If it happens often, use a larger model. |
 | "Marmot is busy. Try again in a minute." | The model's API is over its rate limit. Wait, or raise the limit with your provider. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "That message looks like it holds a password, key or token, so it wasn't sent or saved." | Remove the credential and send the message again. |

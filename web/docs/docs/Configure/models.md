@@ -475,7 +475,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `no API key is set` | The server needs a key and the model has none. Enter one from the provider |
 | `The server does not know this model or path` | Check the model name. An OpenAI-compatible base URL ends where the API starts, often `/v1`. An Anthropic-compatible one leaves out `/v1`, because Marmot adds it |
 | `not as a model's API does` | The base URL leads to something else, such as a web page. Check the address and the **Protocol** |
-| `The model did not answer within 2 minutes` | A local server may still be loading the model. Wait for it to load, then test again |
+| `The model did not answer in time` | A local server may still be loading the model. Wait for it to load, then test again |
 | Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
 | **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
 | `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |

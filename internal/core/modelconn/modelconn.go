@@ -301,11 +301,11 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 	reply, err := m.Start("You are checking that a connection works.", nil).Send(ctx, llm.Turn{Text: "Reply with the single word OK."})
 	res := TestResult{LatencyMS: time.Since(started).Milliseconds()}
 	if err != nil {
-		res.Message = explain(c, err)
+		res.Message = Explain(c, err, true)
 		return res
 	}
 	if reply.Model == "" && reply.Text == "" {
-		res.Message = explain(c, llm.ErrNotAModelAPI)
+		res.Message = Explain(c, llm.ErrNotAModelAPI, true)
 		return res
 	}
 	res.OK = true
@@ -322,8 +322,11 @@ func testModel(ctx context.Context, c Connection, m llm.ChatModel) TestResult {
 	return res
 }
 
-// explain turns a failed test into what to check.
-func explain(c Connection, err error) string {
+// Explain is why a call to c's model failed and what to check, in one or two sentences for a person: the words of a connection's test, for chat and agents to use too. Only someone who manages the instance's models is told the address, what the server said and what to change. Anyone else gets the reason alone and is told to ask an administrator, so pass manages as false for text that others may read too.
+func Explain(c Connection, err error, manages bool) string {
+	if !manages {
+		return explainPlainly(err)
+	}
 	lower := strings.ToLower(err.Error())
 	where := c.BaseURL
 	if where == "" {
@@ -336,7 +339,7 @@ func explain(c Connection, err error) string {
 	case errors.As(err, &redirect):
 		return fmt.Sprintf("The server at %s redirects to %s, which Marmot does not follow so that the API key stays with the server it was given for. If the model is served there, use that address as the base URL.", where, short(redirect.To))
 	case errors.Is(err, context.DeadlineExceeded):
-		return "The model did not answer within 2 minutes. Check that the server is running and the model is loaded."
+		return "The model did not answer in time. Check that the server is running and the model is loaded."
 	case strings.Contains(lower, "connection refused"), strings.Contains(lower, "no such host"), strings.Contains(lower, "dial tcp"):
 		return fmt.Sprintf("Marmot could not reach %s. Check the base URL and that the server is running and reachable from Marmot.", where)
 	case errors.Is(err, llm.ErrRateLimited):
@@ -358,6 +361,30 @@ func explain(c Connection, err error) string {
 		return "The server does not know this model or path. " + checkPath(c) + " Server message: " + short(status.Message)
 	}
 	return fmt.Sprintf("The server answered with an error (status %d). Server message: %s", status.StatusCode, short(status.Message))
+}
+
+// explainPlainly is Explain for someone who may not see the model's settings: nothing in it comes from the connection or from what the server said.
+func explainPlainly(err error) string {
+	const ask = " Ask an administrator to check the model in Settings."
+	var redirect *llm.RedirectError
+	var status *llm.StatusError
+	switch {
+	case errors.Is(err, llm.ErrRateLimited):
+		return "The model is busy or over its rate limit. Try again later."
+	case errors.Is(err, llm.ErrRefusedAddress), errors.As(err, &redirect):
+		return "Marmot does not connect to the address the model is set up with." + ask
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The model did not answer in time." + ask
+	case errors.Is(err, llm.ErrNotAModelAPI):
+		return "Something answered at the model's address, but not as a model's API does." + ask
+	case !errors.As(err, &status):
+		return "Marmot could not reach the model." + ask
+	case status.StatusCode == http.StatusUnauthorized, status.StatusCode == http.StatusForbidden:
+		return "The model's server refused Marmot's request." + ask
+	case status.StatusCode == http.StatusNotFound:
+		return "The model's server does not know the model Marmot asked for." + ask
+	}
+	return fmt.Sprintf("The model's server answered with an error (status %d).", status.StatusCode) + ask
 }
 
 // checkPath is what to look at when the server knows no such model or path. An OpenAI-compatible base URL usually ends in /v1, and an Anthropic-compatible one never does, because the client adds it.

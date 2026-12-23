@@ -18,6 +18,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -513,7 +514,7 @@ func TestABusyModelSaysSoAtOnce(t *testing.T) {
 	}{
 		"with the wait":   {&llm.RateLimitError{StatusCode: 429, RetryAfter: 90500 * time.Millisecond, Err: errors.New("429")}, `{"code":"model_busy","retry_after":91}`},
 		"without a wait":  {&llm.RateLimitError{StatusCode: 529, Err: errors.New("529")}, `{"code":"model_busy"}`},
-		"any other error": {errors.New("connection reset"), `{"code":"model_failed"}`},
+		"any other error": {errors.New("connection reset"), `{"code":"model_failed","text":"Marmot could not reach the model. Ask an administrator to check the model in Settings."}`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -533,6 +534,37 @@ func TestABusyModelSaysSoAtOnce(t *testing.T) {
 				t.Errorf("the model was asked %d times", len(h.model.Turns))
 			}
 		})
+	}
+}
+
+// managesModels is a principal who holds models:manage and nothing else.
+type managesModels struct{ auth.Principal }
+
+func (managesModels) HasPermission(resource, action string) bool {
+	return resource == "models" && action == "manage"
+}
+
+// Someone who manages models reads what the connection's test would say and is offered the page to put it right.
+func TestAFailingModelSaysWhyToWhoManagesModels(t *testing.T) {
+	h := newHarness(t, PlanLimits{}, errors.New("chat completions api: dial tcp 192.0.2.1:11434: connect: connection refused"))
+	h.models.res.Connection.BaseURL = "http://192.0.2.1:11434/v1"
+	h.alice.Principal = managesModels{}
+	e := &events{}
+	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for i, name := range e.list {
+		if m, ok := e.data[i].(*Message); ok && name == "message" && m.Role != "user" {
+			got = append(got, m.Role+" "+string(m.Body))
+		}
+	}
+	want := []string{
+		`error {"code":"model_failed","text":"Marmot could not reach http://192.0.2.1:11434/v1. Check the base URL and that the server is running and reachable from Marmot."}`,
+		`navigate {"label":"Models in Settings","path":"/settings/models"}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("messages = %q, want %q", got, want)
 	}
 }
 

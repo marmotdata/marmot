@@ -28,6 +28,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
@@ -877,7 +878,7 @@ func (s *Service) run(ctx context.Context, c Caller, convID string, state *claim
 			case errors.Is(err, llm.ErrRateLimited) && ctx.Err() == nil:
 				s.busyMessage(saveCtx, convID, err, sink)
 			default:
-				s.errorMessage(saveCtx, convID, "model_failed", sink)
+				s.modelFailed(ctx, saveCtx, c, convID, sess, err, sink)
 			}
 			break
 		}
@@ -1244,6 +1245,18 @@ func (s *Service) errorMessage(ctx context.Context, convID, code string, sink Si
 	}
 	if m, err := s.store.addMessage(ctx, convID, "error", body, s.now()); err == nil {
 		sink.Event("message", m)
+	}
+}
+
+// modelsPage is where an administrator connects models and tests them.
+const modelsPage = "/settings/models"
+
+// modelFailed says why the model did not answer, in the words of its connection's test. Someone who manages models is offered the page to put it right; anyone else is told whom to ask, and nothing of the connection.
+func (s *Service) modelFailed(ctx, saveCtx context.Context, c Caller, convID string, sess *session, err error, sink Sink) {
+	manages := c.Principal != nil && c.Principal.HasPermission("models", "manage")
+	s.errorMessage(saveCtx, convID, "model_failed", sink, modelconn.Explain(sess.res.Connection, err, manages))
+	if manages {
+		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
 	}
 }
 
