@@ -12,7 +12,7 @@ import (
 
 // EncryptConfig encrypts sensitive fields in a plugin config using the ConfigSpec, including fields nested inside object fields
 func EncryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigField, encryptor *crypto.Encryptor) error {
-	return transformSensitiveFields(config, configSpec, func(path, value string) (string, error) {
+	return transformSensitiveFields(config, configSpec, func(path, value string, _ bool) (string, error) {
 		encrypted, err := encryptor.EncryptString(value)
 		if err != nil {
 			return "", fmt.Errorf("encrypting field %s: %w", path, err)
@@ -26,10 +26,10 @@ func DecryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigF
 	return decryptConfig(config, configSpec, encryptor, nil)
 }
 
-// decryptConfig is DecryptConfig that passes through a value at one of the unsettled paths that is not ciphertext, since a field that has just become sensitive may still be stored in plaintext
+// decryptConfig is DecryptConfig that passes through a value at one of the unsettled paths that is not ciphertext, since a field that has just become sensitive may still be stored in plaintext. So may one written in another letter case than the spec, which releases up to 0.16 did not encrypt
 func decryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigField, encryptor *crypto.Encryptor, unsettled []string) error {
-	return transformSensitiveFields(config, configSpec, func(path, value string) (string, error) {
-		if slices.Contains(unsettled, path) && !crypto.LooksEncrypted(value) {
+	return transformSensitiveFields(config, configSpec, func(path, value string, asSpelled bool) (string, error) {
+		if (!asSpelled || slices.Contains(unsettled, path)) && !crypto.LooksEncrypted(value) {
 			return value, nil
 		}
 		decrypted, err := encryptor.DecryptString(value)
@@ -43,7 +43,11 @@ func decryptConfig(config map[string]interface{}, configSpec []pluginsdk.ConfigF
 // EncryptPlaintextFields encrypts sensitive fields that are not already ciphertext and reports whether any changed, healing configs stored before nested fields were encrypted or while encryption was off
 func EncryptPlaintextFields(config map[string]interface{}, configSpec []pluginsdk.ConfigField, encryptor *crypto.Encryptor) (bool, error) {
 	changed := false
-	err := transformSensitiveFields(config, configSpec, func(path, value string) (string, error) {
+	err := transformSensitiveFields(config, configSpec, func(path, value string, asSpelled bool) (string, error) {
+		// A name in another letter case is encrypted when the pipeline is next saved, because the release before could not read it if a start had encrypted it.
+		if !asSpelled {
+			return value, nil
+		}
 		// Values shaped like ciphertext are left alone even if they do not decrypt, so a wrong key can never wrap real ciphertext a second time.
 		if value == SensitiveMask || crypto.LooksEncrypted(value) {
 			return value, nil
@@ -59,16 +63,16 @@ func EncryptPlaintextFields(config map[string]interface{}, configSpec []pluginsd
 }
 
 // transformSensitiveFields replaces every non-empty string at a sensitive path in config with the result of transform, including each object of a list along the path and each string a sensitive map or list holds, copying nested maps and lists on the way down so a shallow copy of config never changes its source
-func transformSensitiveFields(config map[string]interface{}, configSpec []pluginsdk.ConfigField, transform func(path, value string) (string, error)) error {
+func transformSensitiveFields(config map[string]interface{}, configSpec []pluginsdk.ConfigField, transform func(path, value string, asSpelled bool) (string, error)) error {
 	var err error
 	for _, path := range extractSensitiveFieldsFromSpec(configSpec, "") {
-		visitPath(config, path, true, func(parent map[string]interface{}, key string) {
+		visitPath(config, path, true, func(parent map[string]interface{}, key string, asSpelled bool) {
 			value, ok := parent[key]
 			if !ok || err != nil {
 				return
 			}
 			var transformed interface{}
-			transformed, err = transformSecret(value, func(s string) (string, error) { return transform(path, s) })
+			transformed, err = transformSecret(value, func(s string) (string, error) { return transform(path, s, asSpelled) })
 			if err == nil {
 				parent[key] = transformed
 			}
@@ -113,30 +117,34 @@ func transformSecret(value interface{}, transform func(string) (string, error)) 
 	return value, nil
 }
 
-// visitPath walks a dotted path through config and calls visit with each map that holds its final key, descending into every object of a list met along the way; when writable is set it replaces each map and list along the path with a copy before descending, so changes made through visit never reach a map or list the caller shares
-func visitPath(m map[string]interface{}, path string, writable bool, visit func(parent map[string]interface{}, key string)) {
-	visitParts(m, strings.Split(path, "."), writable, visit)
+// visitPath walks a dotted path through config and calls visit with each map that holds its final key and that key as the map spells it, saying whether the whole path is spelled as given, descending into every object of a list met along the way; when writable is set it replaces each map and list along the path with a copy before descending, so changes made through visit never reach a map or list the caller shares
+func visitPath(m map[string]interface{}, path string, writable bool, visit func(parent map[string]interface{}, key string, asSpelled bool)) {
+	visitParts(m, strings.Split(path, "."), true, writable, visit)
 }
 
-func visitParts(m map[string]interface{}, parts []string, writable bool, visit func(parent map[string]interface{}, key string)) {
-	if m == nil {
-		return
+func visitParts(m map[string]interface{}, parts []string, asSpelled, writable bool, visit func(parent map[string]interface{}, key string, asSpelled bool)) {
+	for _, key := range SettingKeys(m, parts[0]) {
+		if len(parts) == 1 {
+			visit(m, key, asSpelled && key == parts[0])
+			continue
+		}
+		visitWithin(m, key, parts[1:], asSpelled && key == parts[0], writable, visit)
 	}
-	if len(parts) == 1 {
-		visit(m, parts[0])
-		return
-	}
-	switch next := m[parts[0]].(type) {
+}
+
+// visitWithin goes on to the rest of a path in what m holds under key.
+func visitWithin(m map[string]interface{}, key string, rest []string, asSpelled, writable bool, visit func(parent map[string]interface{}, key string, asSpelled bool)) {
+	switch next := m[key].(type) {
 	case map[string]interface{}:
 		if writable {
 			next = maps.Clone(next)
-			m[parts[0]] = next
+			m[key] = next
 		}
-		visitParts(next, parts[1:], writable, visit)
+		visitParts(next, rest, asSpelled, writable, visit)
 	case []interface{}:
 		if writable {
 			next = slices.Clone(next)
-			m[parts[0]] = next
+			m[key] = next
 		}
 		for i, item := range next {
 			obj, ok := item.(map[string]interface{})
@@ -147,40 +155,40 @@ func visitParts(m map[string]interface{}, parts []string, writable bool, visit f
 				obj = maps.Clone(obj)
 				next[i] = obj
 			}
-			visitParts(obj, parts[1:], writable, visit)
+			visitParts(obj, rest, asSpelled, writable, visit)
 		}
 	}
 }
 
-// visitPathPair walks a dotted path through config and previous together as visitPath does without copying, pairing the objects of a list by position, and calls visit with the map holding the final key in config and the matching map in previous, which is nil where previous has no such place
-func visitPathPair(m, previous map[string]interface{}, path string, visit func(parent, prevParent map[string]interface{}, key string)) {
+// visitPathPair walks a dotted path through config and previous together as visitPath does without copying, pairing the objects of a list by position, and calls visit with the map holding the final key in config, that key as the map spells it and what previous holds in the same place under any spelling
+func visitPathPair(m, previous map[string]interface{}, path string, visit func(parent map[string]interface{}, key string, prevValue interface{}, hasPrev bool)) {
 	visitPartsPair(m, previous, strings.Split(path, "."), visit)
 }
 
-func visitPartsPair(m, previous map[string]interface{}, parts []string, visit func(parent, prevParent map[string]interface{}, key string)) {
-	if m == nil {
-		return
-	}
-	if len(parts) == 1 {
-		visit(m, previous, parts[0])
-		return
-	}
-	switch next := m[parts[0]].(type) {
-	case map[string]interface{}:
-		prevNext, _ := previous[parts[0]].(map[string]interface{})
-		visitPartsPair(next, prevNext, parts[1:], visit)
-	case []interface{}:
-		prevList, _ := previous[parts[0]].([]interface{})
-		for i, item := range next {
-			obj, ok := item.(map[string]interface{})
-			if !ok {
-				continue
+func visitPartsPair(m, previous map[string]interface{}, parts []string, visit func(parent map[string]interface{}, key string, prevValue interface{}, hasPrev bool)) {
+	for _, key := range SettingKeys(m, parts[0]) {
+		prevValue, hasPrev := settingValue(previous, key)
+		if len(parts) == 1 {
+			visit(m, key, prevValue, hasPrev)
+			continue
+		}
+		switch next := m[key].(type) {
+		case map[string]interface{}:
+			prevNext, _ := prevValue.(map[string]interface{})
+			visitPartsPair(next, prevNext, parts[1:], visit)
+		case []interface{}:
+			prevList, _ := prevValue.([]interface{})
+			for i, item := range next {
+				obj, ok := item.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				var prevObj map[string]interface{}
+				if i < len(prevList) {
+					prevObj, _ = prevList[i].(map[string]interface{})
+				}
+				visitPartsPair(obj, prevObj, parts[1:], visit)
 			}
-			var prevObj map[string]interface{}
-			if i < len(prevList) {
-				prevObj, _ = prevList[i].(map[string]interface{})
-			}
-			visitPartsPair(obj, prevObj, parts[1:], visit)
 		}
 	}
 }

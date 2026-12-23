@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
@@ -55,11 +56,8 @@ func (p Policy) CheckConfig(meta pluginsdk.Meta, config map[string]any) error {
 func (p Policy) checkLevel(spec []pluginsdk.ConfigField, config map[string]any, prefix string, errs *[]pluginsdk.ValidationError) {
 	known := make(map[string]bool, len(config))
 	for _, f := range spec {
-		// Plugins read their config as JSON, where a setting's name matches in any letter case.
-		for key, value := range config {
-			if !strings.EqualFold(key, f.Name) {
-				continue
-			}
+		for _, key := range plugin.SettingKeys(config, f.Name) {
+			value := config[key]
 			known[key] = true
 			if value == nil {
 				continue

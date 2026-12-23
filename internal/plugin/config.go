@@ -32,7 +32,7 @@ func (r RawPluginConfig) MaskSensitiveFields(configStruct interface{}) RawPlugin
 }
 
 func maskFieldInMap(m map[string]interface{}, path string) {
-	visitPath(m, path, true, func(parent map[string]interface{}, key string) {
+	visitPath(m, path, true, func(parent map[string]interface{}, key string, _ bool) {
 		if value, ok := parent[key]; ok {
 			parent[key], _ = transformSecret(value, func(string) (string, error) { return SensitiveMask, nil })
 		}
@@ -155,12 +155,8 @@ func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, config
 	var apply []func()
 	var restoredPaths []string
 	for _, path := range sensitive {
-		visitPathPair(config, previous, path, func(parent, prevParent map[string]interface{}, key string) {
-			value, ok := parent[key]
-			if !ok {
-				return
-			}
-			prevValue, hasPrev := prevParent[key]
+		visitPathPair(config, previous, path, func(parent map[string]interface{}, key string, prevValue interface{}, hasPrev bool) {
+			value := parent[key]
 			restored, didRestore, keep := restoreMasked(value, prevValue, hasPrev)
 			if !keep {
 				apply = append(apply, func() { delete(parent, key) })
@@ -281,7 +277,7 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 		delete(settings, key)
 	}
 	for _, path := range sensitive {
-		visitPath(settings, path, false, func(parent map[string]interface{}, key string) {
+		visitPath(settings, path, false, func(parent map[string]interface{}, key string, _ bool) {
 			delete(parent, key)
 		})
 	}

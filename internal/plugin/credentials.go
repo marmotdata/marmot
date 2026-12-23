@@ -22,10 +22,7 @@ func CredentialsForPlugin(pluginID string, config map[string]any) (values, ordin
 }
 
 func credentials(config map[string]any, spec []pluginsdk.ConfigField) (values, ordinary []string) {
-	sensitive := map[string]bool{}
-	for _, path := range extractSensitiveFieldsFromSpec(spec, "") {
-		sensitive[path] = true
-	}
+	sensitive := extractSensitiveFieldsFromSpec(spec, "")
 	add := func(v ...string) {
 		for _, s := range v {
 			if s != "" && s != SensitiveMask {
@@ -72,7 +69,7 @@ func credentials(config map[string]any, spec []pluginsdk.ConfigField) (values, o
 		if isText {
 			add(passwordsWithin(s)...)
 		}
-		if sensitive[path] {
+		if slices.ContainsFunc(sensitive, func(s string) bool { return SameSetting(s, path) }) {
 			if isText {
 				add(s)
 			} else {
