@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -68,6 +69,8 @@ type chatDeps struct {
 	Settings  settings.Store
 	Users     user.Service
 	Teams     chatops.Teams
+	// Inbox tells people in Marmot what happens to their chat accounts.
+	Inbox     *notification.Service
 	Tokens    auth.Service
 	Audience  auth.AudienceResolver
 	Assistant *assistant.Service
@@ -90,7 +93,7 @@ func newChat(cfg *config.Config, deps chatDeps, announcer *converse.Announcer, g
 	connections := chatops.NewConnections(deps.DB, deps.Encryptor, deps.Platforms...)
 	bots := chatops.Deps{
 		DB: deps.DB, Conns: connections, Platforms: deps.Platforms, Users: deps.Users, Teams: deps.Teams, Settings: deps.Settings,
-		Changes: deps.Changes, Audience: deps.Audience,
+		Changes: deps.Changes, Audience: deps.Audience, Notify: notifyOf(deps.Inbox),
 	}
 	if deps.Agents != nil {
 		bots.Agents = deps.Agents
@@ -121,4 +124,15 @@ func (s *Server) StartChat(bots chatops.ConfigBots) {
 	s.chat.connections.UseConfig(bots)
 	s.assistant.SetChatApprovals(s.chatGate.mayApprove)
 	s.chat.service.Start(context.Background())
+}
+
+// notifyOf tells one person something in Marmot.
+func notifyOf(inbox *notification.Service) func(ctx context.Context, userID, title, message string) error {
+	return func(ctx context.Context, userID, title, message string) error {
+		_, err := inbox.CreateSync(ctx, notification.CreateNotificationInput{
+			Recipients: []notification.Recipient{{Type: notification.RecipientTypeUser, ID: userID}}, Type: notification.TypeSystem, Title: title, Message: message,
+			Data: map[string]interface{}{"link": "/account"},
+		})
+		return err
+	}
 }

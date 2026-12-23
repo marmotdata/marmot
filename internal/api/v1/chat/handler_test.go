@@ -342,6 +342,16 @@ func TestAnotherTokenNeedsARecentSignIn(t *testing.T) {
 	assert.Contains(t, f.refused(http.StatusBadRequest, "invalid", f.admin, "PUT", path, `{"bot_token":"two-other","app_token":"`+appToken+`"}`), "another workspace")
 }
 
+func TestALinkCodeNeedsARecentSignIn(t *testing.T) {
+	f := newFixture(t)
+	f.connect()
+	body := `{"provider":"slack"}`
+	f.refused(http.StatusForbidden, "reauth_required", f.adminToken(map[string]any{"auth_time": time.Now().Add(-24 * time.Hour)}), "POST", "/chat/links/code", body)
+	var code chatops.LinkCode
+	f.want(http.StatusCreated, f.admin, "POST", "/chat/links/code", body, &code)
+	assert.NotEmpty(t, code.Code)
+}
+
 func TestWithoutAnEncryptionKeyNoTokenIsTaken(t *testing.T) {
 	f := newFixture(t, withoutKey)
 	var list Connections

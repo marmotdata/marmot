@@ -778,7 +778,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc, runsSvc, scheduleSvc)
 	}
 	server.chat = newChat(config, chatDeps{
-		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Tokens: authSvc, Audience: audience,
+		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Inbox: notificationSvc, Tokens: authSvc, Audience: audience,
 		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
 	}, announcer, gate)
 	// Once everything that hears of what a run changes is in place

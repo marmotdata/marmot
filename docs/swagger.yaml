@@ -14143,7 +14143,9 @@ paths:
       - application/json
       description: 'Make a one-time code to send from a chat account, which links
         it to the caller. It is shown once and lapses in ten minutes. Only the person''s
-        own sign-in can make one: an API key or an app signed in as them cannot.'
+        own sign-in can make one, and a recent one: an API key or an app signed in
+        as them cannot. The person is told in Marmot when an account is linked. Signing
+        out everywhere or a new password removes their links.'
       operationId: createChatLinkCode
       parameters:
       - description: Platform of the account

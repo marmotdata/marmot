@@ -187,6 +187,9 @@ type world struct {
 	agents    Agents
 	changes   Changes
 	audience  auth.AudienceResolver
+
+	mu       sync.Mutex
+	notified []string
 }
 
 func newWorld(t *testing.T, more ...chat.Platform) *world {
@@ -211,7 +214,7 @@ func newWorld(t *testing.T, more ...chat.Platform) *world {
 func (w *world) service(conns *Connections, approve *bool) *Service {
 	s := NewService(Config{RootURL: "https://marmot.example", ApproveFromChat: approve}, Deps{
 		DB: w.db, Conns: conns, Platforms: w.platforms, Users: w.users, Teams: w.teams, Settings: settings.NewPostgresStore(w.db),
-		Agents: w.agents, Changes: w.changes, Audience: w.audience,
+		Agents: w.agents, Changes: w.changes, Audience: w.audience, Notify: w.notify,
 	})
 	s.now = func() time.Time { return w.now }
 	return s
@@ -285,3 +288,10 @@ func (w *world) linkedTo(who string) string {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func (w *world) notify(_ context.Context, userID, title, message string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.notified = append(w.notified, userID+": "+title+": "+message)
+	return nil
+}

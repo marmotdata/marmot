@@ -369,6 +369,9 @@ func TestAWholeServerOnSlack(t *testing.T) {
 	s.opened()
 	s.link("alice")
 	s.link("bob")
+	require.Eventually(t, func() bool {
+		return s.count(`SELECT COUNT(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.username = 'alice' AND n.type = 'system' AND n.title = 'A Slack account was linked to you'`) == 1
+	}, slackPatience, 20*time.Millisecond)
 
 	s.says("alice", "", "who owns orders?")
 	s.sees("DALICE", "Ada owns orders.")

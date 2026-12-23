@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -126,6 +127,57 @@ func TestAPersonHasOneAccountInAWorkspaceAndEveryMoveIsRecorded(t *testing.T) {
 	w.say(h, "U2", chat.CommandLink, w.code(w.bob))
 	assert.Equal(t, "bob", w.linkedTo("U2"))
 	assert.Equal(t, 1, w.count(`chat_link_events WHERE user_id = $1 AND previous_user_id = $2`, w.bob.ID, w.alice.ID))
+}
+
+func TestAPersonHearsOfALinkAndTheReplacedAccountToo(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	w.say(h, "U1", chat.CommandLink, w.code(w.alice))
+	w.svc.telling.Wait()
+	require.Len(t, w.notified, 1)
+	assert.Contains(t, w.notified[0], w.alice.ID)
+	assert.Contains(t, w.notified[0], "Name of U1")
+	assert.Contains(t, w.notified[0], "Space one")
+	assert.Empty(t, w.fake.Texts())
+
+	w.say(h, "U2", chat.CommandLink, w.code(w.alice))
+	w.svc.telling.Wait()
+	require.Len(t, w.notified, 2)
+	assert.Contains(t, w.notified[1], "Name of U2")
+	calls := w.fake.Calls()
+	require.Len(t, calls, 1)
+	assert.Equal(t, "dm-U1", calls[0].To.ChannelID)
+	assert.Contains(t, calls[0].Out.Text, "no longer linked")
+}
+
+func TestSigningOutEverywhereEndsLinksAndCodes(t *testing.T) {
+	for name, signOut := range map[string]func(w *world) error{
+		"sign out everywhere": func(w *world) error { return w.users.InvalidateSessions(w.ctx, w.alice.ID) },
+		"a password to change": func(w *world) error {
+			return w.users.RequirePasswordChange(w.ctx, w.alice.ID)
+		},
+		"a password someone else set": func(w *world) error {
+			password := "another-long-password"
+			_, err := w.users.Update(w.ctx, w.alice.ID, user.UpdateUserInput{Password: &password})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			h := w.handler(w.connect("one-a"))
+			w.say(h, "U1", chat.CommandLink, w.code(w.alice))
+			w.say(h, "U2", chat.CommandLink, w.code(w.bob))
+			code := w.code(w.alice)
+			require.NoError(t, signOut(w))
+			assert.Empty(t, w.linkedTo("U1"))
+			assert.Contains(t, w.say(h, "U3", chat.CommandLink, code), "wrong or has expired")
+			assert.Equal(t, "bob", w.linkedTo("U2"), "nobody else is unlinked")
+			assert.Equal(t, 1, w.count(`chat_link_events WHERE action = 'unlinked' AND method = 'signed_out' AND user_id = $1 AND external_user_id = 'U1'`, w.alice.ID))
+
+			w.exec(`UPDATE users SET name = 'Alice B' WHERE id = $1`, w.bob.ID)
+			assert.Equal(t, "bob", w.linkedTo("U2"))
+		})
+	}
 }
 
 func TestAnAccountIsNeverMatchedByItsName(t *testing.T) {

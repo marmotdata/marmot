@@ -26,6 +26,8 @@ const (
 	// maxWrongCodes locks a chat account out of linking for lockoutFor.
 	maxWrongCodes = 5
 	lockoutFor    = 10 * time.Minute
+	// tellFor bounds saying that an account was linked.
+	tellFor = 20 * time.Second
 )
 
 // reservedUsernames are users nobody signs in to as themselves, so no chat account can be theirs.
@@ -191,7 +193,7 @@ func (s *Service) link(ctx context.Context, accounts []account, code string) str
 	if !ok {
 		return "That is not a Marmot link code. " + howToLink(actor.Provider)
 	}
-	l, err := s.store.redeem(ctx, accounts, norm, now)
+	l, replaced, err := s.store.redeem(ctx, accounts, norm, now)
 	if errors.Is(err, ErrNotFound) {
 		return "That code is wrong or has expired. Make a new one in Marmot."
 	}
@@ -200,11 +202,57 @@ func (s *Service) link(ctx context.Context, accounts []account, code string) str
 		return replyTryLater
 	}
 	log.Info().Str("provider", actor.Provider).Str("user_id", l.UserID).Msg("Chat account linked")
+	s.telling.Go(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tellFor)
+		defer cancel()
+		s.tellLinked(ctx, l, replaced)
+	})
 	u, err := s.users.Get(ctx, l.UserID)
 	if err != nil || u == nil {
 		return "Linked to your Marmot user."
 	}
 	return "Linked to Marmot user " + chat.Escape(u.Username) + "."
+}
+
+// tellLinked tells a person in Marmot which account was linked to them, and each account that was replaced that it no longer is, so that nobody is linked or unlinked without hearing of it.
+func (s *Service) tellLinked(ctx context.Context, l *Link, replaced []account) {
+	where := strings.ToUpper(l.Provider[:1]) + l.Provider[1:]
+	if s.notify != nil {
+		who := l.ExternalName
+		if who == "" {
+			who = l.ExternalUserID
+		}
+		message := "The " + where + " account " + who + " can now ask Marmot and act in it as you."
+		if l.WorkspaceName != "" {
+			message = "The " + where + " account " + who + " in " + l.WorkspaceName + " can now ask Marmot and act in it as you."
+		}
+		message += " If this was not you, unlink it under Account, Chat accounts and change your password."
+		if err := s.notify(ctx, l.UserID, "A "+where+" account was linked to you", message); err != nil {
+			log.Warn().Err(err).Str("user_id", l.UserID).Msg("Telling someone that a chat account was linked to them failed")
+		}
+	}
+	told := map[string]bool{}
+	for _, a := range replaced {
+		if told[a.actor.UserID] {
+			continue
+		}
+		told[a.actor.UserID] = true
+		if err := s.sayDirectly(ctx, a, "This account is no longer linked to Marmot, because another account was linked in its place. If this was not you, change your Marmot password."); err != nil {
+			log.Warn().Err(err).Str("connection_id", a.connectionID).Msg("Telling a chat account that it is no longer linked failed")
+		}
+	}
+}
+
+func (s *Service) sayDirectly(ctx context.Context, a account, text string) error {
+	creds, p, err := s.Credentials(ctx, a.connectionID)
+	if err != nil {
+		return err
+	}
+	channel, err := p.DirectChannel(ctx, creds, a.actor.UserID)
+	if err == nil {
+		_, err = p.Send(ctx, creds, chat.Target{ChannelID: channel}, chat.Outgoing{Text: text})
+	}
+	return Clean(creds, err)
 }
 
 func (s *Service) unlink(ctx context.Context, accounts []account) string {

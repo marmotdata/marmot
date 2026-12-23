@@ -329,10 +329,15 @@ func (s *store) countAttempt(ctx context.Context, actor chat.Actor, now time.Tim
 }
 
 // redeem uses a code once and links the accounts, which are one person's, to the code's user, in one transaction so that a code can never link twice. It returns ErrNotFound for a code that is unknown, expired, for another platform or of someone no longer active.
-func (s *store) redeem(ctx context.Context, accounts []account, code string, now time.Time) (*Link, error) {
+//
+// replaced are the accounts the user had linked before in the same workspaces, which no longer are.
+func (s *store) redeem(ctx context.Context, accounts []account, code string, now time.Time) (l *Link, replaced []account, err error) {
 	actor := accounts[0].actor
-	var l *Link
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// The user comes first, as when someone is signed out everywhere, so that neither waits for the other
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = (SELECT user_id FROM chat_link_codes WHERE code_sha256 = $1 AND provider = $2) FOR NO KEY UPDATE`, hashCode(code), actor.Provider); err != nil {
+			return err
+		}
 		var userID string
 		var live bool
 		err := tx.QueryRow(ctx, `DELETE FROM chat_link_codes c USING users u WHERE c.code_sha256 = $1 AND c.provider = $2 AND u.id = c.user_id
@@ -345,20 +350,26 @@ func (s *store) redeem(ctx context.Context, accounts []account, code string, now
 			return err
 		}
 		for _, a := range accounts {
-			if l, err = saveLink(ctx, tx, userID, a.actor, methodCode); err != nil {
+			var before []string
+			if l, before, err = saveLink(ctx, tx, userID, a.actor, methodCode); err != nil {
 				return err
+			}
+			for _, id := range before {
+				old := a
+				old.actor.UserID, old.actor.Name = id, ""
+				replaced = append(replaced, old)
 			}
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM chat_link_attempts WHERE provider = $1 AND workspace_id = $2 AND external_user_id = $3`, actor.Provider, attemptsIn(actor), actor.UserID)
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("linking a chat account: %w", err)
+		return nil, nil, fmt.Errorf("linking a chat account: %w", err)
 	}
 	if l == nil {
-		return nil, ErrNotFound
+		return nil, nil, ErrNotFound
 	}
-	return l, nil
+	return l, replaced, nil
 }
 
 // How a link was made or removed, as chat_link_events records it.
@@ -371,35 +382,36 @@ const (
 	methodMarmot = "marmot"
 	// methodAdmin is an administrator removing someone's link.
 	methodAdmin = "admin"
+	// signed_out is recorded by the database, when someone is signed out everywhere.
 )
 
-// saveLink links actor's account to userID. A person keeps one account in a workspace, so any other they had linked there is replaced, and an account linked to someone else moves to them. Both are recorded.
-func saveLink(ctx context.Context, tx pgx.Tx, userID string, actor chat.Actor, method string) (*Link, error) {
+// saveLink links actor's account to userID. A person keeps one account in a workspace, so any other they had linked there is replaced, and an account linked to someone else moves to them. Both are recorded, and replaced are the accounts of the first kind.
+func saveLink(ctx context.Context, tx pgx.Tx, userID string, actor chat.Actor, method string) (l *Link, replaced []string, err error) {
 	// One link at a time for a person, so that two codes at once cannot leave them with two accounts
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rows, err := tx.Query(ctx, `DELETE FROM chat_account_links
 		WHERE user_id = $1 AND provider = $2 AND workspace_id = $3 AND external_user_id <> $4
 		RETURNING external_user_id`, userID, actor.Provider, actor.WorkspaceID, actor.UserID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	replaced, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	replaced, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var previous string
 	err = tx.QueryRow(ctx, `SELECT user_id::text FROM chat_account_links WHERE provider = $1 AND workspace_id = $2 AND external_user_id = $3 FOR UPDATE`,
 		actor.Provider, actor.WorkspaceID, actor.UserID).Scan(&previous)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
+		return nil, nil, err
 	}
 	if previous == userID {
 		previous = ""
 	}
 	name := chat.Truncate(strings.ToValidUTF8(actor.Name, ""), 255)
-	l, err := scanLink(tx.QueryRow(ctx, `
+	l, err = scanLink(tx.QueryRow(ctx, `
 		INSERT INTO chat_account_links (user_id, provider, workspace_id, workspace_name, external_user_id, external_name)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (provider, workspace_id, external_user_id) DO UPDATE SET
@@ -407,12 +419,12 @@ func saveLink(ctx context.Context, tx pgx.Tx, userID string, actor chat.Actor, m
 		RETURNING `+linkColumns,
 		userID, actor.Provider, actor.WorkspaceID, chat.Truncate(actor.WorkspaceName, 255), actor.UserID, name))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO chat_link_events (user_id, action, method, provider, workspace_id, external_user_id, external_name, replaced_external_user_id, previous_user_id)
 		VALUES ($1, 'linked', $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, '')::uuid)`,
 		userID, method, actor.Provider, actor.WorkspaceID, actor.UserID, name, strings.Join(replaced[:min(1, len(replaced))], ""), previous)
-	return l, err
+	return l, replaced, err
 }
 
 // deleteLinks removes the links where matches and records each. by is the administrator who did it, or empty.

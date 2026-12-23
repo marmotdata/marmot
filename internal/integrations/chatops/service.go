@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,6 +42,8 @@ type Deps struct {
 	Changes Changes
 	// Audience says what everyone who reads a channel may do. Without it, a channel is told only that there is something to open in Marmot.
 	Audience auth.AudienceResolver
+	// Notify tells a user something in Marmot. Without it, nobody is told there that an account was linked to theirs.
+	Notify func(ctx context.Context, userID, title, message string) error
 }
 
 // Conversation takes what people say to a bot and the buttons they press. It is set with SetConversation; until then a bot only links accounts. Each method is chat.Handler's own, for the connection it came in on. It hears each event once, and only from a workspace somebody connected.
@@ -67,7 +70,10 @@ type Service struct {
 	changes   Changes
 	audience  auth.AudienceResolver
 	talk      Conversation
+	notify    func(ctx context.Context, userID, title, message string) error
 	now       func() time.Time
+	// telling is what is still being said about links.
+	telling sync.WaitGroup
 
 	lease    *lease
 	listener *supervisor
@@ -78,7 +84,7 @@ func NewService(cfg Config, deps Deps) *Service {
 	s := &Service{
 		cfg: cfg, store: &store{db: deps.DB}, conns: deps.Conns, platforms: newPlatforms(deps.Platforms),
 		users: deps.Users, teams: deps.Teams, access: deps.Access, settings: deps.Settings, now: time.Now,
-		agents: deps.Agents, changes: deps.Changes, audience: deps.Audience,
+		agents: deps.Agents, changes: deps.Changes, audience: deps.Audience, notify: deps.Notify,
 		lease: newLease(deps.DB),
 	}
 	if s.access == nil {
@@ -107,6 +113,7 @@ func (s *Service) Start(ctx context.Context) {
 func (s *Service) Stop() {
 	if s != nil {
 		s.listener.stop()
+		s.telling.Wait()
 	}
 }
 

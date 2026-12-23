@@ -471,7 +471,7 @@ func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 
 // createLinkCode makes a code to link an account with
 // @Summary Create a chat link code
-// @Description Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one: an API key or an app signed in as them cannot.
+// @Description Make a one-time code to send from a chat account, which links it to the caller. It is shown once and lapses in ten minutes. Only the person's own sign-in can make one, and a recent one: an API key or an app signed in as them cannot. The person is told in Marmot when an account is linked. Signing out everywhere or a new password removes their links.
 // @Tags chat
 // @Accept json
 // @Produce json
@@ -490,6 +490,10 @@ func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) createLinkCode(w http.ResponseWriter, r *http.Request) {
 	var in LinkCodeRequest
 	if !common.DecodeStrict(w, r, maxBody, &in, false) || !h.inPerson(w, r) {
+		return
+	}
+	if !common.SignedInRecently(r, h.authService, time.Now()) {
+		common.RespondCoded(w, http.StatusForbidden, "reauth_required", "Sign in again to link a chat account")
 		return
 	}
 	code, err := h.Service.CreateLinkCode(r.Context(), editor(r).UserID, in.Provider)
