@@ -1,0 +1,246 @@
+package chatops
+
+import (
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+)
+
+func TestACodeLinksOnceAndIsKeptOnlyAsAHash(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	code, err := w.svc.CreateLinkCode(w.ctx, w.alice.ID, "telegram")
+	require.NoError(t, err)
+	assert.Equal(t, "/start "+code.Code, code.Command)
+	assert.Equal(t, []LinkURL{{Name: "Space one", URL: "https://t.me/marmot_bot?start=" + code.Code}}, code.URLs)
+	plain, ok := normaliseCode(code.Code)
+	require.True(t, ok)
+	assert.Zero(t, w.count(`chat_link_codes c WHERE c::text ILIKE '%' || $1 || '%' OR encode(code_sha256, 'escape') LIKE '%' || $1 || '%'`, plain))
+	assert.Equal(t, 1, w.count(`chat_link_codes WHERE code_sha256 = sha256($1)`, []byte(plain)))
+
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, strings.ToLower(code.Code)), "alice")
+	assert.Equal(t, "alice", w.linkedTo("U1"))
+	assert.Contains(t, w.say(h, "U2", chat.CommandLink, code.Code), "wrong or has expired")
+	assert.Empty(t, w.linkedTo("U2"))
+	assert.Equal(t, 1, w.count(`chat_link_events WHERE action = 'linked' AND method = 'code' AND user_id = $1 AND external_user_id = 'U1'`, w.alice.ID))
+}
+
+func TestACodeUsedByManyAtOnceLinksOne(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	code := w.code(w.alice)
+	var wg sync.WaitGroup
+	for _, who := range []string{"U1", "U2", "U3", "U4", "U5", "U6"} {
+		wg.Go(func() {
+			h.Command(w.ctx, chat.Command{EventID: who, Actor: actor(who), Direct: true, Name: chat.CommandLink, Arg: code})
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, 1, w.count(`chat_account_links`))
+	assert.Equal(t, 1, w.count(`chat_link_events`))
+}
+
+func TestACodeExpiresAndANewOneReplacesTheLast(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	first := w.code(w.alice)
+	second := w.code(w.alice)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, first), "wrong or has expired")
+	w.now = w.now.Add(linkCodeTTL)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, second), "wrong or has expired")
+	assert.Zero(t, w.count(`chat_account_links`))
+}
+
+func TestACodeIsForThePlatformItWasMadeFor(t *testing.T) {
+	w := newWorld(t, newPlatform("discord"))
+	h := w.handler(w.connect("one-a"))
+	code, err := w.svc.CreateLinkCode(w.ctx, w.alice.ID, "discord")
+	require.NoError(t, err)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, code.Code), "wrong or has expired")
+	_, err = w.svc.CreateLinkCode(w.ctx, w.alice.ID, "irc")
+	var invalid *ValidationError
+	require.ErrorAs(t, err, &invalid)
+}
+
+func TestWrongCodesLockAnAccountOut(t *testing.T) {
+	w := newWorld(t)
+	conn := w.connect("one-a")
+	h := w.handler(conn)
+	for range maxWrongCodes {
+		assert.Contains(t, w.say(h, "U1", chat.CommandLink, "AAAA-AAAA"), "wrong or has expired")
+	}
+	code := w.code(w.alice)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, code), "Too many")
+
+	// Another replica, or this one after a restart, knows too
+	w.svc = w.service(w.conns, nil)
+	h = w.handler(conn)
+	w.now = w.now.Add(lockoutFor / 2)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, code), "Too many")
+	assert.Zero(t, w.count(`chat_account_links`))
+	assert.Contains(t, w.say(h, "U2", chat.CommandLink, code), "alice", "another account is not held back")
+
+	// Trying on while locked out does not make it longer
+	w.now = w.now.Add(lockoutFor / 2)
+	assert.Contains(t, w.say(h, "U1", chat.CommandLink, w.code(w.bob)), "bob")
+	assert.Zero(t, w.count(`chat_link_attempts WHERE external_user_id = 'U1'`), "a right code clears the count")
+}
+
+func TestManyWrongCodesAtOnceDoNotPassTheLimit(t *testing.T) {
+	w := newWorld(t)
+	w.connect("one-a")
+	var mu sync.Mutex
+	allowed := 0
+	var wg sync.WaitGroup
+	for range 4 * maxWrongCodes {
+		wg.Go(func() {
+			ok, err := w.svc.store.countAttempt(w.ctx, actor("U1"), w.now)
+			assert.NoError(t, err)
+			mu.Lock()
+			defer mu.Unlock()
+			if ok {
+				allowed++
+			}
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, maxWrongCodes, allowed)
+}
+
+func TestAPersonHasOneAccountInAWorkspaceAndEveryMoveIsRecorded(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	w.say(h, "U1", chat.CommandLink, w.code(w.alice))
+	w.say(h, "U2", chat.CommandLink, w.code(w.alice))
+	assert.Empty(t, w.linkedTo("U1"))
+	assert.Equal(t, "alice", w.linkedTo("U2"))
+	assert.Equal(t, 1, w.count(`chat_link_events WHERE external_user_id = 'U2' AND replaced_external_user_id = 'U1'`))
+
+	w.say(h, "U2", chat.CommandLink, w.code(w.bob))
+	assert.Equal(t, "bob", w.linkedTo("U2"))
+	assert.Equal(t, 1, w.count(`chat_link_events WHERE user_id = $1 AND previous_user_id = $2`, w.bob.ID, w.alice.ID))
+}
+
+func TestAnAccountIsNeverMatchedByItsName(t *testing.T) {
+	w := newWorld(t)
+	w.connect("one-a")
+	a := actor("U1")
+	a.Name = "alice"
+	_, _, err := w.svc.LinkedUser(w.ctx, a)
+	require.ErrorIs(t, err, ErrNotLinked)
+}
+
+func TestALinkStopsWithItsUser(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	w.say(h, "U1", chat.CommandLink, w.code(w.alice))
+	w.exec(`DELETE FROM role_permissions USING permissions p WHERE p.id = permission_id AND p.name = 'link_chat'`)
+	assert.Empty(t, w.linkedTo("U1"), "without permission to use chat")
+	_, err := w.svc.CreateLinkCode(w.ctx, w.alice.ID, "telegram")
+	require.ErrorIs(t, err, ErrNotLinked)
+	w.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = 'user' AND p.name = 'link_chat'`)
+	require.Equal(t, "alice", w.linkedTo("U1"))
+
+	code := w.code(w.alice)
+	w.exec(`UPDATE users SET active = FALSE WHERE id = $1`, w.alice.ID)
+	assert.Empty(t, w.linkedTo("U1"))
+	assert.Contains(t, w.say(h, "U2", chat.CommandLink, code), "wrong or has expired", "a code of someone who has since left")
+}
+
+func TestNobodyIsLinkedToOneOfMarmotsOwnUsers(t *testing.T) {
+	w := newWorld(t)
+	w.connect("one-a")
+	w.exec(`UPDATE users SET username = 'scheduler' WHERE id = $1`, w.alice.ID)
+	_, err := w.svc.CreateLinkCode(w.ctx, w.alice.ID, "telegram")
+	require.ErrorIs(t, err, ErrNotLinked)
+}
+
+func TestUnlinkingIsRecordedWithWhoDidIt(t *testing.T) {
+	w := newWorld(t)
+	conn := w.connect("one-a")
+	h := w.handler(conn)
+	link := func() *Link {
+		t.Helper()
+		w.say(h, "U1", chat.CommandLink, w.code(w.alice))
+		links, err := w.svc.Links(w.ctx, w.alice.ID)
+		require.NoError(t, err)
+		require.Len(t, links, 1)
+		return links[0]
+	}
+	link()
+	assert.Contains(t, w.say(h, "U1", chat.CommandUnlink, ""), "no longer linked")
+	assert.Contains(t, w.say(h, "U1", chat.CommandUnlink, ""), "is not linked")
+
+	l := link()
+	require.ErrorIs(t, w.svc.DeleteLink(w.ctx, w.bob.ID, l.ID), ErrNotFound, "someone else's")
+	require.NoError(t, w.svc.DeleteLink(w.ctx, w.alice.ID, l.ID))
+
+	l = link()
+	all, err := w.svc.LinkedUsers(w.ctx, conn.ID)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, "alice", all[0].Username)
+	require.NoError(t, w.svc.DeleteLinkAsAdmin(w.ctx, w.editor(), l.ID))
+	require.ErrorIs(t, w.svc.DeleteLinkAsAdmin(w.ctx, w.editor(), "not an id"), ErrNotFound)
+
+	for method, by := range map[string]string{"chat": "", "marmot": "", "admin": w.admin.ID} {
+		assert.Equal(t, 1, w.count(`chat_link_events WHERE action = 'unlinked' AND method = $1 AND COALESCE(actor_user_id::text, '') = $2`, method, by), method)
+	}
+}
+
+func TestNothingIsHeardFromAWorkspaceNobodyConnected(t *testing.T) {
+	w := newWorld(t)
+	conn := w.connect("one-a")
+	heard := &talk{}
+	w.svc.SetConversation(heard)
+	h := w.handler(conn)
+	other := chat.Actor{Provider: "telegram", WorkspaceID: "two", UserID: "U1"}
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "1", Actor: other, Text: "hello"}))
+	assert.Equal(t, replyNotConnected, h.Command(w.ctx, chat.Command{EventID: "2", Actor: other, Name: chat.CommandLink, Arg: w.code(w.alice)}).Text)
+	assert.Equal(t, replyNotConnected, h.Press(w.ctx, chat.Press{EventID: "3", Actor: other, ButtonID: "b"}).Reply)
+	assert.Empty(t, heard.messages)
+	assert.Empty(t, heard.presses)
+
+	// Connected, but heard by another bot's listener, which handles it
+	w.connect("two-a")
+	require.NoError(t, h.Message(w.ctx, chat.Inbound{EventID: "4", Actor: other, Text: "hello"}))
+	assert.Empty(t, heard.messages)
+}
+
+func TestAnEventIsHandledOnce(t *testing.T) {
+	w := newWorld(t)
+	h := w.handler(w.connect("one-a"))
+	heard := &talk{fail: errors.New("the queue is full")}
+	w.svc.SetConversation(heard)
+	in := chat.Inbound{EventID: "m", Actor: actor("U1"), Text: "hello"}
+	require.ErrorIs(t, h.Message(w.ctx, in), heard.fail)
+	heard.fail = nil
+	for range 3 {
+		require.NoError(t, h.Message(w.ctx, in))
+		h.Command(w.ctx, chat.Command{EventID: "c", Actor: actor("U1"), Name: chat.CommandNew})
+		h.Press(w.ctx, chat.Press{EventID: "p", Actor: actor("U1"), ButtonID: "b"})
+	}
+	require.Len(t, heard.messages, 1, "one that could not be queued is taken when it comes again")
+	assert.Equal(t, "Space one", heard.messages[0].Actor.WorkspaceName)
+	assert.Len(t, heard.commands, 1)
+	assert.Len(t, heard.presses, 1)
+
+	code := w.code(w.alice)
+	cmd := chat.Command{EventID: "l", Actor: actor("U1"), Name: chat.CommandLink, Arg: code}
+	out := h.Command(w.ctx, cmd)
+	assert.Contains(t, out.Text, "alice")
+	assert.Equal(t, "U1", out.OnlyTo, "not said to a whole channel")
+	assert.True(t, h.Command(w.ctx, cmd).Empty(), "the same command again")
+}
+
+func TestALinkCodeIsNotPrinted(t *testing.T) {
+	c := LinkCode{Provider: "slack", Code: "ABCD-EFGH", ExpiresAt: time.Now()}
+	assert.NotContains(t, c.String()+c.GoString(), "ABCD")
+}
