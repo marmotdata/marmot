@@ -1,3 +1,4 @@
+import { visible } from '#lib/changes/view.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Action, ActionStatus, Message } from './api.ts';
 
@@ -45,9 +46,9 @@ export function changeKicker(action: Pick<Action, 'status' | 'destructive' | 'un
 /** A change's title: what it did once it ran, even when it was undone since, and otherwise what it would do. */
 export function changeTitle(action: Pick<Action, 'status' | 'summary' | 'display'>): string {
 	const { display } = action;
-	return (
+	return visible(
 		(action.status === 'done' ? display?.done_title || display?.title : display?.title) ||
-		action.summary
+			action.summary
 	);
 }
 
