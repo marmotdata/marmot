@@ -36,15 +36,15 @@ func TestARunKeepsWhatItCostWhenItEnded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two calls, 200 tokens in, some of them cached, and 20 out
+	// Two calls, 200 tokens in and 20 out. 60 of those in were read from the cache at the plain price, and 30 written to it at 1.25 times that
 	h.model.replies = []func(llm.Turn) *llm.Reply{func(turn llm.Turn) *llm.Reply {
 		r := looks(turn)
 		r.Usage.CacheRead, r.Usage.CacheWrite = 60, 30
 		return r
 	}, finishes}
 	run := h.queued(t, task)
-	costs(t, run, 200*3e-6+20*15e-6)
-	if raw, _ := json.Marshal(run); !strings.Contains(string(raw), `"estimated_cost_usd":0.0009`) {
+	costs(t, run, 170*3e-6+30*3.75e-6+20*15e-6)
+	if raw, _ := json.Marshal(run); !strings.Contains(string(raw), `"estimated_cost_usd":0.00092`) {
 		t.Errorf("the API's run: %s", raw)
 	}
 
@@ -53,7 +53,7 @@ func TestARunKeepsWhatItCostWhenItEnded(t *testing.T) {
 	if err != nil || len(runs) != 1 {
 		t.Fatal(runs, err)
 	}
-	costs(t, runs[0], 0.0009)
+	costs(t, runs[0], 0.0009225)
 }
 
 func TestTheCostOfARunThatDidNotEndWell(t *testing.T) {

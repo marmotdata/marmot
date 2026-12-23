@@ -100,7 +100,7 @@ Marmot multiplies the tokens the model's API reports by the **Input price** and 
 - Tokens written to the cache cost 1.25 times the input price, which is what Anthropic and OpenAI charge.
 - Tokens read from the cache cost the full input price. Providers give a discount that differs between models, so the estimate can be higher than your bill.
 
-Without prices, Marmot shows no cost.
+Unless both prices are set, Marmot shows no cost.
 
 ### Ollama
 

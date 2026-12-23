@@ -406,7 +406,7 @@ func (s *Service) estimateCost(ctx context.Context, r *Run, f finish) *float64 {
 	if conn == nil {
 		return nil
 	}
-	cost, ok := conn.Cost(llm.TokenUsage{Input: used.InputTokens, Output: used.OutputTokens})
+	cost, ok := conn.Cost(llm.TokenUsage{Input: used.InputTokens, Output: used.OutputTokens, CacheWrite: used.CacheWriteTokens})
 	if !ok {
 		return nil
 	}

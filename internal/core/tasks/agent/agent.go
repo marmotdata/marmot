@@ -93,8 +93,10 @@ type Usage struct {
 	Queries      int   `json:"queries"`
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
-	// EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate: cached tokens are priced as any others. It is absent until the run ends, and where the model has no prices.
+	// EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate. It is absent until the run ends, and where the model has no prices.
 	EstimatedCostUSD *float64 `json:"estimated_cost_usd,omitempty"`
+	// CacheWriteTokens are the input tokens written to a prompt cache, which cost more. They are counted for the estimate alone and not kept, so a run cut short by a restart is priced without them.
+	CacheWriteTokens int64 `json:"-"`
 } // @name TaskUsage
 
 // Failure is why a run produced no result.
@@ -286,6 +288,7 @@ func (r *run) loop(ctx context.Context, conv llm.Conversation) (*Result, *Failur
 		}
 		usage, reported := r.usageOf(ctx, reply)
 		r.usage.InputTokens += usage.Input
+		r.usage.CacheWriteTokens += usage.CacheWrite
 		r.usage.OutputTokens += usage.Output
 		r.reportUsage(ctx)
 		if text := strings.TrimSpace(reply.Text); text != "" {

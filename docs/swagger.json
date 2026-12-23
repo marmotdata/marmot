@@ -31378,7 +31378,7 @@
             "type": "object",
             "properties": {
                 "estimated_cost_usd": {
-                    "description": "EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate: cached tokens are priced as any others. It is absent until the run ends, and where the model has no prices.",
+                    "description": "EstimatedCostUSD is what the tokens cost in US dollars, by the model's prices when the run ended. It is an estimate. It is absent until the run ends, and where the model has no prices.",
                     "type": "number"
                 },
                 "input_tokens": {
