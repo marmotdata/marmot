@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,8 +127,9 @@ func TestAnAddedChangeHasItsOwnCardAndUndo(t *testing.T) {
 
 func TestAddedGuidanceIsInTheInstructionsBeforeTheLastReminder(t *testing.T) {
 	before := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
-	guidance = []string{"## Jobs\nA job runs once a night.", "## Orders\nAn order is read only."}
-	t.Cleanup(func() { guidance = nil })
+	usual := guidance
+	t.Cleanup(func() { guidance = usual })
+	guidance = append(slices.Clone(usual), "## Jobs\nA job runs once a night.", "## Orders\nAn order is read only.")
 	got := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
 	added := "\n## Jobs\nA job runs once a night.\n\n## Orders\nAn order is read only.\n"
 	at := strings.Index(got, added)
@@ -181,7 +183,7 @@ func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
 	if got := pluginOfPath(t.Context(), tr, "/flows/s1"); got != "snowflake" {
 		t.Errorf("a button to the pipeline shows the logo of %q", got)
 	}
-	if got := systemPrompt(nil, docs, "", DocsSelfHosted); strings.Count(got, "/flows") != 3 || got != strings.ReplaceAll(usual, "/runs", "/flows") {
-		t.Errorf("the instructions name /flows %d times, or still name /runs", strings.Count(got, "/flows"))
+	if got := systemPrompt(nil, docs, "", DocsSelfHosted); strings.Count(got, "/flows") != 3 || got != strings.ReplaceAll(usual, page, "/flows") {
+		t.Errorf("the instructions name /flows %d times, or still name %s", strings.Count(got, "/flows"), page)
 	}
 }

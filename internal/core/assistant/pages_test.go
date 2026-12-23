@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 )
 
 // The page list is kept by hand so the server never reads the web build; this keeps it in step with the routes folder.
@@ -56,18 +58,18 @@ func TestPagePatternsMatchRoutes(t *testing.T) {
 func TestPagesAreWholeRoutes(t *testing.T) {
 	for p, want := range map[string]string{
 		"/": "/",
-		"/runs/66f51745-c0f2-4579-a873-b53f4e8f975b":           "/runs/66f51745-c0f2-4579-a873-b53f4e8f975b",
-		"/pipelines/new?plugin=kafka":                          "/pipelines/new?plugin=kafka",
-		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b/edit": "/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b/edit",
+		consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b": consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b",
+		"/pipelines/new?plugin=kafka":                                    "/pipelines/new?plugin=kafka",
+		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b/edit":           "/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b/edit",
 		"/glossary":    "/glossary",
 		"/glossary/g1": "/glossary/g1",
 		"/discover/table/duckdb/customers.main.customers": "/discover/table/duckdb/customers.main.customers",
 		"/settings/roles/r1#permissions":                  "/settings/roles/r1#permissions",
-		// A pipeline's page is under /runs, whatever its section is called
-		"/plugins": "/runs",
-		"/plugins/66f51745-c0f2-4579-a873-b53f4e8f975b":            "/runs/66f51745-c0f2-4579-a873-b53f4e8f975b",
-		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b":          "/runs/66f51745-c0f2-4579-a873-b53f4e8f975b",
-		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b?tab=runs": "/runs/66f51745-c0f2-4579-a873-b53f4e8f975b?tab=runs",
+		// A pipeline's page is under the page that lists them, whatever its section is called
+		"/plugins": consolepages.Pipelines,
+		"/plugins/66f51745-c0f2-4579-a873-b53f4e8f975b":            consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b",
+		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b":          consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b",
+		"/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b?tab=runs": consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b?tab=runs",
 		// An asset's page is on Discover
 		"/assets/mrn://asset/table/duckdb/customers.main.customers":       "/discover/table/duckdb/customers.main.customers",
 		"/assets/asset/table/duckdb/customers.main.customers":             "/discover/table/duckdb/customers.main.customers",
@@ -104,8 +106,8 @@ func TestPagesAreWholeRoutes(t *testing.T) {
 }
 
 func TestReplyLinksAreRewrittenOrDropped(t *testing.T) {
-	in := "One failed. [View pipeline](/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b), [orders](/assets/mrn://asset/table/postgres/orders), [made up](/pipelines/abc) and [runs](/runs)."
-	want := "One failed. [View pipeline](/runs/66f51745-c0f2-4579-a873-b53f4e8f975b), [orders](/discover/table/postgres/orders), made up and [runs](/runs)."
+	in := "One failed. [View pipeline](/pipelines/66f51745-c0f2-4579-a873-b53f4e8f975b), [orders](/assets/mrn://asset/table/postgres/orders), [made up](/pipelines/abc) and [runs](" + consolepages.Pipelines + ")."
+	want := "One failed. [View pipeline](" + consolepages.Pipelines + "/66f51745-c0f2-4579-a873-b53f4e8f975b), [orders](/discover/table/postgres/orders), made up and [runs](" + consolepages.Pipelines + ")."
 	if got := sanitize(in); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}

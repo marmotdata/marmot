@@ -11,6 +11,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
@@ -148,7 +149,7 @@ func TestRowsFollowAnAnswerThatListedThingsInWords(t *testing.T) {
 	if len(roles) != 3 || roles[1] != "assistant" || roles[2] != "items" {
 		t.Fatalf("roles = %v", roles)
 	}
-	if len(items) != 2 || items[0].Name != "Snowflake nightly" || items[0].State != "failed" || items[0].Href != "/runs/s1" ||
+	if len(items) != 2 || items[0].Name != "Snowflake nightly" || items[0].State != "failed" || items[0].Href != consolepages.Pipelines+"/s1" ||
 		items[1].Name != "Refund policy" || items[1].State != "review-due" || items[1].Href != "/knowledge/k1" {
 		t.Fatalf("items = %+v", items)
 	}
@@ -206,7 +207,7 @@ func TestLeakedMarkupIsCutAndTheRowsFollowTheAnswer(t *testing.T) {
 	for name, replies := range map[string][]any{
 		// show_items with names and urls resolves to nothing, so the automatic rows cover the answer
 		"rows the model could not show": {
-			calls(call("c2", toolShowItems, map[string]any{"items": []map[string]string{{"name": "duckdb-staging-search-logs", "url": "/runs/s1"}}})),
+			calls(call("c2", toolShowItems, map[string]any{"items": []map[string]string{{"name": "duckdb-staging-search-logs", "url": consolepages.Pipelines + "/s1"}}})),
 			answer(leakedAnswer),
 		},
 		// Rows the model asks for before it writes its answer still come after it

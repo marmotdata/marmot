@@ -3,6 +3,8 @@ package assistant
 import (
 	"reflect"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 )
 
 // The bodies follow the handlers' responses as swagger documents them.
@@ -252,7 +254,7 @@ func TestAttentionBecomesRows(t *testing.T) {
 	text := `6 things need you, most urgent first:
 - [Snowflake nightly](https://marmot.example/plugins/s1): pipeline, last run failed, since 3 hours ago (2026-12-07 03:00 UTC)
 - [Refunds \[EU\]](https://marmot.example/knowledge/k1): policy, review overdue, since 2 days ago (2026-12-05 09:00 UTC)
-- [Kafka](https://marmot.example/runs/s2): pipeline, last run failed
+- [Kafka](https://marmot.example` + consolepages.Pipelines + `/s2): pipeline, last run failed
 - Not linked: pipeline, last run failed
 - [Elsewhere](https://marmot.example/settings/members): connection, needs signing in again
 - [Use Iceberg](https://marmot.example/knowledge/k2): decision, proposed, since 1 hour ago (2026-12-07 05:00 UTC)`

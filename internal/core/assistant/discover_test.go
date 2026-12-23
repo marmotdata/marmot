@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 )
 
 func TestDiscoverLinksTakeDiscoversOwnParameters(t *testing.T) {
@@ -88,10 +90,10 @@ func TestButtonsToAPluginsPagesCarryItsLogo(t *testing.T) {
 		"/api/v1/ingestion/schedules/s1": `{"id":"s1","name":"Prod","plugin_id":"Snowflake"}`,
 	}}, token: "t"}
 	for path, want := range map[string]string{
-		"/pipelines/new?plugin=kafka": "kafka",
-		"/pipelines/new":              "",
-		"/runs/s1":                    "snowflake",
-		"/settings/members":           "",
+		"/pipelines/new?plugin=kafka":  "kafka",
+		"/pipelines/new":               "",
+		consolepages.Pipelines + "/s1": "snowflake",
+		"/settings/members":            "",
 	} {
 		if got := pluginOfPath(t.Context(), tr, path); got != want {
 			t.Errorf("%s = %q, want %q", path, got, want)
