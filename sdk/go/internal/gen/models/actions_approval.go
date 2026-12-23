@@ -23,6 +23,9 @@ type ActionsApproval struct {
 	// Name is what the person is called now, or their username when they set no name or are gone.
 	Name string `json:"name,omitempty"`
 
+	// Reason is why they approved it, in their own words, when they said so.
+	Reason string `json:"reason,omitempty"`
+
 	// user ID
 	UserID string `json:"user_id,omitempty"`
 

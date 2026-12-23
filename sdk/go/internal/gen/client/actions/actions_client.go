@@ -53,6 +53,30 @@ type Client struct {
 // ClientOption may be used to customize the behavior of Client methods.
 type ClientOption func(*runtime.ClientOperation)
 
+// This client is generated with a few options you might find useful for your swagger spec.
+//
+// Feel free to add you own set of options.
+
+// WithAccept allows the client to force the Accept header
+// to negotiate a specific Producer from the server.
+//
+// You may use this option to set arbitrary extensions to your MIME media type.
+func WithAccept(mime string) ClientOption {
+	return func(r *runtime.ClientOperation) {
+		r.ProducesMediaTypes = []string{mime}
+	}
+}
+
+// WithAcceptApplicationJSON sets the Accept header to "application/json".
+func WithAcceptApplicationJSON(r *runtime.ClientOperation) {
+	r.ProducesMediaTypes = []string{"application/json"}
+}
+
+// WithAcceptApplicationXNdjson sets the Accept header to "application/x-ndjson".
+func WithAcceptApplicationXNdjson(r *runtime.ClientOperation) {
+	r.ProducesMediaTypes = []string{"application/x-ndjson"}
+}
+
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
@@ -61,6 +85,24 @@ type ClientService interface {
 
 	// ApproveToolActionContext approve a change.
 	ApproveToolActionContext(ctx context.Context, params *ApproveToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ApproveToolActionOK, error)
+
+	// DenyToolAction never allow a change.
+	DenyToolAction(params *DenyToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DenyToolActionCreated, error)
+
+	// DenyToolActionContext never allow a change.
+	DenyToolActionContext(ctx context.Context, params *DenyToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DenyToolActionCreated, error)
+
+	// ExportToolActionLog export the action log.
+	ExportToolActionLog(params *ExportToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ExportToolActionLogOK, error)
+
+	// ExportToolActionLogContext export the action log.
+	ExportToolActionLogContext(ctx context.Context, params *ExportToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ExportToolActionLogOK, error)
+
+	// FollowUpToolAction say a change was followed up on.
+	FollowUpToolAction(params *FollowUpToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FollowUpToolActionOK, error)
+
+	// FollowUpToolActionContext say a change was followed up on.
+	FollowUpToolActionContext(ctx context.Context, params *FollowUpToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FollowUpToolActionOK, error)
 
 	// GetToolAction get a change.
 	GetToolAction(params *GetToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetToolActionOK, error)
@@ -86,6 +128,18 @@ type ClientService interface {
 	// ListToolActionEventsContext list what happened to a change.
 	ListToolActionEventsContext(ctx context.Context, params *ListToolActionEventsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionEventsOK, error)
 
+	// ListToolActionLog read the action log.
+	ListToolActionLog(params *ListToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionLogOK, error)
+
+	// ListToolActionLogContext read the action log.
+	ListToolActionLogContext(ctx context.Context, params *ListToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionLogOK, error)
+
+	// ListToolActionRules list rules for changes.
+	ListToolActionRules(params *ListToolActionRulesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionRulesOK, error)
+
+	// ListToolActionRulesContext list rules for changes.
+	ListToolActionRulesContext(ctx context.Context, params *ListToolActionRulesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionRulesOK, error)
+
 	// ListToolActions list changes.
 	ListToolActions(params *ListToolActionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionsOK, error)
 
@@ -104,10 +158,10 @@ type ClientService interface {
 	// ReplanToolActionContext plan a change again.
 	ReplanToolActionContext(ctx context.Context, params *ReplanToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReplanToolActionOK, error)
 
-	// SetToolActionSettings pause or resume changes.
+	// SetToolActionSettings stop or resume agents and changes.
 	SetToolActionSettings(params *SetToolActionSettingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetToolActionSettingsOK, error)
 
-	// SetToolActionSettingsContext pause or resume changes.
+	// SetToolActionSettingsContext stop or resume agents and changes.
 	SetToolActionSettingsContext(ctx context.Context, params *SetToolActionSettingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetToolActionSettingsOK, error)
 
 	// UndoToolAction undo a change.
@@ -121,6 +175,12 @@ type ClientService interface {
 
 	// VerifyToolActionLogContext check the action log.
 	VerifyToolActionLogContext(ctx context.Context, params *VerifyToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*VerifyToolActionLogOK, error)
+
+	// WithdrawToolActionRule withdraw a rule for changes.
+	WithdrawToolActionRule(params *WithdrawToolActionRuleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*WithdrawToolActionRuleNoContent, error)
+
+	// WithdrawToolActionRuleContext withdraw a rule for changes.
+	WithdrawToolActionRuleContext(ctx context.Context, params *WithdrawToolActionRuleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*WithdrawToolActionRuleNoContent, error)
 
 	SetTransport(transport runtime.ContextualTransport)
 }
@@ -189,6 +249,207 @@ func (a *Client) ApproveToolActionContext(ctx context.Context, params *ApproveTo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for approveToolAction: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DenyToolAction nevers allow a change.
+//
+// Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DenyToolActionContext] instead.
+func (a *Client) DenyToolAction(params *DenyToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DenyToolActionCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DenyToolActionContext(ctx, params, authInfo, opts...)
+}
+
+// DenyToolActionContext nevers allow a change.
+//
+// Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change..
+//
+// Do not use the deprecated [DenyToolActionParams.Context] with this method: it would be ignored.
+func (a *Client) DenyToolActionContext(ctx context.Context, params *DenyToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DenyToolActionCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDenyToolActionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "denyToolAction",
+		Method:             "POST",
+		PathPattern:        "/api/v1/action-rules",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DenyToolActionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DenyToolActionCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for denyToolAction: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ExportToolActionLog exports the action log.
+//
+// Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ExportToolActionLogContext] instead.
+func (a *Client) ExportToolActionLog(params *ExportToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ExportToolActionLogOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ExportToolActionLogContext(ctx, params, authInfo, opts...)
+}
+
+// ExportToolActionLogContext exports the action log.
+//
+// Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short..
+//
+// Do not use the deprecated [ExportToolActionLogParams.Context] with this method: it would be ignored.
+func (a *Client) ExportToolActionLogContext(ctx context.Context, params *ExportToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ExportToolActionLogOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewExportToolActionLogParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "exportToolActionLog",
+		Method:             "GET",
+		PathPattern:        "/api/v1/actions/log/export",
+		ProducesMediaTypes: []string{"application/x-ndjson"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ExportToolActionLogReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ExportToolActionLogOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for exportToolActionLog: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// FollowUpToolAction says a change was followed up on.
+//
+// Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.FollowUpToolActionContext] instead.
+func (a *Client) FollowUpToolAction(params *FollowUpToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FollowUpToolActionOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.FollowUpToolActionContext(ctx, params, authInfo, opts...)
+}
+
+// FollowUpToolActionContext says a change was followed up on.
+//
+// Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot..
+//
+// Do not use the deprecated [FollowUpToolActionParams.Context] with this method: it would be ignored.
+func (a *Client) FollowUpToolActionContext(ctx context.Context, params *FollowUpToolActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*FollowUpToolActionOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewFollowUpToolActionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "followUpToolAction",
+		Method:             "POST",
+		PathPattern:        "/api/v1/actions/{id}/followed-up",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &FollowUpToolActionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*FollowUpToolActionOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for followUpToolAction: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -460,6 +721,140 @@ func (a *Client) ListToolActionEventsContext(ctx context.Context, params *ListTo
 	panic(msg)
 }
 
+// ListToolActionLog reads the action log.
+//
+// Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListToolActionLogContext] instead.
+func (a *Client) ListToolActionLog(params *ListToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionLogOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListToolActionLogContext(ctx, params, authInfo, opts...)
+}
+
+// ListToolActionLogContext reads the action log.
+//
+// Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before..
+//
+// Do not use the deprecated [ListToolActionLogParams.Context] with this method: it would be ignored.
+func (a *Client) ListToolActionLogContext(ctx context.Context, params *ListToolActionLogParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionLogOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListToolActionLogParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listToolActionLog",
+		Method:             "GET",
+		PathPattern:        "/api/v1/actions/log",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListToolActionLogReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListToolActionLogOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listToolActionLog: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListToolActionRules lists rules for changes.
+//
+// List what people said about changes that are still to come: an allow is an approval somebody gave in advance with "Don't ask again", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListToolActionRulesContext] instead.
+func (a *Client) ListToolActionRules(params *ListToolActionRulesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionRulesOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListToolActionRulesContext(ctx, params, authInfo, opts...)
+}
+
+// ListToolActionRulesContext lists rules for changes.
+//
+// List what people said about changes that are still to come: an allow is an approval somebody gave in advance with "Don't ask again", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since..
+//
+// Do not use the deprecated [ListToolActionRulesParams.Context] with this method: it would be ignored.
+func (a *Client) ListToolActionRulesContext(ctx context.Context, params *ListToolActionRulesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListToolActionRulesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListToolActionRulesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listToolActionRules",
+		Method:             "GET",
+		PathPattern:        "/api/v1/action-rules",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListToolActionRulesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListToolActionRulesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listToolActionRules: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // ListToolActions lists changes.
 //
 // List the changes asked for through plugin tools, newest first. An admin sees every change and anyone else those they asked for or may approve. Each says in can what the person asking may do about it now. The runner's signed receipts are left out: get one change to read them..
@@ -661,9 +1056,9 @@ func (a *Client) ReplanToolActionContext(ctx context.Context, params *ReplanTool
 	panic(msg)
 }
 
-// SetToolActionSettings pauses or resume changes.
+// SetToolActionSettings stops or resume agents and changes.
 //
-// Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume..
+// Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -680,9 +1075,9 @@ func (a *Client) SetToolActionSettings(params *SetToolActionSettingsParams, auth
 	return a.SetToolActionSettingsContext(ctx, params, authInfo, opts...)
 }
 
-// SetToolActionSettingsContext pauses or resume changes.
+// SetToolActionSettingsContext stops or resume agents and changes.
 //
-// Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume..
+// Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume..
 //
 // Do not use the deprecated [SetToolActionSettingsParams.Context] with this method: it would be ignored.
 func (a *Client) SetToolActionSettingsContext(ctx context.Context, params *SetToolActionSettingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetToolActionSettingsOK, error) {
@@ -859,6 +1254,73 @@ func (a *Client) VerifyToolActionLogContext(ctx context.Context, params *VerifyT
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for verifyToolActionLog: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// WithdrawToolActionRule withdraws a rule for changes.
+//
+// End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.WithdrawToolActionRuleContext] instead.
+func (a *Client) WithdrawToolActionRule(params *WithdrawToolActionRuleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*WithdrawToolActionRuleNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.WithdrawToolActionRuleContext(ctx, params, authInfo, opts...)
+}
+
+// WithdrawToolActionRuleContext withdraws a rule for changes.
+//
+// End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can..
+//
+// Do not use the deprecated [WithdrawToolActionRuleParams.Context] with this method: it would be ignored.
+func (a *Client) WithdrawToolActionRuleContext(ctx context.Context, params *WithdrawToolActionRuleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*WithdrawToolActionRuleNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewWithdrawToolActionRuleParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "withdrawToolActionRule",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/action-rules/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &WithdrawToolActionRuleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*WithdrawToolActionRuleNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for withdrawToolActionRule: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

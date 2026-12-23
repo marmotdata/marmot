@@ -37,6 +37,7 @@ class TestPluginservePolicySummary(unittest.TestCase):
                 approval_trust = '',
                 pinned_manifest = '',
                 sole_admin = True,
+                standing = True,
                 tools = [
                     marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                         approvals = 56,

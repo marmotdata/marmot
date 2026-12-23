@@ -63,6 +63,11 @@ ListToolActionsParams contains all the parameters to send to the API endpoint
 */
 type ListToolActionsParams struct {
 
+	// FollowUp.
+	//
+	// Only changes somebody still has to follow up on, by making the same change where the target is defined
+	FollowUp *bool
+
 	// Limit.
 	//
 	// At most this many, up to 100
@@ -166,6 +171,17 @@ func (o *ListToolActionsParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
 }
 
+// WithFollowUp adds the followUp to the list tool actions params.
+func (o *ListToolActionsParams) WithFollowUp(followUp *bool) *ListToolActionsParams {
+	o.SetFollowUp(followUp)
+	return o
+}
+
+// SetFollowUp adds the followUp to the list tool actions params.
+func (o *ListToolActionsParams) SetFollowUp(followUp *bool) {
+	o.FollowUp = followUp
+}
+
 // WithLimit adds the limit to the list tool actions params.
 func (o *ListToolActionsParams) WithLimit(limit *int64) *ListToolActionsParams {
 	o.SetLimit(limit)
@@ -238,6 +254,23 @@ func (o *ListToolActionsParams) WriteToRequest(r runtime.ClientRequest, reg strf
 		return err
 	}
 	var res []error
+
+	if o.FollowUp != nil {
+
+		// query param follow_up
+		var qrFollowUp bool
+
+		if o.FollowUp != nil {
+			qrFollowUp = *o.FollowUp
+		}
+		qFollowUp := conv.FormatBool(qrFollowUp)
+		if qFollowUp != "" {
+
+			if err := r.SetQueryParam("follow_up", qFollowUp); err != nil {
+				return err
+			}
+		}
+	}
 
 	if o.Limit != nil {
 

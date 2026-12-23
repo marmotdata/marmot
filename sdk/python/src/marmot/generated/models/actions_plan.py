@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -32,6 +32,10 @@ class ActionsPlan(BaseModel):
     precondition: StrictStr | None = None
     summary: StrictStr | None = None
     target: StrictStr | None = None
+    target_cleaned: StrictBool | None = Field(
+        default=None,
+        description="TargetCleaned is set when Target is not letter for letter what the plugin named, since that held what nobody can see or was too long.",
+    )
     target_kind: StrictStr | None = None
     warnings: list[StrictStr] | None = None
     __properties: ClassVar[list[str]] = [
@@ -41,6 +45,7 @@ class ActionsPlan(BaseModel):
         "precondition",
         "summary",
         "target",
+        "target_cleaned",
         "target_kind",
         "warnings",
     ]
@@ -100,6 +105,7 @@ class ActionsPlan(BaseModel):
                 "precondition": obj.get("precondition"),
                 "summary": obj.get("summary"),
                 "target": obj.get("target"),
+                "target_cleaned": obj.get("target_cleaned"),
                 "target_kind": obj.get("target_kind"),
                 "warnings": obj.get("warnings"),
             }

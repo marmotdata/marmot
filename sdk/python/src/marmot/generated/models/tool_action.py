@@ -16,13 +16,15 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.actions_approval import ActionsApproval
 from marmot.generated.models.actions_approver_record import ActionsApproverRecord
 from marmot.generated.models.actions_approver_ref import ActionsApproverRef
+from marmot.generated.models.actions_card import ActionsCard
+from marmot.generated.models.actions_evidence import ActionsEvidence
 from marmot.generated.models.actions_plan import ActionsPlan
 from marmot.generated.models.actions_reason import ActionsReason
 from marmot.generated.models.actions_result import ActionsResult
@@ -66,6 +68,9 @@ class ToolAction(BaseModel):
         default=None,
         description="Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.",
     )
+    card: ActionsCard | None = Field(
+        default=None, description="Card is what to know before deciding, left out of a list."
+    )
     confirm_name: StrictStr | None = Field(
         default=None,
         description="ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.",
@@ -83,6 +88,11 @@ class ToolAction(BaseModel):
     executed_at: StrictStr | None = None
     expires_at: StrictStr | None = None
     finished_at: StrictStr | None = None
+    follow_up: StrictStr | None = Field(
+        default=None,
+        description="FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.",
+    )
+    for_target: StrictStr | None = None
     id: StrictStr | None = None
     manifest_digest: StrictStr | None = None
     needs_recent_sign_in: StrictBool | None = Field(
@@ -98,6 +108,11 @@ class ToolAction(BaseModel):
         description="OutcomeUnknown is set when it may have run and nobody can say: look at the target.",
     )
     params: dict[str, Any] | None = None
+    path: StrictStr | None = Field(
+        default=None,
+        description="Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.",
+    )
+    path_evidence: list[ActionsEvidence] | None = None
     pipeline_id: StrictStr | None = Field(
         default=None,
         description="PipelineID is the pipeline, Source its name when the change was planned and Action the tool.",
@@ -115,10 +130,18 @@ class ToolAction(BaseModel):
     run_as: ActionsRunAs | None = None
     run_id: StrictStr | None = None
     source: StrictStr | None = None
+    standing_rule_id: StrictStr | None = Field(
+        default=None,
+        description="StandingRuleID is the rule it ran on, when somebody approved it in advance.",
+    )
     status: StrictStr | None = None
     summary: StrictStr | None = None
     target: StrictStr | None = None
     target_kind: StrictStr | None = None
+    target_mrn: StrictStr | None = Field(
+        default=None,
+        description="TargetMRN is the asset the target is in the catalog, empty when that cannot be told.",
+    )
     task_id: StrictStr | None = Field(
         default=None,
         description="TaskID and RunID are links only. Both are empty once the task or the run is gone, and TaskName is what the task was called when it asked.",
@@ -164,6 +187,7 @@ class ToolAction(BaseModel):
         "can",
         "can_approve",
         "cancelled",
+        "card",
         "confirm_name",
         "decided_at",
         "decided_by",
@@ -175,12 +199,16 @@ class ToolAction(BaseModel):
         "executed_at",
         "expires_at",
         "finished_at",
+        "follow_up",
+        "for_target",
         "id",
         "manifest_digest",
         "needs_recent_sign_in",
         "origin",
         "outcome_unknown",
         "params",
+        "path",
+        "path_evidence",
         "pipeline_id",
         "plan",
         "plan_receipt",
@@ -192,10 +220,12 @@ class ToolAction(BaseModel):
         "run_as",
         "run_id",
         "source",
+        "standing_rule_id",
         "status",
         "summary",
         "target",
         "target_kind",
+        "target_mrn",
         "task_id",
         "task_name",
         "tool_title",
@@ -209,6 +239,16 @@ class ToolAction(BaseModel):
         "version",
         "waits_for",
     ]
+
+    @field_validator("follow_up")
+    def follow_up_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["open", "done"]):
+            raise ValueError("must be one of enum values ('open', 'done')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -265,6 +305,17 @@ class ToolAction(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of can
         if self.can:
             _dict["can"] = self.can.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of card
+        if self.card:
+            _dict["card"] = self.card.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in path_evidence (list)
+        _items = []
+        if self.path_evidence:
+            for _item_path_evidence in self.path_evidence:
+                _items.append(
+                    _item_path_evidence.to_dict() if _item_path_evidence is not None else None
+                )
+            _dict["path_evidence"] = _items
         # override the default output from pydantic by calling `to_dict()` of plan
         if self.plan:
             _dict["plan"] = self.plan.to_dict()
@@ -309,6 +360,7 @@ class ToolAction(BaseModel):
                 else None,
                 "can_approve": obj.get("can_approve"),
                 "cancelled": obj.get("cancelled"),
+                "card": ActionsCard.from_dict(obj["card"]) if obj.get("card") is not None else None,
                 "confirm_name": obj.get("confirm_name"),
                 "decided_at": obj.get("decided_at"),
                 "decided_by": obj.get("decided_by"),
@@ -320,12 +372,20 @@ class ToolAction(BaseModel):
                 "executed_at": obj.get("executed_at"),
                 "expires_at": obj.get("expires_at"),
                 "finished_at": obj.get("finished_at"),
+                "follow_up": obj.get("follow_up"),
+                "for_target": obj.get("for_target"),
                 "id": obj.get("id"),
                 "manifest_digest": obj.get("manifest_digest"),
                 "needs_recent_sign_in": obj.get("needs_recent_sign_in"),
                 "origin": obj.get("origin"),
                 "outcome_unknown": obj.get("outcome_unknown"),
                 "params": obj.get("params"),
+                "path": obj.get("path"),
+                "path_evidence": [
+                    ActionsEvidence.from_dict(_item) for _item in obj["path_evidence"]
+                ]
+                if obj.get("path_evidence") is not None
+                else None,
                 "pipeline_id": obj.get("pipeline_id"),
                 "plan": ActionsPlan.from_dict(obj["plan"]) if obj.get("plan") is not None else None,
                 "plan_receipt": obj.get("plan_receipt"),
@@ -343,10 +403,12 @@ class ToolAction(BaseModel):
                 else None,
                 "run_id": obj.get("run_id"),
                 "source": obj.get("source"),
+                "standing_rule_id": obj.get("standing_rule_id"),
                 "status": obj.get("status"),
                 "summary": obj.get("summary"),
                 "target": obj.get("target"),
                 "target_kind": obj.get("target_kind"),
+                "target_mrn": obj.get("target_mrn"),
                 "task_id": obj.get("task_id"),
                 "task_name": obj.get("task_name"),
                 "tool_title": obj.get("tool_title"),

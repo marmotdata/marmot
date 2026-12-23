@@ -14,6 +14,12 @@ import (
 // swagger:model ApproveToolActionRequest
 type ApproveToolActionRequest struct {
 
+	// DontAskAgain also lets Marmot make this kind of change to this target by itself for 30 days, in the name of whoever approves. Send it only when can.dont_ask_again allows it: otherwise the answer is not_in_advance and nothing is approved.
+	DontAskAgain bool `json:"dont_ask_again,omitempty"`
+
+	// Reason is why, in the person's own words. It is needed when can.approve needs reason, and kept with the approval.
+	Reason string `json:"reason,omitempty"`
+
 	// Typed is what the person typed when can.approve needs confirm_name: the change's confirm_name, exactly.
 	Typed string `json:"typed,omitempty"`
 

@@ -30,7 +30,7 @@ class AllowedOption(BaseModel):
     code: StrictStr | None = None
     needs: list[StrictStr] | None = Field(
         default=None,
-        description="Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, and confirm_name is typing the target's name.",
+        description="Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, confirm_name is typing the target's name, and reason is saying why.",
     )
     reason: StrictStr | None = None
     __properties: ClassVar[list[str]] = ["allowed", "code", "needs", "reason"]
@@ -42,8 +42,10 @@ class AllowedOption(BaseModel):
             return value
 
         for i in value:
-            if i not in set(["recent_sign_in", "confirm_name"]):
-                raise ValueError("each list item must be one of ('recent_sign_in', 'confirm_name')")
+            if i not in set(["recent_sign_in", "confirm_name", "reason"]):
+                raise ValueError(
+                    "each list item must be one of ('recent_sign_in', 'confirm_name', 'reason')"
+                )
         return value
 
     model_config = ConfigDict(

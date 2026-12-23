@@ -31,6 +31,9 @@ type PluginservePolicySummary struct {
 	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.
 	SoleAdmin bool `json:"sole_admin,omitempty"`
 
+	// Standing is set when the policy accepts a standing approval, ApprovalRuleStanding. A runner older than those never sets it.
+	Standing bool `json:"standing,omitempty"`
+
 	// tools
 	Tools []*PluginserveToolSummary `json:"tools"`
 

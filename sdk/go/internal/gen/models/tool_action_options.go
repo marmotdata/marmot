@@ -20,6 +20,19 @@ type ToolActionOptions struct {
 	// approve
 	Approve *AllowedOption `json:"approve,omitempty"`
 
+	// DontAskAgain approves it and does not ask again about this tool on this target for 30 days: send dont_ask_again with the approval. Says is what the person agrees to, to show with it, and is empty when it is not allowed.
+	DontAskAgain struct {
+		AllowedOption
+	} `json:"dont_ask_again,omitempty"`
+
+	// dont ask again says
+	DontAskAgainSays string `json:"dont_ask_again_says,omitempty"`
+
+	// FollowUp says that the same change was made where the target is defined.
+	FollowUp struct {
+		AllowedOption
+	} `json:"follow_up,omitempty"`
+
 	// reject
 	Reject *AllowedOption `json:"reject,omitempty"`
 
@@ -35,6 +48,14 @@ func (m *ToolActionOptions) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateApprove(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateDontAskAgain(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFollowUp(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -74,6 +95,22 @@ func (m *ToolActionOptions) validateApprove(formats strfmt.Registry) error {
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *ToolActionOptions) validateDontAskAgain(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.DontAskAgain) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+func (m *ToolActionOptions) validateFollowUp(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.FollowUp) { // not required
+		return nil
 	}
 
 	return nil
@@ -156,6 +193,14 @@ func (m *ToolActionOptions) ContextValidate(ctx context.Context, formats strfmt.
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateDontAskAgain(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateFollowUp(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateReject(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -195,6 +240,16 @@ func (m *ToolActionOptions) contextValidateApprove(ctx context.Context, formats 
 			return err
 		}
 	}
+
+	return nil
+}
+
+func (m *ToolActionOptions) contextValidateDontAskAgain(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *ToolActionOptions) contextValidateFollowUp(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

@@ -39,6 +39,7 @@ class TestActionsPlan(unittest.TestCase):
                 precondition = '',
                 summary = '',
                 target = '',
+                target_cleaned = True,
                 target_kind = '',
                 warnings = [
                     ''

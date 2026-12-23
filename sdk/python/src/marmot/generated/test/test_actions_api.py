@@ -35,6 +35,42 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
         Approve a change
         """
 
+    async def test_deny_tool_action(self) -> None:
+        """Test case for deny_tool_action
+
+        Never allow a change
+        """
+
+    def test_deny_tool_action_sync(self) -> None:
+        """Test case for deny_tool_action (synchronous)
+
+        Never allow a change
+        """
+
+    async def test_export_tool_action_log(self) -> None:
+        """Test case for export_tool_action_log
+
+        Export the action log
+        """
+
+    def test_export_tool_action_log_sync(self) -> None:
+        """Test case for export_tool_action_log (synchronous)
+
+        Export the action log
+        """
+
+    async def test_follow_up_tool_action(self) -> None:
+        """Test case for follow_up_tool_action
+
+        Say a change was followed up on
+        """
+
+    def test_follow_up_tool_action_sync(self) -> None:
+        """Test case for follow_up_tool_action (synchronous)
+
+        Say a change was followed up on
+        """
+
     async def test_get_tool_action(self) -> None:
         """Test case for get_tool_action
 
@@ -83,6 +119,30 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
         List what happened to a change
         """
 
+    async def test_list_tool_action_log(self) -> None:
+        """Test case for list_tool_action_log
+
+        Read the action log
+        """
+
+    def test_list_tool_action_log_sync(self) -> None:
+        """Test case for list_tool_action_log (synchronous)
+
+        Read the action log
+        """
+
+    async def test_list_tool_action_rules(self) -> None:
+        """Test case for list_tool_action_rules
+
+        List rules for changes
+        """
+
+    def test_list_tool_action_rules_sync(self) -> None:
+        """Test case for list_tool_action_rules (synchronous)
+
+        List rules for changes
+        """
+
     async def test_list_tool_actions(self) -> None:
         """Test case for list_tool_actions
 
@@ -122,13 +182,13 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
     async def test_set_tool_action_settings(self) -> None:
         """Test case for set_tool_action_settings
 
-        Pause or resume changes
+        Stop or resume agents and changes
         """
 
     def test_set_tool_action_settings_sync(self) -> None:
         """Test case for set_tool_action_settings (synchronous)
 
-        Pause or resume changes
+        Stop or resume agents and changes
         """
 
     async def test_undo_tool_action(self) -> None:
@@ -153,6 +213,18 @@ class TestActionsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for verify_tool_action_log (synchronous)
 
         Check the action log
+        """
+
+    async def test_withdraw_tool_action_rule(self) -> None:
+        """Test case for withdraw_tool_action_rule
+
+        Withdraw a rule for changes
+        """
+
+    def test_withdraw_tool_action_rule_sync(self) -> None:
+        """Test case for withdraw_tool_action_rule (synchronous)
+
+        Withdraw a rule for changes
         """
 
 

@@ -17,12 +17,16 @@ from marmot.generated.api_client import ApiClient, RequestSerialized
 from marmot.generated.api_response import ApiResponse
 from marmot.generated.models.actions_log_verification import ActionsLogVerification
 from marmot.generated.models.actions_settings import ActionsSettings
+from marmot.generated.models.actions_standing_rule import ActionsStandingRule
 from marmot.generated.models.approve_tool_action_request import ApproveToolActionRequest
 from marmot.generated.models.asset_tool_list import AssetToolList
+from marmot.generated.models.deny_tool_action_request import DenyToolActionRequest
 from marmot.generated.models.reject_tool_action_request import RejectToolActionRequest
 from marmot.generated.models.tool_action import ToolAction
 from marmot.generated.models.tool_action_event_list import ToolActionEventList
 from marmot.generated.models.tool_action_list import ToolActionList
+from marmot.generated.models.tool_action_log_page import ToolActionLogPage
+from marmot.generated.models.tool_action_rule_list import ToolActionRuleList
 from marmot.generated.models.tool_action_settings_request import ToolActionSettingsRequest
 from marmot.generated.rest import RESTResponseType
 from marmot.generated.sync_helper import run_sync
@@ -397,6 +401,964 @@ class ActionsApi:
         return self.api_client.param_serialize(
             method="POST",
             resource_path="/api/v1/actions/{id}/approve",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def deny_tool_action(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ActionsStandingRule:
+        """Never allow a change
+
+        Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change.
+
+        :param deny_tool_action_request: What is never done (required)
+        :type deny_tool_action_request: DenyToolActionRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._deny_tool_action_serialize(
+            deny_tool_action_request=deny_tool_action_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "ActionsStandingRule",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+            "503": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def deny_tool_action_with_http_info(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ActionsStandingRule]:
+        """Never allow a change
+
+        Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change.
+
+        :param deny_tool_action_request: What is never done (required)
+        :type deny_tool_action_request: DenyToolActionRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._deny_tool_action_serialize(
+            deny_tool_action_request=deny_tool_action_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "ActionsStandingRule",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+            "503": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def deny_tool_action_without_preload_content(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Never allow a change
+
+        Refuse a tool, or every tool, on one target or on everything a pipeline reaches, whoever approves it. It takes the pipeline's owner or an admin, signed in to Marmot, and stands until somebody lifts it. An allow is never made here: it comes from approving a change.
+
+        :param deny_tool_action_request: What is never done (required)
+        :type deny_tool_action_request: DenyToolActionRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._deny_tool_action_serialize(
+            deny_tool_action_request=deny_tool_action_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "ActionsStandingRule",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+            "503": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def deny_tool_action_sync(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ActionsStandingRule:
+        """Never allow a change (synchronous)
+
+        Synchronous variant of :meth:`deny_tool_action`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.deny_tool_action(
+                deny_tool_action_request=deny_tool_action_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def deny_tool_action_sync_with_http_info(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ActionsStandingRule]:
+        """Never allow a change (synchronous)
+
+        Synchronous variant of :meth:`deny_tool_action_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.deny_tool_action_with_http_info(
+                deny_tool_action_request=deny_tool_action_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def deny_tool_action_sync_without_preload_content(
+        self,
+        deny_tool_action_request: Annotated[
+            DenyToolActionRequest, Field(description="What is never done")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Never allow a change (synchronous)
+
+        Synchronous variant of :meth:`deny_tool_action_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.deny_tool_action_without_preload_content(
+                deny_tool_action_request=deny_tool_action_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _deny_tool_action_serialize(
+        self,
+        deny_tool_action_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if deny_tool_action_request is not None:
+            _body_params = deny_tool_action_request
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/action-rules",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def export_tool_action_log(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> str:
+        """Export the action log
+
+        Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._export_tool_action_log_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "str",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def export_tool_action_log_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[str]:
+        """Export the action log
+
+        Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._export_tool_action_log_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "str",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def export_tool_action_log_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Export the action log
+
+        Export the whole action log, oldest first, as one JSON object to a line: each entry's body exactly as it was hashed, the hash before it and its own. The last line has how many entries there are and the last hash. An export without it was cut short.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._export_tool_action_log_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "str",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def export_tool_action_log_sync(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> str:
+        """Export the action log (synchronous)
+
+        Synchronous variant of :meth:`export_tool_action_log`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.export_tool_action_log(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def export_tool_action_log_sync_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[str]:
+        """Export the action log (synchronous)
+
+        Synchronous variant of :meth:`export_tool_action_log_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.export_tool_action_log_with_http_info(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def export_tool_action_log_sync_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Export the action log (synchronous)
+
+        Synchronous variant of :meth:`export_tool_action_log_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.export_tool_action_log_without_preload_content(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _export_tool_action_log_serialize(
+        self,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(
+                ["application/x-ndjson"]
+            )
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/actions/log/export",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def follow_up_tool_action(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolAction:
+        """Say a change was followed up on
+
+        Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot.
+
+        :param id: Change ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._follow_up_tool_action_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolAction",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def follow_up_tool_action_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolAction]:
+        """Say a change was followed up on
+
+        Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot.
+
+        :param id: Change ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._follow_up_tool_action_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolAction",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def follow_up_tool_action_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Say a change was followed up on
+
+        Say that the same change was made where its target is defined, or need not be. It is for a change whose follow_up is open, which is one that ran round what manages its target. Whoever asked for the change or may approve it can say so, signed in to Marmot.
+
+        :param id: Change ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._follow_up_tool_action_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolAction",
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "409": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def follow_up_tool_action_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolAction:
+        """Say a change was followed up on (synchronous)
+
+        Synchronous variant of :meth:`follow_up_tool_action`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.follow_up_tool_action(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def follow_up_tool_action_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolAction]:
+        """Say a change was followed up on (synchronous)
+
+        Synchronous variant of :meth:`follow_up_tool_action_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.follow_up_tool_action_with_http_info(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def follow_up_tool_action_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Change ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Say a change was followed up on (synchronous)
+
+        Synchronous variant of :meth:`follow_up_tool_action_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.follow_up_tool_action_without_preload_content(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _follow_up_tool_action_serialize(
+        self,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/actions/{id}/followed-up",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -1656,6 +2618,849 @@ class ActionsApi:
         )
 
     @validate_call
+    async def list_tool_action_log(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolActionLogPage:
+        """Read the action log
+
+        Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before.
+
+        :param kind: Only entries of this kind, such as approved
+        :type kind: str
+        :param actor: Only entries by this actor, as the log writes it, such as user:alice
+        :type actor: str
+        :param task: Only entries about the agent with this ID
+        :type task: str
+        :param since: Only entries from this time on, as RFC 3339
+        :type since: str
+        :param until: Only entries before this time, as RFC 3339
+        :type until: str
+        :param before: Only entries before the one with this seq
+        :type before: int
+        :param limit: At most this many, up to 100
+        :type limit: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_log_serialize(
+            kind=kind,
+            actor=actor,
+            task=task,
+            since=since,
+            until=until,
+            before=before,
+            limit=limit,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionLogPage",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def list_tool_action_log_with_http_info(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolActionLogPage]:
+        """Read the action log
+
+        Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before.
+
+        :param kind: Only entries of this kind, such as approved
+        :type kind: str
+        :param actor: Only entries by this actor, as the log writes it, such as user:alice
+        :type actor: str
+        :param task: Only entries about the agent with this ID
+        :type task: str
+        :param since: Only entries from this time on, as RFC 3339
+        :type since: str
+        :param until: Only entries before this time, as RFC 3339
+        :type until: str
+        :param before: Only entries before the one with this seq
+        :type before: int
+        :param limit: At most this many, up to 100
+        :type limit: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_log_serialize(
+            kind=kind,
+            actor=actor,
+            task=task,
+            since=since,
+            until=until,
+            before=before,
+            limit=limit,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionLogPage",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def list_tool_action_log_without_preload_content(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Read the action log
+
+        Read the log of everything asked for, approved, refused and run through plugin tools, of what was read through them and of the rules and switches for them, newest first. For the next page send the seq of the last entry as before.
+
+        :param kind: Only entries of this kind, such as approved
+        :type kind: str
+        :param actor: Only entries by this actor, as the log writes it, such as user:alice
+        :type actor: str
+        :param task: Only entries about the agent with this ID
+        :type task: str
+        :param since: Only entries from this time on, as RFC 3339
+        :type since: str
+        :param until: Only entries before this time, as RFC 3339
+        :type until: str
+        :param before: Only entries before the one with this seq
+        :type before: int
+        :param limit: At most this many, up to 100
+        :type limit: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_log_serialize(
+            kind=kind,
+            actor=actor,
+            task=task,
+            since=since,
+            until=until,
+            before=before,
+            limit=limit,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionLogPage",
+            "400": "CodedError",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def list_tool_action_log_sync(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolActionLogPage:
+        """Read the action log (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_log`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_log(
+                kind=kind,
+                actor=actor,
+                task=task,
+                since=since,
+                until=until,
+                before=before,
+                limit=limit,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_tool_action_log_sync_with_http_info(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolActionLogPage]:
+        """Read the action log (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_log_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_log_with_http_info(
+                kind=kind,
+                actor=actor,
+                task=task,
+                since=since,
+                until=until,
+                before=before,
+                limit=limit,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_tool_action_log_sync_without_preload_content(
+        self,
+        kind: Annotated[
+            StrictStr | None, Field(description="Only entries of this kind, such as approved")
+        ] = None,
+        actor: Annotated[
+            StrictStr | None,
+            Field(
+                description="Only entries by this actor, as the log writes it, such as user:alice"
+            ),
+        ] = None,
+        task: Annotated[
+            StrictStr | None, Field(description="Only entries about the agent with this ID")
+        ] = None,
+        since: Annotated[
+            StrictStr | None, Field(description="Only entries from this time on, as RFC 3339")
+        ] = None,
+        until: Annotated[
+            StrictStr | None, Field(description="Only entries before this time, as RFC 3339")
+        ] = None,
+        before: Annotated[
+            StrictInt | None, Field(description="Only entries before the one with this seq")
+        ] = None,
+        limit: Annotated[
+            StrictInt | None, Field(description="At most this many, up to 100")
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Read the action log (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_log_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_log_without_preload_content(
+                kind=kind,
+                actor=actor,
+                task=task,
+                since=since,
+                until=until,
+                before=before,
+                limit=limit,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _list_tool_action_log_serialize(
+        self,
+        kind,
+        actor,
+        task,
+        since,
+        until,
+        before,
+        limit,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        if kind is not None:
+            _query_params.append(("kind", kind))
+
+        if actor is not None:
+            _query_params.append(("actor", actor))
+
+        if task is not None:
+            _query_params.append(("task", task))
+
+        if since is not None:
+            _query_params.append(("since", since))
+
+        if until is not None:
+            _query_params.append(("until", until))
+
+        if before is not None:
+            _query_params.append(("before", before))
+
+        if limit is not None:
+            _query_params.append(("limit", limit))
+
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/actions/log",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def list_tool_action_rules(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolActionRuleList:
+        """List rules for changes
+
+        List what people said about changes that are still to come: an allow is an approval somebody gave in advance with \"Don't ask again\", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_rules_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionRuleList",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def list_tool_action_rules_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolActionRuleList]:
+        """List rules for changes
+
+        List what people said about changes that are still to come: an allow is an approval somebody gave in advance with \"Don't ask again\", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_rules_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionRuleList",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def list_tool_action_rules_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List rules for changes
+
+        List what people said about changes that are still to come: an allow is an approval somebody gave in advance with \"Don't ask again\", and a deny is something Marmot never does. An admin sees every rule and anyone else those they set or that are for a pipeline whose changes they may approve. One in the list can still ask a person, such as when its tool changed since.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_tool_action_rules_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "ToolActionRuleList",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def list_tool_action_rules_sync(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ToolActionRuleList:
+        """List rules for changes (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_rules`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_rules(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_tool_action_rules_sync_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ToolActionRuleList]:
+        """List rules for changes (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_rules_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_rules_with_http_info(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_tool_action_rules_sync_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List rules for changes (synchronous)
+
+        Synchronous variant of :meth:`list_tool_action_rules_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_tool_action_rules_without_preload_content(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _list_tool_action_rules_serialize(
+        self,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/action-rules",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def list_tool_actions(
         self,
         status: Annotated[
@@ -1671,6 +3476,12 @@ class ActionsApi:
             StrictBool | None,
             Field(
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+            ),
+        ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
             ),
         ] = None,
         search: Annotated[
@@ -1698,6 +3509,8 @@ class ActionsApi:
         :type pipeline: str
         :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
+        :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
+        :type follow_up: bool
         :param search: Only changes with this in their summary or target
         :type search: str
         :param limit: At most this many, up to 100
@@ -1730,6 +3543,7 @@ class ActionsApi:
             status=status,
             pipeline=pipeline,
             waiting=waiting,
+            follow_up=follow_up,
             search=search,
             limit=limit,
             offset=offset,
@@ -1771,6 +3585,12 @@ class ActionsApi:
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
             ),
         ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
+            ),
+        ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
         ] = None,
@@ -1796,6 +3616,8 @@ class ActionsApi:
         :type pipeline: str
         :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
+        :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
+        :type follow_up: bool
         :param search: Only changes with this in their summary or target
         :type search: str
         :param limit: At most this many, up to 100
@@ -1828,6 +3650,7 @@ class ActionsApi:
             status=status,
             pipeline=pipeline,
             waiting=waiting,
+            follow_up=follow_up,
             search=search,
             limit=limit,
             offset=offset,
@@ -1869,6 +3692,12 @@ class ActionsApi:
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
             ),
         ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
+            ),
+        ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
         ] = None,
@@ -1894,6 +3723,8 @@ class ActionsApi:
         :type pipeline: str
         :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
         :type waiting: bool
+        :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
+        :type follow_up: bool
         :param search: Only changes with this in their summary or target
         :type search: str
         :param limit: At most this many, up to 100
@@ -1926,6 +3757,7 @@ class ActionsApi:
             status=status,
             pipeline=pipeline,
             waiting=waiting,
+            follow_up=follow_up,
             search=search,
             limit=limit,
             offset=offset,
@@ -1963,6 +3795,12 @@ class ActionsApi:
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
             ),
         ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
+            ),
+        ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
         ] = None,
@@ -1988,6 +3826,7 @@ class ActionsApi:
                 status=status,
                 pipeline=pipeline,
                 waiting=waiting,
+                follow_up=follow_up,
                 search=search,
                 limit=limit,
                 offset=offset,
@@ -2017,6 +3856,12 @@ class ActionsApi:
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
             ),
         ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
+            ),
+        ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
         ] = None,
@@ -2042,6 +3887,7 @@ class ActionsApi:
                 status=status,
                 pipeline=pipeline,
                 waiting=waiting,
+                follow_up=follow_up,
                 search=search,
                 limit=limit,
                 offset=offset,
@@ -2071,6 +3917,12 @@ class ActionsApi:
                 description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
             ),
         ] = None,
+        follow_up: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only changes somebody still has to follow up on, by making the same change where the target is defined"
+            ),
+        ] = None,
         search: Annotated[
             StrictStr | None, Field(description="Only changes with this in their summary or target")
         ] = None,
@@ -2096,6 +3948,7 @@ class ActionsApi:
                 status=status,
                 pipeline=pipeline,
                 waiting=waiting,
+                follow_up=follow_up,
                 search=search,
                 limit=limit,
                 offset=offset,
@@ -2112,6 +3965,7 @@ class ActionsApi:
         status,
         pipeline,
         waiting,
+        follow_up,
         search,
         limit,
         offset,
@@ -2142,6 +3996,9 @@ class ActionsApi:
 
         if waiting is not None:
             _query_params.append(("waiting", waiting))
+
+        if follow_up is not None:
+            _query_params.append(("follow_up", follow_up))
 
         if search is not None:
             _query_params.append(("search", search))
@@ -2877,9 +4734,9 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> ActionsSettings:
-        """Pause or resume changes
+        """Stop or resume agents and changes
 
-        Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
+        Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
 
         :param tool_action_settings_request: Whether to pause and why (required)
         :type tool_action_settings_request: ToolActionSettingsRequest
@@ -2941,9 +4798,9 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> ApiResponse[ActionsSettings]:
-        """Pause or resume changes
+        """Stop or resume agents and changes
 
-        Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
+        Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
 
         :param tool_action_settings_request: Whether to pause and why (required)
         :type tool_action_settings_request: ToolActionSettingsRequest
@@ -3005,9 +4862,9 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> RESTResponseType:
-        """Pause or resume changes
+        """Stop or resume agents and changes
 
-        Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
+        Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
 
         :param tool_action_settings_request: Whether to pause and why (required)
         :type tool_action_settings_request: ToolActionSettingsRequest
@@ -3065,7 +4922,7 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> ActionsSettings:
-        """Pause or resume changes (synchronous)
+        """Stop or resume agents and changes (synchronous)
 
         Synchronous variant of :meth:`set_tool_action_settings`. It calls the asynchronous
         method and blocks until it completes.
@@ -3095,7 +4952,7 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> ApiResponse[ActionsSettings]:
-        """Pause or resume changes (synchronous)
+        """Stop or resume agents and changes (synchronous)
 
         Synchronous variant of :meth:`set_tool_action_settings_with_http_info`. It calls the
         asynchronous method and blocks until it completes.
@@ -3125,7 +4982,7 @@ class ActionsApi:
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> RESTResponseType:
-        """Pause or resume changes (synchronous)
+        """Stop or resume agents and changes (synchronous)
 
         Synchronous variant of :meth:`set_tool_action_settings_without_preload_content`. It calls
         the asynchronous method and blocks until it completes.
@@ -3863,6 +5720,322 @@ class ActionsApi:
         return self.api_client.param_serialize(
             method="GET",
             resource_path="/api/v1/actions/log/verify",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def withdraw_tool_action_rule(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Withdraw a rule for changes
+
+        End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can.
+
+        :param id: Rule ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._withdraw_tool_action_rule_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def withdraw_tool_action_rule_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Withdraw a rule for changes
+
+        End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can.
+
+        :param id: Rule ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._withdraw_tool_action_rule_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def withdraw_tool_action_rule_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Withdraw a rule for changes
+
+        End a rule at once. Whoever set it can, and so can anyone who may manage tools. An allow can also be ended by anyone who may approve changes to its pipeline. Only a person signed in to Marmot can.
+
+        :param id: Rule ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._withdraw_tool_action_rule_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "CodedError",
+            "404": "CodedError",
+            "500": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def withdraw_tool_action_rule_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Withdraw a rule for changes (synchronous)
+
+        Synchronous variant of :meth:`withdraw_tool_action_rule`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.withdraw_tool_action_rule(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def withdraw_tool_action_rule_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Withdraw a rule for changes (synchronous)
+
+        Synchronous variant of :meth:`withdraw_tool_action_rule_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.withdraw_tool_action_rule_with_http_info(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def withdraw_tool_action_rule_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Rule ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Withdraw a rule for changes (synchronous)
+
+        Synchronous variant of :meth:`withdraw_tool_action_rule_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.withdraw_tool_action_rule_without_preload_content(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _withdraw_tool_action_rule_serialize(
+        self,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["*/*"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="DELETE",
+            resource_path="/api/v1/action-rules/{id}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

@@ -32,12 +32,17 @@ class ActionsApproval(BaseModel):
         default=None,
         description="Name is what the person is called now, or their username when they set no name or are gone.",
     )
+    reason: StrictStr | None = Field(
+        default=None,
+        description="Reason is why they approved it, in their own words, when they said so.",
+    )
     user_id: StrictStr | None = None
     username: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "approved_at",
         "authenticated_at",
         "name",
+        "reason",
         "user_id",
         "username",
     ]
@@ -94,6 +99,7 @@ class ActionsApproval(BaseModel):
                 "approved_at": obj.get("approved_at"),
                 "authenticated_at": obj.get("authenticated_at"),
                 "name": obj.get("name"),
+                "reason": obj.get("reason"),
                 "user_id": obj.get("user_id"),
                 "username": obj.get("username"),
             }

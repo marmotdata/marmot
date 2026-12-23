@@ -32,6 +32,9 @@ type ActionsPlan struct {
 	// target
 	Target string `json:"target,omitempty"`
 
+	// TargetCleaned is set when Target is not letter for letter what the plugin named, since that held what nobody can see or was too long.
+	TargetCleaned bool `json:"target_cleaned,omitempty"`
+
 	// target kind
 	TargetKind string `json:"target_kind,omitempty"`
 

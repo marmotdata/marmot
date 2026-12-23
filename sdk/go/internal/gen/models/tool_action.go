@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -54,6 +55,11 @@ type ToolAction struct {
 	// Cancelled is set for a rejected change that whoever asked for it took back themselves, rather than one someone else declined. For an undo that is whoever asked for the undo.
 	Cancelled bool `json:"cancelled,omitempty"`
 
+	// Card is what to know before deciding, left out of a list.
+	Card struct {
+		ActionsCard
+	} `json:"card,omitempty"`
+
 	// ConfirmName is what a sole admin must type to approve it, set only while that is what it waits for. It comes from the plugin's plan, never from what a model said.
 	ConfirmName string `json:"confirm_name,omitempty"`
 
@@ -87,6 +93,13 @@ type ToolAction struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
+	// FollowUp is open once a break_glass change ran or may have run, until somebody says the same change was made where its target is defined, and then done.
+	// Enum: ["open","done"]
+	FollowUp string `json:"follow_up,omitempty"`
+
+	// for target
+	ForTarget string `json:"for_target,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 
@@ -104,6 +117,12 @@ type ToolAction struct {
 
 	// params
 	Params any `json:"params,omitempty"`
+
+	// Path is how it reaches its target: direct, change_source for a change to the repository the catalog says defines the asset ForTarget names, or break_glass for one made directly although something else manages the target. PathEvidence is what the catalog says manages either.
+	Path string `json:"path,omitempty"`
+
+	// path evidence
+	PathEvidence []*ActionsEvidence `json:"path_evidence"`
 
 	// PipelineID is the pipeline, Source its name when the change was planned and Action the tool.
 	PipelineID string `json:"pipeline_id,omitempty"`
@@ -140,6 +159,9 @@ type ToolAction struct {
 	// source
 	Source string `json:"source,omitempty"`
 
+	// StandingRuleID is the rule it ran on, when somebody approved it in advance.
+	StandingRuleID string `json:"standing_rule_id,omitempty"`
+
 	// status
 	Status string `json:"status,omitempty"`
 
@@ -151,6 +173,9 @@ type ToolAction struct {
 
 	// target kind
 	TargetKind string `json:"target_kind,omitempty"`
+
+	// TargetMRN is the asset the target is in the catalog, empty when that cannot be told.
+	TargetMrn string `json:"target_mrn,omitempty"`
 
 	// TaskID and RunID are links only. Both are empty once the task or the run is gone, and TaskName is what the task was called when it asked.
 	TaskID string `json:"task_id,omitempty"`
@@ -206,6 +231,18 @@ func (m *ToolAction) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateCan(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateCard(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFollowUp(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePathEvidence(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -322,6 +359,86 @@ func (m *ToolAction) validateCan(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *ToolAction) validateCard(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Card) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+var toolActionTypeFollowUpPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["open","done"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		toolActionTypeFollowUpPropEnum = append(toolActionTypeFollowUpPropEnum, v)
+	}
+}
+
+const (
+
+	// ToolActionFollowUpOpen captures enum value "open"
+	ToolActionFollowUpOpen string = "open"
+
+	// ToolActionFollowUpDone captures enum value "done"
+	ToolActionFollowUpDone string = "done"
+)
+
+// prop value enum
+func (m *ToolAction) validateFollowUpEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, toolActionTypeFollowUpPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *ToolAction) validateFollowUp(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.FollowUp) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateFollowUpEnum("follow_up", "body", m.FollowUp); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (m *ToolAction) validatePathEvidence(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PathEvidence) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PathEvidence); i++ {
+		if m.PathEvidence[i] == nil {
+			return validate.Required("path_evidence"+"."+strconv.Itoa(i), "body", m.PathEvidence[i])
+		}
+
+		if m.PathEvidence[i] != nil {
+			if err := m.PathEvidence[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("path_evidence" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("path_evidence" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *ToolAction) validatePlan(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Plan) { // not required
 		return nil
@@ -416,6 +533,14 @@ func (m *ToolAction) ContextValidate(ctx context.Context, formats strfmt.Registr
 	}
 
 	if err := m.contextValidateCan(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateCard(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePathEvidence(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -524,6 +649,40 @@ func (m *ToolAction) contextValidateCan(ctx context.Context, formats strfmt.Regi
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *ToolAction) contextValidateCard(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *ToolAction) contextValidatePathEvidence(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PathEvidence); i++ {
+
+		if m.PathEvidence[i] != nil {
+
+			if typeutils.IsZero(m.PathEvidence[i]) { // not required
+				continue
+			}
+
+			if err := m.PathEvidence[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("path_evidence" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("path_evidence" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil

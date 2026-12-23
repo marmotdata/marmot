@@ -44,6 +44,7 @@ class TestToolActionList(unittest.TestCase):
                                 approved_at = '',
                                 authenticated_at = '',
                                 name = '',
+                                reason = '',
                                 user_id = '',
                                 username = '', )
                             ],
@@ -63,6 +64,9 @@ class TestToolActionList(unittest.TestCase):
                                     'recent_sign_in'
                                     ],
                                 reason = '', ),
+                            dont_ask_again = null,
+                            dont_ask_again_says = '',
+                            follow_up = null,
                             reject = marmot.generated.models.allowed_option.AllowedOption(
                                 allowed = True,
                                 code = '',
@@ -86,6 +90,7 @@ class TestToolActionList(unittest.TestCase):
                                 reason = '', ), ),
                         can_approve = True,
                         cancelled = True,
+                        card = null,
                         confirm_name = '',
                         decided_at = '',
                         decided_by = '',
@@ -99,12 +104,22 @@ class TestToolActionList(unittest.TestCase):
                         executed_at = '',
                         expires_at = '',
                         finished_at = '',
+                        follow_up = 'open',
+                        for_target = '',
                         id = '',
                         manifest_digest = '',
                         needs_recent_sign_in = True,
                         origin = '',
                         outcome_unknown = True,
                         params = { },
+                        path = '',
+                        path_evidence = [
+                            marmot.generated.models.actions_evidence.ActionsEvidence(
+                                about = '',
+                                from = 'catalog',
+                                ref = '',
+                                says = '', )
+                            ],
                         pipeline_id = '',
                         plan = marmot.generated.models.actions_plan.ActionsPlan(
                             after = { },
@@ -113,6 +128,7 @@ class TestToolActionList(unittest.TestCase):
                             precondition = '',
                             summary = '',
                             target = '',
+                            target_cleaned = True,
                             target_kind = '',
                             warnings = [
                                 ''
@@ -139,10 +155,12 @@ class TestToolActionList(unittest.TestCase):
                             type = '', ),
                         run_id = '',
                         source = '',
+                        standing_rule_id = '',
                         status = '',
                         summary = '',
                         target = '',
                         target_kind = '',
+                        target_mrn = '',
                         task_id = '',
                         task_name = '',
                         tool_title = '',

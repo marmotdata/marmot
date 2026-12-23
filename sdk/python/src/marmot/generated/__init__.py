@@ -67,13 +67,18 @@ __all__ = [
     "ActionsApproverRecord",
     "ActionsApproverRef",
     "ActionsAuthor",
+    "ActionsCard",
+    "ActionsCardAsset",
+    "ActionsDependents",
     "ActionsEvent",
+    "ActionsEvidence",
     "ActionsLogVerification",
     "ActionsPlan",
     "ActionsReason",
     "ActionsResult",
     "ActionsRunAs",
     "ActionsSettings",
+    "ActionsStandingRule",
     "ActionsTool",
     "ActionsUndoCall",
     "ActivityResponse",
@@ -237,6 +242,7 @@ __all__ = [
     "DataProductTagFacet",
     "DataProductTypeCount",
     "Dataset",
+    "DenyToolActionRequest",
     "DestroyRunResponse",
     "DocsCreatePageRequest",
     "DocsEntityType",
@@ -591,7 +597,9 @@ __all__ = [
     "ToolAction",
     "ToolActionEventList",
     "ToolActionList",
+    "ToolActionLogPage",
     "ToolActionOptions",
+    "ToolActionRuleList",
     "ToolActionSettingsRequest",
     "ToolCall",
     "ToolCallPayload",
@@ -708,7 +716,11 @@ if _typing.TYPE_CHECKING:
         ActionsApproverRef as ActionsApproverRef,
     )
     from marmot.generated.models.actions_author import ActionsAuthor as ActionsAuthor
+    from marmot.generated.models.actions_card import ActionsCard as ActionsCard
+    from marmot.generated.models.actions_card_asset import ActionsCardAsset as ActionsCardAsset
+    from marmot.generated.models.actions_dependents import ActionsDependents as ActionsDependents
     from marmot.generated.models.actions_event import ActionsEvent as ActionsEvent
+    from marmot.generated.models.actions_evidence import ActionsEvidence as ActionsEvidence
     from marmot.generated.models.actions_log_verification import (
         ActionsLogVerification as ActionsLogVerification,
     )
@@ -717,6 +729,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.actions_result import ActionsResult as ActionsResult
     from marmot.generated.models.actions_run_as import ActionsRunAs as ActionsRunAs
     from marmot.generated.models.actions_settings import ActionsSettings as ActionsSettings
+    from marmot.generated.models.actions_standing_rule import (
+        ActionsStandingRule as ActionsStandingRule,
+    )
     from marmot.generated.models.actions_tool import ActionsTool as ActionsTool
     from marmot.generated.models.actions_undo_call import ActionsUndoCall as ActionsUndoCall
     from marmot.generated.models.activity_response import ActivityResponse as ActivityResponse
@@ -1076,6 +1091,9 @@ if _typing.TYPE_CHECKING:
         DataProductTypeCount as DataProductTypeCount,
     )
     from marmot.generated.models.dataset import Dataset as Dataset
+    from marmot.generated.models.deny_tool_action_request import (
+        DenyToolActionRequest as DenyToolActionRequest,
+    )
     from marmot.generated.models.destroy_run_response import (
         DestroyRunResponse as DestroyRunResponse,
     )
@@ -1720,7 +1738,11 @@ if _typing.TYPE_CHECKING:
         ToolActionEventList as ToolActionEventList,
     )
     from marmot.generated.models.tool_action_list import ToolActionList as ToolActionList
+    from marmot.generated.models.tool_action_log_page import ToolActionLogPage as ToolActionLogPage
     from marmot.generated.models.tool_action_options import ToolActionOptions as ToolActionOptions
+    from marmot.generated.models.tool_action_rule_list import (
+        ToolActionRuleList as ToolActionRuleList,
+    )
     from marmot.generated.models.tool_action_settings_request import (
         ToolActionSettingsRequest as ToolActionSettingsRequest,
     )
@@ -1890,13 +1912,18 @@ else:
         "ActionsApproverRecord": ".models.actions_approver_record",
         "ActionsApproverRef": ".models.actions_approver_ref",
         "ActionsAuthor": ".models.actions_author",
+        "ActionsCard": ".models.actions_card",
+        "ActionsCardAsset": ".models.actions_card_asset",
+        "ActionsDependents": ".models.actions_dependents",
         "ActionsEvent": ".models.actions_event",
+        "ActionsEvidence": ".models.actions_evidence",
         "ActionsLogVerification": ".models.actions_log_verification",
         "ActionsPlan": ".models.actions_plan",
         "ActionsReason": ".models.actions_reason",
         "ActionsResult": ".models.actions_result",
         "ActionsRunAs": ".models.actions_run_as",
         "ActionsSettings": ".models.actions_settings",
+        "ActionsStandingRule": ".models.actions_standing_rule",
         "ActionsTool": ".models.actions_tool",
         "ActionsUndoCall": ".models.actions_undo_call",
         "ActivityResponse": ".models.activity_response",
@@ -2060,6 +2087,7 @@ else:
         "DataProductTagFacet": ".models.data_product_tag_facet",
         "DataProductTypeCount": ".models.data_product_type_count",
         "Dataset": ".models.dataset",
+        "DenyToolActionRequest": ".models.deny_tool_action_request",
         "DestroyRunResponse": ".models.destroy_run_response",
         "DocsCreatePageRequest": ".models.docs_create_page_request",
         "DocsEntityType": ".models.docs_entity_type",
@@ -2414,7 +2442,9 @@ else:
         "ToolAction": ".models.tool_action",
         "ToolActionEventList": ".models.tool_action_event_list",
         "ToolActionList": ".models.tool_action_list",
+        "ToolActionLogPage": ".models.tool_action_log_page",
         "ToolActionOptions": ".models.tool_action_options",
+        "ToolActionRuleList": ".models.tool_action_rule_list",
         "ToolActionSettingsRequest": ".models.tool_action_settings_request",
         "ToolCall": ".models.tool_call",
         "ToolCallPayload": ".models.tool_call_payload",

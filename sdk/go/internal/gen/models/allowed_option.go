@@ -25,7 +25,7 @@ type AllowedOption struct {
 	// code
 	Code string `json:"code,omitempty"`
 
-	// Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, and confirm_name is typing the target's name.
+	// Needs is what an allowed one still asks for: recent_sign_in is confirming it is them, since they signed in too long ago, confirm_name is typing the target's name, and reason is saying why.
 	Needs []string `json:"needs"`
 
 	// reason
@@ -53,13 +53,16 @@ const (
 
 	// AllowedOptionNeedsItemsConfirmName captures enum value "confirm_name"
 	AllowedOptionNeedsItemsConfirmName string = "confirm_name"
+
+	// AllowedOptionNeedsItemsReason captures enum value "reason"
+	AllowedOptionNeedsItemsReason string = "reason"
 )
 
 var allowedOptionNeedsItemsEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["recent_sign_in","confirm_name"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["recent_sign_in","confirm_name","reason"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
