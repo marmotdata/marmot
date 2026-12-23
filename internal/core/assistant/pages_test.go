@@ -112,3 +112,31 @@ func TestReplyLinksAreRewrittenOrDropped(t *testing.T) {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
 }
+
+func TestAPageWithoutALabelIsCalledByItsName(t *testing.T) {
+	tr := &transport{token: "t", api: readsAPI{
+		"/api/v1/glossary/g1":            `{"id":"g1","name":"Hardiness zone"}`,
+		"/api/v1/ingestion/schedules/s1": `{"id":"s1","name":"Nursery nightly"}`,
+	}}
+	for page, want := range map[string]string{
+		"/":                                   "Home",
+		"/settings/models":                    "Models",
+		"/discover?types=Table":               "Discover",
+		"/pipelines/new?plugin=kafka":         "New pipeline",
+		consolepages.Pipelines:                "Plugins",
+		consolepages.Pipelines + "/s1":        "Nursery nightly",
+		"/glossary/g1#links":                  "Hardiness zone",
+		"/glossary/hidden":                    "Open page",
+		"/discover/table/postgres/shop%20one": "shop one",
+		"/agents/k1/edit":                     "Open page",
+	} {
+		if got := pageLabel(t.Context(), tr, page); got != want {
+			t.Errorf("%s is called %q, want %q", page, got, want)
+		}
+	}
+	for page := range pageNames {
+		if !knownPage(page) {
+			t.Errorf("%s has a name and is no page", page)
+		}
+	}
+}

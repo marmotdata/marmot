@@ -1,7 +1,9 @@
 package assistant
 
 import (
+	"context"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 
@@ -226,4 +228,72 @@ func assetPage(ref string) string {
 		return ""
 	}
 	return p
+}
+
+// pageNames are the titles of the pages that show no one thing, as the console has them.
+var pageNames = map[string]string{
+	"/":                          "Home",
+	"/account":                   "Account",
+	"/account/api-keys":          "Personal API keys",
+	"/actions":                   "Changes",
+	"/agents":                    "Agents",
+	"/agents/new":                "New agent",
+	"/asset-rules":               "Asset rules",
+	"/discover":                  "Discover",
+	"/glossary":                  "Glossary",
+	"/insights":                  "Insights",
+	"/knowledge":                 "Knowledge",
+	"/notifications":             "Notifications",
+	"/pipelines/new":             "New pipeline",
+	"/products":                  "Data products",
+	"/query":                     "Query",
+	"/query-audit":               "Query audit",
+	"/settings":                  "Settings",
+	"/settings/alert-sources":    "Alert sources",
+	"/settings/assistant":        "Ask Marmot",
+	"/settings/authentication":   "Authentication",
+	"/settings/integrations":     "Integrations",
+	"/settings/members":          "Members",
+	"/settings/models":           "Models",
+	"/settings/plugins":          "Plugins",
+	"/settings/roles":            "Roles",
+	"/settings/service-accounts": "Service accounts",
+	"/settings/system":           "System",
+	"/settings/teams":            "Teams",
+}
+
+// recordPages are the pages of one thing, by what comes before its id, and its kind as show_items names it.
+var recordPages = map[string]string{
+	"/actions": "change", "/agents": "agent", "/glossary": "glossary_term", "/knowledge": "knowledge", "/products": "data_product", "/settings/teams": "team",
+}
+
+// pageLabel is what a button to a page says when the model gave it no words: the page's title, or the name of the one thing it shows as far as the person may read it, and "Open page" when it has neither.
+func pageLabel(ctx context.Context, tr *transport, page string) string {
+	at := path.Clean(pathOnly(page))
+	if at == consolepages.Pipelines {
+		return "Plugins"
+	}
+	if name := pageNames[at]; name != "" {
+		return name
+	}
+	dir, last := path.Split(at)
+	dir = strings.TrimSuffix(dir, "/")
+	name, err := url.PathUnescape(last)
+	if err != nil {
+		return "Open page"
+	}
+	kind := recordPages[dir]
+	switch {
+	case dir == consolepages.Pipelines:
+		kind = "pipeline"
+	case strings.HasPrefix(dir, "/discover/"):
+		// An asset's page has its name in its path
+		return firstOf(truncate(oneLine(name), 60), "Open page")
+	}
+	if kind != "" {
+		if it, ok := resolveItem(ctx, tr, itemRef{Kind: kind, ID: name}); ok {
+			return firstOf(truncate(oneLine(it.Name), 60), "Open page")
+		}
+	}
+	return "Open page"
 }

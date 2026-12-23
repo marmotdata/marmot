@@ -1655,7 +1655,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		label := truncate(oneLine(in.Label), 60)
 		if label == "" {
-			label = path
+			label = pageLabel(ctx, tr, path)
 		}
 		rows.navigated = append(rows.navigated, path)
 		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
