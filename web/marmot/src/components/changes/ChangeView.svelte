@@ -41,6 +41,7 @@
 		pillOf,
 		riskLine,
 		shownValues,
+		toolName,
 		undoneKicker,
 		until,
 		visible,
@@ -345,9 +346,12 @@
 		phase === 'held' || phase === 'others' ? (change?.can.approve.reason ?? '') : ''
 	);
 
-	/** They were among those who could approve when it was planned, so only the server's reason says why it is not them now. Anyone else reads who it waits for in its own row. */
+	/** The row of who it waits for could mean them too, so only the server's reason says why they cannot approve it. Anyone else reads in that row that it is not for them. */
 	let whyNotMe = $derived(
-		change?.can.approve.code !== 'not_allowed' || couldApprove(events, auth.getCurrentUserId())
+		change?.can.approve.code !== 'not_allowed' ||
+			(change.approvers.length
+				? change.approvers.some((a) => a.type === 'team' || a.id === auth.getCurrentUserId())
+				: couldApprove(events, auth.getCurrentUserId()))
 	);
 
 	onMount(() => {
@@ -387,7 +391,7 @@
 
 {#snippet modelReason(c: Change)}
 	{#if c.reason.text && c.reason.written_by === 'model'}
-		<div class="said">
+		<div class="said model">
 			<span class="label">{m.changes_reason_model({ name: visible(c.run_as.name) })}</span>
 			<LongText text={c.reason.text} />
 		</div>
@@ -617,7 +621,9 @@
 						<mm-disclosure summary={m.assistant_change_details()} flush>
 							<div class="lines">
 								{#if chat}{@render modelReason(change)}{/if}
-								<mm-text variant="dense" tone="secondary" block>{m.changes_exact()}</mm-text>
+								<mm-text variant="dense" tone="secondary" block>
+									{m.changes_exact({ tool: toolName(change) })}
+								</mm-text>
 								<mm-code-sample
 									language="json"
 									wrap
@@ -786,6 +792,12 @@
 	}
 	.body {
 		gap: var(--space-4);
+	}
+	/* Set apart from what Marmot says itself */
+	.model {
+		padding-inline-start: var(--space-3);
+		border-inline-start: 1px solid var(--mm-control-border);
+		color: var(--mm-text-2);
 	}
 	.label {
 		color: var(--mm-text-3);

@@ -1721,7 +1721,7 @@
 	"changes_event_window_closed": "Approvals ran out",
 	"changes_events": "Events it watches for",
 	"changes_events_body": "An event that is on can start an agent.",
-	"changes_exact": "What the plugin is given",
+	"changes_exact": "What the tool \"{tool}\" is given",
 	"changes_expired": "Nobody approved this in time",
 	"changes_expired_body": "Nothing ran. Ask for the change again if it is still needed.",
 	"changes_expires": "Expires",
