@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -236,7 +238,7 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 	return summary, nil
 }
 
-// internalRelations returns the relations from a plan whose schema is a TimescaleDB or PostgreSQL implementation detail, the only ones that can be chunks.
+// internalRelations returns the relations a statement names whose schema is a TimescaleDB or PostgreSQL implementation detail, the only ones that can be chunks or a continuous aggregate's own store.
 func internalRelations(relations []relation) []relation {
 	var internal []relation
 	for _, r := range relations {
@@ -254,7 +256,9 @@ func internalRelations(relations []relation) []relation {
 // materialization hypertable's chunks, and neither chunk nor materialization
 // hypertable is ever catalogued on its own. Only the chunks the plan actually
 // named are looked up, so a busy hypertable with thousands of chunks costs
-// nothing beyond what the statement already touches.
+// nothing beyond what the statement already touches. The materialization
+// hypertable itself is mapped too, as a statement can name it without the
+// plan reading any chunk of it.
 func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relation]mappedRelation, error) {
 	if len(chunks) == 0 {
 		return nil, nil
@@ -279,6 +283,12 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 			ON ca.materialization_hypertable_schema = c.hypertable_schema
 			AND ca.materialization_hypertable_name = c.hypertable_name
 		WHERE (c.chunk_schema, c.chunk_name) IN (
+			SELECT * FROM unnest($1::text[], $2::text[])
+		)
+		UNION ALL
+		SELECT materialization_hypertable_schema, materialization_hypertable_name, view_schema, view_name, true
+		FROM timescaledb_information.continuous_aggregates
+		WHERE (materialization_hypertable_schema, materialization_hypertable_name) IN (
 			SELECT * FROM unnest($1::text[], $2::text[])
 		)`, schemas, names)
 	if err != nil {
@@ -333,25 +343,44 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			return err
 		}
 
-		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
-		if len(summary.opaqueCalls) > 0 {
+		read, err := readNamed(ctx, tx, req.Statement)
+		var denied *pgconn.PgError
+		if errors.As(err, &denied) && denied.Code == "42501" {
 			plan.Incomplete = true
-			log.Info().Strs("functions", summary.opaqueCalls).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+			log.Info().Err(err).Msg("The role may not read what a statement names; it needs access to the whole source")
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 
-		resolved, err := resolveChunks(ctx, tx, internalRelations(summary.relations))
+		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
+		if opaque := append(summary.opaqueCalls, read.opaque...); len(opaque) > 0 {
+			plan.Incomplete = true
+			log.Info().Strs("functions", opaque).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+		}
+
+		relations := make([]relation, len(read.tables))
+		for i, t := range read.tables {
+			relations[i] = t.relation
+		}
+		resolved, err := resolveChunks(ctx, tx, internalRelations(relations))
 		if err != nil {
 			return fmt.Errorf("mapping chunks to hypertables: %w", err)
 		}
 
 		seen := map[string]bool{}
 		for _, r := range summary.relations {
-			var assetType string
-			target := r
-			if mapped, ok := resolved[r]; ok {
+			if !slices.Contains(relations, r) {
+				return fmt.Errorf("planning statement: its plan reads %s.%s, which it does not name", r.schema, r.name)
+			}
+		}
+		for _, t := range read.tables {
+			assetType, target := "Table", t.relation
+			if mapped, ok := resolved[target]; ok {
 				assetType, target = mapped.assetType, mapped.relation
-			} else {
-				assetType = relationType(ctx, tx, r)
+			} else if t.view {
+				assetType = "View"
 			}
 			mrnValue := assetMRN(config, assetType, config.QueryDatabase, target.schema, target.name)
 			if !seen[mrnValue] {
@@ -365,21 +394,6 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	return plan, nil
-}
-
-// relationType maps a relation to the asset type discovery gives it:
-// materialised views are catalogued as views, everything else as tables.
-func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
-	var relkind string
-	err := tx.QueryRow(ctx, `
-		SELECT c.relkind::text
-		FROM pg_catalog.pg_class c
-		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = $1 AND c.relname = $2`, r.schema, r.name).Scan(&relkind)
-	if err == nil && (relkind == "v" || relkind == "m") {
-		return "View"
-	}
-	return "Table"
 }
 
 // ExecuteQuery runs the statement in a read-only transaction and streams rows

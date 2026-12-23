@@ -28,7 +28,7 @@ var safeFunctions = toSet(
 	"ln", "log", "log10", "sign", "div", "pi", "degrees", "radians", "width_bucket", "random",
 	// dates and times
 	"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "date_trunc", "date_part",
-	"date_bin", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
+	"date_bin", "date", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
 	"make_timestamp", "make_timestamptz", "make_interval", "justify_days", "justify_hours",
 	"justify_interval", "isfinite", "timezone",
 	// json
@@ -49,6 +49,9 @@ var safeFunctions = toSet(
 	"coalesce", "nullif", "greatest", "least", "row", "exists", "array", "extract", "cast",
 	"character", "varying", "varchar", "char", "numeric", "decimal", "bit", "time", "timestamp", "interval", "float",
 )
+
+// watermarkFunctions are TimescaleDB's own, called by every continuous aggregate that adds the newest rows of its table. They read only how far it has been kept.
+var watermarkFunctions = toSet("cagg_watermark", "to_timestamp", "to_timestamp_without_timezone", "to_date")
 
 func toSet(names ...string) map[string]bool {
 	set := make(map[string]bool, len(names))
@@ -77,6 +80,9 @@ func opaqueCalls(expr string) []string {
 func isSafeFunction(name string) bool {
 	if rest, ok := strings.CutPrefix(name, "pg_catalog."); ok {
 		name = rest
+	}
+	if rest, ok := strings.CutPrefix(name, "_timescaledb_functions."); ok {
+		return watermarkFunctions[rest]
 	}
 	if strings.Contains(name, ".") {
 		return false
