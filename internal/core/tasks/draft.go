@@ -27,7 +27,7 @@ import (
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// Drafting a task from a description. The model is given the person's own words and a catalogue of what they could grant a task: the tools on the sources they may act on, with each tool's risk, undo and least approvals, the values Marmot's policy limits parameters to, the events that can start a task and their time zone. It is never given anything a task would read (no catalogue data, pull requests, logs or alerts), so nothing it sees can carry instructions from someone else. It answers once, with one call of a single tool, and what it proposes is checked here against that catalogue: a tool the person may not grant is dropped with a note, approvals never go below what the risk and policy require, and a trigger that does not check out falls back to running when asked. The draft is a proposal only. Nothing is saved until the person creates the task, which checks everything again as any other save does.
+// Drafting a task from a description. The model is given the person's own words and a catalogue of what they could grant a task: the tools on the sources they may act on, with each tool's risk, undo and least approvals, the values Marmot's policy limits parameters to, the events that can start a task and their time zone. Of what a task would read it is given only the names of tables and columns the person may query, held to plain identifiers (draft_tables.go), and never a description, pull request, log or alert, so nothing it sees can carry instructions from someone else. It answers once, with one call of a single tool, and what it proposes is checked here against that catalogue: a tool the person may not grant is dropped with a note, approvals never go below what the risk and policy require, and a trigger that does not check out falls back to running when asked. The draft is a proposal only. Nothing is saved until the person creates the task, which checks everything again as any other save does.
 
 const (
 	// A task's own words are drafted again when they change, so a description may be as long as a prompt.
@@ -246,9 +246,11 @@ type draftCatalogue struct {
 	TimeZone string `json:"time_zone"`
 	Now      string `json:"now"`
 	// CanQuery are the sources every one of their agents may query, with no tool of the source's plugin.
-	CanQuery []string           `json:"can_query"`
-	Sources  []draftSource      `json:"sources"`
-	Events   []draftEventSource `json:"events"`
+	CanQuery []string `json:"can_query"`
+	// Tables are what is in those sources, the likeliest first and with their columns.
+	Tables  []draftTable       `json:"tables,omitempty"`
+	Sources []draftSource      `json:"sources"`
+	Events  []draftEventSource `json:"events"`
 	// People and Teams are who may be named to approve a write, by name.
 	People []draftPerson `json:"people"`
 	Teams  []string      `json:"teams"`
@@ -441,6 +443,7 @@ func (s *Service) Draft(ctx context.Context, actor Actor, in DraftInput) (*Draft
 	if err := s.draftPeople(ctx, cat); err != nil {
 		return nil, err
 	}
+	s.draftTables(ctx, id, cat, in.Description+"\n"+in.Guidance)
 	user, err := draftUserTurn(cat, in)
 	if err != nil {
 		return nil, err
@@ -814,7 +817,15 @@ func (c *draftCatalogue) check(p proposedTask, description string) *Draft {
 	}
 	d.ReportsTo = c.checkReportsTo(p.ReportsTo, drop)
 	d.Assumptions = notes(p.Assumptions)
-	d.Questions = questions(p.Questions)
+	d.Questions = []DraftQuestion{}
+	for _, q := range questions(p.Questions) {
+		if c.answerable(q) {
+			// Left out whether or not the model settles it: the agent has the table to look at
+			d.issues = append(d.issues, draftIssue{Code: "asks_catalogue", Fix: sanitizeLine(truncate(fmt.Sprintf("The question %q is one the agent can answer by looking: take it out, say in the instructions which of the catalogue's tables and columns to use, or how to find them, and put the choice in assumptions.", q.Question), draftFixRunes))})
+			continue
+		}
+		d.Questions = append(d.Questions, q)
+	}
 	return d
 }
 
@@ -1341,9 +1352,9 @@ What every task can do by itself, with no tool from the catalogue:
 - deliver its result: each one is kept on the task's page in Marmot and the person is notified of it
 A tool from the catalogue is only for what is not in that list: reading or changing the system behind a source, or posting to a place the person named.
 
-You are given a <catalogue> of what this person could give a task here (can_query; the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the instructions of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals, and change only what the new words say differently. Propose the whole task by calling propose_task once. Do not answer in text.
+You are given a <catalogue> of what this person could give a task here (can_query; the tables in those sources, the likeliest first and those with their columns; the tools on each source, with whether each only reads or changes something, its risk from 0 to 3, whether it can be undone, the least approvals it needs, the values a parameter is limited to and whether it is switched_off; the events that can start a task; their time zone and the time now) and their <description> of what they want, perhaps with <guidance> on a previous draft. When a <current_task> is given, the person changed the instructions of a task that already exists, shown in the shape propose_task takes: start from it, keep its name, when it runs, its tools, their limits and their approvals, and change only what the new words say differently. Propose the whole task by calling propose_task once. Do not answer in text.
 
-- instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave and adding no work they did not ask for. Say what to find out and what to report, and name the source to query where one is known. Do not describe the schedule there. Never tell the agent to say that something cannot be found out when a query, the catalog or another ability above can answer it.
+- instructions: what the agent should do on each run, written to the agent, plainly and completely, keeping every detail the person gave and adding no work they did not ask for. Say what to find out and what to report, and name the source and the tables to query where they are known. The task runs many times, so settle once how it measures: which columns say what the person means, which column a day, week or month is taken from and where that period starts and ends (the last seven days or Monday to Sunday), which rows count and what one of them is, from the catalogue's tables and never by a column that is not there. Where one thing can have several rows, say to count each once. Do not describe the schedule there. Never tell the agent to say that something cannot be found out when a query, the catalog or another ability above can answer it.
 - name: a short name, at most six words.
 - summary: the whole task in one plain sentence a person grasps in five seconds, including when it runs and where results go, such as "Every morning at 08:00, checks Flux, pods and Grafana alerts, then posts a short report to #homelab."
 - steps: three to five short steps saying what it does, in plain words for the person, not the agent. Never name a tool by its id, never quote a query, parameter or code; say "Check which Flux objects are not ready", not "Call flux_status".
@@ -1351,7 +1362,7 @@ You are given a <catalogue> of what this person could give a task here (can_quer
 - tools: often none. Only tools from the catalogue, by source and action, and only one the instructions cannot do without: a read when none of the abilities above can answer, and a write only when the person asked for that change or named the place to post to. "Tell me", "report" and "list" need no tool, since the result reaches the person by itself. Mark writes that send the result (posting a report or a message) with delivers_results. Limit a write's parameters with limit (parameter to values) wherever the person named a target, such as a channel or repository, using only allowed values. Give each tool a one-line reason. Never ask for fewer approvals than least_approvals. A task with a tool or event marked switched_off does nothing until someone switches it on, so propose one only when the job is impossible without it, and never beside another way that works.
 - approvals on a write: when the person names who should approve ("the DevEx team approves", "ask Sam"), give approvers, each a team from the catalogue's teams or a person from its people, by the name listed there; never invent one. When they say a write needs no approval ("no approval needed", "post without asking"), set no_approval; it only takes effect where least_approvals is 0. When they say how many must approve, set approvals. When they say nothing about approval, leave approvers, no_approval and approvals out.
 - Prefer a sensible default to a question: when the person did not name objects, cover all of them (every Flux object, every namespace) rather than asking which. When a tool needs a specific object the person did not name and no tool lists them, say in the instructions how the agent should find them and note it in assumptions.
-- questions: only what blocks a working task and only the person can answer, such as which channel when several fit and none was named; usually none, at most three. Each is one short sentence, with two to four short options to pick from whenever the answers can be listed.
+- questions: only what blocks a working task and only the person can answer, such as which channel when several fit and none was named; usually none, at most three. Never ask which table, column, database or stored value to use, or how data is laid out: the agent can look, so choose the likeliest, write it in the instructions and note it in assumptions. Each is one short sentence, with two to four short options to pick from whenever the answers can be listed.
 - reports_to_team: when the person says a team should be told how each run went ("let the platform team know"), that team's name from the catalogue's teams; otherwise leave it out, and the person is told.
 - assumptions: the defaults you chose, each a few words. Leave both empty when there is nothing to say.
 

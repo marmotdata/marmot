@@ -302,6 +302,8 @@ func (c *draftCatalogue) consistency(p proposedTask, d *Draft, prior []draftIssu
 		add("settles", fmt.Sprintf("The instructions say %q, but the agent can query %s, search the catalog with its owners and read knowledge and pipeline runs. Say where to look instead.", m, strings.Join(c.CanQuery, ", ")), "")
 	}
 
+	out = append(out, c.basisIssues(d.Prompt, said)...)
+
 	if estimateWords.MatchString(d.Prompt) && !estimateWords.MatchString(said) && len(c.CanQuery) > 0 {
 		add("estimates", fmt.Sprintf("The instructions ask for an estimate, which the person did not: have them get the exact number with a query on %s.", strings.Join(c.CanQuery, " or ")), "")
 	}

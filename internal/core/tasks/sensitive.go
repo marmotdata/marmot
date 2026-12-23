@@ -118,6 +118,7 @@ func personTable(name string) bool {
 // schemaColumn is one column as a plugin described it in an asset's schema.
 type schemaColumn struct {
 	Name        string
+	Type        string
 	Description string
 	Tags        []string
 }
@@ -133,7 +134,7 @@ func schemaColumns(schema map[string]string) []schemaColumn {
 				if name == "" {
 					continue
 				}
-				c := schemaColumn{Name: name, Description: firstString(item, "description", "comment")}
+				c := schemaColumn{Name: name, Type: firstString(item, "data_type", "type"), Description: firstString(item, "description", "comment")}
 				if tags, ok := item["tags"].([]any); ok {
 					for _, t := range tags {
 						if s, ok := t.(string); ok {

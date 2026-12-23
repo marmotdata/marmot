@@ -340,6 +340,7 @@ func buildResult(raw json.RawMessage, queries map[string]*ranQuery, allowed *all
 	}
 
 	asMoney(template, figures)
+	asLess(template, figures)
 	for i := range res.Figures {
 		res.Figures[i].Display = figures[res.Figures[i].ID].Display
 	}
@@ -561,6 +562,18 @@ func asMoney(template string, figures map[string]*Figure) {
 		}
 		two := 2
 		f.Display = displayValue(f.Value, &two)
+	}
+}
+
+// lessFigure finds a figure the words after it already say is less.
+var lessFigure = regexp.MustCompile(`(?i)\{\{\s*([A-Za-z0-9_]+)\s*\}\}%?(?: [a-z]+){0,2} (?:less|fewer|lower|below|down)\b`)
+
+// asLess takes the minus sign off a figure that is said to be less, which would otherwise say it twice: "-20 fewer than last week".
+func asLess(template string, figures map[string]*Figure) {
+	for _, m := range lessFigure.FindAllStringSubmatch(template, -1) {
+		if f := figures[m[1]]; f != nil && len(f.Display) > 1 && f.Display[0] == '-' && f.Display[1] >= '0' && f.Display[1] <= '9' {
+			f.Display = f.Display[1:]
+		}
 	}
 }
 

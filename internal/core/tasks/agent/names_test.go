@@ -148,3 +148,20 @@ func TestAResultDoesNotClaimAChangeThatWaits(t *testing.T) {
 		t.Errorf("a change nobody asked for: %d refused", refusals(rec))
 	}
 }
+
+func TestAFigureSaidToBeLessHasNoMinus(t *testing.T) {
+	f := func(d string) map[string]*Figure { return map[string]*Figure{"d": {Display: d}} }
+	for _, c := range []struct{ template, display, want string }{
+		{"{{d}} fewer hires than last week", "-20", "20"},
+		{"{{d}}% lower", "-4.5", "4.5"},
+		{"That is {{d}} loans less.", "-3", "3"},
+		{"The difference is {{d}}.", "-20", "-20"},
+		{"{{d}} fewer", "n/a", "n/a"},
+	} {
+		got := f(c.display)
+		asLess(c.template, got)
+		if got["d"].Display != c.want {
+			t.Errorf("%s with %s reads %s", c.template, c.display, got["d"].Display)
+		}
+	}
+}
