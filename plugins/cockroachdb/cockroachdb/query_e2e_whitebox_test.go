@@ -32,7 +32,7 @@ func queryPoolEnv(t *testing.T) pluginsdk.RawConfig {
 
 	host := os.Getenv("MARMOT_TEST_COCKROACHDB_HOST")
 	if host == "" {
-		t.Skip("set MARMOT_TEST_COCKROACHDB_HOST (and MARMOT_TEST_COCKROACHDB_PORT) to run the CockroachDB e2e tests")
+		t.Skip("this test does not run in CI, which has no CockroachDB server for it; set MARMOT_TEST_COCKROACHDB_HOST (and MARMOT_TEST_COCKROACHDB_PORT) to run it")
 	}
 	port := 26257
 	if raw := os.Getenv("MARMOT_TEST_COCKROACHDB_PORT"); raw != "" {
