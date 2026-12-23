@@ -180,7 +180,7 @@ func (r *reading) phrases(s *sqlSelect, c *condition) ([]string, bool) {
 				break
 			}
 			_, info, _ := r.column(s, t.column)
-			if to.Hour() != 0 && momentType.MatchString(info.typ) {
+			if to.Hour() != 0 && momentType.MatchString(info.Type) {
 				// Up to a day, on a column with a time of day, is only up to its start
 				return nil, false
 			}

@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -801,63 +800,9 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	}
 }
 
-// schemaColumn reads a schema value, which plugins store either as a bare type or as JSON with a type and description.
-func schemaColumn(raw string) (string, string) {
-	var c struct {
-		Type        string `json:"type"`
-		Description string `json:"description"`
-	}
-	if strings.HasPrefix(strings.TrimSpace(raw), "{") && json.Unmarshal([]byte(raw), &c) == nil && c.Type != "" {
-		return c.Type, c.Description
-	}
-	return raw, ""
-}
-
-// schemaField is a column as fetch lists it.
-type schemaField struct{ name, typ, desc string }
-
-// schemaFields are an asset's columns. A plugin stores one value for each, or all of them in a single value as a JSON list, as those for databases do.
-func schemaFields(schema map[string]string) []schemaField {
-	var out []schemaField
-	for _, key := range sortedKeys(schema) {
-		if listed := listedColumns(schema[key]); len(listed) > 0 {
-			out = append(out, listed...)
-			continue
-		}
-		typ, desc := schemaColumn(schema[key])
-		out = append(out, schemaField{key, typ, desc})
-	}
-	return out
-}
-
-// listedColumns reads a schema value that is a JSON list of columns, by the names plugins give a column's name, type and comment. None when it is anything else.
-func listedColumns(raw string) []schemaField {
-	var list []map[string]any
-	if !strings.HasPrefix(strings.TrimSpace(raw), "[") || json.Unmarshal([]byte(raw), &list) != nil {
-		return nil
-	}
-	pick := func(m map[string]any, names ...string) string {
-		for _, n := range names {
-			if s, ok := m[n].(string); ok && strings.TrimSpace(s) != "" {
-				return s
-			}
-		}
-		return ""
-	}
-	out := make([]schemaField, 0, len(list))
-	for _, m := range list {
-		name := pick(m, "column_name", "name", "field", "column")
-		if name == "" {
-			return nil
-		}
-		out = append(out, schemaField{name, pick(m, "data_type", "type", "column_type"), pick(m, "comment", "description", "doc", "remarks")})
-	}
-	return out
-}
-
 // writeSchema lists the columns, each with what it points to when keys has it, and gives back how many of keys it wrote.
 func writeSchema(b *strings.Builder, schema, keys map[string]string) (shown int) {
-	cols := schemaFields(schema)
+	cols := asset.Columns(schema)
 	if len(cols) == 0 {
 		return 0
 	}
@@ -868,17 +813,17 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string) (shown int)
 			fmt.Fprintf(b, "\n[%d more columns not shown]", len(cols)-maxSchemaColumns)
 			break
 		}
-		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.name), truncate(oneLine(col.typ), 80))
-		if key := keys[col.name]; key != "" {
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.Name), truncate(oneLine(col.Type), 80))
+		if key := keys[col.Name]; key != "" {
 			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
 			shown++
 		}
-		if col.desc != "" {
+		if col.Comment != "" {
 			long := maxColumnComment
 			if b.Len()-start > schemaBudget {
 				long = maxListSummary
 			}
-			fmt.Fprintf(b, ", %s", truncate(oneLine(col.desc), long))
+			fmt.Fprintf(b, ", %s", truncate(oneLine(col.Comment), long))
 		}
 	}
 	return shown

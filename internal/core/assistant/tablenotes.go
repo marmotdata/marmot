@@ -3,7 +3,6 @@ package assistant
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -277,20 +276,14 @@ func (a *noteAsset) columns(limit int) string {
 	keys, _ := asset.ColumnReferences(a.Metadata)
 	var out, refs []string
 	room := limit
-	for _, key := range slices.Sorted(maps.Keys(a.Schema)) {
-		listed := allColumns(a.Schema[key])
-		if len(listed) == 0 {
-			listed = []schemaColumnInfo{{name: key, typ: a.Schema[key]}}
+	for _, c := range asset.Columns(a.Schema) {
+		column := strings.TrimSpace(catalogueLine(c.Name) + " " + truncate(catalogueLine(c.Type), 40))
+		ref := ""
+		if keys[c.Name] != "" {
+			ref = " -> " + truncate(catalogueLine(keys[c.Name]), maxNoteColumnComment)
 		}
-		for _, c := range listed {
-			column := strings.TrimSpace(catalogueLine(c.name) + " " + truncate(catalogueLine(c.typ), 40))
-			ref := ""
-			if keys[c.name] != "" {
-				ref = " -> " + truncate(catalogueLine(keys[c.name]), maxNoteColumnComment)
-			}
-			out, refs = append(out, column), append(refs, ref)
-			room -= utf8.RuneCountInString(column + ", ")
-		}
+		out, refs = append(out, column), append(refs, ref)
+		room -= utf8.RuneCountInString(column + ", ")
 	}
 	for i, ref := range refs {
 		if n := utf8.RuneCountInString(ref); n <= room {
@@ -303,24 +296,17 @@ func (a *noteAsset) columns(limit int) string {
 
 // columnComments is a table's commented columns as "name: comment", the ones the statement names first, so what the query used is what survives the note's bound.
 func columnComments(schema map[string]string, statement string) string {
-	keys := make([]string, 0, len(schema))
-	for k := range schema {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
 	var used, rest []string
 	words := strings.ToLower(statement)
-	for _, k := range keys {
-		for _, c := range schemaColumns(schema[k]) {
-			if c.comment == "" {
-				continue
-			}
-			entry := fmt.Sprintf("%s: %s", catalogueLine(c.name), truncate(catalogueLine(c.comment), maxNoteColumnComment))
-			if namesColumn(words, strings.ToLower(c.name)) {
-				used = append(used, entry)
-			} else {
-				rest = append(rest, entry)
-			}
+	for _, c := range asset.Columns(schema) {
+		if c.Comment == "" {
+			continue
+		}
+		entry := fmt.Sprintf("%s: %s", catalogueLine(c.Name), truncate(catalogueLine(c.Comment), maxNoteColumnComment))
+		if namesColumn(words, strings.ToLower(c.Name)) {
+			used = append(used, entry)
+		} else {
+			rest = append(rest, entry)
 		}
 	}
 	return strings.Join(append(used, rest...), "; ")

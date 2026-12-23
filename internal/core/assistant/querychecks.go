@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/rs/zerolog/log"
 )
 
@@ -162,12 +163,12 @@ func (r *reading) ambiguous(s *sqlSelect, c columnRef) bool {
 }
 
 // column finds the table a column of a select belongs to and what the catalogue says of it. ok is false when it cannot tell which table, as the column's name alone may be in two, or whether it is the column at all.
-func (r *reading) column(s *sqlSelect, c columnRef) (tableRef, schemaColumnInfo, bool) {
+func (r *reading) column(s *sqlSelect, c columnRef) (tableRef, asset.SchemaColumn, bool) {
 	if r.ambiguous(s, c) {
-		return tableRef{}, schemaColumnInfo{}, false
+		return tableRef{}, asset.SchemaColumn{}, false
 	}
 	var found []tableRef
-	var info schemaColumnInfo
+	var info asset.SchemaColumn
 	for _, t := range s.tables {
 		if c.table != "" {
 			if strings.EqualFold(c.table, t.alias) || strings.EqualFold(c.table, t.short()) {
@@ -184,34 +185,33 @@ func (r *reading) column(s *sqlSelect, c columnRef) (tableRef, schemaColumnInfo,
 		return found[0], info, true
 	}
 	if len(found) == 0 && c.table == "" && len(s.tables) == 1 && !s.nested && r.tables[strings.ToLower(s.tables[0].name)] == nil {
-		return s.tables[0], schemaColumnInfo{name: c.name}, true
+		return s.tables[0], asset.SchemaColumn{Name: c.name}, true
 	}
-	return tableRef{}, schemaColumnInfo{}, false
+	return tableRef{}, asset.SchemaColumn{}, false
 }
 
 // column is what the catalogue says of one of the table's columns.
-func (a *noteAsset) column(name string) (schemaColumnInfo, bool) {
+func (a *noteAsset) column(name string) (asset.SchemaColumn, bool) {
 	for _, c := range a.allColumns() {
-		if strings.EqualFold(c.name, name) {
+		if strings.EqualFold(c.Name, name) {
 			return c, true
 		}
 	}
-	return schemaColumnInfo{}, false
+	return asset.SchemaColumn{}, false
 }
 
-func (a *noteAsset) allColumns() []schemaColumnInfo {
+// isText reports whether a column holds text a condition can be on. One that holds many values, or is within one that does, cannot be compared or grouped by.
+func isText(c asset.SchemaColumn) bool {
+	return textType.MatchString(c.Type) && !strings.HasPrefix(c.Type, "array of ") && !strings.Contains(c.Name, "[].")
+}
+
+func (a *noteAsset) allColumns() []asset.SchemaColumn {
 	if a == nil {
 		return nil
 	}
-	var out []schemaColumnInfo
-	for key, raw := range a.Schema {
-		if listed := allColumns(raw); len(listed) > 0 {
-			out = append(out, listed...)
-		} else if !strings.HasPrefix(strings.TrimSpace(raw), "{") {
-			out = append(out, schemaColumnInfo{name: key, typ: raw})
-		}
-	}
-	slices.SortStableFunc(out, func(a, b schemaColumnInfo) int { return strings.Compare(a.name, b.name) })
+	// A document that could not be read into columns is no type
+	out := slices.DeleteFunc(asset.Columns(a.Schema), func(c asset.SchemaColumn) bool { return strings.HasPrefix(strings.TrimSpace(c.Type), "{") })
+	slices.SortStableFunc(out, func(a, b asset.SchemaColumn) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 
@@ -370,10 +370,10 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 	tests := s.where.always()
 	for _, t := range tests {
 		_, info, _ := r.column(s, t.column)
-		if textType.MatchString(info.typ) || r.ambiguous(s, t.column) {
+		if isText(info) || r.ambiguous(s, t.column) {
 			continue
 		}
-		moment := momentType.MatchString(info.typ) && t.through == ""
+		moment := momentType.MatchString(info.Type) && t.through == ""
 		column := t.column.String()
 		if t.op == "=" && moment {
 			if d, bare, ok := dayOf(t.values[0]); ok && bare {
@@ -504,20 +504,20 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		return doubt{}, false
 	}
 	table, info, ok := r.column(s, t.column)
-	if !ok || info.typ != "" && !textType.MatchString(info.typ) {
+	if !ok || info.Type != "" && !isText(info) {
 		return doubt{}, false
 	}
 	h := r.held(table, t.column.name)
 	a := r.tables[strings.ToLower(table.name)]
 	fold := t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
 	same := func(a, b string) bool { return a == b || fold && strings.EqualFold(a, b) }
-	described := commentWords.FindAllString(info.comment, -1)
+	described := commentWords.FindAllString(info.Comment, -1)
 	var missing, unknown, meant []string
 	for _, v := range t.values {
 		if v.kind != tokString || v.text == "" {
 			return doubt{}, false
 		}
-		if slices.ContainsFunc(h.seen, func(x string) bool { return same(x, v.text) }) || strings.Contains(info.comment, v.text) {
+		if slices.ContainsFunc(h.seen, func(x string) bool { return same(x, v.text) }) || strings.Contains(info.Comment, v.text) {
 			continue
 		}
 		near := func(x string) bool { return bareWord(x) == bareWord(v.text) }
@@ -578,13 +578,13 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	pattern := t.values[0].text
 	word := strings.Trim(pattern, "%_")
 	table, info, ok := r.column(s, t.column)
-	if !ok || bareWord(word) == "" || info.typ != "" && !textType.MatchString(info.typ) {
+	if !ok || bareWord(word) == "" || info.Type != "" && !isText(info) {
 		return doubt{}, false
 	}
 	h := r.held(table, t.column.name)
 	a := r.tables[strings.ToLower(table.name)]
 	fold := t.anyCase || t.through != "" || a != nil && ignoresCase.MatchString(strings.Join(a.Providers, " "))
-	if slices.ContainsFunc(h.seen, func(v string) bool { return matches(pattern, v, fold) }) || matches("%"+word+"%", info.comment, fold) {
+	if slices.ContainsFunc(h.seen, func(v string) bool { return matches(pattern, v, fold) }) || matches("%"+word+"%", info.Comment, fold) {
 		return doubt{}, false
 	}
 	key := strings.ToLower(t.column.name)
@@ -618,8 +618,8 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 func (a *noteAsset) textColumns(but string) []string {
 	var out []string
 	for _, c := range a.allColumns() {
-		if textType.MatchString(c.typ) && !strings.EqualFold(c.name, but) && len(out) < maxListedValues {
-			out = append(out, c.name)
+		if isText(c) && !strings.EqualFold(c.Name, but) && len(out) < maxListedValues {
+			out = append(out, c.Name)
 		}
 	}
 	return out
@@ -657,7 +657,7 @@ func (r *reading) losesBlanks(s *sqlSelect, t columnTest) (blanks string, certai
 	switch {
 	case h.blank:
 		return h.blanks, true, true
-	case h.whole && !h.unsure, info.nullable == nil, !*info.nullable:
+	case h.whole && !h.unsure, info.Nullable == nil, !*info.Nullable:
 		return "", false, false
 	}
 	return "", false, true
@@ -785,7 +785,7 @@ func (r *reading) unfiltered(ctx context.Context, tr *transport, asked string, r
 			tables[singular(parts[len(parts)-1])] = t
 			known.WriteString(" " + t.name)
 			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
-				known.WriteString(" " + c.name)
+				known.WriteString(" " + c.Name)
 			}
 		}
 		for _, t := range s.tests() {
@@ -967,8 +967,8 @@ func (r *reading) thing(ctx context.Context, tr *transport, word string) (tableR
 
 // points reports whether a table has the id of a thing, as pets has practice_id.
 func (a *noteAsset) points(thing string) bool {
-	return slices.ContainsFunc(a.allColumns(), func(c schemaColumnInfo) bool {
-		m := idColumn.FindStringSubmatch(c.name)
+	return slices.ContainsFunc(a.allColumns(), func(c asset.SchemaColumn) bool {
+		m := idColumn.FindStringSubmatch(c.Name)
 		return m != nil && strings.EqualFold(m[1]+m[2], thing)
 	})
 }
@@ -997,10 +997,10 @@ func (r *reading) ungrouped(asked string, rows [][]string) []doubt {
 	for _, t := range s.tables {
 		for _, name := range []string{thing, thing + "_name", thing + "_id"} {
 			c, ok := r.asset(t).column(name)
-			if !ok || slices.ContainsFunc(s.tests(), func(t columnTest) bool { return strings.EqualFold(t.column.name, c.name) }) {
+			if !ok || slices.ContainsFunc(s.tests(), func(t columnTest) bool { return strings.EqualFold(t.column.name, c.Name) }) {
 				continue
 			}
-			return []doubt{{"each " + thing, fmt.Sprintf("The question asks for each %s, and the statement gives one row for all of them together. Run it again with %s in the select list and in GROUP BY.", thing, c.name)}}
+			return []doubt{{"each " + thing, fmt.Sprintf("The question asks for each %s, and the statement gives one row for all of them together. Run it again with %s in the select list and in GROUP BY.", thing, c.Name)}}
 		}
 	}
 	return nil
@@ -1019,10 +1019,10 @@ func (r *reading) whereToLook(of tableRef) string {
 				continue
 			}
 			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
-				if textType.MatchString(c.typ) && len(columns) < maxListedValues && !slices.Contains(columns, t.short()+"."+c.name) {
-					columns = append(columns, t.short()+"."+c.name)
+				if isText(c) && len(columns) < maxListedValues && !slices.Contains(columns, t.short()+"."+c.Name) {
+					columns = append(columns, t.short()+"."+c.Name)
 					if example == "" {
-						example = fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.name, t.name, c.name)
+						example = fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.Name, t.name, c.Name)
 					}
 				}
 			}
@@ -1082,13 +1082,13 @@ func (r *reading) unnamed(ctx context.Context, tr *transport, asked string, colu
 			of, a = r.thing(ctx, tr, thing)
 		}
 		names := a.allColumns()
-		i := slices.IndexFunc(names, func(c schemaColumnInfo) bool {
-			return nameColumn.MatchString(c.name) && (c.typ == "" || textType.MatchString(c.typ))
+		i := slices.IndexFunc(names, func(c asset.SchemaColumn) bool {
+			return nameColumn.MatchString(c.Name) && (c.Type == "" || isText(c))
 		})
 		if i < 0 {
 			continue
 		}
-		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has %s: join it, run the query again with %s in place of the id, and answer with the names.", thing, it.column.name, of.short(), names[i].name, names[i].name)}}
+		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has %s: join it, run the query again with %s in place of the id, and answer with the names.", thing, it.column.name, of.short(), names[i].Name, names[i].Name)}}
 	}
 	return nil
 }
