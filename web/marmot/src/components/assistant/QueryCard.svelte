@@ -64,13 +64,18 @@
 			key: `c${c}`,
 			header,
 			align: numeric(c) ? 'end' : undefined,
-			// Narrower than the table's own 120px, so three columns fit the panel before it scrolls
-			minWidth: 96,
+			// Narrower than the table's own 120px, so three columns fit the panel before it scrolls; a date such as 10 Mar 2026 needs a little more
+			minWidth: formats[c].format === 'date' ? 116 : 96,
 			value: (row) => row.cells[c] ?? '',
 			render: (row) => {
 				const value = row.cells[c] ?? '';
 				const text = formatCell(value, getLocale(), { ...formats[c], dateLocale: dateLocale() });
-				return html`<span title=${text === value ? '' : value}>${text}</span>`;
+				// The table clips what a column renders, so a long value ends in an ellipsis here and reads whole in its tooltip
+				return html`<span
+					style="min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+					title=${value}
+					>${text}</span
+				>`;
 			}
 		}))
 	);
