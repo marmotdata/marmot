@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { html, nothing } from 'lit';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -178,8 +179,35 @@
 		else if (value === 'delete') remove(conn);
 	}
 
+	const tested = (c: ModelConnection) =>
+		c.last_test_ok == null
+			? html`<span class="mm-muted">${m.models_not_tested()}</span>`
+			: c.last_test_ok
+				? html`<span title=${c.last_test_message ?? ''}>${m.models_test_passed()}</span>`
+				: html`<mm-status-pill status="danger" icon="error" title=${c.last_test_message ?? ''}
+						>${m.models_test_failed()}</mm-status-pill
+					>`;
+
+	// On a phone the model and how its test went stand under its name, so the button that tests it is on screen too
+	const phone = new MediaQuery('max-width: 40rem', false);
+	const stacked = (c: ModelConnection) =>
+		html`<span
+			style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);max-inline-size:100%"
+			><span>${c.name}</span>${
+				c.read_only
+					? html`<span class="mm-caption">${m.models_from_config()}</span>`
+					: c.name_conflict
+						? html`<mm-status-pill status="warning" icon="warning"
+								>${m.models_name_conflict()}</mm-status-pill
+							>`
+						: nothing
+			}<mm-text variant="caption" tone="secondary" truncate style="max-inline-size:100%"
+				>${c.model}</mm-text
+			><span class="mm-dense">${tested(c)}</span></span
+		>`;
+
 	// The least widths together fit the page at 1280px with the assistant closed
-	let columns = $derived<DataTableColumn<ModelConnection>[]>([
+	let allColumns = $derived<DataTableColumn<ModelConnection>[]>([
 		{
 			key: 'name',
 			header: m.common_name(),
@@ -228,14 +256,7 @@
 					: c.last_test_ok
 						? m.models_test_passed()
 						: m.models_test_failed(),
-			render: (c) =>
-				c.last_test_ok == null
-					? html`<span class="mm-muted">${m.models_not_tested()}</span>`
-					: c.last_test_ok
-						? html`<span title=${c.last_test_message ?? ''}>${m.models_test_passed()}</span>`
-						: html`<mm-status-pill status="danger" icon="error" title=${c.last_test_message ?? ''}
-								>${m.models_test_failed()}</mm-status-pill
-							>`
+			render: tested
 		},
 		{
 			key: 'actions',
@@ -283,6 +304,14 @@
 					: nothing
 		}
 	]);
+	let columns = $derived(
+		phone.current
+			? allColumns
+					.filter((c) => c.key === 'name' || c.key === 'actions')
+					.map((c) => (c.key === 'name' ? { ...c, render: stacked } : c))
+			: allColumns
+	);
+	let marked = $derived(models.some((c) => c.read_only || c.name_conflict));
 </script>
 
 <svelte:head>
@@ -323,7 +352,7 @@
 		></mm-empty-state>
 	{:else}
 		<mm-data-table
-			style:--mm-row={models.some((c) => c.read_only || c.name_conflict) ? '60px' : null}
+			style:--mm-row={phone.current ? (marked ? '104px' : '80px') : marked ? '60px' : null}
 			label={m.settings_models()}
 			{columns}
 			rows={models}

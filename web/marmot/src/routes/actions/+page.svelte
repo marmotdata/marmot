@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { html, nothing } from 'lit';
 	import '@marmotdata/elements/toolbar.js';
 	import { replaceState } from '$app/navigation';
@@ -73,6 +74,13 @@
 	const asker = (c: Change) => (!c.undo_of && c.task_name ? visible(c.task_name) : askerName(c));
 	const about = (c: Change) => m.changes_row_about({ name: asker(c), pipeline: visible(c.source) });
 
+	const pill = (c: Change) => {
+		const p = pillOf(phaseOf(c), c);
+		return html`<mm-status-pill status=${p.status} icon=${p.icon ?? nothing}
+			>${p.label}</mm-status-pill
+		>`;
+	};
+
 	const columns: DataTableColumn<Change>[] = [
 		{
 			key: 'summary',
@@ -88,12 +96,7 @@
 			width: 170,
 			minWidth: 170,
 			type: 'custom',
-			render: (c) => {
-				const pill = pillOf(phaseOf(c), c);
-				return html`<mm-status-pill status=${pill.status} icon=${pill.icon ?? nothing}
-					>${pill.label}</mm-status-pill
-				>`;
-			}
+			render: pill
 		},
 		{ key: 'source', header: m.changes_pipeline(), width: 150, value: (c) => visible(c.source) },
 		{
@@ -108,6 +111,31 @@
 			header: m.changes_col_asked(),
 			width: 130,
 			value: (c) => formatRelativeTime(c.proposed_at)
+		}
+	];
+
+	// On a phone each change is one cell, with how it went, who asked and when under its name, so none of them is off the side of the table
+	const phone = new MediaQuery('max-width: 40rem', false);
+	const stacked: DataTableColumn<Change>[] = [
+		{
+			key: 'summary',
+			header: m.changes_col_change(),
+			minWidth: 200,
+			type: 'custom',
+			render: (c) =>
+				html`<span
+					style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-inline-size:0;max-inline-size:100%"
+					><a
+						class="mm-link"
+						href=${href(c)}
+						style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+						>${changeTitle(c)}</a
+					><span style="display:flex;align-items:center;gap:var(--space-2);max-inline-size:100%"
+						>${pill(c)}<mm-text variant="caption" tone="secondary" truncate
+							>${asker(c)} · ${formatRelativeTime(c.proposed_at)}</mm-text
+						></span
+					></span
+				>`
 		}
 	];
 
@@ -290,7 +318,8 @@
 					<mm-data-table
 						label={m.changes_all()}
 						row-key="id"
-						{columns}
+						columns={phone.current ? stacked : columns}
+						style:--mm-row={phone.current ? '64px' : null}
 						{rows}
 						{loading}
 						{error}
