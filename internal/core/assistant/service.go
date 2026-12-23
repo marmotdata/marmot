@@ -124,6 +124,16 @@ type Caller struct {
 	Via Via
 }
 
+// inChat reports whether the caller asks from a chat platform, by where they say they are or by what they authenticated with.
+func (c Caller) inChat() bool {
+	return c.Credential.Type == auth.CredentialChat || (c.Via.Surface != "" && c.Via.Surface != SurfaceWeb)
+}
+
+// decideInMarmot refuses to make or undo a change through Marmot's API from chat, where nobody has signed in. What ExtraTools hold is theirs to allow.
+func decideInMarmot() error {
+	return &Refusal{Status: http.StatusForbidden, Code: "decide_in_marmot", Message: "Open this change in Marmot to approve or undo it"}
+}
+
 // SurfaceWeb is the surface of a turn from Marmot's own pages. A chat platform's is its provider's name, such as slack.
 const SurfaceWeb = "web"
 
@@ -440,6 +450,9 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 		return s.decideStaying(ctx, c, a, d, sink)
 	}
 	approve := d.Approve
+	if approve && a.Ref == "" && c.inChat() {
+		return decideInMarmot()
+	}
 	bound := executeTimeout
 	if a.Ref != "" {
 		bound = extraTimeout
@@ -593,6 +606,9 @@ func (s *Service) Undo(ctx context.Context, c Caller, actionID string) (*Action,
 	}
 	if a.Ref != "" {
 		return s.undoExtra(ctx, c, a, now)
+	}
+	if c.inChat() {
+		return nil, decideInMarmot()
 	}
 	p, err := prepare(apiCall{Operation: a.Undo.Operation, PathParams: a.Undo.PathParams, Query: a.Undo.Query, Body: a.Undo.Body})
 	if err != nil || p.op.Effect == EffectRead {
