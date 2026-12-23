@@ -29,7 +29,7 @@ type secretPattern struct {
 	value int
 }
 
-// secretPatterns recognise credentials by their published formats, plus a password inside a URL and a value assigned to a credential's name. They are tuned to miss rather than refuse ordinary text: a value that is a placeholder, such as <password> or ${TOKEN}, is never matched.
+// secretPatterns recognise credentials by their published formats, plus a password inside a URL and a value assigned to a credential's name. They are tuned to miss rather than refuse ordinary text: a value that is a placeholder, such as <password> or ${TOKEN}, is never matched. A quote may be escaped, as in JSON that is a string in other JSON.
 var secretPatterns = []secretPattern{
 	// The whole key, or what follows the header when the text was cut before the key's end
 	{kind: "a private key", re: regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s|\\[nr]|[A-Za-z0-9+/=]{16,})*(?:[A-Za-z0-9+/=]+$)?)`)},
@@ -43,7 +43,7 @@ var secretPatterns = []secretPattern{
 	{kind: "a Stripe key", re: regexp.MustCompile(`\b(?:sk|rk)_live_[0-9A-Za-z]{20,}`)},
 	{kind: "a signed token (JWT)", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
 	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+)@`), value: 1},
-	{kind: "a password or secret", re: regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|token)["']?\s*[:=]\s*["']?([^\s"',;]{8,})`), value: 1},
+	{kind: "a password or secret", re: regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|token)\\*["']?\s*[:=]\s*\\*["']?((?:\\*[^\s"',;\\]){8,})`), value: 1},
 }
 
 // placeholders are values people write in examples, which are never credentials.

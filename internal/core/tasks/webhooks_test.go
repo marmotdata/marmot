@@ -661,3 +661,19 @@ func TestWebhookTriggersHaveOneEventAndNoFilters(t *testing.T) {
 	}
 	t.Error("the picker leaves webhooks out")
 }
+
+func TestAValueInJSONInAStringIsRedacted(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"Message":"{\"password\":\"hunter2-canary-1\",\"u\":1}"}`:                 `{"Message":"{\"password\":\"[redacted]\",\"u\":1}"}`,
+		`{"Message":"{\"api_key\": \"hunter2-canary-1\"}"}`:                         `{"Message":"{\"api_key\": \"[redacted]\"}"}`,
+		`{"a":"{\"b\":\"{\\\"token\\\":\\\"hunter2\\\\canary\\\",\\\"u\\\":1}\"}"}`: `{"a":"{\"b\":\"{\\\"token\\\":\\\"[redacted]\\\",\\\"u\\\":1}\"}"}`,
+	} {
+		events, err := parseGenericWebhook(http.Header{}, []byte(body), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if events[0].Payload != want {
+			t.Errorf("%s came in as %s", body, events[0].Payload)
+		}
+	}
+}
