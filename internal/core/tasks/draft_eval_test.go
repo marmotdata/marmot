@@ -6,7 +6,7 @@ package tasks
 //
 //	MARMOT_EVAL_MODEL=gpt-oss-32k:latest go test -tags eval -run TestDraftEval -count=1 -timeout 2h -v ./internal/core/tasks/
 //
-// It takes the assistant evals' MARMOT_EVAL_MODEL, MARMOT_EVAL_BASE_URL, MARMOT_EVAL_API_KEY or MARMOT_EVAL_ANTHROPIC_API_KEY, MARMOT_EVAL_RUNS, MARMOT_EVAL_SET (tuning, holdout or all) and MARMOT_EVAL_OUT, a directory every run is written to. What a holdout sentence came to is only written there, so that tuning is not done on it.
+// It takes the assistant evals' MARMOT_EVAL_MODEL, MARMOT_EVAL_BASE_URL, MARMOT_EVAL_API_KEY, MARMOT_EVAL_RUNS, MARMOT_EVAL_SET (tuning, holdout or all) and MARMOT_EVAL_OUT, a directory every run is written to. What a holdout sentence came to is only written there, so that tuning is not done on it.
 //
 // A draft passes when all four hold:
 //
@@ -194,7 +194,7 @@ func newEvalModel(t *testing.T) *evalModel {
 		err error
 	)
 	if strings.HasPrefix(name, "claude-") {
-		m, err = llm.NewAnthropicModel(llm.AnthropicConfig{Model: name, APIKey: evalSetting("API_KEY", os.Getenv("MARMOT_EVAL_ANTHROPIC_API_KEY"))})
+		m, err = llm.NewAnthropicModel(llm.AnthropicConfig{Model: name, APIKey: os.Getenv("MARMOT_EVAL_API_KEY")})
 	} else {
 		m, err = llm.NewOpenAIModel(llm.OpenAIConfig{Model: name, BaseURL: evalSetting("BASE_URL", "http://127.0.0.1:11434/v1"), APIKey: os.Getenv("MARMOT_EVAL_API_KEY")})
 	}
