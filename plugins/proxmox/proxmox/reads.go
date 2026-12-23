@@ -205,8 +205,9 @@ type nodeStorage struct {
 	Total   number `json:"total"`
 }
 
-// task is a finished task. Its log and the user who started it are not read.
+// task is one task of a node. Its log and the user who started it are not read; its UPID holds that user, so it is never shown.
 type task struct {
+	UPID   string `json:"upid"`
 	Type   string `json:"type"`
 	ID     string `json:"id"`
 	Start  number `json:"starttime"`
