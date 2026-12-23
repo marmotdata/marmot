@@ -235,7 +235,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			if !links.guesses[a.mrn] {
 				// A folder that is new inside a folder may hold what was only known to be in the outer one.
 				fromOuter := len(a.in) > 0 && !known[holder]
-				if slices.ContainsFunc(a.in, func(h string) bool { return h != holder && (!fromOuter || !slices.Contains(outer, h)) }) {
+				if slices.ContainsFunc(a.in, func(h string) bool { return !fromOuter || !slices.Contains(outer, h) }) {
 					continue
 				}
 				if part.Type == "" && told[holderType] && !fromOuter && (under != "" || len(before[a.mrn]) > 0) {
@@ -283,7 +283,8 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	}
 	for holderType, outer := range outerTypes {
 		for m := range k.assets {
-			if !outer[typeOf(m)] && len(insideType(m, holderType)) == 0 {
+			// Where a disk is follows from the guest it is in, so only what sits in nothing else is in question.
+			if inside := below(holders, []string{m})[1:]; !outer[typeOf(m)] && !slices.ContainsFunc(inside, func(h string) bool { return typeOf(h) == holderType || !outer[typeOf(h)] }) {
 				k.places[guessPrefix+m] = true
 			}
 		}
