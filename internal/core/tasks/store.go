@@ -561,6 +561,20 @@ func (s *store) setEnabled(ctx context.Context, id string, enabled bool, reason 
 // reasonPausedDuring is why a run ended that was under way when its task was paused. The run carries it from then on, which tells it from one somebody asked to stop.
 const reasonPausedDuring = "Stopped because the agent was paused."
 
+// reasonStoppedAll is why a run ended that was under way when every agent was stopped, as reasonPausedDuring is for one agent.
+const reasonStoppedAll = "Stopped because every agent was stopped."
+
+// allStopped reports whether every agent is stopped. When that cannot be told, they are.
+func allStopped(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}) (bool, error) {
+	var stopped bool
+	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT actions_paused FROM task_action_settings WHERE id), true)`).Scan(&stopped); err != nil {
+		return true, fmt.Errorf("reading whether every agent is stopped: %w", err)
+	}
+	return stopped, nil
+}
+
 // stopRunning asks a task's run under way to stop.
 func stopRunning(ctx context.Context, tx pgx.Tx, taskID string) error {
 	if _, err := tx.Exec(ctx, `
@@ -571,7 +585,7 @@ func stopRunning(ctx context.Context, tx pgx.Tx, taskID string) error {
 	return nil
 }
 
-// stopping returns why a run has to stop: errPausedDuring, errCancelRequested or nothing. A task paused and resumed again within its run still stops it.
+// stopping returns why a run has to stop: errStoppedAll, errPausedDuring, errCancelRequested or nothing. A task paused and resumed again within its run still stops it.
 func (s *store) stopping(ctx context.Context, runID string) (error, error) {
 	var (
 		requested, enabled bool
@@ -587,6 +601,8 @@ func (s *store) stopping(ctx context.Context, runID string) (error, error) {
 
 func stopCause(requested bool, why string, enabled bool) error {
 	switch {
+	case requested && why == reasonStoppedAll:
+		return errStoppedAll
 	case !enabled, requested && why == reasonPausedDuring:
 		return errPausedDuring
 	case requested:
@@ -864,7 +880,7 @@ func insertManualRun(ctx context.Context, q actions.Queryer, taskID, requestedBy
 	return "", errors.New("creating run: the one that waits kept changing")
 }
 
-// enqueueDue turns every due once and schedule task into a pending run and moves the task to its next slot. A slot that was missed while nothing was running produces one run, not one per missed slot.
+// enqueueDue turns every due once and schedule task into a pending run and moves the task to its next slot. A slot that was missed while nothing was running, or while every agent was stopped, produces one run, not one per missed slot.
 func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -872,6 +888,9 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rollback after commit is a no-op
 
+	if stopped, err := allStopped(ctx, tx); err != nil || stopped {
+		return 0, err
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT `+taskColumns+` FROM tasks t
 		WHERE t.enabled AND t.next_run_at IS NOT NULL AND t.next_run_at <= $1
@@ -927,7 +946,7 @@ func (s *store) enqueueDue(ctx context.Context, now time.Time) (int, error) {
 	return enqueued, tx.Commit(ctx)
 }
 
-// claimRun takes the oldest pending run that is due and marks it running for this replica. The run is held to the task as it is then: it records whose access it uses, and the runs of a paused task are cancelled instead, however it came to be paused. Nil when there is nothing to run or the instance is at its limit of concurrent runs.
+// claimRun takes the oldest pending run that is due and marks it running for this replica. The run is held to the task as it is then: it records whose access it uses, and the runs of a paused task are cancelled instead, however it came to be paused. Nil when there is nothing to run, every agent is stopped or the instance is at its limit of concurrent runs.
 func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*Run, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -937,6 +956,9 @@ func (s *store) claimRun(ctx context.Context, replica string, maxRunning int) (*
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, claimLockID); err != nil {
 		return nil, fmt.Errorf("taking claim lock: %w", err)
+	}
+	if stopped, err := allStopped(ctx, tx); err != nil || stopped {
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE task_runs r SET status = 'cancelled', error_code = $1, error = $2, finished_at = NOW()

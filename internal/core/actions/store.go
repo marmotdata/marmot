@@ -40,20 +40,37 @@ func (s *Service) settings(ctx context.Context) (*Settings, error) {
 }
 
 func (s *Service) setPaused(ctx context.Context, paused bool, reason, actor string, at time.Time) error {
-	kind := EventResumed
+	kind, stops := EventResumed, 0
 	if paused {
-		kind = EventPaused
+		kind, stops = EventPaused, 1
 	}
 	return s.inTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE task_action_settings SET actions_paused = $1, reason = $2, updated_by = $3, updated_at = $4 WHERE id`, paused, reason, cleanLine(actor, 255), at)
+		tag, err := tx.Exec(ctx, `UPDATE task_action_settings SET actions_paused = $1, reason = $2, updated_by = $3, updated_at = $4, stop_seq = stop_seq + $5 WHERE id`, paused, reason, cleanLine(actor, 255), at, stops)
 		if err != nil {
 			return fmt.Errorf("saving the action settings: %w", err)
 		}
 		if tag.RowsAffected() != 1 {
 			return errSettingsMissing
 		}
-		return Append(ctx, tx, at, Entry{Kind: kind, Actor: actor, Detail: map[string]any{"reason": reason}})
+		if err := Append(ctx, tx, at, Entry{Kind: kind, Actor: actor, Detail: map[string]any{"reason": reason}}); err != nil {
+			return err
+		}
+		s.guardMu.RLock()
+		agents, ok := s.guards[OriginTaskRun].(Stopper)
+		s.guardMu.RUnlock()
+		if !paused || !ok {
+			return nil
+		}
+		return agents.StopAll(ctx, tx)
 	})
+}
+
+// stopSeq is how many times everything was stopped.
+func (s *Service) stopSeq(ctx context.Context) (seq int64, err error) {
+	if err = s.db.QueryRow(ctx, `SELECT stop_seq FROM task_action_settings WHERE id`).Scan(&seq); err != nil {
+		return 0, fmt.Errorf("reading the action settings: %w", err)
+	}
+	return seq, nil
 }
 
 const proposalColumns = `p.id, COALESCE(p.task_id::text, ''), p.task_name, COALESCE(p.run_id::text, ''), p.source, p.action, p.params,

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
@@ -66,6 +67,11 @@ type Guard interface {
 // TaskReader is what the Guard for OriginTaskRun may also be, to say who may read everything a task did, such as its owner when it runs as a service account. That lets them see its changes and what happened to them, and gives them no say in one.
 type TaskReader interface {
 	MayReadTask(ctx context.Context, by auth.Principal, taskID string) (bool, error)
+}
+
+// Stopper is what the Guard for OriginTaskRun may also be, to stop what it runs when everything is stopped. StopAll runs inside the transaction that stops everything, once the log is locked, so it must not write to the log or wait for anything that does.
+type Stopper interface {
+	StopAll(ctx context.Context, tx pgx.Tx) error
 }
 
 // ListGuard is what a Guard may also be, to answer for many changes at once without looking anything up more than once. What ForList returns is used for showing ps and is then thrown away: it never decides anything.
@@ -515,7 +521,7 @@ func (s *Service) Settings(ctx context.Context) (*Settings, error) {
 	return set, nil
 }
 
-// Pause stops every action. Waiting changes keep waiting. Stopping is always the safe way round, so whatever holds tool:manage may do it, a script with an API key included.
+// Pause stops every agent and every action. What runs is stopped too, and a change its runner already has is called off, which may come too late for it. Waiting changes keep waiting. Stopping is always the safe way round, so whatever holds tool:manage may do it, a script with an API key included.
 func (s *Service) Pause(ctx context.Context, by auth.Principal, reason string) (*Settings, error) {
 	if by == nil || !by.HasPermission("tool", "manage") || s.assistantAsks(ctx) {
 		return nil, ErrNotAllowed

@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -86,7 +88,20 @@ var (
 	_ actions.Guard      = taskGuard{}
 	_ actions.TaskReader = taskGuard{}
 	_ actions.ListGuard  = taskGuard{}
+	_ actions.Stopper    = taskGuard{}
 )
+
+// StopAll implements actions.Stopper: every run under way stops before it does anything more. Runs that have not started wait, see claimRun.
+func (g taskGuard) StopAll(ctx context.Context, tx pgx.Tx) error {
+	// A run being claimed now is either seen below or sees that everything is stopped
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, claimLockID); err != nil {
+		return fmt.Errorf("taking claim lock: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE task_runs SET cancel_requested = true, error = $1 WHERE status = 'running'`, reasonStoppedAll); err != nil {
+		return fmt.Errorf("stopping the runs under way: %w", err)
+	}
+	return nil
+}
 
 func guardRefusal(format string, args ...any) error {
 	return &actions.Refusal{Denied: true, Message: fmt.Sprintf(format, args...)}

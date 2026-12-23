@@ -1059,6 +1059,11 @@ func (s *Service) RunNow(ctx context.Context, actor Actor, id string) (*Run, err
 	if err != nil {
 		return nil, err
 	}
+	if stopped, err := allStopped(ctx, s.store.db); err != nil {
+		return nil, err
+	} else if stopped {
+		return nil, ErrAllStopped
+	}
 	if err := s.mayRun(ctx, actor, t, false); err != nil {
 		return nil, err
 	}

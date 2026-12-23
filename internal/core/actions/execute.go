@@ -42,7 +42,13 @@ func (s *Service) execute(parent context.Context, id string) {
 	if p.Status != StatusExecuting {
 		return
 	}
-	end := s.send(ctx, p)
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	end := s.send(ctx, stop, p)
+	stopped := isStopped(ctx)
+	if stopped && end.code == CodeOutcomeUnknown {
+		end.message = "Everything was stopped while it was running, so it may or may not have happened. Check the target. Marmot will not send it again."
+	}
 	// Recording has time of its own: an execute may have used all of its.
 	fctx, fcancel := context.WithTimeout(base, finishTimeout)
 	defer fcancel()
@@ -51,7 +57,7 @@ func (s *Service) execute(parent context.Context, id string) {
 		return
 	}
 	// While everything is paused the runner turns down what it would otherwise take
-	if end.notTaken && p.StandingRuleID != "" && s.allowed(fctx) == nil {
+	if end.notTaken && !stopped && p.StandingRuleID != "" && s.allowed(fctx) == nil {
 		// It would turn down the next one too, and nobody would ever be asked
 		if err := s.withdraw(fctx, p.StandingRuleID, byMarmot, end.message); err != nil && !errors.Is(err, ErrNoRule) {
 			log.Warn().Err(err).Str("rule_id", p.StandingRuleID).Msg("Withdrawing an approval the runner does not take failed")
@@ -73,10 +79,46 @@ func (s *Service) execute(parent context.Context, id string) {
 
 const pipelineChangedMessage = "Nothing was run: this pipeline has changed since the change was approved. Plan it again."
 
-// send makes the last checks, signs the approval and asks the runner to run p.
-func (s *Service) send(ctx context.Context, p *Proposal) ending {
+// stopPoll is how often a server that waits for a runner looks whether everything was stopped.
+const stopPoll = time.Second
+
+// isStopped reports whether ctx was ended by a stop of everything.
+func isStopped(ctx context.Context) bool { return errors.Is(context.Cause(ctx), ErrPaused) }
+
+// watchStop calls stop once everything is stopped after now, even when it was let go on again since. It looks until ctx ends.
+func (s *Service) watchStop(ctx context.Context, stop context.CancelCauseFunc) error {
+	was, err := s.stopSeq(ctx)
+	if err != nil {
+		return err
+	}
+	go func() {
+		tick := time.NewTicker(stopPoll)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			if now, err := s.stopSeq(ctx); err == nil && now != was {
+				stop(ErrPaused)
+				return
+			}
+		}
+	}()
+	return nil
+}
+
+// send makes the last checks, signs the approval and asks the runner to run p. stop ends ctx.
+func (s *Service) send(ctx context.Context, stop context.CancelCauseFunc, p *Proposal) ending {
 	notSent := func(code string, err error) ending {
+		if isStopped(ctx) {
+			code, err = CodeRefused, ErrPaused
+		}
 		return ending{status: StatusRefused, code: code, message: "Nothing was run: " + cleanLine(err.Error(), 500) + "."}
+	}
+	if err := s.watchStop(ctx, stop); err != nil {
+		return notSent(CodeUnavailable, err)
 	}
 	// The switches are read again at the last moment, so one thrown while people were approving stops it.
 	if err := s.mayRun(ctx, p); err != nil {
@@ -113,6 +155,9 @@ func (s *Service) send(ctx context.Context, p *Proposal) ending {
 			return notSent(CodeUnavailable, fmt.Errorf("the approval could not be signed: %w", err))
 		}
 		call.Approval = approval
+	}
+	if isStopped(ctx) {
+		return notSent(CodeRefused, ErrPaused)
 	}
 	result, receipt, err := s.deps.Hub.ExecuteTool(ctx, call)
 	if pluginserve.IsNotSent(err) {

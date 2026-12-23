@@ -351,9 +351,17 @@ func TestARunThatCannotReadItsToolsDoesNothing(t *testing.T) {
 	if _, err := a.svc.RunNow(ctx, a.alice, task.ID); err != nil {
 		t.Fatal(err)
 	}
+	claimed := claimable(t, a.harness)
 	back := a.away(t, "task_action_settings")
-	run := a.runOne(t)
+	if r, err := a.svc.store.claimRun(ctx, a.svc.replica, 5); r != nil || err == nil {
+		t.Errorf("another starts with nobody knowing whether every agent is stopped: %+v %v", r, err)
+	}
+	a.svc.execute(ctx, claimed)
 	back()
+	run, err := a.svc.GetRun(ctx, claimed.ID, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if run.Status != StatusFailed || run.ErrorCode != CodeInternal || !strings.Contains(run.Error, "whether they are paused") || len(a.model.turns) != 0 {
 		t.Errorf("%s %s %q after %d turns", run.Status, run.ErrorCode, run.Error, len(a.model.turns))
 	}

@@ -32,6 +32,7 @@ const (
 var (
 	errCancelRequested = errors.New("cancel requested")
 	errPausedDuring    = errors.New("the task was paused")
+	errStoppedAll      = errors.New("every agent was stopped")
 	errRunLost         = errors.New("run no longer claimed by this replica")
 )
 
@@ -307,13 +308,15 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		// Paused after its last tool call, it is a stopped run all the same
 		if stop, err := s.store.stopping(bg, r.ID); err != nil {
 			logger.Warn().Err(err).Msg("Reading whether a run was stopped failed")
-		} else if errors.Is(stop, errPausedDuring) {
+		} else if errors.Is(stop, errPausedDuring) || errors.Is(stop, errStoppedAll) {
 			cause = stop
 		}
 	}
 	switch {
 	case errors.As(cause, &lost):
 		f.status, f.code, f.msg = StatusFailed, CodeRunAsUnavailable, lost.msg
+	case errors.Is(cause, errStoppedAll):
+		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, reasonStoppedAll
 	case errors.Is(cause, errPausedDuring):
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, reasonPausedDuring
 	case outcome.Failure == nil && outcome.Result.Outcome == agent.OutcomeNotCompleted && g.waits(bg):

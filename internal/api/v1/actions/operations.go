@@ -363,8 +363,8 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // putSettings pauses changes or resumes them
-// @Summary Pause or resume changes
-// @Description Pause every change through tools, or let them run again. Waiting changes keep waiting while paused. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
+// @Summary Stop or resume agents and changes
+// @Description Stop every agent and every change through tools, or let them go on. Agents under way are cancelled within seconds and none starts. A change its runner already has is called off, and if it may have happened all the same it ends as outcome_unknown. Waiting changes keep waiting and cannot be approved meanwhile, and an agent whose time came starts once when agents go on. Anything that may manage tools can pause, an API key included. Only a person signed in to Marmot can resume.
 // @Tags actions
 // @Accept json
 // @Produce json
