@@ -200,6 +200,8 @@ type openAIResponse struct {
 		FinishReason *string             `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *openAIUsage `json:"usage"`
+	// Error is sent in place of a chunk by a server that fails once its reply has begun.
+	Error json.RawMessage `json:"error"`
 }
 
 type openAIConversation struct {
@@ -353,6 +355,14 @@ func (c *openAIConversation) SendStream(ctx context.Context, turn Turn, onText f
 		var chunk openAIResponse
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			return nil, fmt.Errorf("chat completions api: reading the streamed reply: %w", err)
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			detail := errorDetail(strings.NewReader(data), c.model.cfg.APIKey)
+			// The answer had begun, so its status said nothing was wrong
+			broken := newStatusError("chat completions api", resp.StatusCode, "", detail, nil)
+			broken.text = "chat completions api: the reply broke off: " + detail
+			broken.overflow = contextOverflow([]byte(data), detail)
+			return nil, broken
 		}
 		if chunk.Model != "" {
 			model = chunk.Model

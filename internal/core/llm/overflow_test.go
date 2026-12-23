@@ -70,3 +70,31 @@ func TestClaudeSaysARequestIsTooLong(t *testing.T) {
 		})
 	}
 }
+
+// A server that fails once a stream has begun can only say so in the stream. Passed over, it read as a model that had nothing to say.
+func TestAnErrorInTheMiddleOfAStreamIsAnError(t *testing.T) {
+	for name, c := range map[string]struct {
+		chunk    string
+		overflow bool
+		garbled  bool
+	}{
+		"too long":        {chunk: `{"error":{"message":"no","code":"context_length_exceeded"}}`, overflow: true},
+		"unreadable call": {chunk: `{"error":{"message":"error parsing tool call: raw='{'","type":"api_error"}}`, garbled: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := newFakeOpenAI(t, OpenAIConfig{},
+				streamReply(`{"choices":[{"delta":{"content":"Let me"}}]}`, c.chunk),
+				streamReply(`{"choices":[{"delta":{"content":"Two."},"finish_reason":"stop"}],"error":null}`))
+			chat, err := m.Chat("conv", "s", nil, nil)
+			require.NoError(t, err)
+			_, err = chat.SendStream(context.Background(), Turn{Text: "hello"}, nil)
+			require.ErrorContains(t, err, "the reply broke off")
+			assert.Equal(t, c.overflow, errors.Is(err, ErrContextOverflow))
+			assert.Equal(t, c.garbled, UnreadableCall(err))
+
+			reply, err := chat.SendStream(context.Background(), Turn{Text: "hello"}, nil)
+			require.NoError(t, err, "the turn can be sent again")
+			assert.Equal(t, "Two.", reply.Text)
+		})
+	}
+}
