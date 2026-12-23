@@ -120,7 +120,7 @@ func pick[T any](cases []T, by picked, of func(T) label) (kept []T, skipped []st
 		kept = append(kept, c)
 	}
 	if len(kept) == 0 {
-		return nil, nil, errNoCase
+		return nil, skipped, errNoCase
 	}
 	return kept, skipped, nil
 }
@@ -252,6 +252,7 @@ func TestAChoiceIsCheckedOverEveryBusinessBeforeAnythingStarts(t *testing.T) {
 	require.NoError(t, checkPicked(seeds, chat, picked{cases: list("l1\nb2\n")}), "a list may name cases of a suite that does not run")
 	err := checkPicked(seeds, both, picked{cases: list("l1\nb1-typo # slip\n"), set: "all"})
 	require.ErrorContains(t, err, "no case is called b1-typo")
+	require.ErrorContains(t, checkPicked(seeds, both, picked{cases: list("typo")}), "no case is called typo")
 	require.ErrorContains(t, checkPicked(seeds, chat, picked{groups: "three"}), "no group of cases is called three")
 	require.ErrorIs(t, checkPicked(seeds, chat, picked{cases: list("b2")}), errNoCase)
 	for _, name := range []string{"core.txt", "smoke.txt"} {

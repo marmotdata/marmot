@@ -186,6 +186,13 @@ func newRow(model string, launches []Launch) Row {
 	ended := map[string]int{}
 	cases, aside := map[string]*CaseRuns{}, map[string]*CaseRuns{}
 	var seconds, input, output []float64
+	// A case that a later launch found to be near counts in none of them
+	near := map[string]bool{}
+	for _, l := range launches {
+		for _, r := range l.Results {
+			near[l.Meta.Suite+"/"+r.Case] = near[l.Meta.Suite+"/"+r.Case] || r.Near
+		}
+	}
 	for _, l := range launches {
 		row.USD += l.Meta.USD
 		row.AskedAgain += l.Meta.AskedAgain
@@ -194,6 +201,7 @@ func newRow(model string, launches []Launch) Row {
 				continue
 			}
 			key := l.Meta.Suite + "/" + r.Case
+			r.Near = near[key]
 			if r.Provider != "" && !r.aside() {
 				row.Provider[firstWord(r.Provider)]++
 				ended[key]++

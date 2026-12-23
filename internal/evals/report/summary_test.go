@@ -140,6 +140,9 @@ func TestACaseThatTheTextsComeNearCountsInNoScore(t *testing.T) {
 	_, change := compareOne(t, []Launch{without}, []Launch{with})
 	require.Equal(t, 4, change.Cases)
 	require.Empty(t, change.OneSide)
+	before := launch("m", 4, 2, always)
+	before.Results = append(before.Results, Result{Case: "told", Group: "g0", Run: 1})
+	require.Len(t, Summarise([]Launch{before, with}).Rows[0].Cases, 4, "nor in a launch from before it was listed")
 }
 
 func TestACaseReadByHandIsShownAndCountsInNoScore(t *testing.T) {

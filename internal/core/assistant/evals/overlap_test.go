@@ -16,6 +16,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/marmotdata/marmot/internal/core/assistant"
 )
 
 // This file finds the cases that a text the model is sent comes near. Such a case is half answered before it is asked, so it says little of how the assistant does with a question of a person's own.
@@ -60,11 +62,12 @@ func set(words string) map[string]bool {
 var (
 	partEnd     = regexp.MustCompile(`[.!?:;]\s+|\n+`)
 	quotedPart  = regexp.MustCompile(`"([^"\n]{8,})"|\*([^*\n]{6,})\*|'([^'\n]{12,})'`)
+	pattern     = regexp.MustCompile(`\(\?[a-zA-Z]*[:)]`)
 	punctuation = regexp.MustCompile(`[.,:;?!"()]`)
 
 	emptyWords = set("a about after all an and any are as at be been before but by can could did do does each every for from had has have he her here his how i if in into is it its just let me more most my no not now of off on one only or our out over please she should so some someone than that the their them then there these they this those to under up us was we were what when where which who whose why will with would you your")
 	// marmotWords are in nearly every question or tool of Marmot, so sharing one says little
-	marmotWords = set("approve approved approval asset assets back call called catalog catalogue change changed changes column columns data day days documentation down find glossary knowledge last list look looks made many marmot monday own owns owner owners page pages pipeline pipelines product products queries query question row rows run runs say says seven show sunday table tables team teams tell term terms today use user week write")
+	marmotWords = set("again approve approved approval asset assets back call called catalog catalogue change changed changes column columns data day days documentation down find glossary knowledge last list look looks made many marmot monday own owns owner owners page pages pipeline pipelines product products queries query question row rows run runs say says same seven show sunday table tables team teams tell term terms today use user week write")
 )
 
 // How near is near: this share of what a case is about, and more than one everyday word.
@@ -110,13 +113,16 @@ func weight(stems []string, counts func(string) bool) (sum float64) {
 // parts splits texts into the words of each sentence, and of each quoted example in one.
 func parts(texts ...string) (out [][]string) {
 	for _, text := range texts {
+		// Many words with no mark among them are a list that a question is matched with, and no model reads it
+		if len(splitWords(text)) >= 12 && !punctuation.MatchString(text) {
+			continue
+		}
 		all := partEnd.Split(text, -1)
 		for _, q := range quotedPart.FindAllStringSubmatch(text, -1) {
 			all = append(all, q[1]+q[2]+q[3])
 		}
 		for _, s := range all {
-			// Many words with no mark among them are a list that a question is matched with, and no model reads it
-			if w := stems(splitWords(s)); len(w) > 1 && (len(w) < 12 || punctuation.MatchString(s)) {
+			if w := stems(splitWords(s)); len(w) > 1 {
 				out = append(out, w)
 			}
 		}
@@ -126,7 +132,8 @@ func parts(texts ...string) (out [][]string) {
 
 // comesNear reports whether one of the parts says most of what a question is about in about as few words, or has four of its words in a row that say something.
 func comesNear(question string, parts [][]string) bool {
-	asked := stems(splitWords(question))
+	// The name of a period stands for words that no text can have
+	asked := stems(splitWords(caseVar.ReplaceAllString(question, " ")))
 	any := func(string) bool { return true }
 	whole, span := weight(asked, any), 2*len(asked)+4
 	var runs []string
@@ -178,7 +185,7 @@ func sentTexts(name string, src any) ([]string, error) {
 			}
 		case ast.Expr:
 			if s, ok := joined(n); ok {
-				if strings.Contains(s, " ") && !strings.Contains(s, "(?") {
+				if strings.Contains(s, " ") && !pattern.MatchString(s) {
 					out = append(out, s)
 				}
 				return false
@@ -234,6 +241,14 @@ func TestNoTextComesNearACase(t *testing.T) {
 			texts = append(texts, more...)
 		}
 	}
+	ops, _, err := assistant.Operations()
+	require.NoError(t, err)
+	for _, op := range ops {
+		// Only one without a line of its own is named to the model by its description
+		if op.UseWhen == "" {
+			texts = append(texts, op.Summary+"\n"+op.Description)
+		}
+	}
 	from := parts(texts...)
 
 	listed, err := nearCases()
@@ -275,14 +290,14 @@ func TestWhatComesNearACase(t *testing.T) {
 	texts, err := sentTexts("x.go", `package x
 // Which boats are due a service
 var short = "Answer from the catalogue. Such as \"Which driver has the most late drops?\" " +
-	"or how much a kilo of towels costs."
+	"or how much a kilo of towels costs.\n- Which bay of the harbour has the longest queue of boats waiting for fuel and how many are in it?\n"
 var ops = []op{{UseWhen: "invoices that are overdue, oldest first", Keywords: "deposit, returned, forfeited"}}
 var pattern = "(?i)deposit returned forfeited"
 var list = "deposit returned forfeited hire skipper season harbour winter summer spring autumn berth"
 type in struct { Name string `+"`json:\"name\" jsonschema:\"the vehicle to take off the road\"`"+` }`)
 	require.NoError(t, err)
 	from := parts(texts...)
-	for _, near := range []string{"which driver has most late drops", "What does a kilo of towels cost?", "Show me overdue invoices", "Take the vehicle off the road", "I would like to hear who of them all, by name and depot, has the most late drops this season"} {
+	for _, near := range []string{"which driver has most late drops", "What does a kilo of towels cost?", "Show me overdue invoices", "Take the vehicle off the road", "Which bay of the harbour has the longest queue of boats waiting for fuel and how many are in it?", "Which driver had the most late drops in {{last_month_name}}?", "I would like to hear who of them all, by name and depot, has the most late drops this season"} {
 		require.True(t, comesNear(near, from), near)
 	}
 	for _, far := range []string{"Which boats are due a service?", "Was the deposit returned or forfeited?", "Which driver joined last?", "Show me the catalogue", "How many customers do we have?", ""} {
