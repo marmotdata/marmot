@@ -207,8 +207,20 @@ func (r *reading) reaches(table tableRef, column string, asked time.Time) bool {
 			if n >= len(row) {
 				return false
 			}
-			day, ok := chartTime(row[n])
-			return ok && !day.Before(asked)
+			dates := row
+			if n >= 0 {
+				dates = row[n : n+1]
+			}
+			found := false
+			for _, cell := range dates {
+				if day, ok := chartTime(cell); ok {
+					if day.Before(asked) {
+						return false
+					}
+					found = true
+				}
+			}
+			return found
 		}
 		// Only one row of a UNION is this table's, and which one is not known
 		if union.MatchString(c.Statement) {
@@ -220,10 +232,10 @@ func (r *reading) reaches(table tableRef, column string, asked time.Time) bool {
 
 var union = regexp.MustCompile(`(?i)\bunion\b`)
 
-// itemAt is which item of the outermost select's list comes after the start of a statement, from 0: the commas of that list, not those in brackets or quotes.
+// itemAt is which item of the outermost select's list comes after the start of a statement, from 0: the commas of that list, not those in brackets or quotes. It is -1 inside a WITH, whose columns the select after it may put anywhere.
 func itemAt(start string) int {
 	tokens, _ := sqlTokens(start)
-	// Each bracket still open has the count of its own list, or -1 when it holds no select, as those of a WITH and of a function
+	// Each bracket still open has the count of its own list, or -1 when it holds no select
 	counts := []int{-1}
 	for _, t := range tokens {
 		last := len(counts) - 1
@@ -238,7 +250,7 @@ func itemAt(start string) int {
 			counts[last] = 0
 		}
 	}
-	return max(0, counts[max(0, slices.IndexFunc(counts, func(n int) bool { return n >= 0 }))])
+	return counts[0]
 }
 
 // named reports whether a question names a table of the statement as the database does, as someone does who means that one.

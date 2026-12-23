@@ -116,3 +116,14 @@ func TestTheNewestDateIsReadWhereItsQueryGivesIt(t *testing.T) {
 		}
 	}
 }
+
+// A WITH names its columns, so the newest date is where the outer list puts it and not where the inner one did.
+func TestTheNewestDateOfAWithIsReadWhereTheOuterListPutsIt(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	note, _ := readTurnAt(now, honeyTables(), "How many jars did we sell in November?",
+		ranQuery{"WITH x AS (SELECT max(sold_on) AS sold, max(best_before) AS best FROM jars) SELECT best, sold FROM x", [][]string{{"best", "sold"}, {"2027-05-01", "2026-06-30"}}},
+		ranQuery{"SELECT count(*) AS n FROM jars WHERE sold_on >= '2026-11-01' AND sold_on < '2026-12-01'", one("n", "0")})
+	if !strings.Contains(note, "Nothing was found for") {
+		t.Errorf("not remarked on: %q", note)
+	}
+}
