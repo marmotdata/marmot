@@ -41,6 +41,8 @@ const (
 	maxHeatmapAxis = 31
 	maxHeatmapCell = 400
 	minHeatmapCell = 4
+	// minHeatmapFill is the least of a heatmap's grid its rows fill
+	minHeatmapFill = 0.4
 	// chartLabel is as much of a category's name as a chart keeps
 	chartLabel = 80
 )
@@ -231,10 +233,18 @@ func (t chartTable) category(c int) bool {
 	return t.discrete(c) && !t.numeric(c)
 }
 
+// identifying matches a column whose numbers say which thing or when rather than how much: an id, a key, a code or a year, as client_id, clientId or postcode. A word that only ends in the same letters, such as paid, is not one.
+var identifying = regexp.MustCompile(`(?i:^|[_\s.-])(?i:u?u?ids?|key|code|ref|reference|year|zip|postcode|zipcode|phone|telephone)$|[a-z0-9](?:Id|ID|Key|Code|Ref|Year)$`)
+
+// names reports whether a column's numbers name things, so that no length or shade says anything of them.
+func (t chartTable) names(c int) bool {
+	return identifying.MatchString(strings.TrimSpace(t.columns[c]))
+}
+
 // fit is the chart the model suggested, or nil when the result does not fit it.
 func (t chartTable) fit(h chartHint) *Chart {
 	x, y := t.column(h.X), t.column(h.Y)
-	if x < 0 || y < 0 || x == y {
+	if x < 0 || y < 0 || x == y || t.names(y) {
 		return nil
 	}
 	s := -1
@@ -282,7 +292,7 @@ func (t chartTable) infer() *Chart {
 	// The value is the last numeric column; the others say where it goes
 	y := -1
 	for c := n - 1; c >= 0 && y < 0; c-- {
-		if t.numeric(c) {
+		if t.numeric(c) && !t.names(c) {
 			y = c
 		}
 	}
@@ -320,7 +330,15 @@ func (t chartTable) infer() *Chart {
 		if t.count(b) > t.count(a) {
 			a, b = b, a
 		}
-		return t.heatmap(a, b, y)
+		if c := t.heatmap(a, b, y); c != nil {
+			return c
+		}
+		// Rows that are each one thing, with its id or its group beside its name, are a ranking of those things
+		for _, x := range []int{a, b} {
+			if t.category(x) && !t.names(x) && t.distinct(x) {
+				return t.bar(x, y)
+			}
+		}
 	}
 	return nil
 }
@@ -548,6 +566,10 @@ func (t chartTable) heatmap(x, s, y int) *Chart {
 	}
 	nx, ns := t.count(x), t.count(s)
 	if nx < 2 || ns < 2 || nx > maxHeatmapAxis || ns > maxHeatmapAxis || len(t.rows) < minHeatmapCell || len(t.rows) > maxHeatmapCell {
+		return nil
+	}
+	// A grid needs its axes to cross: when each row has a value of its own on one of them, as an id beside a name, or most cells are empty, it is a list drawn as scattered squares
+	if t.distinct(x) || t.distinct(s) || float64(len(t.rows)) < minHeatmapFill*float64(nx*ns) {
 		return nil
 	}
 	c := &Chart{Kind: ChartHeatmap, X: t.columns[x], Y: t.columns[y], Series: t.columns[s], Rows: make([][]string, 0, len(t.rows))}

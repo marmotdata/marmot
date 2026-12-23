@@ -380,3 +380,45 @@ func TestSmallMultiplesFoldTheSmallestSeries(t *testing.T) {
 		}
 	}
 }
+
+// A bar or a shade stands for how much. An id, a code or a year says which, and a grid whose axes never cross is a list.
+func TestNothingIsDrawnOfNumbersThatOnlyName(t *testing.T) {
+	names := []string{"Ash", "Birch", "Cedar", "Elm", "Fir", "Holly"}
+	rows := func(row func(i int, name string) string) []string {
+		var out []string
+		for i, n := range names {
+			out = append(out, row(i, n))
+		}
+		return out
+	}
+	id := rows(func(i int, n string) string { return fmt.Sprintf("%s,%d", n, 101+i*7) })
+	three := rows(func(i int, n string) string { return fmt.Sprintf("%d,%s,%d", 101+i*7, n, 9-i) })
+	for name, tc := range map[string]struct{ input, result, kind, x, y string }{
+		"trees and their ids":                {`{}`, result("tree,tree_id", id...), "", "", ""},
+		"ids the model asks to be drawn":     {`{"chart":{"kind":"bar","x":"tree","y":"treeId"}}`, result("tree,treeId", id...), "", "", ""},
+		"the code of each":                   {`{}`, result("tree,Site Code", id...), "", "", ""},
+		"the year each was planted":          {`{}`, result("tree,planted_year", id...), "", "", ""},
+		"what was paid for each":             {`{}`, result("tree,paid", id...), ChartBar, "tree", "paid"},
+		"how many bids each had":             {`{}`, result("tree,bids", id...), ChartBar, "tree", "bids"},
+		"an id, a name and a count":          {`{}`, result("tree_id,tree,visits", three...), ChartBar, "tree", "visits"},
+		"the same, asked for as a heatmap":   {`{"chart":{"kind":"heatmap","x":"tree_id","series":"tree","y":"visits"}}`, result("tree_id,tree,visits", three...), ChartBar, "tree", "visits"},
+		"a count before the id":              {`{}`, result("tree,visits,tree_id", rows(func(i int, n string) string { return fmt.Sprintf("%s,%d,%d", n, 9-i, 101+i*7) })...), ChartBar, "tree", "visits"},
+		"things that share one name":         {`{}`, result("tree_id,tree,visits", rows(func(i int, _ string) string { return fmt.Sprintf("%d,Oak,%d", 101+i, 9-i) })...), "", "", ""},
+		"each in one of two woods":           {`{}`, result("tree,wood,visits", rows(func(i int, n string) string { return fmt.Sprintf("%s,Wood %d,%d", n, i%2, 9-i) })...), ChartBar, "tree", "visits"},
+		"pairs that hardly meet":             {`{}`, result("a,b,visits", "P,1,4", "P,2,5", "Q,3,1", "Q,4,7", "R,5,2", "R,6,1", "S,1,3", "S,6,3"), "", "", ""},
+		"every wood in every season, by day": {`{}`, result("wood,season,visits", "N,dry,4", "N,wet,5", "S,dry,1", "S,wet,7", "E,dry,2"), ChartHeatmap, "wood", "visits"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := cardChart(json.RawMessage(tc.input), tc.result, chartNow)
+			if tc.kind == "" {
+				if c != nil {
+					t.Fatalf("chart = %+v, want none", c)
+				}
+				return
+			}
+			if c == nil || c.Kind != tc.kind || c.X != tc.x || c.Y != tc.y {
+				t.Fatalf("chart = %+v, want %s of %s by %s", c, tc.kind, tc.y, tc.x)
+			}
+		})
+	}
+}
