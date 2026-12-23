@@ -99,6 +99,12 @@ func TestCockroachDB(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Queries run in shop, the only database with tables, without a setting that says so.
+	q := c.CreateQueryable(t, "cockroachdb", map[string]any{"host": "127.0.0.1", "port": portNum, "user": "root", "zone": zone})
+	if got, failure := c.Query(t, q.Name, "SELECT count(*) FROM orders"); got != "[[3]]" {
+		t.Errorf("a query with no database set answered %q %s, want [[3]]", got, failure)
+	}
+
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 

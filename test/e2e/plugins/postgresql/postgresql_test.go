@@ -84,6 +84,8 @@ func TestPostgreSQL(t *testing.T) {
 	// Tools and the schema_changed trigger over the plugin protocol; each puts back what it changed.
 	t.Run("Tools", func(t *testing.T) { testTools(t, portNum) })
 
+	t.Run("Query", func(t *testing.T) { testQuery(t, c, portNum) })
+
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
