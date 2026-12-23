@@ -251,7 +251,7 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 			// A database may quote the value it stumbled over, so its words are as sensitive as the rows
 			read := queryReadOf(source, statement, &dataquery.QueryResult{ReferencedMRNs: failed.ReferencedMRNs})
 			g.recordRead(read)
-			return nil, &agent.ToolError{Message: err.Error(), From: *read.Query}
+			return nil, &agent.ToolError{Message: err.Error(), From: *read.From}
 		case errors.Is(err, dataquery.ErrQueryFailed), errors.Is(err, dataquery.ErrInvalidInput),
 			errors.Is(err, dataquery.ErrQueryUnsupported), errors.Is(err, dataquery.ErrPluginsLoading):
 			// It was not run, so this repeats the statement and names in the database, and no data
@@ -263,7 +263,7 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 	}
 	read := queryReadOf(source, statement, res)
 	g.recordRead(read)
-	out := &agent.QueryData{From: *read.Query, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
+	out := &agent.QueryData{From: *read.From, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated}
 	for _, c := range res.Columns {
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
@@ -87,5 +88,39 @@ func TestAColumnMarkedByHandIsSensitiveEverywhere(t *testing.T) {
 		sensitive, err = a.svc.ReadSensitive(ctx, run().ID)
 		require.NoError(t, err)
 		assert.Equal(t, tc.why != "", sensitive, "the run that was shown that result, %s", tc.name)
+	}
+}
+
+// A knowledge entry marked confidential counts like the rows of a tagged table: a channel does not get what was written from it, and a change waits for someone.
+func TestAConfidentialKnowledgeEntryCountsAsReadingSensitiveData(t *testing.T) {
+	const plans, rule = "mrn://policy/marmot/plans", "mrn://policy/marmot/rule"
+	a := newActionHarness(t)
+	ctx := t.Context()
+	a.svc.know = &fakeKnowledge{entry: &knowledge.Entry{Status: "active", Fields: map[string]any{"audience": "Everyone"}}}
+	a.catalog.assets = map[string]*asset.Asset{
+		plans: {ID: "plans", Name: new("Plans"), Type: "Policy", Tags: []string{"confidential"}},
+		rule:  {ID: "rule", Name: new("Rule"), Type: "Policy"},
+	}
+	team, channel := a.addChannel(t, "sales")
+	a.join(t, team, a.alice.Principal.ID())
+	in := ordersTask()
+	in.ReportsTo = &ReportsTo{Type: ReportsToChannel, ID: channel}
+	for mrn, why := range map[string]string{plans: "Read Plans, tagged confidential", rule: ""} {
+		in.Name = mrn
+		task, err := a.svc.Create(ctx, a.alice, in)
+		require.NoError(t, err)
+		g := a.gov(t, task, nil)
+		_, err = g.ReadKnowledge(ctx, mrn)
+		require.NoError(t, err)
+		assert.Equal(t, why, g.sensitiveReason(ctx, false), mrn)
+
+		a.model.turns, a.model.replies = nil, []func(llm.Turn) *llm.Reply{reply(toolCall("c1", "read_knowledge", map[string]any{"mrn": mrn})), done("Done.")}
+		_, err = a.svc.RunNow(ctx, a.alice, task.ID)
+		require.NoError(t, err)
+		run := a.runOne(t)
+		require.Equal(t, StatusSucceeded, run.Status, run.Error)
+		sensitive, err := a.svc.ReadSensitive(ctx, run.ID)
+		require.NoError(t, err)
+		assert.Equal(t, why != "", sensitive, mrn)
 	}
 }

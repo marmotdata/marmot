@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -135,6 +136,7 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 		}
 		out.Writeup, out.WriteupCut = writeup(tree)
 	}
+	g.recordRead(runRead{From: &sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{mrn}}})
 	return out, nil
 }
 

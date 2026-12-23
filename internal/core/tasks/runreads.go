@@ -19,8 +19,8 @@ import (
 
 // runRead is one read a run made that returned data.
 type runRead struct {
-	// Query is set for a data query: where its rows came from, as the query log recorded it.
-	Query *sensitivity.Origin
+	// From is set for what the catalog can judge: the rows of a query, by where the query log says they came from, and a knowledge entry.
+	From *sensitivity.Origin
 	// Tool is set for a bound read through a runner: its output has no asset behind it, so it can never be shown clean.
 	Tool *toolRead
 	// Failure is set when the run read why a pipeline failed. That is written outside Marmot, and it counts only in a run an event started.
@@ -66,8 +66,8 @@ func (g *governed) sensitiveData(ctx context.Context, delivery bool) string {
 			last = reasonLastRead
 		case r.Tool != nil && !delivery:
 			return fmt.Sprintf("Used what %s on %s returned", cmp.Or(r.Tool.Title, r.Tool.Action), r.Tool.Source)
-		case r.Query != nil:
-			if held := g.svc.sensitive.Classify(ctx, *r.Query); held.Class != sensitivity.Clean {
+		case r.From != nil:
+			if held := g.svc.sensitive.Classify(ctx, *r.From); held.Class != sensitivity.Clean {
 				return held.Why
 			}
 		}
@@ -124,5 +124,5 @@ func queryReadOf(source, statement string, res *dataquery.QueryResult) runRead {
 	for _, c := range res.Columns {
 		from.Columns = append(from.Columns, c.Name)
 	}
-	return runRead{Query: from}
+	return runRead{From: from}
 }
