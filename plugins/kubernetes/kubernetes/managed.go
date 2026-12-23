@@ -252,9 +252,9 @@ func managedByMetadata(managers []managedBy) []interface{} {
 	return out
 }
 
-// undoes reports whether the manager would undo what the tool changes. A restart only adds an annotation, which the merge of a helm upgrade or a kubectl apply leaves alone.
+// undoes reports whether the manager would undo what the tool changes. A restart only adds an annotation, which a merge or server-side apply leaves alone, as Flux, Argo CD, helm upgrade and kubectl apply do. Terraform, Pulumi, kapp and an operator may put the whole pod template back.
 func (m managedBy) undoes(tool string) bool {
-	return tool != toolRolloutRestart || (m.manager != managerHelm && m.manager != managerKustomize)
+	return tool != toolRolloutRestart || !slices.Contains([]string{managerFlux, managerArgoCD, managerHelm, managerKustomize}, m.manager)
 }
 
 // String names the manager as a person would, such as Argo CD (application payments).

@@ -193,9 +193,11 @@ Marmot refuses to change a workload that something else defines, because the cha
 | Managed by | Make the change in |
 | --- | --- |
 | Flux or Argo CD | The Git repository or other source it deploys from |
-| Helm | The chart's values, then run `helm upgrade`. Restarting is still allowed |
+| Helm | The chart's values, then run `helm upgrade` |
 | An operator | The custom resource that owns the workload |
 | Another tool named in the `app.kubernetes.io/managed-by` label | That tool |
+
+You can still restart what Flux, Argo CD or Helm manages, because they leave a restart in place.
 
 To change such workloads directly anyway, set `tools.allow_gitops_managed: true` in the pipeline. It covers every manager in the table. The next sync or upgrade can undo the change, and with Helm 4 the next `helm upgrade` can fail with a conflict until you add `--force-conflicts`.
 

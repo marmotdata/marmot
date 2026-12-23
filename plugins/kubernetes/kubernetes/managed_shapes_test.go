@@ -187,13 +187,14 @@ func TestTesterEveryToolRefuses(t *testing.T) {
 		says                []string
 		restartAllowed      bool
 	}{
-		"argo": {annotations: map[string]string{"argocd.argoproj.io/tracking-id": "shop:apps/%s:payments/api"}, says: []string{"Argo CD", "shop", "Git"}},
-		"flux": {labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}, says: []string{"Flux", "Kustomization apps", "flux-system", "Git"}},
+		"argo": {annotations: map[string]string{"argocd.argoproj.io/tracking-id": "shop:apps/%s:payments/api"}, says: []string{"Argo CD", "shop", "Git"}, restartAllowed: true},
+		"flux": {labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}, says: []string{"Flux", "Kustomization apps", "flux-system", "Git"}, restartAllowed: true},
 		"flux helm": {labels: map[string]string{"helm.toolkit.fluxcd.io/name": "api", "helm.toolkit.fluxcd.io/namespace": "payments"},
-			says: []string{"Flux", "HelmRelease api", "values"}},
+			says: []string{"Flux", "HelmRelease api", "values"}, restartAllowed: true},
 		// A helm upgrade merges three ways, so the restart annotation the chart does not hold stays: https://helm.sh/docs/faq/changes_since_helm2/#improved-upgrade-strategy-3-way-strategic-merge-patches
 		"helm": {labels: map[string]string{"app.kubernetes.io/managed-by": "Helm"}, annotations: map[string]string{"meta.helm.sh/release-name": "shop", "meta.helm.sh/release-namespace": "payments"},
 			says: []string{"Helm", "release shop", "payments", "values", "helm upgrade"}, restartAllowed: true},
+		"another tool": {labels: map[string]string{"app.kubernetes.io/managed-by": "acme-deployer"}, says: []string{"acme-deployer"}},
 	}
 	for name, mark := range marks {
 		t.Run(name, func(t *testing.T) {
@@ -271,6 +272,10 @@ func TestTesterEveryToolRefuses(t *testing.T) {
 				_, execErr := engine(t, c, ToolsConfig{}).Execute(t.Context(), req)
 				if mark.restartAllowed && req.Tool == toolRolloutRestart {
 					assert.NoError(t, planErr, label)
+					plan, err := engine(t, c, ToolsConfig{}).Plan(t.Context(), req)
+					require.NoError(t, err, label)
+					assert.Contains(t, strings.Join(plan.Warnings, "\n"), "leaves a restart in place", label)
+					assert.Contains(t, strings.Join(plan.Warnings, "\n"), mark.says[0], "the plan says who manages it")
 					assert.ErrorIs(t, execErr, ErrStale, label)
 					continue
 				}
@@ -288,7 +293,7 @@ func TestTesterEveryToolRefuses(t *testing.T) {
 			for _, req := range reqs {
 				req.Precondition = ""
 				plan, err := engine(t, c, ToolsConfig{AllowGitOpsManaged: true}).Plan(t.Context(), req)
-				if assert.NoError(t, err, req.Tool) && (!mark.restartAllowed || req.Tool != toolRolloutRestart) {
+				if assert.NoError(t, err, req.Tool) {
 					assert.Contains(t, strings.Join(plan.Warnings, "\n"), "managed by", req.Tool)
 				}
 			}

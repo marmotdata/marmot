@@ -163,20 +163,24 @@ func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error)
 	if !e.selector.Matches(labels.Set(obj.GetLabels())) {
 		return nil, fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
 	}
+	var warnings []string
 	managers := slices.DeleteFunc(managersOf(kindName(t.kind), obj), func(m managedBy) bool {
 		// Whatever creates nodes, such as Karpenter, does not uncordon them.
 		if t.kind == kindNode && m.manager != managerFlux && m.manager != managerArgoCD {
 			return true
 		}
-		return !m.undoes(tool)
+		if m.undoes(tool) {
+			return false
+		}
+		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which leaves a restart in place", t.label, m))
+		return true
 	})
 	if len(managers) == 0 {
-		return nil, nil
+		return warnings, nil
 	}
 	if !e.config.AllowGitOpsManaged {
 		return nil, managedError(t.label, managers)
 	}
-	var warnings []string
 	for _, m := range managers {
 		if m.manager == managerHelm {
 			// Helm 4 applies server-side and stops at a field that another writer has changed.

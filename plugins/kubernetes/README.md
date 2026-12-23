@@ -71,7 +71,7 @@ Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, the cu
 - An operator that sets neither an owner reference nor that label leaves the list empty too.
 - A manifest copied from a Helm release or a Flux Kustomization keeps their marks, and the copy counts as managed until you remove them.
 
-A chart installed with `helm upgrade` counts for every change except a restart, which an upgrade leaves alone.
+Flux, Argo CD, Helm and Kustomize leave a restart in place, so it is allowed on what they manage and the plan names them.
 
 ## Tools and triggers
 
