@@ -104,9 +104,9 @@ Unless both prices are set, Marmot shows no cost.
 
 ### Models Marmot finds by itself
 
-When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, in Docker, on the machine the container runs on. It asks no other address and sends no key, and nothing is connected until you select the model.
+When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
 
-Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot doesn't offer Ollama's cloud models, because they send what they receive to Ollama. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if port 11434 is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
 
 To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
 
