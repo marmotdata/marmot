@@ -228,7 +228,7 @@ func (g *governed) ProposeAction(ctx context.Context, call agent.ProposeCall) (*
 			return nil, refuse("The proposal was not made: %v.", first)
 		}
 	}
-	because := g.approvalReason(ctx, sa, b)
+	because := g.approvalReason(ctx, sa, b, call.Read)
 	req := actions.Request{
 		By: id.Principal(), Origin: g.origin(), Pipeline: b.Source, Tool: b.Action, Params: params, Reason: call.Reason, Rule: b.rule(because),
 		TaskID: t.ID, RunID: g.runID, TaskName: t.Name,
@@ -322,12 +322,16 @@ func approvalsNeeded(sa *servedAction, b ActionBinding) int {
 	return max(b.Approvals, minApprovals(int(sa.spec.Risk), string(sa.spec.Reversibility), sa.policy.Approvals))
 }
 
-// approvalReason is why a person has to look at a write, even where its binding and the runner's policy need no approval or somebody gave one in advance, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. A delivery waits only on the catalogue's sensitive data.
-func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding) string {
+// approvalReason is why a person has to look at a write, even where its binding and the runner's policy need no approval or somebody gave one in advance, or nothing. Anything the run read that looks sensitive, or cannot be shown not to be, is such a reason, since the model may carry it into the write. read is what the run itself says of that, which also covers reads that failed and what people wrote in the catalogue. A delivery waits only on the catalogue's sensitive data.
+func (g *governed) approvalReason(ctx context.Context, sa *servedAction, b ActionBinding, read string) string {
 	if why := g.mustWait(); why != "" {
 		return why
 	}
-	return g.sensitiveReason(ctx, isDelivery(sa.spec, b))
+	delivery := isDelivery(sa.spec, b)
+	if why := g.sensitiveReason(ctx, delivery); why != "" || delivery {
+		return why
+	}
+	return read
 }
 
 // Changes reports what has become of the run's changes. It reads each as the principal the run acts as, so one who may no longer use tools is told nothing.

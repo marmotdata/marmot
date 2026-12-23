@@ -270,6 +270,9 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		if lastRead != nil && lastRead.Sensitive {
 			g.recordRead(runRead{Last: true})
 		}
+		if lastRead != nil && (lastRead.Used || lastRead.UsedByLast) {
+			g.recordRead(runRead{LastUsed: true})
+		}
 	}
 	if err := modelconn.CheckContext(conn, agent.Needs(cfg)); err != nil {
 		cancel(nil)
@@ -284,7 +287,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		Run: conn.ID, Planning: t.PlanningModelConnectionID, Fallback: t.FallbackModelConnectionID, BudgetUSD: t.MonthlyBudgetUSD,
 	}, g, rec, cfg)
 	if cfg.Quiet {
-		rec.Record(bg, g.markRead(bg, t, told, cfg.Last, lastRead))
+		rec.Record(bg, g.markRead(bg, t, told, cfg.Last, lastRead, outcome.Read))
 	}
 	cause := context.Cause(runCtx)
 	cancel(nil)
@@ -386,10 +389,15 @@ func (s *Service) lastTold(ctx context.Context, t *Task) (last *agent.LastResult
 		return nil, nil, err
 	}
 	m, err := s.store.readMark(ctx, r.ID)
-	if err != nil || m == nil || m.ByLast || (m.Received && !m.mayPost(t)) {
+	if err != nil || m == nil || m.ByLast || (m.UsedByLast && t.changes()) || (m.Received && !m.mayPost(t)) {
 		return nil, nil, err
 	}
 	return &agent.LastResult{RunID: r.ID, At: *r.FinishedAt, Text: agent.ChatText(r.Result, maxLastResult), Held: r.Held}, m, nil
+}
+
+// changes reports whether t may ask for a change.
+func (t *Task) changes() bool {
+	return slices.ContainsFunc(t.Actions, func(b ActionBinding) bool { return b.Risk > 0 })
 }
 
 // cannotAct is why a task whose run-as principal can no longer act is paused, from the error Access.Resolve gave.

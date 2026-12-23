@@ -95,6 +95,11 @@ func (g *governed) SearchKnowledge(ctx context.Context, in agent.KnowledgeSearch
 		}
 	}
 	page.Total = len(page.Entries)
+	mrns := make([]string, 0, len(page.Entries))
+	for _, e := range page.Entries {
+		mrns = append(mrns, e.MRN)
+	}
+	g.recordEntrySummaries(mrns)
 	return page, nil
 }
 

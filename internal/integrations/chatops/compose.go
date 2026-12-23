@@ -413,7 +413,7 @@ func changeCard(p *actions.Proposal, name, status, claimed string, l chat.Limits
 		if n := p.ApprovalsRequired; n > 1 {
 			field("Approvals", strconv.Itoa(len(p.Approvals))+" of "+strconv.Itoa(n))
 		}
-		field("Needs approval because", p.ApprovalReason)
+		field("A person must look because", p.ApprovalReason)
 		field("Expires", p.ExpiresAt.UTC().Format("2 January 2006, 15:04")+" UTC")
 	}
 	return c

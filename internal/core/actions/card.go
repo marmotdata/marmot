@@ -172,7 +172,7 @@ func (c *Card) Lines(p *Proposal) []string {
 		}
 	}
 	if isOpen(p.Status) {
-		add("Needs approval because", p.ApprovalReason)
+		add("A person must look because", p.ApprovalReason)
 	}
 	add("How", c.How)
 	for _, e := range p.PathEvidence {

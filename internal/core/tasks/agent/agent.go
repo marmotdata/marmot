@@ -151,6 +151,8 @@ type Outcome struct {
 	Connection modelconn.Connection
 	// Held is what the run held when it ended: what its model was sent and what its tools returned.
 	Held sensitivity.Held
+	// Read is why what the run read cannot be shown clean, or empty. See ProposeCall.
+	Read string
 	// FellBack says that a fallback finished the run and why, and is empty when none did. A result already starts with it.
 	FellBack string
 }
@@ -162,6 +164,8 @@ type run struct {
 	from sensitivity.Origin
 	// returned is what the results of all calls so far hold, sent to the model or not: a result can take rows from a query no model has seen the answer of.
 	returned sensitivity.Held
+	// read is the same for what the run looked up, without what it was told of its own changes.
+	read sensitivity.Held
 	// fellBack says that a fallback took over and why.
 	fellBack string
 	cfg      Config
@@ -267,8 +271,10 @@ func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backe
 		}
 	} else {
 		r.returned = sensitivity.Held{Class: sensitivity.Clean}
+		r.read = r.returned
 		res, failure = r.loop(ctx)
 		out.Connection, out.Held = r.session.Connection(), r.session.Holds().With(r.returned)
+		out.Read = r.readWhy()
 		r.session.Close(context.WithoutCancel(ctx))
 	}
 	if res != nil && r.fellBack != "" {
@@ -632,7 +638,11 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 	defer func() {
 		step.Duration = time.Since(started)
 		// Also for a run that is stopped now, whose catalog would else fail to answer
-		r.returned = r.returned.With(r.session.Classify(context.WithoutCancel(ctx), r.from))
+		held := r.session.Classify(context.WithoutCancel(ctx), r.from)
+		r.returned = r.returned.With(held)
+		if !slices.Contains(notReads, call.Name) && r.from.Kind != sensitivity.Derived {
+			r.read = r.read.With(held)
+		}
 		if slices.Contains(troubleTools, call.Name) {
 			r.tried(call, step.Status == StepOK)
 		}
@@ -1309,6 +1319,17 @@ func handedIn(res *Result) string {
 		return "Handed in the result: " + how
 	}
 	return fmt.Sprintf("Handed in the result: %s, with %s read from its queries", how, strings.Join(parts, " and "))
+}
+
+// notReads are the tools whose answers do not count as read when the run asks for a change: what became of its own changes, so that a second one is not held up by the first, and pipeline runs, which the backend judges by what started the run.
+var notReads = []string{toolProposeAction, toolCheckChanges, toolPipelineRuns}
+
+// readWhy is why what the run read cannot be shown clean, or empty.
+func (r *run) readWhy() string {
+	if r.read.Class == sensitivity.Clean {
+		return ""
+	}
+	return r.read.Why
 }
 
 // changeTools are what a run needs to ask for a change and no more.

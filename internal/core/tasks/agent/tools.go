@@ -133,6 +133,8 @@ type ProposeCall struct {
 	// Evidence is the run steps the model cites, resolved by the harness
 	// from the handles it gave, so a proposal can only cite what the run did.
 	Evidence []Evidence
+	// Read is why something the run read so far cannot be shown clean, whether the read worked or not, or empty when all of it can.
+	Read string
 }
 
 // Evidence is one run step a proposal cites.
@@ -551,7 +553,7 @@ func (r *run) proposeAction(ctx context.Context, raw json.RawMessage, step *Step
 	r.proposals++
 	change, err := ab.ProposeAction(ctx, ProposeCall{
 		Source: tool.Source, Action: tool.Action, Params: params,
-		Reason: reason, Evidence: evidence,
+		Reason: reason, Evidence: evidence, Read: r.readWhy(),
 	})
 	if err != nil {
 		return "", err

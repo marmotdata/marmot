@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -21,16 +22,23 @@ import (
 type runRead struct {
 	// From is set for what the catalog can judge: the rows of a query, by where the query log says they came from, and a knowledge entry.
 	From *sensitivity.Origin
+	// Summary is set when From is knowledge entries of which the run saw the summary alone. It counts for a change and not for a delivery.
+	Summary bool
 	// Tool is set for a bound read through a runner: its output has no asset behind it, so it can never be shown clean.
 	Tool *toolRead
 	// Failures are the pipelines of which the run read why they failed. That is written outside Marmot. For a change it counts only in a run an event started.
 	Failures []string
 	// Last is set when the run was shown its agent's last result, which was written from sensitive data.
 	Last bool
+	// LastUsed is set when that result was written from something else that cannot be shown clean, such as what a tool returned. It counts for a change and not for a delivery.
+	LastUsed bool
 }
 
 // reasonLastRead is why a run that read nothing sensitive itself still counts as one that did.
 const reasonLastRead = "Was shown its last result, which was written from sensitive data"
+
+// reasonLastUsed is the same for a last result written from what a tool returned or other text from outside the catalogue.
+const reasonLastUsed = "Was shown its last result, which was written from something Marmot cannot trace to its catalog"
 
 type toolRead struct {
 	Source, Action, Title string
@@ -41,6 +49,23 @@ func (g *governed) recordRead(r runRead) {
 	g.readsMu.Lock()
 	defer g.readsMu.Unlock()
 	g.reads = append(g.reads, r)
+}
+
+// recordSummaries notes that the run saw what these assets say of themselves. Only a knowledge entry's summary is part of what the entry holds, so only those count.
+func (g *governed) recordSummaries(assets ...agent.AssetSummary) {
+	var entries []string
+	for _, a := range assets {
+		if _, isEntry := knowledge.KindOfType(a.Type); isEntry {
+			entries = append(entries, a.MRN)
+		}
+	}
+	g.recordEntrySummaries(entries)
+}
+
+func (g *governed) recordEntrySummaries(mrns []string) {
+	if len(mrns) > 0 {
+		g.recordRead(runRead{Summary: true, From: &sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: mrns}})
+	}
 }
 
 // sensitiveReason says in one line why the run's reads keep a write from running without approval, or "" when every read is shown clean. Anything that cannot be traced to the catalogue counts as sensitive. For a delivery, what bound reads returned (metrics, logs, alerts, workload status) does not count: only the catalogue's data does. Why a pipeline failed counts for both in a run an event started, since whoever can cause the failure writes what the run then reads, and in no other: an agent that checks the pipelines each morning may report them.
@@ -57,15 +82,18 @@ func (g *governed) readSoFar() []runRead {
 	return slices.Clone(g.reads)
 }
 
-// sensitiveData is sensitiveReason for the data alone: why a pipeline failed is nobody's data. It is reasonLastRead only when nothing else is.
+// sensitiveData is sensitiveReason for the data alone: why a pipeline failed is nobody's data. It is about the last result only when nothing else is.
 func (g *governed) sensitiveData(ctx context.Context, delivery bool) string {
 	last := ""
 	for _, r := range g.readSoFar() {
 		switch {
 		case r.Last:
 			last = reasonLastRead
+		case r.LastUsed && !delivery:
+			last = cmp.Or(last, reasonLastUsed)
 		case r.Tool != nil && !delivery:
 			return fmt.Sprintf("Used what %s on %s returned", cmp.Or(r.Tool.Title, r.Tool.Action), r.Tool.Source)
+		case r.Summary && delivery:
 		case r.From != nil:
 			if held := g.svc.sensitive.Classify(ctx, *r.From); held.Class != sensitivity.Clean {
 				return held.Why
@@ -80,6 +108,9 @@ type readMark struct {
 	Sensitive bool `json:"read_sensitive"`
 	// ByLast is set when only the last result it was shown makes it so.
 	ByLast bool `json:"by_last_result,omitempty"`
+	// Used is set when the run read something else that cannot be shown clean, and UsedByLast when only the last result it was shown was written from such a thing. No channel is kept from the result for that, but the next run's changes wait.
+	Used       bool `json:"used_untraced,omitempty"`
+	UsedByLast bool `json:"used_by_last_result,omitempty"`
 	// LastRunID is the run whose result it was shown.
 	LastRunID string `json:"last_run_id,omitempty"`
 	// Received is set when the run was told text written outside Marmot, by what started it or as the reason a pipeline failed, and PostsTo is the channel that may have it all the same: see posts.go.
@@ -87,10 +118,16 @@ type readMark struct {
 	PostsTo  string `json:"posts_to,omitempty"`
 }
 
-// markRead is the step that records what the run read, last being the result it was shown. What cannot be told counts as sensitive.
-func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, last *agent.LastResult, lastRead *readMark) agent.Step {
+// markRead is the step that records what the run read, last being the result it was shown and used what the run says of its reads. What cannot be told counts as sensitive.
+func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, last *agent.LastResult, lastRead *readMark, used string) agent.Step {
 	why := g.sensitiveData(ctx, true)
-	m := readMark{Sensitive: why != "", ByLast: why == reasonLastRead}
+	m := readMark{Sensitive: why != "", ByLast: why == reasonLastRead, Used: used != ""}
+	switch g.sensitiveData(ctx, false) {
+	case "", reasonLastRead, reasonLastUsed:
+	default:
+		m.Used = true
+	}
+	m.UsedByLast = !m.Used && last != nil && lastRead != nil && (lastRead.Used || lastRead.UsedByLast)
 	if last != nil {
 		m.LastRunID = last.RunID
 	}
@@ -107,7 +144,7 @@ func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, l
 	if m.Sensitive {
 		step.Summary = why + ". A channel gets a link to the result, not the result"
 	}
-	step.Input, _ = json.Marshal(m) //nolint:errchkjson // two booleans and a string
+	step.Input, _ = json.Marshal(m) //nolint:errchkjson // booleans and strings
 	return step
 }
 

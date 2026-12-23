@@ -117,6 +117,9 @@ func TestWhatAnApprovalInAdvanceDoesNotCoverForAnAgent(t *testing.T) {
 			serveSource(t, a.svc, "k8s-prod", "kubernetes")
 			a.exec(t, `UPDATE action_rules SET pipeline_id = (SELECT id FROM ingestion_schedules WHERE name = 'k8s-prod')`)
 		}},
+		"it was shown a result written from what a tool returned": {because: reasonLastUsed, setUp: func(_ *testing.T, _ *actionHarness, _ *Task, g *governed) {
+			g.recordRead(runRead{LastUsed: true})
+		}},
 		"it was given for another target": {setUp: func(t *testing.T, a *actionHarness, _ *Task, _ *governed) {
 			a.exec(t, `UPDATE action_rules SET target = 'deployment/payments/web'`)
 		}},
@@ -164,7 +167,7 @@ func (a *actionHarness) asksWhy(t *testing.T, p *actions.Proposal) {
 	t.Helper()
 	card, err := a.actions.Card(t.Context(), a.alice.Principal, p)
 	require.NoError(t, err)
-	assert.Contains(t, card.Lines(p), "Needs approval because: "+p.ApprovalReason)
+	assert.Contains(t, card.Lines(p), "A person must look because: "+p.ApprovalReason)
 	can, err := a.actions.Can(t.Context(), a.signIn(t, a.aliceU), p.ID)
 	require.NoError(t, err)
 	assert.True(t, can[p.ID].Approve.Allowed, can[p.ID].Approve.Reason)
@@ -230,4 +233,68 @@ func TestWhatStartsARunDecidesWhetherAnApprovalInAdvanceCounts(t *testing.T) {
 			a.asksWhy(t, p)
 		})
 	}
+}
+
+// What a run is told of its own change does not hold up its next one, and neither does a failed pipeline an agent looks up on its schedule.
+func TestAnApprovalInAdvanceCountsForEveryChangeOfARunThatReadNothingElse(t *testing.T) {
+	for name, first := range map[string]llm.ToolCall{
+		"after a change of its own":    scales("c1", 3),
+		"after it checked on them":     toolCall("c1", "check_changes", map[string]any{}),
+		"after a call it got wrong":    toolCall("c1", "get_asset", map[string]any{}),
+		"after it looked something up": toolCall("c1", "search_catalog", map[string]any{"query": "orders"}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newActionHarness(t)
+			task := a.inAdvance(t)
+			a.models.classifier = a.svc.sensitive
+			a.model.replies = []func(llm.Turn) *llm.Reply{reply(first), reply(scales("c2", 4)), reply(toolCall("c3", "get_asset", map[string]any{})), reply(scales("c4", 5)), done("Done as asked.")}
+			_, err := a.svc.RunNow(t.Context(), a.alice, task.ID)
+			require.NoError(t, err)
+			run := a.runOne(t)
+			require.Equal(t, StatusSucceeded, run.Status, run.Error)
+			list, _, err := a.actions.ListForTask(t.Context(), task.ID, actions.Filter{})
+			require.NoError(t, err)
+			ran := 0
+			for _, p := range list {
+				if p.RunID == run.ID {
+					ran++
+					assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
+				}
+			}
+			assert.GreaterOrEqual(t, ran, 2)
+		})
+	}
+}
+
+// A last result written from what a tool returned makes the next run ask, and the one after that is not shown what only repeats it, so an agent does not ask for good after one such read.
+func TestALastResultWrittenFromAToolHoldsUpOneRunOnly(t *testing.T) {
+	a := newActionHarness(t)
+	task := a.inAdvance(t)
+	team, channel := a.addChannel(t, "sales")
+	a.join(t, team, a.alice.Principal.ID())
+	in := writeTask(task.Actions...)
+	in.Name, in.ReportsTo = "fix payments and tell", &ReportsTo{Type: ReportsToChannel, ID: channel}
+	teller := a.mustCreate(t, in)
+
+	_, p := a.testerRun(t, teller, reply(observes("c1")), done("The api is up."))
+	require.Nil(t, p)
+	_, p = a.testerRun(t, teller, reply(scales("c1", 4)), done("Asked for four."))
+	require.NotNil(t, p)
+	assert.Equal(t, actions.StatusPending, p.Status)
+	assert.Equal(t, reasonLastUsed, p.ApprovalReason)
+	_, p = a.testerRun(t, teller, reply(scales("c1", 5)), done("Now five."))
+	require.NotNil(t, p)
+	assert.False(t, a.wasTold("Asked for four"))
+	assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
+}
+
+// The summary of a confidential entry makes a change wait. Neither a message to a pinned channel nor the result's way to one is held up by it, as before.
+func TestAConfidentialSummaryCountsForAChangeOnly(t *testing.T) {
+	a := newActionHarness(t)
+	g := a.gov(t, a.inAdvance(t), nil)
+	a.catalog.assets = map[string]*asset.Asset{revenueMRN: {ID: "e1", MRN: ptr(revenueMRN), Name: ptr("Payouts"), Type: "Fact", Tags: []string{"confidential"}}}
+	_, err := g.GetAsset(t.Context(), revenueMRN)
+	require.NoError(t, err)
+	assert.Equal(t, "Read Payouts, tagged confidential", g.sensitiveReason(t.Context(), false))
+	assert.Empty(t, g.sensitiveReason(t.Context(), true))
 }

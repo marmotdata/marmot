@@ -111,6 +111,7 @@ func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*
 	for _, a := range assets {
 		page.Assets = append(page.Assets, summarize(a, owners))
 	}
+	g.recordSummaries(page.Assets...)
 	return page, nil
 }
 
@@ -179,6 +180,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 			}
 		}
 	}
+	g.recordSummaries(detail.AssetSummary)
 	return detail, nil
 }
 
