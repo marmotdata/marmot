@@ -93,6 +93,8 @@ docker exec marmot marmot ingest verify-audit-log \
   /var/lib/marmot/plugins/audit --with-database
 ```
 
+When nothing is wrong it says that the audit log is intact and matches what the database recorded. Otherwise it names each file that was edited, cut short or removed.
+
 To check the change log, call the API with a key that holds `tool:manage`:
 
 ```bash

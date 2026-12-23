@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -146,7 +147,7 @@ Given the local runner's audit directory it checks every file there and that eac
 			return fmt.Errorf("reading the audit log: %w", err)
 		}
 		if info.IsDir() {
-			return verifyAuditDir(cmd.Context(), args[0])
+			return verifyAuditDir(cmd.Context(), cmd.OutOrStdout(), args[0])
 		}
 		if verifyWithDatabase {
 			return errors.New("--with-database checks the local runner's audit directory, not a single file")
@@ -155,13 +156,13 @@ Given the local runner's audit directory it checks every file there and that eac
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%d lines verified\n", n)
-		return nil
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s checked\n%s. %s, so compare it with the receipts in Query audit\n", counted(n, "line"), auditIntact, auditEndUnseen)
+		return err
 	},
 }
 
 // verifyAuditDir checks the local runner's audit files as one chain.
-func verifyAuditDir(ctx context.Context, dir string) error {
+func verifyAuditDir(ctx context.Context, out io.Writer, dir string) error {
 	var known []pluginserve.AuditFile
 	if verifyWithDatabase {
 		cfg, err := config.Load(cfgFile)
@@ -181,11 +182,32 @@ func verifyAuditDir(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d lines in %d files checked\n", chain.Lines, chain.Files)
+	if _, err := fmt.Fprintf(out, "%s in %s checked\n", counted(chain.Lines, "line"), counted(chain.Files, "file")); err != nil {
+		return err
+	}
 	if len(chain.Problems) > 0 {
 		return fmt.Errorf("%w:\n  %s", pluginserve.ErrAuditChainBroken, strings.Join(chain.Problems, "\n  "))
 	}
-	return nil
+	if verifyWithDatabase {
+		_, err = fmt.Fprintf(out, "%s and matches what the database recorded\n", auditIntact)
+	} else {
+		_, err = fmt.Fprintf(out, "%s. %s; --with-database finds those\n", auditIntact, auditEndUnseen)
+	}
+	return err
+}
+
+// auditIntact is what verify-audit-log says when it found nothing wrong, followed by auditEndUnseen when only the files were checked.
+const (
+	auditIntact    = "The audit log is intact"
+	auditEndUnseen = "Lines removed from its end do not show here"
+)
+
+// counted writes a number with its noun, in the singular for one.
+func counted(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func init() {

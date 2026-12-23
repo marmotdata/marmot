@@ -156,7 +156,7 @@ func TestContainer(t *testing.T) {
 		t.Errorf("the runner in the new container: %+v", now)
 	}
 	// Word for word the command in the docs.
-	if out := must(docker(t, nil, "exec", name, "marmot", "ingest", "verify-audit-log", plugins+"/audit", "--with-database")); !strings.Contains(out, " files checked") {
+	if out := must(docker(t, nil, "exec", name, "marmot", "ingest", "verify-audit-log", plugins+"/audit", "--with-database")); !strings.Contains(out, "The audit log is intact and matches what the database recorded") {
 		t.Errorf("the check said %q", out)
 	}
 }

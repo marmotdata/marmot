@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 func TestTakeQueryableRunsStripsFlagFromEveryRun(t *testing.T) {
@@ -93,4 +95,52 @@ func TestVerifyAuditLogNamesAMissingPath(t *testing.T) {
 	err := verifyAuditLogCmd.RunE(verifyAuditLogCmd, []string{path})
 	require.ErrorIs(t, err, os.ErrNotExist)
 	require.ErrorContains(t, err, path)
+}
+
+// The check says what it found, and counts one line or file in the singular.
+func TestVerifyAuditLogSaysItIsIntact(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, lines int) string {
+		path := filepath.Join(dir, name)
+		l, err := pluginserve.OpenAuditLog(path)
+		require.NoError(t, err)
+		for i := range lines {
+			event := pluginserve.AuditToolIntent
+			if i == 0 {
+				event = pluginserve.AuditChainStart
+			}
+			require.NoError(t, l.Append(pluginserve.AuditEntry{Event: event, Tool: "scale"}))
+		}
+		require.NoError(t, l.Close())
+		return path
+	}
+	verify := func(path string) (string, error) {
+		var out bytes.Buffer
+		verifyAuditLogCmd.SetOut(&out)
+		t.Cleanup(func() { verifyAuditLogCmd.SetOut(nil) })
+		err := verifyAuditLogCmd.RunE(verifyAuditLogCmd, []string{path})
+		return out.String(), err
+	}
+
+	path := write("local-runner-x-1.jsonl", 7)
+	out, err := verify(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "7 lines in 1 file checked\nThe audit log is intact. Lines removed from its end do not show here; --with-database finds those\n", out)
+
+	out, err = verify(path)
+	require.NoError(t, err)
+	assert.Equal(t, "7 lines checked\nThe audit log is intact. Lines removed from its end do not show here, so compare it with the receipts in Query audit\n", out)
+
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the test's own temporary directory
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, bytes.Replace(data, []byte("scale"), []byte("drain"), 1), 0o600)) //nolint:gosec // G703: the test's own temporary directory
+	out, err = verify(dir)
+	require.ErrorIs(t, err, pluginserve.ErrAuditChainBroken)
+	assert.NotContains(t, out, "intact")
+}
+
+func TestCounted(t *testing.T) {
+	assert.Equal(t, "1 line", counted(1, "line"))
+	assert.Equal(t, "0 files", counted(0, "file"))
+	assert.Equal(t, "2 files", counted(2, "file"))
 }
