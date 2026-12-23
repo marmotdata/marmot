@@ -1,8 +1,14 @@
 package risingwave
 
 import (
+	"context"
+	"errors"
+	"os"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,4 +90,58 @@ func TestParseConfigChecksToolEntries(t *testing.T) {
 	assert.ErrorContains(t, err, "database.schema")
 	_, err = parseConfig(pluginsdk.RawConfig{"host": "rw", "user": "root", "tools": map[string]any{"sources": []any{"dev.shop.clicks"}, "job_schemas": []any{"dev.shop"}}})
 	assert.NoError(t, err)
+}
+
+// The statement's result never ends, so a call that reads on after it has its rows runs into the deadline.
+func TestExecuteQueryStopsTheStatement(t *testing.T) {
+	dsn := os.Getenv("MARMOT_TEST_RISINGWAVE_DSN")
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_RISINGWAVE_DSN, such as postgres://root@localhost:4566/dev?sslmode=disable, to run against a real RisingWave")
+	}
+	conn, err := pgx.Connect(context.Background(), dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	cc := conn.Config()
+	raw := pluginsdk.RawConfig{"host": cc.Host, "port": int(cc.Port), "user": cc.User, "password": cc.Password, "query_database": cc.Database}
+	const endless = `SELECT generate_series(1, 1000000000000) AS marmot_test_limit, repeat('x', 100) AS padding`
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	// More calls than the pool has connections, so one that is never given back would block the last ones.
+	for range 8 {
+		var rows int
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless, MaxRows: 1001}, func(chunk pluginsdk.QueryResultChunk) error {
+			rows += len(chunk.Rows)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Equal(t, 1001, rows)
+	}
+
+	gone := errors.New("the reader went away")
+	err = s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error { return gone })
+	require.ErrorIs(t, err, gone)
+
+	callCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	err = s.ExecuteQuery(callCtx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error {
+		stop()
+		return nil
+	})
+	require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+
+	require.Eventually(t, func() bool {
+		rows, err := conn.Query(ctx, `SHOW PROCESSLIST`, pgx.QueryExecModeSimpleProtocol)
+		if err != nil {
+			return false
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if strings.Contains(string(rows.RawValues()[6]), "marmot_test_limit") {
+				return false
+			}
+		}
+		return rows.Err() == nil
+	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }

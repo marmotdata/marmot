@@ -402,11 +402,17 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
+		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
+		queryCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, err := tx.Query(queryCtx, req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}
-		defer rows.Close()
+		defer func() {
+			stop()
+			rows.Close()
+		}()
 
 		typeMap := tx.Conn().TypeMap()
 		fields := rows.FieldDescriptions()
@@ -420,6 +426,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 
 		chunk := pluginsdk.QueryResultChunk{Columns: columns}
 		var sent int64
+		var full bool
 		for rows.Next() {
 			values, err := rows.Values()
 			if err != nil {
@@ -431,6 +438,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			chunk.Rows = append(chunk.Rows, values)
 			sent++
 			if req.MaxRows > 0 && sent >= req.MaxRows {
+				full = true
+				stop()
 				break
 			}
 			if len(chunk.Rows) >= executeChunkRows {
@@ -441,7 +450,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			}
 		}
 		rows.Close()
-		if err := rows.Err(); err != nil {
+		if err := rows.Err(); err != nil && !full {
 			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 		// Always emit the final chunk, even empty, so the schema reaches the host for zero-row results.
