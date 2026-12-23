@@ -249,7 +249,7 @@ func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindAction
 	case in.Pipeline != "":
 		tools, err := a.broker.ForPipeline(ctx, by, in.Pipeline)
 		if err != nil {
-			return a.refusal(ctx, err, in.Pipeline), !errors.Is(err, pipelinetools.ErrNotEligible)
+			return a.refusal(ctx, err, in.Pipeline), !mayQuote(err)
 		}
 		return toolList("Tools of pipeline "+named(in.Pipeline), tools), true
 	case in.ID == "":
@@ -265,7 +265,7 @@ func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindAction
 	}
 	tools, err := a.broker.ForAsset(ctx, by, found.ID)
 	if err != nil {
-		return a.refusal(ctx, err, ""), !errors.Is(err, pipelinetools.ErrNotEligible)
+		return a.refusal(ctx, err, ""), !mayQuote(err)
 	}
 	if len(tools) == 0 {
 		return a.pipelines(ctx, by, fmt.Sprintf("No tool is made for %s (%s). ", named(deref(found.Name)), oneLine(found.Type))), true
@@ -366,7 +366,7 @@ func (a *ActionTools) describe(ctx context.Context, by auth.Principal, in Descri
 	}
 	t, err := a.broker.Describe(ctx, by, in.Pipeline, in.Tool)
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline), !errors.Is(err, pipelinetools.ErrNotEligible)
+		return a.refusal(ctx, err, in.Pipeline), !mayQuote(err)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: %s\n\nPipeline %s. It %s.\n", oneLine(t.Name), oneLine(t.Title), named(t.Pipeline), toolTraits(*t))
@@ -438,7 +438,7 @@ func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root s
 	}
 	t, err := a.broker.Describe(ctx, by, in.Pipeline, in.Tool)
 	if err != nil {
-		return a.refusal(ctx, err, in.Pipeline), nil, !errors.Is(err, pipelinetools.ErrNotEligible)
+		return a.refusal(ctx, err, in.Pipeline), nil, !mayQuote(err)
 	}
 	if limited := a.limit(ctx, by, origin, t); limited != nil {
 		return limited, nil, true
@@ -453,10 +453,10 @@ func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root s
 	return a.change(out.Proposal, root, true), out.Proposal, false
 }
 
-// mayQuote reports whether a refusal may have a plugin's own words in it, as why it could not be loaded does. Those of refusal's other errors are Marmot's.
+// mayQuote reports whether a refusal has a plugin's own words in it.
 func mayQuote(err error) bool {
 	var r *actions.Refusal
-	return errors.Is(err, pipelinetools.ErrNotEligible) || errors.As(err, &r) && !errors.Is(err, actions.ErrPluginOutdated)
+	return errors.Is(err, pipelinetools.ErrPluginUnusable) || errors.As(err, &r) && r.Outside
 }
 
 // limit counts a request against what one person may make, and refuses it past that.

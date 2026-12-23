@@ -330,10 +330,14 @@ func TestWhichAnswersHoldNothingAPluginSaid(t *testing.T) {
 	assert.False(t, ours("run_action", change), "a plan")
 	assert.False(t, ours("run_action", `{"action_id":"p2"}`), "how a change stands")
 	assert.False(t, ours("find_actions", `{}`), "a tool's description")
-	b.err = &actions.Refusal{Message: "Planning failed: the plugin's own words"}
+	b.err = &actions.Refusal{Outside: true, Message: "Planning failed: the plugin's own words"}
 	assert.False(t, ours("run_action", change), "a refusal that may quote the plugin")
-	b.err = fmt.Errorf("%w: its plugin did not start: the plugin's own words", pipelinetools.ErrNotEligible)
+	b.err = fmt.Errorf("%w: %w: the plugin's own words", pipelinetools.ErrNotEligible, pipelinetools.ErrPluginUnusable)
 	assert.False(t, ours("run_action", change), "why a plugin could not be loaded")
+	b.err = fmt.Errorf("%w: its plugin is not installed", pipelinetools.ErrNotEligible)
+	assert.True(t, ours("run_action", change), "why a pipeline cannot have tools")
+	b.err = &actions.Refusal{Message: "There is no such pipeline."}
+	assert.True(t, ours("run_action", change), "a refusal in Marmot's words")
 	b.err = &actions.PluginOutdatedError{Refusal: actions.Refusal{Denied: true, Message: "x"}, Pipeline: "prod"}
 	assert.True(t, ours("run_action", change), "a plugin that was never asked")
 }

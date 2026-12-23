@@ -22,6 +22,8 @@ import (
 var (
 	// ErrNotEligible is wrapped by every reason a pipeline cannot have tools here, which is written for whoever asked.
 	ErrNotEligible = errors.New("tools cannot be switched on for this pipeline")
+	// ErrPluginUnusable is wrapped beside ErrNotEligible when the reason quotes what the plugin wrote as it failed to start.
+	ErrPluginUnusable = errors.New("Marmot could not use it") //nolint:staticcheck // it stands in the middle of a sentence
 	// ErrInvalid is wrapped by a tool or trigger the plugin does not have, or parameters it does not take.
 	ErrInvalid = errors.New("invalid tools")
 )
@@ -260,7 +262,7 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err != nil {
 		if why := plugin.GetRegistry().Refused(schedule.PluginID); why != nil {
-			return refuse(fmt.Sprintf("its plugin %s is installed and Marmot could not use it: %s", schedule.PluginID, plugin.FileNames(why.Error())))
+			return pluginsdk.Meta{}, plugin.Binary{}, fmt.Errorf("%w: its plugin %s is installed and %w: %s", ErrNotEligible, schedule.PluginID, ErrPluginUnusable, plugin.FileNames(why.Error()))
 		}
 		return refuse(fmt.Sprintf("its plugin %s is not installed", schedule.PluginID))
 	}
