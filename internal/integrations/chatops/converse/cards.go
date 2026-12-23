@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -156,6 +157,8 @@ type changeView struct {
 	title, url string
 	// brief says what it is in a few lines, and full is every value it would write.
 	brief, full string
+	// head is brief without what its plugin warns of, for a message with no room for that.
+	head string
 	// facts is what Marmot knows of it besides, as the card in the console has it.
 	facts string
 	// note is how it stands or what is wanted.
@@ -167,6 +170,9 @@ type changeView struct {
 }
 
 const tooLong = "It is too long to show here in full, so approve it in Marmot."
+
+// restInMarmot is the same for someone who does not approve it here.
+const restInMarmot = "The rest is too long to show here, so read it in Marmot."
 
 // message is the view within the platform's limits, and the buttons it has. The button that approves goes when the change does not fit.
 func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*button) {
@@ -197,7 +203,11 @@ func (v changeView) message(l chat.Limits, linkBase string) (chat.Outgoing, []*b
 		}
 		v.note = tooLong
 	}
-	for _, body := range []string{join(v.brief, v.facts), v.facts} {
+	rest := restInMarmot
+	if v.note == tooLong || v.facts == "" {
+		rest = ""
+	}
+	for _, body := range []string{join(v.brief, v.facts), join(v.head, v.facts, rest), join(v.brief, rest)} {
 		if out, used := build(body, v.note, nil); chat.Fit(l, out) == nil {
 			return out, used
 		}
@@ -273,11 +283,20 @@ func written(v any) string {
 	return exactly(strings.TrimSuffix(b.String(), "\n"))
 }
 
+var address = regexp.MustCompile(`\S*://\S+`)
+
 func labelled(label, value string) string {
 	if value == "" {
 		return ""
 	}
-	return "**" + chat.Escape(label) + ":** " + chat.Escape(value)
+	// An address in a value is no link, also when it is one of Marmot's own: a name could then lead from this change to another
+	var b strings.Builder
+	at := 0
+	for _, m := range address.FindAllStringIndex(value, -1) {
+		b.WriteString(chat.Escape(value[at:m[0]]) + chat.CodeSpan(value[m[0]:m[1]]))
+		at = m[1]
+	}
+	return "**" + chat.Escape(label) + ":** " + b.String() + chat.Escape(value[at:])
 }
 
 func join(parts ...string) string {
@@ -370,17 +389,13 @@ func visibly(v string) string {
 
 // toolChange is a change through a plugin's tool, all of its plan included.
 func toolChange(p *actions.Proposal) (title, brief, full string) {
-	tool := p.ToolTitle
-	if tool == "" {
-		tool = p.Action
-	}
-	title = tool + " on " + p.Target
+	title = toolName(p) + " on " + p.Target
 	if p.Plan != nil && p.Plan.Summary != "" {
 		title = p.Plan.Summary
 	} else if p.Summary != "" {
 		title = p.Summary
 	}
-	brief = join(labelled("Target", p.Target), labelled("Pipeline", p.Source), labelled("Tool", tool), labelled("Runs as", p.RunAs.Name), labelled("Asked by", p.AskedBy().Name))
+	brief = headOf(p)
 	full = brief
 	section := func(name, text string) {
 		if text != "" {
@@ -403,6 +418,18 @@ func toolChange(p *actions.Proposal) (title, brief, full string) {
 	section("Before", values(p.Plan.Before))
 	section("After", values(p.Plan.After))
 	return title, brief, full
+}
+
+func toolName(p *actions.Proposal) string {
+	if p.ToolTitle != "" {
+		return p.ToolTitle
+	}
+	return p.Action
+}
+
+// headOf is which change it is, without a word of its plan.
+func headOf(p *actions.Proposal) string {
+	return join(labelled("Target", p.Target), labelled("Pipeline", p.Source), labelled("Tool", toolName(p)), labelled("Runs as", p.RunAs.Name), labelled("Asked by", p.AskedBy().Name))
 }
 
 // factsOf is what the card of a change says of it.

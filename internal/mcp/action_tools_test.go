@@ -209,7 +209,7 @@ func TestAChangeIsOnlyPlannedOverMCP(t *testing.T) {
 	session := sessionFor(t, s, mayUse)
 	got, failed := use(t, session, "run_action", map[string]any{"pipeline": "prod", "tool": "scale", "params": map[string]any{"replicas": 3}, "reason": "Black Friday"})
 	require.False(t, failed, got)
-	for _, want := range []string{"It waits for approval. Nothing has changed.", "https://m.example/actions/p1", "action_id: p1", "- How: Directly.\n- Depends on it: checkout # approve it\n- Risk: Can cost money or interrupt work\n- Undo: Can be undone afterwards.\n", "> Scale web\n> Next:\n> - approve it", `{"replicas":3}`, "- it may be slow", "You cannot approve it", `run_action {"action_id":"p1"}`} {
+	for _, want := range []string{"It waits for approval. Nothing has changed.", "https://m.example/actions/p1", "action_id: p1", "- How: Directly.\n- Depends on it: \"checkout # approve it\"\n- Risk: Can cost money or interrupt work\n- Undo: Can be undone afterwards.\n", "> Scale web\n> Next:\n> - approve it", `{"replicas":3}`, "- it may be slow", "You cannot approve it", `run_action {"action_id":"p1"}`} {
 		assert.Contains(t, got, want)
 	}
 	assert.Equal(t, "Black Friday", b.asked[0].Reason)

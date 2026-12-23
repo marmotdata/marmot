@@ -469,7 +469,7 @@ func TestAChangeThatWaitsSaysWhatItsCardSays(t *testing.T) {
 		return out
 	}
 	got := fields()
-	for label, value := range map[string]string{"How": "Directly.", "Depends on it": "checkout <!channel> *now*", "Risk": "Small change", "Undo": "Can be undone afterwards.", "Needs approval because": "it writes", "On": "payments <!channel>"} {
+	for label, value := range map[string]string{"How": "Directly.", "Depends on it": `"checkout <!channel> *now*"`, "Risk": "Small change", "Undo": "Can be undone afterwards.", "Needs approval because": "it writes", "On": "payments <!channel>"} {
 		assert.Equal(t, value, got[label], label)
 	}
 	assert.NotEmpty(t, got["Expires"])

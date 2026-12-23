@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -48,6 +49,9 @@ type CardAsset struct {
 
 const maxDependents = 5
 
+// onlyViewers ends How for someone from whom the card keeps what the catalog holds, so that Facts does not call that unknown.
+const onlyViewers = " shown only to those who may view assets."
+
 // Card builds p's card for by, who was shown p already. What the catalog holds is left out for someone who may not view assets.
 func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Card, error) {
 	c := &Card{What: p.Summary, How: howOf(p), Owners: []string{}, Risk: riskWords(p.Risk), Undo: s.undoWords(ctx, p)}
@@ -57,7 +61,9 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 	}
 	if by == nil || !by.HasPermission("assets", "view") {
 		if p.Path == PathDirect {
-			c.How = "Directly. What manages this and what depends on it is shown only to those who may view assets."
+			c.How = "Directly. What manages this and what depends on it is" + onlyViewers
+		} else {
+			c.How = strings.TrimSpace(c.How + " What depends on it is" + onlyViewers)
 		}
 		return c, nil
 	}
@@ -166,6 +172,18 @@ func sentenceOf(err error) string {
 // Fact is one line of a card: what it is about, and what is known of it.
 type Fact struct{ Label, Text string }
 
+// shownName is an asset's name among others in a sentence. One that could be read as part of the sentence stands in quotes, and a long one loses its middle, since its end often tells it apart.
+func shownName(name string) string {
+	const most = 80
+	if r := []rune(name); len(r) > most {
+		name = string(r[:most/2-1]) + "…" + string(r[len(r)-most/2:])
+	}
+	if strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == '"' }) {
+		return `"` + strings.ReplaceAll(name, `"`, "'") + `"`
+	}
+	return name
+}
+
 // Lines is the card as text, one fact to a line. See Facts.
 func (c *Card) Lines(p *Proposal) []string {
 	var out []string
@@ -213,7 +231,7 @@ func (c *Card) Facts(p *Proposal) []Fact {
 	case d != nil:
 		names := make([]string, 0, len(d.Assets)+1)
 		for _, a := range d.Assets {
-			names = append(names, a.Name)
+			names = append(names, shownName(a.Name))
 		}
 		if more := d.Count - len(d.Assets); more > 0 {
 			names = append(names, fmt.Sprintf("%d more", more))
@@ -227,6 +245,7 @@ func (c *Card) Facts(p *Proposal) []Fact {
 		if d.Unsure > 0 {
 			add("May depend on it", fmt.Sprintf("%d more linked to it in the catalog", d.Unsure))
 		}
+	case strings.HasSuffix(c.How, onlyViewers):
 	case p.Path != PathDirect || p.TargetMRN != "":
 		// Where it goes directly to a target nobody knows, How says so
 		add("Depends on it", "Marmot cannot tell")

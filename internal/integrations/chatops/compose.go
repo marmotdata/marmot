@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -29,6 +30,8 @@ const (
 	maxField = 300
 	// maxFact is how much of one fact of a change's card is shown.
 	maxFact = 500
+	// cardWait is how long a message waits for the card of its change before it goes without.
+	cardWait = 5 * time.Second
 
 	// ButtonClaim is the kind of a button that says who looks at a change. Its ref is the change's id.
 	ButtonClaim = "claim"
@@ -51,6 +54,8 @@ type Changes interface {
 func CardOf(ctx context.Context, from interface {
 	Card(ctx context.Context, by auth.Principal, p *actions.Proposal) (*actions.Card, error)
 }, by auth.Principal, p *actions.Proposal) *actions.Card {
+	ctx, cancel := context.WithTimeout(ctx, cardWait)
+	defer cancel()
 	card, err := from.Card(ctx, by, p)
 	if err != nil {
 		log.Warn().Err(err).Str("proposal_id", p.ID).Msg("The card of a change could not be read for its message in chat")
@@ -59,11 +64,11 @@ func CardOf(ctx context.Context, from interface {
 	return card
 }
 
-// Facts are the facts of a change's card at the length a message has room for.
+// Facts are the facts of a change's card as plain text. They are whole: a message without room for them says so, and none that offers to approve a change may cut them.
 func Facts(card *actions.Card, p *actions.Proposal) []actions.Fact {
 	out := card.Facts(p)
 	for i := range out {
-		out[i].Label, out[i].Text = chat.Truncate(chat.PlainText(out[i].Label), maxName), chat.Truncate(chat.PlainText(out[i].Text), maxFact)
+		out[i].Label, out[i].Text = chat.PlainText(out[i].Label), chat.PlainText(out[i].Text)
 	}
 	return out
 }
@@ -434,6 +439,9 @@ func changeCard(p *actions.Proposal, card *actions.Card, name, status, claimed s
 			if l.FieldValue > 0 {
 				most = min(most, l.FieldValue)
 			}
+			if l.FieldLabel > 0 {
+				label = chat.Truncate(label, l.FieldLabel)
+			}
 			c.Fields = append(c.Fields, chat.Field{Label: label, Value: chat.Truncate(value, most)})
 		}
 	}
@@ -463,7 +471,21 @@ func (s *Service) fit(ctx context.Context, d *notice, l chat.Limits, c *chat.Car
 	}
 	c.URL = s.URL(ctx, d.connectionID, path)
 	out := &chat.Outgoing{Card: c, Buttons: buttons, LinkBase: s.URL(ctx, d.connectionID, "")}
-	if err := chat.Fit(l, *out); err != nil {
+	err := chat.Fit(l, *out)
+	for _, most := range []int{200, 80} {
+		if err == nil || len(c.Fields) == 0 {
+			break
+		}
+		// What there is little of, such as which change it is and what it is on, stays whole
+		less := *c
+		less.Fields = slices.Clone(c.Fields)
+		for i := range less.Fields {
+			less.Fields[i].Value = chat.Truncate(less.Fields[i].Value, most)
+		}
+		out.Card = &less
+		err = chat.Fit(l, *out)
+	}
+	if err != nil {
 		log.Debug().Err(err).Str("about", d.ref).Msg("A message to a channel was too long, so it holds less")
 		short := *c
 		short.Fields, short.Body = nil, "Open it in Marmot to read it."

@@ -204,7 +204,13 @@ type viewer struct {
 func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to viewer) changeView {
 	v := changeView{url: page(to.linkBase, actions.Path(p.ID))}
 	v.title, v.brief, v.full = toolChange(p)
-	v.facts = factsOf(chatops.CardOf(ctx, s.deps.Actions, to.by, p), p)
+	v.head = headOf(p)
+	asker, said := p.AskedBy().ID == to.userID, *p
+	if !asker {
+		// The note that says who asked for it says why it needs approval too
+		said.ApprovalReason = ""
+	}
+	v.facts = factsOf(chatops.CardOf(ctx, s.deps.Actions, to.by, p), &said)
 	if !proposalOpen(p, s.now()) {
 		v.note = outcome(p, to.direct)
 		return v
@@ -220,7 +226,6 @@ func (s *Service) proposalView(ctx context.Context, p *actions.Proposal, to view
 			return newButton(to.connectionID, map[string]string{pressApprove: pressProposal, pressStop: pressTurnDown}[kind], p.ID, p.Version, to.userID, p.ExpiresAt)
 		}
 	}
-	asker := p.AskedBy().ID == to.userID
 	if can.stop {
 		v.stop, v.stopLabel = mint(pressStop), "Decline"
 		if asker {
