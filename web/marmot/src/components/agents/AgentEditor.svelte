@@ -226,7 +226,7 @@
 	{#if differs}
 		<mm-callout
 			tone="info"
-			compact
+			compact={!differs.length}
 			heading={differs.length ? m.agents_differs_heading() : m.agents_differs_nothing()}
 		>
 			{#if differs.length}
@@ -310,6 +310,7 @@
 	.differs {
 		margin: 0;
 		padding-inline-start: var(--space-4);
+		list-style: disc;
 	}
 	footer {
 		display: flex;
