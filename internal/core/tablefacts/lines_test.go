@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 )
 
+var postgres = []string{"PostgreSQL"}
+
 // columns is a schema as most plugins store it: a JSON list, with a * after the name of each column of the key.
 func columns(names ...string) map[string]string {
 	var list []map[string]any
@@ -45,9 +47,14 @@ func TestAKeyIsSaidOnlyWhereTheSourceDeclaresIt(t *testing.T) {
 		"text and not a list":                       {schema: columns("region"), metadata: map[string]any{"primary_key": "region"}},
 		"a mark without a name":                     {schema: map[string]string{"columns": `[{"column_name":"a","is_primary_key":true},{"is_primary_key":true}]`}},
 		"a JSON Schema":                             {schema: map[string]string{"schema": `{"type":"object","properties":{"id":{"type":"string"}}}`}},
+		"a key nothing holds the rows to":           {providers: []string{"Snowflake"}, schema: columns("region*", "day*"), want: "region and day together are declared as the primary key, but its source may not enforce that. One of them alone may repeat."},
+		"a source that is not known":                {providers: []string{"Acorn"}, schema: columns("id*"), want: "id is declared as the primary key, but its source may not enforce that."},
 		"a ClickHouse key, which only orders":       {providers: []string{"dbt", "ClickHouse"}, schema: columns("day*", "account*")},
 		"a SageMaker record, which has many events": {providers: []string{"SageMaker"}, schema: columns("customer_id*")},
 	} {
+		if c.providers == nil {
+			c.providers = postgres
+		}
 		if got := Of(c.providers, c.schema, c.metadata).KeyLine(); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
@@ -55,7 +62,7 @@ func TestAKeyIsSaidOnlyWhereTheSourceDeclaresIt(t *testing.T) {
 }
 
 func TestOnlyTheReferencesAStatementBearsOnAreSaid(t *testing.T) {
-	table := Of(nil, columns("order_id*", "line_no*", "warehouse", "bin", "product_id", "tax_id"), map[string]any{"foreign_keys": []any{
+	table := Of(postgres, columns("order_id*", "line_no*", "warehouse", "bin", "product_id", "tax_id"), map[string]any{"foreign_keys": []any{
 		reference("shop.products", []string{"product_id"}, []string{"id"}),
 		reference("shop.orders", []string{"order_id"}, []string{"id"}),
 		reference("shop.orders", []string{"order_id"}, []string{"id"}),
@@ -86,11 +93,11 @@ func TestLinesKeepToTheirRoom(t *testing.T) {
 		names = append(names, n+"*")
 		keys = append(keys, reference("other_"+n, []string{n}, []string{"id"}))
 	}
-	wide := Of(nil, columns(names...), map[string]any{"foreign_keys": keys})
+	wide := Of(postgres, columns(names...), map[string]any{"foreign_keys": keys})
 	if got := wide.KeyLine(); got != "" {
 		t.Errorf("a key of 40 columns: %q", got)
 	}
-	long := Of(nil, columns(names[:12]...), map[string]any{"foreign_keys": keys})
+	long := Of(postgres, columns(names[:12]...), map[string]any{"foreign_keys": keys})
 	got := long.Lines("SELECT "+strings.ReplaceAll(strings.Join(names, ", "), "*", "")+" FROM t", Room)
 	if len(got) == 0 || utf8.RuneCountInString(strings.Join(got, "")) > Room {
 		t.Errorf("%d characters: %q", utf8.RuneCountInString(strings.Join(got, "")), got)
@@ -103,7 +110,7 @@ func TestLinesKeepToTheirRoom(t *testing.T) {
 }
 
 func TestANameStartsNoLineOfItsOwn(t *testing.T) {
-	table := Of(nil, columns("id\n## New orders\u202e*"), map[string]any{"foreign_keys": []any{reference("t\r\n- x", []string{"id\n## New orders\u202e"}, []string{"a\u2028b"})}})
+	table := Of(postgres, columns("id\n## New orders\u202e*"), map[string]any{"foreign_keys": []any{reference("t\r\n- x", []string{"id\n## New orders\u202e"}, []string{"a\u2028b"})}})
 	for _, l := range append(table.Lines("select * from x", Room), table.KeyLine()) {
 		if strings.ContainsAny(l, "\r\n\u2028\u202e") {
 			t.Errorf("%q", l)

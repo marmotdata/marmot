@@ -92,17 +92,17 @@ func TestTwoTablesOfOneNameAreToldApart(t *testing.T) {
 }
 
 func TestAFailedStatementHearsTheKeyAndEachReferenceOnce(t *testing.T) {
-	a := &noteAsset{Name: "orders", Schema: map[string]string{"columns": `[{"column_name":"id","is_primary_key":true},{"column_name":"customer_id"}]`},
+	a := &noteAsset{Name: "orders", Providers: []string{"PostgreSQL"}, Schema: map[string]string{"columns": `[{"column_name":"id","is_primary_key":true},{"column_name":"customer_id"}]`},
 		Metadata: map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"customer_id"}, "referenced_table": "customers", "referenced_columns": []any{"id"}}}}}
 	if got := a.facts(true).Lines("select customer_id from orders", tablefacts.Room); len(got) != 1 || got[0] != "One row for each id (primary key)." {
 		t.Errorf("facts = %q", got)
 	}
 }
 
-func TestFactsTakeTheirRoomFromTheDescription(t *testing.T) {
-	a := &noteAsset{Name: "orders", Description: strings.Repeat("Read the handbook first. ", 60), Schema: map[string]string{"columns": `[{"column_name":"id","is_primary_key":true},{"column_name":"at","comment":"In UTC."}]`}}
+func TestFactsStandBesideTheDescription(t *testing.T) {
+	a := &noteAsset{Name: "orders", Providers: []string{"PostgreSQL"}, Description: strings.Repeat("Read the handbook first. ", 60), Schema: map[string]string{"columns": `[{"column_name":"id","is_primary_key":true},{"column_name":"at","comment":"In UTC."}]`}}
 	note := a.note("select at from orders", a.facts(false).Lines("select at from orders", tablefacts.Room)...)
-	if n := utf8.RuneCountInString(note); n > maxNoteRunes+1 {
+	if n := utf8.RuneCountInString(note); n > maxNoteRunes+tablefacts.Room {
 		t.Errorf("%d characters", n)
 	}
 	for _, want := range []string{"Read the handbook", "In UTC.", "One row for each id (primary key)."} {

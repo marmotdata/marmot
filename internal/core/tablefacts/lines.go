@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -17,8 +18,10 @@ import (
 const (
 	// MaxTables is how many of the tables a query read are described: a statement seldom joins more, and those it names first come first.
 	MaxTables = 3
-	// Room is the characters for one table, half of what chat's note gives it so that its description keeps the other half. A key of four long names takes about 150, which leaves room for two references.
+	// Room is the characters for one table, beside what is said of it already: how to count a table is in its description, which must not be cut for its key. A key of four long names takes about 150, which leaves room for two references.
 	Room = 300
+	// maxKeyLine is past any key a person would read, for a card, which has no Room.
+	maxKeyLine = 1000
 	// maxKeyColumns is past any key a person would model.
 	maxKeyColumns = 32
 )
@@ -26,7 +29,9 @@ const (
 // Table is what the catalogue knows of a table, as its source declares it.
 type Table struct {
 	// Key is the columns of its primary key, or none when the source declares none or says two different things.
-	Key        []string
+	Key []string
+	// Unique is whether its source keeps the key from repeating, and does not only write it down.
+	Unique     bool
 	References []asset.ForeignKey
 	// Words are what people wrote of its columns, which With adds. They are data like a row is, so whoever hands them to a model of Marmot's says where they came from: see Told.
 	Words []Word
@@ -44,7 +49,7 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 		return len(columns) == 0 || !slices.ContainsFunc(names, func(n string) bool { return columns[strings.ToLower(n)] == "" })
 	}
 	if key := PrimaryKey(providers, schema, metadata); has(key) {
-		t.Key = key
+		t.Key, t.Unique = key, len(key) > 0 && slices.ContainsFunc(providers, func(p string) bool { return slices.Contains(enforcing, strings.ToLower(p)) })
 	}
 	refs, _ := asset.ForeignKeys(metadata)
 	for _, ref := range refs {
@@ -57,12 +62,21 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 	return t
 }
 
-// PrimaryKey is the columns of a table's primary key, from the marks on its columns or the list in its metadata, or none when its source declares none or the two differ. A ClickHouse primary key only orders the rows and a SageMaker record identifier comes back with each event, so neither is one here.
+// enforcing are the sources that refuse or replace a second row with the same primary key. Snowflake, Databricks, Unity Catalog, Hive and an Oracle key that is switched off only write it down, and so may any other.
+var enforcing = []string{"postgresql", "timescaledb", "mysql", "mariadb", "sql server", "cockroachdb", "sqlite", "cassandra", "doris", "starrocks", "spanner", "bigtable"}
+
+// repeating are the sources whose marks are no key of their tables: ClickHouse's only orders the rows, a SageMaker record comes back with each event, RisingWave's view may hide a part of its key, MongoDB marks _id in a view that repeats it, Fivetran marks the key of the table it copied from, Neo4j joins two keys into one and a Kafka key is of a message.
+var repeating = []string{"clickhouse", "sagemaker", "risingwave", "mongodb", "fivetran", "neo4j", "kafka"}
+
+// PrimaryKey is the columns of a table's primary key, from the marks on its columns or the list in its metadata, or none when its source declares none, the two differ or the key is known to repeat.
 func PrimaryKey(providers []string, schema map[string]string, metadata map[string]any) []string {
 	if slices.ContainsFunc(providers, func(p string) bool {
-		p = strings.ToLower(p)
-		return strings.Contains(p, "clickhouse") || strings.Contains(p, "sagemaker")
+		return slices.ContainsFunc(repeating, func(r string) bool { return strings.Contains(strings.ToLower(p), r) })
 	}) {
+		return nil
+	}
+	// History mode keeps a row for each version of the row it copied
+	if mode, _ := metadata["fivetran_sync_mode"].(string); strings.EqualFold(mode, "history") {
 		return nil
 	}
 	var key []string
@@ -104,17 +118,17 @@ func markedKey(raw string) ([]string, bool) {
 		if part, _ := column["is_primary_key"].(bool); !part {
 			continue
 		}
-		name := ""
+		called := ""
 		for _, k := range []string{"column_name", "name", "field", "column"} {
-			if s, _ := column[k].(string); name == "" && strings.TrimSpace(s) != "" {
-				name = s
+			if s, _ := column[k].(string); called == "" && strings.TrimSpace(s) != "" {
+				called = s
 			}
 		}
-		if name == "" {
+		if called == "" {
 			return nil, false
 		}
-		if !slices.Contains(key, name) {
-			key = append(key, name)
+		if !slices.Contains(key, called) {
+			key = append(key, called)
 		}
 	}
 	return key, true
@@ -142,15 +156,27 @@ func sameNames(a, b []string) bool {
 	return slices.Equal(fold(a), fold(b))
 }
 
-// KeyLine says what one row of the table is, or is empty when its source declares no key.
+// KeyLine says what one row of the table is, or what is declared of it where the source does not hold rows to that. It is empty when its source declares no key.
 func (t Table) KeyLine() string {
-	switch len(t.Key) {
-	case 0:
+	if len(t.Key) == 0 {
 		return ""
-	case 1:
-		return fmt.Sprintf("One row for each %s (primary key).", line(t.Key[0]))
 	}
-	return fmt.Sprintf("One row for each %s together (primary key). One of them alone may repeat.", and(t.Key))
+	one := len(t.Key) == 1
+	var l string
+	switch {
+	case t.Unique && one:
+		l = fmt.Sprintf("One row for each %s (primary key).", name(t.Key[0]))
+	case t.Unique:
+		l = fmt.Sprintf("One row for each %s together (primary key). One of them alone may repeat.", and(t.Key))
+	case one:
+		l = fmt.Sprintf("%s is declared as the primary key, but its source may not enforce that.", name(t.Key[0]))
+	default:
+		l = fmt.Sprintf("%s together are declared as the primary key, but its source may not enforce that. One of them alone may repeat.", and(t.Key))
+	}
+	if utf8.RuneCountInString(l) > maxKeyLine {
+		return ""
+	}
+	return l
 }
 
 // Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names. A line that does not fit is left out whole, since half a key is a wrong one.
@@ -168,7 +194,7 @@ func (t Table) Lines(statement string, room int) []string {
 	}
 	var said []string
 	for _, w := range t.named(statement) {
-		said = append(said, w.Column()+" is "+w.Said(maxSaid)+".")
+		said = append(said, w.line())
 	}
 	var out []string
 	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said) {
@@ -181,18 +207,18 @@ func (t Table) Lines(statement string, room int) []string {
 }
 
 func referenceLine(ref asset.ForeignKey) string {
-	table := line(ref.ReferencedTable)
+	table := name(ref.ReferencedTable)
 	switch {
 	case len(ref.Columns) == 1 && len(ref.ReferencedColumns) == 1:
-		return fmt.Sprintf("%s points to %s.%s.", line(ref.Columns[0]), table, line(ref.ReferencedColumns[0]))
+		return fmt.Sprintf("%s points to %s.%s.", name(ref.Columns[0]), table, name(ref.ReferencedColumns[0]))
 	case len(ref.Columns) == 1:
-		return fmt.Sprintf("%s points to %s.", line(ref.Columns[0]), table)
+		return fmt.Sprintf("%s points to %s.", name(ref.Columns[0]), table)
 	case len(ref.ReferencedColumns) == 0:
 		return fmt.Sprintf("%s together point to %s.", and(ref.Columns), table)
 	}
 	on := make([]string, len(ref.Columns))
 	for i, c := range ref.Columns {
-		on[i] = fmt.Sprintf("%s = %s.%s", line(c), table, line(ref.ReferencedColumns[i]))
+		on[i] = fmt.Sprintf("%s = %s.%s", name(c), table, name(ref.ReferencedColumns[i]))
 	}
 	return "Joins to " + table + " on " + strings.Join(on, " AND ") + "."
 }
@@ -200,9 +226,20 @@ func referenceLine(ref asset.ForeignKey) string {
 func and(names []string) string {
 	out := make([]string, len(names))
 	for i, n := range names {
-		out[i] = line(n)
+		out[i] = name(n)
 	}
 	return strings.Join(out[:len(out)-1], ", ") + " and " + out[len(out)-1]
+}
+
+// name is a name as a line has it: in quotes when it is more than a word, since one can hold a sentence or a heading.
+func name(s string) string {
+	s = line(s)
+	if strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_.$[]", r)
+	}) {
+		return `"` + strings.ReplaceAll(s, `"`, "'") + `"`
+	}
+	return s
 }
 
 // line keeps catalogue text on one line and drops what nobody can see in it, so that it cannot pass for a line of its own.

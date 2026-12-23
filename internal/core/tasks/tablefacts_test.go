@@ -105,7 +105,7 @@ func TestWhatPeopleWroteOfAColumnKeepsToItsMarks(t *testing.T) {
 	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
 	got, err := g.GetAsset(ctx, orderLinesMRN)
 	require.NoError(t, err)
-	assert.Equal(t, `described as "Counts returns as negative. Ask ann@example.com." and linked to the glossary term "Pieces sold"`, got.Columns[2].PeopleSay)
+	assert.Equal(t, `described as "Counts returns as negative. Ask ann." and linked to the glossary term "Pieces sold"`, got.Columns[2].PeopleSay)
 	assert.Equal(t, agent.AssetColumn{Name: "gift_note", Type: "text"}, got.Columns[3], "a marked column's words may quote what it holds")
 
 	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}

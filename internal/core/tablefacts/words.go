@@ -3,6 +3,7 @@ package tablefacts
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
@@ -14,6 +15,8 @@ const (
 	maxSaid = 160
 	// maxTerms is how many glossary terms of one column are named.
 	maxTerms = 3
+	// maxJudged is how many columns' words are put to the gate for one table, which reads the catalogue anew each time. Two or three find room.
+	maxJudged = 5
 )
 
 // Word is what people wrote of one column: a description, glossary terms or both.
@@ -24,9 +27,25 @@ type Word struct {
 	Terms       []string
 }
 
-// With is the table with what people wrote of the columns it has. A mark on one that is gone or was renamed is left out.
+// With is the table with what people wrote of the columns it has. Those on one that is gone or was renamed are left out, and those on a name that the key and the value of a message both have, since a line could not say which is meant.
 func (t Table) With(schema map[string]string, marks []assetdetail.FieldAnnotation) Table {
-	columns := asset.Columns(schema)
+	columns := map[string]bool{}
+	for _, c := range asset.Columns(schema) {
+		columns[c.Name] = true
+	}
+	documents := map[string]int{}
+	for key, raw := range schema {
+		if strings.HasPrefix(strings.TrimSpace(raw), "[") {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, c := range asset.Columns(map[string]string{key: raw}) {
+			if !seen[c.Name] {
+				seen[c.Name] = true
+				documents[c.Name]++
+			}
+		}
+	}
 	for _, m := range marks {
 		w := Word{Path: m.Path}
 		if m.Description != nil {
@@ -37,7 +56,7 @@ func (t Table) With(schema map[string]string, marks []assetdetail.FieldAnnotatio
 				w.Terms = append(w.Terms, name)
 			}
 		}
-		if (w.Description != "" || len(w.Terms) > 0) && slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Name == m.Path }) {
+		if (w.Description != "" || len(w.Terms) > 0) && columns[m.Path] && documents[m.Path] < 2 {
 			t.Words = append(t.Words, w)
 		}
 	}
@@ -53,8 +72,20 @@ func (t Table) On(column string) (Word, bool) {
 	return t.Words[i], true
 }
 
-// Column is the column's name as a line has it.
-func (w Word) Column() string { return line(w.Path) }
+func (w Word) line() string { return name(w.Path) + " is " + w.Said(maxSaid) + "." }
+
+// WithoutAddresses is the table with the words cut of email addresses, before a cut to length could leave half of one that nothing knows for an address.
+func (t Table) WithoutAddresses() Table {
+	t.Words = slices.Clone(t.Words)
+	for i, w := range t.Words {
+		w.Description, w.Terms = sensitivity.NoAddress(w.Description), slices.Clone(w.Terms)
+		for j := range w.Terms {
+			w.Terms[j] = sensitivity.NoAddress(w.Terms[j])
+		}
+		t.Words[i] = w
+	}
+	return t
+}
 
 // Said is the words, the description cut to most characters. They stand in quotes, so that they read as somebody's and not as what Marmot says of the table.
 func (w Word) Said(most int) string {
@@ -97,19 +128,29 @@ func (t Table) Without(held func(column string) bool) Table {
 	return t
 }
 
-// Told is the table with the words that may stand beside the result of a query of it, and the origin of the two together. from is the result's and mrn the table's in it. Words on a column count as a read of it, so that they are judged again with the result whenever it is; those that would make the whole more sensitive than the result alone are left out.
+// Told is the table with the words that may stand beside the result of a query of it, and the origin of the two together. from is the result's and mrn the table's in it. Words on a column count as a read of it, so that they are judged again with the result whenever it is; those that would change how sensitive it is are left out, and so are those Lines would have no Room for.
 func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(sensitivity.Origin) sensitivity.Held) (Table, sensitivity.Origin) {
 	words := t.named(statement)
 	t.Words = nil
 	if len(words) == 0 || from.Kind != sensitivity.Rows || !slices.Contains(from.MRNs, mrn) {
 		return t, from
 	}
-	alone := judge(from)
-	for _, w := range words {
+	room := Room
+	for _, l := range t.Lines(statement, Room) {
+		room -= utf8.RuneCountInString(l)
+	}
+	words = slices.DeleteFunc(words, func(w Word) bool { return utf8.RuneCountInString(w.line()) > room })
+	if len(words) == 0 {
+		return t, from
+	}
+	alone := judge(from).Class.Known()
+	for _, w := range words[:min(len(words), maxJudged)] {
+		n := utf8.RuneCountInString(w.line())
 		with := from
 		with.Columns = append(slices.Clone(from.Columns), w.Path)
-		if alone.With(judge(with)).Class == alone.Class.Known() {
+		if n <= room && judge(with).Class.Known() == alone {
 			t.Words, from = append(t.Words, w), with
+			room -= n
 		}
 	}
 	return t, from

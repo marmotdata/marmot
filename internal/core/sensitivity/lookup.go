@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
@@ -62,6 +63,9 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 // Describe is what the catalogue says of an asset that bears on how sensitive it is, from the asset with its terms and what people marked on its columns.
 func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.FieldAnnotation) *Asset {
 	out := &Asset{Tags: a.Tags, Columns: schemaColumns(a.Schema)}
+	for _, raw := range a.Schema {
+		out.refers = out.refers || strings.Contains(raw, `"$ref"`)
+	}
 	if a.MRN != nil {
 		out.MRN = *a.MRN
 	}

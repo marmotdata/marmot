@@ -270,7 +270,8 @@ func (a *noteAsset) facts(failed bool) tablefacts.Table {
 	}
 	t := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
 	if failed {
-		return tablefacts.Table{Key: t.Key}
+		t.References = nil
+		return t
 	}
 	return t.With(a.Schema, a.FieldAnnotations)
 }
@@ -300,7 +301,6 @@ func (a *noteAsset) note(statement string, facts ...string) string {
 		}
 		about += truncate(comment, maxNoteRunes)
 	}
-	room -= utf8.RuneCountInString(below)
 	columns := columnComments(a.Schema, statement)
 	if about == "" && columns == "" && below == "" {
 		return ""

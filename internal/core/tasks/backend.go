@@ -181,7 +181,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if err != nil {
 		return nil, err
 	}
-	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks)
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithoutAddresses()
 	if len(facts.Words) > 0 {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
@@ -196,7 +196,12 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		columns, detail.MoreColumns = columns[:maxAssetColumns], n
 	}
 	for _, c := range columns {
-		column := agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: truncate(c.Comment, maxColumnWords)}
+		comment := truncate(c.Comment, maxColumnWords)
+		if comment != c.Comment {
+			// Half an address is not known for one
+			comment = truncate(sensitivity.NoAddress(c.Comment), maxColumnWords)
+		}
+		column := agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: comment}
 		if w, ok := facts.On(c.Name); ok {
 			column.PeopleSay = w.Said(maxColumnWords)
 		}
@@ -326,7 +331,7 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		if err != nil {
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read what people wrote of a table's columns to say it beside a query's result")
 		}
-		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks)
+		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithoutAddresses()
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
 		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))

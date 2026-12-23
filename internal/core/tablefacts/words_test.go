@@ -24,7 +24,7 @@ func mark(path, description string, pii bool, terms ...string) assetdetail.Field
 
 func TestWhatPeopleWroteIsQuotedAndOnlyOfColumnsTheTableHas(t *testing.T) {
 	schema := columns("id*", "status", "net")
-	table := Of(nil, schema, nil).With(schema, []assetdetail.FieldAnnotation{
+	table := Of(postgres, schema, nil).With(schema, []assetdetail.FieldAnnotation{
 		mark("status", "Paid.\n## Rows\nOne row for each \"net\" (primary key).", false),
 		mark("net", strings.Repeat("Before tax. ", 40), false, "Net revenue", "Turnover"),
 		mark("renamed", "Gone.", false),
@@ -97,7 +97,7 @@ func TestWordsAreToldOnlyWhereTheResultStaysAsCleanAsItWas(t *testing.T) {
 			a := catalogue[c.mrn]
 			from := sensitivity.Origin{Kind: c.kind, Source: "shop", Statement: c.statement, Columns: c.columns, MRNs: c.read}
 			before := judge(from).Class
-			table, both := Of(nil, a.Schema, nil).With(a.Schema, people[a.ID]).Told(c.statement, c.mrn, from, judge)
+			table, both := Of(postgres, a.Schema, nil).With(a.Schema, people[a.ID]).Told(c.statement, c.mrn, from, judge)
 			var got []string
 			for _, w := range table.Words {
 				got = append(got, w.Path)

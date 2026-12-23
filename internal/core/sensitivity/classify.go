@@ -26,6 +26,8 @@ type Asset struct {
 	Columns []Column
 	// Marked are columns with what people marked on them, whether or not the schema still lists them.
 	Marked []Column
+	// refers is whether its schema refers to parts of itself, which schemaColumns does not follow, so that a mark there goes unseen.
+	refers bool
 }
 
 // Lookup reads assets from the catalogue.
@@ -353,14 +355,22 @@ func labelled(a Asset) string {
 
 // ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. What people wrote about such a column may quote what it holds.
 func (a Asset) ColumnHeld(name string) bool {
-	path := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "[]", "")) + "." }
-	if labelled(a) != "" || sensitiveText(a.Description) || sensitiveColumnName(name) {
+	if a.refers || labelled(a) != "" || sensitiveText(a.Description) || sensitiveColumnName(name) {
 		return true
 	}
-	return slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool {
-		return (strings.HasPrefix(path(name), path(c.Name)) || strings.HasPrefix(path(c.Name), path(name))) &&
-			(sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description))
-	})
+	name = strings.ReplaceAll(name, "[]", "")
+	held := func(c Column) bool {
+		return within(name, strings.ReplaceAll(c.Name, "[]", "")) && (sensitiveColumnName(c.Name) || slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description))
+	}
+	return slices.ContainsFunc(a.Columns, held) || slices.ContainsFunc(a.Marked, held)
+}
+
+// within reports whether two columns are one, or one is nested in the other, whatever their case.
+func within(a, b string) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	return (len(a) == len(b) || b[len(a)] == '.') && strings.EqualFold(a, b[:len(a)])
 }
 
 // sensitiveRead says why a query's read of a table looks sensitive, such as "Read customers.email", or "" when it does not.
