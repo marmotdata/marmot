@@ -967,11 +967,12 @@ func checkNumbers(rej *rejection, allowed *allowedNumbers, where, text string) {
 var (
 	imagePattern = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	linkPattern  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	refPattern   = regexp.MustCompile(`(?m)^\s*\[[^\]]+\]:\s*\S+.*$`)
-	urlPattern   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://` + restOfLink)
-	wwwPattern   = regexp.MustCompile(`(?i)\bwww\.` + restOfLink)
+	// destPattern and refPattern are where a link leads when its label holds brackets of its own or stands elsewhere, and only when that is an address: "[ERROR]: failed" is a line of a log.
+	destPattern  = regexp.MustCompile(`(?i)\]\(\s*<?(?:[a-z][a-z0-9+.-]*:|//)[^)]*\)`)
+	refPattern   = regexp.MustCompile(`(?im)^([\s>]*\[[^\]]+\]:\s*)<?(?:[a-z][a-z0-9+.-]*:|//)\S+`)
+	urlPattern   = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*:(?:\\*/){2}` + restOfLink)
+	wwwPattern   = regexp.MustCompile(`(?i)(?:\b|_)www\.[a-z0-9]` + restOfLink)
 	autoPattern  = regexp.MustCompile(`<[^<>\s]*[:@][^<>\s]*>`)
-	tagPattern   = regexp.MustCompile(`<[^<>]*>`)
 	blankPattern = regexp.MustCompile(`\n{3,}`)
 )
 
@@ -980,12 +981,15 @@ const restOfLink = `(?:[^\s<>"()\[\]]|\([^\s<>"()]*\)|\[[^\s<>"\[\]]*\])*`
 
 // withoutLink is what stands for a link: a sign that ends it and belongs to the sentence around it stays.
 func withoutLink(link string) string {
-	return "[link removed]" + link[len(strings.TrimRight(link, ".,;:!?'")):]
+	return "[link removed]" + link[len(strings.TrimRight(link, ".,;:!?'\\")):]
 }
 
-// sanitizePayload is sanitizeText for a request's body, which is mostly JSON: each string is read by itself, so a link or a sign that looks like markup takes nothing of the next field with it. It may be cut in the middle of a string or be no JSON at all, and what is left between the strings is read the same way.
+// startsJSON is how JSON that holds anything begins, whole or cut.
+var startsJSON = regexp.MustCompile(`^\s*(?:\{\s*(?:["}]|$)|\[\s*(?:["{\[\]\d-]|true|false|null|$))`)
+
+// sanitizePayload is sanitizeText for a request's body, which is mostly JSON: each string is read by itself, so a link or a sign that looks like markup takes nothing of the next field with it. A string may hold JSON of its own, as what a queue passes on does. The body may be cut in the middle of a string or be no JSON at all, and what is left between the strings is read the same way.
 func sanitizePayload(s string) string {
-	if s = strings.TrimSpace(s); !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") {
+	if !startsJSON.MatchString(s) {
 		return sanitizeText(s)
 	}
 	var b strings.Builder
@@ -996,14 +1000,40 @@ func sanitizePayload(s string) string {
 		var text string
 		if json.Unmarshal([]byte(quoted), &text) != nil {
 			quoted = `"` + sanitizeText(quoted[1:len(quoted)-1]) + `"`
-		} else if safe := sanitizeText(text); safe != text {
-			quoted = string(mustJSON(safe))
+		} else if safe := sanitizePayload(text); safe != text {
+			quoted = quote(safe)
 		}
 		b.WriteString(quoted)
 		at = m[1]
 	}
 	b.WriteString(sanitizeText(s[at:]))
 	return b.String()
+}
+
+// quote is a string in JSON with &, < and > as they are.
+func quote(s string) string {
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	_ = e.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// withoutTags is text without what stands between angle brackets, in brackets inside brackets too.
+func withoutTags(s string) string {
+	var out []byte
+	var open []int
+	for i := range len(s) {
+		switch {
+		case s[i] == '<':
+			open = append(open, len(out))
+		case s[i] == '>' && len(open) > 0:
+			out, open = out[:open[len(open)-1]], open[:len(open)-1]
+			continue
+		}
+		out = append(out, s[i])
+	}
+	return string(out)
 }
 
 // sanitizeText takes links, images and markup out of text the model
@@ -1020,20 +1050,23 @@ func sanitizeText(s string) string {
 		}
 		return c
 	}, s)
-	s = imagePattern.ReplaceAllString(s, "$1")
-	s = linkPattern.ReplaceAllString(s, "$1")
-	s = refPattern.ReplaceAllString(s, "")
-	s = autoPattern.ReplaceAllString(s, "[link removed]")
-	s = urlPattern.ReplaceAllStringFunc(s, withoutLink)
-	s = wwwPattern.ReplaceAllStringFunc(s, withoutLink)
-	// Whatever still sits between angle brackets is markup. Removing a tag
-	// can join the halves of another, so repeat until nothing is left.
-	for {
-		stripped := tagPattern.ReplaceAllString(s, "")
-		if stripped == s {
+	// Taking one thing out can join the halves of another or leave a link's other half, so repeat until nothing changes. No text a person writes has labels in labels this deep, and past that no label leads anywhere.
+	for pass := 0; ; pass++ {
+		before := s
+		if pass >= 20 {
+			s = strings.ReplaceAll(s, "](", "] (")
+		}
+		s = imagePattern.ReplaceAllString(s, "$1")
+		s = linkPattern.ReplaceAllString(s, "$1")
+		s = destPattern.ReplaceAllString(s, "]")
+		s = refPattern.ReplaceAllString(s, "${1}[link removed]")
+		s = autoPattern.ReplaceAllString(s, "[link removed]")
+		s = urlPattern.ReplaceAllStringFunc(s, withoutLink)
+		s = wwwPattern.ReplaceAllStringFunc(s, withoutLink)
+		s = withoutTags(s)
+		if s == before {
 			return s
 		}
-		s = stripped
 	}
 }
 

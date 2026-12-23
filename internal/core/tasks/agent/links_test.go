@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"regexp"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -20,10 +23,13 @@ func TestALinkInAWebhooksBodyTakesNothingElseWithIt(t *testing.T) {
 		{"a bracket in two fields", `{"a":"see [this","b":"that](x)","c":3}`, `{"a":"see [this","b":"that](x)","c":3}`},
 		{"over several lines", "{\n \"a\": \"https://x.example\",\n \"b\": 2\n}", "{\n \"a\": \"" + gone + "\",\n \"b\": 2\n}"},
 		{"cut in the middle of a link", `{"b":2,"a":"see https://x.exam`, `{"b":2,"a":"see ` + gone},
-		{"cut after an escape", `{"b":2,"a":"see https://x.example\`, `{"b":2,"a":"see ` + gone},
+		{"cut after an escape", `{"b":2,"a":"see https://x.example\`, `{"b":2,"a":"see ` + gone + `\`},
 		{"nothing to take out", `{"a":"é & ü", "n": 1.50}`, `{"a":"é & ü", "n": 1.50}`},
 		{"no JSON", `pickup 44569, see https://x.example/a, thanks`, `pickup 44569, see ` + gone + `, thanks`},
 		{"quoted in no JSON", `"https://x.example/a",44569`, `"` + gone + `",44569`},
+		{"a line of a log", `{"message":"[ERROR]: pickup 44569 failed","id":1}`, `{"message":"[ERROR]: pickup 44569 failed","id":1}`},
+		{"other signs beside it", `{"a":"R&D see https://x.example/a","b":2}`, `{"a":"R&D see ` + gone + `","b":2}`},
+		{"JSON in a string", `{"Message":"{\"a\":\"weight < 5, https://x.example/a\",\"b\":\"weight > 3\"}"}`, `{"Message":"{\"a\":\"weight < 5, ` + gone + `\",\"b\":\"weight > 3\"}"}`},
 		{"JSON in lines", "{\"a\":\"https://x.example\",\"b\":1}\n{\"b\":2}", "{\"a\":\"" + gone + "\",\"b\":1}\n{\"b\":2}"},
 	} {
 		require.Contains(t, webhookContext("n", &AlertContext{Webhook: true, Payload: c.body}, maxPayloadRunes), "\n"+c.want+"\n", c.name)
@@ -46,4 +52,25 @@ func TestALinkEndsWhereItsOwnSignsEnd(t *testing.T) {
 	} {
 		require.Equal(t, want, sanitizeText(text), text)
 	}
+}
+
+func TestNoAddressIsLeft(t *testing.T) {
+	address := regexp.MustCompile(`example`)
+	for _, s := range []string{
+		"see https://x.example/a(//x.example/c?d=1 ) now", "https://x: //x.example/c?d=1\n\nmore https://y.example", "[a [b] c](//x.example/a)", "[[[a](b)](c)](//x.example/a)", "> [n]: //x.example/a", "[n]: <//x.example/a>",
+		`[click "here"](//x.example/a)`, `[<a href="//x.example/a">click</a>]`, `["a"](//x.example/a)`,
+		"_https://x.example/c_", "_www.x.example/c_", "https:<b></b>//x.example/c", `{"a":"see https:\/\/x.example\/a`, `{"a":"bad \x https:\/\/x.example\/a"}`, `{"a":"{\"b\":\"https:\\/\\/x.example\"}"}`,
+	} {
+		require.NotRegexp(t, address, sanitizePayload(s), s)
+		require.NotRegexp(t, address, sanitizeText(s), s)
+	}
+}
+
+func TestSignsInsideSignsAreQuick(t *testing.T) {
+	start := time.Now()
+	for _, s := range []string{strings.Repeat("<", 30_000) + strings.Repeat(">", 30_000), strings.Repeat("[", 4000) + "a" + strings.Repeat("](b)", 4000), strings.Repeat(`{"a":`, 4000), strings.Repeat("https:<b>", 4000)} {
+		sanitizeText(s)
+		sanitizePayload(s)
+	}
+	require.Less(t, time.Since(start), 5*time.Second)
 }
