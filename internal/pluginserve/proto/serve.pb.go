@@ -881,7 +881,9 @@ type ToolReceipt struct {
 	// approval_trust is how the serving process verified the approval: "marmot" for an approval Marmot signed. Empty when there was none. It is stated on every receipt so nobody mistakes a Marmot-signed approval for stronger protection.
 	ApprovalTrust string `protobuf:"bytes,20,opt,name=approval_trust,json=approvalTrust,proto3" json:"approval_trust,omitempty"`
 	// approval_rule is the rule the serving process accepted the approval under, as the approval names it, and is empty for none.
-	ApprovalRule  string `protobuf:"bytes,21,opt,name=approval_rule,json=approvalRule,proto3" json:"approval_rule,omitempty"`
+	ApprovalRule string `protobuf:"bytes,21,opt,name=approval_rule,json=approvalRule,proto3" json:"approval_rule,omitempty"`
+	// standing is what the approval said of the standing approval it was made under, and is set only when approval_rule is standing.
+	Standing      *StandingApproval `protobuf:"bytes,22,opt,name=standing,proto3" json:"standing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1063,6 +1065,13 @@ func (x *ToolReceipt) GetApprovalRule() string {
 	return ""
 }
 
+func (x *ToolReceipt) GetStanding() *StandingApproval {
+	if x != nil {
+		return x.Standing
+	}
+	return nil
+}
+
 // Approver is one person who approved, as Marmot identifies them.
 type Approver struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -1133,7 +1142,9 @@ type Approval struct {
 	// signature is ASN.1 ECDSA P-256 over the SHA-256 of ApprovalSignedMessage.
 	Signature []byte `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
 	// rule names an exception to the number of approvers a policy asks for that Marmot applied, such as sole_admin, and is empty for none. It is signed with the approval, so a serving process that does not know the field refuses the approval.
-	Rule          string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
+	Rule string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
+	// standing is set when, and only when, rule is standing. It is signed with the approval.
+	Standing      *StandingApproval `protobuf:"bytes,6,opt,name=standing,proto3" json:"standing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1203,6 +1214,93 @@ func (x *Approval) GetRule() string {
 	return ""
 }
 
+func (x *Approval) GetStanding() *StandingApproval {
+	if x != nil {
+		return x.Standing
+	}
+	return nil
+}
+
+// StandingApproval is what one person agreed to in advance: one tool, in one version, on one target, until a date.
+type StandingApproval struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// rule_id is the id of the rule Marmot keeps it as.
+	RuleId string `protobuf:"bytes,1,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	// target is what the tool's plan named as its target.
+	Target      string `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
+	ToolVersion int64  `protobuf:"varint,3,opt,name=tool_version,json=toolVersion,proto3" json:"tool_version,omitempty"`
+	UntilUnix   int64  `protobuf:"varint,4,opt,name=until_unix,json=untilUnix,proto3" json:"until_unix,omitempty"`
+	// signed_at_unix is when Marmot applied it to this one tool. The approver's approved_at_unix is when they gave it.
+	SignedAtUnix  int64 `protobuf:"varint,5,opt,name=signed_at_unix,json=signedAtUnix,proto3" json:"signed_at_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StandingApproval) Reset() {
+	*x = StandingApproval{}
+	mi := &file_serve_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StandingApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StandingApproval) ProtoMessage() {}
+
+func (x *StandingApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_serve_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StandingApproval.ProtoReflect.Descriptor instead.
+func (*StandingApproval) Descriptor() ([]byte, []int) {
+	return file_serve_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *StandingApproval) GetRuleId() string {
+	if x != nil {
+		return x.RuleId
+	}
+	return ""
+}
+
+func (x *StandingApproval) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *StandingApproval) GetToolVersion() int64 {
+	if x != nil {
+		return x.ToolVersion
+	}
+	return 0
+}
+
+func (x *StandingApproval) GetUntilUnix() int64 {
+	if x != nil {
+		return x.UntilUnix
+	}
+	return 0
+}
+
+func (x *StandingApproval) GetSignedAtUnix() int64 {
+	if x != nil {
+		return x.SignedAtUnix
+	}
+	return 0
+}
+
 // TriggerEvent is one event a trigger in the serving process found, signed like a receipt with the connection's key, under a domain of its own.
 type TriggerEvent struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -1231,7 +1329,7 @@ type TriggerEvent struct {
 
 func (x *TriggerEvent) Reset() {
 	*x = TriggerEvent{}
-	mi := &file_serve_proto_msgTypes[10]
+	mi := &file_serve_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1243,7 +1341,7 @@ func (x *TriggerEvent) String() string {
 func (*TriggerEvent) ProtoMessage() {}
 
 func (x *TriggerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[10]
+	mi := &file_serve_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1256,7 +1354,7 @@ func (x *TriggerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerEvent.ProtoReflect.Descriptor instead.
 func (*TriggerEvent) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{10}
+	return file_serve_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TriggerEvent) GetVersion() uint32 {
@@ -1369,7 +1467,7 @@ type SignedTriggerEvent struct {
 
 func (x *SignedTriggerEvent) Reset() {
 	*x = SignedTriggerEvent{}
-	mi := &file_serve_proto_msgTypes[11]
+	mi := &file_serve_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1381,7 +1479,7 @@ func (x *SignedTriggerEvent) String() string {
 func (*SignedTriggerEvent) ProtoMessage() {}
 
 func (x *SignedTriggerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[11]
+	mi := &file_serve_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1394,7 +1492,7 @@ func (x *SignedTriggerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedTriggerEvent.ProtoReflect.Descriptor instead.
 func (*SignedTriggerEvent) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{11}
+	return file_serve_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SignedTriggerEvent) GetEvent() []byte {
@@ -1432,7 +1530,7 @@ type ToolResponse struct {
 
 func (x *ToolResponse) Reset() {
 	*x = ToolResponse{}
-	mi := &file_serve_proto_msgTypes[12]
+	mi := &file_serve_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1444,7 +1542,7 @@ func (x *ToolResponse) String() string {
 func (*ToolResponse) ProtoMessage() {}
 
 func (x *ToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[12]
+	mi := &file_serve_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1457,7 +1555,7 @@ func (x *ToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResponse.ProtoReflect.Descriptor instead.
 func (*ToolResponse) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{12}
+	return file_serve_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ToolResponse) GetOutputJson() []byte {
@@ -1492,7 +1590,7 @@ type QueryChunk struct {
 
 func (x *QueryChunk) Reset() {
 	*x = QueryChunk{}
-	mi := &file_serve_proto_msgTypes[13]
+	mi := &file_serve_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1504,7 +1602,7 @@ func (x *QueryChunk) String() string {
 func (*QueryChunk) ProtoMessage() {}
 
 func (x *QueryChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_serve_proto_msgTypes[13]
+	mi := &file_serve_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1517,7 +1615,7 @@ func (x *QueryChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryChunk.ProtoReflect.Descriptor instead.
 func (*QueryChunk) Descriptor() ([]byte, []int) {
-	return file_serve_proto_rawDescGZIP(), []int{13}
+	return file_serve_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *QueryChunk) GetChunkJson() []byte {
@@ -1617,7 +1715,7 @@ const file_serve_proto_rawDesc = "" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\x12 \n" +
 	"\vcertificate\x18\x03 \x01(\fR\vcertificate\"0\n" +
 	"\x11PlanQueryResponse\x12\x1b\n" +
-	"\tplan_json\x18\x01 \x01(\fR\bplanJson\"\xb9\x05\n" +
+	"\tplan_json\x18\x01 \x01(\fR\bplanJson\"\xf8\x05\n" +
 	"\vToolReceipt\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x128\n" +
 	"\toperation\x18\x02 \x01(\x0e2\x1a.marmot.serve.v1.OperationR\toperation\x12\x0e\n" +
@@ -1641,17 +1739,26 @@ const file_serve_proto_rawDesc = "" +
 	"\x0fapproval_digest\x18\x12 \x01(\fR\x0eapprovalDigest\x127\n" +
 	"\tapprovers\x18\x13 \x03(\v2\x19.marmot.serve.v1.ApproverR\tapprovers\x12%\n" +
 	"\x0eapproval_trust\x18\x14 \x01(\tR\rapprovalTrust\x12#\n" +
-	"\rapproval_rule\x18\x15 \x01(\tR\fapprovalRule\"a\n" +
+	"\rapproval_rule\x18\x15 \x01(\tR\fapprovalRule\x12=\n" +
+	"\bstanding\x18\x16 \x01(\v2!.marmot.serve.v1.StandingApprovalR\bstanding\"a\n" +
 	"\bApprover\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
-	"\x10approved_at_unix\x18\x03 \x01(\x03R\x0eapprovedAtUnix\"\xb7\x01\n" +
+	"\x10approved_at_unix\x18\x03 \x01(\x03R\x0eapprovedAtUnix\"\xf6\x01\n" +
 	"\bApproval\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12&\n" +
 	"\x0fexpires_at_unix\x18\x02 \x01(\x03R\rexpiresAtUnix\x127\n" +
 	"\tapprovers\x18\x03 \x03(\v2\x19.marmot.serve.v1.ApproverR\tapprovers\x12\x1c\n" +
 	"\tsignature\x18\x04 \x01(\fR\tsignature\x12\x12\n" +
-	"\x04rule\x18\x05 \x01(\tR\x04rule\"\xc7\x03\n" +
+	"\x04rule\x18\x05 \x01(\tR\x04rule\x12=\n" +
+	"\bstanding\x18\x06 \x01(\v2!.marmot.serve.v1.StandingApprovalR\bstanding\"\xab\x01\n" +
+	"\x10StandingApproval\x12\x17\n" +
+	"\arule_id\x18\x01 \x01(\tR\x06ruleId\x12\x16\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\x12!\n" +
+	"\ftool_version\x18\x03 \x01(\x03R\vtoolVersion\x12\x1d\n" +
+	"\n" +
+	"until_unix\x18\x04 \x01(\x03R\tuntilUnix\x12$\n" +
+	"\x0esigned_at_unix\x18\x05 \x01(\x03R\fsignedAtUnix\"\xc7\x03\n" +
 	"\fTriggerEvent\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x18\n" +
@@ -1718,7 +1825,7 @@ func file_serve_proto_rawDescGZIP() []byte {
 }
 
 var file_serve_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_serve_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_serve_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_serve_proto_goTypes = []any{
 	(Operation)(0),             // 0: marmot.serve.v1.Operation
 	(*Query)(nil),              // 1: marmot.serve.v1.Query
@@ -1731,42 +1838,45 @@ var file_serve_proto_goTypes = []any{
 	(*ToolReceipt)(nil),        // 8: marmot.serve.v1.ToolReceipt
 	(*Approver)(nil),           // 9: marmot.serve.v1.Approver
 	(*Approval)(nil),           // 10: marmot.serve.v1.Approval
-	(*TriggerEvent)(nil),       // 11: marmot.serve.v1.TriggerEvent
-	(*SignedTriggerEvent)(nil), // 12: marmot.serve.v1.SignedTriggerEvent
-	(*ToolResponse)(nil),       // 13: marmot.serve.v1.ToolResponse
-	(*QueryChunk)(nil),         // 14: marmot.serve.v1.QueryChunk
+	(*StandingApproval)(nil),   // 11: marmot.serve.v1.StandingApproval
+	(*TriggerEvent)(nil),       // 12: marmot.serve.v1.TriggerEvent
+	(*SignedTriggerEvent)(nil), // 13: marmot.serve.v1.SignedTriggerEvent
+	(*ToolResponse)(nil),       // 14: marmot.serve.v1.ToolResponse
+	(*QueryChunk)(nil),         // 15: marmot.serve.v1.QueryChunk
 }
 var file_serve_proto_depIdxs = []int32{
 	0,  // 0: marmot.serve.v1.Query.operation:type_name -> marmot.serve.v1.Operation
 	0,  // 1: marmot.serve.v1.ForwardedQuery.operation:type_name -> marmot.serve.v1.Operation
 	0,  // 2: marmot.serve.v1.ToolReceipt.operation:type_name -> marmot.serve.v1.Operation
 	9,  // 3: marmot.serve.v1.ToolReceipt.approvers:type_name -> marmot.serve.v1.Approver
-	9,  // 4: marmot.serve.v1.Approval.approvers:type_name -> marmot.serve.v1.Approver
-	6,  // 5: marmot.serve.v1.ToolResponse.receipt:type_name -> marmot.serve.v1.SignedReceipt
-	6,  // 6: marmot.serve.v1.QueryChunk.receipt:type_name -> marmot.serve.v1.SignedReceipt
-	2,  // 7: marmot.serve.v1.Plugin.PlanQuery:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 8: marmot.serve.v1.Plugin.ExecuteQuery:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 9: marmot.serve.v1.Plugin.PlanTool:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 10: marmot.serve.v1.Plugin.ExecuteTool:input_type -> marmot.serve.v1.SignedQuery
-	2,  // 11: marmot.serve.v1.Plugin.WatchTriggers:input_type -> marmot.serve.v1.SignedQuery
-	4,  // 12: marmot.serve.v1.Replica.PlanQuery:input_type -> marmot.serve.v1.SignedForward
-	4,  // 13: marmot.serve.v1.Replica.ExecuteQuery:input_type -> marmot.serve.v1.SignedForward
-	4,  // 14: marmot.serve.v1.Replica.PlanTool:input_type -> marmot.serve.v1.SignedForward
-	4,  // 15: marmot.serve.v1.Replica.ExecuteTool:input_type -> marmot.serve.v1.SignedForward
-	7,  // 16: marmot.serve.v1.Plugin.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
-	14, // 17: marmot.serve.v1.Plugin.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
-	13, // 18: marmot.serve.v1.Plugin.PlanTool:output_type -> marmot.serve.v1.ToolResponse
-	13, // 19: marmot.serve.v1.Plugin.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
-	12, // 20: marmot.serve.v1.Plugin.WatchTriggers:output_type -> marmot.serve.v1.SignedTriggerEvent
-	7,  // 21: marmot.serve.v1.Replica.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
-	14, // 22: marmot.serve.v1.Replica.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
-	13, // 23: marmot.serve.v1.Replica.PlanTool:output_type -> marmot.serve.v1.ToolResponse
-	13, // 24: marmot.serve.v1.Replica.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
-	16, // [16:25] is the sub-list for method output_type
-	7,  // [7:16] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	11, // 4: marmot.serve.v1.ToolReceipt.standing:type_name -> marmot.serve.v1.StandingApproval
+	9,  // 5: marmot.serve.v1.Approval.approvers:type_name -> marmot.serve.v1.Approver
+	11, // 6: marmot.serve.v1.Approval.standing:type_name -> marmot.serve.v1.StandingApproval
+	6,  // 7: marmot.serve.v1.ToolResponse.receipt:type_name -> marmot.serve.v1.SignedReceipt
+	6,  // 8: marmot.serve.v1.QueryChunk.receipt:type_name -> marmot.serve.v1.SignedReceipt
+	2,  // 9: marmot.serve.v1.Plugin.PlanQuery:input_type -> marmot.serve.v1.SignedQuery
+	2,  // 10: marmot.serve.v1.Plugin.ExecuteQuery:input_type -> marmot.serve.v1.SignedQuery
+	2,  // 11: marmot.serve.v1.Plugin.PlanTool:input_type -> marmot.serve.v1.SignedQuery
+	2,  // 12: marmot.serve.v1.Plugin.ExecuteTool:input_type -> marmot.serve.v1.SignedQuery
+	2,  // 13: marmot.serve.v1.Plugin.WatchTriggers:input_type -> marmot.serve.v1.SignedQuery
+	4,  // 14: marmot.serve.v1.Replica.PlanQuery:input_type -> marmot.serve.v1.SignedForward
+	4,  // 15: marmot.serve.v1.Replica.ExecuteQuery:input_type -> marmot.serve.v1.SignedForward
+	4,  // 16: marmot.serve.v1.Replica.PlanTool:input_type -> marmot.serve.v1.SignedForward
+	4,  // 17: marmot.serve.v1.Replica.ExecuteTool:input_type -> marmot.serve.v1.SignedForward
+	7,  // 18: marmot.serve.v1.Plugin.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
+	15, // 19: marmot.serve.v1.Plugin.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
+	14, // 20: marmot.serve.v1.Plugin.PlanTool:output_type -> marmot.serve.v1.ToolResponse
+	14, // 21: marmot.serve.v1.Plugin.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
+	13, // 22: marmot.serve.v1.Plugin.WatchTriggers:output_type -> marmot.serve.v1.SignedTriggerEvent
+	7,  // 23: marmot.serve.v1.Replica.PlanQuery:output_type -> marmot.serve.v1.PlanQueryResponse
+	15, // 24: marmot.serve.v1.Replica.ExecuteQuery:output_type -> marmot.serve.v1.QueryChunk
+	14, // 25: marmot.serve.v1.Replica.PlanTool:output_type -> marmot.serve.v1.ToolResponse
+	14, // 26: marmot.serve.v1.Replica.ExecuteTool:output_type -> marmot.serve.v1.ToolResponse
+	18, // [18:27] is the sub-list for method output_type
+	9,  // [9:18] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_serve_proto_init() }
@@ -1780,7 +1890,7 @@ func file_serve_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_serve_proto_rawDesc), len(file_serve_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -36,6 +36,8 @@ type PolicySummary struct {
 	ApprovalMaxAge string `json:"approval_max_age,omitempty"`
 	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.
 	SoleAdmin bool `json:"sole_admin,omitempty"`
+	// Standing is set when the policy accepts a standing approval, ApprovalRuleStanding. A runner older than those never sets it.
+	Standing bool `json:"standing,omitempty"`
 }
 
 // ToolSummary is one tool the policy names on the source.
@@ -69,6 +71,7 @@ func (p *Policy) summarise(source string, allowTools bool, specs []pluginsdk.Too
 		out.ApprovalTrust = p.Approvals.Trust
 		out.ApprovalMaxAge = p.Approvals.MaxAge.String()
 		out.SoleAdmin = p.Approvals.SoleAdmin
+		out.Standing = p.Approvals.Standing
 	}
 	sp := p.Sources[source]
 	out.PinnedManifest = sp.Manifest

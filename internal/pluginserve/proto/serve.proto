@@ -169,6 +169,8 @@ message ToolReceipt {
   string approval_trust = 20;
   // approval_rule is the rule the serving process accepted the approval under, as the approval names it, and is empty for none.
   string approval_rule = 21;
+  // standing is what the approval said of the standing approval it was made under, and is set only when approval_rule is standing.
+  StandingApproval standing = 22;
 }
 
 // Approver is one person who approved, as Marmot identifies them.
@@ -187,6 +189,20 @@ message Approval {
   bytes signature = 4;
   // rule names an exception to the number of approvers a policy asks for that Marmot applied, such as sole_admin, and is empty for none. It is signed with the approval, so a serving process that does not know the field refuses the approval.
   string rule = 5;
+  // standing is set when, and only when, rule is standing. It is signed with the approval.
+  StandingApproval standing = 6;
+}
+
+// StandingApproval is what one person agreed to in advance: one tool, in one version, on one target, until a date.
+message StandingApproval {
+  // rule_id is the id of the rule Marmot keeps it as.
+  string rule_id = 1;
+  // target is what the tool's plan named as its target.
+  string target = 2;
+  int64 tool_version = 3;
+  int64 until_unix = 4;
+  // signed_at_unix is when Marmot applied it to this one tool. The approver's approved_at_unix is when they gave it.
+  int64 signed_at_unix = 5;
 }
 
 // TriggerEvent is one event a trigger in the serving process found, signed like a receipt with the connection's key, under a domain of its own.
