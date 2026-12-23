@@ -1,10 +1,12 @@
 package llm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -74,6 +76,10 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
+		// OpenAI says this of a key that is good for other requests
+		if raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody)); bytes.Contains(raw, []byte("Missing scopes")) { //nolint:errcheck // a short read still says something
+			return nil, errors.New("the API key may not list the models")
+		}
 		return nil, ErrKeyRefused
 	default:
 		return nil, fmt.Errorf("the server answered %d", resp.StatusCode)

@@ -353,17 +353,19 @@ func TestAFailedTestSaysWhatIsWrong(t *testing.T) {
 		body     string
 		want     string
 	}{
-		"key refused":           {ProtocolAnthropic, "", key, 401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`, "The server refused the API key."},
-		"no key given":          {ProtocolAnthropic, "", "", 401, `{"type":"error","error":{"type":"authentication_error","message":"x-api-key header is required"}}`, "no API key is set"},
-		"anthropic model":       {ProtocolAnthropic, "", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"model: claude-none"},"request_id":"req_1"}`, "Check the model name and the address, which leaves out /v1/messages because Marmot adds it. Server message: model: claude-none"},
-		"anthropic with v1":     {ProtocolAnthropic, "/v1", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"Not found"}}`, "Remove /v1 from the end of the address"},
-		"openai model":          {ProtocolOpenAI, "/v1", key, 404, `{"error":{"message":"model not found"}}`, "ends where the API starts (often /v1). Server message: model not found"},
-		"anthropic repeats key": {ProtocolAnthropic, "", key, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"bad key ` + key + `"}}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
-		"openai repeats key":    {ProtocolOpenAI, "/v1", key, 400, `{"error":"bad key ` + key + `"}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
-		"anthropic web page":    {ProtocolAnthropic, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
-		"openai web page":       {ProtocolOpenAI, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
-		"anthropic other API":   {ProtocolAnthropic, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
-		"openai other API":      {ProtocolOpenAI, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
+		"key refused":              {ProtocolAnthropic, "", key, 401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`, "The server refused the API key."},
+		"no key given":             {ProtocolAnthropic, "", "", 401, `{"type":"error","error":{"type":"authentication_error","message":"x-api-key header is required"}}`, "no API key is set"},
+		"anthropic model":          {ProtocolAnthropic, "", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"model: claude-none"},"request_id":"req_1"}`, "Check the model name and the address, which leaves out /v1/messages because Marmot adds it. Server message: model: claude-none"},
+		"anthropic with v1":        {ProtocolAnthropic, "/v1", key, 404, `{"type":"error","error":{"type":"not_found_error","message":"Not found"}}`, "Remove /v1 from the end of the address"},
+		"openai model":             {ProtocolOpenAI, "/v1", key, 404, `{"error":{"message":"model not found"}}`, "ends where the API starts (often /v1). Server message: model not found"},
+		"anthropic repeats key":    {ProtocolAnthropic, "", key, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"bad key ` + key + `"}}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
+		"openai key for less":      {ProtocolOpenAI, "/v1", key, 401, `{"error":{"message":"You have insufficient permissions for this operation. Missing scopes: api.responses.write. Check that you have the correct role in your organization."}}`, "(api.responses.write). In OpenAI's settings, open the project's API Keys, edit this key and set Responses (/v1/responses) to Write under Permissions, or choose All."},
+		"openai key for less, two": {ProtocolOpenAI, "/v1", key, 403, `{"error":{"message":"Missing scopes: model.request, api.responses.write"}}`, "set Model capabilities to Request and Responses (/v1/responses) to Write under"},
+		"openai repeats key":       {ProtocolOpenAI, "/v1", key, 400, `{"error":"bad key ` + key + `"}`, "The server answered with an error (status 400). Server message: bad key [redacted]"},
+		"anthropic web page":       {ProtocolAnthropic, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
+		"openai web page":          {ProtocolOpenAI, "", key, 200, `<!doctype html><p>Hello</p>`, "but not as a model's API does"},
+		"anthropic other API":      {ProtocolAnthropic, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
+		"openai other API":         {ProtocolOpenAI, "", key, 200, `{"status":"ok"}`, "but not as a model's API does"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

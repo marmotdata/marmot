@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -397,11 +398,36 @@ func Explain(c Connection, err error, manages bool) string {
 		if !c.HasAPIKey {
 			return "The server refused the request, and no API key is set. Enter an API key for this server."
 		}
+		if lacking := missingRights(status.Message); lacking != "" {
+			return lacking
+		}
 		return "The server refused the API key. Check the key and that it may use this model."
 	case http.StatusNotFound:
 		return "The server does not know this model or path. " + checkPath(c) + " Server message: " + short(status.Message)
 	}
 	return fmt.Sprintf("The server answered with an error (status %d). Server message: %s", status.StatusCode, short(status.Message))
+}
+
+var missingScopes = regexp.MustCompile(`(?i)missing scopes: ?([a-z0-9._]+(?:, ?[a-z0-9._]+)*)`)
+
+// missingRights is what to change about an OpenAI key that was made for some requests only, in the words of OpenAI's settings, or empty when message does not say that the key lacks rights.
+func missingRights(message string) string {
+	found := missingScopes.FindStringSubmatch(message)
+	if found == nil {
+		return ""
+	}
+	scopes := strings.TrimRight(found[1], ".")
+	var tick []string
+	if strings.Contains(scopes, "model.request") {
+		tick = append(tick, "Model capabilities to Request")
+	}
+	if strings.Contains(scopes, "api.responses") {
+		tick = append(tick, "Responses (/v1/responses) to Write")
+	}
+	if tick == nil {
+		tick = append(tick, "what is missing")
+	}
+	return fmt.Sprintf("The API key lacks a right that Marmot needs (%s). In OpenAI's settings, open the project's API Keys, edit this key and set %s under Permissions, or choose All.", scopes, strings.Join(tick, " and "))
 }
 
 // explainPlainly is Explain for someone who may not see the model's settings: nothing in it comes from the connection or from what the server said.

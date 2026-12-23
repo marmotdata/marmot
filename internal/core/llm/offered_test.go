@@ -2,6 +2,7 @@ package llm
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +109,23 @@ func TestOfferedAloneByOllama(t *testing.T) {
 		srv.Close()
 		if err != nil || !reflect.DeepEqual(got, []OfferedModel{{ID: "mine", Suggested: want}}) {
 			t.Errorf("%s: %+v, %v", show, got, err)
+		}
+	}
+}
+
+func TestAKeyThatMayNotListIsNotRefused(t *testing.T) {
+	for body, refused := range map[string]bool{
+		`{"error":{"message":"You have insufficient permissions for this operation. Missing scopes: api.model.read."}}`: false,
+		`{"error":{"message":"Incorrect API key provided."}}`:                                                           true,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, body)
+		}))
+		_, _, err := OfferedOpenAI(t.Context(), srv.URL+"/v1", "key")
+		srv.Close()
+		if err == nil || errors.Is(err, ErrKeyRefused) != refused {
+			t.Errorf("%s: %v", body, err)
 		}
 	}
 }
