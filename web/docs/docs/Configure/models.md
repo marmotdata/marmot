@@ -19,7 +19,7 @@ Add models in the console or with the CLI, or define them in the server's config
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
-- The model's API is reachable from the machine or container Marmot runs in. In a container, `localhost` is the container itself, so a model on the same machine needs [another address](#set-up-one-model-with-environment-variables).
+- The model's API is reachable from the machine or container Marmot runs in. In a container, `localhost` is the container itself, so a model on the same machine needs [another address](#reach-ollama-from-a-container).
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ## Connect a model
@@ -31,9 +31,9 @@ Marmot needs the address of the service that runs the model, and a key if the se
 
 1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
    If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
-2. Enter the **Base URL**, and an **API key** if the service needs one. For Anthropic, enter only the key.
+2. Enter the **API key** if the service needs one, then its **Address**. For Anthropic, enter only the key.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
-4. Under **Where does it run?**, choose [where the model runs](#choose-where-sensitive-data-may-go).
+4. If the form asks, say [where the model runs](#choose-where-sensitive-data-may-go). For an address on your own machine or network, select **Yes, it's local**, or **No** to choose something else.
 5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter prices. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
@@ -119,7 +119,7 @@ Ollama serves models on your own machine. While no model is connected, Marmot [l
 
 | Field | Value |
 | --- | --- |
-| **Base URL** | `http://localhost:11434/v1`, or the address of the machine running Ollama |
+| **Address** | `http://localhost:11434/v1`, or the address of the machine running Ollama |
 | **Model** | The name `ollama list` shows, such as `gpt-oss:20b` |
 | **API key** | Leave empty |
 
@@ -174,7 +174,7 @@ Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat
 
 | Field | Value |
 | --- | --- |
-| **Base URL** | Where the provider's API starts, usually ending in `/v1`, such as `https://api.openai.com/v1` |
+| **Address** | Where the provider's API starts, usually ending in `/v1`, such as `https://api.openai.com/v1` |
 | **Model** | The model name from the provider's documentation |
 | **Context window**, under **More settings** | The model's context window from the provider's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the provider |
@@ -217,7 +217,7 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 
 | Field | Value |
 | --- | --- |
-| **Base URL** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
+| **Address** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
 | **Model** | The model ID from Anthropic's documentation |
 | **Context window**, under **More settings** | The model's context window from Anthropic's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the Claude Console |
@@ -372,6 +372,17 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
+#### Reach Ollama from a container
+
+In a container, `localhost` is the container itself, and the machine it runs on is `host.docker.internal`. The address to enter for Ollama is then `http://host.docker.internal:11434/v1`. Docker Desktop knows that name. On Linux, start the container with `--add-host=host.docker.internal:host-gateway`, or add this to the Marmot service in Docker Compose:
+
+```yaml
+services:
+  marmot:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
 On Linux, Ollama listens only on `127.0.0.1`, which a container can't reach. Make it listen on every address. Where Ollama runs as a systemd service, as its installer sets it up:
 
 1. Open the service's settings:
@@ -486,13 +497,13 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | --- | --- |
 | `an API key can only be stored once server.encryption_key is set` | Set `server.encryption_key` and restart Marmot, or leave the key empty for a server that needs none |
 | `Marmot needs a context window of at least 32768 tokens` | Raise the context window the server runs the model with, then enter the new number |
-| `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#set-up-one-model-with-environment-variables). With [Docker in rootless mode](#docker-in-rootless-mode), use the machine's address on your network instead |
+| `Marmot could not reach` the address | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#reach-ollama-from-a-container). With [Docker in rootless mode](#docker-in-rootless-mode), use the machine's address on your network instead |
 | `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
-| `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it as the base URL with the API key for it |
+| `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
 | `no API key is set` | The server needs a key and the model has none. Enter one from the provider |
 | `The server does not know this model or path` | Check the model name. An OpenAI-compatible base URL ends where the API starts, often `/v1`. An Anthropic-compatible one leaves out `/v1`, because Marmot adds it |
-| `not as a model's API does` | The base URL leads to something else, such as a web page. Check the address and the **Protocol** |
+| `not as a model's API does` | The address leads to something else, such as a web page. Check the address and the **Protocol** |
 | `The model did not answer in time` | A local server may still be loading the model. Wait for it to load, then test again |
 | Marmot stops at startup with `invalid configuration: models.connections[0]` | Correct the setting the message names in that entry. The first entry is `0` |
 | **Ask Marmot has no model** or **Agents have no model** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |

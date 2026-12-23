@@ -30,7 +30,7 @@ Until a model is connected, Ask Marmot offers the way to add one:
 
 
 1. Select **Connect a model**.
-2. If Marmot offers a model that already runs on its machine, select it. Otherwise enter the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
+2. If Marmot offers a model that already runs on its machine, select it. Otherwise enter the key and the address of the service that runs the model, or only the key for Anthropic, and check the model Marmot fills in. [Language models](models.md#connect-a-model) has the values for Ollama, OpenAI-compatible APIs and Anthropic.
 3. Select **Add model**. Marmot tests the model, adds it and takes you back to your question.
 
 Ask Marmot works from the next message, with no restart. Small local models make more mistakes than large ones, so ask a few questions you know the answers to before you invite others.
