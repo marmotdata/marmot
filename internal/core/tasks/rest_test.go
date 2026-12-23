@@ -440,3 +440,53 @@ func TestTheOneRunThatFindsTheLimitSpentGivesItsTimeBack(t *testing.T) {
 		assert.Contains(t, h.report.messages[0], "by hand")
 	})
 }
+
+// A run by hand spends the limit while the one run waits behind it, so that run is still to come and its owner is not told otherwise.
+func TestARunByHandThatSpendsTheLimitLeavesTheOneRunToCome(t *testing.T) {
+	h, in, task := resting(t, 1000)
+	ctx := t.Context()
+	at := h.svc.now().Add(-time.Minute).UTC().Truncate(time.Second)
+	in.Trigger = Trigger{Type: TriggerOnce, RunAt: &at}
+	_, err := h.svc.Update(ctx, h.alice, task.ID, in)
+	require.NoError(t, err)
+	h.model.replies = append(h.model.replies, func(turn llm.Turn) *llm.Reply {
+		_, err := h.svc.store.enqueueDue(ctx, h.svc.now())
+		assert.NoError(t, err)
+		_, err = h.svc.store.db.Exec(ctx, `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
+		assert.NoError(t, err)
+		return done("Done.")(turn)
+	})
+	run, err := h.svc.RunNow(ctx, h.alice, task.ID)
+	require.NoError(t, err)
+	claimed, err := h.svc.store.claimRun(ctx, h.svc.replica, 1)
+	require.NoError(t, err)
+	require.Equal(t, run.ID, claimed.ID)
+	h.svc.execute(ctx, claimed)
+
+	require.Len(t, h.report.messages, 1)
+	assert.Contains(t, h.report.messages[0], "It waits until "+monthStart(h.svc.now()).AddDate(0, 1, 0).Format("2 January")+" (UTC), unless you raise the limit")
+	got, err := h.svc.Get(ctx, task.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.NextRunAt)
+	assert.True(t, got.NextRunAt.Equal(at))
+	assert.Zero(t, h.onceRuns(t, task.ID), "it does not look queued, and pausing keeps its time")
+}
+
+// A date after the month's end is not held up by the limit.
+func TestTheOneRunOfALaterMonthIsNotSaidToWait(t *testing.T) {
+	h, in, task := resting(t, 1000)
+	ctx := t.Context()
+	at := monthStart(h.svc.now()).AddDate(0, 2, 2)
+	in.Trigger = Trigger{Type: TriggerOnce, RunAt: &at}
+	_, err := h.svc.Update(ctx, h.alice, task.ID, in)
+	require.NoError(t, err)
+	h.model.replies = append(h.model.replies, func(turn llm.Turn) *llm.Reply {
+		_, err := h.svc.store.db.Exec(ctx, `UPDATE model_usage SET cost_usd = 5000 WHERE task_id = $1`, task.ID)
+		assert.NoError(t, err)
+		return done("Done.")(turn)
+	})
+	h.queued(t, task)
+	require.Len(t, h.report.messages, 1)
+	assert.Contains(t, h.report.messages[0], "It still runs on "+at.Format("2 January")+" (UTC)")
+	assert.NotContains(t, h.report.messages[0], "raise the limit")
+}

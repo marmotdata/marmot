@@ -1042,10 +1042,10 @@ func giveBackOnce(cond string) string {
 		FROM gone WHERE t.id = gone.task_id AND t.next_run_at IS NULL`
 }
 
-// giveBackOnce does that for a run its budget stopped before it asked a model anything. One that had begun may have made changes, so it is not run again.
+// giveBackOnce does that for a run its budget stopped before it asked a model anything, and for one that waits behind it when the task now rests. One that had begun may have made changes, so it is not run again.
 func (s *store) giveBackOnce(ctx context.Context, runID string) error {
-	_, err := s.db.Exec(ctx, giveBackOnce(`r.id = $1 AND r.status = 'failed' AND r.error_code = $2
-		AND NOT EXISTS (SELECT 1 FROM model_usage u WHERE u.run_id = r.id AND u.calls > 0)`), runID, agent.CodeBudgetReached)
+	_, err := s.db.Exec(ctx, giveBackOnce(`(r.id = $1 AND r.status = 'failed' AND r.error_code = $2 AND NOT EXISTS (SELECT 1 FROM model_usage u WHERE u.run_id = r.id AND u.calls > 0)
+		OR r.status = 'pending' AND `+restingCond+` AND t.id = (SELECT x.task_id FROM task_runs x WHERE x.id = $1))`), runID, agent.CodeBudgetReached)
 	return err
 }
 
