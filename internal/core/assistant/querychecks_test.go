@@ -181,6 +181,11 @@ func TestAQueryThatAsksTheWrongThingIsRemarkedOn(t *testing.T) {
 			[]ranQuery{{"SELECT sum(deposit) AS total FROM loans", one("total", "450")}},
 			[]string{"GROUP BY", "condition in the select list"},
 		},
+		"one of two values never seen": {
+			"What do the deposits come to, leaving out loans that were worn or written off?",
+			[]ranQuery{{"SELECT condition, deposit FROM loans LIMIT 2", [][]string{{"condition", "deposit"}, {"worn", "4"}, {"as_new", "9"}}}, {"SELECT sum(deposit) AS total FROM loans WHERE condition NOT IN ('worn', 'written-off')", one("total", "450")}},
+			[]string{"nothing you read shows that the column holds 'written-off'"},
+		},
 		"a word looked for in the wrong column": {
 			"How many loans did the Ludlow branch make?",
 			[]ranQuery{{"SELECT branch_name, count(*) FROM branches GROUP BY branch_name", [][]string{{"branch_name", "count"}, {"Castle Yard", "1"}}}, {"SELECT count(*) AS n FROM loans l JOIN branches b ON b.branch_id = l.branch_id WHERE b.branch_name = 'Ludlow'", one("n", "0")}},

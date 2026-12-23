@@ -491,6 +491,7 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 			unknown = append(unknown, v.text)
 		}
 	}
+	// Of several values left out, each is there to leave something out, so one that was seen does not vouch for the rest
 	column := table.short() + "." + t.column.name
 	key := strings.ToLower(t.column.name)
 	switch {
@@ -505,7 +506,7 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 			}
 		}
 		return doubt{"value " + key, note + " Run the query again with the values the column holds."}, true
-	case len(unknown) == len(t.values) && !h.whole && (!keeps || r.empty):
+	case len(unknown) > 0 && !h.whole && (!keeps || r.empty && len(unknown) == len(t.values)):
 		why := "nothing you read shows that the column holds " + quotedList(unknown) + ", and if it writes them another way this leaves nothing out"
 		if keeps {
 			why = "it found nothing, and nothing you read shows how the column writes " + quotedList(unknown)
