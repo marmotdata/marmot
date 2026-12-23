@@ -345,22 +345,28 @@
 		if (!change) void look();
 		else if (isOpen(change) || change.status === 'rejected') void readLog();
 		let timer: ReturnType<typeof setTimeout>;
+		let looked = Date.now();
+		// Beats at the quick pace throughout, so an approval sent between two slow looks shows that it runs within seconds
 		const beat = () => {
 			now = Date.now();
 			const soon = lost || doing === 'approve' || phase === 'running';
-			timer = setTimeout(
-				() => {
-					const open = !change || isOpen(change) || phase === 'running' || lost;
-					// While a decision other than an approval is sent, its own answer is the news
-					if (open && !document.hidden && (!doing || doing === 'approve')) {
-						void look().finally(beat);
-					} else beat();
-				},
-				soon ? POLL_SOON_MS : POLL_MS
-			);
+			const open = soon || !change || isOpen(change);
+			// While a decision other than an approval is sent, its own answer is the news
+			const due = open && !document.hidden && (!doing || doing === 'approve');
+			if (due && (soon || now - looked >= POLL_MS)) {
+				looked = now;
+				void look().finally(next);
+			} else next();
 		};
-		timer = setTimeout(beat, POLL_SOON_MS);
-		return () => clearTimeout(timer);
+		let gone = false;
+		const next = () => {
+			if (!gone) timer = setTimeout(beat, POLL_SOON_MS);
+		};
+		next();
+		return () => {
+			gone = true;
+			clearTimeout(timer);
+		};
 	});
 </script>
 
@@ -497,7 +503,8 @@
 								<LongText text={change.summary} />
 							</div>
 						{/if}
-						{#if change.reason.text && change.reason.written_by !== 'model'}
+						<!-- Marmot's own reason for an undo says no more than the link to what it undoes -->
+						{#if change.reason.text && change.reason.written_by !== 'model' && !(change.undo_of && change.reason.written_by === 'marmot')}
 							<LongText text={change.reason.text} />
 						{/if}
 						{#if shownPlan}<ChangeValues plan={shownPlan} />{/if}

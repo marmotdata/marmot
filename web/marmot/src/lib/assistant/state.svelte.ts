@@ -19,6 +19,7 @@ import {
 	type StreamEvent
 } from './api.ts';
 import { applyInPlace } from './applied.ts';
+import { toolChange } from './held.ts';
 
 const SESSION_KEY = 'marmot:assistant';
 
@@ -284,7 +285,12 @@ class AssistantState {
 						shown
 					),
 				(err) => refuse(err instanceof AssistantError ? err : new AssistantError('lost'))
-			).then(() => refuse(new AssistantError('lost')));
+			).then(() => {
+				refuse(new AssistantError('lost'));
+				// An undo that ran changes the card of what it undid as well, which only reading the conversation shows
+				const action = this.actions[actionId];
+				if (action && toolChange(action)?.undo_of) void this.reread();
+			});
 		});
 	}
 
