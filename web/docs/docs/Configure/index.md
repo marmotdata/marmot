@@ -261,7 +261,7 @@ These settings control how models are added in Marmot:
 | Key | Description | Default |
 | --- | --- | --- |
 | `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
-| `models.find_local` | Whether the form for a first model looks for [Ollama and LM Studio on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
+| `models.find_local` | Whether the form for a first model looks for [Ollama, LM Studio and llama.cpp on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
 
 An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
 

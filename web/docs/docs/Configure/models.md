@@ -112,9 +112,9 @@ Providers keep part of a conversation in a prompt cache and charge for it differ
 
 ### Models Marmot finds by itself
 
-When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434 and LM Studio on port 1234. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
+When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434, LM Studio on port 1234 and llama.cpp's server on port 8080. Anything else on those ports is passed over. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
 
-Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if port 11434 is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if one of these ports is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
 
 To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
 
@@ -171,13 +171,27 @@ FROM gpt-oss:20b
 PARAMETER num_ctx 32768
 ```
 
-When you test the connection, Marmot asks Ollama which context window it runs the model with. In the form, an empty **Context window** takes that size. If it is smaller than the number you entered, or than 32,768 tokens, Marmot warns that long conversations will be cut off. Other servers do not say, so the test tells you that Marmot could not check it.
+When you test the connection, Marmot asks Ollama which context window it runs the model with. In the form, an empty **Context window** takes that size. If it is smaller than the number you entered, or than 32,768 tokens, Marmot warns that long conversations will be cut off. It asks [llama.cpp](#llamacpp) the same. Other servers do not say, so the test tells you that Marmot could not check it.
+
+### llama.cpp
+
+llama.cpp's `llama-server` serves one model from your own machine. Start it with a context window of at least 32,768 tokens:
+
+```shell
+llama-server -hf ggml-org/gpt-oss-20b-GGUF -c 32768 --jinja
+```
+
+Marmot's tools need `--jinja`. Recent versions of llama.cpp have it on by default.
+
+While no model is connected, Marmot [looks for it on port 8080](#models-marmot-finds-by-itself). To enter it yourself, set **Address** to `http://localhost:8080/v1`. Marmot listens on port 8080 too, so when both run on one machine, give one of them another port, such as `--port 8081` for `llama-server`. Marmot looks only on port 8080, so enter the address yourself then.
+
+`llama-server` answers only its own machine unless told otherwise. When Marmot runs in a container, add `--host 0.0.0.0` and use `http://host.docker.internal:8080/v1`. Keep other machines away from the port with a firewall, or set a key with `--api-key`. With a key, Marmot can't check the context window.
 
 ### An OpenAI-compatible hosted API
 
 Hosted APIs and gateways such as vLLM, LM Studio and LiteLLM offer the same chat completions API.
 
-At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe.
+At OpenAI's own address, `api.openai.com`, Marmot uses OpenAI's Responses API instead, because its newest models use tools only there. Marmot asks OpenAI not to store the replies. OpenAI can still keep what it receives for a time to look for abuse and to cache it, as its [data controls](https://developers.openai.com/api/docs/guides/your-data) describe. An API key with restricted permissions needs access to Responses.
 
 Use these settings:
 
@@ -523,7 +537,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
 | `models are managed in Marmot's configuration` | `models.managed` is on. Change the model in the configuration and restart Marmot, see [keep models to the configuration](#keep-models-to-the-configuration) |
 | **Two models are called** the same | The configuration uses the same name. Rename or delete the model added in Marmot |
-| A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
+| A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH` for Ollama, or `-c` for `llama-server`, or lower **Context window** to match |
 
 ## Next steps
 
