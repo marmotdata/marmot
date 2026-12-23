@@ -84,6 +84,26 @@ func TestAModelThatStandsByItsQueryIsAskedOnce(t *testing.T) {
 	}
 }
 
+// A word of the question that no condition names is remarked on beside the rows, and an answer that leaves it at that is shown.
+func TestAWordNoConditionNamesIsRemarkedOnOnlyBesideTheRows(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(call("q1", "query_data", queryIn{Source: "tools", Statement: "SELECT avg(deposit) AS a FROM loans"})),
+		answer("The average deposit is **20.4**."),
+	)
+	h.api.mcp = queryServer(resultOf("| a |", "| --- |", "| 20.4 |"))
+	h.api.get = map[string]string{
+		"/api/v1/query/sources/tools/tables": `[{"asset_id":"l1","name":"loans","schema":"public"}]`,
+		"/api/v1/assets/l1":                  assetJSON(t, "l1", "loans", "", "", []map[string]any{{"column_name": "deposit", "data_type": "numeric"}, {"column_name": "condition", "data_type": "text"}}),
+	}
+	_, _, replies := ask(t, h, "", "What is the average deposit of a worn loan?")
+	if !slices.Equal(replies, []string{"The average deposit is **20.4**."}) || len(h.model.Turns) != 2 {
+		t.Errorf("replies = %q after %d turns", replies, len(h.model.Turns))
+	}
+	if note := h.model.Turns[1].Results[0].Content; !strings.Contains(note, "## Check the query before you answer") || !strings.Contains(note, "'worn'") {
+		t.Errorf("the result says %q", note)
+	}
+}
+
 // gpt-oss said that no table holds medicine sales, with the table that has them among those it had listed: it is given every table with its columns beside the search that found nothing. An answer that still says so is shown and not sent back: that never put one right.
 func TestAModelThatFindsNoTableIsGivenThemAll(t *testing.T) {
 	h := dataHarness(t,

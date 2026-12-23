@@ -95,7 +95,7 @@ func (r *review) doubts(answer string) (*QueryCard, []doubt) {
 	if card == nil {
 		return nil, nil
 	}
-	return card, slices.DeleteFunc(card.doubts(), func(d doubt) bool { return r.doubted[d.key] == card.Statement })
+	return card, slices.DeleteFunc(card.doubts(), func(d doubt) bool { return d.besideOnly() || r.doubted[d.key] == card.Statement })
 }
 
 // stoodBy is the answer a model gave before it was asked to check the query behind it, with that query's card. A model that stands by its query writes its answer again to Marmot, which asked, as in "The query was right as it stands": the first was written to the person, and says the same.

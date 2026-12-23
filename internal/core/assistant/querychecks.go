@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Every figure an answer gives comes from a query, but the query can ask the wrong thing: gpt-oss took in 1 September for August, left out 'called-off' where the column holds called_off, lost every row with no value to refunded = false and averaged all repairs when asked about engine ones. Each is something the statement, the catalogue and the results already read can tell, without judging what was meant. What the model is told of it goes beside the result, and again with its answer when it answers from that query as it stands. After that the answer is shown, and its card says what the query covers (querybasis.go).
+// Every figure an answer gives comes from a query, but the query can ask the wrong thing: gpt-oss took in 1 September for August, left out 'called-off' where the column holds called_off, lost every row with no value to refunded = false and averaged all repairs when asked about engine ones. Each is something the statement, the catalogue and the results already read can tell, without judging what was meant. What the model is told of it goes beside the result, and most of it again with its answer when it answers from that query as it stands (besideOnly). After that the answer is shown, and its card says what the query covers (querybasis.go).
 
 // doubt is something a query probably does that was not meant. key tells it from the turn's others, so each is raised with an answer once.
 type doubt struct{ key, note string }
@@ -23,6 +23,9 @@ func (d doubt) kind() string {
 	kind, _, _ := strings.Cut(d.key, " ")
 	return kind
 }
+
+// besideOnly reports whether a doubt is told beside the rows alone. A word of the question that no condition names, such as worn, sent 47 answers back on three models and put none of them right.
+func (d doubt) besideOnly() bool { return d.kind() == "kind" }
 
 // maxAsksAgain bounds how many answers a turn sends back for the query behind them: once to look at what a column holds, and once to use it.
 const maxAsksAgain = 2
