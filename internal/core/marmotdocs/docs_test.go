@@ -42,7 +42,7 @@ func TestTheOutlineIsShortAndGroupsEveryDocsPage(t *testing.T) {
 	}
 	for _, line := range []string{
 		"- Cloud/Tasks: Access, roles and limits; ",
-		"- General: API reference; ",
+		"- General: What an agent may do; ",
 		"- Configure/Authentication: Auth0 OIDC; ",
 		"- Blog: ",
 	} {

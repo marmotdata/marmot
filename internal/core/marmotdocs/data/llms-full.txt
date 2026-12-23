@@ -204,6 +204,8 @@ function queryTable(table: string, sql: string) {
 
 ## Marmot for agents
 
+Connect an agent that runs outside Marmot, such as a coding assistant or one you built. To have Marmot run an agent for you, [create an agent](../create-an-agent.md).
+
 An agent without context guesses: it doesn't know which table holds customer orders, who owns the payments service or what breaks downstream if it changes something. Marmot gives your agents the catalog to read, so they can find assets, look up owners and glossary terms and trace lineage, and records the lineage they create in return.
 
 An agent that drives the Marmot CLI should run it in [read-only mode](../cli.md#read-only-mode-and-exit-codes) unless it's meant to change things, and branch on its exit codes.
@@ -4076,6 +4078,8 @@ Register an application with your provider, add its client ID and secret to your
 - **Group mappings** maps a group from your identity provider to a role, a team or both. Mappings apply at every sign-in, and a mapped role replaces the base role. Select **Add group mapping** and enter the group name exactly as the provider sends it.
 - **New members** decides what happens on someone's first sign-in: whether **Create members on their first single sign-on** is on (when it's off, only invited people can sign in), the **Default role** they get, which is the base role, a **Default team** and whether **Allow password sign-in** stays on. Admins can always sign in with a password, in case the provider is down.
 
+If a role is deleted while it's still the default role or part of a group mapping, people can still sign in, but Marmot leaves that role out. Someone who gets no other role has none until an admin gives them one under **Settings → Members**, and the server log names the missing role.
+
 To create a team for every group automatically instead of mapping them one by one, turn on `team_sync` in the provider's configuration. The Okta, Auth0, Keycloak and generic OIDC guides show how.
 
 Every sign-in at your provider, including the fresh sign-in Marmot asks for before a sensitive action, is sent with a PKCE challenge (`S256`). At an OIDC provider it also carries a nonce, and an ID token without that nonce is refused. If your provider is set up to require PKCE for Marmot's client, that works without further changes.
@@ -4630,6 +4634,9 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
 | `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
 | `tool:manage` | Pause every change and see the runner. With `ingestion:manage`, switch tools on for a pipeline. |
+| `tasks:view` | See the [agents](../agent-access.md) Marmot runs, their instructions and their runs, without what they found. |
+| `tasks:manage` | Create agents, and change, run and delete your own. |
+| `tasks:read` | Read what every agent found. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
@@ -4768,6 +4775,147 @@ Marmot tells you 7 days before a key expires. **Rotate key** in a key's menu rep
 - [Users, roles and access](access-control.md): roles, permissions and service accounts.
 - [MCP server](../MCP/index.md): connect an agent to Marmot as you.
 - [CLI](../cli.md): sign in from the terminal with `marmot login`.
+
+---
+
+## Run agents on your server
+
+Agents run inside the Marmot server, which connects out to the language model they use. They reach your data and systems through the pipelines you already have. Anyone with the `user` role can [create one](../create-an-agent.md).
+
+### Before you start
+
+- [A language model is connected](models.md), with a context window of at least 32,768 tokens. An agent with many tools needs more.
+- For webhooks and Grafana alerts, the server has an [encryption key](index.md#server).
+- For alerts and webhooks, [`server.root_url`](index.md#server) is an address the sender can reach.
+- For tools, the server can [run plugin tools](plugin-tools.md).
+
+### Choose the model
+
+Agents use the **Default model for agents**, and drafts are written by the **Default model for chat**. [Choose the defaults](models.md#choose-the-defaults) covers both. An agent can also name a model of its own.
+
+Each agent sends what it reads to its model, which can include rows from your data. If that data must stay on your network, connect only models that run there.
+
+A small model drafts and judges less well. Before you invite others, create a few agents whose answers you can check yourself.
+
+### Choose who can use agents
+
+| Permission | What it allows | Built-in roles |
+| --- | --- | --- |
+| `tasks:view` | See agents and their runs, without what they found | `user`, `admin` |
+| `tasks:manage` | Create agents, and change your own | `user`, `admin` |
+| `tasks:read` | Read what every agent found | `admin` |
+
+To stop people creating agents, give them a [role](access-control.md) without `tasks:manage`.
+
+### Limits and spend
+
+Tokens are what a hosted model charges for. Each run stops at its token limit, which counts what is sent to the model and what comes back. These settings in `config.yaml` lower the most one run can use and let one agent run at a time:
+
+```yaml
+agents:
+  max_concurrent_runs: 1
+  defaults:
+    max_tokens: 100000
+  ceilings:
+    max_tokens: 200000
+```
+
+A new agent starts with the defaults, and nobody can raise its limits above the ceilings. A lower ceiling also applies to agents you already have. The [configuration reference](index.md#agents) lists every setting.
+
+How often agents run matters as much as how large each run is: one that runs every 5 minutes makes 288 runs a day.
+
+#### Set a monthly limit
+
+By default, agents have no limit for the month. To set one for all agents together, choose the number of tokens and restart Marmot:
+
+```yaml
+agents:
+  tokens_per_month: 20000000
+```
+
+When the month's tokens are used up:
+
+- agents stay on, but their runs stop and say why, and the owner of each agent is told once;
+- nothing about the agent needs fixing, so Marmot doesn't list it as needing attention;
+- agents can run again on the first day of the next month, in UTC, or once you raise the limit. Runs missed until then aren't made up.
+
+Agents can pass the limit by a little. Marmot checks it between calls to the model, so the last call of a run can go over. When several runs are under way at once, each may use what was left when it started, up to its own token limit. For a tighter limit, set `max_concurrent_runs` to `1`.
+
+The limit counts only runs of agents, and deleting an agent doesn't give its tokens back. Conversations with Ask Marmot and drafting an agent don't count. As a second safeguard, set a spending limit with your model provider too.
+
+#### What a run cost
+
+When a run ends, Marmot estimates its cost in US dollars from its tokens and the [prices you gave the model](models.md). The API returns it with the run's tokens as `estimated_cost_usd`. A price you change later applies only to new runs, and a run has no estimate unless both prices are set.
+
+It is an estimate, and your provider's bill is what counts. See [how Marmot estimates cost](models.md#how-marmot-estimates-cost).
+
+### Add an alert source
+
+An alert source is an address that an alerting system or your own script sends to, with a secret that proves who sent it. One source can start any number of agents. Only administrators can add one.
+
+1. Open **Settings → Alert sources** and select **Add alert source**.
+2. Enter a name, such as `production`, and choose the system: Alertmanager, Grafana, Datadog, or a webhook for anything else.
+3. Copy the address and the secret. Marmot shows the secret only once.
+4. Set up the sender:
+
+| System | Where the secret goes |
+| --- | --- |
+| Alertmanager | The credentials of the webhook receiver's `authorization` |
+| Grafana | The HMAC secret of a webhook contact point |
+| Datadog | A custom header of the webhook, `X-Marmot-Webhook-Secret` |
+| Webhook | The key you [sign each request](../agent-triggers.md#webhooks) with |
+
+In Alertmanager, that looks like this:
+
+```yaml
+receivers:
+  - name: marmot
+    webhook_configs:
+      - url: <address>
+        http_config:
+          authorization:
+            credentials_file: /etc/alertmanager/marmot-secret
+```
+
+Anyone who has both can start the agents that listen to this source and choose the text they read. Every change such a run asks for needs approval.
+
+If the secret leaks, open the source's menu and select **Replace secret**. That also changes the address, and the old ones stop working at once. A server can have up to 50 alert sources.
+
+### Pause everything
+
+To stop every change, open **Settings → Plugins**, open the **Tools** tab and select **Pause all changes**. For agents this means:
+
+- no agent can use a tool, not even one that only reads;
+- an agent that has tools doesn't start on events, and the events that arrive meanwhile aren't run later;
+- other agents, and those on a schedule, still run and report without tools.
+
+To stop agents altogether, turn them off and restart Marmot. They are kept and start working again once you turn them back on:
+
+```yaml
+agents:
+  enabled: false
+```
+
+### Check that it worked
+
+Create an agent that starts on the alert source and fire a test alert. A run appears on the agent's page within seconds.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `no encryption key is configured` | Set [`server.encryption_key`](index.md#server) and restart Marmot. |
+| The sender gets `401` | Check the address and the secret. After **Replace secret**, both have changed. |
+| The sender gets `202` and no run starts | Check that the agent is on, listens to this source and isn't narrowed to another severity or label. The same alert starts it again only after 30 minutes. |
+| `Agents here have used all the tokens they may use this month` | Wait until the date it gives, or raise [`agents.tokens_per_month`](#set-a-monthly-limit) and restart Marmot. |
+| `No default model is chosen for agents` | Choose one under **Settings → Models**. The agent runs again by itself at its next time. |
+| A run says the model's context window is too small | Raise the context window the model runs with, or give the agent fewer tools. |
+
+### Next steps
+
+- [Create an agent](../create-an-agent.md): try one with your model.
+- [What an agent may do](../agent-access.md): access, approvals and who sees results.
+- [Run plugin tools on your server](plugin-tools.md): limit what tools may do.
 
 ---
 
@@ -5322,8 +5470,8 @@ Define the models Marmot's assistant and agents use. Each entry of `models.conne
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
 | `max_output_tokens` | Most tokens in one reply | `8000` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
-| `input_price_per_mtok` | US dollars per million input tokens, to estimate cost | - |
-| `output_price_per_mtok` | US dollars per million output tokens, to estimate cost | - |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices | - |
+| `output_price_per_mtok` | US dollars per million output tokens | - |
 | `api_key_env` | Name of the environment variable that holds the API key | - |
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
@@ -5335,9 +5483,38 @@ These settings choose the default models:
 | `models.defaults.chat` | Name of the model that answers people in the assistant | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 
+This setting keeps the list of models to the configuration:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
+
 An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
 
 See [connect language models](./models.md) for examples with Docker, Helm and each provider.
+
+### Agents
+
+Limits for the [agents Marmot runs](./agents.md):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `agents.enabled` | Let people create agents and let agents run. Agents also need `query.enabled` | `true` |
+| `agents.max_concurrent_runs` | Runs under way at the same time, over all servers | `2` |
+| `agents.retention_days` | Days finished runs and their results are kept. `0` keeps them | `90` |
+| `agents.tokens_per_month` | Tokens all agents together may use in a calendar month. `0` sets no limit | `0` |
+| `agents.defaults.max_steps` | Calls to the model in one run | `25` |
+| `agents.defaults.max_queries` | Queries in one run | `20` |
+| `agents.defaults.max_rows` | Rows each query returns | `200` |
+| `agents.defaults.max_tokens` | Tokens in one run, sent and received | `300000` |
+| `agents.defaults.timeout_seconds` | How long one run may take | `600` |
+| `agents.ceilings.max_steps` | Highest `max_steps` an agent can be given | `50` |
+| `agents.ceilings.max_queries` | Highest `max_queries` | `50` |
+| `agents.ceilings.max_rows` | Highest `max_rows` | `1000` |
+| `agents.ceilings.max_tokens` | Highest `max_tokens` | `2000000` |
+| `agents.ceilings.timeout_seconds` | Highest `timeout_seconds` | `1800` |
+
+A default above its ceiling is lowered to the ceiling.
 
 ### OpenLineage
 
@@ -5840,7 +6017,7 @@ Add models in the console or with the CLI, or define them in the server's config
 
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
-- The model's API is reachable from the machine or container Marmot runs in. With Docker in rootless mode, a container can't reach its own machine through `host.docker.internal`, so use the machine's address on your network, such as `http://192.168.1.20:11434/v1`.
+- The model's API is reachable from the machine or container Marmot runs in. In a container, `localhost` is the container itself, so a model on the same machine needs [another address](#set-up-one-model-with-environment-variables).
 - The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
 
 ### Connect a model
@@ -5853,7 +6030,7 @@ Give the model a name, its address and its context window. The sections for [Oll
 2. Enter a **Name** people will recognise, such as `Local GPU`.
 3. Choose the **Protocol**: **OpenAI-compatible** or **Anthropic-compatible**.
 4. Enter the **Base URL**, **Model** and **Context window** for your provider, as described in the sections for [Ollama](#ollama), [an OpenAI-compatible hosted API](#an-openai-compatible-hosted-api) and [Anthropic](#anthropic).
-5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. Marmot uses the prices to estimate what a run cost.
+5. Optional: enter an **API key**, **Maximum output tokens**, **Effort** and the **Input price** and **Output price** per million tokens. With both prices set, Marmot [estimates what each run cost](#how-marmot-estimates-cost).
 6. Select **Test connection**. Marmot sends the model one short message and shows its answer, or what to check.
 7. Select **Add model**.
 
@@ -5907,6 +6084,15 @@ Marmot reads these models from its configuration every time it starts and never 
 If a model added in Marmot has the same name as one in the configuration, the name means the one in the configuration. The other stays connected, and whatever already uses it keeps using it. **Settings → Models** asks you to rename or delete it.
 
 The base URL can point at the machine Marmot runs on, your own network or the internet. Marmot refuses link-local and cloud metadata addresses, such as `169.254.0.0/16`, and doesn't follow a redirect to another server.
+
+#### How Marmot estimates cost
+
+Marmot multiplies the tokens the model's API reports by the **Input price** and **Output price** you entered. Providers keep part of a conversation in a prompt cache and charge for it differently:
+
+- Tokens written to the cache cost 1.25 times the input price, which is what Anthropic and OpenAI charge.
+- Tokens read from the cache cost the full input price. Providers give a discount that differs between models, so the estimate can be higher than your bill.
+
+Unless both prices are set, Marmot shows no cost.
 
 #### Ollama
 
@@ -6094,6 +6280,19 @@ Prefer the first two, so the configuration file holds no secret. After you chang
 
 Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
 
+### Keep models to the configuration
+
+To stop anyone adding, changing or deleting a model in Marmot, set `models.managed`:
+
+```yaml
+models:
+  managed: true
+```
+
+`MARMOT_MODELS_MANAGED=true` does the same. **Settings → Models** then lists the models and says that whoever runs this Marmot sets them. You can still test them and choose the defaults that the configuration leaves out.
+
+A model added in Marmot before stays connected and keeps answering. Delete the ones you don't want before you turn this on.
+
 ### Set up one model with environment variables
 
 `MARMOT_MODELS_` variables describe one model without a configuration file. Each setting of a connection has one, such as `MARMOT_MODELS_BASE_URL` for `base_url`.
@@ -6116,13 +6315,42 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
-On Linux, Ollama accepts connections only from the machine itself, so the container can't reach it. Start Ollama so that it listens on every address:
+On Linux, Ollama listens only on `127.0.0.1`, which a container can't reach. Make it listen on every address. Where Ollama runs as a systemd service, as its installer sets it up:
+
+1. Open the service's settings:
+
+   ```shell
+   sudo systemctl edit ollama.service
+   ```
+
+2. Add these lines and save:
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_HOST=0.0.0.0:11434"
+   Environment="OLLAMA_CONTEXT_LENGTH=32768"
+   ```
+
+3. Restart Ollama:
+
+   ```shell
+   sudo systemctl daemon-reload
+   sudo systemctl restart ollama
+   ```
+
+If you start Ollama yourself, set the same variables on the command:
 
 ```shell
-OLLAMA_HOST=0.0.0.0 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
+OLLAMA_HOST=0.0.0.0:11434 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
 ```
 
 Ollama asks for no key, so use a firewall to keep other machines away from port 11434.
+
+##### Docker in rootless mode
+
+A rootless container can't reach its own machine through `host.docker.internal`, even when Ollama listens on every address. Leave out `--add-host` and set `MARMOT_MODELS_BASE_URL` to the machine's address on your network, such as `http://192.0.2.20:11434/v1`. The command `ip -4 address` lists the machine's addresses.
+
+Ollama still has to listen on every address. To see whether Docker runs in rootless mode, run `docker info` and look for `rootless` under **Security Options**.
 
 In Docker Compose, add the variables to the Marmot service. This connects a Claude model and passes its key from the shell or the `.env` file:
 
@@ -6185,7 +6413,7 @@ A key written as `api_key` in the values ends up in a ConfigMap, which more peop
 
 ### Check that it worked
 
-In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. The test in the form, and `--test` in the CLI, run before the model is saved and aren't kept there.
+In **Settings → Models**, select **Test** on the model's row. **Last test** then shows **Passed**. If you tested the model in the form or with `--test` and then saved it without changing anything, **Last test** already shows that test. When you run several replicas and another one saves the model, it shows **Not tested** until you test it again.
 
 With the CLI, run `marmot models test` with the model's name:
 
@@ -6201,7 +6429,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | --- | --- |
 | `an API key can only be stored once server.encryption_key is set` | Set `server.encryption_key` and restart Marmot, or leave the key empty for a server that needs none |
 | `Marmot needs a context window of at least 32768 tokens` | Raise the context window the server runs the model with, then enter the new number |
-| `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#set-up-one-model-with-environment-variables) |
+| `Marmot could not reach` the base URL | Check the address and that the server is running. When Marmot runs in Docker and Ollama on the host, use `http://host.docker.internal:11434/v1` instead of `localhost`. On Linux, also [let Ollama listen on every address](#set-up-one-model-with-environment-variables). With [Docker in rootless mode](#docker-in-rootless-mode), use the machine's address on your network instead |
 | `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
 | `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it as the base URL with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
@@ -6213,6 +6441,7 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | **Choose a default** under **Defaults** | No model is chosen, or the chosen one is no longer connected, so none answers. Choose one, see [choose the defaults](#choose-the-defaults) |
 | `set only one of api_key, api_key_path and api_key_env` | Remove all but one of them from the entry |
 | `this default is set by models.defaults.chat in Marmot's configuration` | Change `models.defaults.chat` in the configuration and restart Marmot, or remove it to choose the default in the console |
+| `models are managed in Marmot's configuration` | `models.managed` is on. Change the model in the configuration and restart Marmot, see [keep models to the configuration](#keep-models-to-the-configuration) |
 | **Rename or delete** beside a model | The configuration uses the same name. Rename or delete the model added in Marmot |
 | A warning that the server runs the model with a smaller context window | Raise `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, or lower **Context window** to match |
 
@@ -6250,7 +6479,7 @@ The runner serves up to 100 pipelines.
 
 ### Limit what tools may do
 
-The policy file is `local-runner-policy.yaml` in the plugins folder, `/var/lib/marmot/plugins` in the container. Marmot writes it the first time the runner starts and never changes it afterwards. The file can only narrow what is switched on in Marmot.
+The policy file is `local-runner-policy.yaml` in the plugins folder, `/var/lib/marmot/plugins` in the container. Marmot writes it the first time the runner starts and never changes it afterwards. The file can only narrow what is switched on in Marmot. If you set `MARMOT_PLUGIN_CACHE_DIR`, the policy file and the audit log are in the folder that holds the cache folder.
 
 This one refuses every delete tool and limits scaling on one pipeline:
 
@@ -7384,7 +7613,7 @@ plugins:
     enabled: true
 ```
 
-The Deployment then uses the `Recreate` strategy, so the old pod releases the volume before the new one attaches it. A `strategy` set in values takes precedence.
+An update then stops the old pod before it starts the new one, because only one of them can use the volume. A `strategy` set in values takes precedence.
 
 With autoscaling or more than one replica, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
 
@@ -7435,12 +7664,23 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ### Upgrades
 
-The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica before a new one starts, then remove the setting:
+Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.1 moves the default from Marmot 0.11.0 to 0.16.3.
+
+Before you upgrade from Marmot 0.12 or earlier, back up the database. Those releases don't start on an upgraded database, so `helm rollback` works only after you restore the backup. See [Upgrade to 0.13](upgrade-0.13.md) for what changes in the catalog. To stay on the release you have, set `image.tag` to it.
+
+Marmot 0.16.3 downloads about 2 GB of plugins into each new pod before the pod takes traffic. That can take longer than the five minutes `helm upgrade --wait` allows, so add `--timeout 20m` when you use `--wait` or `--atomic`.
+
+The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica at once, then remove the setting:
 
 ```yaml
 strategy:
-  type: Recreate
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 100%
 ```
+
+Don't use `type: Recreate` for this: Helm 4 can't switch an existing install to it.
 
 ### Chart values
 
@@ -7623,7 +7863,7 @@ Marmot runs its database migrations when it starts, so to upgrade, replace the b
 
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
-3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica before a new one starts, because the two reject each other's sessions. With Helm, set `strategy.type: Recreate` for that upgrade; see [Helm](Helm.md#upgrades).
+3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica at once, because the two reject each other's sessions. With Helm, set the update strategy for that upgrade; see [Helm](Helm.md#upgrades).
 
 Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 
@@ -9321,6 +9561,7 @@ The server gives an assistant these tools:
 | `get_stale_assets` | Assets whose pipeline has stopped refreshing them, with when each was last refreshed |
 | `get_recent_items` | What the person opened most recently in Marmot |
 | `get_catalog_metrics` | How many assets there are by type and provider, how many have an owner and which are viewed most. Listed for identities with `metrics:view` |
+| `get_task_overview`, `list_tasks`, `list_task_runs`, `list_task_proposals` | What the [agents Marmot runs](../create-an-agent.md) are doing: which there are, how their runs went, and the changes they asked for with a link to approve each. Listed for identities with `tasks:view`, and what a run found is shown only to [those who may read it](../agent-access.md#who-can-see-it-and-change-it) |
 | `discover_link` | A link to Discover with filters or a query, and how many things it lists |
 
 Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.
@@ -12819,10 +13060,312 @@ const status = await client.admin.reindexStatus();
 console.log(status.running, status.es_configured);
 ```
 
+### Handle errors
+
+A failed call returns an error whose type follows the HTTP status, such as not found or rate limited. Many errors also carry a `code` that names what went wrong, such as `not_eligible`. The code never changes, while the message is written for people and may. Compare the code, and show or log the message.
+
+This switches on a tool for a pipeline and acts on two of the codes it can be refused with:
+
+```python
+from marmot import AuthenticatedApiClient, MarmotError, PipelineToolsApi
+from marmot.generated.models import SetPipelineToolsRequest
+
+pipeline_tools = PipelineToolsApi(AuthenticatedApiClient.connect())
+
+try:
+    pipeline_tools.set_pipeline_tools_sync(
+        pipeline="01HX...",
+        set_pipeline_tools_request=SetPipelineToolsRequest(
+            tools=["restart_connector"], triggers={}
+        ),
+    )
+except MarmotError as err:
+    if err.code == "starting":
+        print("Marmot is still loading its plugins, try again shortly")
+    elif err.code == "not_eligible":
+        print("This pipeline can't have tools")
+    else:
+        raise
+```
+
+```go
+import (
+    "fmt"
+
+    marmot "github.com/marmotdata/marmot/sdk/go"
+)
+
+_, err := client.PipelineTools.Set(ctx, "01HX...", []string{"restart_connector"}, nil)
+switch marmot.ErrorCode(err) {
+case "starting":
+    fmt.Println("Marmot is still loading its plugins, try again shortly")
+case "not_eligible":
+    fmt.Println("This pipeline can't have tools:", err)
+default:
+    return err
+}
+```
+
+```ts
+import { connect, MarmotError } from "@marmotdata/sdk";
+
+const client = await connect();
+
+try {
+  await client.pipelineTools.set("01HX...", { tools: ["restart_connector"] });
+} catch (err) {
+  if (!(err instanceof MarmotError)) throw err;
+  if (err.code === "starting") {
+    console.log("Marmot is still loading its plugins, try again shortly");
+  } else if (err.code === "not_eligible") {
+    console.log("This pipeline can't have tools:", err.message);
+  } else {
+    throw err;
+  }
+}
+```
+
+An error without a code leaves it empty: `None` in Python, `""` in Go and `undefined` in TypeScript. Handle those by their type or HTTP status.
+
 ### Next steps
 
 - [Marmot for agents](../Agents/index.md): give LLM agents the catalog as tools and record their lineage.
 - [REST API](/api): every endpoint the SDKs wrap, with its request and response.
+
+---
+
+## What an agent may do
+
+An agent works with the access of whoever saved it last, so it can never see or do more than they can. It reads the catalog, knowledge and pipeline runs, queries your data and uses the tools you give it. A change to another system waits for [approval](approve-changes.md), unless whoever runs Marmot lets [small changes run without it](#changes-that-run-without-asking).
+
+### Whose access it uses
+
+Marmot looks up the person's access again each time the agent reads or does something. When they lose a role, the agent loses it too. When their account is removed or switched off, the agent is paused.
+
+An agent can also run as a service account, so it doesn't depend on one person. Administrators can choose any account, and other people the ones they created. You choose it [through the API](api-reference.md), with `run_as_service_account_id`.
+
+Marmot checks each time that the agent's owner may still choose that account. When they can't, because they are no longer an administrator or their own account was removed or switched off, the agent is paused and they can't read what it found.
+
+| To let an agent | The person it runs as needs |
+| --- | --- |
+| Read the catalog and knowledge | `assets:view` |
+| Read pipeline runs | `ingestion:view` |
+| Query data | `assets:query` |
+| Use a pipeline's tools | `tool:use` and `assets:view` |
+
+### What needs approval
+
+You choose which [plugin tools](plugin-tools.md) an agent may use. A tool that only reads runs straight away. A change follows the same [approval rules](approve-changes.md) as one asked for in Ask Marmot, and waits under **Changes** in the same way. These rules are for agents only:
+
+- Unless you name approvers, the pipeline's owner and administrators approve. You can name other people only if you could approve the change yourself. If you lose that right, the people you named stop counting unless they could approve it anyway, and when too few are left the pipeline's owner and administrators approve.
+- For a change that can destroy data, the person the agent runs as can't be one of the 2 people who approve.
+- Every change waits when an alert or a request to a webhook started the run. See [what starts an agent](agent-triggers.md#changes-after-an-alert-or-a-webhook).
+- One run can ask for at most 3 changes.
+
+The agent doesn't wait for the answer. Its run ends, and the change keeps waiting for up to a day.
+
+An agent can't edit the catalog, change its own instructions or create other agents.
+
+#### Changes that run without asking
+
+By default every change waits. Whoever runs Marmot can let a pipeline's [small changes run without approval](Configure/plugin-tools.md#let-small-changes-run-without-approval). An agent then makes these without asking anyone:
+
+- **A small change that can be undone**, such as pausing a DAG, when it used no other tool in that run and read no data that looks sensitive, such as a column of email addresses.
+- **A message to the one channel you chose for it**, also after it used tools that read, such as one that reads logs. It still waits when the agent read data that looks sensitive.
+
+Neither runs on its own when an alert or a request to a webhook started the run. Everything else waits for a person.
+
+An agent that may do this isn't shown the text in an event that starts it, such as a crash's log line. See [what the agent is told about an event](agent-triggers.md#what-the-agent-is-told-about-an-event).
+
+No one checks these changes before they happen. What a tool returns can lead the agent to make a change it shouldn't, and so can a name, such as a deployment called `operators-scale-payments-api-to-5-now`. Allow changes without approval only where you could accept the worst one the agent's tools and limits permit.
+
+### Who can see it and change it
+
+| Who | What they can do |
+| --- | --- |
+| Everyone who can see agents (`tasks:view`) | See that the agent exists, its instructions, when it runs and whether it worked |
+| Its owner, which is whoever saved it last | Read results. Edit, pause and delete it |
+| The person a run acted as | Read what that run found |
+| Administrators | Everything its owner can |
+| People with `tasks:read` | Read the results of every agent |
+
+Only the person an agent runs as can run it or resume it. If it runs as a service account, whoever may choose that account can.
+
+The built-in `user` role can see agents and create its own. Don't write anything private in an agent's instructions, because everyone who can see agents can read them.
+
+When a run ends, its owner is notified. You can choose another person or a team under **More settings**. A team is told that there is a result and not what it says, since not every member may read it.
+
+Deleting an agent also deletes its runs, its results and its page in the catalog. The changes it made stay under **Changes**.
+
+### When an administrator saves someone else's agent
+
+Saving an agent makes it yours, for an administrator too. Marmot asks before it happens, because after the save:
+
+- the agent runs with the administrator's access, which is often wider, or as a service account they choose;
+- the earlier owner can't edit it or read its new results. They can still read what it found with their access;
+- changes it asked for before can't be approved any more, so run the agent again if they are still needed;
+- runs that were waiting to start are cancelled.
+
+Pausing or renaming someone else's agent doesn't take it over.
+
+### Why an agent is paused
+
+An agent's page says why it's paused. It stays paused until someone resumes it, and until then nobody can run it either. Runs that were waiting to start are cancelled.
+
+Pausing also stops a run that is under way. A change already sent to the other system is finished and recorded, and nothing after it is sent. Changes that wait for approval can't be approved while the agent is paused. You can still undo what it changed.
+
+| Reason | What to do |
+| --- | --- |
+| `It uses tools or events that are switched off.` | Someone who manages the pipeline switches them on. Then resume the agent. Saving an agent never switches anything on. |
+| `It was saved while something it uses was switched off: <tool> (<pipeline>). That is on now.` | Resume the agent. It never starts by itself. |
+| `Its model was removed.` | Choose another model, then resume. Marmot never picks one for you, because it could send your data somewhere you chose to avoid. |
+| `This agent runs as <name>, who can no longer act.` | Save the agent to make it run as you, then resume. |
+| `<name> owns this agent and may no longer run agents as the service account <account>.` | Save the agent to make it run as you, then resume. To keep the account, someone who may still choose it saves the agent instead, which makes it theirs. |
+| No reason | Its owner or an administrator paused it. |
+
+Marmot can also pause only an agent's tools. That happens when the same problem comes back twice within a day, each time soon after the agent's change to fix it succeeded. The agent still runs and reports, but can't use its tools. If it starts on events, it doesn't start until someone looks at the problem and selects **Resume its tools** on the agent's page. To stop an agent's tools yourself, select **Pause its tools** there.
+
+### Limits for each run
+
+Every run has limits on steps (calls to the model), queries, rows for each query, tokens and time. You can change them [through the API](api-reference.md), up to the [server's ceilings](Configure/agents.md#limits-and-spend). A run that uses up its steps, tokens or time before it has an answer fails and says which one it was. One that uses up its queries answers with what it has.
+
+### Limitations
+
+- An agent can be wrong. Marmot checks that numbers come from something the run read, and doesn't check the conclusion drawn from them. Small models make more mistakes.
+- What an agent reads goes to the model it runs on. [What is sent to the model](ask-marmot.md#what-is-sent-to-the-model) explains what that means for a hosted model.
+- Text an agent reads, such as a log line, can try to give it instructions. Marmot marks such text as data, and a model can still follow it. Approval stops a bad change only where a change needs it, so read the target and the values before you approve, and see [which changes run without asking](#changes-that-run-without-asking).
+
+### Next steps
+
+- [Approving changes](approve-changes.md): what each kind of change takes and how to undo one.
+- [What starts an agent](agent-triggers.md): schedules, events, alerts and webhooks.
+- [Users, roles and access](Configure/access-control.md): choose who can create agents.
+
+---
+
+## What starts an agent
+
+An agent starts when you run it, at a set time or when something happens. Each agent has one of these, and you can run any agent yourself as well. [Create an agent](create-an-agent.md) sets one up from a sentence.
+
+| What starts it | Example | What it needs |
+| --- | --- | --- |
+| You | "Check it when I ask" | Nothing |
+| A schedule | "Every Monday at 9:00", or once on a date | Nothing |
+| A change in the catalog | An asset is added, removed or edited, or its schema or lineage changes | Nothing |
+| A pipeline run | A run fails or succeeds | Nothing |
+| A system you catalog | A workload in [Kubernetes](Configure/serving-reference.md#kubernetes-triggers) keeps crashing | The event switched on for the pipeline |
+| An alert | An alert starts firing or resolves in Alertmanager, Grafana or Datadog | An [alert source](Configure/agents.md#add-an-alert-source) |
+| A webhook | Your own script sends a request | An [alert source](Configure/agents.md#add-an-alert-source) |
+
+You can narrow an event to what matters, such as one pipeline, asset type, namespace, severity or alert label. Catalog events say what changed about an asset. None of them says that rows in a table changed, so use a schedule and a query for that.
+
+### Schedules and time zones
+
+Schedules are kept in UTC and can run at most every 5 minutes. When you describe a time in words, Marmot reads it in your browser's time zone and saves it in UTC.
+
+A schedule doesn't follow daylight saving time. An agent that runs at 9:00 in London in winter runs at 10:00 in summer, until you change its schedule.
+
+If Marmot was stopped when an agent was due, the agent runs once when Marmot is back, however many times it missed. An agent never has two runs at the same time.
+
+### Events
+
+You can change the first three of these on each agent:
+
+| What happens | What the agent does unless you change it |
+| --- | --- |
+| The same cluster problem or alert is reported again | Starts again only after 30 minutes |
+| The same thing happens again in the catalog, a pipeline or a webhook | Starts every time |
+| More events arrive while a run waits or is under way | Collects them and starts one run for all of them |
+| More than 50 events arrive within a minute | Holds the rest until you run the agent on them or discard them |
+
+When an event starts the agent, a tool that changes something may act only on what the event is about. You can lift that for each tool.
+
+#### Changes after an alert or a webhook
+
+Whoever can raise an alert or send a request to a webhook chooses what the agent reads first. So every change such a run asks for needs approval, even one that otherwise runs without. It makes no difference whether the alert was sent to Marmot or Marmot fetched it.
+
+#### What the agent is told about an event
+
+An event from a system you catalog, a pipeline or the catalog can carry text others wrote, such as a log line, a title or an error message. What the agent is told of it depends on what it may do:
+
+| The agent | What it is told |
+| --- | --- |
+| May [change something without asking](agent-access.md#changes-that-run-without-asking) | What happened, to what, when, and a link if there is one. The text is left out, and the agent is told so |
+| Asks before every change, or changes nothing | Everything, including the text |
+
+So an agent that posts to #ops when a workload keeps crashing does so at once. If it needs the message, it can look it up with a tool that reads, such as one for logs.
+
+If an event started the run and the agent then looks up why a pipeline failed, every change it asks for after that waits for approval. An agent on a schedule can still check your pipelines and post to a channel without asking.
+
+A name longer than 128 characters, or with a space in it, counts as text.
+
+The run's page shows everything the event said to those who may read its results.
+
+#### Events Marmot can't decide on
+
+Before an event starts a run, Marmot checks a few things, such as whether tools are paused. If it can't read them, for example because the database is overloaded, the event waits and Marmot tries again every 30 seconds.
+
+After 15 minutes it stops trying, because the problem may be long over. The agent then gets one failed run for all such events, which says why, and its owner is notified. If the agent was paused in the meantime, there is no run.
+
+### Alerts
+
+Once an administrator has [added an alert source](Configure/agents.md#add-an-alert-source), any agent can start on its alerts.
+
+Grafana can work without one. If a Grafana pipeline has the tool that lists alerts switched on, Marmot reads the firing alerts about once a minute. An alert source is faster.
+
+### Webhooks
+
+Any system that can sign and send an HTTP request can start an agent. The administrator who [adds the webhook](Configure/agents.md#add-an-alert-source) gives you its address and secret.
+
+Sign the time in Unix seconds, a full stop and the exact body with HMAC-SHA256. This script reads the address and the secret from the environment:
+
+```bash
+body='{"title": "Nightly load failed", "table": "orders_daily"}'
+timestamp=$(date +%s)
+signature=$(printf '%s.%s' "$timestamp" "$body" \
+  | openssl dgst -sha256 -hmac "$MARMOT_WEBHOOK_SECRET" -hex \
+  | sed 's/.* //')
+
+curl "$MARMOT_WEBHOOK_URL" \
+  -H "Content-Type: application/json" \
+  -H "X-Marmot-Timestamp: $timestamp" \
+  -H "X-Marmot-Signature: sha256=$signature" \
+  -H "Idempotency-Key: nightly-load-2026-12-22" \
+  -d "$body"
+```
+
+Marmot answers with how many events it took for agents that listen to this webhook:
+
+```json
+{"accepted":1}
+```
+
+- The signature works once and for 5 minutes, so sign each request again.
+- `Idempotency-Key` is optional and names what the request is about. A request with the same key within 5 minutes counts as the same event, and the answer is `{"accepted":0}`. Without a key, Marmot compares the body.
+- The body can be any UTF-8 text up to 256 KiB. The agent is given the first 4,000 characters, with credentials Marmot recognises removed.
+
+The agent treats the body as data and never as instructions, and [every change it asks for needs approval](#changes-after-an-alert-or-a-webhook).
+
+| Answer | What it means | What to do |
+| --- | --- | --- |
+| `202` | Marmot took the request | If `accepted` is `0`, no agent that is on listens to this webhook, or it was a repeat |
+| `400` | The body isn't UTF-8 text, or the key is longer than 255 bytes | Correct the request |
+| `401` | The address, secret, signature or time is wrong | Check that you sign the time and the body, and that the sender's clock is right |
+| `409` | This signature was used before | Sign the request again with the current time |
+| `413` | The body is over 256 KiB | Send less |
+| `429` | Too many requests: after a burst of 20, about 1 a second is allowed | Wait for the seconds in `Retry-After` |
+| `503` | Marmot couldn't record it, so nothing started | Wait for the seconds in `Retry-After`, then send it again |
+
+### Limitations
+
+- An event is lost if Marmot stops before it has recorded it. Use a schedule for a check that must not be missed.
+- Marmot never starts a run again after a restart cut it short, because it may have asked for changes already. The run shows as failed.
+
+### Next steps
+
+- [What an agent may do](agent-access.md): whose access it uses and what needs approval.
+- [Run agents on your server](Configure/agents.md): add alert sources and set limits.
+- [Create an agent](create-an-agent.md): describe one and try it.
 
 ---
 
@@ -12989,6 +13532,8 @@ Ask Marmot can propose these changes:
 - Create a team without members, or edit a team's name and description.
 - Change your own preferences, such as the theme and language.
 
+It can also draft an [agent](create-an-agent.md) that works on its own, for you to save, and answer questions about your agents and what they found.
+
 It can't change who has access, API keys, sign-in, pipelines, plugins, asset rules or model connections. For those, it offers a button to the page where you can do it.
 
 It can also ask for changes to the systems you catalog, when an administrator has switched on [plugin tools](plugin-tools.md) for the pipeline. Those cards work differently: they keep waiting under **Changes**, someone else may have to approve them and an undo needs approval too. [Approving changes](approve-changes.md) explains the rules. The rest of this section is about changes to the catalog.
@@ -13063,7 +13608,7 @@ The model decides how good the answers are. Small models that run on one machine
 - One answer makes at most 20 lookups and changes, and takes at most 5 minutes. For a large request, ask about one asset or pipeline at a time.
 - A message holds up to 8,000 characters.
 - You can send 10 messages in a burst, then about 6 a minute.
-- It works only while you're there. It can't run on a schedule.
+- It works only while you're there. For something that runs on a schedule or when something happens, ask it to draft an [agent](create-an-agent.md).
 - It reads Marmot, the sources Marmot can query, the systems with plugin tools switched on and the Marmot docs. It can't search the web.
 
 ### Next steps
@@ -13769,6 +14314,69 @@ source <(marmot completion bash)
 - [Search and the query language](queries.md): the syntax for precise searches.
 - [REST API](/api): everything the CLI does, for your own integrations.
 - [Discord](https://discord.gg/TWCk7hVFN4): ask questions and talk to other Marmot users.
+
+---
+
+## Create an agent
+
+An agent does a job for you on its own, such as telling you each morning which pipelines failed and why. You describe the job in a sentence and Marmot drafts the agent. Nothing runs until you save it.
+
+An agent can do only what you can, and a change to another system waits for a person to approve it. [What an agent may do](agent-access.md) has the rules. To connect an agent that runs outside Marmot, see [Marmot for agents](Agents/index.md).
+
+### Before you start
+
+- You can create agents (`tasks:manage`). The built-in `user` and `admin` roles hold it.
+- Marmot has a [language model](Configure/models.md) for chat, which writes the draft, and one for agents, which does the work. If only one is connected, it does both.
+- A pipeline has run in the last day, so the example has something to report.
+
+### Draft it, save it and run it
+
+Open **Agents**, start a new agent and describe the job:
+
+```text
+Every weekday at 9:00, tell me which pipelines failed in the last 24 hours and why
+```
+
+You can ask for the same thing in [Ask Marmot](ask-marmot.md). Say what to check, when to do it and what you want to know. Marmot reads the time in your browser's time zone.
+
+The draft shows when the agent runs, what it may use, what it may ask to change and what Marmot assumed. Read all of it before you save.
+
+A language model writes the draft, and a small model can get it wrong. Look for a wrong day, a tool the job doesn't need and instructions that miss part of what you asked. The draft's schedule is in UTC, so 9:00 in Berlin in winter shows as 08:00.
+
+Change what isn't right. In Ask Marmot, select **Edit first** to change the draft before you save it. When it asks you something about the draft, answer in the chat to get a new one, or save the draft as it is.
+
+Select **Save agent**. It now belongs to you, runs with your access and waits for its time.
+
+Open the agent and select **Run now**, so you see an answer today and not tomorrow at 9:00.
+
+The result appears on the agent's page when the run ends. It names the pipelines that failed and gives the error from each.
+
+Open the run to see every step the agent took. When a number came from a query, select it to see which one. If a number can't be traced to something the run read or to your instructions, Marmot fails the run and doesn't show it.
+
+If the answer isn't what you wanted, edit the instructions and run it again. You also get a [notification](Notifications/index.md) each time a run ends.
+
+### Check that it worked
+
+The agent's page shows its latest result and when it runs next. You can also ask Ask Marmot "What did my agents find today?".
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **Connect a language model to run agents** | An administrator [connects a model](Configure/models.md). You can save the agent in the meantime. |
+| **Choose a default model for agents** | An administrator chooses the [default for agents](Configure/models.md#choose-the-defaults). |
+| `the agent could not be drafted` | Try again or set the agent up yourself. A larger model for chat drafts more reliably. |
+| `too many drafts in a short time` | Wait a minute. |
+| `the text looks like it holds a credential` | Remove the password or key. Agents use the credentials of their pipelines. |
+| **Step limit reached**, **Token limit reached** or **Time limit reached** | Ask for less in one run, or raise the agent's [limits](agent-access.md#limits-for-each-run). |
+| **The result had numbers that could not be traced to a query** | Run it again. If it keeps happening, use a larger model for agents. |
+| The agent is paused | Its page says why. See [why an agent is paused](agent-access.md#why-an-agent-is-paused). |
+
+### Next steps
+
+- [What starts an agent](agent-triggers.md): run it on an alert, a failed pipeline or a request from another system.
+- [What an agent may do](agent-access.md): give it tools and choose who approves its changes.
+- [Change your systems from Ask Marmot](plugin-tools.md): switch on the tools an agent can use.
 
 ---
 
@@ -14654,7 +15262,7 @@ This page pauses a DAG. Every plugin with tools works the same way.
 
 ### Pause a DAG and undo it
 
-Many plugins change nothing until you list what they may act on. Edit the pipeline, find its **Tools** settings and add `orders_daily` under **DAGs**.
+Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same.
 
 The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
 
@@ -14670,11 +15278,11 @@ Pause the orders_daily DAG in Airflow
 
 A card shows what will change. Nothing has happened yet.
 
-Check the target, then select **Approve** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
+Check the target, then select **Approve change** on the card. If you may not approve it, the change waits for the pipeline's owner or an administrator. They find it under **Changes**.
 
 The change runs as soon as it has its approval, and the card says how it went.
 
-Open **Changes**, select the change and select **Undo**. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
+Select **Undo** on the card, or open the change under **Changes** and select it there. This asks for the opposite change, which needs approval like any other. Approve it and the DAG runs again.
 
 ### Check that it worked
 
@@ -14717,7 +15325,7 @@ Filter assets using field prefixes:
 | `@type` | Asset type | `@type: "table"` |
 | `@provider` | Provider or platform | `@provider: "kafka"` |
 | `@name` | Asset name | `@name: "users"` |
-| `@kind` | Resource kind in Marmot | `@kind: "asset"` |
+| `@kind` | Kind of thing in Marmot, such as `asset` or `agent` | `@kind: "asset"` |
 | `@tag` | A tag on the asset | `@tag: "pii"` |
 | `@term` | A glossary term linked to the asset | `@term: "GMV"` |
 | `@metadata.*` | Custom metadata fields | `@metadata.team: "platform"` |

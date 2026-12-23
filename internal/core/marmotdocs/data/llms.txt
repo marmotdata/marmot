@@ -9,7 +9,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 ## Documentation
 
 - [Claude Agent SDK](https://marmotdata.io/docs/Agents/claude-agent): The Claude Agent SDK integration ships in the Python and TypeScript SDKs. It has two halves:
-- [Marmot for agents](https://marmotdata.io/docs/Agents/): An agent without context guesses: it doesn't know which table holds customer orders, who owns the payments service or what breaks downstream if it ...
+- [Marmot for agents](https://marmotdata.io/docs/Agents/): Connect an agent that runs outside Marmot, such as a coding assistant or one you built. To have Marmot run an agent for you, create an agent.
 - [LangChain](https://marmotdata.io/docs/Agents/langchain): The LangChain integration ships in the Python and TypeScript SDKs. It has two halves:
 - [Connect AWS](https://marmotdata.io/docs/Cloud/Guides/aws): Your first pipeline on Marmot Cloud, cataloging the Glue Data Catalog with no access key.
 - [Connect Azure](https://marmotdata.io/docs/Cloud/Guides/azure): Your first pipeline on Marmot Cloud, cataloging Blob Storage with no client secret.
@@ -56,6 +56,7 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Two-factor authentication](https://marmotdata.io/docs/Configure/Authentication/totp): Ask local username and password accounts for a code from an authenticator app, optionally or for everyone.
 - [Users, roles and access](https://marmotdata.io/docs/Configure/access-control): Who can sign in to open source Marmot, what each role grants, how members, service accounts and API keys work and how to check what someone can do.
 - [Your account](https://marmotdata.io/docs/Configure/account): Change your job title, theme, language and password, see your roles, and manage your personal API keys and the apps that sign in as you.
+- [Run agents on your server](https://marmotdata.io/docs/next/Configure/agents): Choose the model agents run on, keep spend down, connect alerting systems and pause everything.
 - [Anonymous access](https://marmotdata.io/docs/Configure/anonymous-access): Anonymous access lets people browse the catalog without signing in. Requests without credentials get the permissions of one role, and anyone who si...
 - [Set up Ask Marmot](https://marmotdata.io/docs/next/Configure/ask-marmot): Turn on Marmot's assistant by connecting a language model, then choose how long conversations are kept and who can use it.
 - [Banner](https://marmotdata.io/docs/Configure/banner): Show a message across the top of Marmot, such as a maintenance notice.
@@ -111,12 +112,15 @@ Preferred paths: connect agents through the built-in MCP server (https://marmotd
 - [Send OpenLineage events to Marmot](https://marmotdata.io/docs/Populating/send-openlineage-events): Point Airflow, dbt, Spark or DuckDB at Marmot so their jobs, datasets, runs and column lineage appear in the catalog as they run.
 - [Serve queries from your network](https://marmotdata.io/docs/Populating/serve-queries): Run a runner next to a database in your own network, so Marmot can query it without holding its credentials or connecting in.
 - [SDK](https://marmotdata.io/docs/SDK/): The Marmot SDK is a typed client for the REST API, available in **Python**, **Go** and **TypeScript**. Authentication resolves automatically from e...
+- [What an agent may do](https://marmotdata.io/docs/next/agent-access): Whose access an agent uses, which changes need approval, who can see its results or change it, and why an agent is paused.
+- [What starts an agent](https://marmotdata.io/docs/next/agent-triggers): Start an agent on a schedule, an event, an alert or a signed webhook, and what happens to events that repeat, arrive in a flood or can't be decided.
 - [API reference](https://marmotdata.io/docs/api-reference): Everything in Marmot is available over its REST API at `https://<your-marmot-server>/api/v1`: assets, lineage, glossary terms, data products, pipel...
 - [Approving changes](https://marmotdata.io/docs/next/approve-changes): Who may approve a change to your systems, how risk decides what it takes, what each state means and which changes can't be undone.
 - [Ask Marmot](https://marmotdata.io/docs/next/ask-marmot): How Marmot's built-in assistant answers questions about your catalog and data, makes changes you approve, and what it sends to the language model.
 - [Asset rules](https://marmotdata.io/docs/asset-rules): An asset rule adds glossary terms and links to every asset that matches a search, and keeps doing it as the catalog changes. Assets that stop match...
 - [Assets](https://marmotdata.io/docs/assets): Read an asset's page, describe it with notes, documentation, tags, owners, links and glossary terms, and add assets that no plugin catalogs.
 - [CLI reference](https://marmotdata.io/docs/cli): The Marmot CLI works with your catalog from the terminal. It also runs plugins on your own machine and pushes what they find to Marmot, which popul...
+- [Create an agent](https://marmotdata.io/docs/next/create-an-agent): Describe a job in one sentence, check the draft, save the agent, run it and read what it found.
 - [Data products](https://marmotdata.io/docs/data-products): A data product groups the assets one team publishes for others, so people find them together. *Buyer 360* might bundle the buyers table, the...
 - [Data queries](https://marmotdata.io/docs/data-queries): How Marmot runs read-only SQL against your sources for people and agents, what it checks first, what it keeps and which sources can answer.
 - [Catalog your first data source](https://marmotdata.io/docs/first-source): Catalog a small sample PostgreSQL database, describe one of its tables, follow its lineage and ask an agent about it.
