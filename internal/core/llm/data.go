@@ -28,10 +28,12 @@ func DataTag(nonce string) string { return "data-" + nonce }
 // The text is scrubbed of invisible characters first, so instructions
 // hidden in catalog text cannot reach the model unseen by the people who
 // read the same text, and anything that looks like a credential is
-// redacted, so no credential reaches the model.
+// redacted, so no credential reaches the model. A chat template's control
+// tokens lose their brackets (PlainMarkers), so a local model's server
+// cannot take one in the data for the end of the turn.
 func WrapData(nonce, text string) string {
 	tag := DataTag(nonce)
-	text = RedactSecrets(Scrub(text))
+	text = PlainMarkers(RedactSecrets(Scrub(text)))
 	// A model that was talked into echoing the tag through a tool must
 	// not get it back as something that closes the wrapper.
 	text = strings.ReplaceAll(text, tag, "data-tag")
