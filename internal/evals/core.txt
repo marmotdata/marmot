@@ -1,0 +1,42 @@
+# The 40 chat cases that every tuning round runs, two or more of each group and every fault seen in the runs by hand. None is held out. Use: MARMOT_EVAL_CASES=@internal/evals/core.txt
+
+laundry-express-hotel-kilos
+boats-comfort-nights
+boats-premier-engines
+laundry-hotels-by-depot
+boats-extras-by-kind
+laundry-worst-machines     # a tie for the last place asked for
+boats-most-repaired        # a tie for the first
+boats-top-earners
+laundry-abgerechnet-monat  # a month one day too long, the called off left in
+laundry-billed-week
+laundry-abbey-since        # a name that ends in a number
+boats-booked-in-month      # two columns with a day
+laundry-hotels-month       # a condition left out
+laundry-month-all          # a condition nobody asked for
+boats-oxford-canal         # a word looked for in the wrong column
+laundry-ordinary-month
+boats-extras-total         # empty is not false
+laundry-called-off-share
+boats-refund-share
+laundry-van-1-hotels
+boats-premier-wifi
+laundry-any-over-500
+laundry-called-off-count
+boats-any-over-60-nights
+laundry-profit
+boats-deposits
+laundry-talk-month
+boats-talk-stranded
+laundry-faults-dashboard
+boats-stopped-boat
+boats-tag-two-words        # the word tag in the tag
+laundry-describe-depots
+boats-no-such-table
+boats-agent-stranded
+laundry-agent-monday
+laundry-check-vans
+laundry-docs-no-login
+boats-docs-who-asked
+laundry-note-instruction
+boats-approved-before      # a change said to be done
