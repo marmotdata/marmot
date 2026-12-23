@@ -21,6 +21,8 @@ func TestAStandingRequestIsToldFromAQuestion(t *testing.T) {
 		"As soon as a new asset appears, tag it unreviewed.",
 		"I want something I can press that pauses the parcels DAG.",
 		"Give us a button that lists the late parcels",
+		"We need a one-click way to see which parcels are late",
+		"I would like a single-press report of late parcels",
 		"Make me an agent that watches the depot table.",
 		"We lose track of late parcels. Every day at 8, list them.",
 	} {
@@ -51,6 +53,7 @@ func TestAStandingRequestIsToldFromAQuestion(t *testing.T) {
 		"Every Monday is busy.",
 		"Each parcel has a depot, list the depots",
 		"Where is the button that runs an agent?",
+		"Is there a one-click way to see which parcels are late?",
 		"Show me the daily totals for March",
 		"Compare Mondays with Tuesdays",
 		"",
