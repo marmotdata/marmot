@@ -707,6 +707,10 @@ func (d *describer) docsPageCreate() *Display {
 	switch {
 	case strings.Contains(entityType, "product"):
 		entity = named("data product", recordName(d.record("/api/v1/products/"+url.PathEscape(entityID))))
+	case strings.Contains(entityID, "://"):
+		var a assetView
+		d.get("/api/v1/assets/qualified-name?name="+url.QueryEscape(entityID), &a)
+		entity = a.name()
 	default:
 		a, _ := d.asset(entityID)
 		entity = a.name()
