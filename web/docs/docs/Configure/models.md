@@ -48,6 +48,7 @@ marmot models add \
   --base-url http://localhost:11434/v1 \
   --model gpt-oss:20b \
   --context-tokens 32768 \
+  --location local \
   --test
 ```
 
@@ -74,6 +75,7 @@ models:
       base_url: http://localhost:11434/v1
       model: gpt-oss:20b
       context_tokens: 32768
+      location: local
 ```
 
 Marmot checks each entry when it starts. If one is wrong, Marmot stops with an error naming the entry and the setting. The [configuration reference](./index.md#language-models) lists every setting.
@@ -139,7 +141,8 @@ marmot models add \
   --name "Local GPU" \
   --base-url http://localhost:11434/v1 \
   --model gpt-oss:20b \
-  --context-tokens 32768
+  --context-tokens 32768 \
+  --location local
 ```
 
   </TabItem>
@@ -153,6 +156,7 @@ models:
       base_url: http://localhost:11434/v1
       model: gpt-oss:20b
       context_tokens: 32768
+      location: local
 ```
 
   </TabItem>
@@ -363,6 +367,16 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 - **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. An agent that works from such text then needs a model that may receive sensitive data.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
+A model from the configuration takes its location there, not in **Settings → Models**. Set `location`, because Marmot doesn't assume that an address on your network runs the model itself. The configuration can set the other choices too:
+
+```yaml
+models:
+  sensitive_data:
+    allowed: local_private
+    untraced: sensitive
+    continue_on: Local GPU
+```
+
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
 
 ## See what models cost
@@ -401,6 +415,7 @@ docker run -d \
   -e MARMOT_MODELS_BASE_URL=http://host.docker.internal:11434/v1 \
   -e MARMOT_MODELS_MODEL=gpt-oss:20b \
   -e MARMOT_MODELS_CONTEXT_TOKENS=32768 \
+  -e MARMOT_MODELS_LOCATION=local \
   ghcr.io/marmotdata/marmot:latest
 ```
 
@@ -462,6 +477,7 @@ services:
       MARMOT_MODELS_PROTOCOL: anthropic
       MARMOT_MODELS_MODEL: <model-id>
       MARMOT_MODELS_CONTEXT_TOKENS: "<context-window>"
+      MARMOT_MODELS_LOCATION: external
       MARMOT_MODELS_API_KEY: ${ANTHROPIC_API_KEY}
 ```
 
@@ -488,6 +504,7 @@ The chart passes everything under `config.models` to Marmot. Keep the API key in
            protocol: anthropic
            model: <model-id>
            context_tokens: <context-window>
+           location: external
            api_key_path: /etc/marmot-model-keys/anthropic
        defaults:
          chat: Claude

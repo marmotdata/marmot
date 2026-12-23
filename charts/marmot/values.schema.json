@@ -476,7 +476,8 @@
           "type": "object",
           "properties": {
             "connections": { "type": "array", "items": { "type": "object" } },
-            "defaults": { "type": "object" }
+            "defaults": { "type": "object" },
+            "sensitive_data": { "type": "object" }
           }
         },
         "chat": {

@@ -241,6 +241,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
 | `model` | The model's name as the server knows it. Required | - |
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
+| `location` | Where the model runs: `local`, `private` or `external`. [Sensitive data](./models.md#choose-where-sensitive-data-may-go) doesn't go to a model without one | Counts as `external` |
 | `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
@@ -257,6 +258,14 @@ These settings choose the default models:
 | `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
 | `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
 | `models.defaults.planning` | Name of the model that takes over a run when the agent is about to make a change | The agent's model |
+
+These settings choose [where sensitive data may go](./models.md#choose-where-sensitive-data-may-go):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.sensitive_data.allowed` | Models that may receive it: `local`, `local_private` or `any` | Chosen in Marmot, `local_private` at first |
+| `models.sensitive_data.untraced` | Whether text Marmot can't trace to the catalog counts as sensitive: `sensitive` or `allowed` | Chosen in Marmot, `sensitive` at first |
+| `models.sensitive_data.continue_on` | Name of the model that takes over when another may not receive it | Chosen in Marmot |
 
 These settings control how models are added in Marmot:
 

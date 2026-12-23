@@ -363,8 +363,15 @@ config:
   #       base_url: http://ollama:11434/v1
   #       model: gpt-oss:20b
   #       context_tokens: 32768
+  #       # local, private (a provider under your own contract) or external.
+  #       # Left out, sensitive data doesn't go to this model.
+  #       location: local
   #   defaults:
   #     chat: Local GPU
+  #   # Where personal and confidential data may go: local, local_private or
+  #   # any. Set, it wins over the choice made in Marmot.
+  #   sensitive_data:
+  #     allowed: local_private
 
   # Chat: asking Marmot from Slack, Discord and Telegram. Bots set here are
   # read-only in Marmot. Mount each token from a Secret with volumes and
