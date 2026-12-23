@@ -247,12 +247,12 @@ func TestAnAddressIsLeftOutOfNothingThatIsSensitiveForMore(t *testing.T) {
 
 func TestWhatIsAnAddress(t *testing.T) {
 	for _, s := range []string{"ann@example.com", "anné@example.com", "ann@bücher.example", "ann@mail", `"ann smith"@example.com`, `{"by":"ann+x@example.com"}`, "- Ann (@ann@example.com, member)",
-		"mrn://asset/table/postgresql/ann@example.com", "mrn://asset/table/postgresql@prod/ann@example.com", "|mrn://asset/table/postgresql@prod/orders|ann@example.com|", "https://ann@example.com/x", "https://example.com/?user=ann%40example.com", "https://example.com/?user=ann%2540example.com", "https://example.com/?user=anné%40example.com", "/discover/table/ann%40example.com@prod/orders"} {
+		"mrn://asset/table/postgresql/ann@example.com", "mrn://asset/table/postgresql@prod/ann@example.com", "|mrn://asset/table/postgresql@prod/orders|ann@example.com|", "https://ann@example.com/x", "https://example.com/?user=ann%40example.com", "https://example.com/?user=ann%2540example.com", "https://example.com/?user=anné%40example.com", "/discover/table/ann%40example.com@prod/orders", "(kind: asset), id table/postgresql@prod/ann@example.com", "(kind: asset), id ann@example.com"} {
 		assert.True(t, hasAddresses(s), s)
 		assert.False(t, hasAddresses(addresses(s, func() {})), s)
 		assert.NotContains(t, addresses(s, func() {}), "ann")
 	}
-	for _, s := range []string{"mrn://asset/postgresql/orders@prod/public", "mrn://asset/table/postgresql@prod/orders", "mrn://asset/table/postgresql@eu.prod/orders", "url: https://marmot.example/discover/Table/PostgreSQL@prod/orders", "/discover/table/postgresql%40prod/orders", "Ann (@ann)", "at 5 @ noon", ""} {
+	for _, s := range []string{"mrn://asset/postgresql/orders@prod/public", "mrn://asset/table/postgresql@prod/orders", "mrn://asset/table/postgresql@eu.prod/orders", "url: https://marmot.example/discover/Table/PostgreSQL@prod/orders", "/discover/table/postgresql%40prod/orders", "(kind: asset), id table/postgresql@eu.prod/orders", "(kind: asset), id Materialized View/SQL Server@prod/orders, titled \"orders\"", "Ann (@ann)", "at 5 @ noon", ""} {
 		assert.False(t, hasAddresses(s), s)
 		assert.Equal(t, s, addresses(s, func() {}))
 	}
