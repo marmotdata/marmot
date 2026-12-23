@@ -143,10 +143,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -418,7 +419,7 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 	return result, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -452,15 +453,16 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 		query += ` AND kcu.table_schema NOT IN ('information_schema', 'pg_catalog')`
 	}
 
-	query += ` LIMIT 1000`
+	query += ` ORDER BY kcu.table_schema, kcu.table_name, tc.constraint_name, kcu.ordinal_position`
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
@@ -491,6 +493,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 
 		sourceMRN := s.tableMRN("Table", sourceSchema, sourceTable)
 		targetMRN := s.tableMRN("Table", targetSchema, targetTable)
+		keys.add(sourceMRN, constraintName, sourceColumn, targetSchema+"."+targetTable, targetColumn)
 
 		if sourceMRN == targetMRN {
 			continue
@@ -510,10 +513,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 func (s *Source) collectTableStatistics(ctx context.Context, assets []pluginsdk.Asset) []pluginsdk.Statistic {
