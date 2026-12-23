@@ -89,12 +89,12 @@ var (
 	commentParam  = pluginsdk.ToolParam{Name: "comment", Description: "The comment to set. Leave it out or empty to remove the comment", Type: pluginsdk.ParamString, MaxLength: maxCommentBytes, Multiline: true}
 )
 
-// ToolSpecs is the plugin's tool manifest. The reads return a table's activity counters and its indexes' usage. The writes set a table's or a column's comment, each its own inverse; none creates, drops or alters anything else or runs free-form SQL.
+// ToolSpecs is the plugin's tool manifest. The reads return a table's row estimate, changes and vacuum times and its indexes' usage. The writes set a table's or a column's comment, each its own inverse; none creates, drops or alters anything else or runs free-form SQL.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolTableStats, Version: 1,
-			Title:         "Read a table's activity counters",
+			Title:         "Read a table's row estimate, changes and last vacuum",
 			Description:   "Returns PostgreSQL's cumulative statistics for a table: estimated live and dead rows, rows changed since the last analyze, sequential and index scans, rows inserted, updated and deleted, and when it was last vacuumed and analyzed. The counters are estimates and restart when statistics are reset.",
 			Targets:       []pluginsdk.TargetKind{kindTable},
 			Params:        []pluginsdk.ToolParam{databaseParam, schemaParam, tableParam},
@@ -580,7 +580,7 @@ func tableStats(ctx context.Context, tx pgx.Tx, config *Config, req pluginsdk.To
 	}
 	return &pluginsdk.ToolResult{
 		Target: mrn, TargetKind: kindTable,
-		Summary: fmt.Sprintf("Activity counters of %s.%s", req.StringParam("schema"), req.StringParam("table")),
+		Summary: fmt.Sprintf("Row estimate, changes and last vacuum of %s.%s", req.StringParam("schema"), req.StringParam("table")),
 		Output:  data,
 		// The counters are estimates PostgreSQL keeps, not exact counts.
 		Untrusted: true,
