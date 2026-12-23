@@ -45,10 +45,17 @@ type route struct {
 	limit  time.Duration
 	answer answer
 	keys   []key
+	// held marks a call that stays open for minutes, which has a small limit of its own so that it cannot keep the others out.
+	held bool
 }
 
 func allow(level Level, method, pattern string, limit time.Duration, a answer, keys ...key) route {
-	return route{method, whole(version + pattern), level, limit, a, keys}
+	return route{method: method, path: whole(version + pattern), level: level, limit: limit, answer: a, keys: keys}
+}
+
+func hold(rt route) route {
+	rt.held = true
+	return rt
 }
 
 func whole(pattern string) *regexp.Regexp { return regexp.MustCompile(`\A(?:` + pattern + `)\z`) }
@@ -67,7 +74,7 @@ var routes = []route{
 	allow(LevelRead, "GET", `/images/json`, 30*time.Second, only[[]imageSummary]),
 	allow(LevelRead, "GET", `/networks`, 30*time.Second, only[[]network]),
 	allow(LevelRead, "GET", `/volumes`, 30*time.Second, only[volumes]),
-	allow(LevelRead, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter)),
+	hold(allow(LevelRead, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter))),
 
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/restart`, 11*time.Minute, done, may("t", seconds)),
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/stop`, 11*time.Minute, done, may("t", seconds)),

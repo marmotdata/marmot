@@ -14,6 +14,9 @@ import (
 // maxCalls bounds the calls in progress, and with them the memory that answers take.
 const maxCalls = 16
 
+// maxHeld is enough for one Marmot and a second that is starting up.
+const maxHeld = 2
+
 // Config is all the filter can be told.
 type Config struct {
 	Listen       string
@@ -75,6 +78,7 @@ type proxy struct {
 	log    zerolog.Logger
 	docker http.RoundTripper
 	calls  chan struct{}
+	held   chan struct{}
 }
 
 func newProxy(cfg Config) *proxy {
@@ -82,6 +86,7 @@ func newProxy(cfg Config) *proxy {
 		level: cfg.Level,
 		log:   cfg.Log,
 		calls: make(chan struct{}, maxCalls),
+		held:  make(chan struct{}, maxHeld),
 		docker: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return (&net.Dialer{}).DialContext(ctx, "unix", cfg.Socket)
@@ -103,9 +108,13 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, r, http.StatusForbidden, err)
 		return
 	}
+	slots := p.calls
+	if rt.held {
+		slots = p.held
+	}
 	select {
-	case p.calls <- struct{}{}:
-		defer func() { <-p.calls }()
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
 	default:
 		p.refuse(w, r, http.StatusServiceUnavailable, errors.New("too many calls at once"))
 		return

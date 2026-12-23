@@ -304,6 +304,44 @@ func TestTooManyCallsAreTurnedAway(t *testing.T) {
 	assert.Equal(t, 200, status)
 }
 
+func TestHeldEventsLeaveTheReadsFree(t *testing.T) {
+	f, url, _ := start(t, LevelRead, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/events" {
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	})
+	ctx, hangUp := context.WithCancel(t.Context())
+	defer hangUp()
+	for range maxHeld {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/events", nil)
+		require.NoError(t, err)
+		res, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+	}
+	for range maxCalls {
+		status, _ := call(t, "GET", url+"/events")
+		assert.Equal(t, 503, status)
+	}
+	assert.Equal(t, maxHeld, f.count())
+	status, _ := call(t, "GET", url+"/info")
+	assert.Equal(t, 200, status)
+
+	hangUp()
+	require.Eventually(t, func() bool {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url+"/events", nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return false
+		}
+		_ = res.Body.Close()
+		return res.StatusCode == 200
+	}, 5*time.Second, 20*time.Millisecond, "a caller that hangs up frees its place")
+}
+
 func TestListenAddress(t *testing.T) {
 	for _, listen := range []string{":2375", "0.0.0.0:2375", "[::]:2375", "[::ffff:0.0.0.0]:2375", "0:2375"} {
 		_, err := listenAddress(listen, false)
