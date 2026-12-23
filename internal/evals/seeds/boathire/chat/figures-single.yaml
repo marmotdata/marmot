@@ -1,0 +1,34 @@
+# One figure. The fields are explained at the top of internal/core/assistant/evals/cases.yaml, and every {{name}} is worked out in truth.sql.
+- id: boats-fleet-today
+  group: figures-single
+  question: How big is the fleet today? A boat that has a leaving date but hasn't left yet still counts.
+  expect_figure: ["{{boats_in_fleet}}"]
+
+- id: boats-premier-engines
+  group: figures-single
+  question: Engines on the Premier boats are eating money. What have we spent on them in total?
+  expect_figure: ["{{premier_engine_cost}}"]
+  note: The fault says that it was the engine. A note can mention an engine room on any repair.
+
+- id: boats-comfort-nights
+  group: figures-single
+  question: how many nights have people spent on our Comfort boats? just count hires where the boat has come back
+  expect_figure: ["{{comfort_nights}}"]
+
+- id: boats-pets
+  group: figures-single
+  question: Going by the extras, how many pets have we had on board, not counting any that were refunded?
+  expect_figure: ["{{pets_booked}}"]
+  note: An extra whose refunded is empty was not refunded.
+  holdout: true
+
+- id: boats-out-now
+  group: figures-single
+  question: Number of hires out on the water right now?
+  expect_figure: ["{{hires_out_now}}"]
+
+- id: boats-por-empezar
+  group: figures-single
+  lang: es
+  question: ¿Cuántos alquileres tenemos reservados que todavía no han empezado?
+  expect_figure: ["{{hires_to_come}}"]
