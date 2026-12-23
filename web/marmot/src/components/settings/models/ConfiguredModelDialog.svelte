@@ -1,24 +1,16 @@
 <script lang="ts">
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { testModel, type ModelConnection, type ModelTestResult } from '#lib/models/api.ts';
+	import type { ModelConnection } from '#lib/models/api.ts';
 	import { locationName } from '#lib/models/location.ts';
-	import ModelTestOutcome from './ModelTestOutcome.svelte';
 
-	// Shows every setting of a model that Marmot's configuration defines, in the order the edit dialog has them. Nothing here can be changed or saved.
-
-	let { canManage, onTested }: { canManage: boolean; onTested: () => void } = $props();
+	// Shows every setting of a model to someone who cannot change it: one from Marmot's configuration, or any for someone who may only look.
 
 	let dialog = $state<MmDialog>();
 	let conn = $state<ModelConnection | null>(null);
-	let testing = $state(false);
-	let result = $state<ModelTestResult | null>(null);
-	let error = $state('');
 
 	export function open(c: ModelConnection) {
 		conn = c;
-		result = null;
-		error = '';
 		dialog?.show();
 	}
 
@@ -47,29 +39,14 @@
 				return m.models_api_key_is_set();
 		}
 	}
-
-	async function test() {
-		if (!conn || testing) return;
-		const tested = conn;
-		testing = true;
-		result = null;
-		error = '';
-		try {
-			const outcome = await testModel(tested.id, m.models_test_error());
-			if (conn === tested) result = outcome;
-			onTested();
-		} catch (err) {
-			error = err instanceof Error ? err.message : m.models_test_error();
-		} finally {
-			testing = false;
-		}
-	}
 </script>
 
 <mm-dialog bind:this={dialog} heading={conn?.name ?? ''} size="md">
 	{#if conn}
 		<div class="mm-stack" style="--mm-gap: var(--space-5)">
-			<mm-callout tone="info" compact>{m.models_config_dialog_note()}</mm-callout>
+			{#if conn.read_only}
+				<mm-callout tone="info" compact>{m.models_config_dialog_note()}</mm-callout>
+			{/if}
 			<mm-description-list>
 				<mm-description term={m.models_protocol_label()}>
 					{conn.protocol === 'anthropic'
@@ -103,18 +80,10 @@
 				</mm-description>
 				<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
 			</mm-description-list>
-			{#if result}
-				<ModelTestOutcome {result} />
-			{/if}
-			{#if error}
-				<mm-callout tone="danger" compact>{error}</mm-callout>
+			{#if conn.last_test_ok === false && conn.last_test_message}
+				<mm-callout tone="danger" compact>{conn.last_test_message}</mm-callout>
 			{/if}
 		</div>
 	{/if}
 	<mm-button slot="footer" data-close="cancel">{m.common_close()}</mm-button>
-	{#if canManage}
-		<mm-button slot="footer" icon="play-arrow" loading={testing} onclick={test}>
-			{m.models_test_button()}
-		</mm-button>
-	{/if}
 </mm-dialog>

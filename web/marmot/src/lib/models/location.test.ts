@@ -13,12 +13,11 @@ const suggest = (
 	location_reason_code: location_reason_code as LocationReason
 });
 
-test('a suggestion comes with its reason and the doubt about it', () => {
+test('a suggestion comes with its reason', () => {
 	const local = locationHelp('', suggest('local', 'this_machine'), false);
-	assert.match(local, /looks local: the address is this machine\./);
-	assert.match(local, /pass requests on to a hosted model/);
+	assert.match(local, /Looks local: the address is this machine\./);
 	const hosted = locationHelp('', suggest('external', 'not_your_network'), true);
-	assert.match(hosted, /looks external: the address is not on your own network\./);
+	assert.match(hosted, /Looks external: the address is not on your own network\./);
 });
 
 test('a reason this page does not know is given in the words of the server', () => {
@@ -26,14 +25,15 @@ test('a reason this page does not know is given in the words of the server', () 
 });
 
 test('without a suggestion nothing is guessed', () => {
-	assert.doesNotMatch(locationHelp('', null, false), /looks/);
+	assert.doesNotMatch(locationHelp('', null, false), /looks/i);
 });
 
 test('what someone declared is not argued with, except that local is easily wrong', () => {
 	const other = suggest('external', 'hosted_behind_local');
-	assert.doesNotMatch(locationHelp('private', other, false), /looks/);
-	assert.match(locationHelp('local', other, false), /hardware you control/);
-	assert.match(locationHelp('local', other, true), /has changed/);
+	assert.doesNotMatch(locationHelp('private', other, false), /looks/i);
+	for (const s of [other, suggest('local', 'this_machine'), null])
+		assert.match(locationHelp('local', s, false), /not just the server that passes requests on/);
+	assert.match(locationHelp('local', other, true), /address or model changed/);
 });
 
 test('a model is named with where it runs only once that is declared', () => {

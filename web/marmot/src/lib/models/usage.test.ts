@@ -11,7 +11,7 @@ registerHooks({
 				}
 			: next(specifier, context)
 });
-const { costWords, lastMonths, monthName, tokenWords } = await import('./usage.ts');
+const { costWords, lastMonths, monthBeside, monthName, tokenWords } = await import('./usage.ts');
 
 const used = { calls: 2, input_tokens: 1_000_000, output_tokens: 200_000, unpriced_tokens: 0 };
 
@@ -47,5 +47,7 @@ test('months are counted in UTC', () => {
 		'2026-12',
 		'2026-11'
 	]);
+	assert.equal(monthBeside('2026-12', 1), '2027-01');
+	assert.equal(monthBeside('2027-01', -1), '2026-12');
 	assert.equal(monthName('2026-12'), 'December 2026');
 });

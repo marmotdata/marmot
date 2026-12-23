@@ -1,45 +1,39 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { getModelUsage, type ModelUsage, type UsageTotal } from '#lib/models/api.ts';
-	import { costWords, lastMonths, monthName, tokenWords } from '#lib/models/usage.ts';
+	import { costWords, lastMonths, monthBeside, monthName, tokenWords } from '#lib/models/usage.ts';
 
-	// What models were used for in a month and what it cost: the total, and in a fold what it was made of.
+	// What models were used for in a month and what it cost, opened from the cost of any of them.
 
-	let { current }: { current: ModelUsage | null } = $props();
+	const newest = () => lastMonths(1)[0];
 
-	const months = lastMonths(6);
-	let month = $state(months[0]);
-	let chosen = $state<ModelUsage | null>(null);
+	let dialog = $state<MmDialog>();
+	let month = $state(newest());
+	let usage = $state<ModelUsage | null>(null);
 	let error = $state('');
-	// The page keeps the current month for its list, so only another one is read here
-	let usage = $derived(month === months[0] ? (current ?? chosen) : chosen);
+
+	export function open() {
+		void load(newest());
+		dialog?.show();
+	}
 
 	async function load(which: string) {
+		month = which;
 		error = '';
-		chosen = null;
+		usage = null;
 		try {
 			const read = await getModelUsage(which, m.models_usage_error());
-			if (which === month) chosen = read;
+			if (which === month) usage = read;
 		} catch (err) {
 			if (which === month) error = err instanceof Error ? err.message : m.models_usage_error();
 		}
 	}
 
-	onMount(() => {
-		if (!current) void load(month);
-	});
-
-	function choose(which: string) {
-		month = which;
-		if (which !== months[0] || !current) void load(which);
-		else error = '';
-	}
-
 	const calls = (t: UsageTotal) =>
 		m.models_usage_calls({ count: t.calls, formatted: formatNumber(t.calls) });
-	const words = (t: UsageTotal) => [costWords(t), tokenWords(t), calls(t)].join(' · ');
+	const words = (t: UsageTotal) => `${costWords(t)} · ${tokenWords(t)}`;
 
 	const useNames: Record<string, () => string> = {
 		chat: m.models_usage_use_chat,
@@ -82,17 +76,26 @@
 	);
 </script>
 
-<mm-section heading={m.models_usage_heading()} description={m.models_usage_intro()}>
-	<div class="mm-stack" style="--mm-gap: var(--space-4); max-inline-size: 48rem">
-		<mm-select
-			label={m.models_usage_month()}
-			value={month}
-			onmm-change={(e: CustomEvent<{ value: string }>) => choose(e.detail.value)}
-		>
-			{#each months as value (value)}
-				<mm-option {value} label={monthName(value)}></mm-option>
-			{/each}
-		</mm-select>
+<mm-dialog bind:this={dialog} heading={m.models_usage_heading()} size="md">
+	<div class="mm-stack" style="--mm-gap: var(--space-5)">
+		<div class="month">
+			<mm-button
+				variant="ghost"
+				size="sm"
+				icon="chevron-left"
+				label={m.models_usage_month_before()}
+				onclick={() => load(monthBeside(month, -1))}
+			></mm-button>
+			<strong aria-live="polite">{monthName(month)}</strong>
+			<mm-button
+				variant="ghost"
+				size="sm"
+				icon="chevron-right"
+				label={m.models_usage_month_after()}
+				disabled={month >= newest()}
+				onclick={() => load(monthBeside(month, 1))}
+			></mm-button>
+		</div>
 		{#if error}
 			<mm-callout tone="danger" compact>
 				{error}
@@ -106,23 +109,28 @@
 			<p class="mm-muted">{m.models_usage_none()}</p>
 		{:else}
 			<div>
-				<strong>{costWords(usage.total, true)}</strong>
+				<mm-heading level={3} variant="heading">{costWords(usage.total, true)}</mm-heading>
 				<div class="mm-caption">{tokenWords(usage.total)} · {calls(usage.total)}</div>
 			</div>
-			<mm-disclosure summary={m.models_usage_details()}>
-				<div class="mm-stack" style="--mm-gap: var(--space-5)">
-					{#each groups as g (g.heading)}
-						<div class="mm-stack" style="--mm-gap: var(--space-2)">
-							<mm-heading level={3} variant="heading-sm">{g.heading}</mm-heading>
-							<mm-description-list>
-								{#each g.rows as r, i (i)}
-									<mm-description term={r.name}>{words(r.total)}</mm-description>
-								{/each}
-							</mm-description-list>
-						</div>
-					{/each}
+			{#each groups as g (g.heading)}
+				<div class="mm-stack" style="--mm-gap: var(--space-2)">
+					<mm-heading level={4} variant="heading-sm">{g.heading}</mm-heading>
+					<mm-description-list>
+						{#each g.rows as r, i (i)}
+							<mm-description term={r.name}>{words(r.total)}</mm-description>
+						{/each}
+					</mm-description-list>
 				</div>
-			</mm-disclosure>
+			{/each}
 		{/if}
 	</div>
-</mm-section>
+	<mm-button slot="footer" data-close="cancel">{m.common_close()}</mm-button>
+</mm-dialog>
+
+<style>
+	.month {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+</style>

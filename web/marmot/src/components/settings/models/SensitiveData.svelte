@@ -9,7 +9,7 @@
 	} from '#lib/models/api.ts';
 	import { changedRule, permits } from '#lib/models/sensitive.ts';
 
-	// Where sensitive data may go, saved as it is chosen. Someone who may not change it sees the same with the controls off.
+	// Where personal and confidential data may go: one choice for everyone, and in a fold two that few people need. Each is saved as it is chosen, and someone who may not change them sees them switched off.
 
 	let {
 		rule = $bindable(),
@@ -32,12 +32,8 @@
 			: ''
 	);
 
-	const fixedHelp = (fixed: boolean | undefined, part: string, help = '') =>
-		fixed ? m.models_default_from_config({ setting: `models.sensitive_data.${part}` }) : help;
-
-	let section = $state<HTMLElement>();
-
-	export const reveal = () => section?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+	const fixedHelp = (fixed: boolean | undefined, part: string) =>
+		fixed ? m.models_default_from_config({ setting: `models.sensitive_data.${part}` }) : '';
 
 	export async function save(change: Partial<SensitiveData>) {
 		const previous = rule;
@@ -58,67 +54,57 @@
 	}
 </script>
 
-<mm-section
-	bind:this={section}
-	heading={m.models_sensitive_heading()}
-	description={m.models_sensitive_intro()}
->
-	<div class="mm-stack" style="--mm-gap: var(--space-5); max-inline-size: 48rem">
-		{#if models.length && !receivers.length}
-			<mm-callout tone="warning" compact>{m.models_sensitive_no_model()}</mm-callout>
-		{/if}
-		<mm-select
-			label={m.models_sensitive_allowed_label()}
-			help={fixedHelp(rule.allowed_from_config, 'allowed')}
-			value={rule.allowed}
-			disabled={!canManage || !!rule.allowed_from_config}
-			style="inline-size: min(28rem, 100%)"
-			onmm-change={(e: CustomEvent<{ value: string }>) =>
-				save({ allowed: e.detail.value as SensitiveData['allowed'] })}
+<div class="mm-stack" style="--mm-gap: var(--space-4); max-inline-size: 48rem">
+	<mm-select
+		label={m.models_sensitive_allowed_label()}
+		help={fixedHelp(rule.allowed_from_config, 'allowed')}
+		value={rule.allowed}
+		disabled={!canManage || !!rule.allowed_from_config}
+		style="inline-size: min(28rem, 100%)"
+		onmm-change={(e: CustomEvent<{ value: string }>) =>
+			save({ allowed: e.detail.value as SensitiveData['allowed'] })}
+	>
+		{#each Object.entries(allowedLabel) as [value, label] (value)}
+			<mm-option {value} label={label()}></mm-option>
+		{/each}
+	</mm-select>
+	{#if rule.allowed !== 'any'}
+		<mm-disclosure
+			summary={m.models_more_settings()}
+			open={!!rule.continue_on_removed || !!rule.continue_on_not_allowed}
 		>
-			{#each Object.entries(allowedLabel) as [value, label] (value)}
-				<mm-option {value} label={label()}></mm-option>
-			{/each}
-		</mm-select>
-		{#if rule.allowed !== 'any'}
-			<mm-switch
-				label={m.models_sensitive_untraced_label()}
-				description={fixedHelp(
-					rule.untraced_from_config,
-					'untraced',
-					m.models_sensitive_untraced_help()
-				)}
-				checked={rule.untraced === 'sensitive'}
-				disabled={!canManage || !!rule.untraced_from_config}
-				onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
-					save({ untraced: e.detail.checked ? 'sensitive' : 'allowed' })}
-			></mm-switch>
-			<mm-select
-				label={m.models_sensitive_continue_label()}
-				help={fixedHelp(
-					rule.continue_on_from_config,
-					'continue_on',
-					m.models_sensitive_continue_help()
-				)}
-				error={rule.continue_on_removed
-					? m.models_sensitive_continue_removed()
-					: rule.continue_on_not_allowed
-						? m.models_sensitive_continue_not_allowed()
-						: ''}
-				value={rule.continue_on}
-				disabled={!canManage || !!rule.continue_on_from_config}
-				style="inline-size: min(28rem, 100%)"
-				onmm-change={(e: CustomEvent<{ value: string }>) => save({ continue_on: e.detail.value })}
-			>
-				<mm-option value="" label={m.models_sensitive_continue_stop()}></mm-option>
-				{#if stale}
-					<mm-option value={rule.continue_on} label={stale} disabled></mm-option>
-				{/if}
-				{#each receivers as c (c.id)}
-					<mm-option value={c.id} label={m.models_sensitive_continue_on({ name: c.name })}
-					></mm-option>
-				{/each}
-			</mm-select>
-		{/if}
-	</div>
-</mm-section>
+			<div class="mm-stack" style="--mm-gap: var(--space-5)">
+				<mm-switch
+					label={m.models_sensitive_untraced_label()}
+					description={fixedHelp(rule.untraced_from_config, 'untraced')}
+					checked={rule.untraced === 'sensitive'}
+					disabled={!canManage || !!rule.untraced_from_config}
+					onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
+						save({ untraced: e.detail.checked ? 'sensitive' : 'allowed' })}
+				></mm-switch>
+				<mm-select
+					label={m.models_sensitive_continue_label()}
+					help={fixedHelp(rule.continue_on_from_config, 'continue_on')}
+					error={rule.continue_on_removed
+						? m.models_sensitive_continue_removed()
+						: rule.continue_on_not_allowed
+							? m.models_sensitive_continue_not_allowed()
+							: ''}
+					value={rule.continue_on}
+					disabled={!canManage || !!rule.continue_on_from_config}
+					style="inline-size: min(28rem, 100%)"
+					onmm-change={(e: CustomEvent<{ value: string }>) => save({ continue_on: e.detail.value })}
+				>
+					<mm-option value="" label={m.models_sensitive_continue_stop()}></mm-option>
+					{#if stale}
+						<mm-option value={rule.continue_on} label={stale} disabled></mm-option>
+					{/if}
+					{#each receivers as c (c.id)}
+						<mm-option value={c.id} label={m.models_sensitive_continue_on({ name: c.name })}
+						></mm-option>
+					{/each}
+				</mm-select>
+			</div>
+		</mm-disclosure>
+	{/if}
+</div>

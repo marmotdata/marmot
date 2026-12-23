@@ -26,7 +26,7 @@ const reasons: Record<LocationReason, () => string> = {
 	no_domain: m.models_location_no_domain
 };
 
-/** The line under the choice of where a model runs. The suggestion is for the address in the form and only ever words: a local address does not show that the model runs there. edited is set once the address or model is no longer the one the choice was saved for. */
+/** The line under the choice of where a model runs. The suggestion is for the address in the form and only ever words. A local address does not show that the model runs there, which is said once someone chooses Local. edited is set once the address or model is no longer the one the choice was saved for. */
 export function locationHelp(
 	location: ModelLocation | '',
 	suggestion: LocationSuggestion | null,
@@ -34,10 +34,11 @@ export function locationHelp(
 ): string {
 	if (location && edited) return m.models_location_changed();
 	if (location === 'local') return m.models_location_caution();
-	if (location || !suggestion) return m.models_location_help();
+	if (location) return '';
+	if (!suggestion) return m.models_location_help();
 	// A reason newer than this page is shown in the server's words
 	const reason = reasons[suggestion.location_reason_code]?.() ?? suggestion.location_reason;
 	return suggestion.location_suggested === 'local'
-		? `${m.models_location_suggested_local({ reason })} ${m.models_location_caution()}`
+		? m.models_location_suggested_local({ reason })
 		: m.models_location_suggested_external({ reason });
 }

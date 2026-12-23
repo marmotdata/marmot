@@ -36,6 +36,12 @@ export function lastMonths(count: number, now = new Date()): string[] {
 	);
 }
 
+/** The month before (-1) or after (1). */
+export const monthBeside = (month: string, by: number) =>
+	new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by))
+		.toISOString()
+		.slice(0, 7);
+
 export const monthName = (month: string) =>
 	new Date(`${month}-01T00:00:00Z`).toLocaleDateString(getLocale(), {
 		month: 'long',
