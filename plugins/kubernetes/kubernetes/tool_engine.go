@@ -178,6 +178,11 @@ func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error)
 	}
 	var warnings []string
 	for _, m := range managers {
+		if m.manager == managerHelm {
+			// Helm 4 applies server-side and stops at a field that another writer has changed.
+			warnings = append(warnings, fmt.Sprintf("%s is managed by %s: the next helm upgrade undoes this change, or fails with a conflict until it runs with --force-conflicts", t.label, m))
+			continue
+		}
 		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which may undo this change", t.label, m))
 	}
 	return warnings, nil

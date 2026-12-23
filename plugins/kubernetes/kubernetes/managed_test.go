@@ -135,7 +135,7 @@ func TestHelmRefusesWhatAnUpgradeWouldUndo(t *testing.T) {
 
 		plan, err := engine(t, c, ToolsConfig{AllowGitOpsManaged: true}).Plan(t.Context(), req)
 		require.NoError(t, err)
-		assert.Contains(t, plan.Warnings, "deployment/payments/api is managed by Helm (release shop in namespace payments), which may undo this change")
+		assert.Contains(t, plan.Warnings, "deployment/payments/api is managed by Helm (release shop in namespace payments): the next helm upgrade undoes this change, or fails with a conflict until it runs with --force-conflicts")
 	}
 	_, err := engine(t, c, ToolsConfig{}).Plan(t.Context(), request(toolRolloutRestart, target))
 	require.NoError(t, err, "an upgrade leaves a restart alone")
