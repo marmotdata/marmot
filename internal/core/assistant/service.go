@@ -2116,6 +2116,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			// What fetch cut goes after the cards, so the cards give way to it when the whole is too long for the model
 			if full := inFull(ctx, tr, text); full != "" {
 				text = truncate(text, max(maxResultRunes-utf8.RuneCountInString(full), maxResultRunes/2)) + full
+				from = withAddresses(ctx, from, full)
 			}
 		}
 		if call.Name == "query_data" {

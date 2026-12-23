@@ -55,6 +55,18 @@ var withoutLookup = sensitivity.NewClassifier(nil)
 
 // together is the origin of one text made of several. What the gate must look up in the catalogue can stand alone or beside clean text; beside anything else the whole counts as sensitive, since one origin cannot say both.
 func together(ctx context.Context, origins ...sensitivity.Origin) sensitivity.Origin {
+	if i := slices.IndexFunc(origins, canLeave); i >= 0 {
+		part := origins[i]
+		rest := together(ctx, slices.Delete(slices.Clone(origins), i, i+1)...)
+		switch {
+		case clean(ctx, rest):
+			return part
+		case part.Source == hasAddress && rest.Kind == sensitivity.Knowledge:
+			return leavable(hasAddress, slices.Concat(part.MRNs, rest.MRNs)...)
+		}
+		// With anything else in it the text is not fit to send once the part is left out
+		return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: withoutLookup.Classify(ctx, rest).Why})
+	}
 	held := sensitivity.Held{Class: sensitivity.Clean}
 	var lookups []sensitivity.Origin
 	for _, o := range origins {
@@ -98,38 +110,62 @@ func clean(ctx context.Context, o sensitivity.Origin) bool {
 	return withoutLookup.Classify(ctx, o).Class == sensitivity.Clean
 }
 
-// Some results are sensitive only for a part that a model can do without. Their label says which part in its reason, so that lighter can leave it out for a model that may not have it, also after the result was stored.
+// Some results are sensitive only for a part that a model can do without. Their origin names that part in its Source, which nothing else made in a conversation has, so that lighter can leave it out for a model that may not have it, also after the result was stored.
 const (
-	hasAddress = "Read someone's email address"
-	unplanned  = "Read what a source said of a query it could not plan"
+	hasAddress = "an email address"
+	unplanned  = "what a source said of a query it could not plan"
 )
 
-func leavable(part string) sensitivity.Origin {
-	return derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: part})
+// leavable is the origin of a text that is sensitive for part and nothing else. entries are the knowledge entries in it, which are judged once the part is left out.
+func leavable(part string, entries ...string) sensitivity.Origin {
+	return sensitivity.Origin{Kind: sensitivity.Derived, Source: part, MRNs: entries, From: sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read " + part}}
 }
 
-var address = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+func canLeave(o sensitivity.Origin) bool {
+	return o.Kind == sensitivity.Derived && (o.Source == hasAddress || o.Source == unplanned)
+}
 
-// withAddresses is the origin of a text from the catalogue, whose owners and members can come with their email addresses, which are not the catalogue's.
-func withAddresses(from sensitivity.Origin, text string) sensitivity.Origin {
-	if from.Kind == sensitivity.Catalog && address.MatchString(text) {
-		return leavable(hasAddress)
+// addressLike is anything written as one name at another, since a mail server takes far more than the usual form.
+var addressLike = regexp.MustCompile(`(?:"[^"\n]{1,64}"|[^\s@<>()",;]+)@[^\s@<>()",;]+`)
+
+// addresses is s with f for every email address in it. An MRN names its zone the same way and is none.
+func addresses(s string, f func()) string {
+	return addressLike.ReplaceAllStringFunc(s, func(found string) string {
+		if strings.Contains(found, "mrn://") {
+			return found
+		}
+		f()
+		return "(email address left out)"
+	})
+}
+
+func hasAddresses(s string) bool {
+	found := false
+	addresses(s, func() { found = true })
+	return found
+}
+
+// withAddresses is the origin of a text that may name people with their email addresses, which are not the catalogue's. One that is sensitive for more than that stays as it is.
+func withAddresses(ctx context.Context, from sensitivity.Origin, text string) sensitivity.Origin {
+	if canLeave(from) || !hasAddresses(text) {
+		return from
 	}
-	return from
+	return together(ctx, from, leavable(hasAddress))
 }
 
-// without is a text without the part its label says can be left out, and false when there is none.
+// without is a text without the part its origin says can be left out, and false when there is none.
 func without(text string, from sensitivity.Origin) (string, sensitivity.Origin, bool) {
-	if from.Kind != sensitivity.Derived {
+	if !canLeave(from) {
 		return text, from, false
 	}
-	switch from.From.Why {
-	case hasAddress:
-		return address.ReplaceAllString(text, "(email address left out)"), ofCatalog, true
-	case unplanned:
+	if from.Source == unplanned {
 		return "The source could not plan this query, so it did not run. What the source said is left out, because this model may not receive it.", byMarmot, true
 	}
-	return text, from, false
+	rest := ofCatalog
+	if len(from.MRNs) > 0 {
+		rest = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: from.MRNs}
+	}
+	return addresses(text, func() {}), rest, true
 }
 
 // QueryLog finds what the query log recorded of the queries the assistant ran. *dataquery's service implements it.
@@ -198,14 +234,14 @@ func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structur
 	}
 	switch tool {
 	case "search", "get_lineage", "list_queryable_sources", "search_knowledge", "get_my_attention":
-		return withAddresses(ofCatalog, text)
+		return withAddresses(ctx, ofCatalog, text)
 	case "read_knowledge":
 		if strings.HasPrefix(text, "# ") {
 			return entryIn(text)
 		}
 		return ofCatalog
 	case "fetch":
-		return s.fetchOrigin(ctx, structured)
+		return withAddresses(ctx, s.fetchOrigin(ctx, structured), text)
 	}
 	return untracedOrigin
 }
@@ -223,10 +259,8 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 	if err != nil || json.Unmarshal(raw, &out) != nil || structured == nil {
 		return untracedOrigin
 	}
-	origins := []sensitivity.Origin{}
-	addresses := false
+	origins := []sensitivity.Origin{ofCatalog}
 	for _, item := range out.Items {
-		addresses = addresses || address.MatchString(item.Text)
 		switch item.Kind {
 		case "asset", "term", "data_product", "team":
 		case "knowledge":
@@ -242,13 +276,7 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 			origins = append(origins, untracedOrigin)
 		}
 	}
-	switch {
-	case len(origins) == 0 && addresses:
-		return leavable(hasAddress)
-	case addresses:
-		origins = append(origins, leavable(hasAddress))
-	}
-	return together(ctx, append(origins, ofCatalog)...)
+	return together(ctx, origins...)
 }
 
 // catalogRoutes are the parts of the API that say what the catalogue says.
@@ -274,12 +302,12 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	case strings.HasPrefix(op.Path, "/api/v1/knowledge/entries/"):
 		return entryOrigin(ctx, tr, parts[2])
 	case op.Path == "/api/v1/knowledge/entries", strings.HasPrefix(op.Path, "/api/v1/knowledge/about/"), op.Path == "/api/v1/knowledge/kinds":
-		return withAddresses(ofCatalog, text)
+		return withAddresses(ctx, ofCatalog, text)
 	case strings.HasPrefix(op.Path, "/api/v1/docs/"), strings.HasPrefix(op.Path, "/api/v1/assets/documentation/"):
-		return withAddresses(docsOrigin(ctx, tr, parts, body), text)
+		return withAddresses(ctx, docsOrigin(ctx, tr, parts, body), text)
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
 	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
-		return withAddresses(ofCatalog, text)
+		return withAddresses(ctx, ofCatalog, text)
 	}
 	origins := []sensitivity.Origin{record}
 	if outsideText(body) {
@@ -293,7 +321,7 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		}
 		origins = append(origins, derived(held))
 	}
-	return together(ctx, origins...)
+	return withAddresses(ctx, together(ctx, origins...), text)
 }
 
 // docsOrigin is where documentation came from: a knowledge entry's write-up is the entry's own words, and any other's is the catalogue's. parts are the request's path, and a page in body says what it is about where the path does not.
@@ -360,13 +388,16 @@ func entryOrigin(ctx context.Context, tr *transport, assetID string) sensitivity
 	return from
 }
 
-// fieldsOf is the name of every field in a JSON value, nested ones included. One that counts tokens or only says yes or no to a password is left out: neither max_tokens nor must_change_password holds a secret.
+// fieldsOf is the name of every field in a JSON value, nested ones included. One that counts tokens or only says yes or no to a password is left out: neither max_tokens nor must_change_password holds a secret. So is an email field with nothing in it but an address, which is judged by its value.
 func fieldsOf(v any) []string {
 	var out []string
 	eachObject(v, func(o map[string]any) bool {
 		for name, value := range o {
 			_, number := value.(float64)
 			_, flag := value.(bool)
+			if strings.Contains(strings.ToLower(name), "email") && onlyAddress(value) {
+				continue
+			}
 			if number && strings.Contains(strings.ToLower(name), "tokens") || flag && strings.Contains(strings.ToLower(name), "password") {
 				continue
 			}
@@ -376,6 +407,17 @@ func fieldsOf(v any) []string {
 	})
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// onlyAddress reports whether a field holds nothing, a yes or no, or one email address, which is found in the text and can be left out of it.
+func onlyAddress(v any) bool {
+	switch v := v.(type) {
+	case nil, bool:
+		return true
+	case string:
+		return v == "" || addressLike.FindString(v) == v
+	}
+	return false
 }
 
 // eachObject calls f with every object in a JSON value, outermost first, and leaves out what is inside one f returns false for.
@@ -410,7 +452,7 @@ func hasAny(o map[string]any, names []string) bool {
 }
 
 // outsideFields hold text written outside Marmot: why something failed, what a webhook or an alert sent, and what a plugin says a change will do.
-var outsideFields = []string{"error", "errors", "error_message", "last_error", "failure", "failure_reason", "log", "logs", "output", "stderr", "trigger_detail", "plan"}
+var outsideFields = []string{"error", "errors", "error_message", "last_error", "failure", "failure_reason", "log", "logs", "output", "stderr", "trigger_detail", "plan", "waiting"}
 
 func outsideText(v any) bool {
 	found := false

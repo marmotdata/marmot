@@ -199,7 +199,7 @@ func (h *harness) nonce(t *testing.T, id string) string {
 
 func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
 	turn := modelconn.Turn{Results: []modelconn.Result{
-		toolResult(llm.ToolCall{ID: "1"}, "orders, owned by Ann (user, ann@example.com)", false, withAddresses(ofCatalog, "ann@example.com")),
+		toolResult(llm.ToolCall{ID: "1"}, "orders, owned by Ann (user, ann@example.com)", false, withAddresses(t.Context(), ofCatalog, "ann@example.com")),
 		toolResult(llm.ToolCall{ID: "2"}, "Error: Query failed: canary", true, leavable(unplanned)),
 		toolResult(llm.ToolCall{ID: "3"}, "kept", false, ofCatalog),
 	}}
@@ -224,4 +224,34 @@ func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
 	assert.False(t, ok, "it helps once")
 	_, ok = lighter(t.Context(), modelconn.Turn{Results: []modelconn.Result{{ToolResult: llm.ToolResult{Content: "canary"}}}}, nil)
 	assert.False(t, ok, "what cannot be traced is not made lighter")
+}
+
+func TestAnAddressIsLeftOutOfNothingThatIsSensitiveForMore(t *testing.T) {
+	entry := sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{"mrn://decision/marmot/a"}}
+	bad := derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read people"})
+	for _, o := range []sensitivity.Origin{untracedOrigin, bad, derived(sensitivity.Held{Class: sensitivity.UntracedText}), {Kind: sensitivity.Rows, MRNs: []string{"mrn://table/postgresql/a"}}, together(t.Context(), entry, untracedOrigin)} {
+		got := withAddresses(t.Context(), o, "ann@example.com")
+		assert.False(t, canLeave(got), "%+v", o)
+		assert.NotEqual(t, sensitivity.Clean, classOf(t, got))
+	}
+
+	// What a conversation holds for an address may hold more, so nothing made from it can be made lighter
+	assert.False(t, canLeave(derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: leavable(hasAddress).From.Why})))
+
+	// An entry is judged as itself once the address is out
+	text, from, ok := without("by ann@example.com", withAddresses(t.Context(), entry, "ann@example.com"))
+	require.True(t, ok)
+	assert.Equal(t, "by (email address left out)", text)
+	assert.Equal(t, entry, from)
+}
+
+func TestWhatIsAnAddress(t *testing.T) {
+	for _, s := range []string{"ann@example.com", "anné@example.com", "ann@bücher.example", "ann@mail", `"ann smith"@example.com`, `{"by":"ann+x@example.com"}`, "- Ann (@ann@example.com, member)"} {
+		assert.True(t, hasAddresses(s), s)
+		assert.False(t, hasAddresses(addresses(s, func() {})), s)
+		assert.NotContains(t, addresses(s, func() {}), "ann@")
+	}
+	for _, s := range []string{"mrn://asset/postgresql/orders@prod/public", "Ann (@ann)", "at 5 @ noon", ""} {
+		assert.False(t, hasAddresses(s), s)
+	}
 }
